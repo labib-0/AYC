@@ -602,8 +602,9 @@ execute_rollback() {
 
   # 5. Run post-rollback runtime adoption & health checks
   sleep 2
-  local gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
+  local gate_script="${NEW_REL_DIR}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${CURRENT_LINK}/scripts/verify-deployment-release-gate.mjs"
+  [[ ! -f "${gate_script}" ]] && gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="$(dirname "${BASH_SOURCE[0]}")/verify-deployment-release-gate.mjs"
   if [[ -f "${gate_script}" ]]; then
     local rollback_build_id=""
@@ -772,6 +773,11 @@ build_candidate_release() {
   else
     log_info "Mock build: copying project tree to candidate release..."
     cp -r "${APP_DIR}"/* "${NEW_REL_DIR}/" 2>/dev/null || true
+  fi
+
+  # Keep host root verification scripts in sync with extracted candidate release
+  if [[ -f "${NEW_REL_DIR}/scripts/verify-deployment-release-gate.mjs" && -d "${APP_DIR}/scripts" ]]; then
+    cp -p "${NEW_REL_DIR}/scripts/verify-deployment-release-gate.mjs" "${APP_DIR}/scripts/verify-deployment-release-gate.mjs" 2>/dev/null || true
   fi
 
   # 4. Wire persistent shared storage and environment symlinks
@@ -1104,8 +1110,9 @@ verify_deployment_gate() {
     return 0
   fi
 
-  local gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
+  local gate_script="${NEW_REL_DIR}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${CURRENT_LINK}/scripts/verify-deployment-release-gate.mjs"
+  [[ ! -f "${gate_script}" ]] && gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="$(dirname "${BASH_SOURCE[0]}")/verify-deployment-release-gate.mjs"
 
   if [[ ! -f "${gate_script}" ]]; then
