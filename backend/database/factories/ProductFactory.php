@@ -62,7 +62,7 @@ class ProductFactory extends Factory
         return $this->state(fn () => ['is_hot' => true]);
     }
 
-    public function new(): static
+    public function isNew(): static
     {
         return $this->state(fn () => ['is_new' => true]);
     }
