@@ -93,6 +93,8 @@ class CatalogPersistentReorderingTest extends TestCase
             'moq' => 10,
             'status' => 'published',
             'sort_order' => 0,
+            'is_pinned' => false,
+            'is_featured' => false,
         ]);
         $p2 = Product::factory()->create([
             'name' => 'Product Beta',
@@ -102,6 +104,8 @@ class CatalogPersistentReorderingTest extends TestCase
             'moq' => 20,
             'status' => 'published',
             'sort_order' => 1,
+            'is_pinned' => false,
+            'is_featured' => false,
         ]);
 
         Sanctum::actingAs($this->admin);

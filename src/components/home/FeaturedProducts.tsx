@@ -577,9 +577,6 @@ export default function FeaturedProducts() {
             <h2 className="text-fluid-h2 font-display font-bold uppercase tracking-tight text-foreground leading-none">
               FEATURED PRODUCTS
             </h2>
-            <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
-              Wholesale-ready styles, curated for global buyers.
-            </p>
           </div>
 
           {/* Action Buttons Group: [FILTERS] */}

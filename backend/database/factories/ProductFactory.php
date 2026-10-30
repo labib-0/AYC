@@ -37,9 +37,10 @@ class ProductFactory extends Factory
             'cost_price' => $wholesalePrice * 0.6,
             'moq' => 1,
             'status' => 'published',
-            'is_featured' => fake()->boolean(20),
-            'is_hot' => fake()->boolean(20),
-            'is_new' => fake()->boolean(20),
+            'is_pinned' => false,
+            'is_featured' => false,
+            'is_hot' => false,
+            'is_new' => false,
             'is_limited_deal' => false,
             'is_best_deal' => false,
             'weight_grams' => fake()->numberBetween(150, 600),
@@ -51,9 +52,19 @@ class ProductFactory extends Factory
         return $this->state(fn () => ['is_featured' => true]);
     }
 
+    public function pinned(): static
+    {
+        return $this->state(fn () => ['is_pinned' => true]);
+    }
+
     public function hot(): static
     {
         return $this->state(fn () => ['is_hot' => true]);
+    }
+
+    public function new(): static
+    {
+        return $this->state(fn () => ['is_new' => true]);
     }
 
     public function draft(): static
