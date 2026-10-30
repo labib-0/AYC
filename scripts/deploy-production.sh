@@ -431,10 +431,10 @@ handover_queue_workers() {
   local old_pid=""
   if command -v supervisorctl &>/dev/null; then
     local sup_status
-    sup_status=$(supervisorctl status ayaan-worker 2>/dev/null || true)
+    sup_status=$(supervisorctl status ayaan-worker 2>/dev/null || sudo supervisorctl status ayaan-worker 2>/dev/null || true)
     if [[ -n "${sup_status}" && "${sup_status}" =~ RUNNING|STARTING ]]; then
       has_supervisor=true
-      old_pid=$(supervisorctl pid ayaan-worker 2>/dev/null || true)
+      old_pid=$(supervisorctl pid ayaan-worker 2>/dev/null || sudo supervisorctl pid ayaan-worker 2>/dev/null || true)
       export DEPLOY_PRIOR_WORKER_PID="${old_pid}"
       log_info "Active Supervisor queue worker detected (PID: ${old_pid:-unknown})."
     fi

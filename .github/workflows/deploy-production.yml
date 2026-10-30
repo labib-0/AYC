@@ -401,7 +401,7 @@ jobs:
             \"
 
             # 5. Supervisor worker health
-            WORKER_STATUS=\$(supervisorctl status ayaan-worker 2>/dev/null || true)
+            WORKER_STATUS=\$(sudo supervisorctl status ayaan-worker 2>/dev/null || supervisorctl status ayaan-worker 2>/dev/null || true)
             if [[ ! \"\${WORKER_STATUS}\" =~ RUNNING ]]; then
               echo '✖ Supervisor worker ayaan-worker is not in RUNNING state' >&2
               exit 1
