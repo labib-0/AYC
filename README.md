@@ -105,8 +105,8 @@ Comprehensive, authoritative technical documentation is maintained in the [`docs
 ### Local Development Setup
 ```bash
 # 1. Clone repository
-git clone https://github.com/labib-0/AYC.git
-cd AYC
+git clone https://github.com/ayaanclproject26-max/ayaan.git
+cd ayaan
 
 # 2. Frontend dependencies
 npm install
