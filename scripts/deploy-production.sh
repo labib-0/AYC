@@ -431,10 +431,18 @@ handover_queue_workers() {
   local old_pid=""
   if command -v supervisorctl &>/dev/null; then
     local sup_status
-    sup_status=$(supervisorctl status ayaan-worker 2>/dev/null || sudo supervisorctl status ayaan-worker 2>/dev/null || true)
+    if command -v sudo &>/dev/null && sudo -n true 2>/dev/null; then
+      sup_status=$(sudo supervisorctl status ayaan-worker 2>/dev/null || supervisorctl status ayaan-worker 2>/dev/null || true)
+    else
+      sup_status=$(supervisorctl status ayaan-worker 2>/dev/null || true)
+    fi
     if [[ -n "${sup_status}" && "${sup_status}" =~ RUNNING|STARTING ]]; then
       has_supervisor=true
-      old_pid=$(supervisorctl pid ayaan-worker 2>/dev/null || sudo supervisorctl pid ayaan-worker 2>/dev/null || true)
+      if command -v sudo &>/dev/null && sudo -n true 2>/dev/null; then
+        old_pid=$(sudo supervisorctl pid ayaan-worker 2>/dev/null || supervisorctl pid ayaan-worker 2>/dev/null || true)
+      else
+        old_pid=$(supervisorctl pid ayaan-worker 2>/dev/null || true)
+      fi
       export DEPLOY_PRIOR_WORKER_PID="${old_pid}"
       log_info "Active Supervisor queue worker detected (PID: ${old_pid:-unknown})."
     fi
@@ -480,14 +488,26 @@ handover_queue_workers() {
     local spawn_elapsed=0
 
     while [[ ${spawn_elapsed} -lt 15 ]]; do
-      new_pid=$(supervisorctl pid ayaan-worker 2>/dev/null || true)
-      local current_st
-      current_st=$(supervisorctl status ayaan-worker 2>/dev/null || true)
-      if [[ -n "${new_pid}" && "${new_pid}" =~ ^[0-9]+$ && "${new_pid}" != "${old_pid}" && "${current_st}" =~ RUNNING ]]; then
-        break
-      fi
-      if [[ "${current_st}" =~ STOPPED ]]; then
-        supervisorctl start ayaan-worker &>/dev/null || supervisorctl restart ayaan-worker &>/dev/null || true
+      if command -v sudo &>/dev/null && sudo -n true 2>/dev/null; then
+        new_pid=$(sudo supervisorctl pid ayaan-worker 2>/dev/null || supervisorctl pid ayaan-worker 2>/dev/null || true)
+        local current_st
+        current_st=$(sudo supervisorctl status ayaan-worker 2>/dev/null || supervisorctl status ayaan-worker 2>/dev/null || true)
+        if [[ -n "${new_pid}" && "${new_pid}" =~ ^[0-9]+$ && "${new_pid}" != "${old_pid}" && "${current_st}" =~ RUNNING ]]; then
+          break
+        fi
+        if [[ "${current_st}" =~ STOPPED ]]; then
+          sudo -n supervisorctl start ayaan-worker &>/dev/null || sudo -n supervisorctl restart ayaan-worker &>/dev/null || supervisorctl start ayaan-worker &>/dev/null || supervisorctl restart ayaan-worker &>/dev/null || true
+        fi
+      else
+        new_pid=$(supervisorctl pid ayaan-worker 2>/dev/null || true)
+        local current_st
+        current_st=$(supervisorctl status ayaan-worker 2>/dev/null || true)
+        if [[ -n "${new_pid}" && "${new_pid}" =~ ^[0-9]+$ && "${new_pid}" != "${old_pid}" && "${current_st}" =~ RUNNING ]]; then
+          break
+        fi
+        if [[ "${current_st}" =~ STOPPED ]]; then
+          supervisorctl start ayaan-worker &>/dev/null || supervisorctl restart ayaan-worker &>/dev/null || true
+        fi
       fi
       sleep 1
       spawn_elapsed=$((spawn_elapsed + 1))
@@ -499,7 +519,11 @@ handover_queue_workers() {
     fi
 
     local sup_final
-    sup_final=$(supervisorctl status ayaan-worker 2>/dev/null || true)
+    if command -v sudo &>/dev/null && sudo -n true 2>/dev/null; then
+      sup_final=$(sudo supervisorctl status ayaan-worker 2>/dev/null || supervisorctl status ayaan-worker 2>/dev/null || true)
+    else
+      sup_final=$(supervisorctl status ayaan-worker 2>/dev/null || true)
+    fi
     if [[ ! "${sup_final}" =~ RUNNING ]]; then
       log_error "SUPERVISOR HANDOVER FAILED: New worker (PID ${new_pid}) is not in RUNNING state (${sup_final})!"
       exit 1

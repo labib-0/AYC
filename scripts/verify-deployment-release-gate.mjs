@@ -365,7 +365,7 @@ function verifySupervisorWorker() {
   }
   process.stdout.write("▶ [Gate 5/5] Verifying Supervisor Queue Worker Health & Runtime Identity... ");
   try {
-    const status = execSync("supervisorctl status ayaan-worker:* 2>/dev/null || supervisorctl status ayaan-worker", { encoding: "utf-8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] });
+    const status = execSync("sudo -n supervisorctl status ayaan-worker:* 2>/dev/null || sudo -n supervisorctl status ayaan-worker 2>/dev/null || supervisorctl status ayaan-worker:* 2>/dev/null || supervisorctl status ayaan-worker", { encoding: "utf-8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] });
     if (!status.includes("RUNNING")) {
       throw new Error(`Supervisor workers not RUNNING: ${status.trim()}`);
     }
@@ -386,7 +386,7 @@ function verifySupervisorWorker() {
 
     if (workerProcesses.length === 0) {
       try {
-        const pidOut = execSync("supervisorctl pid ayaan-worker", { encoding: "utf-8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] }).trim();
+        const pidOut = execSync("sudo -n supervisorctl pid ayaan-worker 2>/dev/null || supervisorctl pid ayaan-worker", { encoding: "utf-8", timeout: 5000, stdio: ["pipe", "pipe", "pipe"] }).trim();
         if (/^\d+$/.test(pidOut) && parseInt(pidOut, 10) > 1) {
           workerProcesses.push({ line: status.trim(), pid: parseInt(pidOut, 10) });
         }
