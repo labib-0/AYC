@@ -1,10 +1,14 @@
 # AYAAN CLOTHING — Production Database, Backup & Storage Incident Recovery Report
 
-**Audit Date:** 2026-10-21  
-**Target Server:** `srv2010990` (`200.97.169.230` / `https://ayaanclothing.com`)  
-**Operating System:** Ubuntu 24.04 LTS (Kernel 6.8.0-147-generic)  
-**Database:** PostgreSQL 16 (`ayaan_production`)  
-**Application:** Laravel 11 (`/var/www/ayaan/backend`)  
+> [!NOTE]
+> **Historical Incident Report Reference**:
+> This document records the forensic investigation and recovery operations conducted following the October 21, 2026 storage cleanup event. It is preserved for compliance, auditing, and systems integrity tracking. The active operations and backup runbooks are maintained in **[docs/BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)** and **[docs/OPERATIONS_RUNBOOK.md](OPERATIONS_RUNBOOK.md)**. (Note: Runtime framework at audit time was verified as Laravel 13 on PHP 8.4-FPM on PostgreSQL 16).
+
+**Audit Date:** 2026-10-21
+**Target Server:** `srv2010990` (`200.97.169.230` / `https://ayaanclothing.com`)
+**Operating System:** Ubuntu 24.04 LTS (Kernel 6.8.0-147-generic)
+**Database:** PostgreSQL 16 (`ayaan_production` / `ayaan_db`)
+**Application:** Laravel 13 on PHP 8.4-FPM
 
 ---
 

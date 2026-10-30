@@ -1,19 +1,19 @@
 # AYAAN CLOTHING (AYC) — Google OAuth Architecture
 
-**Document Purpose**: Detailed technical specification for the Google Sign-In integration via Laravel Socialite, account creation and linking rules, administrative privilege isolation, and email verification boundary enforcement.  
-**Audience**: Security Auditors, Backend Engineers, Frontend Developers.  
-**Last Verified Date**: October 20, 2026  
-**Environment Baseline**: Production Release `release_20261020_052638_a8d2fef` on Hostinger VPS `srv2010990`.
+**Document Purpose**: Definitive technical specification for the Google Sign-In integration via Laravel Socialite, account creation and linking rules, administrative privilege isolation, and email verification boundary enforcement.
+**Audience**: Security Auditors, Backend Engineers, Frontend Developers, DevOps Engineers.
+**Last Verified Date**: October 30, 2026
+**Environment Baseline**: Production Release on Hostinger VPS `srv2010990` (`200.97.169.230`) using Single-Pointer Shared-Release Layout (`/var/www/ayaan/current -> releases/<release-id>`).
 
 ---
 
 ## 1. Architectural Scope & Purpose
 
-Google Sign-In is provided as a friction-reducing convenience for **international wholesale buyers (customers)** to authenticate, track quotations, and manage wishlists.
+Google Sign-In is provided as a friction-reducing convenience for **international wholesale buyers (customers)** to authenticate, track quotations, and manage saved garment selections.
 
 To uphold enterprise security and compliance standards, two strict boundaries govern Google OAuth:
 
-1. **Customer-Only Privilege Barrier**: Administrative users (`admin` role) are **strictly forbidden** from authenticating through Google. Administrators must use username/email and strong password authentication via the dedicated admin portal.
+1. **Customer-Only Privilege Barrier**: Administrative users (`admin` role) are **strictly forbidden** from authenticating through Google. Administrators must use username/email and strong password authentication via the dedicated admin portal (`/ayc/login`).
 2. **Mandatory AYC Email Verification**: Authenticating via Google confirms the user's identity with Google, but does **NOT** grant the user verified status on AYAAN CLOTHING. All newly created Google customer accounts must complete AYC's own email verification challenge before placing orders.
 
 ---
@@ -27,7 +27,7 @@ sequenceDiagram
     participant UI as Next.js Storefront (GoogleSignInButton)
     participant API as Laravel API (GoogleAuthController)
     participant Google as Google Identity Services (OAuth 2.0)
-    participant DB as PostgreSQL (users)
+    participant DB as PostgreSQL 16 (users)
     participant Mail as Transactional Mail (SMTP)
 
     Buyer->>UI: Clicks "Continue with Google"
@@ -65,26 +65,26 @@ sequenceDiagram
 
 ## 3. Account Resolution & Linking Logic
 
-All callback logic is encapsulated in `App\Http\Controllers\Api\V1\GoogleAuthController::callback`:
+All callback logic is encapsulated in [`GoogleAuthController.php`](file:///Users/labibhasan/Documents/AYC/backend/app/Http/Controllers/Api/V1/GoogleAuthController.php):
 
 ### Case A: Existing Google Identity
-* Query: `User::where('google_id', $googleId)->first()`
-* Checks:
+- Query: `User::where('google_id', $googleId)->first()`
+- Checks:
   - If `$user->isAdmin()`, returns HTTP 403 error: *"Google Sign-In is restricted to customer accounts only."*
   - If `$user->status === 'inactive'`, returns HTTP 403 deactivated account error.
-* Updates: Updates `avatar_url` if previously empty.
-* Issues: Sanctum bearer token with user's existing verification status.
+- Updates: Updates `avatar_url` if previously empty.
+- Issues: Sanctum personal access token with user's existing verification status.
 
 ### Case B: Linking to Existing Email Account
-* Query: `User::where('email', $email)->first()`
-* Safeguards:
+- Query: `User::where('email', $email)->first()`
+- Safeguards:
   - If the existing account is an administrator, the link attempt is **rejected** with HTTP 403.
   - **Does NOT modify** the user's password hash, role, or permissions.
   - **Does NOT auto-verify** the account. If the pre-existing account was unverified, it remains unverified.
-* Sets `user.google_id = $googleId` and saves.
+- Sets `user.google_id = $googleId` and saves.
 
 ### Case C: New Account Registration
-* Creates a new customer record:
+- Creates a new customer record:
   ```php
   $user = User::create([
       'name' => $name,
@@ -97,29 +97,29 @@ All callback logic is encapsulated in `App\Http\Controllers\Api\V1\GoogleAuthCon
       'email_verified_at' => null, // Explicitly UNVERIFIED
   ]);
   ```
-* Dispatches branded verification challenge:
+- Dispatches branded verification challenge:
   ```php
   app(EmailVerificationService::class)->sendVerificationNotification($user);
   ```
-* Returns Sanctum token with `verified: false`.
+- Returns Sanctum token with `verified: false`.
 
 ---
 
 ## 4. Configuration Reference
 
-Google OAuth relies on the following environment variables defined in `config/services.php`:
+Google OAuth relies on the following environment variables configured in `/var/www/ayaan/shared/.env.production` and `config/services.php`:
 
 | Environment Variable | Required | Description & Format |
 | :--- | :---: | :--- |
 | `GOOGLE_CLIENT_ID` | Yes | Google Cloud Console OAuth 2.0 Web Client ID (`xxx.apps.googleusercontent.com`). |
-| `GOOGLE_CLIENT_SECRET` | Yes | Google Cloud Console OAuth 2.0 Client Secret (Never commit to repo). |
+| `GOOGLE_CLIENT_SECRET` | Yes | Google Cloud Console OAuth 2.0 Client Secret (Never commit to repository). |
 | `GOOGLE_REDIRECT_URI` | Yes | Fully qualified callback URL (`https://ayaanclothing.com/api/v1/auth/google/callback`). |
 
 ### Authorized URIs in Google Cloud Console
-* **Authorized JavaScript Origins**:
+- **Authorized JavaScript Origins**:
   - `https://ayaanclothing.com`
   - `https://www.ayaanclothing.com`
-* **Authorized Redirect URIs**:
+- **Authorized Redirect URIs**:
   - `https://ayaanclothing.com/api/v1/auth/google/callback`
 
 ---
@@ -138,5 +138,14 @@ Google OAuth relies on the following environment variables defined in `config/se
 
 ## 6. Associated Automated Test Coverage
 
-* `backend/tests/Feature/Auth/GoogleAuthTest.php`: Tests Socialite driver mocking, state validation, and identity extraction.
-* `backend/tests/Feature/Auth/GoogleCustomerAuthenticationWorkflowTest.php`: Tests admin boundary blocking, account creation, account linking, and unverified state enforcement.
+- `backend/tests/Feature/Auth/GoogleAuthTest.php`: Tests Socialite driver mocking, state validation, and identity extraction.
+- `backend/tests/Feature/Auth/GoogleCustomerAuthenticationWorkflowTest.php`: Tests admin boundary blocking, account creation, account linking, and unverified state enforcement.
+
+---
+
+## 7. Cross-Reference Index
+
+- **Authentication Lifecycle**: [docs/AUTHENTICATION_AND_VERIFICATION.md](AUTHENTICATION_AND_VERIFICATION.md)
+- **Security Architecture**: [docs/SECURITY.md](SECURITY.md)
+- **Configuration Reference**: [docs/CONFIGURATION_REFERENCE.md](CONFIGURATION_REFERENCE.md)
+- **User Roles & POS**: [docs/ADMIN_POS_AND_PERMISSIONS.md](ADMIN_POS_AND_PERMISSIONS.md)

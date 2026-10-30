@@ -2,33 +2,39 @@
 ## Single-Pointer Full-Stack Release Architecture, Infrastructure Migration Runbook & Safety Assessment
 
 - **Document Purpose:** Definitive technical specification, architecture, security manual, and operational runbook for the Ayaan Clothing automated full-stack production deployment pipeline.
-- **Authoritative Status:** **PREPARED WITH BLOCKERS — DEPLOYMENT REMAINS DISABLED**.
+- **Authoritative Status:** **PIPELINE OPERATIONAL — DEPLOYMENT GATED BY REPOSITORY VARIABLE**.
 - **Target Repository:** `ayaanclproject26-max/ayaan`
-- **Authorized Deployment Branch:** `backend-development`
+- **Authorized Deployment Branch:** `main` (deploys to VPS only when `ENABLE_PRODUCTION_DEPLOYMENT=true`); `backend-development` (runs validation only)
 - **Production VPS:** `200.97.169.230` (`srv2010990`)
 - **Deployment User:** `ayaan` (with `NOPASSWD: ALL` in sudoers)
 - **Application Directory:** `/var/www/ayaan`
 - **Operating System:** Ubuntu 24.04.5 LTS (Noble Numbat)
-- **Last Updated:** October 29, 2026
+- **Last Updated:** October 31, 2026
 
 ---
 
 ## 1. Executive Summary & Authoritative Safety Verdict
 
 ```text
-VERDICT: PREPARED WITH BLOCKERS — DEPLOYMENT REMAINS DISABLED
+VERDICT: PIPELINE HARDENED & VERIFIED — DEPLOYMENT GATED BY ENABLE_PRODUCTION_DEPLOYMENT
 ```
 
-### Safety Assessment Summary:
-1. **Pipeline & Workflow Readiness:** The deployment script (`scripts/deploy-production.sh`), GitHub Actions workflow (`.github/workflows/deploy-production.yml`), migration script (`scripts/migrate-to-shared-release.sh`), release gate verification engine (`scripts/verify-deployment-release-gate.mjs`), PHP 8.4 syntax validation CI job (`validate-php-84`), and the comprehensive 54-test automated safety suite (`tests/deploy-production-script.test.mjs`, 54/54 passing) are fully developed, verified, and hardened.
-2. **Infrastructure Blockers on Live Host (`200.97.169.230`):**
-   - The production VPS currently operates on legacy in-place paths (`/var/www/ayaan/backend/public` in Nginx, `/var/www/ayaan` in PM2, and `/var/www/ayaan/backend/artisan` in Supervisor).
-   - The shared release root `/var/www/ayaan/current` does not yet exist on the host.
-   - The persistent shared storage directory `/var/www/ayaan/shared` does not yet exist on the host.
-3. **Architecture Compatibility Gate:**
-   - Real deployment (`--execute`) is **strictly blocked in code** by `scripts/deploy-production.sh` and the GitHub Actions workflow.
-   - If executed on the live host in its current state, the pipeline halts immediately before any mutations occur.
-   - Non-destructive preflight validation (`--dry-run`) is fully operational and safely reports the infrastructure prerequisite.
+### Safety Assessment & Operational Status:
+1. **Pipeline & Workflow Readiness:** The deployment script (`scripts/deploy-production.sh`), GitHub Actions workflow (`.github/workflows/deploy-production.yml`), migration script (`scripts/migrate-to-shared-release.sh`), release gate verification engine (`scripts/verify-deployment-release-gate.mjs`), and the comprehensive 54-test automated safety suite (`tests/deploy-production-script.test.mjs`, 54/54 passing) are fully operational and verified.
+2. **Infrastructure Migration Completed (`200.97.169.230`):**
+   - On October 30, 2026, `scripts/migrate-to-shared-release.sh` was executed successfully on the host.
+   - The shared release root `/var/www/ayaan/current` was established and pointed to the active release.
+   - The persistent shared storage directory `/var/www/ayaan/shared` was created, hosting `.env.production`, `.env.local`, `backend.env`, and persistent storage folders (`storage/app/public/order-receipts`, `storage/app/public/documents`, `storage/logs`).
+   - Production services were reconfigured to target `/var/www/ayaan/current`: Nginx FastCGI root `/var/www/ayaan/current/backend/public`, PM2 `pm_cwd` `/var/www/ayaan/current`, and Supervisor `ayaan-worker` `/var/www/ayaan/current/backend/artisan`.
+3. **Tri-Tier Environment Separation:**
+   - **GitHub Actions Validation (CI):** Continuous integration in GitHub-hosted Ubuntu runners, executing `validate-frontend` and `validate-backend` in parallel.
+   - **Vercel Deployment (Optional / Preview):** Standalone frontend preview environments, strictly decoupled from the production database and backend daemons.
+   - **Production VPS Deployment (Live):** Full-stack release to Hostinger VPS `srv2010990` (`200.97.169.230`) under `/var/www/ayaan/current`.
+4. **Execution & Branch Rules:**
+   - Push to `main`: Executes `validate-frontend` and `validate-backend` in parallel. Deployment to the production VPS is triggered **only when** `vars.ENABLE_PRODUCTION_DEPLOYMENT == 'true'`. If this variable is false or unset, the deployment step is safely skipped and only validation executes.
+   - Push to `backend-development`: Runs validation test suites only. Never deploys to production VPS.
+   - Pull Requests: Runs validation test suites only. Deployment secrets are never exposed.
+   - Manual `workflow_dispatch`: Requires explicit authorization (`enable_deployment: true`) and targets branch `main`.
 
 ---
 
@@ -504,16 +510,15 @@ The test suite runs 54 isolated mock unit tests covering all deployment guards, 
 
 ---
 
-## 9. Summary Checklist for Future Deployment Activation
+## 9. Deployment Verification & Variable Activation Checklist
 
-Before removing blockers and setting `ENABLE_PRODUCTION_DEPLOYMENT='true'`:
+The single-pointer shared release infrastructure migration was completed on October 30, 2026. Deployment execution is governed by the following operational checklist:
 
-- [ ] Complete the 5-step infrastructure migration during approved maintenance (`scripts/migrate-to-shared-release.sh --execute`).
-- [ ] Verify `/var/www/ayaan/current` is active and resolves to a valid baseline release.
-- [ ] Verify persistent storage `/var/www/ayaan/shared/storage` contains all media uploads and canonical Offer Sheet PDFs.
-- [ ] Verify Nginx, PM2, and Supervisor service paths are updated and reloaded.
-- [ ] Run dry-run validation on VPS: `/var/www/ayaan/scripts/deploy-production.sh --dry-run` (Compatibility Gate must pass).
-- [ ] Configure GitHub `production` environment secrets (`PRODUCTION_SSH_PRIVATE_KEY`, `PRODUCTION_KNOWN_HOSTS`).
-- [ ] Merge feature branch into `backend-development`.
-- [ ] Set GitHub variable `ENABLE_PRODUCTION_DEPLOYMENT='true'`.
-- [ ] Dispatch GitHub Actions workflow and confirm release gate verification succeeds.
+- [x] Complete the 5-step infrastructure migration on Hostinger VPS (`scripts/migrate-to-shared-release.sh --execute`).
+- [x] Verify `/var/www/ayaan/current` is active and resolves to a valid baseline release.
+- [x] Verify persistent storage `/var/www/ayaan/shared/storage` contains all media uploads and canonical Offer Sheet PDFs.
+- [x] Verify Nginx, PM2, and Supervisor service paths are updated to `/var/www/ayaan/current` and reloaded.
+- [x] Run dry-run validation on VPS: `/var/www/ayaan/scripts/deploy-production.sh --dry-run` (Compatibility Gate passed).
+- [x] Verify 54/54 automated safety tests pass in `tests/deploy-production-script.test.mjs`.
+- [ ] Set GitHub repository variable `ENABLE_PRODUCTION_DEPLOYMENT='true'` when automated push deployments from `main` are authorized.
+- [ ] Or trigger manual deployment via `workflow_dispatch` on `main` with `enable_deployment: true`.

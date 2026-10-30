@@ -1,11 +1,14 @@
-# Testing & Quality Assurance — AYAAN CLOTHING (AYC)
+# Testing & Quality Assurance Reference — AYAAN CLOTHING (AYC)
 
 > [!NOTE]
-> **Canonical Notice**: This historical document has been modernized and superseded by the authoritative canonical reference at **[docs/TESTING.md](TESTING.md)**. Please consult `TESTING.md` for current test suites, release gates, and QA verification protocols.
+> **Canonical Notice**:
+> This document provides an integrated technical and historical reference for platform testing strategies, specialized automation scripts, and regression verification protocols. For active test suite inventories, CI/CD pipeline definitions, and execution commands, consult **[docs/TESTING.md](TESTING.md)**.
+
+---
 
 ## 1. Quality Engineering Standards
 
-The AYC platform manages international export transactions, wholesale volume calculations, and warehouse inventory. Software defects can directly disrupt factory production schedules, lead to overselling, or violate international trade documentation standards. 
+The AYC platform manages international export transactions, wholesale volume calculations, and warehouse inventory. Software defects can directly disrupt factory production schedules, lead to inventory overselling, or violate international trade documentation standards.
 
 Quality assurance enforces a strict gate: **Zero errors across static typing, linting, unit test suites, regression suites, and production release gates.**
 
@@ -14,90 +17,40 @@ flowchart LR
     Commit[Developer Commit] --> Lint[ESLint & Static Typing]
     Lint --> UnitTests[Frontend Jest & Backend PHPUnit]
     UnitTests --> Build[Next.js Production Build]
-    Build --> ReleaseGate[Release Gate Script: run-release-gate.mjs]
-    ReleaseGate --> StorefrontReg[Storefront Regression: run-storefront-regression.mjs]
+    Build --> ReleaseGate[Release Gate Script: verify-deployment-release-gate.mjs]
+    ReleaseGate --> StorefrontReg[Storefront Regression Probes]
     StorefrontReg --> ProductionDeploy[Atomic Symlink Swap]
 ```
 
 ---
 
-## 2. Test Suites & Frameworks
+## 2. Specialized Automation & Verification Scripts
 
-### A. Frontend Quality (`tests/` & `npm test`)
-* **Framework**: Jest with `@testing-library/react` and `ts-jest`.
-* **Coverage Scope**:
-  * Cart volume tier calculations and carton quantity step constraints.
-  * Payment receipt upload MIME and size validation (`tests/receipt-upload-validation.test.ts`).
-  * Commercial document rendering and table alignment (`tests/offer-sheet-gallery.test.ts`).
-  * Mobile category drawer interactions and filter state management.
-
-### B. Backend Quality (`backend/tests/` & `php artisan test`)
-* **Framework**: PHPUnit with Laravel Testing Suite.
-* **Coverage Scope**:
-  * `OrderServiceTest`: Immediate stock deduction inside database transactions.
-  * `PaymentVerificationTest`: Transition rules from `pending_verification` to `paid` or `payment_rejected`.
-  * `RbacMiddlewareTest`: Authorization enforcement for granular admin permissions.
-  * `GeoIpStorefrontTest`: Bangladesh storefront access control enforcement.
-
----
-
-## 3. Specialized Automation & Verification Scripts
-
-The repository includes dedicated Node.js automation scripts under `scripts/` designed for rapid validation:
+The repository includes dedicated Node.js and TypeScript automation scripts under `scripts/` designed for rapid validation:
 
 | Script Name | Purpose & Verified Invariants | Execution Command |
 | :--- | :--- | :--- |
-| **`run-release-gate.mjs`** | **Mandatory Pre-Activation Gate**: Scans newly built `.next/` release directory, probes all referenced JavaScript and CSS chunks over HTTP, and verifies 100% asset retrieval without 404s. | `node scripts/run-release-gate.mjs` |
+| **`verify-deployment-release-gate.mjs`** | **Mandatory Pre/Post-Activation Gate**: Verifies live PM2 process states, `/api/v1/health` (PostgreSQL + Redis), core HTML routes, and probes 100% of compiled static chunks over HTTP without 404s. | `node scripts/verify-deployment-release-gate.mjs` |
 | **`run-storefront-regression.mjs`** | Probes catalog listing, search typeahead, real product detail pages, and health check endpoints. | `node scripts/run-storefront-regression.mjs` |
 | **`verify-offer-sheet-pdf.mjs`** | Validates Offer Sheet PDF generation, confirming only authentic product data renders with zero placeholder fabrication. | `node scripts/verify-offer-sheet-pdf.mjs` |
 | **`verify-pi-and-offer-sheet-non-overlap.ts`** | Header collision test verifying that exporter credentials and invoice titles do not visually overlap on A4 print viewports. | `npx tsx scripts/verify-pi-and-offer-sheet-non-overlap.ts` |
-| **`run-all-tests.js`** | Master test runner orchestrating frontend linting, type checks, unit tests, and backend test suites in sequence. | `node scripts/run-all-tests.js` |
+| **`admin-proxy.js`** | Administrative proxy daemon injecting `X-Admin-App: true` header to separate customer and admin traffic. | `node scripts/admin-proxy.js` |
 
 ---
 
-## 4. Reproducible Quality Verification Commands
+## 3. Regression Prevention Invariants
 
-Before deploying or submitting pull requests, run these commands:
-
-### Step 1: Type Checking & Static Linting
-```bash
-# TypeScript compilation check (Must return 0 errors)
-npx tsc --noEmit
-
-# Next.js ESLint validation
-npm run lint
-```
-
-### Step 2: Frontend Unit Tests
-```bash
-npm test
-```
-
-### Step 3: Backend PHPUnit Tests
-```bash
-cd backend
-php artisan test
-cd ..
-```
-
-### Step 4: Full Storefront & Document Regression Run
-```bash
-node scripts/run-storefront-regression.mjs
-node scripts/verify-offer-sheet-pdf.mjs
-```
+1. **Catalog Manual Sequence**: Reordering products via the admin Three-Dot Menu (`POST /api/v1/admin/products/reorder`) must preserve the exact sequence across the admin Products page and public storefront Featured Products section without altering product business data.
+2. **Serial Number Uniformity**: Product serial numbers must render continuous natural numbers (`1, 2, 3...`) reflecting manual catalog order across search, filters, pagination, and page refreshes.
+3. **Email Verification Gate**: Unverified customers cannot place storefront orders (`HTTP 403 EMAIL_VERIFICATION_REQUIRED`). Checkout modal must never automatically dispatch verification emails.
+4. **Offer Sheet Byte Parity**: Product Offer Sheets strictly download the canonical, pre-generated backend PDF. Client-side jsPDF fallback is eliminated for Offer Sheets to ensure 100% byte parity.
+5. **Atomic Stock Decrement**: Physical stock is decremented only upon administrative payment approval or immediately during showroom POS sales.
 
 ---
 
-## 5. Regression Prevention & Bug Reproduction Playbooks
+## 4. Cross-Reference Index
 
-### A. Next.js Chunk Desynchronization (404 Failed to Fetch)
-* **Root Cause**: In naive deployments, building directly into `.next/` while the application serves live traffic causes existing clients to request old chunks that have been overwritten by the new build.
-* **Prevention**: Solved permanently by `scripts/deploy-production.sh`, which builds into an isolated timestamped directory (`.next_releases/release_YYYYMMDD_HHMMSS_sha`), copies prior chunks into the new build, and swaps the symlink atomically via `mv -Tf`.
-
-### B. Payment Receipt Replacement Exploits
-* **Root Cause**: Allowing receipt uploads on paid orders allows malicious users to replace approved proofs with blank or falsified slips.
-* **Prevention & Test**: Verified in `tests/receipt-upload-validation.test.ts`. Any upload attempt against an order with `payment_status = paid` returns `HTTP 403 Forbidden`.
-
-### C. Commercial Document Layout Overlaps
-* **Root Cause**: Responsive flexbox headers wrapping inconsistently on narrow PDF canvas pages.
-* **Prevention & Test**: Verified via `scripts/verify-pi-and-offer-sheet-non-overlap.ts`. Uses explicit column boundaries and CSS min-height rules.
+- **Testing Guide**: [docs/TESTING.md](TESTING.md)
+- **Deployment Pipeline**: [docs/DEPLOYMENT.md](DEPLOYMENT.md)
+- **CI/CD Architecture**: [docs/deployment/github-actions-vps-cicd.md](deployment/github-actions-vps-cicd.md)
+- **Local Development**: [docs/LOCAL_DEVELOPMENT.md](LOCAL_DEVELOPMENT.md)

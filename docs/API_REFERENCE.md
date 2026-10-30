@@ -1,9 +1,10 @@
 # AYAAN CLOTHING (AYC) — REST API Reference
 
-**Document Purpose**: Comprehensive technical reference for the public and administrative REST API endpoints, request schemas, headers, authorization gates, and status responses.  
-**Audience**: Frontend Developers, Integration Partners, API Engineers, QA Automation.  
-**Last Verified Date**: October 20, 2026  
-**Environment Baseline**: Production Release `release_20261020_052638_a8d2fef` on Hostinger VPS `srv2010990`.
+**Document Purpose**: Comprehensive technical reference for the public and administrative REST API endpoints, request schemas, headers, authorization gates, and status responses.
+**Audience**: Frontend Developers, Integration Partners, Backend Engineers, API Clients, and QA Automation Engineers.
+**Authoritative Baseline Date**: October 30, 2026
+**Active Production Baseline**: Hostinger VPS `200.97.169.230`, Release `release_20261030_114858_5c85912` (Commit SHA `5c859120a7ae4520eabc7ed0638eacd655c52e42`).
+**Authoritative Repository**: [`ayaanclproject26-max/ayaan`](https://github.com/ayaanclproject26-max/ayaan) (Branch: `main`).
 
 ---
 
@@ -11,27 +12,31 @@
 
 * **Base URLs**:
   - Customer API: `https://ayaanclothing.com/api/v1`
-  - Admin API: `https://ayaanclothing.com/ayc/api/v1` (or `/api/v1/admin/*`)
+  - Admin API: `https://ayaanclothing.com/ayc/api/v1` (or direct `/api/v1/admin/*`)
 * **Headers**:
   - `Accept: application/json` (or `application/pdf` for binary document streams)
-  - `Content-Type: application/json` (or `multipart/form-data` for uploads)
+  - `Content-Type: application/json` (or `multipart/form-data` for file uploads)
   - `Authorization: Bearer <sanctum_personal_access_token>`
-* **Standard Status Codes**:
+  - `X-Idempotency-Key: <UUID>` (mandatory for checkout `/orders`)
+* **Standard HTTP Status Codes**:
   - `200 OK`: Request succeeded.
   - `201 Created`: Resource successfully persisted.
+  - `400 Bad Request`: Invalid payload or business invariant violation.
   - `401 Unauthorized`: Missing or invalid Bearer token.
-  - `403 Forbidden`: Insufficient role or `EMAIL_VERIFICATION_REQUIRED`.
-  - `422 Unprocessable Entity`: Form validation failed.
+  - `403 Forbidden`: Insufficient role, unauthorized access, or `EMAIL_VERIFICATION_REQUIRED`.
+  - `404 Not Found`: Target resource does not exist.
+  - `422 Unprocessable Entity`: Form validation failed (returns validation errors object).
   - `429 Too Many Requests`: Rate limit threshold exceeded.
+  - `500 Internal Server Error`: Unhandled server exception.
 
 ---
 
 ## 2. Authentication & Verification Endpoints
 
 ### `POST /api/v1/auth/register`
-* **Purpose**: Register a new customer account and initiate an email verification challenge.
+* **Purpose**: Register a new customer account and trigger an email verification challenge.
 * **Auth**: Public.
-* **Request Body**:
+* **Request Payload**:
   ```json
   {
     "name": "Jane Buyer",
@@ -57,235 +62,262 @@
   ```
 
 ### `POST /api/v1/auth/login`
-* **Purpose**: Authenticate credentials and receive a Sanctum token.
+* **Purpose**: Authenticate user credentials and receive a Sanctum Bearer token.
 * **Auth**: Public. Throttled (`throttle:auth`).
-* **Request Body**:
+* **Request Payload**:
   ```json
   {
     "email": "jane@retailchain.com",
     "password": "SecurePassword123!"
   }
   ```
-
-### `GET /api/v1/auth/email/verify/{id}/{hash}`
-* **Purpose**: Verify a signed email challenge URL.
-* **Auth**: Public with signed URL query parameters.
-* **Route Parameters**:
-  - `id`: Customer user ID.
-  - `hash`: SHA-1 hash of user email address.
-* **Query Parameters**:
-  - `expires`: Unix timestamp after which URL expires.
-  - `signature`: HMAC SHA-256 URL signature.
-  - `token`: (Optional) 256-bit hexadecimal challenge secret.
 * **Success Response (200 OK)**:
   ```json
   {
     "success": true,
-    "message": "Your email address has been successfully verified.",
-    "data": {
-      "verified": true,
-      "email_verified_at": "2026-10-20T06:30:00Z"
+    "token": "138|Kz92Bq...",
+    "user": {
+      "id": 55,
+      "name": "Jane Buyer",
+      "email": "jane@retailchain.com",
+      "role": "customer",
+      "email_verified_at": "2026-10-25T14:20:00Z"
     }
   }
   ```
 
+### `GET /api/v1/auth/email/verify/{id}/{hash}`
+* **Purpose**: Verify email address via cryptographic link clicked by the user.
+* **Auth**: Signed URL.
+
 ### `POST /api/v1/auth/email/verify-with-credentials`
-* **Purpose**: Cross-device / cross-browser challenge response verification requiring account password.
+* **Purpose**: Cross-device challenge response verification requiring account password.
 * **Auth**: Public. Throttled (`throttle:verification-verify`).
-* **Request Body**:
+* **Request Payload**:
   ```json
   {
-    "id": 42,
+    "id": 55,
     "token": "7a9e3d...",
     "password": "SecurePassword123!"
   }
   ```
+
+---
+
+## 3. Product Catalog & Sorting Endpoints
+
+### `GET /api/v1/products`
+* **Purpose**: Browse wholesale catalog with pagination, filters, and sorting.
+* **Auth**: Public.
+* **Query Parameters**:
+  - `page`: Page number (default: 1).
+  - `per_page`: Items per page (default: 20).
+  - `category`: Category slug filter.
+  - `brand`: Brand slug filter.
+  - `search`: Keyword search across product name and SKU.
+  - `sort`: Sort parameter (`sort=manual&isAdmin=true` returns catalog in manual sequence `sort_order ASC`).
 * **Success Response (200 OK)**:
   ```json
   {
     "success": true,
-    "message": "Your email address has been successfully verified.",
+    "data": [
+      {
+        "id": 101,
+        "product_id": "AYC-2026-0101",
+        "name": "Baby Long Sleeve Cotton Romper",
+        "slug": "baby-long-sleeve-cotton-romper-101",
+        "sku": "AYN-ROMP-01",
+        "wholesale_price": "18.50",
+        "msrp_price": "29.60",
+        "moq": 50,
+        "stock": 1200,
+        "status": "published",
+        "is_pinned": false,
+        "is_featured": true,
+        "sort_order": 0,
+        "brand": { "id": 5, "name": "Ayaan Originals" },
+        "categories": [{ "id": 2, "name": "Kids" }]
+      }
+    ],
+    "meta": { "current_page": 1, "last_page": 9, "total": 165 }
+  }
+  ```
+
+### `PUT /api/v1/products/reorder`
+* **Purpose**: Reorder product catalog positions persistently.
+* **Auth**: Protected (Admin role required).
+* **Request Payload**:
+  ```json
+  {
+    "orders": [
+      { "id": 102, "sort_order": 0 },
+      { "id": 101, "sort_order": 1 }
+    ]
+  }
+  ```
+* **Validation Rules**:
+  - `orders`: Required array, minimum 1 item.
+  - `orders.*.id`: Required integer, must exist in `products` table.
+  - `orders.*.sort_order`: Required integer $\ge 0$.
+* **Business Invariant**: Enforces pinned hierarchy invariant: pinned products must never have `sort_order` greater than unpinned products. If violated, server-side fallback automatically shifts unpinned products below pinned products and assigns 1-based sequential ordering.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "message": "Products reordered successfully"
+  }
+  ```
+
+### `GET /api/v1/homepage/featured-products`
+* **Purpose**: Fetches public storefront Featured Products strictly ordered by `sort_order ASC`.
+* **Auth**: Public.
+* **Success Response (200 OK)**:
+  ```json
+  {
+    "success": true,
+    "data": [
+      {
+        "id": 101,
+        "name": "Baby Long Sleeve Cotton Romper",
+        "slug": "baby-long-sleeve-cotton-romper-101",
+        "wholesale_price": "18.50",
+        "moq": 50,
+        "sort_order": 0,
+        "is_pinned": false,
+        "is_featured": true
+      }
+    ]
+  }
+  ```
+
+---
+
+## 4. Order & Commercial Checkout Endpoints
+
+### `POST /api/v1/orders`
+* **Purpose**: Create a new commercial wholesale order.
+* **Auth**: Protected (Customer role). Must satisfy `EnsureEmailIsVerified` middleware.
+* **Headers**: `X-Idempotency-Key: <UUID>`
+* **Request Payload**:
+  ```json
+  {
+    "company_name": "Nordic Retailers AS",
+    "tax_id": "NO987654321MVA",
+    "shipping_address": {
+      "address_line1": "Storgata 15",
+      "city": "Oslo",
+      "postal_code": "0155",
+      "country": "Norway"
+    },
+    "items": [
+      {
+        "product_id": 101,
+        "quantity": 100,
+        "tier_selected": 2
+      }
+    ],
+    "shipping_method": "sea_freight",
+    "payment_method": "bank_wire"
+  }
+  ```
+* **Success Response (201 Created)**:
+  ```json
+  {
+    "success": true,
+    "message": "Order created successfully",
     "data": {
-      "verified": true,
-      "email_verified_at": "2026-10-20T06:30:00Z"
+      "id": 482,
+      "order_number": "AYC-ORD-2026-0482",
+      "status": "pending_payment",
+      "total_amount": "1850.00",
+      "currency": "USD",
+      "documents": {
+        "proforma_invoice_url": "/api/v1/orders/482/documents/proforma-invoice/pdf",
+        "offer_sheet_url": "/api/v1/orders/482/documents/offer-sheet/pdf"
+      }
     }
   }
   ```
+* **Failure Responses**:
+  - `403 Forbidden` (`{"error": "EMAIL_VERIFICATION_REQUIRED"}`): Email unverified.
+  - `422 Unprocessable Entity`: Quantity below MOQ or invalid shipping address.
 
-### `POST /api/v1/auth/email/verification-notification`
-* **Purpose**: Resend a fresh verification challenge email. Centralized on the dedicated verification page (`/auth/verify-email`).
-* **Auth**: Public with `{ "email": "..." }` or `auth:sanctum`.
-* **Rate Limit**: `throttle:verification-resend` (`Limit::perMinute(1)`).
-* **Cooldown Policy**: Authoritative 60-second cooldown enforced server-side. Repeated calls within 60 seconds return HTTP 429 (`VERIFICATION_RESEND_COOLDOWN`).
-* **Already Verified**: Returns HTTP 200 with `already_verified: true` without sending any email.
+### `GET /api/v1/orders/{orderId}/documents/proforma-invoice/pdf`
+* **Purpose**: Stream official Proforma Invoice (PI) PDF document.
+* **Auth**: Protected (Customer owner or Admin).
+* **Response Headers**: `Content-Type: application/pdf`, `Content-Disposition: inline; filename="PROFORMA_INVOICE_AYC-ORD-2026-0482.pdf"`.
 
-### `GET /api/v1/auth/email/verification-status`
-* **Purpose**: Non-dispatching, read-only check of current account email verification status.
-* **Auth**: Public with query `?email=...` or authenticated via `auth:sanctum`.
-* **Rate Limit**: `throttle:60,1`.
-* **Response**: `{ "success": true, "data": { "is_verified": true|false, "email_verified_at": "..." } }`.
-* **Guarantee**: NEVER generates, sends, or resends any verification email.
-
-### `GET /api/v1/auth/google/redirect`
-* **Purpose**: Initiate Google OAuth 2.0 consent flow.
-* **Auth**: Public (Customer role only). Returns 302 Redirect to Google.
-
-### `GET /api/v1/auth/google/callback`
-* **Purpose**: Handle incoming Google OAuth token callback.
-* **Auth**: Public. Exchanges authorization code, creates or links customer user, and redirects to frontend `/auth/callback`.
+### `GET /api/v1/orders/{orderId}/documents/offer-sheet/pdf`
+* **Purpose**: Stream combined multi-product Offer Sheet PDF.
+* **Auth**: Protected (Customer owner or Admin).
+* **Response Headers**: `Content-Type: application/pdf`, `Content-Disposition: inline; filename="OFFER_SHEET_AYC-ORD-2026-0482.pdf"`.
 
 ---
 
-## 3. Product Catalog & Offer Sheets
+## 5. Point-of-Sale (POS) Endpoints
 
-### `GET /api/v1/products`
-* **Purpose**: Browse and filter published products.
-* **Auth**: Public. Throttled (`throttle:products-browse`).
-* **Query Parameters**: `category`, `brand`, `search`, `min_price`, `max_price`, `page`, `per_page`.
+### `GET /api/v1/admin/pos/products`
+* **Purpose**: Quick product lookup for barcode scanning in factory showrooms.
+* **Auth**: Protected (Admin or POS Cashier role).
+* **Query Parameters**: `barcode`, `sku`, `search`.
 
-### `GET /api/v1/products/slug/{slug}`
-* **Purpose**: Retrieve full product specifications, package assortments, volume tiers, and gallery.
-* **Auth**: Public.
-
-### `GET /api/v1/products/{id}/offer-sheet/pdf`
-* **Purpose**: Direct binary download of the pre-generated, compressed product Offer Sheet PDF.
-* **Auth**: Public.
-* **Response**: Binary `application/pdf` with `Content-Disposition: attachment; filename="AYC_Offer_Sheet_{SKU}.pdf"`.
-
-### `POST /api/v1/products/bulk-offer-sheet`
-* **Purpose**: Retrieve a single combined PDF merging multiple product Offer Sheets.
-* **Auth**: Public.
-* **Request Body**:
+### `POST /api/v1/admin/pos/sale`
+* **Purpose**: Finalize in-person showroom wholesale transaction.
+* **Auth**: Protected (Admin or POS Cashier role).
+* **Request Payload**:
   ```json
   {
-    "product_ids": [177, 152, 23]
-  }
-  ```
-
----
-
-## 4. Orders & Checkout Endpoints
-
-### `POST /api/v1/orders/calculate-checkout`
-* **Purpose**: Preview checkout calculations (subtotal, volume discounts, freight estimate, total).
-* **Auth**: `auth:sanctum`, `role:customer`.
-* **Guard**: Enforces `$user->hasVerifiedEmail()`. Returns 403 `EMAIL_VERIFICATION_REQUIRED` if unverified.
-
-### `POST /api/v1/orders`
-* **Purpose**: Place an official export order under idempotency protection.
-* **Auth**: `auth:sanctum`, `role:customer`, `verified`.
-* **Headers**: `X-Idempotency-Key: <unique_uuid>`
-* **Request Body**:
-  ```json
-  {
+    "customer": {
+      "name": "Walk-in Buyer",
+      "phone": "+8801700000000"
+    },
     "items": [
-      { "product_id": 177, "quantity": 1000, "pricing_mode": "tier" },
-      { "product_id": 152, "quantity": 500, "pricing_mode": "tier" }
+      { "product_id": 101, "quantity": 10, "unit_price": 18.50 }
     ],
-    "shipping_name": "John Smith",
-    "shipping_company": "Global Retail Ltd",
-    "shipping_address1": "Hafenstrasse 12",
-    "shipping_city": "Hamburg",
-    "shipping_country_code": "DE",
-    "destination_port": "DEHAM",
-    "shipping_method": "sea_freight",
-    "payment_method": "wire_transfer"
-  }
-  ```
-* **Success Response (201 Created)**: Returns confirmed order record with `order_number` and `customer_status: "ORDER_PLACED"`.
-
-### `GET /api/v1/orders/{id}`
-* **Purpose**: Fetch detailed order snapshot and tracking status.
-* **Auth**: `auth:sanctum` (Customer owner or Admin).
-
-### `POST /api/v1/orders/{id}/payment-proof`
-* **Purpose**: Upload scanned wire transfer receipt / SWIFT slip.
-* **Auth**: `auth:sanctum` (Customer owner or Admin).
-* **Request**: Multipart form-data with:
-  - `receipt`: File (JPG, JPEG, PNG, WebP up to 10 MB; PDFs are rejected with HTTP 422).
-  - `payment_details`: (Optional string) Remittance summary or transaction reference.
-  - `payment_method`: (Optional string) e.g. `bank_transfer`, `swift_tt`.
-  - `transaction_id`: (Optional string) Wire transfer transaction reference.
-  - `payer_name`: (Optional string) Name on remitting bank account.
-  - `bank_name`: (Optional string) Originating bank.
-  - `account_number`: (Optional string) Originating account number.
-  - `payment_amount`: (Optional numeric) Remitted amount in USD.
-  - `payment_date`: (Optional date) Transfer execution date (`YYYY-MM-DD`).
-* **Success Response (200 OK)**: Returns updated order with `payment_status: "payment_submitted"` and customer status `"WAITING_FOR_APPROVAL"`.
-
-### `POST /api/v1/admin/orders/{id}/payment/verify`
-* **Purpose**: Approve wire receipt, deduct physical inventory, and advance payment status to `paid`.
-* **Auth**: `auth:sanctum`, `role:admin`, `permission:payment.receipt.verify`.
-* **Request Body**:
-  ```json
-  {
-    "action": "verify",
-    "note": "Wire deposit confirmed in Pubali Bank account."
-  }
-  ```
-
-### `POST /api/v1/admin/orders/{id}/payment/reject`
-* **Purpose**: Reject wire receipt and allow customer re-submission.
-* **Auth**: `auth:sanctum`, `role:admin`, `permission:payment.receipt.reject`.
-* **Request Body**:
-  ```json
-  {
-    "action": "reject",
-    "note": "Illegible receipt image. Please upload a clear photo of the bank slip."
+    "payment_type": "cash",
+    "amount_received": 200.00,
+    "change_given": 15.00
   }
   ```
 
 ---
 
-## 5. Commercial Documents Endpoints
+## 6. Manufacturing RFQ Endpoints
 
-### `GET /api/v1/orders/{id}/documents/{docType}/pdf`
-* **Purpose**: Direct binary download of an official order commercial trade document.
-* **Auth**: `auth:sanctum` (Customer owner or Admin).
-* **Supported `docType` Values**:
-  - `OFFER_SHEET`: Merged product Offer Sheets in order item sequence.
-  - `PROFORMA_INVOICE`: Order billing document with export banking coordinates.
-  - `COMMERCIAL_INVOICE`: Gated export customs invoice (requires `payment_status = 'paid'`).
-  - `PACKING_LIST`: Gated cargo packing list (requires `payment_status = 'paid'`).
-* **Headers Returned**:
-  ```http
-  Content-Type: application/pdf
-  Content-Disposition: attachment; filename="AYC_Offer_Sheet_AYN-20261020-WYUWFB.pdf"
-  X-PDF-Cache: HIT
-  X-PDF-Hash: c8fa85f7b9611d6e175eda8860ac048147e124ef0c00e925fc924c19b402a3f1
-  ```
+### `POST /api/v1/rfq`
+* **Purpose**: Submit custom manufacturing Request for Quotation with tech-packs.
+* **Auth**: Public or Customer.
+* **Content-Type**: `multipart/form-data`
+* **Payload Fields**: `fabric_type`, `gsm`, `target_quantity`, `target_date`, `comments`, `tech_pack_file` (up to 20 MB).
 
 ---
 
-## 6. Point-of-Sale (POS) Endpoints
+## 7. System Health & Observability Endpoint
 
-### `POST /api/v1/admin/pos/orders`
-* **Purpose**: Complete an in-person factory showroom wholesale sale with instant physical stock deduction.
-* **Auth**: `auth:sanctum`, `role:admin`, `permission:pos.create` (and `permission:pos.discount` if custom line discount is applied).
-* **Request Body**:
+### `GET /api/v1/health`
+* **Purpose**: Real-time service health check and deployment release gate probe.
+* **Auth**: Public (sanitized summary) or Internal loopback / `X-Internal-Secret` (full diagnostics).
+* **Public Success Response (200 OK)**:
   ```json
   {
-    "customer_id": 15,
-    "items": [{ "product_id": 177, "variant_id": 412, "quantity": 100, "unit_price": 3.85 }],
-    "payment_method": "cash",
-    "payment_amount": 385.00,
-    "warehouse_id": 1
+    "success": true,
+    "message": "API is healthy",
+    "data": {
+      "status": "ok",
+      "app_name": "AYAAN CLOTHING",
+      "environment": "production",
+      "api_version": "v1",
+      "commit_sha": "5c859120a7ae4520eabc7ed0638eacd655c52e42",
+      "release_id": "release_20261030_114858_5c85912",
+      "services": {
+        "database": "ok",
+        "cache": "ok",
+        "queue": "ok"
+      },
+      "database": "ok",
+      "redis": "ok",
+      "timestamp": "2026-10-30T11:51:11+00:00"
+    }
   }
   ```
-
-### Related POS Endpoints
-* `GET /api/v1/admin/pos/customers/walkin` (`permission:pos.view`): Retrieve default walk-in customer profile.
-* `POST /api/v1/admin/pos/customers` (`permission:pos.create`): Quick-create counter buyer.
-* `GET /api/v1/admin/pos/products` (`permission:pos.view`): Fast POS product catalog search.
-* `GET /api/v1/admin/pos/warehouses` (`permission:pos.view`): List active inventory warehouses.
-* `POST /api/v1/admin/pos/calculate` (`permission:pos.view`): Calculate cart totals, discounts, and taxes.
-
-*(Note: Legacy references to `/api/v1/pos/checkout` and permissions `pos.access`, `pos.operate`, and `pos.discounts` are superseded).*
-
----
-
-## 7. Related Technical Documentation
-
-* **[AUTHENTICATION_AND_VERIFICATION.md](AUTHENTICATION_AND_VERIFICATION.md)**: Token parameters and verification rules.
-* **[ORDERS_AND_CHECKOUT.md](ORDERS_AND_CHECKOUT.md)**: Checkout pipeline parameters.
-* **[COMMERCIAL_DOCUMENTS.md](COMMERCIAL_DOCUMENTS.md)**: Document parameters and response headers.
+* **Internal Diagnostic Payload**: Includes worker PID array, heartbeat ages, and Redis queue lengths.

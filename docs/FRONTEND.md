@@ -1,74 +1,80 @@
 # AYAAN CLOTHING (AYC) — Frontend Architecture
 
-**Document Purpose**: Detailed technical specification for the Next.js 16 frontend application, App Router architecture, UI component hierarchy, design token system, state management, and API client layer.  
-**Audience**: Frontend Engineers, Full-Stack Developers, UI/UX Designers.  
-**Last Verified Date**: October 20, 2026  
-**Environment Baseline**: Production Release `release_20261020_052638_a8d2fef` (Next.js 16.3.2, Turbopack, React 19).
+**Document Purpose**: Detailed technical specification for the Next.js 16 frontend application, Turbopack App Router architecture, UI component hierarchy, design token system, state management, and API service layers.
+**Audience**: Frontend Engineers, Full-Stack Developers, UI/UX Designers, and Technical Architects.
+**Authoritative Baseline Date**: October 30, 2026
+**Active Production Baseline**: Hostinger VPS `200.97.169.230`, Release `release_20261030_114858_5c85912` (Commit SHA `5c859120a7ae4520eabc7ed0638eacd655c52e42`).
+**Authoritative Repository**: [`ayaanclproject26-max/ayaan`](https://github.com/ayaanclproject26-max/ayaan) (Branch: `main`).
 
 ---
 
 ## 1. Technology Stack & Framework Core
 
-* **Framework**: Next.js 16 (App Router) with Turbopack compilation.
-* **Language**: TypeScript 5.x (Strict mode enforced).
-* **UI Library**: React 19.
-* **Styling**: Tailwind CSS 3.4 with custom enterprise design tokens.
-* **Iconography**: Lucide React.
-* **Process Supervisions**: Managed under PM2 as two isolated instances on localhost:
-  - `ayaan-customer`: Port 3000 (Storefront, Cart, Checkout, Customer Dashboard)
-  - `ayaan-admin`: Port 3001 (Admin Back-Office, POS Terminal, Merchandising)
+* **Framework**: Next.js 16.3.2 (App Router) with Turbopack production compilation.
+* **Language**: TypeScript 5.x with strict type checking enabled.
+* **UI Library**: React 19.2.8 with React Server Components (RSC) and Concurrent Mode.
+* **Styling**: Tailwind CSS 4.3.3 with `@tailwindcss/postcss` and semantic design tokens.
+* **Iconography**: Lucide React (`^1.33.0`).
+* **Process Model (PM2)**: Managed on localhost as two isolated process instances under user `ayaan`:
+  - `ayaan-customer`: Port 3000 (Customer Storefront, Cart, Checkout, Customer Dashboard).
+  - `ayaan-admin`: Port 3001 (`scripts/admin-proxy.js` gateway injecting `X-Admin-App: true` and proxying internally to Next.js port 3000).
 
 ---
 
-## 2. Directory Structure & Route Hierarchy
+## 2. Directory Structure & Route Organization
 
-The application source code lives entirely under `src/`:
+The frontend codebase is located under `src/`:
 
 ```text
 src/
 ├── app/                          # Next.js App Router route segments
 │   ├── (storefront)/             # Public customer browsing routes
-│   │   ├── page.tsx              # Storefront Homepage
+│   │   ├── page.tsx              # Storefront Homepage (Featured Products in manual sequence)
 │   │   ├── products/             # Product catalog browse & slug pages
 │   │   ├── cart/                 # Full-page shopping cart view
 │   │   ├── checkout/             # Standalone checkout redirect page
 │   │   ├── rfq/                  # Custom manufacturing inquiry submission
-│   │   └── compliance/           # Factory compliance & certification page
+│   │   └── compliance/           # Factory compliance & certification credentials
 │   ├── auth/                     # Authentication callback & verification routes
 │   │   ├── callback/             # OAuth token exchange & session storage
 │   │   └── verify-email/         # Cryptographic email verification landing
-│   ├── dashboard/                # Customer self-service portal (Customer role)
+│   ├── dashboard/                # Authenticated customer portal (orders, quotes, documents)
 │   │   ├── orders/               # Order history & live tracking
 │   │   ├── quotes/               # Submitted RFQs & active quotations
 │   │   ├── documents/            # Commercial Document Center (PI, Offer Sheets)
 │   │   └── settings/             # Profile, company info & address book
 │   └── ayc/                      # Administrative Management Portal (Admin role)
 │       ├── dashboard/            # High-level KPIs & sales analytics
-│       ├── products/             # Catalog management, inventory & pricing
+│       ├── products/             # Catalog management, position sorting & inventory
 │       ├── orders/               # Order fulfillment & wire payment audit
 │       ├── pos/                  # Point-of-Sale terminal
 │       ├── rfq/                  # RFQ processing & quotation builder
 │       └── settings/             # Global store configurations & banners
-├── components/                   # Reusable React components
-│   ├── account/                  # Address forms, profile cards
-│   ├── admin/                    # POS controls, document viewers, data tables
+│
+├── components/                   # Modular React components organized by domain
+│   ├── admin/                    # Administrative management components
+│   │   ├── ProductTable.tsx      # Catalog table with Serial No column & drag handles
+│   │   ├── ProductTableRow.tsx   # Individual table row with three-dot Sort action trigger
+│   │   ├── ProductSortModal.tsx  # Numeric repositioning modal with automated shifting
+│   │   └── AdminPos.tsx          # Showroom POS terminal barcode scanner & sales form
 │   ├── auth/                     # Login modal, signup forms, Google button
-│   ├── cart/                     # CartDrawer, CheckoutModal, PriceBreakdown
+│   ├── cart/                     # CartDrawer, CheckoutModal, OrderPlacedModal
 │   ├── common/                   # Honeypots, badges, status pills, modals
-│   ├── layout/                   # Header, MegaMenu, Footer, MobileNav
-│   └── products/                 # ProductCard, VolumePricingTable, ImageGallery
-├── config/                       # Business profile & environment configurations
-├── hooks/                        # Custom React hooks (useMediaQuery, useDebounce)
+│   ├── home/                     # FeaturedProducts (sequential sort_order ASC), Hero banners
+│   ├── layout/                   # Header, LocationModal, MobileDrawer, Footer
+│   └── products/                 # ProductCard, VolumePricingTable, ImageGallery, Filters
+│
 ├── lib/                          # Utility libraries, formatters, and contexts
-│   ├── AuthContext.tsx           # Customer & Admin authentication state
-│   ├── CartContext.tsx           # Shopping cart synchronization & persistence
-│   ├── formatters.ts             # Currency, date, and dimension formatting
-│   └── pdf-generator.ts          # Client-side fallback generators (when offline)
-├── services/                     # Typed API client services
-│   ├── api-client.ts             # Central Axios/Fetch HTTP client abstraction
+│   ├── api.ts                    # Centralized fetch client with Sanctum token handling
+│   ├── PreferencesContext.tsx    # Location and USD currency context (language switching removed)
+│   ├── services/                 # API service adapters (products.ts, etc.)
+│   └── utils.ts                  # Tailwind class merge helper (cn)
+│
+├── services/                     # Domain API client services
+│   ├── product.service.ts        # Catalog browsing, manual sequence API, Offer Sheets
 │   ├── order.service.ts          # Order creation, tracking & PDF download
-│   ├── product.service.ts        # Catalog browsing, specs & Offer Sheets
 │   └── auth.service.ts           # Authentication & token management
+│
 └── types/                        # Global TypeScript interface definitions
 ```
 
@@ -78,126 +84,84 @@ src/
 
 The platform strategically balances Server Components (RSC) and Client Components (`"use client"`):
 
-### Server Components (Default)
+### A. Server Components (RSC - Default)
 Used for fast initial rendering, search engine crawlability (SEO), and minimal JavaScript client payloads:
-* Product Detail Pages (`src/app/products/[slug]/page.tsx`): Pre-renders technical specs, packaging details, and dynamic Open Graph tags.
-* Homepage (`src/app/page.tsx`): Pre-renders hero banners, featured categories, and trending products.
-* Static Legal Pages: Privacy policy, terms of service, and compliance credentials.
+* **Product Detail Pages (`src/app/products/[slug]/page.tsx`)**: Pre-renders technical specs, packaging details, and dynamic Open Graph tags.
+* **Homepage (`src/app/page.tsx`)**: Pre-renders hero banners, category grids, and SEO metadata.
+* **Compliance & Legal Pages**: Server-rendered static credentials, terms of service, and privacy policy.
 
-### Client Components (`"use client"`)
+### B. Client Components (`"use client"`)
 Used wherever user interaction, local browser state, or authenticated session tokens are required:
-* `CheckoutModal.tsx`: Manages interactive checkout wizard, dynamic address creation, shipping quote selection, and the Order Placed confirmation state.
-* `CartDrawer.tsx` & `CartContext.tsx`: Tracks shopping bag items, MOQ calculations, and quantity increments in `localStorage`.
-* `POS Terminal` (`src/app/ayc/pos/page.tsx`): High-speed barcode scanning, line item adjustments, and receipt generation.
+* **`ProductTable.tsx` & `ProductSortModal.tsx`**: Manages interactive manual product sequence reordering, drag-and-drop operations, and optimistic serial number recalculations.
+* **`CheckoutModal.tsx` & `OrderPlacedModal.tsx`**: Multi-step B2B checkout form with consignee details, shipping method selection, payment selection, and post-order document retrieval.
+* **`CartDrawer.tsx` & `CartContext.tsx`**: Tracks wholesale carton increments, MOQ validations, and local storage synchronization.
 
 ---
 
-## 4. UI Design System & Token Architecture
+## 4. Product Serial Number & Position Sorting Architecture
 
-The design system is built with Tailwind CSS using semantic design tokens defined in `src/app/globals.css`:
+In the administrative catalog ([`ProductTable.tsx`](file:///Users/labibhasan/Documents/AYC/src/components/admin/ProductTable.tsx)), products are rendered with an explicit **Serial No.** column:
 
-```css
-:root {
-  --background: 0 0% 100%;
-  --foreground: 222.2 84% 4.9%;
-  --card: 0 0% 100%;
-  --card-foreground: 222.2 84% 4.9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 222.2 84% 4.9%;
-  --primary: 221.2 83.2% 53.3%;
-  --primary-foreground: 210 40% 98%;
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --muted: 210 40% 96.1%;
-  --muted-foreground: 215.4 16.3% 46.9%;
-  --accent: 210 40% 96.1%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 210 40% 98%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --ring: 221.2 83.2% 53.3%;
-  --radius: 0.75rem;
-}
+```text
+Table Layout:
+Drag Handle | Checkbox | Serial No. | Image | ID | Product | Brand | Categories | Price | Stock | MOQ | Status | Actions
 ```
 
-### Visual Standards
-* **Typography**: Clean, highly readable sans-serif typography (Inter & Outfit) with dedicated monospace styling for SKUs, order references, and monetary values.
-* **Dark / Light Modes**: Full dual-theme support using Tailwind's `class` strategy.
-* **Component Encapsulation**: Interactive cards, buttons, badges, and modals use predefined semantic classes (`bg-card`, `bg-secondary/50`, `border-border`, `text-primary`) ensuring uniform visual hierarchy.
+### Component Breakdown:
+1. **`ProductTable.tsx`**:
+   - Manages catalog state and listens for sort updates.
+   - Computes 1-based serial numbers (`1, 2, 3...`) reflecting the product's position within the full catalog order.
+   - Preserves correct serial numbers during keyword search, brand filtering, category filtering, and pagination.
+2. **`ProductTableRow.tsx`**:
+   - Renders individual product cells and registers drag handle hooks (`useSortable`).
+   - Houses the three-dot dropdown action menu with the **Sort** trigger button.
+3. **`ProductSortModal.tsx`**:
+   - Prompts the administrator to enter a target numeric position (`1` to `totalProducts`).
+   - Executes automatic sequential shifting: moving a product to position $K$ shifts intervening items accordingly without creating duplicate ranks.
+   - Dispatches `PUT /api/v1/products/reorder` with updated `{id, sort_order}` pairs.
 
 ---
 
-## 5. State Management & Context Architecture
+## 5. Storefront Featured Products Ordering
 
-Global state is partitioned into specialized React Contexts:
+In [`FeaturedProducts.tsx`](file:///Users/labibhasan/Documents/AYC/src/components/home/FeaturedProducts.tsx):
+- Queries `GET /api/v1/homepage/featured-products`, which returns published featured products ordered strictly by `sort_order ASC`.
+- The relative sequence established in the administrative catalog is preserved 1:1 on the public storefront.
+- Pinned products with lower `sort_order` values appear ahead of unpinned items; unpinned items with earlier manual positions never appear behind unpinned items with later manual positions.
+- Temporary smoke-test copy (`"Wholesale-ready styles, curated for global buyers."`) has been removed, ensuring a clean presentation conforming to the high-contrast B2B design system.
 
-```mermaid
-graph TD
-    AppRoot["Next.js App Root Layout"]
-    
-    AppRoot --> AuthProvider["AuthContext<br/>User session, Sanctum token, role, verified status"]
-    AuthProvider --> CartProvider["CartContext<br/>Active cart items, pricing modes, MOQ validation"]
-    CartProvider --> AddressProvider["AddressState<br/>Selected consignee, saved delivery addresses"]
-    
-    CartProvider --> UIComponents["UI: CheckoutModal, CartDrawer, POS Terminal"]
+---
+
+## 6. Design System Tokens & Styling (Tailwind CSS 4)
+
+The application utilizes Tailwind CSS 4 with semantic CSS variables defined in `@theme`:
+* `--color-primary`: Brand action color for buttons, active tabs, and links.
+* `--color-background` / `--color-foreground`: High-contrast root surface and typography.
+* `--color-card` / `--color-card-foreground`: Elevated surface for product cards, tables, and dialogs.
+* `--color-border`: Subdued borders separating table rows and form controls.
+* `--color-muted` / `--color-muted-foreground`: Secondary informational labels.
+
+### Native Browser Translation Compatibility
+All proprietary internal translation scripts, dictionary files (`translations.ts`), and language modals were purged. The storefront root layout is declared canonically as `<html lang="en" dir="ltr">`, allowing native browser translation engines (Google Chrome, Safari, Edge) to translate content seamlessly without script conflicts.
+
+---
+
+## 7. Testing & Verification Commands
+
+```bash
+# Static type checking across all frontend files
+npx tsc --noEmit
+
+# Product serial number and position sorting unit tests
+npx tsx tests/product-serial-number-and-position-sorting.test.ts
+
+# Storefront featured products sequence reconciliation tests
+npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts
+npx tsx tests/storefront-featured-products-ordering-cases.test.ts
+
+# Drag-and-drop table container registration tests
+npx tsx tests/admin-drag-drop-reorder.test.ts
+
+# Turbopack production compilation
+npm run build
 ```
-
-### 1. `AuthContext.tsx`
-* Stores authenticated customer or administrator profile.
-* Manages Sanctum Bearer token in secure cookie / memory.
-* Tracks `isEmailVerified` flag: Immediately signals to checkout components whether the customer is authorized to place orders.
-* Provides `login()`, `logout()`, `verifyEmail()`, and `refreshUser()` actions.
-
-### 2. `CartContext.tsx`
-* Manages local and server-synchronized cart line items.
-* Enforces single-order compatibility: Automatically warns if a buyer attempts to add Pre-Order garments to a Ready-Stock cart.
-* Calculates subtotal, volume discount reductions, and total unit counts in real time.
-
----
-
-## 6. Typed API Client Layer (`apiClient`)
-
-Frontend HTTP communication is centralized in `src/services/api-client.ts`:
-
-```typescript
-// Core download helper for commercial PDFs
-async downloadBlob(endpoint: string, options?: RequestInit): Promise<{ blob: Blob; filename: string }> {
-  const token = this.getToken();
-  const headers = new Headers(options?.headers || {});
-  if (token) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
-  headers.set("Accept", "application/pdf");
-
-  const res = await fetch(`${this.baseUrl}${endpoint}`, {
-    ...options,
-    headers,
-  });
-
-  if (!res.ok) {
-    throw new Error(`Failed downloading document: HTTP ${res.status}`);
-  }
-
-  // Extract canonical filename from Content-Disposition header
-  const disposition = res.headers.get("content-disposition") || "";
-  const filenameMatch = disposition.match(/filename="?([^";]+)"?/);
-  const filename = filenameMatch ? filenameMatch[1] : "document.pdf";
-  const blob = await res.blob();
-
-  return { blob, filename };
-}
-```
-
-### Key Client Features
-* **Automatic Bearer Token Injection**: Seamlessly attaches authenticated customer Sanctum tokens.
-* **Blob Download Trigger**: `triggerBlobDownload(blob, filename)` automatically constructs an object URL and triggers a native browser download without opening blank tabs.
-* **Error Normalization**: Maps backend validation errors (`422`), authentication errors (`401`), and verification barriers (`403 EMAIL_VERIFICATION_REQUIRED`) into user-friendly toast notifications.
-
----
-
-## 7. Related Documentation
-
-* **[AUTHENTICATION_AND_VERIFICATION.md](AUTHENTICATION_AND_VERIFICATION.md)**: Frontend login and email verification handling.
-* **[ORDERS_AND_CHECKOUT.md](ORDERS_AND_CHECKOUT.md)**: Checkout modal component architecture.
-* **[PRODUCT_OFFER_SHEETS.md](PRODUCT_OFFER_SHEETS.md)**: Product Offer Sheet download flows.

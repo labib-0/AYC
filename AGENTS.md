@@ -7,3 +7,84 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# AYAAN CLOTHING (AYC) — AI Agent Operational & Architectural Directives
+
+**Document Purpose**: Definitive guidelines, architectural constraints, test expectations, and operational boundaries for AI coding agents working in the AYC repository.
+**Audience**: AI Agents, LLM Pair Programmers, Software Engineers.
+**Authoritative Status**: Active Repository Directive.
+
+---
+
+## 1. Core Architectural Directives
+
+1. **Decoupled Topology**:
+   - The frontend is built on **Next.js 16.3.2** (Turbopack, App Router, React 19) located at the repository root and `src/`.
+   - The backend is built on **Laravel 13.x** (PHP 8.4) located in `backend/`.
+   - Storefront and admin share the Next.js App Router codebase. Admin routes live under `src/app/ayc/` and receive administrative header injection via `scripts/admin-proxy.js` on port 3001.
+   - Database persistence is **PostgreSQL 16** (`ayaan_production` in production, `ayaan_testing` in test suites).
+   - In-memory caching, sessions, and queues are managed via **Redis 7.x** (DB 0: Cache, DB 1: Queues).
+
+2. **Single-Pointer Shared-Release Deployment Model**:
+   - Production lives on an isolated Hostinger VPS (`200.97.169.230`) under `/var/www/ayaan`.
+   - The active release is pointed to by atomic symlink `/var/www/ayaan/current -> /var/www/ayaan/releases/release_<timestamp>_<sha>`.
+   - Both frontend and backend reside inside the **same immutable release directory** to guarantee 100% commit SHA parity.
+   - Persistent storage, media files, and environment files reside in `/var/www/ayaan/shared/` and are symlinked into active releases.
+   - Never mutate files directly in `/var/www/ayaan/current/` or `/var/www/ayaan/releases/`.
+
+3. **Authoritative Git Repository & CI/CD Deployment Rules**:
+   - The authoritative production remote is **`ayaanclproject26-max/ayaan`**.
+   - Primary deployment branch is **`main`**. In GitHub Actions, pushes to `main` run frontend and backend validation; deployment to the production VPS is triggered only when the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` and both validation jobs pass.
+   - Pushes to **`backend-development`** and pull requests strictly run validation only and never deploy to production.
+   - Manual production deployments via `workflow_dispatch` require explicit authorization (`enable_deployment: true`) targeting branch `main`.
+   - **Tri-Tier Environment Model**:
+     - *GitHub Actions Validation*: Automated CI running linters, tests, and builds in isolated Ubuntu runners.
+     - *Vercel Deployment*: Optional frontend-only preview deployments, strictly decoupled from the production database and backend.
+     - *Production VPS Deployment*: Full-stack atomic single-pointer release to Hostinger VPS `200.97.169.230` under `/var/www/ayaan/current`.
+
+---
+
+## 2. Platform Invariants & Rules
+
+1. **Product Position Sorting & Serial Numbers**:
+   - Products maintain a manual integer `sort_order` column (`0, 1, 2...`).
+   - The admin UI displays an explicit `Serial No.` column (`1, 2, 3...`) reflecting this order.
+   - Repositioning via the three-dot Sort modal or drag-and-drop must preserve sequential ordering without duplicate ranks.
+   - **Pinned Hierarchy Invariant**: Products flagged `is_pinned = true` must always remain at the top of the catalog (`sort_order` preceding all unpinned products).
+   - **Storefront Featured Ordering Invariant**: The storefront Featured Products section must strictly follow the admin catalog sequence (`sort_order ASC`), without pinned items artificially displacing earlier manual catalog entries.
+
+2. **Commercial Export Documents**:
+   - **Product Offer Sheets**: Canonical 2–3-page product specification PDFs pre-generated, compressed ($\le 1.5$ MB target, 2.0 MB hard limit), and cached on disk. Order downloads merge these pre-generated PDFs using `PdfMergerService`.
+   - **Proforma Invoices (PI)**: Dynamic order-specific documents generated on-the-fly containing banking coordinates and order pricing.
+   - **SHA-256 Byte Parity**: The exact PDF artifact downloaded by the browser must be identical to the PDF attached to transactional order emails.
+
+3. **Mandatory Identity Verification**:
+   - All buyers must verify their email address before completing checkout. The middleware `EnsureEmailIsVerified` guards commercial order creation.
+   - Google OAuth (Socialite) is strictly isolated to customer accounts and cannot grant administrative role privileges.
+
+4. **Explicitly Excluded Feature Boundary**:
+   - **Do NOT start, design, implement, or create specifications for the Admin Page Builder / CMS feature**. It is an unapproved future initiative.
+
+---
+
+## 3. Testing & Verification Standards
+
+Before completing any task, agents must run the relevant test suites:
+- **Frontend Typecheck**: `npx tsc --noEmit`
+- **Product Sorting & Reconciliation**:
+  - `npx tsx tests/product-serial-number-and-position-sorting.test.ts`
+  - `npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts`
+  - `npx tsx tests/storefront-featured-products-ordering-cases.test.ts`
+  - `npx tsx tests/admin-drag-drop-reorder.test.ts`
+- **Deployment Safety Guard**: `node --test tests/deploy-production-script.test.mjs` (55 tests)
+- **Production Build**: `npm run build`
+- **Backend Tests**: `cd backend && ./vendor/bin/phpunit`
+
+---
+
+## 4. Documentation & Ground-Truth Governance
+
+1. **Zero Fabrication**: Never invent undocumented endpoints, fake test results, speculative configurations, or nonexistent features.
+2. **Preserve Historical Records**: Never delete historical QA reports (`docs/qa/`) or deployment audit logs. They are permanent verification evidence.
+3. **Zero Secrets in Documentation**: Never commit or document real passwords, API secret keys, database credentials, or private SSH keys.
+4. **Authoritative Master Index**: Maintain cross-links in [`docs/README.md`](docs/README.md) and record all documentation files in [`docs/architecture/documentation-inventory.md`](docs/architecture/documentation-inventory.md).

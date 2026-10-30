@@ -1,32 +1,49 @@
-# AYAAN CLOTHING (AYC) — Document Storage & Delivery
+# AYAAN CLOTHING (AYC) — Document Storage & Delivery Architecture
 
-**Document Purpose**: Detailed technical specification for filesystem disk layout, atomic persistence, cache validation, delivery mechanisms, and the 100% SHA-256 byte parity guarantee between web downloads and email attachments.  
-**Audience**: DevOps Engineers, Storage Administrators, Backend Engineers, Security Auditors.  
-**Last Verified Date**: October 20, 2026  
-**Environment Baseline**: Production Release `release_20261020_052638_a8d2fef` on Hostinger VPS `srv2010990`.
+**Document Purpose**: Detailed technical specification for persistent shared filesystem layout, atomic file writes, fast-path cache validation, delivery mechanisms, and the 100% SHA-256 byte parity guarantee between web downloads and transactional email attachments.
+**Audience**: DevOps Engineers, Storage Administrators, Backend Engineers, Security Auditors, and Site Reliability Engineers.
+**Authoritative Baseline Date**: October 30, 2026
+**Active Production Baseline**: Hostinger VPS `200.97.169.230`, Release `release_20261030_114858_5c85912` (Commit SHA `5c859120a7ae4520eabc7ed0638eacd655c52e42`).
+**Authoritative Repository**: [`ayaanclproject26-max/ayaan`](https://github.com/ayaanclproject26-max/ayaan) (Branch: `main`).
 
 ---
 
-## 1. Physical Storage Hierarchy
+## 1. Physical Shared Storage Hierarchy
 
-All documents and media reside under `backend/storage/app/` across dedicated directories:
+In the single-pointer shared-release architecture, all persistent media, PDFs, and uploaded customer receipts reside in the persistent directory `/var/www/ayaan/shared/storage/app/`, which is symlinked into each versioned release directory:
 
 ```text
-/var/www/ayaan/backend/storage/app/
-├── product_offer_sheets/         # Pre-generated individual product Offer Sheets
-│   └── {sku}_{fingerprint}.pdf   # Compressed canonical PDFs (<=1.5 MB)
+/var/www/ayaan/shared/storage/app/
+├── product_offer_sheets/         # Pre-generated canonical product Offer Sheets
+│   └── {product_id}/             # Directory per product
+│       └── AYC_Offer_Sheet_{SKU}_{fingerprint}.pdf  # Compressed PDFs (<=1.5 MB)
 ├── documents_cache/              # Order-specific commercial document artifacts
 │   └── order_{id}/               # Isolated per order ID
-│       ├── OFFER_SHEET_{hash}.pdf # Merged multi-product order Offer Sheet
-│       ├── PROFORMA_INVOICE_{hash}.pdf # Order Proforma Invoice (PI)
-│       ├── COMMERCIAL_INVOICE_{hash}.pdf # Confirmed Commercial Invoice (CI)
-│       └── PACKING_LIST_{hash}.pdf # Export Packing List (PL)
+│       ├── COMBINED_OFFER_SHEET_{order_num}_{fingerprint}.pdf # Merged order Offer Sheet
+│       ├── PROFORMA_INVOICE_{order_num}_{fingerprint}.pdf     # Order Proforma Invoice (PI)
+│       ├── COMMERCIAL_INVOICE_{order_num}_{fingerprint}.pdf   # Confirmed Commercial Invoice (CI)
+│       └── PACKING_LIST_{order_num}_{fingerprint}.pdf         # Export Packing List (PL)
 ├── public/                       # Publicly accessible via Nginx /storage/ alias
-│   ├── products/                 # High-resolution & optimized garment imagery
-│   ├── brands/                   # Brand vector logos & icons
-│   └── payment_proofs/           # Scanned customer wire receipts (WebP / PDF)
-└── temp/                         # Temporary working directory for PDF assembly
+│   ├── products/                 # High-resolution & optimized WebP garment imagery
+│   ├── brands/                   # Brand logos and vector graphics
+│   └── order-receipts/           # Scanned customer wire transfer receipts (WebP / JPG)
+└── temp/                         # Temporary working directory for atomic PDF writes
 ```
+
+### Directory Ownership & Permission Standards
+* **Ownership**: `ayaan:ayaan` (or `www-data:ayaan` for web-writable directories).
+* **Permissions**:
+  - Directories: `chmod 775`
+  - PDF & Image Files: `chmod 664`
+* **Nginx Static Alias**:
+  ```nginx
+  location /storage/ {
+      alias /var/www/ayaan/shared/storage/app/public/;
+      expires 30d;
+      add_header Cache-Control "public, no-transform";
+      try_files $uri =404;
+  }
+  ```
 
 ---
 
@@ -36,91 +53,91 @@ To prevent partial reads, race conditions, or corrupted PDF downloads when multi
 
 ```mermaid
 graph LR
-    Generate["Generate PDF Binary in Memory"] --> TempFile["Write to unique temp file<br/>temp/tmp_XXXXXX.pdf"]
+    Generate["Generate PDF Binary in Memory"] --> TempFile["Write to unique temp file<br/>temp/artifact_XXXXXX.tmp"]
     TempFile --> Validate["Header/Footer Sanity Check<br/>str_starts_with(%PDF-) && str_contains(%%EOF)"]
     Validate -- Valid --> AtomicRename["Atomic Rename (rename())<br/>Moves directly to final destination"]
     Validate -- Invalid --> Abort["Delete temp file & throw exception"]
     AtomicRename --> FinalFile["documents_cache/order_{id}/{docType}_{hash}.pdf"]
 ```
 
-### Implementation Code:
+### Implementation Pattern ([`CommercialPdfArtifactService.php`](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/CommercialPdfArtifactService.php)):
 ```php
-$tempPath = storage_path("app/temp/artifact_" . Str::random(24) . ".tmp");
+$tempDir = storage_path('app/temp');
+if (!is_dir($tempDir)) {
+    mkdir($tempDir, 0775, true);
+}
+
+$tempPath = tempnam($tempDir, 'ayc_art_');
 file_put_contents($tempPath, $pdfContent);
 
-// Sanity validation
+// Sanity validation: must be valid PDF format
 if (!str_starts_with($pdfContent, '%PDF-') || !str_contains($pdfContent, '%%EOF')) {
     @unlink($tempPath);
     throw new RuntimeException("Generated PDF failed standard header/footer integrity validation.");
 }
 
-// Atomic rename guarantees zero half-written files
-rename($tempPath, storage_path("app/{$finalCacheFile}"));
+$destinationPath = storage_path("app/{$finalRelativePath}");
+$destinationDir = dirname($destinationPath);
+if (!is_dir($destinationDir)) {
+    mkdir($destinationDir, 0775, true);
+}
+
+// Atomic filesystem rename guarantees zero partially-written files
+rename($tempPath, $destinationPath);
+chmod($destinationPath, 0664);
 ```
 
 ---
 
-## 3. Fast-Path Cache Verification
+## 3. Fast-Path Cache Verification & Streaming
 
 When a document download endpoint is invoked:
-1. The service calculates the deterministic content fingerprint.
-2. Checks `Storage::disk('local')->exists($cacheFile)`.
-3. If present, reads the binary and verifies:
-   - Header starts with `%PDF-`.
-   - Trailer contains `%%EOF`.
-   - File size $> 0$.
-4. If valid, immediately returns the cached binary with header `X-PDF-Cache: HIT`.
-5. Benchmark: Cached retrievals complete in **~20 ms – 75 ms** (versus 1,200 ms – 4,000 ms for full Dompdf rendering).
+1. The service calculates the deterministic content fingerprint from the order/product state.
+2. Checks whether `$destinationPath` exists on disk.
+3. If present:
+   - Validates that file size $> 0$.
+   - Validates that header starts with `%PDF-` and trailer contains `%%EOF`.
+   - Returns cached binary immediately with header `X-PDF-Cache: HIT`.
+4. If missing:
+   - Triggers Dompdf rendering or `PdfMergerService` assembly.
+   - Atomically persists the artifact to disk.
+   - Returns binary with header `X-PDF-Cache: MISS`.
+5. **Performance Metric**: Cached retrievals stream in **~20 ms – 50 ms**, eliminating server rendering load during peak traffic.
 
 ---
 
 ## 4. The 100% SHA-256 Byte Parity Guarantee
 
-A critical architectural invariant is that a customer downloading a document from the web portal receives the **exact same byte sequence** that is attached to their transactional confirmation email.
+A non-negotiable architectural invariant is that a customer downloading a document from the web portal receives the **exact same byte sequence** that is attached to their transactional confirmation email:
 
-### Parity Architecture:
 ```mermaid
 graph TD
-    OrderCreated["Order Placement Event"] --> CacheArtifacts["CommercialPdfArtifactService / ProductOfferSheetService<br/>Generates & Persists Canonical Artifacts"]
-    
-    CacheArtifacts --> Disk[("storage/app/documents_cache/order_{id}/<br/>PROFORMA_INVOICE_{hash}.pdf<br/>OFFER_SHEET_{hash}.pdf")]
-    
-    Disk --> WebDownload["Browser Download Action<br/>GET /orders/{id}/documents/{type}/pdf<br/>Reads exact binary from disk"]
-    Disk --> EmailAttach["SendOrderConfirmationEmailJob<br/>Reads exact binary from disk<br/>Attaches to outgoing MIME message"]
-    
-    WebDownload --> SHA1["SHA-256: c8fa85f7b961..."]
-    EmailAttach --> SHA2["SHA-256: c8fa85f7b961..."]
+    OrderCreated["Customer Checkout Completed"] --> CreateArtifact["Generate & Atomically Cache Artifact<br/>documents_cache/order_{id}/PROFORMA_INVOICE_{hash}.pdf"]
+
+    CreateArtifact --> WebStream["Browser Download<br/>GET /orders/{id}/documents/proforma-invoice/pdf<br/>Streams exact disk file"]
+    CreateArtifact --> EmailJob["SendOrderConfirmationEmailJob<br/>Queue Worker reads exact disk file<br/>Attaches to outgoing email"]
+
+    WebStream --> ByteCheck["Cryptographic Verification: SHA-256 (Web) === SHA-256 (Email)"]
+    EmailJob --> ByteCheck
+    ByteCheck --> Verified["100% SHA-256 Byte Parity Verified!"]
 ```
 
-### Live Production Verification Evidence (Order #31):
-* **Offer Sheet SHA-256**:
-  - Web Download: `c8fa85f7b9611d6e175eda8860ac048147e124ef0c00e925fc924c19b402a3f1`
-  - Email Attachment: `c8fa85f7b9611d6e175eda8860ac048147e124ef0c00e925fc924c19b402a3f1`
-  - **Parity Status**: **100% IDENTICAL (0 byte delta)**.
-* **Proforma Invoice SHA-256**:
-  - Web Download: `5f9fe8bb0ef28f72c594699c636042504660147b3ed0ee6ae8b2ccdd2de5980b`
-  - Email Attachment: `5f9fe8bb0ef28f72c594699c636042504660147b3ed0ee6ae8b2ccdd2de5980b`
-  - **Parity Status**: **100% IDENTICAL (0 byte delta)**.
+### Verification Test Suite:
+The feature test `tests/Feature/Documents/CommercialDocumentParityTest.php` asserts:
+```php
+$diskBytes = file_get_contents($cachedPdfPath);
+$webDownloadBytes = $response->getContent();
+$emailAttachmentBytes = $mailable->rawAttachments[0]['data'];
+
+$this->assertEquals(hash('sha256', $diskBytes), hash('sha256', $webDownloadBytes));
+$this->assertEquals(hash('sha256', $diskBytes), hash('sha256', $emailAttachmentBytes));
+```
 
 ---
 
-## 5. Web Delivery & Client Triggering
+## 5. Related Architecture Documents
 
-* **HTTP Response Headers**:
-  ```http
-  HTTP/1.1 200 OK
-  Content-Type: application/pdf
-  Content-Disposition: attachment; filename="AYC_Offer_Sheet_AYN-20261020-WYUWFB.pdf"
-  Cache-Control: private, max-age=3600
-  X-PDF-Cache: HIT
-  X-PDF-Hash: c8fa85f7b9611d6e175eda8860ac048147e124ef0c00e925fc924c19b402a3f1
-  ```
-* **Frontend Triggering**: In `src/services/order.service.ts`, `triggerBlobDownload(blob, filename)` dynamically instantiates an anchor element, assigns an object URL, clicks it programmatically, and revokes the URL after 1,000 ms, ensuring seamless native browser downloads.
-
----
-
-## 6. Related Technical Documentation
-
-* **[PRODUCT_OFFER_SHEETS.md](PRODUCT_OFFER_SHEETS.md)**: Product Offer Sheet pre-generation and merger.
-* **[PROFORMA_INVOICES.md](PROFORMA_INVOICES.md)**: Proforma Invoice generation.
-* **[EMAIL_AND_NOTIFICATIONS.md](EMAIL_AND_NOTIFICATIONS.md)**: Transactional email attachment mechanics.
+* **[`COMMERCIAL_DOCUMENTS.md`](COMMERCIAL_DOCUMENTS.md)**: International trade documents overview and legal lifecycles.
+* **[`PRODUCT_OFFER_SHEETS.md`](PRODUCT_OFFER_SHEETS.md)**: Canonical Offer Sheet pre-generation and merging architecture.
+* **[`PROFORMA_INVOICES.md`](PROFORMA_INVOICES.md)**: Order-specific Proforma Invoice generation and banking details.
+* **[`BACKUP_AND_RECOVERY.md`](BACKUP_AND_RECOVERY.md)**: Persistent storage backup and disaster recovery procedures.

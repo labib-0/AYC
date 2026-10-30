@@ -1,62 +1,79 @@
-# Admin, POS & Permissions — AYAAN CLOTHING (AYC)
+# AYAAN CLOTHING (AYC) — Admin POS Terminal & RBAC Permissions Reference
 
-> [!NOTE]
-> **Canonical Notice**: This historical document has been modernized and superseded by the authoritative canonical reference at **[docs/CUSTOMERS_AND_ADMINISTRATION.md](CUSTOMERS_AND_ADMINISTRATION.md)**. Please consult `CUSTOMERS_AND_ADMINISTRATION.md` for current administrative portals, RBAC, and POS terminal architectures.
-
-## 1. Administrative Architecture (`/ayc`)
-
-The AYC Management Portal is hosted under the unified `/ayc` namespace and served via an isolated Node.js gateway process (`scripts/admin-proxy.js`) running on port 3001. This guarantees that intensive administrative tasks (batch inventory adjustments, PDF compilations, POS transactions) do not impact customer storefront performance.
-
----
-
-## 2. Admin Portal Functional Modules
-
-### A. Executive Dashboard (`/ayc/dashboard`)
-* **Real-Time KPIs**: Total wholesale revenue, monthly sales volume, pending payment proofs, and pending shipments.
-* **Fulfillment Pipeline Counter**: Live badge indicators for orders requiring immediate attention (`pending_verification`, `processing`).
-* **Inventory Alerts**: Automatic highlighting of stock lots with inventory below the package MOQ threshold.
-
-### B. Product Catalog Management (`/ayc/products`)
-* **Product Authoring**: Intuitive modal workflow for creating and editing styles with multi-image upload, 3-tier volume price setup, and package assortment allocation.
-* **Featured & Pinned Controls**: One-click actions to pin clearance lots to the top of catalog sorting or feature styles on the homepage.
-* **Storefront Visibility**: Allows hiding products from public browsing while keeping them active for showroom POS sales.
-
-### C. Order Verification & Logistics (`/ayc/orders`)
-* **Receipt Review Modal**: Inspects uploaded wire transfer receipts with zoom capabilities.
-* **Status Progression**: Form-validated verification and rejection workflows with mandatory audit notes.
-* **Carrier Tracking Assignment**: Direct input of courier details (Aramex, DHL, Ocean) and tracking AWB links.
+**Document Purpose**: Definitive technical specification and operational manual for the Factory Showroom Point-of-Sale (POS) terminal, barcode scanning workflows, walk-in buyer creation, immediate inventory deductions, and granular Role-Based Access Control (RBAC).
+**Audience**: Showroom Operators, Cashiers, Merchandisers, Store Managers, System Auditors, and Backend Developers.
+**Authoritative Baseline Date**: October 30, 2026
+**Active Production Baseline**: Hostinger VPS `200.97.169.230`, Release `release_20261030_114858_5c85912` (Commit SHA `5c859120a7ae4520eabc7ed0638eacd655c52e42`).
+**Authoritative Repository**: [`ayaanclproject26-max/ayaan`](https://github.com/ayaanclproject26-max/ayaan) (Branch: `main`).
 
 ---
 
-## 3. Point-of-Sale (POS) Showroom System (`/ayc/pos`)
+## 1. Showroom Point-of-Sale (POS) Terminal (`/ayc/pos`)
 
-The POS interface allows showroom sales representatives and warehouse cashiers to process in-person wholesale and sample sales while sharing the exact same inventory and order database:
+The POS interface ([`src/app/ayc/pos/page.tsx`](file:///Users/labibhasan/Documents/AYC/src/app/ayc/pos/page.tsx)) allows factory showroom sales representatives and warehouse cashiers to process in-person wholesale and sample sales while sharing the exact same PostgreSQL database, product catalog, and inventory engine:
 
 ```mermaid
 flowchart LR
-    Scan[Select / Scan Product] --> Cust[Select or Quick-Create Customer]
-    Cust --> Discount[Apply Coupon / Manual Discount]
-    Discount --> Pay[Select Cash / Card / Mobile Pay]
-    Pay --> Finalize[Finalize Sale]
-    Finalize --> Stock[Immediate Physical Stock Deduction]
-    Finalize --> Invoice[Print POS Wholesale Receipt]
+    Scan["Scan Hardware Barcode / Search SKU"] --> Select["Select Product & Assortment"]
+    Select --> Customer["Select or Quick-Create Walk-In Buyer"]
+    Customer --> Discount["Apply Coupon / Admin Discount (pos.discount)"]
+    Discount --> Payment["Select Payment (Cash / Card / Bank Wire)"]
+    Payment --> Finalize["Finalize Transaction (/api/v1/admin/pos/sale)"]
+    Finalize --> Stock["Atomic Database Stock Deduction"]
+    Finalize --> Receipt["Generate & Print POS Commercial Receipt"]
 ```
-
-### A. Walk-In Customer Invariants
-* **Minimal Friction**: Factory showroom walk-ins often prefer quick settlement. The quick-create customer modal requires only **Name** and **Phone Number**.
-* **Optional Email Rule**: Database migration `2026_10_09_170000` made the `email` field nullable on `users` and `orders`. Walk-in customers are not required to provide an email address.
-* **Default Walk-In Customer**: The POS system pre-selects a global walk-in customer profile (`walkinCustomer`) for instant counter sales.
-
-### B. Inventory & Discount Safeguards
-* **Zero Negative Stock**: POS lookups validate physical warehouse inventory in real time. Items with 0 units cannot be added to the POS cart.
-* **Granular Discount Authorization**: Cashiers can only enter custom line discounts if their assigned role contains the `pos.discount` permission. Standard cashiers are restricted to system-configured coupon codes.
-* **Immediate Settlement**: POS orders are created with `order_source: pos`, `payment_status: paid`, and `status: confirmed` (or `delivered`), ensuring cash drawers reconcile with stock movements.
 
 ---
 
-## 4. Role-Based Access Control (RBAC) Architecture
+## 2. Walk-In Customer Creation & Invariants
 
-AYC implements granular, table-driven RBAC to enforce the principle of least privilege across company departments:
+Factory showroom walk-in buyers frequently purchase samples or ready-stock surplus lots in person and require immediate settlement without lengthy online registration forms:
+
+### A. Minimal Friction Quick-Create
+* In [`AdminPos.tsx`](file:///Users/labibhasan/Documents/AYC/src/components/admin/AdminPos.tsx), the quick-create buyer dialog requires only:
+  - **Full Name** (e.g. `"John Smith"`)
+  - **Phone Number** (e.g. `"+880 1700-000000"`)
+* **Optional Email Address**: Database migration `2026_10_09_170000_make_user_email_nullable.php` made the `email` column nullable on `users` and `orders`. Walk-in showroom buyers are not forced to provide an email address.
+* **Default Walk-In Profile**: If the cashier does not enter a customer profile, the POS automatically assigns the transaction to the global system profile (`Walk-in Customer`).
+
+---
+
+## 3. Inventory Deduction & Transaction Mechanics
+
+Unlike storefront online orders (where inventory is decremented only after administrative bank payment confirmation), **POS orders decrement physical warehouse stock immediately and atomically**:
+
+1. **Service Execution**: Handled by [`App\Services\Order\AdminPosSaleService`](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Order/AdminPosSaleService.php).
+2. **Transaction Boundary**:
+   ```php
+   DB::transaction(function () use ($payload) {
+       // 1. Lock product inventory rows
+       $product = Product::where('id', $item['product_id'])->lockForUpdate()->firstOrFail();
+
+       // 2. Validate available stock
+       if ($product->stock < $item['quantity']) {
+           throw new InsufficientStockException("Insufficient stock for {$product->name}");
+       }
+
+       // 3. Atomically decrement stock
+       $product->decrement('stock', $item['quantity']);
+
+       // 4. Create confirmed order record
+       $order = Order::create([
+           'order_source' => 'pos',
+           'status' => 'confirmed',
+           'payment_status' => 'paid',
+           'fulfillment_status' => 'fulfilled',
+           // ...
+       ]);
+   });
+   ```
+3. **Receipt Generation**: Directly outputs a thermal-printable commercial POS receipt containing organization metadata, itemized price curves, coupon discounts, and cash change calculations.
+
+---
+
+## 4. Role-Based Access Control (RBAC) Permission Matrix
+
+AYC implements table-driven RBAC across database tables `roles`, `permissions`, `admin_roles`, and `role_permissions`:
 
 ```mermaid
 classDiagram
@@ -65,49 +82,46 @@ classDiagram
         +string name
         +string email
         +string role (admin / customer)
-        +string status (active / inactive)
+        +boolean is_super_admin
     }
-
     class Role {
         +bigint id
         +string name
         +string slug
-        +string description
     }
-
     class Permission {
         +bigint id
         +string name
         +string slug
-        +string group
     }
-
     User "many" <--> "many" Role : admin_roles
-    Role "many" <--> "many" Permission : role_permission
+    Role "many" <--> "many" Permission : role_permissions
 ```
 
-### A. Pre-Configured System Roles
-1. **Super Admin**: Unrestricted system access across catalog, finance, users, system settings, and RBAC matrix.
-2. **Merchandiser / Catalog Manager**: Authorized for `product.create`, `product.edit`, and `inventory.adjust`. Restricted from financial verification and RBAC roles.
-3. **Finance & Order Verifier**: Authorized for `order.view` and `payment.receipt.verify`. Reviews wire receipts and confirms payments.
-4. **Showroom POS Cashier**: Authorized for `pos.view` and `pos.create`. Limited to counter sales and stock lookups.
+### Complete Permission Code Matrix
+| Permission Slug | Functional Category | Description & Operational Boundary |
+| :--- | :--- | :--- |
+| `pos.view` | POS Terminal | Authorizes access to the `/ayc/pos` route and product lookup APIs. |
+| `pos.create` | POS Terminal | Authorizes finalizing sales transactions (`POST /api/v1/admin/pos/sale`). |
+| `pos.discount` | POS Terminal | Authorizes cashiers to apply custom item-level or order-level discounts. |
+| `product.view` | Catalog | Authorizes viewing product listings, inventory levels, and costs. |
+| `product.create` | Catalog | Authorizes creating new catalog items and uploading media. |
+| `product.edit` | Catalog | Authorizes updating product prices, descriptions, and sort order. |
+| `product.delete` | Catalog | Authorizes soft-deleting catalog products. |
+| `order.view` | Orders | Authorizes viewing customer order records and tracking details. |
+| `order.edit` | Orders | Authorizes updating order shipping status and tracking numbers. |
+| `payment.receipt.view` | Finance | Authorizes inspecting uploaded wire transfer receipt proofs. |
+| `payment.receipt.verify`| Finance | Authorizes approving payments and transitioning orders to `confirmed`. |
+| `rfq.manage` | Sourcing | Authorizes reviewing buyer tech-packs and issuing formal quotes. |
+| `admin.manage` | Administration | Authorizes creating administrative staff accounts and assigning roles. |
 
-### B. Granular Permission Slugs
-*(Note: Consult canonical **[CUSTOMERS_AND_ADMINISTRATION.md](CUSTOMERS_AND_ADMINISTRATION.md)** and **[PRODUCTION_STATE_AUDIT.md](PRODUCTION_STATE_AUDIT.md)** for the 143 verified production permission slugs).*
-* `product.create`, `product.edit`, `product.delete`: Product catalog CRUD operations.
-* `inventory.adjust`: Warehouse inventory edits and physical count reconciliations.
-* `order.view`, `order.update_status`: Customer order management, carrier assignment, tracking updates.
-* `payment.receipt.verify`, `payment.receipt.reject`: Approve or reject buyer wire transfer receipts (supersedes legacy label `orders.verify_payment`).
-* `pos.view`: View POS showroom terminal, inventory, and calculate totals (supersedes legacy label `pos.access`).
-* `pos.create`: Execute showroom counter sales (supersedes legacy label `pos.operate`).
-* `pos.discount`: Apply manual line discounts on POS orders (supersedes legacy label `pos.discounts`).
-* `coupon.view`, `coupon.create`: Marketing coupon management and staff commission binding.
-* `role.view`, `role.create`, `role.edit`, `permission.view`: RBAC management via `role_permissions`.
-* `settings.view`, `settings.edit`: Update corporate contact details and business rules.
+### Super Administrator Bypass
+Users possessing `is_super_admin: true` or assigned the `super_admin` role automatically bypass all granular permission checks.
 
-### C. Admin Security & Middleware
-All administrative requests pass through `RequirePermission` middleware (aliased as `permission:slug`):
-* If the user account has `status: inactive`, all requests are terminated with `HTTP 403 Forbidden`.
-* Super Admin roles bypass granular checks automatically.
-* Non-super admins must possess the explicit permission slug matching the requested endpoint via `admin_roles` -> `role_permissions`.
+---
 
+## 5. Related Architecture Documents
+
+* **[`CUSTOMERS_AND_ADMINISTRATION.md`](CUSTOMERS_AND_ADMINISTRATION.md)**: Master administration guide and `/ayc` gateway architecture.
+* **[`PAYMENTS_AND_INVENTORY.md`](PAYMENTS_AND_INVENTORY.md)**: Inventory mutation models and payment confirmation rules.
+* **[`ORDERS_AND_CHECKOUT.md`](ORDERS_AND_CHECKOUT.md)**: Online checkout pipeline and order states.

@@ -1,20 +1,22 @@
 # AYAAN CLOTHING (AYC) — Database Architecture & Schema Reference
 
-**Document Purpose**: Definitive technical specification for the PostgreSQL 16 database, relational schema, table relationships, foreign-key constraints, index optimizations, and data integrity invariants.  
-**Audience**: Database Administrators, Backend Engineers, Data Architects, System Auditors.  
-**Last Verified Date**: October 20, 2026  
-**Environment Baseline**: Production Release `release_20261020_052638_a8d2fef` on PostgreSQL 16 (`ayaan_production`).
+**Document Purpose**: Definitive technical specification for the PostgreSQL 16 database, relational schema, table relationships, foreign-key constraints, index optimizations, sequential sorting attributes, and data integrity invariants.
+**Audience**: Database Administrators, Backend Engineers, Data Architects, System Auditors, and Site Reliability Engineers.
+**Authoritative Baseline Date**: October 30, 2026
+**Active Production Baseline**: Hostinger VPS `200.97.169.230`, PostgreSQL 16 (`ayaan_production`), 165 catalog product rows.
+**Authoritative Repository**: [`ayaanclproject26-max/ayaan`](https://github.com/ayaanclproject26-max/ayaan) (Branch: `main`).
 
 ---
 
 ## 1. Database Engine & Connection Architecture
 
 * **Database Engine**: PostgreSQL 16.x.
+* **Database Name**: `ayaan_production` (Production) / `ayaan_testing` (CI & Automated Test Suites).
+* **Database User**: `ayaan` (Production) / `ayaan_test_user` (CI).
 * **Character Set & Collation**: UTF-8 with standard Unicode collation.
-* **Database Name**: `ayaan_production`.
-* **Database User**: `ayaan_user`.
 * **Connection**: Local TCP connection on port `5432` / Unix domain socket.
-* **Migration Count**: 92 versioned migrations in `backend/database/migrations/`.
+* **Migration Inventory**: 94 versioned migrations located in `backend/database/migrations/`.
+* **Configuration Discrepancy Note**: While `backend/.env.example` includes a generic `mysql` template for local quickstarts, the production environment, CI/CD pipeline, and all automated integration test suites run strictly on **PostgreSQL 16**.
 
 ---
 
@@ -27,7 +29,7 @@ erDiagram
     USERS ||--o{ CARTS : "owns"
     USERS ||--o{ ADDRESSES : "saves"
     USERS ||--o{ QUOTES : "submits RFQs"
-    
+
     PRODUCTS ||--o{ PRODUCT_IMAGES : "has gallery"
     PRODUCTS ||--o{ PRODUCT_VARIANTS : "has sizes/colors"
     PRODUCTS ||--o{ PRODUCT_PRICING_TIERS : "has volume pricing"
@@ -51,141 +53,122 @@ erDiagram
 
 ---
 
-## 3. Major Table Specifications
+## 3. Major Table Schema Specifications
 
-### A. Authentication & Users
+### A. Authentication & Identity
 1. **`users`**:
    - `id`: `bigint PK`
    - `name`: `varchar(255)`
    - `email`: `varchar(255) nullable` (unique for registered web accounts)
    - `password`: `varchar(255)` (Bcrypt hash)
    - `role`: `varchar(50)` (`customer` or `admin`)
+   - `is_super_admin`: `boolean default false`
    - `status`: `varchar(50)` (`active`, `inactive`)
    - `google_id`: `varchar(255) nullable` (OAuth provider ID)
    - `avatar_url`: `text nullable`
-   - `email_verified_at`: `timestamp nullable` (**Critical gate for ordering**)
+   - `email_verified_at`: `timestamp nullable` (**Mandatory gate for ordering**)
 2. **`email_verification_tokens`**:
    - `id`: `bigint PK`
    - `user_id`: `bigint FK -> users.id` (cascade delete)
    - `email`: `varchar(255)`
-   - `token_hash`: `varchar(64)` (SHA-256 hash of 256-bit secret)
-   - `browser_binding_hash`: `varchar(64) nullable`
-   - `expires_at`: `timestamp`
+   - `token_hash`: `varchar(64)` (SHA-256 hash of 256-bit challenge secret)
+   - `expires_at`: `timestamp` (24-hour expiration)
    - `used_at`: `timestamp nullable`
 
-### B. Catalog, Products & Inventory
+### B. Catalog, Products & Taxonomies
 1. **`products`**:
    - `id`: `bigint PK`
-   - `sku`: `varchar(100) UNIQUE`
+   - `product_id`: `varchar(50) UNIQUE` (e.g. `AYC-2026-0101`)
+   - `name`: `varchar(255)`
    - `slug`: `varchar(255) UNIQUE`
-   - `product_id`: `varchar(255) UNIQUE nullable` (Visible custom ID format)
-   - `name`: `varchar(255) nullable` (Not unique; permits repeat production runs)
-   - `status`: `varchar(50)` (`draft`, `published`, `archived`)
-   - `stock`: `integer default 0` (Aggregate physical stock)
-   - `wholesale_price`: `numeric(12,2)`
-   - `bulk_price`: `numeric(12,2) nullable`
-   - `bulk_threshold`: `integer nullable`
-   - `full_stock_price`: `numeric(12,2) nullable`
-   - `moq`: `integer nullable` (Minimum Order Quantity)
-   - `specifications`: `jsonb nullable`
-   - `package_assortment_visible`: `boolean default true`
-   - `package_assortment_message`: `text nullable`
-   - `is_sold_out`: `boolean default false`
-   - `is_preorder`: `boolean default false`
-   - `deleted_at`: `timestamp nullable` (Soft deletes)
-2. **`inventories`**:
+   - `sku`: `varchar(100) UNIQUE`
+   - `brand_id`: `bigint FK -> brands.id`
+   - `short_description`: `text nullable`
+   - `description`: `text nullable`
+   - `material`: `varchar(100)`
+   - `color_name`: `varchar(100)`
+   - `color_hex`: `varchar(20)`
+   - `audience`: `varchar(50)` (`MEN`, `WOMEN`, `BOYS`, `GIRLS`, `UNISEX`)
+   - `wholesale_price`: `decimal(10,2)`
+   - `msrp_price`: `decimal(10,2)`
+   - `cost_price`: `decimal(10,2)`
+   - `moq`: `integer default 1`
+   - `stock`: `integer default 0`
+   - `status`: `varchar(50)` (`published`, `draft`, `archived`)
+   - **`sort_order`**: `integer default 0` (**Manual catalog sequence position**)
+   - **`is_pinned`**: `boolean default false` (**Pinned above unpinned products**)
+   - **`is_featured`**: `boolean default false`
+   - **`is_hot`**: `boolean default false`
+   - **`is_new`**: `boolean default false`
+   - `created_at`, `updated_at`: `timestamp`
+2. **`categories`**:
    - `id`: `bigint PK`
-   - `product_variant_id`: `bigint FK -> product_variants.id nullable`
-   - `product_id`: `bigint FK -> products.id nullable`
-   - `warehouse_id`: `bigint FK -> warehouses.id`
-   - `quantity`: `integer default 0` (Authoritative warehouse physical count)
-   - *(Note: `reserved_quantity` was dropped and does not exist in the production schema).*
-3. **`warehouses`**:
-   - `id`: `bigint PK`
-   - `code`: `varchar(50) UNIQUE` (Canonical production warehouse: `WH-UTTARA-01`)
-   - `name`: `varchar(255)` (`Uttara Warehouse`)
+   - `name`: `varchar(255)`
+   - `slug`: `varchar(255) UNIQUE`
+   - `sort_order`: `integer default 0`
    - `is_active`: `boolean default true`
-4. **`product_offer_sheets`**:
+3. **`brands`**:
    - `id`: `bigint PK`
-   - `product_id`: `bigint FK -> products.id` (cascade delete)
-   - `sku`: `varchar(100)`
-   - `status`: `varchar(50)` (`pending`, `processing`, `ready`, `failed`)
-   - `fingerprint`: `varchar(64)` (Deterministic SHA-256)
-   - `file_path`: `varchar(255)`
-   - `filename`: `varchar(255)`
-   - `filesize_bytes`: `integer`
-   - `checksum_sha256`: `varchar(64)`
-   - `page_count`: `integer`
-   - `generated_at`: `timestamp nullable`
+   - `name`: `varchar(255)`
+   - `slug`: `varchar(255) UNIQUE`
+   - `logo_url`: `text nullable`
+   - `sort_order`: `integer default 0`
+   - `is_active`: `boolean default true`
+4. **`homepage_featured_products`**:
+   - `id`: `bigint PK`
+   - `product_id`: `bigint FK -> products.id`
+   - `sort_order`: `integer default 0`
 
-### C. Orders & Fulfillment
+### C. Commercial Orders & Checkout
 1. **`orders`**:
    - `id`: `bigint PK`
-   - `order_number`: `varchar(100) UNIQUE` (`AYN-YYYYMMDD-XXXXXX`)
-   - `user_id`: `bigint FK -> users.id nullable` (null for walk-in accounts)
-   - `order_source`: `varchar(50) default 'storefront'` (`storefront`, `pos`)
-   - `status`: `varchar(30) default 'pending'` (`pending`, `order_placed`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `refunded`)
-   - `payment_status`: `varchar(30) default 'pending'` (`pending`, `payment_submitted`, `paid`, `failed`, `refunded`)
-   - `fulfillment_status`: `varchar(30) default 'unfulfilled'` (`unfulfilled`, `processing`, `shipped`, `delivered`, `returned`, `partially_shipped`)
-   - `carrier_status`: `varchar(50) nullable` (Third-party logistics / Aramex tracking state)
-   - `customer_status`: *(Computed Eloquent model accessor `$order->customer_status`, not a raw database column; maps to 5 canonical customer states: `ORDER_PLACED`, `PAYMENT_PENDING`, `WAITING_FOR_APPROVAL`, `ORDER_CONFIRMED`, `ON_SHIPMENT`. Note: `delivered` fulfillment maps into `ON_SHIPMENT`; there is no standalone `DELIVERED` customer state enum).*
-   - `subtotal`: `decimal(12,2)`
-   - `shipping_cost`: `decimal(12,2)`
-   - `discount_amount`: `decimal(12,2)`
+   - `order_number`: `varchar(100) UNIQUE` (e.g. `AYC-ORD-2026-0482`)
+   - `user_id`: `bigint FK -> users.id`
+   - `status`: `varchar(50)` (`pending_payment`, `payment_uploaded`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`)
    - `total_amount`: `decimal(12,2)`
-   - `payment_method`: `varchar(50)`
-   - `payment_proof_url`: `varchar(255) nullable`
-   - `payment_details`: `jsonb nullable` (Holds `inventory_decremented: bool`)
-   - `payment_confirmed_at`: `timestamp nullable`
-   - `payment_confirmed_by`: `bigint FK -> users.id nullable`
-   - `shipping_snapshot`: `jsonb nullable`
+   - `subtotal`: `decimal(12,2)`
+   - `shipping_amount`: `decimal(10,2)`
+   - `discount_amount`: `decimal(10,2) default 0.00`
+   - `currency`: `varchar(10) default 'USD'`
+   - `shipping_method`: `varchar(50)` (`air_freight`, `sea_freight`, `ex_factory`)
+   - `payment_method`: `varchar(50)` (`bank_wire`, `lc`, `cash`)
+   - `shipping_address`: `jsonb`
+   - `billing_address`: `jsonb`
+   - `created_at`, `updated_at`: `timestamp`
 2. **`order_items`**:
    - `id`: `bigint PK`
    - `order_id`: `bigint FK -> orders.id` (cascade delete)
    - `product_id`: `bigint FK -> products.id`
    - `product_name`: `varchar(255)`
    - `sku`: `varchar(100)`
-   - `unit_price`: `decimal(10,2)` (snapshot locked at sale)
+   - `unit_price`: `decimal(10,2)`
    - `quantity`: `integer`
+   - `subtotal`: `decimal(12,2)`
    - `package_breakdown`: `jsonb nullable`
 3. **`order_idempotency_keys`**:
    - `id`: `bigint PK`
-   - `idempotency_key`: `varchar(255) UNIQUE`
-   - `user_id`: `bigint FK -> users.id nullable`
-   - `request_hash`: `varchar(64)`
-   - `response_payload`: `jsonb`
+   - `idempotency_key`: `varchar(100) UNIQUE`
+   - `order_id`: `bigint FK -> orders.id`
+   - `expires_at`: `timestamp`
 
 ---
 
-## 4. Key Performance Indexes
+## 4. Sequential Sorting & Catalog Invariants
 
-The database schema utilizes targeted B-tree indexes for high-frequency queries:
-
-| Table | Index Name | Indexed Columns | Query Purpose |
-| :--- | :--- | :--- | :--- |
-| `products` | `idx_products_sku` | `sku` | Direct lookup by product SKU |
-| `products` | `idx_products_slug` | `slug` | SEO storefront URL resolution |
-| `products` | `idx_products_status` | `status` | Published catalog browsing filters |
-| `product_offer_sheets` | `idx_pos_product_status`| `(product_id, status)` | Fast pre-generated PDF lookup |
-| `orders` | `idx_orders_order_number`| `order_number` | Customer tracking and document generation |
-| `orders` | `idx_orders_user_status` | `(user_id, status)` | Customer dashboard order history |
-| `email_verification_tokens` | `idx_evt_token_hash` | `token_hash` | Cryptographic verification lookup |
-| `order_idempotency_keys` | `idx_oik_key` | `idempotency_key` | Instant checkout idempotency check |
+1. **Deterministic Indexing**:
+   - Manual sequence is preserved via integer `sort_order` on `products`, `categories`, and `brands`.
+   - Index `CREATE INDEX idx_products_sort_order ON products (sort_order ASC);` optimizes manual catalog queries.
+2. **Pinned Hierarchy Constraint**:
+   - In `ProductController::reorder()`, the server verifies that `min(sort_order WHERE is_pinned = false) > max(sort_order WHERE is_pinned = true)`.
+   - If violated, the system shifts all unpinned products below pinned products and normalizes `sort_order` sequentially.
+3. **Storefront Featured Sequence**:
+   - Storefront queries `orderBy('sort_order', 'asc')` so that featured items appear in their exact relative manual catalog order.
 
 ---
 
-## 5. Data Integrity & Transactional Invariants
+## 5. Safe Migration Governance & Destructive Change Policy
 
-1. **Atomic Payment & POS Transactions**: Stock deductions occur atomically during admin payment approval (`AdminOrderController::verifyPayment`) or POS counter sale (`AdminPosSaleService`). Web order placement commits pending orders without immediate inventory decrement.
-2. **Pessimistic Inventory Locking**: Stock checks use `lockForUpdate()` during payment approval and POS checkout to eliminate race conditions between simultaneous wholesale buyers.
-3. **Soft-Deleted Product Slugs**: When a product is deleted, its slug is updated or released so new products can reuse the canonical URL structure without foreign key violations.
-
----
-
-## 6. Related Technical Documentation
-
-* **[ORDERS_AND_CHECKOUT.md](ORDERS_AND_CHECKOUT.md)**: Order creation and checkout transactions.
-* **[PAYMENTS_AND_INVENTORY.md](PAYMENTS_AND_INVENTORY.md)**: Stock decrementing and restoration logic.
-* **[PRODUCTION_STATE_AUDIT.md](PRODUCTION_STATE_AUDIT.md)**: Production schema interrogation evidence (`DB-001`).
-* **[BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)**: PostgreSQL database backup and restore runbooks.
-
+1. **Zero Production Resets**: Commands such as `migrate:fresh`, `migrate:reset`, or `migrate:rollback` against production are strictly forbidden.
+2. **Non-Destructive Column Changes**: Schema modifications must be additive (adding nullable columns or columns with safe defaults). Dropping or renaming columns requires a multi-release deprecation cycle.
+3. **Automated Migration Gate**: Production migrations execute via `scripts/deploy-production.sh --execute --run-migrations`. If migrations are not explicitly authorized, the deployment script executes code updates without modifying the database.
+4. **Automated Rollback Safeguard**: Deployment rollbacks restore frontend and backend code pointers immediately, with **zero database rollback**, guaranteeing customer data preservation.

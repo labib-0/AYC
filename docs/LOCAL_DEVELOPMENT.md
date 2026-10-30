@@ -1,27 +1,36 @@
 # Local Development Guide — AYAAN CLOTHING (AYC)
 
-## 1. Prerequisites
+**Document Purpose**: Comprehensive local environment setup, dependency prerequisites, PostgreSQL 16 database initialization, environment configuration, and test execution guide for software engineers onboarding to the AYAAN CLOTHING codebase.
+**Audience**: Full-Stack Developers, Backend Engineers, Frontend Engineers, QA Automation Engineers.
+**Last Verified Date**: October 30, 2026
+**Stack Baseline**: Next.js 16.3.2 (App Router, Turbopack), React 19.2.8, Tailwind CSS 4.3.3, Laravel 13.x on PHP 8.4, PostgreSQL 16, Redis 7.
 
-Before setting up the project locally, verify that your environment has the following software installed:
+---
 
-* **Node.js**: v20.x LTS or higher (`node -v`)
-* **Package Manager**: npm v10.x or higher (`npm -v`)
-* **PHP**: v8.4.x (`php -v`)
+## 1. Local Prerequisites & Environment Stack
+
+Before setting up the project locally, verify that your development machine has the required software versions installed:
+
+* **Node.js**: `v20.x` LTS or higher (`node -v`)
+* **Package Manager**: `npm v10.x` or higher (`npm -v`)
+* **PHP**: `v8.4.x` (`php -v`)
   * Required PHP Extensions: `pdo_pgsql`, `pgsql`, `bcmath`, `mbstring`, `curl`, `openssl`, `xml`, `zip`, `gd`, `redis`
-* **Composer**: v2.7+ (`composer -v`)
-* **PostgreSQL**: v16.x (`psql --version`)
-* **Redis**: v7.x (`redis-cli ping` returns `PONG`)
+* **Composer**: `v2.7+` (`composer -v`)
+* **PostgreSQL**: `v16.x` (`psql --version`)
+* **Redis**: `v7.x` (`redis-cli ping` returns `PONG`)
+* **Git**: `v2.40+` (`git --version`)
 
 ---
 
 ## 2. Step-by-Step Installation
 
-### A. Clone & Frontend Dependencies
+### A. Clone the Repository & Install Frontend Dependencies
 ```bash
-git clone https://github.com/labib-0/AYC.git
-cd AYC
+# Clone the authoritative production repository
+git clone https://github.com/ayaanclproject26-max/ayaan.git
+cd ayaan
 
-# Install Node.js dependencies
+# Install Node.js frontend dependencies using exact lockfile
 npm install
 ```
 
@@ -29,20 +38,20 @@ npm install
 ```bash
 cd backend
 
-# Install PHP Composer dependencies
+# Install PHP Composer dependencies (including development test suites)
 composer install
 
-# Create environment file from template
+# Create backend environment configuration from template
 cp .env.example .env
 
-# Generate application cryptographic encryption key
+# Generate unique Laravel cryptographic encryption key
 php artisan key:generate
 
-# Return to project root
+# Return to repository root
 cd ..
 ```
 
-### C. Database Initialization
+### C. PostgreSQL 16 Database Initialization
 1. In PostgreSQL, create a dedicated database and user for local development:
 ```sql
 CREATE USER ayaan_user WITH PASSWORD 'secret_password_here';
@@ -103,10 +112,10 @@ APP_KEY=base64:... # Generated via php artisan key:generate
 APP_DEBUG=true
 APP_URL=http://localhost:8000
 
-# CORS Configuration (Must include frontend origin)
+# CORS Configuration (Must include local frontend origins)
 CORS_ALLOWED_ORIGINS=http://localhost:3000,http://127.0.0.1:3000
 
-# Database
+# Database (PostgreSQL 16)
 DB_CONNECTION=pgsql
 DB_HOST=127.0.0.1
 DB_PORT=5432
@@ -114,7 +123,7 @@ DB_DATABASE=ayaan_dev
 DB_USERNAME=ayaan_user
 DB_PASSWORD=secret_password_here
 
-# Cache & Queues
+# Cache & Queues (Redis 7)
 CACHE_STORE=redis
 QUEUE_CONNECTION=redis
 SESSION_DRIVER=redis
@@ -140,11 +149,11 @@ You can start the full stack concurrently or run services individually:
 ```bash
 node scripts/start-fullstack.js
 ```
-This spawns the Next.js frontend, Laravel API server, and admin proxy in a single terminal process.
+This spawns the Next.js frontend, Laravel API server, and admin proxy concurrently.
 
-### Option 2: Individual Terminals
+### Option 2: Individual Terminal Windows
 
-**Terminal 1 — Backend API:**
+**Terminal 1 — Backend API Server:**
 ```bash
 cd backend
 php artisan serve --port=8000
@@ -164,7 +173,7 @@ php artisan queue:work redis
 The services will be available at:
 * **Customer Storefront**: `http://localhost:3000`
 * **Admin Portal**: `http://localhost:3000/ayc`
-* **Backend API**: `http://localhost:8000/api/v1/health`
+* **Backend API Health**: `http://localhost:8000/api/v1/health`
 
 ---
 
@@ -179,10 +188,10 @@ npx tsc --noEmit
 # 2. Next.js ESLint verification
 npm run lint
 
-# 3. Frontend unit and integration tests (Jest)
+# 3. Frontend unit and integration tests (Jest / Vitest)
 npm test
 
-# 4. Backend automated tests (PHPUnit)
+# 4. Backend automated tests (PHPUnit / Pest on PostgreSQL)
 cd backend && php artisan test && cd ..
 
 # 5. Production build dry-run
@@ -195,7 +204,7 @@ npm run build
 
 * **CORS Errors in Browser Console**:
   * Verify `CORS_ALLOWED_ORIGINS` in `backend/.env` contains your exact frontend origin (`http://localhost:3000`).
-  * Run `cd backend && php artisan config:clear` to refresh Laravel cached config.
+  * Run `cd backend && php artisan config:clear` to refresh Laravel cached configuration.
 * **Storage Symlink Missing / Broken Images**:
   * Run `cd backend && php artisan storage:link`.
   * Verify that `backend/public/storage` points to `backend/storage/app/public`.
@@ -208,3 +217,12 @@ npm run build
     rm -rf .next
     npm run dev
     ```
+
+---
+
+## 7. Cross-Reference Index
+
+- **Codebase Directory Map**: [docs/CODEBASE_GUIDE.md](CODEBASE_GUIDE.md)
+- **Frontend Architecture**: [docs/FRONTEND.md](FRONTEND.md)
+- **Backend Architecture**: [docs/BACKEND.md](BACKEND.md)
+- **Testing Guide**: [docs/TESTING.md](TESTING.md)

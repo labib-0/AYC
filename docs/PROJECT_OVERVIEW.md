@@ -1,95 +1,103 @@
-# Project Overview — AYAAN CLOTHING (AYC)
+# AYAAN CLOTHING (AYC) — Executive Project Overview
 
-> [!NOTE]
-> **Canonical Notice**: This historical document has been modernized and superseded by the authoritative canonical reference at **[docs/SYSTEM_OVERVIEW.md](SYSTEM_OVERVIEW.md)**. Please consult `SYSTEM_OVERVIEW.md` for current production architecture, workflows, and specifications.
+**Document Purpose**: High-level executive and technical overview of the AYAAN CLOTHING (AYC) enterprise apparel platform, business mission, core capabilities, technological stack, and architectural governance.
+**Audience**: Executive Leadership, Product Managers, System Architects, Enterprise Partners, Technical Auditors, and New Engineers.
+**Authoritative Baseline Date**: October 30, 2026
+**Active Production Baseline**: Hostinger VPS `200.97.169.230` (`srv2010990`), Release `release_20261030_114858_5c85912` (Commit SHA `5c859120a7ae4520eabc7ed0638eacd655c52e42`).
+**Authoritative Repository**: [`ayaanclproject26-max/ayaan`](https://github.com/ayaanclproject26-max/ayaan) (Branch: `main`).
+
+---
 
 ## 1. Business Purpose & Mission
 
-**AYAAN CLOTHING (AYC)** is a premier Bangladesh garment manufacturer and export trading enterprise based in Uttara, Dhaka. Established in 2010, the company specializes in supplying bulk apparel, factory surplus stock lots, original-branded overruns, and custom Original Equipment Manufacturing (OEM) production to international B2B wholesale buyers, boutique retail chains, and commercial importers worldwide.
+**AYAAN CLOTHING (AYC)** is a premier garment manufacturing, wholesale export, and commercial trading enterprise headquartered in Uttara, Dhaka, Bangladesh. The company specializes in supplying bulk ready-made garments (RMG), factory surplus stock lots, original brand overruns, and custom Original Equipment Manufacturing (OEM) production to international B2B wholesale buyers, boutique retail chains, and commercial importers worldwide.
 
-The digital platform functions as an integrated **B2B Wholesale Portal, Export Document Generation Engine, and Showroom POS System**. It bridges Bangladesh's world-class ready-made garment (RMG) manufacturing capabilities with overseas buyers across North America, Europe, the Middle East, and Asia.
-
----
-
-## 2. Product Scope & Core Capabilities
-
-The AYC platform provides an end-to-end commercial operating system tailored specifically for garment manufacturing and wholesale trade:
-
-### A. Wholesale Catalog & Tiered Pricing
-* **Wholesale Bulk Catalog**: Products are configured with real garment specifications (fabric composition, weave, fit, sizing curves, colors, and package assortments).
-* **3-Tier Volume Pricing**: Automatic unit price discounts applied at quantity thresholds (e.g., Tier 1: 50–99 pcs, Tier 2: 100–499 pcs, Tier 3: 500+ pcs).
-* **Package Assortments**: Orders are fulfilled in pre-packed carton ratios (e.g., 30 pcs/carton with balanced size curves S:6, M:12, L:8, XL:4).
-* **Stock & Inventory Transparency**: Real-time warehouse availability tracking with immediate stock deductions upon order placement to prevent overselling.
-
-### B. International Export Documentation
-* **Commercial Document Generation**: Automated rendering of official B2B trade documents matching international banking and customs standards:
-  * **Offer Sheet (Quotation)**: Initial product quotation outlining prices, validity, package assortments, and shipping terms.
-  * **Proforma Invoice (PI)**: Legally binding pre-shipment invoice required by international buyers for opening Letters of Credit (L/C) or sending wire transfers (TT).
-  * **Commercial Invoice (CI)**: Post-payment shipping invoice required for customs clearance at export and import ports.
-* **Pixel-Perfect PDF Generation**: Client-side SVG/Canvas to PDF rendering engine ensuring 100% data fidelity without text overlapping or layout clipping.
-
-### C. Secure Payment Proof Verification
-* **B2B Payment Methods**: Supports Bank Wire Transfer (T/T), Letter of Credit (L/C), Company Card, and Direct Showroom Payment.
-* **Receipt Proof Upload**: Buyers upload wire transfer receipts or deposit slips (up to 10 MB). Images are automatically validated, sanitized, and transcoded to WebP for long-term secure archival.
-* **Manual Verification Workflow**: Orders remain in `pending_verification` until an authorized administrator verifies the deposit with the company bank account, transitioning the order to `paid` or `processing`.
-
-### D. Multi-Channel Retail & POS
-* **Integrated Point-of-Sale (POS)**: Showroom sales interface operating on the same canonical database and inventory model.
-* **Walk-In Customers**: Fast customer creation requiring only a phone number and name (email is optional for walk-ins).
-* **Admin-Bound Coupons**: Sales representatives can apply promotional codes and custom item discounts with complete audit logging.
-
-### E. Geographically Aware Access Control
-* **Bangladesh Storefront Geo-Restriction**: Storefront browsing routes (`/` and `/products/*`) are restricted for visitors from Bangladesh IP addresses via an internal Laravel GeoIP check. This safeguards negotiated international B2B wholesale export pricing from competing with local domestic retail channels.
-* **Global Buyer Fulfillment & Admin Access**: Operational customer endpoints (`/login`, `/signup`, `/dashboard`, `/order-access`, `/rfq`) and the entire Admin Portal (`/ayc`) remain globally accessible regardless of geographical location.
-
----
-
-## 3. Supported User Journeys
+The digital platform functions as an integrated **B2B Wholesale Portal, Export Document Generation Engine, Showroom Point-of-Sale (POS) System, and Automated Release Platform**. It bridges Bangladesh's world-class RMG manufacturing sector with commercial buyers across North America, Europe, the Middle East, and Asia.
 
 ```mermaid
 graph TD
-    subgraph International B2B Buyer Journey
-        A[Explore Catalog] --> B[Review Bulk Tier Prices & MOQ]
-        B --> C[Configure Carton Assortments]
-        C --> D[Cart & Checkout]
-        D --> E[Submit Order & Order Number Generated]
-        E --> F[Upload Bank TT Payment Receipt]
-        F --> G[Download Proforma Invoice / PI]
-        G --> H[Track Fulfillment & Shipping]
+    subgraph GlobalB2BCommerce ["Global B2B Wholesale Commerce"]
+        Buyers["International Apparel Importers<br/>(Retailers, Wholesalers, Distributors)"] -->|Browse & Purchase| Storefront["AYC Wholesale Storefront<br/>Sequential Catalog, Serial Numbers, 3-Tier Pricing"]
+        Buyers -->|Submit Tech-Packs| RFQ["Custom Manufacturing Pipeline<br/>Multi-Round Negotiations & Quotes"]
+        Buyers -->|Download Trade Bills| Docs["International Trade Documents<br/>Offer Sheets, Proforma Invoices (PI)"]
     end
 
-    subgraph Showroom POS Journey
-        P1[Walk-In Customer Arrives] --> P2[POS Operator Selects Items]
-        P2 --> P3[Apply Coupon / Showroom Discount]
-        P3 --> P4[Record Cash / Card Payment]
-        P4 --> P5[Instant Stock Deduction & Receipt Print]
-    end
-
-    subgraph Admin Operational Journey
-        M1[Admin Logs in at /ayc] --> M2[Review Pending Orders]
-        M2 --> M3[Inspect Uploaded Bank Receipt]
-        M3 --> M4[Approve Payment -> Status: Paid]
-        M4 --> M5[Generate Shipping Documents CI/PI]
-        M5 --> M6[Assign Tracking & Mark Shipped]
+    subgraph FactoryOperations ["Factory Showroom & Administrative Operations"]
+        WalkIn["Showroom Wholesale Buyers"] -->|In-Person Purchase| POS["Showroom POS Terminal<br/>Barcode Scanner, Walk-In Accounts, Receipts"]
+        Merchandisers["Factory Merchandisers & Admins"] -->|Curate Sequence & Review| AdminPortal["Admin Portal (/ayc)<br/>Position Sorting Modal, Order Audit, Payments"]
     end
 ```
 
 ---
 
-## 4. Major System Components
+## 2. Core Capabilities & Business Solutions
 
-1. **Customer Web Application (`src/app/(customer)/`)**:
-   * Modern, responsive Next.js 16 App Router application running on Node.js port 3000.
-   * Delivers server-rendered catalog pages, instant faceted search, responsive mobile filter drawers, and a customer self-service dashboard.
-2. **Admin Management Gateway (`scripts/admin-proxy.js` & `src/app/(admin)/`)**:
-   * Isolated admin portal accessible via the unified `/ayc` path, reverse-proxied internally to Node.js port 3001.
-   * Provides full catalog management, order verification, RBAC user permissions, and POS terminals.
-3. **Core REST API Backend (`backend/`)**:
-   * High-performance Laravel 11 application served via PHP 8.4-FPM.
-   * Houses business logic, PostgreSQL database migrations, authentication guards, payment verification, and automated background jobs.
-4. **Data & Storage Infrastructure**:
-   * **PostgreSQL 16**: Primary ACID-compliant relational datastore (`ayaan_production`).
-   * **Redis 7**: High-speed memory store for session state, API response caching, and asynchronous job queues.
-   * **Local Storage / Media**: Managed storage directory (`backend/storage/app/public`) hosting WebP product images, brand assets, and customer payment receipts.
-5. **Reverse Proxy & Edge Ingress**:
-   * **Nginx 1.24+**: SSL termination (Let's Encrypt TLS 1.3), gzip compression, rate limiting, and reverse proxy routing to Next.js and PHP-FPM.
+### A. Wholesale Catalog with Manual Position Sorting & Serial Numbers
+* **Sequential Manual Catalog Order**: The platform implements full manual sequence control over the product catalog (`sort_order` integer).
+* **Serial Number Indexing**: Merchandisers and buyers view an explicit `Serial No.` column (`1, 2, 3...`) reflecting manual position, maintaining correct ordering across search, brand/category filters, and pagination.
+* **Dedicated Sort Modal**: Administrators reposition products by clicking **Sort** in the three-dot menu, entering a target numeric position, and triggering automated sequential shifting.
+* **Pinned Hierarchy Invariant**: Products flagged as pinned (`is_pinned = true`) remain anchored at the top of the catalog without displacing relative manual order.
+* **Storefront Featured Synchronization**: Storefront Featured Products strictly follow the admin catalog sequence (`sort_order ASC`).
+* **3-Tier Volume Pricing**: Automatic unit price discounts applied at quantity thresholds (Tier 1: MOQ baseline, Tier 2: Mid-tier volume, Tier 3: Container export pricing).
+* **Package Assortments**: Orders are fulfilled in pre-packed carton ratios (e.g., 30 pcs/carton with balanced size curves S:6, M:12, L:8, XL:4).
+
+### B. International Export Documentation & Byte Parity
+* **Canonical Product Offer Sheets**: 2–3-page product specification documents pre-generated, compressed ($\le 1.5$ MB target, 2.0 MB hard limit), and cached on disk. Multi-product order downloads merge these pre-generated PDFs using `PdfMergerService` in pure PHP.
+* **Order-Specific Proforma Invoices (PI)**: Legally binding pre-shipment invoices required by international buyers for opening Letters of Credit (L/C) or sending wire transfers (TT), generated dynamically with international banking SWIFT coordinates.
+* **100% SHA-256 Byte Parity**: The exact PDF artifact downloaded by a customer in the browser is identical to the file attached to their transactional confirmation email.
+
+### C. Identity Verification & Checkout Gate
+* **Cryptographic Email Verification**: SHA-256 hashed challenge tokens (24-hour expiration) enforced via backend middleware (`EnsureEmailIsVerified`).
+* **Verified-Only Ordering**: Buyers cannot place commercial orders or generate proforma invoices without verifying their email address.
+* **Google OAuth Isolation**: Socialite Google Sign-In is restricted to customer accounts and strictly isolated from administrative role privileges.
+
+### D. Physical Factory Showroom Point-of-Sale (POS)
+* **High-Speed Barcode Terminal**: Operates at `/ayc/pos` supporting hardware barcode scanners, synthetic walk-in customer creation, cash/wire/card payment recording, and instant thermal receipt printing.
+* **Immediate Stock Depletion**: Adjusts warehouse inventory balances atomically upon checkout.
+
+### E. Single-Pointer Zero-Downtime Deployment & CI/CD
+* **Single-Pointer Shared-Release Layout**: Both frontend and backend reside inside timestamped immutable release directories (`/var/www/ayaan/releases/release_<timestamp>_<sha>`) activated simultaneously via `/var/www/ayaan/current`.
+* **Tri-Tier CI/CD Architecture**:
+  1. *GitHub Actions Validation (CI)*: Automated parallel jobs (`validate-frontend`, `validate-backend`) run on pushes to `main`, pushes to `backend-development`, and pull requests, validating Next.js builds, TypeScript, sorting suites, 55 deployment safety tests, and Laravel tests on PostgreSQL 16.
+  2. *Vercel Decoupled Previews*: Decoupled frontend preview builds operate separately from the live production full-stack VPS.
+  3. *Production VPS Deployment Gate*: Automated deployment to Hostinger VPS (`200.97.169.230`) runs on pushes to `main` **only** if both validation jobs pass AND the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` is set. When unset or false, deployment is safely skipped.
+* **Branch Invariants**: `backend-development` and pull requests run validation only and never deploy to production. Manual deployment (`workflow_dispatch`) requires explicit parameter authorization (`enable_deployment: true`) targeting `main`.
+* **Worker Observability**: Background queue workers log heartbeats in Redis every loop cycle; stale workers (>30s) trigger deployment release gate rejections.
+
+---
+
+## 3. Technology Stack & Operational Baseline
+
+| Domain | Technology | Version | Purpose |
+| :--- | :--- | :--- | :--- |
+| **Frontend Framework** | Next.js (App Router, Turbopack) | `16.3.2` | Server-Side Rendering (SSR), Static Generation (SSG), and interactive UI |
+| **UI Library & Language** | React, TypeScript | `19.2.8`, `5.x` (Strict) | Component architecture, state management, static type safety |
+| **Styling & Icons** | Tailwind CSS, Lucide React | `4.3.3`, `1.33.0` | Token-based high-contrast B2B design system, responsive UI |
+| **Backend Framework** | Laravel Core | `13.x` (`^13.17`) | REST API v1, Eloquent ORM, service layers, middleware pipeline |
+| **Backend Runtime** | PHP CLI & PHP-FPM | `8.4.26` | High-performance opcode-cached execution engine |
+| **Relational Database** | PostgreSQL | `16.x` | Transactional ACID persistence (`ayaan_production`), foreign keys, indexes |
+| **In-Memory Cache & Queue**| Redis | `7.x` | DB 0: Application cache & worker heartbeats; DB 1: Queue jobs |
+| **Process Supervision** | PM2, Supervisor | PM2 (User: `ayaan`), `4.2+` | PM2: `ayaan-customer` (3000), `ayaan-admin` (3001); Supervisor: `ayaan-worker` |
+| **Web Server & Proxy** | Nginx | `1.24+` | TLS 1.3 termination, rate limiting, gzip compression, static file offload |
+| **PDF Generation Engine** | Dompdf, Intervention Image, PdfMergerService | `3.1.6`, `4.3` | Pre-generation, image compression, and native pure PHP PDF merging |
+| **CI/CD Platform** | GitHub Actions | Ubuntu Latest | Automated testing, linting, build validation, and SSH VPS deployment |
+| **Hosting Infrastructure** | Hostinger VPS | Ubuntu 24.04.5 LTS | Isolated, hardened virtual private server (`200.97.169.230`) in Mumbai, India |
+
+---
+
+## 4. Architectural Invariants & Governance
+
+1. **Authoritative Codebase Truth**: Active code, database migrations, and verified server state supersede any outdated notes or assumptions.
+2. **Zero Credential Exposure**: Never commit or document real passwords, API secret keys, database credentials, or private SSH keys.
+3. **Explicitly Excluded CMS Scope**: The Admin Page Builder / CMS feature is an unapproved future initiative. No specifications, schemas, or implementation work are authorized.
+4. **Historical Provenance**: All QA reports and audit records are preserved permanently in `docs/qa/`.
+
+---
+
+## 5. Master Documentation Navigation
+
+* **Master Documentation Index**: [`docs/README.md`](README.md)
+* **Detailed Architecture**: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md)
+* **Codebase Walkthrough**: [`docs/CODEBASE_GUIDE.md`](CODEBASE_GUIDE.md)
+* **Documentation Inventory**: [`docs/architecture/documentation-inventory.md`](architecture/documentation-inventory.md)
+* **Deployment Guide**: [`docs/DEPLOYMENT.md`](DEPLOYMENT.md)

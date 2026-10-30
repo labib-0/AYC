@@ -1,124 +1,175 @@
-# Deployment & Rollback — AYAAN CLOTHING (AYC)
+# Deployment & Rollback Operations Manual — AYAAN CLOTHING (AYC)
 
-> [!NOTE]
-> **Canonical Notice**: This historical document has been modernized and superseded by the authoritative canonical reference at **[docs/DEPLOYMENT.md](DEPLOYMENT.md)**. Please consult `DEPLOYMENT.md` for current production deployment pipelines, release gates, and rollback runbooks.
+**Document Purpose**: Operational runbook and technical manual for zero-downtime release deployments, automated release verification, single-pointer rollback mechanics, and disaster recovery procedures.
+**Audience**: Site Reliability Engineers, DevOps Engineers, System Administrators, On-Call Engineers.
+**Last Verified Date**: October 30, 2026
+**Environment Baseline**: Production Host `srv2010990` (`200.97.169.230`) using Single-Pointer Shared-Release Layout (`/var/www/ayaan/current -> releases/<release-id>`).
+
+---
 
 ## 1. Zero-Downtime Deployment Philosophy
 
-Deploying updates to a live e-commerce and wholesale manufacturing platform cannot tolerate service interruptions. In particular, Next.js applications are prone to **chunk desynchronization outages** if builds overwrite live assets while existing clients are mid-session.
+Deploying updates to a live international wholesale manufacturing platform cannot tolerate service interruptions. In Next.js applications, builds that overwrite live assets while existing clients are mid-session cause severe **chunk desynchronization outages** (`ChunkLoadError`), rendering the UI unusable for active buyers.
 
-AYC implements an automated, atomic, zero-downtime deployment pipeline codified in `scripts/deploy-production.sh`.
+To prevent this, AYC employs an automated, atomic, single-pointer deployment architecture codified in [`scripts/deploy-production.sh`](file:///Users/labibhasan/Documents/AYC/scripts/deploy-production.sh):
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Dev as Release Engineer
+    actor CI as GitHub Actions / SRE
     participant Script as scripts/deploy-production.sh
-    participant Build as Isolated Release Dir (.next_releases)
-    participant Live as Live Symlink (.next)
-    participant Gate as scripts/run-release-gate.mjs
-    participant PM2 as PM2 (Customer & Admin Daemons)
+    participant Release as releases/release_<timestamp>_<sha>
+    participant Shared as shared/
+    participant Pointer as current -> releases/<id>
+    participant Gate as verify-deployment-release-gate.mjs
+    participant Daemons as PM2 & Supervisor & PHP-FPM
 
-    Dev->>Script: Runs ./scripts/deploy-production.sh
-    Script->>Script: Acquires flock mutex lock (.deploy.lock)
-    Script->>Build: Builds isolated release: release_YYYYMMDD_HHMMSS_sha
-    Script->>Build: Copies previous release chunks into new static/chunks/
-    Script->>Live: Atomically swaps symlink (mv -Tf)
-    Script->>PM2: Graceful reload (pm2 reload all)
-    Script->>Gate: Executes post-deployment release gate
+    CI->>Script: Execute deploy-production.sh --execute --run-migrations
+    Script->>Script: Acquire flock mutex (.deploy.lock)
+    Script->>Script: Architecture gate: confirm /var/www/ayaan/current exists
+    Script->>Release: Build standalone Next.js & install backend dependencies
+    Script->>Shared: Symlink .env.production, .env.local, and shared storage
+    Script->>Release: Run php artisan migrate --force (forward only)
+    Script->>Pointer: Atomic symlink swap (ln -sfn) to new release
+    Script->>Daemons: Reload PM2, restart Supervisor worker, reload PHP-FPM & Nginx
+    Script->>Gate: Execute automated release verification suite
     alt Release Gate Passes (100% OK)
-        Script->>Script: Updates CURRENT_RELEASE and PREVIOUS_RELEASE
-        Script-->>Dev: ✅ Deployment Verified & Live
+        Script->>Script: Prune old releases (retains 5 newest)
+        Script-->>CI: ✔ Deployment Verified & Active in Production
     else Release Gate Fails
-        Script->>Live: Reverts symlink to PREVIOUS_RELEASE
-        Script->>PM2: Reloads PM2 daemons
-        Script-->>Dev: ❌ Verification Failed — Automated Rollback Executed
+        Script->>Pointer: Revert symlink to PREVIOUS_RELEASE
+        Script->>Daemons: Reload daemons with previous release
+        Script-->>CI: ✖ Verification Failed — Automated Rollback Executed
     end
 ```
 
 ---
 
-## 2. Release Directory Architecture
+## 2. Release Directory Hierarchy
 
-All production builds reside in the isolated `.next_releases/` directory at the application root:
+All production software executes out of the single `/var/www/ayaan/current` pointer:
 
 ```text
 /var/www/ayaan/
-├── .next -> /var/www/ayaan/.next_releases/release_20261017_153246_18c11ba  (Active Symlink)
-├── .next_releases/
-│   ├── CURRENT_RELEASE            # Contains name of active release
-│   ├── PREVIOUS_RELEASE           # Contains name of rollback target
-│   ├── release_20261016_204956_3fd8150/
-│   ├── release_20261017_145044_66ccc97/  # Verified Rollback Target
-│   └── release_20261017_153246_18c11ba/  # Current Active Production Release
+├── current -> releases/release_20261030_114500_33758b2/  <-- Active Release Symlink
+├── releases/
+│   ├── release_20261030_114500_33758b2/                 <-- Active Production Release
+│   │   ├── .next/                                       <-- Standalone frontend build
+│   │   ├── backend/                                     <-- Laravel 13 application
+│   │   │   ├── .env -> ../../../shared/.env.production
+│   │   │   └── storage -> ../../../shared/storage
+│   │   ├── .env.local -> ../../shared/.env.local
+│   │   └── scripts/
+│   ├── release_20261030_091500_a1b2c3d/                 <-- Rollback Target (Previous Release)
+│   └── release_20261029_180000_f7e8d9c/                 <-- Archived Release (Kept up to 5)
+├── shared/                                              <-- Persistent State
+│   ├── .env.production
+│   ├── .env.local
+│   ├── backend.env
+│   └── storage/
+│       ├── app/public/order-receipts/
+│       ├── app/public/documents/
+│       └── logs/laravel.log
+├── scripts/
+│   ├── deploy-production.sh
+│   └── verify-deployment-release-gate.mjs
+└── .deploy.lock
 ```
 
-### Invariants of the Release Pipeline
-1. **Isolated Build Space**: The active release is never touched during `npm run build`. The build compiles into a separate directory.
-2. **Chunk Forward-Compatibility**: Chunks from the previous release are copied into the new release's `static/chunks/` directory. Active visitors who opened the site prior to deployment do not encounter `ChunkLoadError` or blank screens.
-3. **Atomic Symlink Activation**: Symlink activation uses Linux atomic file descriptor swapping:
+### Invariants of the Single-Pointer Release Layout
+1. **Zero Downtime**: The active release is never compiled in-place. Compilation occurs entirely in an isolated release directory.
+2. **Atomic Root Activation**: Both frontend and backend codebases swap simultaneously in a single atomic filesystem operation (`ln -sfn`).
+3. **Stateless Releases**: No stateful files (logs, customer receipts, database configurations) are stored inside release directories.
+4. **Historical Continuity**: Assets from the preceding release remain untouched on disk, preventing `404 Not Found` errors for browsers holding stale cached HTML.
+
+---
+
+## 3. Automated Release Gate Verification Engine
+
+Immediately following the atomic symlink swap, `scripts/deploy-production.sh` invokes [`scripts/verify-deployment-release-gate.mjs`](file:///Users/labibhasan/Documents/AYC/scripts/verify-deployment-release-gate.mjs). The engine executes automated integration probes:
+
+```mermaid
+flowchart LR
+    SwapDone[Atomic Symlink Swapped] --> GateCheck[Release Gate Engine]
+
+    GateCheck --> Probe1[1. PM2 Process Liveness<br/>ayaan-customer :3000<br/>ayaan-admin :3001]
+    GateCheck --> Probe2[2. System Health Endpoint<br/>/api/v1/health<br/>PostgreSQL 16: OK<br/>Redis 7: OK]
+    GateCheck --> Probe3[3. Core HTML Page Probes<br/>/, /products, /categories<br/>/rfq, /login, /ayc]
+    GateCheck --> Probe4[4. Static Asset Integrity<br/>100% of compiled Next.js chunks<br/>return HTTP 200 OK]
+
+    Probe1 --> Result{All Probes Pass?}
+    Probe2 --> Result
+    Probe3 --> Result
+    Probe4 --> Result
+
+    Result -- Yes --> DeploySuccess[Deploy Succeeded<br/>Keep Active]
+    Result -- No --> AutoRollbackTrigger[Trigger Rollback<br/>Revert Pointer]
+```
+
+---
+
+## 4. Rollback Execution Runbook
+
+### Case 1: Automated Rollback (Self-Healing)
+If any release probe fails during verification:
+1. `scripts/deploy-production.sh` intercepts the non-zero exit code.
+2. The script executes an immediate symlink reversion:
    ```bash
-   ln -sfn "${NEW_RELEASE_PATH}" "${APP_DIR}/.next_tmp"
-   mv -Tf "${APP_DIR}/.next_tmp" "${APP_DIR}/.next"
+   ln -sfn "${PREVIOUS_RELEASE_PATH}" "/var/www/ayaan/current"
    ```
-   At no point is the `.next` path non-existent or broken.
+3. PM2, Supervisor, PHP-FPM, and Nginx are reloaded.
+4. The deployment logs the exact failure cause and exits with code 1.
+5. GitHub Actions marks the pipeline run as failed.
 
----
+### Case 2: Manual SRE Rollback (Post-Deployment Incident)
+If a critical application defect or data inconsistency is discovered after a successful deployment, the on-call engineer executes an immediate single-command rollback:
 
-## 3. Git Workflow & Remote Repositories
-
-The project maintains two synchronized Git remotes:
-* **`origin`**: Primary production repository (`https://github.com/ayaanclproject26-max/ayaan.git`)
-* **`labib`**: Secondary engineering mirror (`https://github.com/labib-0/AYC.git`)
-* **Branch**: Production deploys exclusively from `main`.
-
-### Safe Release Promotion Workflow
 ```bash
-# 1. Ensure local main is clean and up to date
-git checkout main
-git pull origin main
+# Step 1: Connect to the production VPS
+ssh ayaan@200.97.169.230
 
-# 2. Run local release gate
-node scripts/run-release-gate.mjs
+# Step 2: Navigate to application directory
+cd /var/www/ayaan
 
-# 3. Push verified commit to both remotes
-git push origin main
-git push labib main
+# Step 3: Trigger the single-pointer rollback
+./scripts/deploy-production.sh --rollback
 
-# 4. Trigger deployment on production VPS
-ssh srv2010990 "cd /var/www/ayaan && git pull origin main && ./scripts/deploy-production.sh"
+# Step 4: Verify daemon adoption and health status
+pm2 status
+supervisorctl status ayaan-worker
+curl -s http://127.0.0.1:8000/api/v1/health | jq .
 ```
 
----
-
-## 4. Emergency Rollback Procedure
-
-If unexpected regressions, network faults, or critical exceptions occur in production, execute an immediate one-command rollback:
-
-### Executing Standalone Rollback
-```bash
-ssh srv2010990 "cd /var/www/ayaan && ./scripts/deploy-production.sh --rollback"
-```
-
-### What the Rollback Does Automatically:
-1. Reads the target release identifier from `.next_releases/PREVIOUS_RELEASE`.
-2. Validates that the target release directory physically exists and contains valid manifests.
-3. Atomically updates the `.next` symlink to point to the rollback directory.
-4. Reloads the PM2 customer and admin daemons:
-   ```bash
-   su - ayaan -c "pm2 reload ayaan-customer"
-   su - ayaan -c "pm2 reload ayaan-admin"
-   sudo systemctl reload nginx
-   ```
-5. Executes the release gate to confirm the rolled-back version is healthy.
-6. Restores live traffic in under 5 seconds with zero downtime.
+### What Happens During Rollback:
+- `/var/www/ayaan/current` is atomically re-pointed to the previous verified release directory.
+- PM2 gracefully reloads both customer and admin processes (`pm2 reload ayaan-customer ayaan-admin --update-env`).
+- Supervisor restarts `ayaan-worker` to load previous job classes.
+- PHP-FPM and Nginx are reloaded to flush opcode and FastCGI caches.
+- Both frontend and backend revert simultaneously in under 5 seconds.
 
 ---
 
-## 5. Post-Deployment Verification Checklist
+## 5. Database Migration Policy & Manual Rollback Rules
 
-Following any deployment or rollback, verify:
-* **API Health**: `curl -s https://ayaanclothing.com/api/v1/health` returns `{"status":"ok"}`.
-* **Storefront Delivery**: `curl -I https://ayaanclothing.com/` returns `HTTP 200 OK`.
-* **Admin Gateway**: `curl -I https://ayaanclothing.com/ayc` returns `HTTP 200 OK`.
-* **PM2 Process Status**: `pm2 status` shows `ayaan-customer` and `ayaan-admin` in `online` state with 0 restarts.
+> [!CAUTION]
+> **Strict Database Migration Policy**:
+> 1. Neither automated deployment nor single-pointer rollback ever executes `php artisan migrate:rollback`.
+> 2. Automated database rollbacks in high-volume production can drop newly created columns, wipe production customer data, or corrupt transaction histories.
+> 3. Database migrations must be designed to be backwards-compatible (expand before contract).
+> 4. If a schema rollback is strictly necessary, it must be performed manually by an authorized DBA:
+>    ```bash
+>    cd /var/www/ayaan/current/backend
+>    php artisan migrate:status
+>    # Review pending/executed migrations carefully before rolling back:
+>    php artisan migrate:rollback --step=1
+>    ```
+
+---
+
+## 6. Cross-Reference Index
+
+- **Master Deployment Specification**: [docs/DEPLOYMENT.md](DEPLOYMENT.md)
+- **CI/CD Architecture**: [docs/deployment/github-actions-vps-cicd.md](deployment/github-actions-vps-cicd.md)
+- **Operations Runbook**: [docs/OPERATIONS_RUNBOOK.md](OPERATIONS_RUNBOOK.md)
+- **Production State Audit**: [docs/PRODUCTION_STATE_AUDIT.md](PRODUCTION_STATE_AUDIT.md)
+- **System Architecture**: [docs/ARCHITECTURE.md](ARCHITECTURE.md)

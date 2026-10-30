@@ -1,9 +1,9 @@
 # AYAAN CLOTHING (AYC) — Security Architecture
 
-**Document Purpose**: Comprehensive technical reference for the platform's multi-layered security controls, threat mitigations, rate-limiting policies, token cryptography, and boundary defense mechanisms.  
-**Audience**: Security Auditors, System Architects, DevOps Engineers, Backend Developers.  
-**Last Verified Date**: October 20, 2026  
-**Environment Baseline**: Production Release `release_20261020_052638_a8d2fef` on Hostinger VPS `srv2010990`.
+**Document Purpose**: Comprehensive technical reference for the platform's multi-layered security controls, threat mitigations, rate-limiting policies, token cryptography, boundary defense mechanisms, and geographic access restrictions.
+**Audience**: Security Auditors, System Architects, DevOps Engineers, Backend Developers.
+**Last Verified Date**: October 30, 2026
+**Environment Baseline**: Production Release on Hostinger VPS `srv2010990` (`200.97.169.230`) using Single-Pointer Shared-Release Layout (`/var/www/ayaan/current -> releases/<release-id>`).
 
 ---
 
@@ -13,11 +13,11 @@ The AYC security model enforces defense-in-depth across the network, reverse pro
 
 ```mermaid
 graph TD
-    Attacker["External Clients & Potential Threats"] --> Nginx["Layer 1: Nginx 1.24 Edge Security<br/>- TCP conn limit (25/IP)<br/>- Request rate limit zones<br/>- Header stripping (HTTP_X_INTERNAL_SECRET)<br/>- Block .env, .git, vendor/"]
-    
-    Nginx --> LaravelApp["Layer 2: Laravel 11 Application Security<br/>- Trust zero proxies by default (trustProxies([]))<br/>- Sanctum token authentication<br/>- EnsureUserHasRole (customer vs admin)<br/>- EnsureEmailIsVerified gate<br/>- Order idempotency locks"]
-    
-    LaravelApp --> Persistence["Layer 3: Data & Storage Security<br/>- 256-bit SHA-256 hashed tokens<br/>- EXIF metadata stripping on uploads<br/>- ACID transaction locks for inventory<br/>- Strict tenant isolation on order data"]
+    Attacker["External Clients & Potential Threats"] --> Nginx["Layer 1: Nginx 1.24 Edge Security<br/>- TCP conn limit (25/IP)<br/>- Request rate limit zones (auth, upload, heavy, search)<br/>- Header stripping (HTTP_X_INTERNAL_SECRET)<br/>- Block .env, .git, vendor/"]
+
+    Nginx --> LaravelApp["Layer 2: Laravel 13 Application Security<br/>- Trust zero proxies by default (trustProxies([]))<br/>- Sanctum token authentication<br/>- EnsureUserHasRole (customer vs admin)<br/>- EnsureEmailIsVerified gate<br/>- Order idempotency locks<br/>- Native bot protection"]
+
+    LaravelApp --> Persistence["Layer 3: Data & Storage Security<br/>- 256-bit SHA-256 hashed tokens<br/>- WebP transcoding and EXIF metadata stripping<br/>- ACID transaction locks for inventory<br/>- Strict tenant isolation on order data"]
 ```
 
 ---
@@ -26,7 +26,7 @@ graph TD
 
 ### A. Customer vs. Administrator Role Segregation
 * **Two Mutually Exclusive Roles**: Users are partitioned strictly into `customer` or `admin`.
-* **Admin Storefront Prohibition**: Administrators cannot check out garments through the storefront (`OrderController::store` rejects non-customers with HTTP 403). Administrators must use the Point-of-Sale (POS) terminal.
+* **Admin Storefront Prohibition**: Administrators cannot check out garments through the storefront (`OrderController::store` rejects non-customers with HTTP 403). Administrators must use the Point-of-Sale (POS) terminal (`/ayc/pos`).
 * **Google OAuth Boundary**: Google OAuth authentication is strictly restricted to customer accounts. Any attempt by an administrative user to authenticate or link Google accounts is blocked with HTTP 403.
 
 ### B. Mandatory Verified-Only Ordering
@@ -53,7 +53,7 @@ The platform pairs edge Nginx rate limiters with Laravel application-level throt
 ### Layer 2: Laravel Application Throttles
 * `throttle:checkout-order`: Enforces per-user submission quotas.
 * `throttle:documents-pdf`: Limits on-demand PDF rendering requests to 15 per minute.
-* `throttle:email-verification`: Limits verification email resend requests to 5 per 10 minutes.
+* `throttle:verification-resend`: Limits verification email resend requests to 1 per minute, coupled with a server-side 60-second database cooldown.
 
 ---
 
@@ -86,13 +86,14 @@ This guarantees that external clients cannot forge internal service-to-service c
 ### B. Media Sanitization (`ReceiptImageService`)
 * **MIME Verification**: Inspects magic byte headers rather than relying on client-supplied extensions.
 * **EXIF Stripping**: Strips embedded EXIF metadata (GPS coordinates, camera serial numbers, timestamps) from uploaded wire receipts to protect buyer privacy.
-* **Format Transcoding**: Re-encodes uploaded images into WebP format within strict 2048px bounding boxes, defusing potential image-based buffer overflow exploits.
+* **Format Transcoding**: Re-encodes uploaded images into WebP format within strict bounding boxes, defusing potential image-based buffer overflow exploits.
+* **Strict Zero PDF Rule**: Rejects PDF files uploaded to payment proof endpoints to prevent PDF-based cross-site scripting and embedded macro vectors.
 
 ---
 
 ## 6. Order Idempotency Protection
 
-To protect international buyers against duplicate credit charges or repeated inventory deductions on network timeouts or double-clicks:
+To protect international buyers against duplicate charges or repeated inventory deductions on network timeouts or double-clicks:
 * **Mechanism**: Every checkout request transmits an `X-Idempotency-Key` or payload key.
 * **Registry (`order_idempotency_keys` table)**: Records key hash, user ID, request payload hash, and generated order ID.
 * **Replay Response**: Identical keys submitted within 24 hours immediately return the cached order payload without re-executing inventory deductions or database insertions.
@@ -107,43 +108,11 @@ To protect international buyers against duplicate credit charges or repeated inv
   location ~ /\.git { deny all; return 404; }
   location ~* ^/vendor/ { deny all; return 404; }
   ```
-* **Zero Secrets in Code**: Database credentials, SMTP passwords, Google OAuth secrets, and application keys reside exclusively in the server's `.env` file and are never committed to version control.
+* **Zero Secrets in Code**: Database credentials, SMTP passwords, Google OAuth secrets, and application keys reside exclusively in the server's `/var/www/ayaan/shared/.env.production` file and are never committed to version control.
 
 ---
 
-## 8. Outstanding High-Priority Security Remediation: Private Payment Receipt Storage
-
-### Current Security Finding
-Currently, `ReceiptImageService` stores converted WebP receipts under `storage/app/public/order-receipts/`. Because Nginx maps `/storage/` directly to `backend/storage/app/public/`, receipt images are publicly accessible via HTTP without authentication headers if the filename is known or obtained.
-
-Although filenames incorporate a cryptographically random 6-byte token (`receipt_{order}_{token}_{timestamp}.webp`) and directory listing (`autoindex`) is strictly disabled, public storage remains a security risk for sensitive B2B financial documents (e.g. SWIFT remittance slips containing corporate bank accounts, branch codes, and transaction amounts).
-
-### Target Safe Architecture (Planned Remediation)
-1. **Private Filesystem Disk**:
-   - Move storage target from `Storage::disk('public')` to an unexposed private disk (`storage/app/private/order-receipts/` or non-symlinked local disk).
-   - Nginx must not have any location block serving this directory.
-2. **Authorized Streaming Controller**:
-   - Provide an authenticated endpoint: `GET /api/v1/orders/{id}/payment-receipt`.
-   - Gate access through authorization policies:
-     * **Buyer**: User must be authenticated and own the order (`$order->user_id === $request->user()->id`).
-     * **Admin**: Staff must possess `permission:payment.receipt.verify` or `permission:order.view`.
-     * **Guest Access**: Signed, time-limited temporary URLs (`URL::temporarySignedRoute`).
-3. **Response Headers**:
-   - Serve files with `Cache-Control: private, no-store, must-revalidate` and `X-Content-Type-Options: nosniff`.
-
-### Migration Plan for Existing Receipts
-1. **Pre-Migration Backup**: Create a full archive of `storage/app/public/order-receipts/` in `/var/backups/ayaan/receipts/`.
-2. **Artisan Migration Command (`php artisan receipts:migrate-to-private`)**:
-   - Iterate over all records in `payments` and `orders` containing `receipt_path` or `payment_proof_url`.
-   - Move physical WebP files from `storage/app/public/order-receipts/` to `storage/app/private/order-receipts/`.
-   - Update database records (`payments.receipt_path`, `payments.receipt_url`, `orders.payment_proof_url`, `orders.payment_details`) to point to the secure streaming route.
-3. **Post-Migration Audit**:
-   - Confirm zero files remain in `storage/app/public/order-receipts/`.
-   - Issue public unauthenticated HTTP requests to previous URLs to confirm HTTP 404 / 403 responses.
-
----
-
-## 9. Storefront Country Access Control (Bangladesh Storefront Restriction)
+## 8. Storefront Country Access Control (Bangladesh Storefront Restriction)
 
 The platform provides an authoritative geographic access control toggle on the administrator Homepage management dashboard (`/ayc/homepage`), allowing administrators to restrict customer-facing storefront access from visitors in Bangladesh.
 
@@ -179,10 +148,9 @@ The platform provides an authoritative geographic access control toggle on the a
 
 ---
 
-## 10. Related Technical Documentation
+## 9. Cross-Reference Index
 
-* **[AUTHENTICATION_AND_VERIFICATION.md](AUTHENTICATION_AND_VERIFICATION.md)**: Verification challenge token cryptography.
-* **[GOOGLE_OAUTH.md](GOOGLE_OAUTH.md)**: Google OAuth security boundary and customer isolation.
-* **[PAYMENTS_AND_INVENTORY.md](PAYMENTS_AND_INVENTORY.md)**: Payment proof upload security.
-* **[CONFIGURATION_AND_SECURITY.md](CONFIGURATION_AND_SECURITY.md)**: Environment variable permissions and file upload rules.
-* **[GLOSSARY_AND_BUSINESS_RULES.md](GLOSSARY_AND_BUSINESS_RULES.md)**: Invariant 6 (Bangladesh Storefront Geo-Restriction).
+- **Authentication & Verification**: [docs/AUTHENTICATION_AND_VERIFICATION.md](AUTHENTICATION_AND_VERIFICATION.md)
+- **Google OAuth**: [docs/GOOGLE_OAUTH.md](GOOGLE_OAUTH.md)
+- **Configuration Reference**: [docs/CONFIGURATION_REFERENCE.md](CONFIGURATION_REFERENCE.md)
+- **System Architecture**: [docs/ARCHITECTURE.md](ARCHITECTURE.md)

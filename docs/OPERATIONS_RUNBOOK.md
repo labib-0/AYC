@@ -1,15 +1,15 @@
 # AYAAN CLOTHING (AYC) — Operations Runbook
 
-**Document Purpose**: Practical operational runbook for daily systems maintenance, health audits, log inspection, process management, and incident response playbooks.  
-**Audience**: DevOps Engineers, Site Reliability Engineers, System Administrators, On-Call Operators.  
-**Last Verified Date**: October 20, 2026  
-**Environment Baseline**: Production Release `release_20261020_052638_a8d2fef` on Hostinger VPS `srv2010990`.
+**Document Purpose**: Practical operational runbook for daily systems maintenance, health audits, log inspection, process management, single-pointer release verification, and incident response playbooks.
+**Audience**: DevOps Engineers, Site Reliability Engineers, System Administrators, On-Call Operators.
+**Last Verified Date**: October 30, 2026
+**Environment Baseline**: Production Host `srv2010990` (`200.97.169.230`) running Ubuntu 24.04 LTS, Single-Pointer Shared-Release Layout (`/var/www/ayaan/current -> releases/<release-id>`).
 
 ---
 
 ## 1. Quick Service Inspection Cheatsheet
 
-Always use read-only diagnostic checks first before attempting service restarts:
+Always use read-only diagnostic checks first before attempting service mutations or process restarts:
 
 ```bash
 # 1. Check all PM2 frontend processes (Run as user ayaan)
@@ -18,112 +18,138 @@ su - ayaan -c "pm2 status"
 # 2. Check background queue worker (Supervisor)
 supervisorctl status ayaan-worker
 
-# 3. Check Nginx web server status & syntax
+# 3. Check Nginx web server status & configuration syntax
 systemctl status nginx
 nginx -t
 
-# 4. Check PHP-FPM service
+# 4. Check PHP 8.4-FPM service & FastCGI socket
 systemctl status php8.4-fpm
+ls -la /run/php/php8.4-fpm.sock
 
-# 5. Check PostgreSQL database status
+# 5. Check PostgreSQL 16 database status
 pg_isready -h 127.0.0.1 -p 5432
 
-# 6. Check Redis in-memory cache & queues
+# 6. Check Redis 7 in-memory cache & queues
 redis-cli ping
+
+# 7. Query live system health API endpoint
+curl -s http://127.0.0.1:8000/api/v1/health | jq .
 ```
 
 ---
 
-## 2. Production Log File Directory
+## 2. Production Log File Directory & Inspection
 
-When investigating incidents, consult the following log files:
+Under the single-pointer shared-release layout, logs are persisted in `/var/www/ayaan/shared/storage/logs/` and symlinked into `/var/www/ayaan/current/backend/storage/logs/`:
 
 | Service / Subsystem | Primary Log Path | Inspection Command |
 | :--- | :--- | :--- |
 | **Nginx Access Log** | `/var/log/nginx/access.log` | `tail -f /var/log/nginx/access.log` |
 | **Nginx Error Log** | `/var/log/nginx/error.log` | `tail -n 50 /var/log/nginx/error.log` |
-| **Laravel Application Log** | `/var/www/ayaan/backend/storage/logs/laravel.log` | `tail -n 100 /var/www/ayaan/backend/storage/logs/laravel.log` |
-| **Queue Worker Log** | `/var/www/ayaan/backend/storage/logs/worker.log` | `tail -f /var/www/ayaan/backend/storage/logs/worker.log` |
-| **PM2 Customer Log** | `/home/ayaan/.pm2/logs/ayaan-customer-out.log` | `su - ayaan -c "pm2 logs ayaan-customer"` |
-| **PM2 Admin Log** | `/home/ayaan/.pm2/logs/ayaan-admin-out.log` | `su - ayaan -c "pm2 logs ayaan-admin"` |
-| **PostgreSQL Log** | `/var/log/postgresql/postgresql-16-main.log` | `tail -n 50 /var/log/postgresql/postgresql-16-main.log` |
+| **Laravel Application Log** | `/var/www/ayaan/shared/storage/logs/laravel.log` | `tail -n 100 /var/www/ayaan/shared/storage/logs/laravel.log` |
+| **Queue Worker Heartbeat** | `/var/www/ayaan/shared/storage/logs/worker.log` | `tail -f /var/www/ayaan/shared/storage/logs/worker.log` |
+| **PM2 Customer Log (:3000)**| `/home/ayaan/.pm2/logs/ayaan-customer-out.log` | `su - ayaan -c "pm2 logs ayaan-customer --lines 50"` |
+| **PM2 Admin Proxy (:3001)** | `/home/ayaan/.pm2/logs/ayaan-admin-out.log` | `su - ayaan -c "pm2 logs ayaan-admin --lines 50"` |
+| **PostgreSQL 16 Engine** | `/var/log/postgresql/postgresql-16-main.log` | `tail -n 50 /var/log/postgresql/postgresql-16-main.log` |
+| **Deployment Execution** | `/var/www/ayaan/releases/deploy.log` | `tail -n 100 /var/www/ayaan/releases/deploy.log` |
 
 ---
 
 ## 3. Incident Response Playbooks
 
 ### Playbook 1: 502 Bad Gateway Error on Web Traffic
-* **Diagnostic Step**: Check which backend service is unreachable:
-  ```bash
-  curl -I http://127.0.0.1:3000   # Tests ayaan-customer
-  curl -I http://127.0.0.1:3001   # Tests ayaan-admin
-  php -r "echo file_exists('/run/php/php8.4-fpm.sock') ? 'OK' : 'MISSING';"
-  ```
-* **Corrective Action**:
-  - If Next.js daemons are stopped: `su - ayaan -c "pm2 restart all"`
-  - If PHP-FPM socket is missing/down: `systemctl restart php8.4-fpm`
-  - Reload Nginx: `systemctl reload nginx`
+1. **Identify the Failing Upstream Component**:
+   ```bash
+   # Test Next.js Storefront upstream
+   curl -I http://127.0.0.1:3000
 
-### Playbook 2: Background Queue Stalls or Emails Not Dispatched
-* **Diagnostic Step**:
-  ```bash
-  supervisorctl status ayaan-worker
-  redis-cli llen queues:default
-  cd /var/www/ayaan/backend && php artisan queue:failed
-  ```
-* **Corrective Action**:
-  - If worker is stopped: `supervisorctl restart ayaan-worker`
-  - Inspect failed job errors: `php artisan queue:failed`
-  - Retry failed jobs: `php artisan queue:retry all`
+   # Test Admin Proxy upstream
+   curl -I http://127.0.0.1:3001
 
-### Playbook 3: Missing or Corrupted Commercial Document
-* **Diagnostic Step**: Inspect order cache:
-  ```bash
-  ls -lh /var/www/ayaan/backend/storage/app/documents_cache/order_{id}/
-  ```
-* **Corrective Action**:
-  - Remove only the specific corrupt order directory:
-    ```bash
-    rm -rf /var/www/ayaan/backend/storage/app/documents_cache/order_{id}/
-    ```
-  - Re-downloading from the web portal immediately regenerates a clean, valid artifact.
-  - **Warning**: Do NOT delete the entire `documents_cache/` directory.
-
-### Playbook 4: Product Offer Sheet Oversized or Missing
-* **Diagnostic Step**: Test product pre-generation manually:
-  ```bash
-  cd /var/www/ayaan/backend
-  php artisan ayaan:pregenerate-offer-sheets --product={SKU_OR_ID} --force
-  ```
-* **Corrective Action**:
-  - If output reports `OVERSIZED (> 2.0 MB)`: Inspect product media gallery. Use `php artisan ayaan:optimize-media` to scale down oversized raw camera uploads.
-
-### Playbook 5: Database Connection Failure (`Connection refused`)
-* **Diagnostic Step**:
-  ```bash
-  pg_isready
-  systemctl status postgresql
-  df -h /var/lib/postgresql  # Check disk capacity
-  ```
-* **Corrective Action**:
-  - If service stopped: `systemctl start postgresql`
-  - If disk is full: Safely prune old rotated logs in `/var/log/` or old Next.js releases in `/var/www/ayaan/.next_releases/`.
+   # Test PHP 8.4-FPM FastCGI socket
+   php -r "echo file_exists('/run/php/php8.4-fpm.sock') ? 'OK\n' : 'MISSING\n';"
+   ```
+2. **Resolution for Next.js / PM2 Upstream Failure**:
+   ```bash
+   su - ayaan -c "pm2 restart ayaan-customer ayaan-admin"
+   ```
+3. **Resolution for PHP-FPM Socket Failure**:
+   ```bash
+   systemctl restart php8.4-fpm
+   ```
+4. **Resolution for Nginx Upstream Configuration Failure**:
+   ```bash
+   nginx -t && systemctl reload nginx
+   ```
 
 ---
 
-## 4. Routine Preventive Maintenance Tasks
-
-| Frequency | Maintenance Task | Command |
-| :--- | :--- | :--- |
-| **Daily** | Clean up temporary generation scratch files | `cd /var/www/ayaan/backend && php artisan ayaan:cleanup-temporary-files` |
-| **Weekly** | Audit failed queue jobs and SMTP failures | `cd /var/www/ayaan/backend && php artisan queue:failed` |
-| **Weekly** | Pre-generate any newly published catalog items | `cd /var/www/ayaan/backend && php artisan ayaan:pregenerate-offer-sheets` |
-| **Monthly**| Rotate and compress old application logs | Handled automatically via `logrotate` in `/etc/logrotate.d/` |
+### Playbook 2: Background Queue Stalled / Email Delayed
+1. **Check Supervisor Worker Status**:
+   ```bash
+   supervisorctl status ayaan-worker
+   ```
+2. **Inspect Redis Queue Depth & Liveness**:
+   ```bash
+   redis-cli LLEN default
+   redis-cli LLEN failed
+   ```
+3. **Inspect Recent Queue Heartbeats**:
+   ```bash
+   grep "ayaan-worker queue loop alive" /var/www/ayaan/shared/storage/logs/laravel.log | tail -n 10
+   ```
+4. **Restart Stalled Worker**:
+   ```bash
+   supervisorctl restart ayaan-worker
+   ```
 
 ---
 
-## 5. Related Technical Documentation
+### Playbook 3: Emergency Single-Pointer Rollback
+If a newly deployed release causes fatal application crashes or critical regressions:
+```bash
+# 1. Connect to production host
+ssh ayaan@200.97.169.230
 
-* **[DEPLOYMENT.md](DEPLOYMENT.md)**: Deployment runbook and rollback actions.
-* **[BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)**: Database and media disaster recovery.
-* **[TROUBLESHOOTING.md](TROUBLESHOOTING.md)**: Extended troubleshooting matrix.
+# 2. Execute atomic single-pointer rollback
+cd /var/www/ayaan
+./scripts/deploy-production.sh --rollback
+
+# 3. Verify health status
+curl -s http://127.0.0.1:8000/api/v1/health | jq .
+```
+
+---
+
+## 4. Daily Disk Space & Storage Maintenance
+
+AYC maintains strict retention rules to ensure high disk availability on the 48 GB cloud VPS:
+
+1. **Check Current Disk Utilization**:
+   ```bash
+   df -h / /var/www/ayaan
+   ```
+2. **Clean Stale Temporary PDFs & FastCGI Buffers**:
+   ```bash
+   # Remove temporary Dompdf render files older than 24 hours
+   find /tmp -type f -name "dompdf_*" -mtime +1 -delete
+
+   # Clean stale package caches if disk exceeds 80%
+   npm cache clean --force
+   composer clear-cache
+   ```
+3. **Verify Release Pruning**:
+   ```bash
+   # Verify that /var/www/ayaan/releases retains only the 5 most recent releases
+   ls -la /var/www/ayaan/releases/
+   ```
+
+---
+
+## 5. Cross-Reference Index
+
+- **Production Operations Overview**: [docs/PRODUCTION_OPERATIONS.md](PRODUCTION_OPERATIONS.md)
+- **Deployment Pipeline**: [docs/DEPLOYMENT.md](DEPLOYMENT.md)
+- **Deployment & Rollback**: [docs/DEPLOYMENT_AND_ROLLBACK.md](DEPLOYMENT_AND_ROLLBACK.md)
+- **Backup & Recovery**: [docs/BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)
+- **System Architecture**: [docs/ARCHITECTURE.md](ARCHITECTURE.md)

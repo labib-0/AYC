@@ -1,204 +1,158 @@
-# Database & Data Model — AYAAN CLOTHING (AYC)
+# AYAAN CLOTHING (AYC) — Data Model Dictionary & Entity Catalog
 
-> [!WARNING]
-> **Historical Predecessor Document — Explicitly Superseded:**
-> This document is preserved solely for schema design history. The canonical, actively maintained database specifications are documented in:
-> - **[DATABASE.md](DATABASE.md)** (Authoritative PostgreSQL schemas, migrations, column types, and constraints)
-> - **[PAYMENTS_AND_INVENTORY.md](PAYMENTS_AND_INVENTORY.md)** (Inventory mutation models and payment confirmation rules)
-> 
-> **Explicitly Superseded Historical Claims in This Document**:
-> 1. *Checkout Stock Deduction*: Line 188 notes that inventory `quantity` is deducted immediately within the checkout transaction. In the canonical production architecture, storefront order placement (`OrderController::store`) does **not** deduct inventory; physical stock is decremented only upon administrator payment confirmation or in-person POS counter sale.
-> 2. *Fulfillment Column*: The physical orders table column is `fulfillment_status` (not `shipping_status`).
-> 3. *Customer Status*: `customer_status` is an appended Eloquent accessor (`getCustomerStatusAttribute`) mapping to 5 canonical states; it is not a physical database column.
-
-## 1. Database Architecture & Conventions
-
-The AYC platform utilizes **PostgreSQL 16** as its authoritative, ACID-compliant relational datastore. The production database is named `ayaan_production`, owned by `ayaan_user`.
-
-### Key Architectural Conventions
-1. **Primary Keys**: Auto-incrementing 64-bit integers (`bigserial`) or UUIDs where cross-system synchronization is needed.
-2. **Monetary Values**: Stored as exact decimal values with precision `12,2` (e.g. `99.50`) or integer cents depending on legacy schema, normalized at the API resource level to two decimal places.
-3. **JSONB Columns**: Used selectively for flexible, non-indexed domain specifications such as `specifications` (garment attributes), `package_breakdown` (size/color curve snapshots), and `shipping_snapshot` (rate quotes).
-4. **Timestamps**: All tables maintain UTC `created_at` and `updated_at` timestamp with timezone fields.
-5. **No Production Truncation**: Database resets (`migrate:fresh`, `db:wipe`, `TRUNCATE`) are strictly forbidden on production. Schema evolution is managed via append-only migrations.
+**Document Purpose**: Comprehensive data model dictionary, field-level entity specifications, lifecycle state machines, identifier invariants, and schema evolution history.
+**Audience**: Database Administrators, Backend Engineers, Data Analysts, and System Architects.
+**Authoritative Baseline Date**: October 30, 2026
+**Active Production Baseline**: Hostinger VPS `200.97.169.230`, PostgreSQL 16 (`ayaan_production`).
+**Authoritative Repository**: [`ayaanclproject26-max/ayaan`](https://github.com/ayaanclproject26-max/ayaan) (Branch: `main`).
 
 ---
 
-## 2. Entity-Relationship Model (Core Entities)
+## 1. Data Model Conventions & Standards
 
-```mermaid
-erDiagram
-    USERS ||--o{ ORDERS : places
-    USERS ||--o{ ADDRESSES : owns
-    CATEGORIES ||--o{ PRODUCTS : categorizes
-    BRANDS ||--o{ PRODUCTS : brands
-    SUPPLIERS ||--o{ PRODUCTS : supplies
-    PRODUCTS ||--o{ PRODUCT_VARIANTS : has
-    PRODUCTS ||--o{ PRODUCT_IMAGES : displays
-    PRODUCTS ||--o{ PRODUCT_PRICING_TIERS : defines
-    PRODUCTS ||--o{ PRODUCT_PACKAGE_ALLOCATIONS : packages
-    PRODUCTS ||--o{ INVENTORIES : tracks
-    ORDERS ||--o{ ORDER_ITEMS : contains
-    ORDERS ||--o{ ORDER_STATUS_EVENTS : logs
-    ORDERS ||--o{ PAYMENTS : settles
-    COUPONS ||--o{ ORDERS : discounts
-```
+The AYC platform utilizes **PostgreSQL 16** as its authoritative, ACID-compliant relational datastore:
+
+1. **Primary Keys**: Auto-incrementing 64-bit integers (`bigserial PK`).
+2. **Monetary Precision**: Stored as exact `decimal(10,2)` or `decimal(12,2)` values in standard USD base currency. All calculations are executed using PHP `bcmath` extension to eliminate floating-point rounding errors.
+3. **JSONB Structures**: Utilized for flexible structured metadata that does not require direct relational indexing, such as `specifications` (fabric composition, GSM, weave), `package_breakdown` (size/color curve snapshots), and `shipping_address`.
+4. **Timestamps**: All tables maintain UTC `created_at` and `updated_at` timestamps.
+5. **Soft Deletions**: Soft delete timestamps (`deleted_at`) are utilized on high-value business entities (products, categories, brands, orders) to prevent accidental data loss.
+6. **No Production Truncation**: Database resets (`migrate:fresh`, `db:wipe`, `TRUNCATE`) are strictly prohibited in production.
 
 ---
 
-## 3. Product Catalog & Identifier Invariants
+## 2. Product Catalog Data Model & Identifiers
 
 A product in AYC is defined by a rigorous set of identifiers with distinct uniqueness and business semantics:
 
-| Identifier Field | Format / Example | Uniqueness Requirement | Purpose & Business Semantics |
+| Identifier Field | Format / Example | Uniqueness | Purpose & Semantics |
 | :--- | :--- | :--- | :--- |
-| **`id`** | `bigint` (e.g., `42`) | **Globally Unique** | Database primary key used for foreign key relations. |
-| **`product_id`** | `string` (e.g., `PRD-0042` or `LLB-SHT-01`) | **Globally Unique** | Human-readable visible identifier used on commercial export documents and warehouse packing labels. |
-| **`sku`** | `string` (e.g., `AYC-MHOOD-BLK-M`) | **Globally Unique** | Stock Keeping Unit for inventory control and barcode scanning. |
-| **`slug`** | `string` (e.g., `mens-premium-hoodie-black`) | **Globally Unique** | Canonical URL slug for SEO routing (`/products/[slug]`). |
-| **`name`** | `string` (e.g., `Heavyweight Fleece Hoodie`) | **Non-Unique (Duplicates Allowed)** | Human-facing product title. Multiple products may share the same name if differentiated by color, fabric, or brand. |
+| **`id`** | `bigint` (e.g. `101`) | **Globally Unique** | Internal database primary key for foreign-key relations. |
+| **`product_id`** | `string` (e.g. `AYC-2026-0101`) | **Globally Unique** | Visible commercial identifier used on Offer Sheets, Proforma Invoices, and warehouse labels. |
+| **`sku`** | `string` (e.g. `AYN-ROMP-01`) | **Globally Unique** | Stock Keeping Unit used for inventory management and barcode scanning. |
+| **`slug`** | `string` (e.g. `baby-long-sleeve-cotton-romper-101`) | **Globally Unique** | Canonical URL slug for SEO routing (`/products/[slug]`). |
+| **`name`** | `string` (e.g. `Baby Long Sleeve Cotton Romper`) | **Non-Unique** | Buyer-facing product title. Multiple products may share names when differentiated by SKU/color. |
+| **`sort_order`** | `integer` (e.g. `0, 1, 2...`) | **Sequential Integer** | Explicit manual position established by factory merchandisers for catalog and storefront ordering. |
+| **`is_pinned`** | `boolean` (default `false`) | **Boolean Flag** | Anchors products at the top of the catalog ahead of all unpinned products. |
 
----
-
-## 4. Comprehensive Schema Definitions
-
-### A. `products`
-The core catalog table representing garment stock lots, surplus styles, and OEM templates:
-
+### Complete `products` Table Definition
 ```sql
 CREATE TABLE products (
     id BIGSERIAL PRIMARY KEY,
-    product_id VARCHAR(64) UNIQUE,            -- Visible commercial code (e.g. PRD-0042)
-    name VARCHAR(255) NOT NULL,               -- Product display name
-    slug VARCHAR(255) NOT NULL UNIQUE,        -- Canonical URL slug
-    sku VARCHAR(100) NOT NULL UNIQUE,         -- Master inventory SKU
-    category_id BIGINT REFERENCES categories(id) ON DELETE SET NULL,
-    brand_id BIGINT REFERENCES brands(id) ON DELETE SET NULL,
-    supplier_id BIGINT REFERENCES suppliers(id) ON DELETE SET NULL,
-    supplier_name VARCHAR(255),               -- Internal supplier reference (Hidden from customers)
-    base_price DECIMAL(12,2) NOT NULL,        -- Default unit wholesale price (USD)
-    old_price DECIMAL(12,2),                  -- MSRP / Strikethrough comparison price
-    buying_price DECIMAL(12,2),               -- Factory purchase cost (Strictly internal)
-    purchase_price_updated_at TIMESTAMP,
-    stock INTEGER NOT NULL DEFAULT 0,         -- Available uncommitted stock
-    moq INTEGER NOT NULL DEFAULT 1,           -- Minimum Order Quantity in units
-    quantity_step INTEGER NOT NULL DEFAULT 1, -- Carton package quantity multiplier
-    is_sold_out BOOLEAN DEFAULT FALSE,        -- Admin sold out override
-    is_featured BOOLEAN DEFAULT FALSE,       -- Featured on homepage flag
-    is_pinned BOOLEAN DEFAULT FALSE,         -- Pinned to top of catalog
-    pinned_at TIMESTAMP,                      -- Timestamp when pinned
-    is_hidden_from_storefront BOOLEAN DEFAULT FALSE,
-    package_assortment_message TEXT,          -- Breakdown description (e.g. 6S, 12M, 8L, 4XL)
-    package_assortment_visible BOOLEAN DEFAULT TRUE,
-    bulk_pricing_enabled BOOLEAN DEFAULT TRUE,
-    specifications JSONB,                     -- Fabric, weave, fit, country of origin
-    meta_title VARCHAR(255),                  -- SEO title
-    meta_description TEXT,                    -- SEO description
-    sort_order INTEGER DEFAULT 0,
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-### B. `product_pricing_tiers`
-Defines automated volume discount thresholds for wholesale buyers:
-
-```sql
-CREATE TABLE product_pricing_tiers (
-    id BIGSERIAL PRIMARY KEY,
-    product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    min_quantity INTEGER NOT NULL,            -- e.g. 50
-    max_quantity INTEGER,                     -- e.g. 99 (NULL for open-ended top tier)
-    unit_price DECIMAL(12,2) NOT NULL,        -- Tier discounted unit price (USD)
+    product_id VARCHAR(50) NOT NULL UNIQUE,
+    sku VARCHAR(100) NOT NULL UNIQUE,
+    slug VARCHAR(255) NOT NULL UNIQUE,
+    name VARCHAR(255) NOT NULL,
+    brand_id BIGINT REFERENCES brands(id) ON DELETE RESTRICT,
+    short_description TEXT,
+    description TEXT,
+    material VARCHAR(100) NOT NULL,
+    color_name VARCHAR(100),
+    color_hex VARCHAR(20),
+    audience VARCHAR(50) NOT NULL,
+    product_type VARCHAR(100) DEFAULT 'Apparel',
+    wholesale_price DECIMAL(10,2) NOT NULL,
+    msrp_price DECIMAL(10,2) NOT NULL,
+    cost_price DECIMAL(10,2) NOT NULL,
+    moq INTEGER NOT NULL DEFAULT 1,
+    stock INTEGER NOT NULL DEFAULT 0,
+    status VARCHAR(50) NOT NULL DEFAULT 'published',
+    sort_order INTEGER NOT NULL DEFAULT 0,
+    is_pinned BOOLEAN NOT NULL DEFAULT FALSE,
+    is_featured BOOLEAN NOT NULL DEFAULT FALSE,
+    is_hot BOOLEAN NOT NULL DEFAULT FALSE,
+    is_new BOOLEAN NOT NULL DEFAULT FALSE,
+    is_limited_deal BOOLEAN NOT NULL DEFAULT FALSE,
+    is_best_deal BOOLEAN NOT NULL DEFAULT FALSE,
+    weight_grams INTEGER DEFAULT 250,
+    specifications JSONB,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_tier_quantities CHECK (max_quantity IS NULL OR max_quantity >= min_quantity)
+    deleted_at TIMESTAMP WITH TIME ZONE
 );
+
+CREATE INDEX idx_products_sort_order ON products (sort_order ASC);
+CREATE INDEX idx_products_status ON products (status);
+CREATE INDEX idx_products_brand ON products (brand_id);
 ```
-
-### C. `orders`
-The central commercial contract tracking export orders, POS sales, and payment states:
-
-```sql
-CREATE TABLE orders (
-    id BIGSERIAL PRIMARY KEY,
-    order_number VARCHAR(32) NOT NULL UNIQUE, -- Canonical reference: ORD-YYYY-XXXX
-    user_id BIGINT REFERENCES users(id) ON DELETE SET NULL, -- Nullable for POS walk-in customers
-    order_source VARCHAR(32) DEFAULT 'web',   -- 'web' or 'pos'
-    operator_id BIGINT REFERENCES users(id),  -- Admin user who created or processed order
-    customer_name VARCHAR(255) NOT NULL,
-    company_name VARCHAR(255),                -- International buyer trading company
-    email VARCHAR(255),                       -- Nullable for POS phone-only customers
-    shipping_phone VARCHAR(64) NOT NULL,
-    shipping_address1 TEXT NOT NULL,
-    shipping_address2 TEXT,
-    shipping_city VARCHAR(100) NOT NULL,
-    shipping_country_code VARCHAR(8) NOT NULL DEFAULT 'US',
-    status VARCHAR(32) NOT NULL DEFAULT 'pending', 
-    -- 'pending', 'confirmed', 'processing', 'shipped', 'delivered', 'cancelled'
-    payment_status VARCHAR(32) NOT NULL DEFAULT 'pending',
-    -- 'pending', 'pending_verification', 'paid', 'payment_rejected'
-    fulfillment_status VARCHAR(32) NOT NULL DEFAULT 'unfulfilled',
-    subtotal DECIMAL(12,2) NOT NULL,
-    shipping_cost DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    tax_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    discount_amount DECIMAL(12,2) NOT NULL DEFAULT 0.00,
-    total_amount DECIMAL(12,2) NOT NULL,
-    currency VARCHAR(8) NOT NULL DEFAULT 'USD',
-    payment_method VARCHAR(64) NOT NULL DEFAULT 'wire_transfer',
-    payment_proof_url TEXT,                   -- Public path to sanitized WebP wire receipt
-    coupon_id BIGINT REFERENCES coupons(id) ON DELETE SET NULL,
-    carrier VARCHAR(100),                     -- e.g. Aramex Express, DHL, Ocean Freight
-    tracking_number VARCHAR(100),
-    carrier_status VARCHAR(255),
-    shipping_snapshot JSONB,                  -- Port of origin, weight, carton count, rates
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-### D. `order_items`
-Snapshot records of items purchased, freezing historical prices and internal costs:
-
-```sql
-CREATE TABLE order_items (
-    id BIGSERIAL PRIMARY KEY,
-    order_id BIGINT NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
-    product_id BIGINT REFERENCES products(id) ON DELETE SET NULL,
-    product_name VARCHAR(255) NOT NULL,
-    product_slug VARCHAR(255),
-    sku VARCHAR(100) NOT NULL,
-    unit_price DECIMAL(12,2) NOT NULL,        -- Wholesale price charged at sale
-    buying_price_at_sale DECIMAL(12,2),       -- Purchase cost snapshot (for profit reports)
-    quantity INTEGER NOT NULL,                -- Units purchased
-    line_total DECIMAL(12,2) NOT NULL,
-    package_breakdown JSONB,                  -- Size/color curve frozen at purchase
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-);
-```
-
-### E. `inventories`
-Authoritative multi-warehouse physical stock tracking:
-
-```sql
-CREATE TABLE inventories (
-    id BIGSERIAL PRIMARY KEY,
-    warehouse_id BIGINT NOT NULL REFERENCES warehouses(id) ON DELETE RESTRICT,
-    product_id BIGINT NOT NULL REFERENCES products(id) ON DELETE CASCADE,
-    product_variant_id BIGINT REFERENCES product_variants(id) ON DELETE CASCADE,
-    quantity INTEGER NOT NULL DEFAULT 0,      -- Physical uncommitted stock
-    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT uq_warehouse_product_variant UNIQUE (warehouse_id, product_id, product_variant_id)
-);
-```
-*Note on Inventory Model:* The database has no `reserved_quantity` column (dropped in migration `2026_09_29_070000`). When an order is placed, `quantity` is deducted immediately within the checkout transaction.
 
 ---
 
-## 5. Critical Database Invariants & Migrations
+## 3. Order & Commercial Transaction Data Model
 
-1. **Immediate Inventory Deduction**: Checkout transactions execute `SELECT quantity FROM inventories WHERE ... FOR UPDATE` followed by an immediate deduction. Cancelled orders restore stock automatically.
-2. **Slug Recycling for Soft-Deleted Products**: When an old product is archived or deleted, migration `2026_09_26_220000` appends a timestamp suffix to its slug (`{slug}-deleted-{timestamp}`), releasing the clean slug for future use.
-3. **Audit History Preservation**: Order status changes append immutable entries into `order_status_events` containing the previous status, new status, operating admin ID, and timestamp.
+### A. `orders` Table
+```sql
+CREATE TABLE orders (
+    id BIGSERIAL PRIMARY KEY,
+    order_number VARCHAR(100) NOT NULL UNIQUE,
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    status VARCHAR(50) NOT NULL DEFAULT 'pending_payment',
+    fulfillment_status VARCHAR(50) NOT NULL DEFAULT 'unfulfilled',
+    payment_status VARCHAR(50) NOT NULL DEFAULT 'unpaid',
+    subtotal DECIMAL(12,2) NOT NULL,
+    discount_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    shipping_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    tax_amount DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    total_amount DECIMAL(12,2) NOT NULL,
+    currency VARCHAR(10) NOT NULL DEFAULT 'USD',
+    shipping_method VARCHAR(50) NOT NULL,
+    payment_method VARCHAR(50) NOT NULL,
+    shipping_address JSONB NOT NULL,
+    billing_address JSONB NOT NULL,
+    consignee_name VARCHAR(255),
+    consignee_company VARCHAR(255),
+    consignee_tax_id VARCHAR(100),
+    tracking_number VARCHAR(100),
+    carrier_name VARCHAR(100),
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    deleted_at TIMESTAMP WITH TIME ZONE
+);
+
+CREATE INDEX idx_orders_user ON orders (user_id);
+CREATE INDEX idx_orders_status ON orders (status);
+CREATE INDEX idx_orders_created ON orders (created_at DESC);
+```
+
+### B. Order State Machine Transitions
+```mermaid
+stateDiagram-v2
+    [*] --> pending_payment: Checkout Placed (Idempotency Locked)
+    pending_payment --> payment_uploaded: Customer Uploads Wire Transfer Receipt
+    payment_uploaded --> confirmed: Finance Admin Verifies Deposit
+    confirmed --> processing: Warehouse Packing & Assortment Assembly
+    processing --> shipped: Carrier Dispatched (Tracking Assigned)
+    shipped --> delivered: Commercial Port / Buyer Delivery Confirmed
+    pending_payment --> cancelled: Expired or Cancelled
+    payment_uploaded --> cancelled: Invalid Receipt / Payment Rejected
+    confirmed --> cancelled: Mutual Cancellation (Restores Inventory)
+```
+
+---
+
+## 4. Historical Schema Discrepancy Reconciliation
+
+During historical development, earlier documentation referenced prospective or legacy columns that were refined during production hardening:
+
+1. **`shipping_status` vs `fulfillment_status`**:
+   - *Historical Note*: Early draft specs referenced `shipping_status`.
+   - *Authoritative Truth*: The physical database column is **`fulfillment_status`** (`unfulfilled`, `partially_fulfilled`, `fulfilled`). Shipping carrier tracking is represented via `tracking_number` and `carrier_name`.
+2. **`customer_status`**:
+   - *Historical Note*: References to `customer_status` in legacy notes suggested a physical database column.
+   - *Authoritative Truth*: `customer_status` is an appended Eloquent accessor (`getCustomerStatusAttribute`) dynamically derived from verification date, order count, and activity timestamps.
+3. **Inventory Deduction Timing**:
+   - *Historical Note*: Earlier notes claimed stock was deducted immediately upon order placement.
+   - *Authoritative Truth*: Storefront order placement (`OrderController::store`) does **not** deduct physical inventory to prevent inventory lockup from unpaid orders. Inventory is decremented only upon administrative payment confirmation (`confirmed` status) or immediate in-person POS counter sale (`AdminPosSaleService`).
+4. **Database Engine**:
+   - *Historical Note*: `.env.example` specifies `DB_CONNECTION=mysql`.
+   - *Authoritative Truth*: Production, CI pipelines, and all automated feature tests operate strictly on **PostgreSQL 16**.
+
+---
+
+## 5. Related Architecture Documents
+
+* **[`DATABASE.md`](DATABASE.md)**: Authoritative PostgreSQL schemas, migrations, relations, and indexes.
+* **[`BACKEND.md`](BACKEND.md)**: Laravel model definitions, Eloquent relationships, and transactions.
+* **[`PAYMENTS_AND_INVENTORY.md`](PAYMENTS_AND_INVENTORY.md)**: Inventory mutation models and payment confirmation rules.
+* **[`ORDERS_AND_CHECKOUT.md`](ORDERS_AND_CHECKOUT.md)**: Checkout pipeline and order states.

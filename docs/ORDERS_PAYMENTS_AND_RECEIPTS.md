@@ -1,137 +1,107 @@
-# Orders, Payments & Receipts — AYAAN CLOTHING (AYC)
+# Orders, Payments & Receipts — Historical Architecture & Evolution Reference
 
 > [!WARNING]
 > **Historical Predecessor Document — Explicitly Superseded:**
-> This document is preserved solely for historical context and architectural evolution records. The canonical, actively maintained technical specifications are documented in:
-> - **[ORDERS_AND_CHECKOUT.md](ORDERS_AND_CHECKOUT.md)** (Canonical order state machine, computed `customer_status` mapping, checkout invariants)
-> - **[PAYMENTS_AND_INVENTORY.md](PAYMENTS_AND_INVENTORY.md)** (Verified inventory deduction rules, payment verification workflows, WebP receipt storage)
-> - **[DATABASE.md](DATABASE.md)** (Exact PostgreSQL schema definitions, `fulfillment_status`, table constraints)
-> 
-> **Explicitly Superseded Historical Claims in This Document**:
-> 1. *Stock Deduction Timing*: Stock is **not** deducted at initial order placement (`OrderController::store`). Physical stock is deducted across `product_variants`, `products`, and `inventories` only when an administrator confirms payment (`AdminOrderController::reviewPaymentProof`) or at the counter during POS checkout (`AdminPosSaleService`).
-> 2. *Cancellation Restoration*: Stock is restored upon cancellation **only if** `inventory_decremented === true` on the order; unpaid or non-decremented cancelled orders do not trigger stock restoration.
-> 3. *Database Enums*: The physical database columns are `orders.status`, `orders.payment_status` (default: `pending`), and `orders.fulfillment_status`. The state labels `PendingVerification` and `PaymentRejected` were early architectural placeholders; actual payment statuses are `payment_submitted` and `failed`.
-> 4. *Permissions*: Administrative review uses `permission:payment.receipt.verify` and `permission:payment.receipt.reject` (legacy `orders.verify_payment` does not exist).
+> This document is maintained for architectural evolution records, audit history, and design rationale tracking. The active, canonical technical specifications for orders, checkout, payments, and inventory are maintained in:
+> - **[docs/ORDERS_AND_CHECKOUT.md](ORDERS_AND_CHECKOUT.md)** — Canonical checkout pipeline, multidimensional state machine, and confirmation modal.
+> - **[docs/PAYMENTS_AND_INVENTORY.md](PAYMENTS_AND_INVENTORY.md)** — Payment verification workflows, WebP receipt storage, and atomic inventory mutations.
+> - **[docs/DATABASE.md](DATABASE.md)** — Authoritative PostgreSQL 16 schema definitions, constraints, and migrations.
 
-## 1. Canonical Order State Machine
+---
 
-The order lifecycle coordinates wholesale commercial commitments, payment verification, and export logistics. Orders progress through three decoupled status dimensions:
+## 1. Evolution of the Order & Inventory Architecture
+
+During the early development phases of AYAAN CLOTHING (prior to October 2026), several core workflow patterns were designed around standard retail e-commerce conventions. As the platform matured into a specialized B2B international garment export system, four critical architectural shifts were implemented:
 
 ```mermaid
-stateDiagram-v2
-    [*] --> Pending: Order Placed (Stock Deducted)
-    Pending --> PendingVerification: Buyer Uploads TT Receipt
-    PendingVerification --> Paid: Admin Verifies Bank Deposit
-    PendingVerification --> PaymentRejected: Admin Rejects Receipt
-    PaymentRejected --> PendingVerification: Buyer Uploads Replacement
-    
-    Paid --> Confirmed: Order Confirmed
-    Confirmed --> Processing: Packing & Export Custom Docs
-    Processing --> Shipped: Consignment Dispatched with AWB
-    Shipped --> Delivered: Consignment Cleared & Received
-    
-    Pending --> Cancelled: Cancelled (Stock Restored)
-    PaymentRejected --> Cancelled: Cancelled (Stock Restored)
+timeline
+    title AYC Architectural Evolution (Orders & Inventory)
+    Initial Phase : Stock deducted at checkout submission
+                  : Customer "Reorder Past Order" button
+                  : Generic image uploads for receipts
+    Production Hardening : Stock deduction deferred to wire payment approval
+                         : Reorder button removed due to finite factory surplus lots
+                         : Strict WebP transcoding (10MB limit, zero PDF)
+                         : Multi-column order states (status, payment_status, fulfillment_status)
+    Release Baseline : Automated CI/CD validation
+                     : Single-pointer shared release infrastructure
+                     : Two-pass atomic stock decrement with row locks
 ```
 
----
+### Architectural Shift 1: Stock Deduction Timing
+- **Legacy Conception**: Initial drafts deducted physical warehouse stock immediately when a customer submitted the checkout form (`OrderController::store`).
+- **Production Vulnerability**: Because B2B apparel exports are settled via international bank telegraphic transfers (T/T or SWIFT wire) requiring 1 to 3 business days to clear, deducting stock at checkout allowed uncommitted buyers to create unpaid orders that locked finite surplus garment inventories.
+- **Modern Resolution (Evidence `INV-001`)**: Physical inventory is **NOT** decremented at web checkout. The order is stored with `status: 'pending'` and `payment_status: 'pending'`. Stock availability is verified under lock, but physical deduction across `product_variants`, `inventories`, and `products` is strictly deferred until an authorized merchandiser confirms payment (`AdminOrderController::verifyPayment`). For in-person showroom sales (`/ayc/pos`), stock is decremented immediately at the counter by `AdminPosSaleService`.
 
-## 2. Order Status Dimensions & Definitions
+### Architectural Shift 2: Customer Reorder Action Removal
+- **Legacy Conception**: A "Reorder" action in the customer portal allowed one-click duplication of previously purchased orders.
+- **Production Vulnerability**: In wholesale garment export overruns, production batches are strictly finite (e.g. 1,200 jackets produced for a canceled European brand order). Once an overrun lot is sold, factory fabric availability and unit pricing change. Allowing blind reorders caused severe inventory inconsistencies and pricing disputes.
+- **Modern Resolution**: The reorder button was permanently removed from both customer and admin interfaces. Repeat purchases must originate from the live catalog or through the OEM Request for Quotation (RFQ) pipeline.
 
-| Status Field | Allowed Values | Definition & State Transitions |
-| :--- | :--- | :--- |
-| **`status`** | `pending` | Initial state upon checkout; stock deducted; awaiting payment. |
-| | `confirmed` | Payment approved or authorized; order entered into factory queue. |
-| | `processing` | Cartons packed, labeled, and export customs documentation assembled. |
-| | `shipped` | Consignment in transit with assigned carrier and AWB tracking number. |
-| | `delivered` | Delivery completed at destination airport, port, or consignee address. |
-| | `cancelled` | Order terminated; inventory restored immediately to physical stock. |
-| **`payment_status`** | `pending` | No payment proof submitted. |
-| | `pending_verification`| Wire transfer receipt uploaded by buyer; awaiting admin review. |
-| | `paid` | Deposit verified against company bank account; locked against edits. |
-| | `payment_rejected` | Uploaded receipt rejected; buyer prompted to upload replacement. |
-| **`fulfillment_status`**| `unfulfilled` | Goods not yet dispatched. |
-| | `fulfilled` | Goods handed over to freight forwarder with bill of lading / AWB. |
+### Architectural Shift 3: Payment Proof Ingestion & Processing
+- **Legacy Conception**: Allowed raw image and PDF uploads for wire transfer receipts.
+- **Production Vulnerability**: PDF documents could contain embedded malicious scripts, and uncompressed multi-megapixel camera photos caused disk bloat and slow admin rendering.
+- **Modern Resolution**: [`ReceiptImageService.php`](file:///Users/labibhasan/Documents/AYC/backend/app/Services/ReceiptImageService.php) enforces a 10 MB ceiling, strict image MIME validation via GD (`image/jpeg`, `image/png`, `image/webp`), dimension bounding (10px–8000px), and automated transcoding to optimized WebP format (quality 85). PDFs are strictly disallowed.
 
----
-
-## 3. Order Item Snapshotting Invariant
-
-When an order is created, item attributes are frozen permanently in `order_items`:
-* **`product_name`**, **`product_slug`**, **`sku`**: Preserves catalog state at time of purchase.
-* **`unit_price`**: Locked wholesale price after applying the achieved volume tier discount.
-* **`buying_price_at_sale`**: Internal purchase cost snapshot allowing exact gross margin reporting even if factory sourcing costs change later.
-* **`package_breakdown`**: JSONB snapshot of size/color assortment ratios.
-
-*Removal of Customer Reorder*: In previous releases, a customer "Reorder" button allowed duplicating past orders. This was intentionally removed in commit `3fd8150` because garment surplus stock lots are finite, and wholesale pricing tiers fluctuate between production batches.
+### Architectural Shift 4: Role-Based Review Permissions
+- **Legacy Conception**: Single generic permission `orders.verify_payment`.
+- **Modern Resolution**: Granular RBAC permissions in PostgreSQL:
+  - `payment.receipt.verify`: Grants authority to inspect bank transfers, match SWIFT transaction references, and trigger `$order->decrementInventory()`.
+  - `payment.receipt.reject`: Grants authority to reject invalid receipts with customer notifications and re-upload requests.
 
 ---
 
-## 4. Payment Submission & Verification Pipeline
+## 2. Historical vs. Canonical Status Dimensions
 
-Because wholesale apparel orders typically involve high monetary values ($2,000–$50,000+ USD) settled via international bank telegraphic transfers (T/T), automated card charging is supplemented by an authoritative manual verification workflow:
+The table below reconciles historical design placeholders with the active PostgreSQL 16 schema:
 
-```mermaid
-sequenceDiagram
-    autonumber
-    actor Buyer as International Buyer
-    participant Front as Next.js Dashboard
-    participant API as Laravel OrderService
-    actor Admin as AYC Finance Admin
-    participant Bank as The City Bank Ltd
+| Dimension | Historical Placeholder | Active Database Column | Active Allowed Values | Modern Operational Meaning |
+| :--- | :--- | :--- | :--- | :--- |
+| **System Status** | `Pending` | `orders.status` | `pending`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `refunded` | Administrative and fulfillment stage |
+| **Payment Status** | `PendingVerification` | `orders.payment_status` | `pending`, `payment_submitted`, `paid`, `failed`, `refunded` | Banking settlement status |
+| **Fulfillment Status**| `unfulfilled` | `orders.fulfillment_status`| `unfulfilled`, `processing`, `shipped`, `delivered`, `returned`, `partially_shipped` | Cargo container dispatch status |
+| **Customer Status** | *(Implicit)* | Computed Eloquent Accessor (`customer_status`) | `ORDER_PLACED`, `PAYMENT_PENDING`, `WAITING_FOR_APPROVAL`, `ORDER_CONFIRMED`, `ON_SHIPMENT` | Customer dashboard display badge |
 
-    Buyer->>Front: Uploads Wire Transfer Slip
-    Front->>API: POST /orders/{id}/payment-proof (Multipart Form)
-    API->>API: Validate MIME, 10MB limit, transcode to WebP
-    API->>API: Update payment_status = pending_verification
-    API-->>Front: 200 OK (Receipt Stored)
-    Admin->>API: Inspects Receipt in /ayc/orders
-    Admin->>Bank: Cross-checks SWIFT Reference & Amount
-    alt Deposit Confirmed
-        Admin->>API: POST /orders/{id}/payment/verify
-        API->>API: Update payment_status = paid, status = confirmed
-        API->>API: Record event in order_status_events
-        API-->>Buyer: Notifies Order Confirmed & Generates PI/CI
-    else Deposit Invalid / Unmatched
-        Admin->>API: POST /orders/{id}/payment/reject (Reason provided)
-        API->>API: Update payment_status = payment_rejected
-        API-->>Buyer: Notifies Rejection; Unlocks Replacement
-    end
+---
+
+## 3. Order Item Snapshot Invariant
+
+A foundational invariant introduced early and strictly maintained in production is complete order snapshotting in `order_items`:
+
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│ order_items Table Schema (PostgreSQL 16)                              │
+├────────────────────────────────────────────────────────────────────────┤
+│ - order_id                 (FK -> orders.id)                           │
+│ - product_id               (FK -> products.id)                         │
+│ - product_variant_id       (FK -> product_variants.id)                 │
+│ - product_name             (VARCHAR snapshot: locked title)            │
+│ - product_slug             (VARCHAR snapshot: locked URL slug)         │
+│ - sku                      (VARCHAR snapshot: locked SKU)              │
+│ - unit_price               (DECIMAL snapshot: locked price per pc)     │
+│ - buying_price_at_sale     (DECIMAL snapshot: factory sourcing cost)   │
+│ - quantity                 (INTEGER: total units ordered)              │
+│ - package_breakdown        (JSONB: size and color assortment curves)   │
+│ - subtotal                 (DECIMAL: unit_price * quantity)            │
+└────────────────────────────────────────────────────────────────────────┘
 ```
 
----
-
-## 5. Receipt Upload Security & Transcoding Rules
-
-The receipt upload endpoint (`POST /api/v1/orders/{id}/payment-proof`) enforces defensive file handling:
-
-1. **Size Boundary**: Exactly **10 MB** (10,485,760 bytes) ceiling.
-2. **Accepted MIME Types**: `image/jpeg`, `image/png`, `image/webp`. PDFs or scriptable files are rejected.
-3. **WebP Transcoding**:
-   * Uses PHP GD/Imagick to process uploaded binary streams in memory.
-   * Transcodes input images to WebP format, achieving ~75% reduction in file size while preserving legibility of bank stamps, account numbers, and SWIFT references.
-   * Strips all EXIF camera and GPS metadata.
-4. **Filename Sanitization**:
-   * Stored under `storage/app/public/receipts/{uuid}.webp`.
-   * Public URL served via `/storage/receipts/{uuid}.webp`.
+This guarantees that:
+1. Subsequent catalog edits (e.g. price increases, title updates, description changes) never alter past commercial contracts.
+2. Gross profit margin reporting remains 100% accurate over time using `buying_price_at_sale`.
+3. Commercial Invoices, Packing Lists, and Proforma Invoices generated months after order placement match the exact transactional figures.
 
 ---
 
-## 6. Receipt Replacement Safety Policy
+## 4. Cross-Reference Index
 
-To prevent fraud and maintain financial audit integrity:
-
-* **When Replacement is Allowed**:
-  * An order with `payment_status = pending` or `payment_status = payment_rejected` permits the buyer to upload a new receipt. The previous file is replaced safely, and the status updates to `pending_verification`.
-* **When Replacement is Locked**:
-  * As soon as an administrator verifies the payment and the order transitions to `payment_status = paid`, the receipt upload endpoint returns `HTTP 403 Forbidden` (`"Cannot replace payment receipt for an order that is already verified and paid."`).
-  * Verified financial proofs cannot be overwritten by customer requests.
-
----
-
-## 7. Inventory Safety & Audit Event Trail
-
-* **Zero Ghost Inventory**: Physical stock is deducted at the exact instant an order is placed. If a buyer fails to provide payment proof within 72 hours or the order is explicitly cancelled, an administrator cancels the order, restoring the inventory.
-* **Immutable Audit Trail (`order_status_events`)**:
-  * Every status change records: `order_id`, `event_type`, `message`, `operator_id` (admin user ID or NULL for system actions), and UTC `created_at`.
-  * Audit logs are strictly append-only and cannot be altered or deleted.
+- **Canonical Active Specs**:
+  - [docs/ORDERS_AND_CHECKOUT.md](ORDERS_AND_CHECKOUT.md)
+  - [docs/PAYMENTS_AND_INVENTORY.md](PAYMENTS_AND_INVENTORY.md)
+  - [docs/ADMIN_POS_AND_PERMISSIONS.md](ADMIN_POS_AND_PERMISSIONS.md)
+- **Data Model**:
+  - [docs/DATABASE.md](DATABASE.md)
+  - [docs/DATABASE_AND_DATA_MODEL.md](DATABASE_AND_DATA_MODEL.md)
+- **Document Generation**:
+  - [docs/COMMERCIAL_DOCUMENTS.md](COMMERCIAL_DOCUMENTS.md)
+  - [docs/PROFORMA_INVOICES.md](PROFORMA_INVOICES.md)
