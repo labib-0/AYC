@@ -602,7 +602,7 @@ execute_rollback() {
 
   # 5. Run post-rollback runtime adoption & health checks
   sleep 2
-  local gate_script="${NEW_REL_DIR}/scripts/verify-deployment-release-gate.mjs"
+  local gate_script="${prev_target}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${CURRENT_LINK}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="$(dirname "${BASH_SOURCE[0]}")/verify-deployment-release-gate.mjs"
@@ -1110,7 +1110,7 @@ verify_deployment_gate() {
     return 0
   fi
 
-  local gate_script="${NEW_REL_DIR}/scripts/verify-deployment-release-gate.mjs"
+  local gate_script="${NEW_REL_DIR:-}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${CURRENT_LINK}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="$(dirname "${BASH_SOURCE[0]}")/verify-deployment-release-gate.mjs"
