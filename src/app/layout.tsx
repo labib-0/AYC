@@ -129,6 +129,7 @@ export default async function RootLayout({
   return (
     <html lang="en" dir="ltr">
       <head>
+        <meta name="deployment-smoke-test" content="ci-push-test-20261030" />
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdOrg) }}
