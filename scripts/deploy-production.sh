@@ -605,7 +605,14 @@ execute_rollback() {
     log_success "Restored rollback release (${prev_release}) verified 100% adopted by all runtime daemons."
   fi
 
-  echo "${prev_release}" > "${RELEASES_DIR}/CURRENT_RELEASE"
+  if ! echo "${prev_release}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      echo "${prev_release}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null
+      sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
+    else
+      echo "${prev_release}" > "${RELEASES_DIR}/CURRENT_RELEASE"
+    fi
+  fi
   log_success "Single-pointer full-stack rollback complete. System restored to: ${prev_release}."
   log_warn "Note: Database migrations were NOT rolled back. Automated database rollback is intentionally prohibited."
   exit 0
@@ -1003,7 +1010,14 @@ activate_single_pointer_release() {
   fi
 
   if [[ -n "${current_rel_id}" && "${current_rel_id}" != "none" ]]; then
-    echo "${current_rel_id}" > "${RELEASES_DIR}/PREVIOUS_RELEASE"
+    if ! echo "${current_rel_id}" > "${RELEASES_DIR}/PREVIOUS_RELEASE" 2>/dev/null; then
+      if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+        echo "${current_rel_id}" | sudo tee "${RELEASES_DIR}/PREVIOUS_RELEASE" >/dev/null
+        sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/PREVIOUS_RELEASE" 2>/dev/null || true
+      else
+        echo "${current_rel_id}" > "${RELEASES_DIR}/PREVIOUS_RELEASE"
+      fi
+    fi
     log_info "Previous full-stack release recorded: ${current_rel_id}"
   fi
 
@@ -1021,7 +1035,14 @@ activate_single_pointer_release() {
     chown -h ayaan:ayaan "${CURRENT_LINK}" 2>/dev/null || true
   fi
   ACTIVATION_COMPLETED=true
-  echo "${NEW_REL_ID}" > "${RELEASES_DIR}/CURRENT_RELEASE"
+  if ! echo "${NEW_REL_ID}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      echo "${NEW_REL_ID}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null
+      sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
+    else
+      echo "${NEW_REL_ID}" > "${RELEASES_DIR}/CURRENT_RELEASE"
+    fi
+  fi
   log_success "Single-pointer atomically swapped to: ${NEW_REL_ID}"
 
   # 4. Reload daemons on new pointer with updated environment
@@ -1096,7 +1117,14 @@ verify_deployment_gate() {
         if [[ $(id -u) -eq 0 ]]; then
           chown -h ayaan:ayaan "${CURRENT_LINK}" 2>/dev/null || true
         fi
-        echo "${prev_rel}" > "${RELEASES_DIR}/CURRENT_RELEASE"
+        if ! echo "${prev_rel}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
+          if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+            echo "${prev_rel}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null
+            sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
+          else
+            echo "${prev_rel}" > "${RELEASES_DIR}/CURRENT_RELEASE"
+          fi
+        fi
 
         # Reload daemons on reverted pointer
         if command -v pm2 &>/dev/null; then

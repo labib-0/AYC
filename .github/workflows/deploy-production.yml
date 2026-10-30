@@ -371,6 +371,9 @@ jobs:
             fi
             echo '✔ Shared-release pointer structure verified.'
 
+            # 1b. Self-healing ownership assurance
+            sudo chown -R ${DEPLOY_USER}:${DEPLOY_USER} '${DEPLOY_PATH}/releases' '${DEPLOY_PATH}/shared' 2>/dev/null || true
+
             # 2. Disk space check (ensure at least 2GB available)
             AVAIL_KB=\$(df -k '${DEPLOY_PATH}' | awk 'NR==2 {print \$4}')
             if [ \"\${AVAIL_KB}\" -lt 2097152 ]; then
