@@ -1,21 +1,20 @@
 name: Production VPS CI/CD Deployment
 
 # ==============================================================================
-# Ayaan Clothing — Full-Stack Continuous Integration & Validation Pipeline
+# Ayaan Clothing — Full-Stack Continuous Integration & Automatic Deployment
 # ==============================================================================
 #
+# Target Repository: ayaanclproject26-max/ayaan
 # Target Branches: main, backend-development
-# Triggers:
-#   - push to main, backend-development
-#   - pull_request targeting main, backend-development
-#   - workflow_dispatch for manual validation
 #
-# INVARIANTS:
-#   1. Automatic production deployment on push or PR is permanently disabled.
-#   2. Full frontend and backend validation test suites execute on every push and PR.
-#   3. Isolated PostgreSQL 16 container service used for backend testing (never production).
-#   4. Production deployment gate remains disabled; deployment job is strictly skipped.
-#   5. Concurrency control cancels obsolete in-progress runs for the same branch.
+# DEPLOYMENT RULES:
+#   1. Push to main: Executes frontend + backend validation, then automatically
+#      deploys to production VPS if both test suites pass.
+#   2. Push to backend-development: Runs validation test suites only. Never deploys.
+#   3. Pull requests: Runs validation test suites only. Secrets are never exposed.
+#   4. Workflow dispatch: Allows controlled redeployment of verified commits from main.
+#   5. Deployment requires ENABLE_PRODUCTION_DEPLOYMENT == 'true' variable.
+#   6. Exact commit SHA verified; strict SSH host key checking enforced.
 # ==============================================================================
 
 on:
@@ -30,22 +29,22 @@ on:
   workflow_dispatch:
     inputs:
       enable_deployment:
-        description: 'Authorize real deployment to production VPS (requires ENABLE_PRODUCTION_DEPLOYMENT var)'
+        description: 'Authorize deployment to production VPS'
         required: true
         type: boolean
-        default: false
+        default: true
       run_migrations:
-        description: 'Authorize execution of pending database migrations (requires ENABLE_PRODUCTION_MIGRATIONS var)'
+        description: 'Authorize execution of pending database migrations'
         required: true
         type: boolean
         default: false
       target_commit:
-        description: 'Specific commit SHA to validate or deploy (defaults to current workflow event SHA)'
+        description: 'Specific commit SHA to deploy (defaults to current workflow event SHA)'
         required: false
         type: string
         default: ''
 
-# Concurrency: Cancel superseded runs on the same branch or PR to avoid duplicate execution
+# Concurrency: Cancel superseded validation runs for the same branch or PR
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -295,25 +294,227 @@ jobs:
           echo "▶ Running PinnedProductsManagementTest and CatalogPersistentReorderingTest..."
           ./vendor/bin/phpunit tests/Feature/Catalog/PinnedProductsManagementTest.php tests/Feature/Catalog/CatalogPersistentReorderingTest.php
 
-  # ── Job 3: Production VPS Deployment (STRICTLY DISABLED) ──────────────────────
+  # ── Job 3: Automated Production VPS Deployment ──────────────────────────────
   deploy-production:
-    name: Production VPS Deployment (Gated & Disabled)
+    name: Production VPS Deployment
     needs: [validate-frontend, validate-backend]
     runs-on: ubuntu-latest
     environment: production
-    # Strict Guard: Real deployment is disabled. Push and PR events can NEVER trigger deployment.
-    # Manual dispatch requires explicit enable_deployment=true AND repository variable ENABLE_PRODUCTION_DEPLOYMENT='true' (currently disabled/false).
+    # Concurrency guard: Only one production deployment may execute at a time
+    concurrency:
+      group: production-vps-deployment-lock
+      cancel-in-progress: false
+    # Strict Execution Guard:
+    # 1. Frontend & Backend validation jobs MUST pass (!failure() && !cancelled()).
+    # 2. ENABLE_PRODUCTION_DEPLOYMENT repository variable MUST be 'true'.
+    # 3. Pull requests are strictly excluded.
+    # 4. Push triggers only on 'main' branch; workflow_dispatch requires branch 'main' + enable_deployment.
     if: >-
+      !failure() && !cancelled() &&
       (vars.ENABLE_PRODUCTION_DEPLOYMENT == 'true' || vars.ENABLE_PRODUCTION_DEPLOYMENT == true) &&
-      github.event_name == 'workflow_dispatch' &&
-      inputs.enable_deployment == true
+      (
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref_name == 'main') && (inputs.enable_deployment == true || inputs.enable_deployment == 'true'))
+      )
     steps:
-      - name: Deployment Inactive Guard
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Configure SSH Credentials & Pinned Known Hosts
+        env:
+          DEPLOY_KEY: ${{ secrets.PRODUCTION_SSH_KEY || secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS_DATA: ${{ secrets.PRODUCTION_KNOWN_HOSTS }}
         run: |
-          echo "========================================================================"
-          echo "  DEPLOYMENT IS STRICTLY DISABLED IN THIS CI/CD WORKFLOW                "
-          echo "========================================================================"
-          echo "Safety invariant enforced: Automatic deployment on push or PR is permanently disabled."
-          echo "No SSH credentials configured. No VPS connections attempted."
-          echo "========================================================================"
-          exit 0
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          if [ -z "${KNOWN_HOSTS_DATA}" ]; then
+            echo "✖ Missing required secret PRODUCTION_KNOWN_HOSTS. Aborting for strict host verification." >&2
+            exit 1
+          fi
+          echo "${KNOWN_HOSTS_DATA}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          if [ -z "${DEPLOY_KEY}" ]; then
+            echo "✖ Missing required secret PRODUCTION_SSH_KEY. Aborting." >&2
+            exit 1
+          fi
+
+          eval "$(ssh-agent -s)"
+          echo "${DEPLOY_KEY}" | tr -d '\r' | ssh-add - > /dev/null
+          echo "SSH_AUTH_SOCK=$SSH_AUTH_SOCK" >> "$GITHUB_ENV"
+          echo "SSH_AGENT_PID=$SSH_AGENT_PID" >> "$GITHUB_ENV"
+          echo "✔ SSH identity and pinned known_hosts configured."
+
+      - name: Pre-Deployment VPS Health & Infrastructure Audit
+        env:
+          DEPLOY_USER: ${{ secrets.PRODUCTION_USER || 'ayaan' }}
+          DEPLOY_HOST: ${{ secrets.PRODUCTION_HOST || '200.97.169.230' }}
+          DEPLOY_PORT: ${{ vars.PRODUCTION_SSH_PORT || '22' }}
+          DEPLOY_PATH: ${{ vars.PRODUCTION_DEPLOY_PATH || '/var/www/ayaan' }}
+        run: |
+          echo "=========================================================="
+          echo "  PRE-DEPLOYMENT VPS HEALTH & ARCHITECTURE AUDIT          "
+          echo "=========================================================="
+          echo "Host: ${DEPLOY_HOST}:${DEPLOY_PORT}"
+          echo "User: ${DEPLOY_USER}"
+          echo "Path: ${DEPLOY_PATH}"
+
+          ssh -o StrictHostKeyChecking=yes -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "set -e
+            # 1. Structure check
+            if [ ! -L '${DEPLOY_PATH}/current' ] || [ ! -d '${DEPLOY_PATH}/releases' ] || [ ! -d '${DEPLOY_PATH}/shared' ]; then
+              echo '✖ Architecture check failed: ${DEPLOY_PATH} is missing shared-release layout.' >&2
+              exit 1
+            fi
+            echo '✔ Shared-release pointer structure verified.'
+
+            # 2. Disk space check (ensure at least 2GB available)
+            AVAIL_KB=\$(df -k '${DEPLOY_PATH}' | awk 'NR==2 {print \$4}')
+            if [ \"\${AVAIL_KB}\" -lt 2097152 ]; then
+              echo \"✖ Insufficient disk space: \${AVAIL_KB} KB available (minimum 2GB required).\" >&2
+              exit 1
+            fi
+            echo \"✔ Available disk space verified: \$((\${AVAIL_KB} / 1024)) MB available.\"
+
+            # 3. Rollback availability
+            if [ -f '${DEPLOY_PATH}/releases/CURRENT_RELEASE' ]; then
+              echo \"✔ Active release: \$(cat '${DEPLOY_PATH}/releases/CURRENT_RELEASE')\"
+            fi
+
+            # 4. PM2 status check
+            pm2 jlist | node -e \"
+              const list = JSON.parse(require('fs').readFileSync(0, 'utf-8'));
+              const customer = list.find(p => p.name === 'ayaan-customer');
+              const admin = list.find(p => p.name === 'ayaan-admin');
+              if (!customer || customer.pm2_env.status !== 'online') {
+                console.error('✖ ayaan-customer PM2 daemon is not online');
+                process.exit(1);
+              }
+              if (!admin || admin.pm2_env.status !== 'online') {
+                console.error('✖ ayaan-admin PM2 daemon is not online');
+                process.exit(1);
+              }
+              console.log('✔ PM2 daemons online.');
+            \"
+
+            # 5. Supervisor worker health
+            WORKER_STATUS=\$(supervisorctl status ayaan-worker 2>/dev/null || true)
+            if [[ ! \"\${WORKER_STATUS}\" =~ RUNNING ]]; then
+              echo '✖ Supervisor worker ayaan-worker is not in RUNNING state' >&2
+              exit 1
+            fi
+            echo \"✔ Supervisor queue worker healthy: \${WORKER_STATUS}\"
+
+            # 6. Nginx test
+            sudo nginx -t
+            echo '✔ Nginx reverse proxy configuration verified.'
+
+            # 7. Live API check
+            HEALTH_JSON=\$(curl -sf https://ayaanclothing.com/api/v1/health || true)
+            if [ -z \"\${HEALTH_JSON}\" ]; then
+              echo '✖ Preflight health check failed: /api/v1/health unresponsive' >&2
+              exit 1
+            fi
+            echo '✔ Preflight live API health check confirmed.'
+            "
+
+      - name: Bootstrap Verified Deployment Script & Execute Atomic Promotion
+        env:
+          DEPLOY_USER: ${{ secrets.PRODUCTION_USER || 'ayaan' }}
+          DEPLOY_HOST: ${{ secrets.PRODUCTION_HOST || '200.97.169.230' }}
+          DEPLOY_PORT: ${{ vars.PRODUCTION_SSH_PORT || '22' }}
+          DEPLOY_PATH: ${{ vars.PRODUCTION_DEPLOY_PATH || '/var/www/ayaan' }}
+          TARGET_SHA: ${{ inputs.target_commit || github.sha }}
+        run: |
+          # Decision Rule: Migrations can run ONLY on manual dispatch with explicit authorization
+          RUN_MIG=false
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && \
+             [ "${{ inputs.run_migrations }}" = "true" ] && \
+             [ "${{ vars.ENABLE_PRODUCTION_MIGRATIONS || 'false' }}" = "true" ]; then
+            RUN_MIG=true
+          fi
+
+          MIG_FLAG=""
+          if [ "${RUN_MIG}" = "true" ]; then
+            MIG_FLAG="--run-migrations"
+          fi
+
+          echo "=========================================================="
+          echo "  TRIGGERING VERIFIED PRODUCTION DEPLOYMENT               "
+          echo "=========================================================="
+          echo "Host:             ${DEPLOY_HOST}:${DEPLOY_PORT}"
+          echo "User:             ${DEPLOY_USER}"
+          echo "Target SHA:       ${TARGET_SHA}"
+          echo "Path:             ${DEPLOY_PATH}"
+          echo "Authorized Mig:   ${RUN_MIG}"
+          echo "=========================================================="
+
+          # Step 1: Compute local SHA-256 hash of reviewed deployment script
+          LOCAL_SCRIPT_HASH=$(sha256sum scripts/deploy-production.sh | awk '{print $1}')
+          REMOTE_TMP_SCRIPT="/tmp/ayc-deploy-${TARGET_SHA}.sh"
+
+          echo "▶ Staging verified deployment script to VPS (${REMOTE_TMP_SCRIPT})..."
+          ssh -o StrictHostKeyChecking=yes -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "cat > '${REMOTE_TMP_SCRIPT}' && chmod 700 '${REMOTE_TMP_SCRIPT}'" < scripts/deploy-production.sh
+
+          echo "▶ Verifying staged script integrity on remote host..."
+          REMOTE_SCRIPT_HASH=$(ssh -o StrictHostKeyChecking=yes -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "sha256sum '${REMOTE_TMP_SCRIPT}' | awk '{print \$1}'")
+
+          if [ "${LOCAL_SCRIPT_HASH}" != "${REMOTE_SCRIPT_HASH}" ]; then
+            echo "✖ CRITICAL SECURITY ERROR: Remote staged script hash does not match workflow hash!" >&2
+            echo "  Local:  ${LOCAL_SCRIPT_HASH}" >&2
+            echo "  Remote: ${REMOTE_SCRIPT_HASH}" >&2
+            ssh -o StrictHostKeyChecking=yes -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" "rm -f '${REMOTE_TMP_SCRIPT}'"
+            exit 1
+          fi
+          echo "✔ Remote script integrity verified (${REMOTE_SCRIPT_HASH:0:16}...)."
+
+          # Step 2: Execute verified staged script with explicit parameters and expected checksum
+          echo "▶ Executing deployment pipeline on VPS for branch 'main'..."
+          ssh -o StrictHostKeyChecking=yes -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "bash '${REMOTE_TMP_SCRIPT}' \
+              --execute \
+              --commit '${TARGET_SHA}' \
+              --branch main \
+              --expected-checksum '${LOCAL_SCRIPT_HASH}' \
+              ${MIG_FLAG}"
+
+          # Step 3: Clean up remote staged script
+          ssh -o StrictHostKeyChecking=yes -p "${DEPLOY_PORT}" "${DEPLOY_USER}@${DEPLOY_HOST}" \
+            "rm -f '${REMOTE_TMP_SCRIPT}'"
+
+      - name: Verify Live Production Runtime Adoption
+        run: |
+          TARGET_SHA="${{ inputs.target_commit || github.sha }}"
+          echo "▶ Verifying live runtime adoption on https://ayaanclothing.com/api/v1/health..."
+
+          ADOPTED=false
+          for i in $(seq 1 12); do
+            RESPONSE=$(curl -sf https://ayaanclothing.com/api/v1/health || true)
+            SERVED_SHA=$(echo "$RESPONSE" | node -e "try { console.log(JSON.parse(require('fs').readFileSync(0, 'utf-8')).data.commit_sha); } catch(e) { process.exit(1); }" 2>/dev/null || true)
+            if [ "$SERVED_SHA" = "$TARGET_SHA" ]; then
+              echo "✔ Live API certified: serving target commit $TARGET_SHA (attempt $i)."
+              ADOPTED=true
+              break
+            fi
+            echo "Waiting for live runtime to report $TARGET_SHA (currently: '${SERVED_SHA:-none}', attempt $i/12)..."
+            sleep 5
+          done
+
+          if [ "$ADOPTED" != "true" ]; then
+            echo "✖ Timed out waiting for live production API to adopt target commit $TARGET_SHA!" >&2
+            exit 1
+          fi
+
+      - name: Cleanup SSH Agent
+        if: always()
+        run: |
+          if [ -n "$SSH_AGENT_PID" ]; then
+            ssh-agent -k || true
+          fi
+          rm -rf ~/.ssh/known_hosts
+          echo "✔ SSH agent and credentials purged from runner."

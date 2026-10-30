@@ -54,7 +54,7 @@ SHARED_DIR="${APP_DIR}/shared"
 CURRENT_LINK="${APP_DIR}/current"
 LOCK_FILE="${APP_DIR}/.deploy.lock"
 MAX_KEPT_RELEASES=5
-DEFAULT_BRANCH="backend-development"
+DEFAULT_BRANCH="main"
 
 # ── CLI Flag State ────────────────────────────────────────────────────────────
 EXECUTE=false
