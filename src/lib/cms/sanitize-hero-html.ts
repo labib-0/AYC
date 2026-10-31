@@ -2,7 +2,7 @@
  * Ayaan Clothing — CMS HTML Sanitizer for Hero Banner Descriptions
  *
  * Implements strict HTML allowlist sanitization for Hero Banner promotional text.
- * Allows ONLY: <p>, <br>, <strong>, <b>, <em>, <i>, <u>, <s>, <ul>, <ol>, <li>, <a>.
+ * Allows ONLY: <p>, <br>, <h1>-<h6>, <strong>, <b>, <em>, <i>, <u>, <s>, <ul>, <ol>, <li>, <a>.
  * Strips all dangerous tags, event handlers, javascript: protocols, and arbitrary styles.
  * Works seamlessly in both browser (DOMPurify) and server/test environments.
  */
@@ -12,6 +12,12 @@ import DOMPurify from "dompurify";
 const ALLOWED_TAGS = [
   "p",
   "br",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
   "strong",
   "b",
   "em",

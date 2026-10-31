@@ -18,6 +18,8 @@ import {
   Check,
   X,
   AlertCircle,
+  Heading,
+  ChevronDown,
 } from "lucide-react";
 import {
   containsHtmlTags,
@@ -33,6 +35,26 @@ interface HeroBannerRichTextEditorProps {
   label?: string;
 }
 
+type HeadingLevel = 1 | 2 | 3 | 4 | 5 | 6;
+
+interface HeadingOption {
+  label: string;
+  badge: string;
+  level: HeadingLevel | 0;
+  shortcut: string;
+  className: string;
+}
+
+const HEADING_OPTIONS: HeadingOption[] = [
+  { label: "Paragraph", badge: "P", level: 0, shortcut: "Ctrl+Alt+0", className: "text-xs text-zinc-700" },
+  { label: "Heading 1", badge: "H1", level: 1, shortcut: "Ctrl+Alt+1", className: "text-sm font-extrabold text-zinc-900" },
+  { label: "Heading 2", badge: "H2", level: 2, shortcut: "Ctrl+Alt+2", className: "text-xs font-bold text-zinc-900" },
+  { label: "Heading 3", badge: "H3", level: 3, shortcut: "Ctrl+Alt+3", className: "text-xs font-semibold text-zinc-800" },
+  { label: "Heading 4", badge: "H4", level: 4, shortcut: "Ctrl+Alt+4", className: "text-xs font-medium text-zinc-800" },
+  { label: "Heading 5", badge: "H5", level: 5, shortcut: "Ctrl+Alt+5", className: "text-xs font-medium text-zinc-700" },
+  { label: "Heading 6", badge: "H6", level: 6, shortcut: "Ctrl+Alt+6", className: "text-xs font-medium text-zinc-600 uppercase tracking-wider" },
+];
+
 export function HeroBannerRichTextEditor({
   value,
   onChange,
@@ -42,7 +64,30 @@ export function HeroBannerRichTextEditor({
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
+  const [showHeadingDropdown, setShowHeadingDropdown] = useState(false);
   const linkInputRef = useRef<HTMLInputElement>(null);
+  const headingDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Close heading dropdown on outside click or escape
+  useEffect(() => {
+    if (!showHeadingDropdown) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (headingDropdownRef.current && !headingDropdownRef.current.contains(e.target as Node)) {
+        setShowHeadingDropdown(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowHeadingDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showHeadingDropdown]);
 
   // Determine initial content
   const getInitialContent = useCallback((raw: string) => {
@@ -56,8 +101,9 @@ export function HeroBannerRichTextEditor({
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
-        // Disable unnecessary block types for Hero Banner description
-        heading: false,
+        heading: {
+          levels: [1, 2, 3, 4, 5, 6],
+        },
         codeBlock: false,
         code: false,
         blockquote: false,
@@ -81,7 +127,7 @@ export function HeroBannerRichTextEditor({
     editorProps: {
       attributes: {
         class:
-          "px-3 py-2.5 min-h-[90px] text-xs text-zinc-900 leading-relaxed focus:outline-none cursor-text",
+          "px-4 py-3.5 min-h-[200px] text-[13px] sm:text-sm text-zinc-900 leading-relaxed focus:outline-none cursor-text w-full max-w-none",
         "aria-label": label,
       },
     },
@@ -170,23 +216,44 @@ export function HeroBannerRichTextEditor({
         <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-700">
           {label}
         </label>
-        <div className="w-full h-28 bg-zinc-50 border border-zinc-200 rounded-lg animate-pulse" />
+        <div className="w-full h-64 bg-zinc-50 border border-zinc-200 rounded-lg animate-pulse" />
       </div>
     );
   }
 
   const isLinkActive = editor.isActive("link");
 
+  // Determine current active heading
+  const getActiveHeadingLevel = (): HeadingLevel | 0 => {
+    for (let level = 1; level <= 6; level++) {
+      if (editor.isActive("heading", { level: level as HeadingLevel })) {
+        return level as HeadingLevel;
+      }
+    }
+    return 0;
+  };
+
+  const activeLevel = getActiveHeadingLevel();
+  const currentHeadingOption =
+    HEADING_OPTIONS.find((o) => o.level === activeLevel) || HEADING_OPTIONS[0];
+
   return (
     <div className="space-y-1.5" data-testid="hero-banner-rich-editor">
-      {/* Field Label */}
+      {/* Field Label & Indicators */}
       <div className="flex items-center justify-between">
         <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-700">
           {label}
         </label>
-        <span className="text-[11px] text-zinc-400">
-          WYSIWYG Rich Text
-        </span>
+        <div className="flex items-center gap-2">
+          {activeLevel > 0 && (
+            <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">
+              H{activeLevel}
+            </span>
+          )}
+          <span className="text-[11px] text-zinc-400">
+            WYSIWYG Rich Text
+          </span>
+        </div>
       </div>
 
       {/* Editor Frame */}
@@ -195,7 +262,7 @@ export function HeroBannerRichTextEditor({
         <div
           role="toolbar"
           aria-label="Text formatting toolbar"
-          className="px-2 py-1.5 bg-zinc-50/90 border-b border-zinc-200 flex items-center gap-0.5 flex-wrap text-zinc-700 select-none"
+          className="px-2.5 py-2 bg-zinc-50/90 border-b border-zinc-200 flex items-center gap-1 flex-wrap text-zinc-700 select-none"
         >
           {/* History Group */}
           <button
@@ -224,6 +291,91 @@ export function HeroBannerRichTextEditor({
           >
             <Redo2 size={13} />
           </button>
+
+          {/* Separator */}
+          <div className="w-[1px] h-4 bg-zinc-200 mx-1" aria-hidden="true" />
+
+          {/* Headings Dropdown */}
+          <div className="relative" ref={headingDropdownRef}>
+            <button
+              type="button"
+              onClick={() => setShowHeadingDropdown((prev) => !prev)}
+              onMouseDown={(e) => {
+                // Prevent stealing focus from editor
+                e.preventDefault();
+              }}
+              title="Text style & headings (Ctrl/Cmd+Alt+1–6)"
+              aria-label="Text style and headings"
+              aria-expanded={showHeadingDropdown}
+              aria-haspopup="listbox"
+              className={`h-7 px-2.5 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-medium border ${
+                activeLevel > 0
+                  ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
+                  : "bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-200 shadow-2xs"
+              }`}
+            >
+              <Heading size={13} className="shrink-0" />
+              <span className="font-medium text-xs">
+                {currentHeadingOption.label}
+              </span>
+              <ChevronDown
+                size={12}
+                className={`shrink-0 transition-transform duration-150 ${showHeadingDropdown ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {/* Dropdown Menu */}
+            {showHeadingDropdown && (
+              <div
+                role="listbox"
+                aria-label="Heading levels"
+                className="absolute left-0 top-full mt-1 w-56 bg-white rounded-lg border border-zinc-200 shadow-lg py-1 z-30 animate-in fade-in zoom-in-95 duration-100"
+              >
+                <div className="px-3 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider border-b border-zinc-100 mb-0.5">
+                  Text Style
+                </div>
+                {HEADING_OPTIONS.map((opt) => {
+                  const isSelected = activeLevel === opt.level;
+                  return (
+                    <button
+                      key={opt.label}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseDown={(e) => {
+                        // Crucial: prevent blur to keep editor selection
+                        e.preventDefault();
+                        if (opt.level === 0) {
+                          editor.chain().focus().setParagraph().run();
+                        } else {
+                          editor.chain().focus().toggleHeading({ level: opt.level }).run();
+                        }
+                        setShowHeadingDropdown(false);
+                      }}
+                      className={`w-full px-3 py-1.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
+                        isSelected
+                          ? "bg-zinc-100 text-zinc-900 font-medium"
+                          : "hover:bg-zinc-50 text-zinc-700"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className={`w-5 text-[11px] font-mono font-bold shrink-0 text-center ${isSelected ? "text-zinc-900" : "text-zinc-400"}`}>
+                          {opt.badge}
+                        </span>
+                        <span className={`truncate ${opt.className}`}>{opt.label}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                        <span className="text-[10px] text-zinc-400 font-mono hidden sm:inline">
+                          {opt.shortcut}
+                        </span>
+                        {isSelected && <Check size={13} className="text-zinc-900 shrink-0" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {/* Separator */}
           <div className="w-[1px] h-4 bg-zinc-200 mx-1" aria-hidden="true" />
@@ -459,10 +611,10 @@ export function HeroBannerRichTextEditor({
           </div>
         )}
 
-        {/* Editor Content Area */}
+        {/* Editor Content Area — Significantly larger & wider for comfortable authoring */}
         <div
           onClick={() => editor.commands.focus()}
-          className="relative min-h-[90px] [&_.ProseMirror]:min-h-[85px] [&_.ProseMirror]:outline-none [&_.ProseMirror_p]:mb-2 [&_.ProseMirror_p:last-child]:mb-0 [&_.ProseMirror_strong]:font-bold [&_.ProseMirror_em]:italic [&_.ProseMirror_u]:underline [&_.ProseMirror_s]:line-through [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5 [&_.ProseMirror_ul]:my-2 [&_.ProseMirror_ul]:space-y-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5 [&_.ProseMirror_ol]:my-2 [&_.ProseMirror_ol]:space-y-1 [&_.ProseMirror_li]:leading-relaxed"
+          className="relative min-h-[220px] bg-white cursor-text [&_.ProseMirror]:min-h-[200px] [&_.ProseMirror]:outline-none [&_.ProseMirror_p]:mb-3 [&_.ProseMirror_p:last-child]:mb-0 [&_.ProseMirror_h1]:text-2xl sm:[&_.ProseMirror_h1]:text-3xl [&_.ProseMirror_h1]:font-extrabold [&_.ProseMirror_h1]:tracking-tight [&_.ProseMirror_h1]:text-zinc-900 [&_.ProseMirror_h1]:my-3.5 [&_.ProseMirror_h1:first-child]:mt-0 [&_.ProseMirror_h1:last-child]:mb-0 [&_.ProseMirror_h2]:text-xl sm:[&_.ProseMirror_h2]:text-2xl [&_.ProseMirror_h2]:font-bold [&_.ProseMirror_h2]:tracking-tight [&_.ProseMirror_h2]:text-zinc-900 [&_.ProseMirror_h2]:my-3 [&_.ProseMirror_h2:first-child]:mt-0 [&_.ProseMirror_h2:last-child]:mb-0 [&_.ProseMirror_h3]:text-lg sm:[&_.ProseMirror_h3]:text-xl [&_.ProseMirror_h3]:font-bold [&_.ProseMirror_h3]:text-zinc-800 [&_.ProseMirror_h3]:my-2.5 [&_.ProseMirror_h3:first-child]:mt-0 [&_.ProseMirror_h3:last-child]:mb-0 [&_.ProseMirror_h4]:text-base sm:[&_.ProseMirror_h4]:text-lg [&_.ProseMirror_h4]:font-semibold [&_.ProseMirror_h4]:text-zinc-800 [&_.ProseMirror_h4]:my-2 [&_.ProseMirror_h4:first-child]:mt-0 [&_.ProseMirror_h4:last-child]:mb-0 [&_.ProseMirror_h5]:text-sm sm:[&_.ProseMirror_h5]:text-base [&_.ProseMirror_h5]:font-semibold [&_.ProseMirror_h5]:text-zinc-700 [&_.ProseMirror_h5]:my-1.5 [&_.ProseMirror_h5:first-child]:mt-0 [&_.ProseMirror_h5:last-child]:mb-0 [&_.ProseMirror_h6]:text-xs sm:[&_.ProseMirror_h6]:text-sm [&_.ProseMirror_h6]:font-semibold [&_.ProseMirror_h6]:text-zinc-600 [&_.ProseMirror_h6]:uppercase [&_.ProseMirror_h6]:tracking-wider [&_.ProseMirror_h6]:my-1 [&_.ProseMirror_h6:first-child]:mt-0 [&_.ProseMirror_h6:last-child]:mb-0 [&_.ProseMirror_strong]:font-bold [&_.ProseMirror_em]:italic [&_.ProseMirror_u]:underline [&_.ProseMirror_s]:line-through [&_.ProseMirror_ul]:list-disc [&_.ProseMirror_ul]:pl-5 [&_.ProseMirror_ul]:my-2.5 [&_.ProseMirror_ul]:space-y-1 [&_.ProseMirror_ol]:list-decimal [&_.ProseMirror_ol]:pl-5 [&_.ProseMirror_ol]:my-2.5 [&_.ProseMirror_ol]:space-y-1 [&_.ProseMirror_li]:leading-relaxed"
         >
           <EditorContent editor={editor} />
         </div>
@@ -470,10 +622,9 @@ export function HeroBannerRichTextEditor({
 
       {/* Helper text */}
       <div className="flex items-center justify-between text-[11px] text-zinc-500 px-0.5">
-        <span>Basic formatting supported (Bold, Italic, Underline, Strikethrough, Lists, Links)</span>
-        <span>Ctrl/Cmd+B, Ctrl/Cmd+I, Ctrl/Cmd+U</span>
+        <span>Rich formatting supported (Headings H1–H6, Bold, Italic, Underline, Strikethrough, Lists, Links)</span>
+        <span className="hidden sm:inline">Ctrl/Cmd+Alt+1–6 for headings, Ctrl/Cmd+B for bold</span>
       </div>
     </div>
   );
 }
-

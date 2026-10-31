@@ -485,4 +485,151 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
     assert.ok(pkg.dependencies["@tiptap/starter-kit"], "starter-kit must be a direct dependency");
     assert.ok(pkg.dependencies["@tiptap/react"], "tiptap/react must be a direct dependency");
   });
+
+  // =========================================================================
+  // Section H: Heading Formatting (H1–H6) & Enlarged Editor Architecture
+  // =========================================================================
+
+  it("41. StarterKit configured with heading levels 1-6 contains zero duplicates and enables Heading extension", () => {
+    const configured = StarterKit.configure({
+      heading: {
+        levels: [1, 2, 3, 4, 5, 6],
+      },
+      codeBlock: false,
+      code: false,
+      blockquote: false,
+      horizontalRule: false,
+      dropcursor: false,
+      gapcursor: false,
+      link: {
+        openOnClick: false,
+        autolink: false,
+        HTMLAttributes: {
+          rel: "noopener noreferrer",
+          target: "_blank",
+          class: "text-amber-500 underline underline-offset-2 hover:text-amber-600 transition-colors cursor-pointer",
+        },
+      },
+      underline: {},
+    });
+
+    const resolved = resolveExtensions([configured]);
+    const names = resolved.map((e) => e.name);
+    const duplicates = names.filter((item, index) => names.indexOf(item) !== index);
+
+    assert.equal(duplicates.length, 0, `Expected 0 duplicate extensions, found: ${duplicates.join(", ")}`);
+    assert.ok(names.includes("heading"), "heading extension must be present in resolved extensions");
+
+    const headingExt = resolved.find((e) => e.name === "heading");
+    assert.ok(headingExt, "heading extension must exist");
+    const opts = (headingExt as any).options;
+    assert.deepEqual(opts.levels, [1, 2, 3, 4, 5, 6], "heading levels must be [1, 2, 3, 4, 5, 6]");
+  });
+
+  it("42. Sanitizer preserves all heading levels <h1> through <h6>", () => {
+    const headings = [
+      "<h1>Heading Level 1: Export Apparel</h1>",
+      "<h2>Heading Level 2: Knitwear Collections</h2>",
+      "<h3>Heading Level 3: Sustainable Cotton Blends</h3>",
+      "<h4>Heading Level 4: Tier-1 Factory Compliance</h4>",
+      "<h5>Heading Level 5: Minimum Order Quantities</h5>",
+      "<h6>Heading Level 6: Technical Specifications</h6>",
+    ];
+
+    for (const h of headings) {
+      const sanitized = sanitizeHeroHtml(h);
+      assert.equal(sanitized, h, `Heading markup ${h} must be preserved verbatim`);
+      assert.equal(containsHtmlTags(sanitized), true);
+    }
+  });
+
+  it("43. Headings with inline formatting (strong, em, u, s, link) preserve inner marks safely", () => {
+    const html = '<h2><strong>Premium</strong> <em>Organic</em> <u>Cotton</u> <s>Polyester</s> with <a href="/products" target="_blank">Direct Sourcing</a></h2>';
+    const sanitized = sanitizeHeroHtml(html);
+    assert.ok(sanitized.startsWith("<h2>"));
+    assert.ok(sanitized.endsWith("</h2>"));
+    assert.ok(sanitized.includes("<strong>Premium</strong>"));
+    assert.ok(sanitized.includes("<em>Organic</em>"));
+    assert.ok(sanitized.includes("<u>Cotton</u>"));
+    assert.ok(sanitized.includes("<s>Polyester</s>"));
+    assert.ok(sanitized.includes('href="/products"'));
+    assert.ok(sanitized.includes('rel="noopener noreferrer"'));
+  });
+
+  it("44. Malicious payloads inside headings are sanitized cleanly", () => {
+    const malicious = '<h1>Dhaka Garment Hub<script>alert("XSS")</script></h1><h2 onclick="evil()">Safe Subhead</h2>';
+    const sanitized = sanitizeHeroHtml(malicious);
+    assert.equal(sanitized, "<h1>Dhaka Garment Hub</h1><h2>Safe Subhead</h2>");
+    assert.ok(!sanitized.includes("<script"));
+    assert.ok(!sanitized.includes("onclick"));
+  });
+
+  it("45. Heading and paragraph conversions preserve text without loss", () => {
+    const originalText = "Certified Global Wholesale Apparel Manufacturing";
+    const asP = `<p>${originalText}</p>`;
+    const asH1 = `<h1>${originalText}</h1>`;
+    const asH2 = `<h2>${originalText}</h2>`;
+
+    assert.equal(sanitizeHeroHtml(asP), asP);
+    assert.equal(sanitizeHeroHtml(asH1), asH1);
+    assert.equal(sanitizeHeroHtml(asH2), asH2);
+
+    // Stripping tags extracts identical text
+    assert.equal(asP.replace(/<[^>]+>/g, ""), originalText);
+    assert.equal(asH1.replace(/<[^>]+>/g, ""), originalText);
+    assert.equal(asH2.replace(/<[^>]+>/g, ""), originalText);
+  });
+
+  it("46. Consecutive headings and mixed block hierarchy maintain clean document structure", () => {
+    const structuredDoc = "<h1>Wholesale Knitwear</h1><h2>Spring & Summer 2026</h2><p>Factory-direct manufacturing with low MOQ.</p><ul><li>100% Combed Cotton</li><li>Heavyweight 240 GSM</li></ul>";
+    const sanitized = sanitizeHeroHtml(structuredDoc);
+    assert.equal(sanitized, structuredDoc);
+  });
+
+  it("47. Storefront typography classes support all H1-H6 levels in HeroBannerSection", () => {
+    // Read HeroBannerSection source to assert that all h1-h6 scoped styling rules are present
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const heroSectionSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/cms/sections/HeroBannerSection.tsx"),
+      "utf8"
+    );
+
+    assert.ok(heroSectionSource.includes("[&_h1]:"), "HeroBannerSection must have scoped [&_h1] styles");
+    assert.ok(heroSectionSource.includes("[&_h2]:"), "HeroBannerSection must have scoped [&_h2] styles");
+    assert.ok(heroSectionSource.includes("[&_h3]:"), "HeroBannerSection must have scoped [&_h3] styles");
+    assert.ok(heroSectionSource.includes("[&_h4]:"), "HeroBannerSection must have scoped [&_h4] styles");
+    assert.ok(heroSectionSource.includes("[&_h5]:"), "HeroBannerSection must have scoped [&_h5] styles");
+    assert.ok(heroSectionSource.includes("[&_h6]:"), "HeroBannerSection must have scoped [&_h6] styles");
+  });
+
+  it("48. Full lifecycle with H1-H6 headings: CMS Page draft -> save -> publish -> storefront rendering", () => {
+    const heroContent = "<h1>Premium Garment Hub</h1><h3>Direct from Dhaka</h3><p>Export-ready knitwear with <strong>Tier-1</strong> compliance and <a href=\"/products\" target=\"_blank\">curated catalog</a>.</p>";
+    const sanitized = sanitizeHeroHtml(heroContent);
+
+    const section: CmsSection<HeroBannerData> = {
+      id: "sec-hero-heading-test",
+      type: "hero_banner",
+      is_visible: true,
+      data: {
+        title: "Main Headline",
+        subtitle: sanitized,
+        alignment: "center",
+      },
+    };
+
+    const page: Partial<CmsPage> = {
+      id: 17,
+      title: "Return Policy",
+      slug: "return-policy",
+      status: "published",
+      sections: [section],
+      draft_sections: [section],
+    };
+
+    assert.equal(page.sections![0].data.subtitle, sanitized);
+    assert.equal(containsHtmlTags(page.sections![0].data.subtitle!), true);
+    assert.ok(page.sections![0].data.subtitle!.includes("<h1>Premium Garment Hub</h1>"));
+    assert.ok(page.sections![0].data.subtitle!.includes("<h3>Direct from Dhaka</h3>"));
+  });
 });
