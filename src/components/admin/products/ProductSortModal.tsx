@@ -142,7 +142,7 @@ export default function ProductSortModal({
             {/* Current Position (Read-Only) */}
             <div>
               <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground block mb-1">
-                Current Position
+                Current Position (Catalog)
               </label>
               <input
                 type="text"

@@ -44,6 +44,8 @@ interface ProductTableRowProps {
   onMarkSoldOut?: (product: B2BProductInput) => void;
   onViewOfferSheet?: (product: B2BProductInput) => void;
   position?: number;
+  catalogPosition?: number;
+  serialNumber?: number;
   onSort?: (product: B2BProductInput, currentPosition: number) => void;
   globalIndex?: number;
   localIndex?: number;
@@ -73,6 +75,8 @@ export default function ProductTableRow({
   onMarkSoldOut,
   onViewOfferSheet,
   position = 0,
+  catalogPosition,
+  serialNumber,
   onSort,
   globalIndex = 0,
   localIndex = 0,
@@ -87,6 +91,18 @@ export default function ProductTableRow({
   rowVisualClass = "",
   initialMenuOpen = false,
 }: ProductTableRowProps) {
+  // Row sequence number in current filtered and paginated view
+  const displaySerial =
+    typeof serialNumber === "number" && serialNumber > 0 ? serialNumber : globalIndex + 1;
+
+  // Actual catalog position in complete collection (used by Sort Modal)
+  const effectiveCatalogPosition =
+    typeof catalogPosition === "number" && catalogPosition > 0
+      ? catalogPosition
+      : typeof position === "number" && position > 0
+      ? position
+      : (product.sort_order ?? product.sortOrder ?? displaySerial);
+
   const pathname = usePathname();
   const { can, isSuperAdmin } = useAdminAuth();
   const canReorder = can("product.edit") || can("product.manage");
@@ -323,14 +339,14 @@ export default function ProductTableRow({
         />
       </td>
 
-      {/* Serial No. (Position in complete manual catalog order) */}
+      {/* Serial No. (Display sequence in current filtered and paginated view) */}
       <td className="px-2 py-2.5 sm:py-3 w-[70px] text-center align-middle" style={{ width: "70px" }}>
         <span
           data-testid={`product-serial-${product.id}`}
           className="text-xs font-mono font-bold tabular-nums text-foreground/80 bg-secondary/50 px-2 py-0.5 rounded border border-border/40 inline-block min-w-[28px]"
-          title={`Serial No. ${position || (globalIndex + 1)} in manual catalog order`}
+          title={`Serial No. ${displaySerial}`}
         >
-          {position || (globalIndex + 1)}
+          {displaySerial}
         </span>
       </td>
 
@@ -613,7 +629,7 @@ export default function ProductTableRow({
                     data-testid={`btn-sort-product-${product.id}`}
                     onClick={() => {
                       setMenuOpen(false);
-                      onSort(product, position || (globalIndex + 1));
+                      onSort(product, effectiveCatalogPosition);
                     }}
                     className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors w-full text-left cursor-pointer"
                     title={`Sort position for ${product.name}`}

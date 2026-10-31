@@ -393,9 +393,10 @@ export default function ProductTable({
           <tbody data-ordered-container className="divide-y divide-border/40">
             {products.map((product, i) => {
               const globalIndex = startIndex + i;
-              const position = getProductPosition
+              const serialNumber = globalIndex + 1;
+              const catalogPosition = getProductPosition
                 ? getProductPosition(product, i)
-                : (product.sort_order ?? product.sortOrder ?? (globalIndex + 1));
+                : (product.sort_order ?? product.sortOrder ?? serialNumber);
               return (
                 <ProductTableRow
                   key={product.id}
@@ -403,7 +404,9 @@ export default function ProductTable({
                   selected={selectedIds.has(product.id)}
                   globalIndex={globalIndex}
                   localIndex={i}
-                  position={position}
+                  serialNumber={serialNumber}
+                  catalogPosition={catalogPosition}
+                  position={catalogPosition}
                   showReorderControls={showReorderControls}
                   isReorderDisabled={isReorderDisabled}
                   disabledReason={disabledReason}

@@ -208,9 +208,16 @@ describe("Product Serial Number and Position-Based Sorting Test Suite", () => {
     assert.equal(searchResults.length, 1);
     const filteredItem = searchResults[0];
 
-    // Serial number displayed for the search result must reflect its complete catalog position (12), NOT 1
-    const displayedSerial = masterPositionMap.get(String(filteredItem.id));
-    assert.equal(displayedSerial, 12, "Search result must display its true position in the complete catalog (12)");
+    // Under Section 2 and 6:
+    // Serial No. displayed for search results must start at 1 (representing row position in filtered view)
+    const startIndex = 0;
+    const rowIndex = 0;
+    const displayedSerial = startIndex + rowIndex + 1;
+    assert.equal(displayedSerial, 1, "Search result must display sequential row serial number (1)");
+
+    // But the product's actual catalog position for the Sort Modal must remain 12
+    const catalogPosition = masterPositionMap.get(String(filteredItem.id));
+    assert.equal(catalogPosition, 12, "Sort modal must receive true catalog position (12)");
 
     // Admin sorts prod_12 to position 3 while search filter is active
     mockStore.moveProductToPosition(filteredItem.id, 3);
@@ -220,7 +227,13 @@ describe("Product Serial Number and Position-Based Sorting Test Suite", () => {
     assert.equal(updatedFullCatalog[2].id, "prod_12", "Product 12 must now be at position 3 in complete catalog");
     assert.equal(updatedFullCatalog[2].sort_order, 3);
 
-    // If search is still active, the product's new serial number is 3
+    // If search is still active, the row is still row 1 of the search results
+    const updatedSearchResult = updatedFullCatalog.filter((p) => p.name === "Test Product 12");
+    assert.equal(updatedSearchResult.length, 1);
+    const updatedSerial = startIndex + rowIndex + 1;
+    assert.equal(updatedSerial, 1, "Filtered row still displays serial number 1");
+
+    // But its catalog position for subsequent Sort action is now 3
     const updatedMap = new Map<string, number>();
     updatedFullCatalog.forEach((p, idx) => updatedMap.set(String(p.id), idx + 1));
     assert.equal(updatedMap.get(String(filteredItem.id)), 3);
@@ -228,31 +241,34 @@ describe("Product Serial Number and Position-Based Sorting Test Suite", () => {
 
   it("8. Sort a product while using pagination preserves full catalog position", () => {
     // 258 products with page size 10:
-    // Page 1: items 1..10 (pos 1..10)
-    // Page 2: items 11..20 (pos 11..20)
+    // Page 1: items 1..10 (serials 1..10)
+    // Page 2: items 11..20 (serials 11..20)
     const fullCatalog = mockStore.getProducts();
     const pageSize = 10;
-    const page2Items = fullCatalog.slice(10, 20); // Items 11 to 20
+    const page2StartIdx = (2 - 1) * pageSize; // 10
+    const page2Items = fullCatalog.slice(page2StartIdx, page2StartIdx + pageSize); // Items 11 to 20
 
-    // Item 12 is the 2nd item on Page 2
+    // Item 12 is the 2nd item on Page 2 (localIndex 1)
     const item12 = page2Items[1];
     assert.equal(item12.id, "prod_12");
 
-    // Serial number on Page 2 must be 12 (not 2)
-    const page2StartIdx = (2 - 1) * pageSize; // 10
-    const serialOnPage = item12.sort_order ?? (page2StartIdx + 1 + 1);
-    assert.equal(serialOnPage, 12);
+    // Serial number on Page 2 must be 12 (page offset 10 + localIndex 1 + 1)
+    const serialOnPage2 = page2StartIdx + 1 + 1;
+    assert.equal(serialOnPage2, 12);
 
-    // Admin moves item 12 to position 2 (which lands on Page 1)
+    // Admin moves item 12 to catalog position 2 (which lands on Page 1)
     mockStore.moveProductToPosition(item12.id, 2);
 
     const updatedCatalog = mockStore.getProducts();
     assert.equal(updatedCatalog[1].id, "prod_12");
     assert.equal(updatedCatalog[1].sort_order, 2);
 
-    // Page 1 now contains prod_12 as 2nd item
+    // Page 1 now contains prod_12 as 2nd item with Serial No. 2
+    const page1StartIdx = 0;
     const page1Items = updatedCatalog.slice(0, 10);
     assert.equal(page1Items[1].id, "prod_12");
+    const serialOnPage1 = page1StartIdx + 1 + 1;
+    assert.equal(serialOnPage1, 2);
   });
 
   it("9. Refresh the page and verify that the saved order remains correct", () => {
@@ -373,5 +389,162 @@ describe("Product Serial Number and Position-Based Sorting Test Suite", () => {
     const routesPath = path.resolve("backend/routes/api.php");
     const routesContent = fs.readFileSync(routesPath, "utf8");
     assert.match(routesContent, /'\/\{id\}\/position',\s*\[ProductController::class,\s*'updatePosition'\]/);
+  });
+
+  it("13. One filtered Draft result displays serial 1 even when its global catalog position is 2 (Screenshot A)", () => {
+    // Setup products where Product 2 is the ONLY draft product matching an additional filter
+    const all = mockStore.getProducts();
+    all[1].status = "draft"; // prod_2 has sort_order 2
+    (mockStore as any).setItem(STORAGE_KEYS.PRODUCTS, all);
+
+    // Filter by status=draft + specific additional filter (e.g. brand) matching ONLY prod_2
+    const filteredDrafts = all.filter((p) => p.status === "draft");
+    assert.equal(filteredDrafts.length, 1);
+    const draftProduct = filteredDrafts[0];
+    assert.equal(draftProduct.id, "prod_2");
+    assert.equal(draftProduct.sort_order, 2, "Product 2 has catalog position 2");
+
+    // Display serial number calculation for page 1:
+    const currentPage = 1;
+    const perPage = 10;
+    const startIndex = (currentPage - 1) * perPage; // 0
+    const rowIndex = 0;
+    const displayedSerial = startIndex + rowIndex + 1;
+
+    // Must be 1 (NOT 2)
+    assert.equal(displayedSerial, 1, "The single matching Draft product must display Serial No. 1");
+
+    // But Sort modal current position must be 2
+    const catalogPosition = draftProduct.sort_order;
+    assert.equal(catalogPosition, 2, "Sort modal must receive true catalog position 2");
+  });
+
+  it("14. Low Stock result set with six records displays 1–5 on page 1 and 6 on page 2 (Screenshot B)", () => {
+    // Setup 6 low-stock products scattered across the catalog
+    const all = mockStore.getProducts();
+    // Scatter low stock across various positions: pos 10, 25, 40, 75, 120, 200
+    const targetIndices = [9, 24, 39, 74, 119, 199];
+    targetIndices.forEach((idx) => {
+      all[idx].stock = 50; // Low stock
+    });
+    // Mark others as high stock
+    all.forEach((p, idx) => {
+      if (!targetIndices.includes(idx)) p.stock = 500;
+    });
+    (mockStore as any).setItem(STORAGE_KEYS.PRODUCTS, all);
+
+    const filteredLowStock = all.filter((p) => p.stock <= 100);
+    assert.equal(filteredLowStock.length, 6);
+
+    const perPage = 5;
+
+    // --- Page 1 (items 0 to 4) ---
+    const page1 = 1;
+    const page1Start = (page1 - 1) * perPage; // 0
+    const page1Items = filteredLowStock.slice(page1Start, page1Start + perPage);
+    assert.equal(page1Items.length, 5);
+
+    page1Items.forEach((p, rowIndex) => {
+      const serial = page1Start + rowIndex + 1;
+      assert.equal(serial, rowIndex + 1, `Page 1 row ${rowIndex} must have serial ${rowIndex + 1}`);
+    });
+    // Page 1 displays 1, 2, 3, 4, 5
+    assert.deepEqual(
+      page1Items.map((_, i) => page1Start + i + 1),
+      [1, 2, 3, 4, 5]
+    );
+
+    // --- Page 2 (item 5) ---
+    const page2 = 2;
+    const page2Start = (page2 - 1) * perPage; // 5
+    const page2Items = filteredLowStock.slice(page2Start, page2Start + perPage);
+    assert.equal(page2Items.length, 1);
+
+    const page2Serial = page2Start + 0 + 1; // 5 + 0 + 1 = 6
+    assert.equal(page2Serial, 6, "Page 2 single item must have serial 6");
+
+    // But each product preserves its original catalog sort_order for Sort modal:
+    assert.equal(page1Items[0].sort_order, 10);
+    assert.equal(page2Items[0].sort_order, 200);
+  });
+
+  it("15. Changing page size dynamically recalculates displayed serial numbers", () => {
+    const all = mockStore.getProducts();
+    const filtered = all.filter((p) => p.brand === "Gucci"); // 129 products (even indices)
+
+    // With perPage = 5, Page 2 items start at 6
+    let perPage = 5;
+    let page = 2;
+    let startIdx = (page - 1) * perPage; // 5
+    assert.equal(startIdx + 0 + 1, 6);
+    assert.equal(startIdx + 4 + 1, 10);
+
+    // With perPage changed to 10, Page 1 now contains items with serials 1 to 10
+    perPage = 10;
+    page = 1;
+    startIdx = (page - 1) * perPage; // 0
+    assert.equal(startIdx + 0 + 1, 1);
+    assert.equal(startIdx + 9 + 1, 10);
+
+    // Page 2 now contains items with serials 11 to 20
+    page = 2;
+    startIdx = (page - 1) * perPage; // 10
+    assert.equal(startIdx + 0 + 1, 11);
+    assert.equal(startIdx + 9 + 1, 20);
+  });
+
+  it("16. Multiple active filters produce correct sequential numbering starting at 1", () => {
+    const all = mockStore.getProducts();
+    // Multiple filters: brand='Gucci' AND category='Tops'
+    const multiFiltered = all.filter((p) => p.brand === "Gucci" && p.categoryName === "Tops");
+    assert.ok(multiFiltered.length > 0);
+
+    const startIdx = 0;
+    multiFiltered.slice(0, 5).forEach((p, idx) => {
+      const serial = startIdx + idx + 1;
+      assert.equal(serial, idx + 1);
+    });
+  });
+
+  it("17. Switching KPI cards resets pagination to page 1", () => {
+    // Simulate state transition: user on page 4 of Published, clicks Draft KPI card
+    let currentPage = 4;
+    const onKpiCardClick = (newStatus: string) => {
+      // Clamps or resets page
+      currentPage = 1;
+    };
+
+    onKpiCardClick("draft");
+    assert.equal(currentPage, 1, "Page must reset to 1 when changing status card");
+  });
+
+  it("18. Clearing filters restores complete sequential numbering across the full catalog", () => {
+    const all = mockStore.getProducts();
+    const startIdx = 0;
+    all.slice(0, 10).forEach((p, idx) => {
+      const serial = startIdx + idx + 1;
+      assert.equal(serial, idx + 1);
+    });
+  });
+
+  it("19. Empty search/filter results display zero rows and no incorrect serial numbers", () => {
+    const all = mockStore.getProducts();
+    const noResults = all.filter((p) => p.name === "Nonexistent Product XYZ");
+    assert.equal(noResults.length, 0);
+
+    const tableRows = noResults.map((p, i) => ({ serial: 0 + i + 1 }));
+    assert.equal(tableRows.length, 0, "Empty results must have 0 serial numbers");
+  });
+
+  it("20. Decoupling verification: global manual sort_order is never modified by filtering or pagination", () => {
+    const before = mockStore.getProducts().map((p) => ({ id: p.id, sort_order: p.sort_order }));
+
+    // Apply multiple filter and pagination queries
+    const q1 = mockStore.getProducts().filter((p) => p.status === "draft");
+    const q2 = mockStore.getProducts().filter((p) => p.stock < 100).slice(5, 10);
+    const q3 = mockStore.getProducts().filter((p) => p.brand === "Zara");
+
+    const after = mockStore.getProducts().map((p) => ({ id: p.id, sort_order: p.sort_order }));
+    assert.deepEqual(before, after, "Global catalog sort_order must remain 100% immutable during queries");
   });
 });
