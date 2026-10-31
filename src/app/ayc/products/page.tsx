@@ -635,6 +635,8 @@ function AdminProductsContent() {
       ...prev,
       status: targetStatus,
       ...(targetStatus === "all" ? { availability: "all", purchasePriceStatus: "all" } : {}),
+      availability: "all",
+      purchasePriceStatus: "all",
     }));
   };
 
@@ -982,6 +984,7 @@ function AdminProductsContent() {
     setFilters((prev) => ({
       ...prev,
       availability: prev.availability === "low_stock" ? "all" : "low_stock",
+      ...(prev.availability !== "low_stock" ? { status: "all", purchasePriceStatus: "all" } : {}),
     }));
   };
 
@@ -1121,6 +1124,7 @@ function AdminProductsContent() {
           setFilters((f) => ({
             ...f,
             purchasePriceStatus: f.purchasePriceStatus === "pending" ? "all" : "pending",
+            ...(f.purchasePriceStatus !== "pending" ? { status: "all", availability: "all" } : {}),
           }))
         }
         isPricePendingActive={filters.purchasePriceStatus === "pending"}

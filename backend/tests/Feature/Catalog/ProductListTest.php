@@ -301,4 +301,64 @@ class ProductListTest extends TestCase
 
         $response->assertStatus(403);
     }
+
+    public function test_can_filter_products_by_availability_low_stock(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        // Low stock: stock > 0 and stock < 200
+        $lowStockProduct = Product::factory()->create([
+            'status' => 'published',
+            'stock' => 50,
+            'is_sold_out' => false,
+            'is_preorder' => false,
+        ]);
+
+        // Normal stock: stock >= 200
+        $normalStockProduct = Product::factory()->create([
+            'status' => 'published',
+            'stock' => 500,
+            'is_sold_out' => false,
+            'is_preorder' => false,
+        ]);
+
+        // Out of stock
+        $outOfStockProduct = Product::factory()->create([
+            'status' => 'published',
+            'stock' => 0,
+            'is_sold_out' => true,
+        ]);
+
+        $response = $this->actingAs($admin, 'sanctum')->getJson('/api/v1/products?availability=low_stock&isAdmin=1&all=1');
+
+        $response->assertStatus(200);
+        $ids = collect($response->json('data'))->pluck('id')->all();
+        $this->assertContains($lowStockProduct->id, $ids);
+        $this->assertNotContains($normalStockProduct->id, $ids);
+        $this->assertNotContains($outOfStockProduct->id, $ids);
+    }
+
+    public function test_can_filter_products_by_availability_out_of_stock(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $inStockProduct = Product::factory()->create([
+            'status' => 'published',
+            'stock' => 100,
+            'is_sold_out' => false,
+        ]);
+
+        $outProduct = Product::factory()->create([
+            'status' => 'published',
+            'stock' => 0,
+            'is_sold_out' => true,
+        ]);
+
+        $response = $this->actingAs($admin, 'sanctum')->getJson('/api/v1/products?availability=out_of_stock&isAdmin=1&all=1');
+
+        $response->assertStatus(200);
+        $ids = collect($response->json('data'))->pluck('id')->all();
+        $this->assertContains($outProduct->id, $ids);
+        $this->assertNotContains($inStockProduct->id, $ids);
+    }
 }

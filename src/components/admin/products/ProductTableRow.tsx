@@ -93,13 +93,17 @@ export default function ProductTableRow({
 }: ProductTableRowProps) {
   // Row sequence number in current filtered and paginated view
   const displaySerial =
-    typeof serialNumber === "number" && serialNumber > 0 ? serialNumber : globalIndex + 1;
+    typeof serialNumber === "number" && !isNaN(serialNumber) && serialNumber > 0
+      ? serialNumber
+      : typeof globalIndex === "number" && !isNaN(globalIndex)
+      ? globalIndex + 1
+      : 1;
 
   // Actual catalog position in complete collection (used by Sort Modal)
   const effectiveCatalogPosition =
-    typeof catalogPosition === "number" && catalogPosition > 0
+    typeof catalogPosition === "number" && !isNaN(catalogPosition) && catalogPosition > 0
       ? catalogPosition
-      : typeof position === "number" && position > 0
+      : typeof position === "number" && !isNaN(position) && position > 0
       ? position
       : (product.sort_order ?? product.sortOrder ?? displaySerial);
 

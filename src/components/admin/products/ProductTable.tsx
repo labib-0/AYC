@@ -392,7 +392,8 @@ export default function ProductTable({
           </thead>
           <tbody data-ordered-container className="divide-y divide-border/40">
             {products.map((product, i) => {
-              const globalIndex = startIndex + i;
+              const safeStartIndex = typeof startIndex === "number" && !isNaN(startIndex) ? startIndex : 0;
+              const globalIndex = safeStartIndex + i;
               const serialNumber = globalIndex + 1;
               const catalogPosition = getProductPosition
                 ? getProductPosition(product, i)
