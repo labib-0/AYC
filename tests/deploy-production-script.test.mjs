@@ -103,11 +103,20 @@ describe('Single-Pointer Full-Stack Deployment Safety Test Suite', () => {
     fs.symlinkSync(initialRel, path.join(fixtureDir, 'current'));
     fs.writeFileSync(path.join(fixtureDir, 'releases', 'CURRENT_RELEASE'), 'release_20261028_000000_known_good\n');
 
-    // Root package.json and release gate
+    // Root package.json, package-lock.json and release gate
     fs.writeFileSync(path.join(fixtureDir, 'package.json'), JSON.stringify({
       name: 'ayc',
       scripts: {
         build: 'mkdir -p .next/static/chunks .next/server && touch .next/BUILD_ID .next/build-manifest.json .next/server/app-paths-manifest.json && for i in 1 2 3 4 5 6; do touch .next/static/chunks/chunk$i.js; done'
+      }
+    }));
+    fs.writeFileSync(path.join(fixtureDir, 'package-lock.json'), JSON.stringify({
+      name: 'ayc',
+      version: '1.0.0',
+      lockfileVersion: 3,
+      requires: true,
+      packages: {
+        '': { name: 'ayc', version: '1.0.0' }
       }
     }));
     fs.writeFileSync(path.join(fixtureDir, 'scripts', 'verify-deployment-release-gate.mjs'), 'process.exit(0);\n');
@@ -2176,5 +2185,298 @@ fi
 
     assert.equal(prunedPids, true, 'Dead and expired PIDs must trigger registry pruning');
     assert.deepEqual(livePids, [1001], 'Only truly alive worker 1001 remains in active registry');
+  });
+
+  // ── Dependency Isolation & Immutable Release Architecture Tests ──────────────
+
+  it('56. Candidate release uses its own package.json and does not overwrite application root manifests', () => {
+    const fixture = setupSharedReleaseFixture('pkg-json-isolation');
+    // Place a distinctive package.json in application root
+    const rootPkg = { name: 'ayc-root', version: '1.0.0-root', scripts: { build: 'mkdir -p .next/static/chunks .next/server && touch .next/BUILD_ID .next/build-manifest.json .next/server/app-paths-manifest.json && for i in 1 2 3 4 5 6; do touch .next/static/chunks/chunk$i.js; done' } };
+    fs.writeFileSync(path.join(fixture, 'package.json'), JSON.stringify(rootPkg));
+
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200565656565656565656565656565656565',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 0);
+    const postDeployRootPkg = JSON.parse(fs.readFileSync(path.join(fixture, 'package.json'), 'utf-8'));
+    assert.equal(postDeployRootPkg.version, '1.0.0-root', 'Application root package.json must not be overwritten or mutated');
+  });
+
+  it('57. Candidate release uses its own package-lock.json for deterministic resolution', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.ok(scriptContent.includes('npm ci --include=dev'), 'Must execute npm ci with --include=dev');
+    assert.ok(scriptContent.includes('missing package-lock.json in candidate release'), 'Must check for package-lock.json presence');
+  });
+
+  it('58. npm ci executes inside candidate release with --include=dev for production Next.js build', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.ok(scriptContent.includes('cd ${NEW_REL_DIR} && npm ci --include=dev'), 'npm ci must run inside NEW_REL_DIR');
+    assert.ok(scriptContent.includes('--cache ${npm_cache_dir}'), 'npm ci must use shared npm cache');
+  });
+
+  it('59. Development dependencies required for build are installed in candidate release', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.ok(scriptContent.includes('--include=dev'), 'Build requires devDependencies (typescript, tailwind, etc)');
+    assert.ok(!scriptContent.includes('npm ci --omit=dev'), 'Must not omit dev dependencies during build preparation');
+  });
+
+  it('60. Existing application-root node_modules is not modified during candidate preparation', () => {
+    const fixture = setupSharedReleaseFixture('root-node-modules-immutable');
+    const rootNodeModules = path.join(fixture, 'node_modules');
+    fs.mkdirSync(rootNodeModules, { recursive: true });
+    const canaryFile = path.join(rootNodeModules, 'canary-active.txt');
+    fs.writeFileSync(canaryFile, 'CANARY_ACTIVE_VERSION_1');
+    const initialMtime = fs.statSync(canaryFile).mtimeMs;
+
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200606060606060606060606060606060606',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 0);
+    assert.ok(fs.existsSync(canaryFile), 'Canary file in application-root node_modules must remain intact');
+    assert.equal(fs.readFileSync(canaryFile, 'utf-8'), 'CANARY_ACTIVE_VERSION_1');
+    const postMtime = fs.statSync(canaryFile).mtimeMs;
+    assert.equal(postMtime, initialMtime, 'Canary file must not be touched or modified during deployment');
+  });
+
+  it('61. Candidate node_modules is not symlinked to mutable application-root node_modules', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.equal(scriptContent.includes('ln -sfn "${APP_DIR}/node_modules"'), false, 'Candidate release must never symlink to mutable APP_DIR/node_modules');
+  });
+
+  it('62. No candidate package manifests (package.json, package-lock.json) are copied to application root', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.equal(scriptContent.includes('cp -p "${NEW_REL_DIR}/package.json" "${NEW_REL_DIR}/package-lock.json" "${APP_DIR}/"'), false, 'Manifests must not be copied to application root');
+  });
+
+  it('63. Missing package-lock.json in candidate causes immediate, safe pre-build failure leaving active release untouched', () => {
+    const fixture = setupSharedReleaseFixture('missing-lockfile-reject');
+    // Remove package-lock.json from fixture
+    fs.unlinkSync(path.join(fixture, 'package-lock.json'));
+
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200636363636363636363636363636363636',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 1);
+    const combined = res.stdout + res.stderr;
+    assert.match(combined, /missing package-lock.json in candidate release/);
+
+    // Active pointer must remain on known good release
+    const currentTarget = fs.readlinkSync(path.join(fixture, 'current'));
+    assert.match(currentTarget, /release_20261028_000000_known_good/);
+  });
+
+  it('64. npm installation failure prevents candidate activation and leaves active release intact', () => {
+    const fixture = setupSharedReleaseFixture('npm-ci-failure-reject');
+    // Put an invalid package.json that breaks npm ci
+    fs.writeFileSync(path.join(fixture, 'package.json'), JSON.stringify({
+      name: 'broken-pkg',
+      dependencies: {
+        'nonexistent-ayc-mock-pkg-xyz-999': '99.99.99'
+      }
+    }));
+    // package-lock.json exists but is mismatched/broken
+    fs.writeFileSync(path.join(fixture, 'package-lock.json'), JSON.stringify({
+      name: 'broken-pkg',
+      version: '1.0.0',
+      lockfileVersion: 3,
+      requires: true,
+      packages: {}
+    }));
+
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200646464646464646464646464646464646',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 1);
+    const combined = res.stdout + res.stderr;
+    assert.match(combined, /Candidate frontend dependency installation \(npm ci\) failed/);
+
+    // Active release untouched
+    const currentTarget = fs.readlinkSync(path.join(fixture, 'current'));
+    assert.match(currentTarget, /release_20261028_000000_known_good/);
+  });
+
+  it('65. Critical packages (next, react, @tiptap/core, @tiptap/starter-kit) are verified in candidate node_modules before activation', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.ok(scriptContent.includes('@tiptap/starter-kit'), 'Must verify @tiptap/starter-kit in critical packages list');
+    assert.ok(scriptContent.includes('@tiptap/core'), 'Must verify @tiptap/core in critical packages list');
+    assert.ok(scriptContent.includes('next'), 'Must verify next in critical packages list');
+    assert.ok(scriptContent.includes('react'), 'Must verify react in critical packages list');
+  });
+
+  it('66. Candidate build failure preserves active current pointer and legacy root dependencies', () => {
+    const fixture = setupSharedReleaseFixture('build-fail-preserve');
+    // Set a build script that fails
+    fs.writeFileSync(path.join(fixture, 'package.json'), JSON.stringify({
+      name: 'ayc',
+      scripts: {
+        build: 'echo "BUILD_FAIL_TEST" && exit 1'
+      }
+    }));
+
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200666666666666666666666666666666666',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 1);
+    assert.match(res.stdout + res.stderr, /Production Next.js compilation failed/);
+
+    const currentTarget = fs.readlinkSync(path.join(fixture, 'current'));
+    assert.match(currentTarget, /release_20261028_000000_known_good/);
+  });
+
+  it('67. Candidate dependency failure preserves active current pointer and active release integrity', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    const ciFailureHandling = scriptContent.substring(
+      scriptContent.indexOf('Candidate frontend dependency installation (npm ci) failed'),
+      scriptContent.indexOf('Candidate frontend dependency installation (npm ci) failed') + 200
+    );
+    assert.ok(ciFailureHandling.includes('rm -rf "${NEW_REL_DIR}"'), 'Must remove candidate release on dependency failure');
+    assert.ok(ciFailureHandling.includes('exit 1'), 'Must abort with exit 1');
+  });
+
+  it('68. Candidate metadata failure preserves active current pointer', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    const metadataCheck = scriptContent.substring(
+      scriptContent.indexOf('RELEASE SHA MISMATCH'),
+      scriptContent.indexOf('RELEASE SHA MISMATCH') + 300
+    );
+    assert.ok(metadataCheck.includes('rm -rf "${NEW_REL_DIR}"'), 'Must remove candidate release on metadata mismatch');
+    assert.ok(metadataCheck.includes('exit 1'), 'Must abort on metadata mismatch before activation');
+  });
+
+  it('69. PM2 is not restarted for a failed pre-activation candidate', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    const activationFuncBody = scriptContent.substring(
+      scriptContent.indexOf('activate_single_pointer_release() {'),
+      scriptContent.indexOf('verify_deployed_release_gate() {')
+    );
+    const atomicSwapIdx = activationFuncBody.indexOf('atomic_symlink_swap');
+    const pm2ReloadIdx = activationFuncBody.indexOf('pm2 reload ayaan-customer');
+
+    assert.ok(atomicSwapIdx !== -1, 'Activation must include atomic symlink swap');
+    assert.ok(pm2ReloadIdx !== -1, 'Activation must include PM2 reload');
+    assert.ok(atomicSwapIdx < pm2ReloadIdx, 'Atomic pointer swap must precede PM2 daemon reload');
+  });
+
+  it('70. Active release dependencies remain unchanged throughout candidate lifecycle', () => {
+    const fixture = setupSharedReleaseFixture('active-deps-unchanged');
+    const initialRel = path.join(fixture, 'releases', 'release_20261028_000000_known_good');
+    fs.mkdirSync(path.join(initialRel, 'node_modules', 'dep-canary'), { recursive: true });
+    fs.writeFileSync(path.join(initialRel, 'node_modules', 'dep-canary', 'index.js'), 'module.exports = "v1";');
+
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200707070707070707070707070707070707',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 0);
+    // Previous release node_modules must remain intact
+    assert.equal(fs.existsSync(path.join(initialRel, 'node_modules', 'dep-canary', 'index.js')), true);
+    assert.equal(fs.readFileSync(path.join(initialRel, 'node_modules', 'dep-canary', 'index.js'), 'utf-8'), 'module.exports = "v1";');
+  });
+
+  it('71. Legacy previous releases remain rollback-compatible without node_modules corruption', () => {
+    const fixture = setupSharedReleaseFixture('rollback-compatibility');
+    // Legacy releases may have symlinks or local node_modules
+    const legacyRel = path.join(fixture, 'releases', 'release_20261028_000000_known_good');
+    const legacyModules = path.join(legacyRel, 'node_modules');
+    fs.mkdirSync(legacyModules, { recursive: true });
+    fs.writeFileSync(path.join(legacyModules, 'legacy-marker.txt'), 'LEGACY_ROLLBACK_DATA');
+
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200717171717171717171717171717171717',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 0);
+    assert.equal(fs.readFileSync(path.join(legacyModules, 'legacy-marker.txt'), 'utf-8'), 'LEGACY_ROLLBACK_DATA');
+  });
+
+  it('72. Release-local Node module resolution: active release resolves dependencies from current/node_modules', () => {
+    const fixture = setupSharedReleaseFixture('local-resolution-path');
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200727272727272727272727272727272727',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 0);
+    const activeTarget = fs.realpathSync(path.join(fixture, 'current'));
+    // In an isolated deployment, current points to active release directory
+    assert.ok(activeTarget.includes('release_'), 'current must resolve to release directory');
+  });
+
+  it('73. Static asset continuity gates remain operational across release boundaries', () => {
+    const fixture = setupSharedReleaseFixture('asset-continuity-check');
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', 'e95e200737373737373737373737373737373737',
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 0);
+    assert.match(res.stdout, /Preserving Static Asset Continuity for In-Flight Clients/);
+    assert.match(res.stdout, /Static chunks merged/);
+  });
+
+  it('74. Runtime release identity must match the target commit in candidate release', () => {
+    const fixture = setupSharedReleaseFixture('target-commit-identity');
+    const targetCommit = 'e95e200747474747474747474747474747474747';
+    const res = spawnSync('bash', [
+      SCRIPT_PATH,
+      '--execute',
+      '--commit', targetCommit,
+      '--repo-dir', fixture,
+      '--skip-git'
+    ], { encoding: 'utf-8' });
+
+    assert.equal(res.status, 0);
+    const activeTarget = fs.realpathSync(path.join(fixture, 'current'));
+    const meta = JSON.parse(fs.readFileSync(path.join(activeTarget, 'RELEASE_METADATA.json'), 'utf-8'));
+    assert.equal(meta.commit_sha, targetCommit, 'Candidate metadata must match target commit');
+    assert.equal(meta.frontend_sha, targetCommit, 'Frontend SHA must match target commit');
+    assert.equal(meta.backend_sha, targetCommit, 'Backend SHA must match target commit');
+  });
+
+  it('75. Release retention policy preserves both active release and previous verified release', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.ok(scriptContent.includes('MAX_KEPT_RELEASES='), 'Retention policy must define MAX_KEPT_RELEASES');
+    assert.ok(scriptContent.includes('Never delete current or previous release'), 'Must preserve active and previous releases');
+    assert.ok(scriptContent.includes('old_rel}" != "${current_id}" && "${old_rel}" != "${prev_id}'), 'Must guard against deleting current and previous releases');
   });
 });

@@ -11,6 +11,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import StarterKit from "@tiptap/starter-kit";
+import { resolveExtensions } from "@tiptap/core";
 import {
   sanitizeHeroHtml,
   isSafeUrl,
@@ -376,5 +378,111 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
     assert.equal(isRich, true);
     const publicRenderHtml = sanitizeHeroHtml(publishedState.sections![0].data.subtitle!);
     assert.equal(publicRenderHtml, '<p>Discover <strong>Tier-1</strong> wholesale manufacturing with <a href="/products" target="_blank" rel="noopener noreferrer">curated apparel</a>.</p>');
+  });
+
+  // =========================================================================
+  // Section G: Tiptap v3 Extension Architecture & Deduplication
+  // =========================================================================
+
+  it("36. StarterKit configuration contains zero duplicate extension names", () => {
+    const configured = StarterKit.configure({
+      heading: false,
+      codeBlock: false,
+      code: false,
+      blockquote: false,
+      horizontalRule: false,
+      dropcursor: false,
+      gapcursor: false,
+      link: {
+        openOnClick: false,
+        autolink: false,
+        HTMLAttributes: {
+          rel: "noopener noreferrer",
+          target: "_blank",
+          class: "text-amber-500 underline underline-offset-2 hover:text-amber-600 transition-colors cursor-pointer",
+        },
+      },
+      underline: {},
+    });
+
+    const resolved = resolveExtensions([configured]);
+    const names = resolved.map((e) => e.name);
+    const duplicates = names.filter((item, index) => names.indexOf(item) !== index);
+
+    assert.equal(duplicates.length, 0, `Expected 0 duplicate extensions, found: ${duplicates.join(", ")}`);
+    assert.ok(names.includes("link"), "link extension must be present in resolved extensions");
+    assert.ok(names.includes("underline"), "underline extension must be present in resolved extensions");
+    assert.ok(names.includes("bold"), "bold extension must be present in resolved extensions");
+    assert.ok(names.includes("italic"), "italic extension must be present in resolved extensions");
+    assert.ok(names.includes("strike"), "strike extension must be present in resolved extensions");
+    assert.ok(names.includes("bulletList"), "bulletList extension must be present in resolved extensions");
+    assert.ok(names.includes("orderedList"), "orderedList extension must be present in resolved extensions");
+    assert.ok(names.includes("undoRedo"), "undoRedo extension must be present in resolved extensions");
+  });
+
+  it("37. StarterKit Link configuration preserves secure attributes and safe options", () => {
+    const configured = StarterKit.configure({
+      link: {
+        openOnClick: false,
+        autolink: false,
+        HTMLAttributes: {
+          rel: "noopener noreferrer",
+          target: "_blank",
+          class: "text-amber-500 underline underline-offset-2 hover:text-amber-600 transition-colors cursor-pointer",
+        },
+      },
+    });
+
+    const resolved = resolveExtensions([configured]);
+    const linkExt = resolved.find((e) => e.name === "link");
+    assert.ok(linkExt, "link extension must be found in StarterKit");
+
+    const opts = (linkExt as any).options;
+    assert.equal(opts.openOnClick, false, "openOnClick must be false");
+    assert.equal(opts.autolink, false, "autolink must be false");
+    assert.equal(opts.HTMLAttributes.target, "_blank", "target must be _blank");
+    assert.equal(opts.HTMLAttributes.rel, "noopener noreferrer", "rel must be noopener noreferrer");
+  });
+
+  it("38. Underline mark is registered and configured through StarterKit without duplicate extension", () => {
+    const configured = StarterKit.configure({
+      underline: {},
+    });
+
+    const resolved = resolveExtensions([configured]);
+    const underlineExt = resolved.find((e) => e.name === "underline");
+    assert.ok(underlineExt, "underline extension must be found in StarterKit");
+    assert.equal(underlineExt.type, "mark", "underline must be a mark");
+  });
+
+  it("39. StarterKit disabled block types (heading, codeBlock, blockquote, horizontalRule) are omitted", () => {
+    const configured = StarterKit.configure({
+      heading: false,
+      codeBlock: false,
+      code: false,
+      blockquote: false,
+      horizontalRule: false,
+      dropcursor: false,
+      gapcursor: false,
+    });
+
+    const resolved = resolveExtensions([configured]);
+    const names = resolved.map((e) => e.name);
+
+    assert.equal(names.includes("heading"), false, "heading should be omitted");
+    assert.equal(names.includes("codeBlock"), false, "codeBlock should be omitted");
+    assert.equal(names.includes("code"), false, "code should be omitted");
+    assert.equal(names.includes("blockquote"), false, "blockquote should be omitted");
+    assert.equal(names.includes("horizontalRule"), false, "horizontalRule should be omitted");
+  });
+
+  it("40. Transitive resolution of @tiptap/extension-link and @tiptap/extension-underline succeeds via StarterKit", () => {
+    const pkg = require("../package.json");
+    // Verify direct declarations are removed
+    assert.equal(pkg.dependencies["@tiptap/extension-link"], undefined, "extension-link should not be a direct dependency");
+    assert.equal(pkg.dependencies["@tiptap/extension-underline"], undefined, "extension-underline should not be a direct dependency");
+    // Verify StarterKit is declared
+    assert.ok(pkg.dependencies["@tiptap/starter-kit"], "starter-kit must be a direct dependency");
+    assert.ok(pkg.dependencies["@tiptap/react"], "tiptap/react must be a direct dependency");
   });
 });

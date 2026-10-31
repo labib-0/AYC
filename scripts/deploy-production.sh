@@ -788,9 +788,8 @@ build_candidate_release() {
     ln -sfn "${SHARED_DIR}/storage" "${NEW_REL_DIR}/backend/storage"
   fi
 
-  if [[ -d "${APP_DIR}/node_modules" ]]; then
-    ln -sfn "${APP_DIR}/node_modules" "${NEW_REL_DIR}/node_modules"
-  fi
+  # Frontend dependencies are strictly isolated inside candidate release (Step 5b)
+  # Legacy APP_DIR/node_modules is preserved for rollback compatibility and NEVER symlinked or mutated.
 
   if [[ -d "${APP_DIR}/backend/vendor" && ! -d "${NEW_REL_DIR}/backend/vendor" ]]; then
     cp -a "${APP_DIR}/backend/vendor" "${NEW_REL_DIR}/backend/vendor"
@@ -819,19 +818,47 @@ build_candidate_release() {
     fi
   fi
 
-  # 5b. Synchronize frontend dependencies in candidate release
-  log_info "Synchronizing frontend dependencies in candidate release..."
+  # 5b. Install isolated frontend dependencies inside candidate release
+  log_info "Installing isolated frontend dependencies in candidate release..."
   if [[ -f "${NEW_REL_DIR}/package.json" ]]; then
+    # Lockfile presence check: A candidate release must contain package-lock.json
+    if [[ ! -f "${NEW_REL_DIR}/package-lock.json" ]]; then
+      log_error "Dependency integrity check failed: missing package-lock.json in candidate release."
+      rm -rf "${NEW_REL_DIR}"
+      exit 1
+    fi
+
     if command -v npm &>/dev/null; then
-      if [[ -d "${APP_DIR}/node_modules" ]]; then
-        cp -p "${NEW_REL_DIR}/package.json" "${NEW_REL_DIR}/package-lock.json" "${APP_DIR}/" 2>/dev/null || true
-        if [[ $(id -u) -eq 0 ]] && id -u ayaan &>/dev/null; then
-          chown ayaan:ayaan "${APP_DIR}/package.json" "${APP_DIR}/package-lock.json" 2>/dev/null || true
-        fi
-        run_as_app_user "cd ${APP_DIR} && npm install --no-audit --no-fund"
-      else
-        run_as_app_user "cd ${NEW_REL_DIR} && npm install --no-audit --no-fund"
+      local npm_cache_dir="${SHARED_DIR}/npm-cache"
+      mkdir -p "${npm_cache_dir}"
+      if [[ $(id -u) -eq 0 ]] && id -u ayaan &>/dev/null; then
+        chown -R ayaan:ayaan "${npm_cache_dir}" 2>/dev/null || true
       fi
+
+      local npm_ci_cmd="cd ${NEW_REL_DIR} && npm ci --include=dev --no-audit --no-fund --cache ${npm_cache_dir}"
+      log_info "Executing candidate-local dependency installation: ${npm_ci_cmd}"
+      if ! run_as_app_user "${npm_ci_cmd}"; then
+        log_error "Candidate frontend dependency installation (npm ci) failed. Active release remains untouched."
+        rm -rf "${NEW_REL_DIR}"
+        exit 1
+      fi
+
+      # Verify critical packages declared in package.json are present in candidate node_modules
+      local critical_packages=("next" "react" "@tiptap/core" "@tiptap/starter-kit")
+      for cp_pkg in "${critical_packages[@]}"; do
+        if grep -q "\"${cp_pkg}\"" "${NEW_REL_DIR}/package.json" 2>/dev/null; then
+          if [[ ! -d "${NEW_REL_DIR}/node_modules/${cp_pkg}" ]]; then
+            log_error "Critical frontend package '${cp_pkg}' not resolvable in candidate release: ${NEW_REL_DIR}/node_modules/${cp_pkg}"
+            rm -rf "${NEW_REL_DIR}"
+            exit 1
+          fi
+        fi
+      done
+      log_success "Candidate release frontend dependencies isolated and verified in ${NEW_REL_DIR}/node_modules."
+    else
+      log_error "npm command not found in runtime environment."
+      rm -rf "${NEW_REL_DIR}"
+      exit 1
     fi
   fi
 

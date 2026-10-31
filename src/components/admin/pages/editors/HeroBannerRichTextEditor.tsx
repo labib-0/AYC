@@ -3,8 +3,6 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import Underline from "@tiptap/extension-underline";
-import Link from "@tiptap/extension-link";
 import {
   Bold,
   Italic,
@@ -66,16 +64,16 @@ export function HeroBannerRichTextEditor({
         horizontalRule: false,
         dropcursor: false,
         gapcursor: false,
-      }),
-      Underline,
-      Link.configure({
-        openOnClick: false,
-        autolink: false,
-        HTMLAttributes: {
-          rel: "noopener noreferrer",
-          target: "_blank",
-          class: "text-amber-500 underline underline-offset-2 hover:text-amber-600 transition-colors cursor-pointer",
+        link: {
+          openOnClick: false,
+          autolink: false,
+          HTMLAttributes: {
+            rel: "noopener noreferrer",
+            target: "_blank",
+            class: "text-amber-500 underline underline-offset-2 hover:text-amber-600 transition-colors cursor-pointer",
+          },
         },
+        underline: {},
       }),
     ],
     content: getInitialContent(value),
