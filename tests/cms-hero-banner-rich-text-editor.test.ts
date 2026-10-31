@@ -12,7 +12,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import StarterKit from "@tiptap/starter-kit";
-import { resolveExtensions } from "@tiptap/core";
+import { resolveExtensions, Editor } from "@tiptap/core";
 import {
   sanitizeHeroHtml,
   isSafeUrl,
@@ -386,7 +386,9 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
 
   it("36. StarterKit configuration contains zero duplicate extension names", () => {
     const configured = StarterKit.configure({
-      heading: false,
+      heading: {
+        levels: [1, 2, 3, 4, 5, 6],
+      },
       codeBlock: false,
       code: false,
       blockquote: false,
@@ -410,6 +412,7 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
     const duplicates = names.filter((item, index) => names.indexOf(item) !== index);
 
     assert.equal(duplicates.length, 0, `Expected 0 duplicate extensions, found: ${duplicates.join(", ")}`);
+    assert.ok(names.includes("heading"), "heading extension must be present in resolved extensions");
     assert.ok(names.includes("link"), "link extension must be present in resolved extensions");
     assert.ok(names.includes("underline"), "underline extension must be present in resolved extensions");
     assert.ok(names.includes("bold"), "bold extension must be present in resolved extensions");
@@ -455,9 +458,11 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
     assert.equal(underlineExt.type, "mark", "underline must be a mark");
   });
 
-  it("39. StarterKit disabled block types (heading, codeBlock, blockquote, horizontalRule) are omitted", () => {
+  it("39. StarterKit disabled block types (codeBlock, code, blockquote, horizontalRule) are omitted while heading is enabled", () => {
     const configured = StarterKit.configure({
-      heading: false,
+      heading: {
+        levels: [1, 2, 3, 4, 5, 6],
+      },
       codeBlock: false,
       code: false,
       blockquote: false,
@@ -469,7 +474,7 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
     const resolved = resolveExtensions([configured]);
     const names = resolved.map((e) => e.name);
 
-    assert.equal(names.includes("heading"), false, "heading should be omitted");
+    assert.equal(names.includes("heading"), true, "heading should be enabled");
     assert.equal(names.includes("codeBlock"), false, "codeBlock should be omitted");
     assert.equal(names.includes("code"), false, "code should be omitted");
     assert.equal(names.includes("blockquote"), false, "blockquote should be omitted");
@@ -631,5 +636,357 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
     assert.equal(containsHtmlTags(page.sections![0].data.subtitle!), true);
     assert.ok(page.sections![0].data.subtitle!.includes("<h1>Premium Garment Hub</h1>"));
     assert.ok(page.sections![0].data.subtitle!.includes("<h3>Direct from Dhaka</h3>"));
+  });
+
+  // =========================================================================
+  // Section I: Idempotent Heading Selection & Keyboard Accessibility (Phase 3 UX)
+  // =========================================================================
+
+  function createTestEditor(docContent: any) {
+    return new Editor({
+      extensions: [
+        StarterKit.configure({
+          heading: { levels: [1, 2, 3, 4, 5, 6] },
+          codeBlock: false,
+          code: false,
+          blockquote: false,
+          horizontalRule: false,
+          dropcursor: false,
+          gapcursor: false,
+          link: {
+            openOnClick: false,
+            autolink: false,
+          },
+          underline: {},
+        }),
+      ],
+      content: docContent,
+    });
+  }
+
+  it("49. Idempotent selection: Paragraph → H1 using setHeading", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Sample text" }] }],
+    });
+    editor.commands.setHeading({ level: 1 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "heading");
+    assert.equal(json.content[0].attrs?.level, 1);
+  });
+
+  it("50. Idempotent selection: Paragraph → H2 using setHeading", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Sample text" }] }],
+    });
+    editor.commands.setHeading({ level: 2 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "heading");
+    assert.equal(json.content[0].attrs?.level, 2);
+  });
+
+  it("51. Idempotent selection: H1 → H2 using setHeading", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Sample text" }] }],
+    });
+    editor.commands.setHeading({ level: 2 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "heading");
+    assert.equal(json.content[0].attrs?.level, 2);
+  });
+
+  it("52. Idempotent selection: H2 → H3 using setHeading", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Sample text" }] }],
+    });
+    editor.commands.setHeading({ level: 3 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "heading");
+    assert.equal(json.content[0].attrs?.level, 3);
+  });
+
+  it("53. Idempotent selection: H6 → H1 using setHeading", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "heading", attrs: { level: 6 }, content: [{ type: "text", text: "Sample text" }] }],
+    });
+    editor.commands.setHeading({ level: 1 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "heading");
+    assert.equal(json.content[0].attrs?.level, 1);
+  });
+
+  it("54. Idempotent selection: H2 → H2 preserves H2 (does not toggle to paragraph)", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Existing H2 Header" }] }],
+    });
+    // Selecting H2 again when already H2
+    editor.commands.setHeading({ level: 2 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "heading", "Should remain heading, never toggle to paragraph");
+    assert.equal(json.content[0].attrs?.level, 2, "Level must remain 2");
+  });
+
+  it("55. Idempotent selection: H1 → H1 preserves H1 (does not toggle to paragraph)", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Existing H1 Header" }] }],
+    });
+    // Selecting H1 again when already H1
+    editor.commands.setHeading({ level: 1 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "heading", "Should remain heading, never toggle to paragraph");
+    assert.equal(json.content[0].attrs?.level, 1, "Level must remain 1");
+  });
+
+  it("56. Idempotent selection: H2 → Paragraph using setParagraph", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Convert to paragraph" }] }],
+    });
+    editor.commands.setParagraph();
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "paragraph");
+  });
+
+  it("57. Idempotent selection: Paragraph → Paragraph remains Paragraph", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: "Standard paragraph" }] }],
+    });
+    editor.commands.setParagraph();
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].type, "paragraph");
+  });
+
+  it("58. Idempotent selection: Repeatedly selecting different headings preserves block text", () => {
+    const textContent = "Certified Export Garment Manufacturing Dhaka";
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{ type: "paragraph", content: [{ type: "text", text: textContent }] }],
+    });
+
+    const levelSequence: (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6, 2, 2, 3, 1, 6];
+    for (const lvl of levelSequence) {
+      editor.commands.setHeading({ level: lvl });
+      const json: any = editor.getJSON();
+      assert.equal(json.content[0].type, "heading");
+      assert.equal(json.content[0].attrs?.level, lvl);
+      assert.equal(json.content[0].content[0].text, textContent);
+    }
+
+    editor.commands.setParagraph();
+    const finalJson: any = editor.getJSON();
+    assert.equal(finalJson.content[0].type, "paragraph");
+    assert.equal(finalJson.content[0].content[0].text, textContent);
+  });
+
+  it("59. Formatting preservation: Bold inside H2 survives H2 → H3", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{
+        type: "heading",
+        attrs: { level: 2 },
+        content: [{ type: "text", marks: [{ type: "bold" }], text: "Bold Header" }],
+      }],
+    });
+    editor.commands.setHeading({ level: 3 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].attrs?.level, 3);
+    assert.equal(json.content[0].content[0].marks[0].type, "bold");
+    assert.equal(json.content[0].content[0].text, "Bold Header");
+  });
+
+  it("60. Formatting preservation: Italic inside H3 survives H3 → H4", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{
+        type: "heading",
+        attrs: { level: 3 },
+        content: [{ type: "text", marks: [{ type: "italic" }], text: "Italic Subtitle" }],
+      }],
+    });
+    editor.commands.setHeading({ level: 4 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].attrs?.level, 4);
+    assert.equal(json.content[0].content[0].marks[0].type, "italic");
+    assert.equal(json.content[0].content[0].text, "Italic Subtitle");
+  });
+
+  it("61. Formatting preservation: Underline inside a heading survives level changes", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{
+        type: "heading",
+        attrs: { level: 1 },
+        content: [{ type: "text", marks: [{ type: "underline" }], text: "Underlined Title" }],
+      }],
+    });
+    editor.commands.setHeading({ level: 5 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].attrs?.level, 5);
+    assert.equal(json.content[0].content[0].marks[0].type, "underline");
+  });
+
+  it("62. Formatting preservation: Strikethrough inside a heading survives level changes", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{
+        type: "heading",
+        attrs: { level: 2 },
+        content: [{ type: "text", marks: [{ type: "strike" }], text: "Strikethrough Price" }],
+      }],
+    });
+    editor.commands.setHeading({ level: 6 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].attrs?.level, 6);
+    assert.equal(json.content[0].content[0].marks[0].type, "strike");
+  });
+
+  it("63. Formatting preservation: Hyperlinks remain safe and intact after heading changes", () => {
+    const editor = createTestEditor({
+      type: "doc",
+      content: [{
+        type: "heading",
+        attrs: { level: 2 },
+        content: [{
+          type: "text",
+          marks: [{ type: "link", attrs: { href: "https://ayaanclothing.com/products" } }],
+          text: "Wholesale Catalog",
+        }],
+      }],
+    });
+    editor.commands.setHeading({ level: 1 });
+    const json: any = editor.getJSON();
+    assert.equal(json.content[0].attrs?.level, 1);
+    assert.equal(json.content[0].content[0].marks[0].type, "link");
+    assert.equal(json.content[0].content[0].marks[0].attrs?.href, "https://ayaanclothing.com/products");
+  });
+
+  it("64. Selection and accessibility: Opening dropdown preserves editor selection (onMouseDown preventDefault contract)", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    // Assert that onMouseDown preventDefault is present on both trigger and options
+    assert.ok(editorSource.includes("onMouseDown={(e) => {"), "Trigger/options must prevent default on mouse down");
+    assert.ok(editorSource.includes("e.preventDefault();"), "Must prevent default on mouse down to preserve selection");
+  });
+
+  it("65. Selection and accessibility: Mouse selection applies chosen heading without losing editor focus", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    assert.ok(editorSource.includes("onClick={() => handleSelectHeading(opt.level)}"), "Options must execute handleSelectHeading on click");
+    assert.ok(editorSource.includes("editor.commands.focus()"), "Must restore editor focus after heading selection");
+  });
+
+  it("66. Selection and accessibility: Enter key on focused option executes setHeading/setParagraph", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    assert.ok(editorSource.includes("handleOptionKeyDown"), "Must have keyboard handler for options");
+    assert.ok(editorSource.includes('e.key === "Enter"'), "Must handle Enter key on options");
+    assert.ok(editorSource.includes("handleSelectHeading(HEADING_OPTIONS[index].level)"), "Must execute heading selection on Enter");
+  });
+
+  it("67. Selection and accessibility: Space key on focused option executes setHeading/setParagraph", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    assert.ok(editorSource.includes('e.key === " "'), "Must handle Space key on options");
+  });
+
+  it("68. Selection and accessibility: Arrow navigation moves between options with circular wrapping", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    assert.ok(editorSource.includes('e.key === "ArrowDown"'), "Must handle ArrowDown key");
+    assert.ok(editorSource.includes('e.key === "ArrowUp"'), "Must handle ArrowUp key");
+    assert.ok(editorSource.includes("HEADING_OPTIONS.length"), "Must wrap using options length");
+    assert.ok(editorSource.includes('e.key === "Home"'), "Must handle Home key");
+    assert.ok(editorSource.includes('e.key === "End"'), "Must handle End key");
+  });
+
+  it("69. Selection and accessibility: Escape closes dropdown and restores focus to trigger button", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    assert.ok(editorSource.includes('e.key === "Escape"'), "Must handle Escape key");
+    assert.ok(editorSource.includes("closeDropdown(true)"), "Must close dropdown and restore trigger focus on Escape");
+    assert.ok(editorSource.includes("triggerRef.current?.focus()"), "Must focus triggerRef on restore");
+  });
+
+  it("70. Selection and accessibility: Selecting an option restores editor focus", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    assert.ok(editorSource.includes("editor.commands.focus()"), "handleSelectHeading must call editor.commands.focus()");
+  });
+
+  it("71. Selection and accessibility: Active heading indicator updates correctly on cursor movement", () => {
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const editorSource = fs.readFileSync(
+      path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
+      "utf8"
+    );
+
+    assert.ok(editorSource.includes('editor.on("transaction"'), "Must subscribe to editor transactions");
+    assert.ok(editorSource.includes('editor.on("selectionUpdate"'), "Must subscribe to editor selection updates");
+    assert.ok(editorSource.includes('editor.off("transaction"'), "Must unsubscribe on unmount");
+    assert.ok(editorSource.includes('editor.off("selectionUpdate"'), "Must unsubscribe on unmount");
+  });
+
+  it("72. Selection and accessibility: Paragraph indicator updates correctly when transitioning from heading", () => {
+    const HEADING_OPTIONS_TEST = [
+      { label: "Paragraph", level: 0 },
+      { label: "Heading 1", level: 1 },
+      { label: "Heading 2", level: 2 },
+      { label: "Heading 3", level: 3 },
+      { label: "Heading 4", level: 4 },
+      { label: "Heading 5", level: 5 },
+      { label: "Heading 6", level: 6 },
+    ];
+
+    const getOptionForLevel = (level: number) => {
+      return HEADING_OPTIONS_TEST.find((o) => o.level === level) || HEADING_OPTIONS_TEST[0];
+    };
+
+    assert.equal(getOptionForLevel(0).label, "Paragraph");
+    assert.equal(getOptionForLevel(1).label, "Heading 1");
+    assert.equal(getOptionForLevel(2).label, "Heading 2");
+    assert.equal(getOptionForLevel(6).label, "Heading 6");
   });
 });

@@ -58,36 +58,20 @@ const HEADING_OPTIONS: HeadingOption[] = [
 export function HeroBannerRichTextEditor({
   value,
   onChange,
-  placeholder = "Write your hero banner description here...",
+  placeholder: _placeholder = "Write your hero banner description here...",
   label = "Subheadline / Description",
 }: HeroBannerRichTextEditorProps) {
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [linkError, setLinkError] = useState<string | null>(null);
   const [showHeadingDropdown, setShowHeadingDropdown] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
+  const [activeHeadingLevel, setActiveHeadingLevel] = useState<HeadingLevel | 0>(0);
+
   const linkInputRef = useRef<HTMLInputElement>(null);
   const headingDropdownRef = useRef<HTMLDivElement>(null);
-
-  // Close heading dropdown on outside click or escape
-  useEffect(() => {
-    if (!showHeadingDropdown) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (headingDropdownRef.current && !headingDropdownRef.current.contains(e.target as Node)) {
-        setShowHeadingDropdown(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setShowHeadingDropdown(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [showHeadingDropdown]);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   // Determine initial content
   const getInitialContent = useCallback((raw: string) => {
@@ -142,6 +126,33 @@ export function HeroBannerRichTextEditor({
     },
   });
 
+  // Track active heading level dynamically across editor transactions & cursor movements
+  // without triggering unnecessary re-renders while typing ordinary text in the same block.
+  useEffect(() => {
+    if (!editor) return;
+
+    const updateActiveHeading = () => {
+      let currentLevel: HeadingLevel | 0 = 0;
+      for (let level = 1; level <= 6; level++) {
+        if (editor.isActive("heading", { level: level as HeadingLevel })) {
+          currentLevel = level as HeadingLevel;
+          break;
+        }
+      }
+      setActiveHeadingLevel((prev) => (prev !== currentLevel ? currentLevel : prev));
+    };
+
+    updateActiveHeading();
+
+    editor.on("transaction", updateActiveHeading);
+    editor.on("selectionUpdate", updateActiveHeading);
+
+    return () => {
+      editor.off("transaction", updateActiveHeading);
+      editor.off("selectionUpdate", updateActiveHeading);
+    };
+  }, [editor]);
+
   // Synchronize when external value changes (e.g. page reset or data loaded)
   useEffect(() => {
     if (!editor) return;
@@ -162,6 +173,112 @@ export function HeroBannerRichTextEditor({
       editor.commands.setContent(targetHtml);
     }
   }, [value, editor, getInitialContent]);
+
+  // Idempotent heading/paragraph selection command using explicit setHeading/setParagraph
+  const handleSelectHeading = useCallback(
+    (level: HeadingLevel | 0) => {
+      if (!editor) return;
+
+      if (level === 0) {
+        editor.chain().focus().setParagraph().run();
+      } else {
+        editor.chain().focus().setHeading({ level }).run();
+      }
+
+      setShowHeadingDropdown(false);
+      // Ensure editor retains focus for immediate typing
+      editor.commands.focus();
+    },
+    [editor]
+  );
+
+  // Open and close dropdown with focus management
+  const openDropdown = useCallback(() => {
+    const activeIndex = HEADING_OPTIONS.findIndex((o) => o.level === activeHeadingLevel);
+    const targetIndex = activeIndex >= 0 ? activeIndex : 0;
+    setHighlightedIndex(targetIndex);
+    setShowHeadingDropdown(true);
+  }, [activeHeadingLevel]);
+
+  const closeDropdown = useCallback((restoreTriggerFocus = false) => {
+    setShowHeadingDropdown(false);
+    if (restoreTriggerFocus) {
+      triggerRef.current?.focus();
+    }
+  }, []);
+
+  // Focus the highlighted option whenever highlightedIndex changes while open
+  useEffect(() => {
+    if (showHeadingDropdown && highlightedIndex >= 0) {
+      requestAnimationFrame(() => {
+        optionRefs.current[highlightedIndex]?.focus();
+      });
+    }
+  }, [showHeadingDropdown, highlightedIndex]);
+
+  // Close heading dropdown on outside click or escape
+  useEffect(() => {
+    if (!showHeadingDropdown) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        headingDropdownRef.current &&
+        !headingDropdownRef.current.contains(e.target as Node) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(e.target as Node)
+      ) {
+        closeDropdown(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeDropdown(true);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showHeadingDropdown, closeDropdown]);
+
+  // Handle Trigger Button Keyboard Navigation
+  const handleTriggerKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!showHeadingDropdown) {
+        openDropdown();
+      }
+    }
+  };
+
+  // Handle Dropdown Option Keyboard Navigation
+  const handleOptionKeyDown = (e: React.KeyboardEvent, index: number) => {
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      const next = (index + 1) % HEADING_OPTIONS.length;
+      setHighlightedIndex(next);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      const prev = (index - 1 + HEADING_OPTIONS.length) % HEADING_OPTIONS.length;
+      setHighlightedIndex(prev);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      setHighlightedIndex(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      setHighlightedIndex(HEADING_OPTIONS.length - 1);
+    } else if (e.key === "Escape") {
+      e.preventDefault();
+      closeDropdown(true);
+    } else if (e.key === "Tab") {
+      closeDropdown(false);
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      handleSelectHeading(HEADING_OPTIONS[index].level);
+    }
+  };
 
   // Handle Link Button Click
   const handleOpenLinkInput = () => {
@@ -222,20 +339,8 @@ export function HeroBannerRichTextEditor({
   }
 
   const isLinkActive = editor.isActive("link");
-
-  // Determine current active heading
-  const getActiveHeadingLevel = (): HeadingLevel | 0 => {
-    for (let level = 1; level <= 6; level++) {
-      if (editor.isActive("heading", { level: level as HeadingLevel })) {
-        return level as HeadingLevel;
-      }
-    }
-    return 0;
-  };
-
-  const activeLevel = getActiveHeadingLevel();
   const currentHeadingOption =
-    HEADING_OPTIONS.find((o) => o.level === activeLevel) || HEADING_OPTIONS[0];
+    HEADING_OPTIONS.find((o) => o.level === activeHeadingLevel) || HEADING_OPTIONS[0];
 
   return (
     <div className="space-y-1.5" data-testid="hero-banner-rich-editor">
@@ -245,9 +350,12 @@ export function HeroBannerRichTextEditor({
           {label}
         </label>
         <div className="flex items-center gap-2">
-          {activeLevel > 0 && (
-            <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono">
-              H{activeLevel}
+          {activeHeadingLevel > 0 && (
+            <span
+              data-testid="hero-heading-badge"
+              className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-zinc-900 text-white font-mono"
+            >
+              H{activeHeadingLevel}
             </span>
           )}
           <span className="text-[11px] text-zinc-400">
@@ -298,18 +406,28 @@ export function HeroBannerRichTextEditor({
           {/* Headings Dropdown */}
           <div className="relative" ref={headingDropdownRef}>
             <button
+              ref={triggerRef}
+              id="hero-banner-heading-dropdown-trigger"
               type="button"
-              onClick={() => setShowHeadingDropdown((prev) => !prev)}
+              onClick={() => {
+                if (showHeadingDropdown) {
+                  closeDropdown(false);
+                } else {
+                  openDropdown();
+                }
+              }}
+              onKeyDown={handleTriggerKeyDown}
               onMouseDown={(e) => {
-                // Prevent stealing focus from editor
+                // Prevent stealing focus from editor on mouse click
                 e.preventDefault();
               }}
               title="Text style & headings (Ctrl/Cmd+Alt+1–6)"
               aria-label="Text style and headings"
               aria-expanded={showHeadingDropdown}
               aria-haspopup="listbox"
+              aria-controls="hero-banner-heading-dropdown-menu"
               className={`h-7 px-2.5 rounded-md transition-colors cursor-pointer inline-flex items-center gap-1.5 text-xs font-medium border ${
-                activeLevel > 0
+                activeHeadingLevel > 0
                   ? "bg-zinc-900 text-white border-zinc-900 shadow-2xs"
                   : "bg-white hover:bg-zinc-100 text-zinc-800 border-zinc-200 shadow-2xs"
               }`}
@@ -327,39 +445,51 @@ export function HeroBannerRichTextEditor({
             {/* Dropdown Menu */}
             {showHeadingDropdown && (
               <div
+                id="hero-banner-heading-dropdown-menu"
                 role="listbox"
                 aria-label="Heading levels"
+                aria-activedescendant={`heading-opt-${HEADING_OPTIONS[highlightedIndex]?.level ?? 0}`}
+                tabIndex={-1}
                 className="absolute left-0 top-full mt-1 w-56 bg-white rounded-lg border border-zinc-200 shadow-lg py-1 z-30 animate-in fade-in zoom-in-95 duration-100"
               >
                 <div className="px-3 py-1 text-[10px] font-semibold text-zinc-400 uppercase tracking-wider border-b border-zinc-100 mb-0.5">
                   Text Style
                 </div>
-                {HEADING_OPTIONS.map((opt) => {
-                  const isSelected = activeLevel === opt.level;
+                {HEADING_OPTIONS.map((opt, index) => {
+                  const isSelected = activeHeadingLevel === opt.level;
+                  const isHighlighted = highlightedIndex === index;
                   return (
                     <button
                       key={opt.label}
+                      ref={(el) => {
+                        optionRefs.current[index] = el;
+                      }}
+                      id={`heading-opt-${opt.level}`}
                       type="button"
                       role="option"
                       aria-selected={isSelected}
+                      tabIndex={isHighlighted ? 0 : -1}
                       onMouseDown={(e) => {
-                        // Crucial: prevent blur to keep editor selection
+                        // Crucial: prevent blur to keep editor selection on mouse click
                         e.preventDefault();
-                        if (opt.level === 0) {
-                          editor.chain().focus().setParagraph().run();
-                        } else {
-                          editor.chain().focus().toggleHeading({ level: opt.level }).run();
-                        }
-                        setShowHeadingDropdown(false);
                       }}
-                      className={`w-full px-3 py-1.5 flex items-center justify-between text-left transition-colors cursor-pointer ${
+                      onClick={() => handleSelectHeading(opt.level)}
+                      onKeyDown={(e) => handleOptionKeyDown(e, index)}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                      className={`w-full px-3 py-1.5 flex items-center justify-between text-left transition-colors cursor-pointer outline-none ${
                         isSelected
                           ? "bg-zinc-100 text-zinc-900 font-medium"
-                          : "hover:bg-zinc-50 text-zinc-700"
-                      }`}
+                          : isHighlighted
+                          ? "bg-zinc-50 text-zinc-900"
+                          : "text-zinc-700 hover:bg-zinc-50"
+                      } ${isHighlighted ? "ring-1 ring-inset ring-zinc-300" : ""}`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <span className={`w-5 text-[11px] font-mono font-bold shrink-0 text-center ${isSelected ? "text-zinc-900" : "text-zinc-400"}`}>
+                        <span
+                          className={`w-5 text-[11px] font-mono font-bold shrink-0 text-center ${
+                            isSelected ? "text-zinc-900" : "text-zinc-400"
+                          }`}
+                        >
                           {opt.badge}
                         </span>
                         <span className={`truncate ${opt.className}`}>{opt.label}</span>
