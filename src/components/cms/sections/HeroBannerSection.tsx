@@ -1,10 +1,11 @@
 "use client";
 
-import React from "react";
+import React, { useMemo } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { HeroBannerData } from "@/types/cms";
+import { containsHtmlTags, sanitizeHeroHtml } from "@/lib/cms/sanitize-hero-html";
 
 interface HeroBannerSectionProps {
   data: HeroBannerData;
@@ -25,6 +26,12 @@ export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
     secondaryCtaUrl = (safeData as any).cta_secondary_url,
     overlayOpacity = (safeData as any).overlay_opacity ?? 60,
   } = safeData;
+
+  const isRichContent = useMemo(() => containsHtmlTags(subtitle || ""), [subtitle]);
+  const sanitizedSubtitle = useMemo(() => {
+    if (!subtitle) return "";
+    return isRichContent ? sanitizeHeroHtml(subtitle) : "";
+  }, [subtitle, isRichContent]);
 
   const alignClasses = {
     left: "text-left items-start",
@@ -70,9 +77,16 @@ export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
           )}
 
           {subtitle && (
-            <p className="text-base sm:text-lg md:text-xl text-white/80 leading-relaxed font-normal mb-8 max-w-2xl">
-              {subtitle}
-            </p>
+            isRichContent ? (
+              <div
+                className="hero-banner-description text-base sm:text-lg md:text-xl text-white/80 leading-relaxed font-normal mb-8 max-w-2xl text-inherit [&_strong]:text-white [&_strong]:font-bold [&_b]:text-white [&_b]:font-bold [&_em]:italic [&_i]:italic [&_u]:underline [&_u]:decoration-white/60 [&_s]:line-through [&_s]:opacity-80 [&_a]:text-amber-300 [&_a]:underline [&_a]:underline-offset-2 [&_a:hover]:text-amber-200 [&_a]:transition-colors [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:my-2.5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:my-2.5 [&_ol]:space-y-1.5 [&_li]:leading-relaxed [&_p]:mb-2.5 [&_p:last-child]:mb-0"
+                dangerouslySetInnerHTML={{ __html: sanitizedSubtitle }}
+              />
+            ) : (
+              <p className="text-base sm:text-lg md:text-xl text-white/80 leading-relaxed font-normal mb-8 max-w-2xl whitespace-pre-line">
+                {subtitle}
+              </p>
+            )
           )}
 
           {/* Buttons */}

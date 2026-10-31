@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   CmsSection,
   CmsSectionType,
@@ -173,6 +173,15 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
     sections[0]?.id || null
   );
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const hasInitializedRef = useRef(false);
+
+  // Auto-expand first section once when page sections finish initial loading
+  useEffect(() => {
+    if (!hasInitializedRef.current && sections.length > 0) {
+      setExpandedSectionId(sections[0].id);
+      hasInitializedRef.current = true;
+    }
+  }, [sections]);
 
   const handleAddSection = (type: CmsSectionType) => {
     const newSection: CmsSection = {

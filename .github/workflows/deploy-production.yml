@@ -129,6 +129,11 @@ jobs:
           echo "▶ Running existing drag-and-drop reorder tests..."
           npx tsx tests/admin-drag-drop-reorder.test.ts
 
+      - name: CMS Hero Banner Rich Text Editor Tests
+        run: |
+          echo "▶ Running CMS hero banner rich text editor tests..."
+          npx tsx tests/cms-hero-banner-rich-text-editor.test.ts
+
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
@@ -293,6 +298,20 @@ jobs:
         run: |
           echo "▶ Running PinnedProductsManagementTest and CatalogPersistentReorderingTest..."
           ./vendor/bin/phpunit tests/Feature/Catalog/PinnedProductsManagementTest.php tests/Feature/Catalog/CatalogPersistentReorderingTest.php
+
+      - name: Run CMS Hero Banner Rich Text Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CmsPageHeroBannerRichTextTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CmsPageHeroBannerRichTextTest.php
 
   # ── Job 3: Automated Production VPS Deployment ──────────────────────────────
   deploy-production:

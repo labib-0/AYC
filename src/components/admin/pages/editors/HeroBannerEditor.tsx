@@ -3,6 +3,7 @@
 import React from "react";
 import { HeroBannerData } from "@/types/cms";
 import { CmsImageUploader } from "./CmsImageUploader";
+import { HeroBannerRichTextEditor } from "./HeroBannerRichTextEditor";
 
 interface HeroBannerEditorProps {
   data: HeroBannerData;
@@ -44,19 +45,13 @@ export function HeroBannerEditor({ data, onChange }: HeroBannerEditorProps) {
         />
       </div>
 
-      {/* Subtitle */}
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-700 mb-1">
-          Subheadline / Description
-        </label>
-        <textarea
-          rows={2}
-          value={data.subtitle || ""}
-          onChange={(e) => updateField("subtitle", e.target.value)}
-          placeholder="e.g. Export-grade knitwear, woven garments, and custom private label manufacturing."
-          className="w-full px-3 py-2 text-xs border border-zinc-200 rounded-md focus:outline-none focus:ring-1 focus:ring-black resize-y"
-        />
-      </div>
+      {/* Subheadline / Description (WYSIWYG Rich Text Editor) */}
+      <HeroBannerRichTextEditor
+        value={data.subtitle || ""}
+        onChange={(val) => updateField("subtitle", val)}
+        label="Subheadline / Description"
+        placeholder="e.g. Export-grade knitwear, woven garments, and custom private label manufacturing."
+      />
 
       {/* Desktop & Mobile Background Images */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
