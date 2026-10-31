@@ -819,6 +819,22 @@ build_candidate_release() {
     fi
   fi
 
+  # 5b. Synchronize frontend dependencies in candidate release
+  log_info "Synchronizing frontend dependencies in candidate release..."
+  if [[ -f "${NEW_REL_DIR}/package.json" ]]; then
+    if command -v npm &>/dev/null; then
+      if [[ -d "${APP_DIR}/node_modules" ]]; then
+        cp -p "${NEW_REL_DIR}/package.json" "${NEW_REL_DIR}/package-lock.json" "${APP_DIR}/" 2>/dev/null || true
+        if [[ $(id -u) -eq 0 ]] && id -u ayaan &>/dev/null; then
+          chown ayaan:ayaan "${APP_DIR}/package.json" "${APP_DIR}/package-lock.json" 2>/dev/null || true
+        fi
+        run_as_app_user "cd ${APP_DIR} && npm install --no-audit --no-fund"
+      else
+        run_as_app_user "cd ${NEW_REL_DIR} && npm install --no-audit --no-fund"
+      fi
+    fi
+  fi
+
   # 6. Compile Next.js in candidate release
   log_info "Compiling production Next.js build into candidate release..."
   local build_cmd="cd ${NEW_REL_DIR} && NEXT_DIST_DIR='.next' npm run build"
