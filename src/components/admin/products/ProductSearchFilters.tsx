@@ -1,6 +1,6 @@
 "use client";
 
-import { Search, X, SlidersHorizontal } from "lucide-react";
+import { Search, X, SlidersHorizontal, Tag } from "lucide-react";
 import { useState, useEffect, useMemo } from "react";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 
@@ -109,6 +109,50 @@ export default function ProductSearchFilters({
   const update = (key: keyof ProductFilters, value: string) => {
     onFilterChange({ ...filters, search: inputValue, [key]: value });
   };
+
+  // ── Active Filter Chips ──
+  // Build a list of human-readable chips for every active (non-default) filter
+  // so the administrator can see exactly what is narrowing the results and
+  // remove any individual filter with a single click.
+  const activeChips = useMemo(() => {
+    const chips: Array<{ key: keyof ProductFilters; label: string; resetValue: string }> = [];
+
+    if (filters.search.trim() !== "") {
+      chips.push({ key: "search", label: `Search: "${filters.search.trim()}"`, resetValue: "" });
+    }
+    if (filters.brand !== "all") {
+      chips.push({ key: "brand", label: `Brand: ${filters.brand}`, resetValue: "all" });
+    }
+    if (filters.audience !== "all") {
+      const found = AUDIENCES.find((a) => a.value === filters.audience);
+      chips.push({ key: "audience", label: `Audience: ${found?.label ?? filters.audience}`, resetValue: "all" });
+    }
+    if (filters.status !== "all") {
+      const found = STATUSES.find((s) => s.value === filters.status);
+      chips.push({ key: "status", label: `Status: ${found?.label ?? filters.status}`, resetValue: "all" });
+    }
+    if (filters.availability && filters.availability !== "all") {
+      const found = AVAILABILITIES.find((av) => av.value === filters.availability);
+      chips.push({ key: "availability", label: `Availability: ${found?.label ?? filters.availability}`, resetValue: "all" });
+    }
+    if (filters.category !== "all") {
+      chips.push({ key: "category", label: `Category: ${filters.category}`, resetValue: "all" });
+    }
+    if (filters.designType !== "all") {
+      const found = DESIGN_TYPES.find((d) => d.value === filters.designType);
+      chips.push({ key: "designType", label: `Design: ${found?.label ?? filters.designType}`, resetValue: "all" });
+    }
+    if (filters.purchasePriceStatus !== "all") {
+      const found = PURCHASE_PRICE_STATUSES.find((s) => s.value === filters.purchasePriceStatus);
+      chips.push({
+        key: "purchasePriceStatus",
+        label: `Price: ${found?.label ?? filters.purchasePriceStatus}`,
+        resetValue: "all",
+      });
+    }
+
+    return chips;
+  }, [filters]);
 
   const clearAll = () => {
     setInputValue("");
@@ -290,6 +334,39 @@ export default function ProductSearchFilters({
               </option>
             ))}
           </select>
+        </div>
+      )}
+
+      {/* Active Filter Chips Row */}
+      {/* Renders one dismissible chip per active filter so the administrator
+          can immediately see what is narrowing the table and remove any
+          individual filter without opening the Advanced panel or clearing all. */}
+      {activeChips.length > 0 && (
+        <div className="flex items-center gap-1.5 flex-wrap" role="list" aria-label="Active filters">
+          <span className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground shrink-0 select-none">
+            <Tag size={11} />
+            Active:
+          </span>
+          {activeChips.map((chip) => (
+            <button
+              key={chip.key}
+              type="button"
+              role="listitem"
+              onClick={() => {
+                if (chip.key === "search") {
+                  setInputValue("");
+                  onFilterChange({ ...filters, search: "" });
+                } else {
+                  onFilterChange({ ...filters, [chip.key]: chip.resetValue });
+                }
+              }}
+              className="inline-flex items-center gap-1 h-6 pl-2 pr-1.5 rounded-full border border-border/60 bg-secondary/60 text-[10px] font-semibold text-foreground hover:bg-destructive/10 hover:border-destructive/40 hover:text-destructive transition-colors cursor-pointer shadow-2xs"
+              aria-label={`Remove filter: ${chip.label}`}
+            >
+              <span className="max-w-[200px] truncate">{chip.label}</span>
+              <X size={10} className="shrink-0 opacity-60" />
+            </button>
+          ))}
         </div>
       )}
     </div>

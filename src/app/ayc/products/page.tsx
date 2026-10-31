@@ -489,6 +489,44 @@ function AdminProductsContent() {
     filters.purchasePriceStatus !== "all" ||
     Boolean(filters.availability && filters.availability !== "all");
 
+  // ── KPI Disambiguation ──
+  // Identifies whether a KPI card is driving the primary filter AND whether
+  // additional (non-KPI) filters are further narrowing the result set.
+  // Used to render a contextual count banner so administrators understand the
+  // relationship between the KPI aggregate count and the table result count.
+  const activeKpi: { label: string; count: number } | null = (() => {
+    if (filters.availability === "low_stock")
+      return { label: "Low Stock (< 200 pcs)", count: globalMetrics.lowStock };
+    if (filters.availability === "out_of_stock")
+      return { label: "Out of Stock", count: globalMetrics.lowStock }; // no separate metric; suppress by returning null below
+    if (filters.status === "draft") return { label: "Draft", count: globalMetrics.draft };
+    if (filters.status === "published") return { label: "Published", count: globalMetrics.published };
+    if (filters.status === "featured") return { label: "Featured", count: globalMetrics.featured };
+    if (filters.purchasePriceStatus === "pending")
+      return { label: "Cost Pending", count: globalMetrics.purchasePricePending };
+    return null;
+  })();
+
+  // "Additional" filters: those that are neither search-only nor KPI-driven.
+  // These are the filters that are stacking on top of an active KPI card and
+  // reducing the table count below the KPI aggregate.
+  const hasAdditionalFilters =
+    filters.search.trim() !== "" ||
+    filters.brand !== "all" ||
+    filters.audience !== "all" ||
+    filters.category !== "all" ||
+    filters.designType !== "all";
+
+  // Only show the disambiguation banner when a KPI is active AND additional
+  // non-KPI filters are further narrowing the set AND the table count differs
+  // from the KPI aggregate count.
+  const showKpiBanner =
+    activeKpi !== null &&
+    hasAdditionalFilters &&
+    !metricsLoading &&
+    !loading &&
+    totalProducts !== activeKpi.count;
+
   // Reordering is ONLY enabled when ALL conditions are satisfied:
   // 1. Total Products summary tile is selected
   // 2. No search query is active
@@ -1129,6 +1167,36 @@ function AdminProductsContent() {
         }
         isPricePendingActive={filters.purchasePriceStatus === "pending"}
       />
+
+      {/* KPI vs. Table Count Disambiguation Banner */}
+      {/* Shown when a KPI card is active AND additional filters narrow the
+          results below the KPI aggregate count. Explains to administrators
+          why the table shows fewer products than the KPI card count. */}
+      {showKpiBanner && activeKpi && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex items-center gap-2 px-3.5 py-2.5 rounded-lg border border-amber-200 dark:border-amber-800/50 bg-amber-50 dark:bg-amber-950/20 text-xs text-amber-800 dark:text-amber-300"
+        >
+          <span className="shrink-0 text-amber-500 dark:text-amber-400" aria-hidden="true">
+            ▲
+          </span>
+          <span>
+            <strong className="font-semibold">{totalProducts}</strong> of{" "}
+            <strong className="font-semibold">{activeKpi.count}</strong>{" "}
+            <span className="font-medium">{activeKpi.label}</span> products match the active additional
+            filters.{" "}
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="underline underline-offset-2 font-semibold hover:text-amber-600 dark:hover:text-amber-200 cursor-pointer transition-colors"
+            >
+              Clear all filters
+            </button>{" "}
+            to see the full {activeKpi.label} set.
+          </span>
+        </div>
+      )}
 
       {/* Search & Filters */}
       <ProductSearchFilters
