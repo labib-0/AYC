@@ -25,7 +25,8 @@ import {
   PanelLeftOpen,
   X,
   Boxes,
-  LayoutTemplate
+  LayoutTemplate,
+  Inbox,
 } from "lucide-react";
 
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -90,6 +91,7 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       { label: "Homepage", href: "/ayc/homepage", icon: PanelTop, permission: ADMIN_PERMISSIONS.HOMEPAGE_VIEW },
       { label: "Pages (CMS)", href: "/ayc/pages", icon: LayoutTemplate, permission: ADMIN_PERMISSIONS.PAGE_VIEW },
+      { label: "Form Responses", href: "/ayc/form-submissions", icon: Inbox, permission: ADMIN_PERMISSIONS.PAGE_VIEW },
     ],
   },
   {

@@ -11,7 +11,8 @@ export type CmsSectionType =
   | "feature_grid"
   | "faq_accordion"
   | "gallery_grid"
-  | "call_to_action";
+  | "call_to_action"
+  | "form";
 
 /* ── Section Data Models ── */
 
@@ -97,6 +98,65 @@ export interface CallToActionData {
   secondaryBtnText?: string;
   secondaryBtnUrl?: string;
   backgroundColor?: "navy" | "orange" | "slate" | "default";
+}
+
+/* ── Form Section Data Models ── */
+
+export type FormFieldType =
+  | "short_text"
+  | "email"
+  | "phone"
+  | "paragraph"
+  | "dropdown"
+  | "single_choice"
+  | "multiple_choice"
+  | "checkbox";
+
+export interface FormFieldOption {
+  id: string;
+  label: string;
+  value: string;
+}
+
+export interface FormField {
+  id: string;
+  type: FormFieldType;
+  label: string;
+  placeholder?: string;
+  description?: string;
+  required: boolean;
+  options?: FormFieldOption[];
+}
+
+export interface FormSectionData {
+  formKey: string;
+  title?: string;
+  description?: string;
+  fields: FormField[];
+  submitButtonText?: string;
+  successMessage?: string;
+  privacyNotice?: string;
+  layoutWidth?: "standard" | "compact";
+}
+
+export interface CmsFormSubmission {
+  id: number;
+  uuid: string;
+  form_key: string;
+  page_id?: number | string | null;
+  page_title?: string | null;
+  section_id?: string | null;
+  form_title?: string | null;
+  responses: Record<string, any>;
+  field_labels?: Record<string, string>;
+  submitter_name?: string | null;
+  submitter_email?: string | null;
+  status: "new" | "read";
+  ip_address?: string | null;
+  user_agent?: string | null;
+  submitted_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface CmsSection<T = any> {

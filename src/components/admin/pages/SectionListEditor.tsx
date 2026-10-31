@@ -11,6 +11,7 @@ import {
   FaqAccordionData,
   GalleryGridData,
   CallToActionData,
+  FormSectionData,
 } from "@/types/cms";
 import {
   Plus,
@@ -27,6 +28,8 @@ import {
   HelpCircle,
   Images,
   Megaphone,
+  ClipboardList,
+  ExternalLink,
 } from "lucide-react";
 import { TableMoveControls } from "@/components/admin/ordered-list/TableMoveControls";
 import { HeroBannerEditor } from "./editors/HeroBannerEditor";
@@ -36,6 +39,7 @@ import { FeatureGridEditor } from "./editors/FeatureGridEditor";
 import { FaqAccordionEditor } from "./editors/FaqAccordionEditor";
 import { GalleryGridEditor } from "./editors/GalleryGridEditor";
 import { CtaEditor } from "./editors/CtaEditor";
+import { FormSectionEditor } from "./editors/FormSectionEditor";
 
 interface SectionListEditorProps {
   sections: CmsSection[];
@@ -80,6 +84,11 @@ const SECTION_TYPE_CONFIG: Record<
     label: "Call to Action",
     icon: Megaphone,
     description: "High-contrast conversion banner driving wholesale quotes or consultations.",
+  },
+  form: {
+    label: "Form",
+    icon: ClipboardList,
+    description: "Collect inquiries, contact details and customer responses.",
   },
 };
 
@@ -165,6 +174,46 @@ function createDefaultSectionData(type: CmsSectionType): any {
         primaryBtnUrl: "/rfq",
         backgroundColor: "navy",
       } as CallToActionData;
+    case "form":
+      return {
+        formKey: `form_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        title: "Customer Inquiry Form",
+        description: "Please fill out the form below and our team will get in touch with you promptly.",
+        fields: [
+          {
+            id: `fld_${Date.now()}_name`,
+            type: "short_text",
+            label: "Full Name",
+            placeholder: "Enter your full name",
+            required: true,
+          },
+          {
+            id: `fld_${Date.now()}_email`,
+            type: "email",
+            label: "Email Address",
+            placeholder: "name@example.com",
+            required: true,
+          },
+          {
+            id: `fld_${Date.now()}_phone`,
+            type: "phone",
+            label: "Phone Number",
+            placeholder: "+1 (555) 000-0000",
+            required: false,
+          },
+          {
+            id: `fld_${Date.now()}_message`,
+            type: "paragraph",
+            label: "Inquiry Details",
+            placeholder: "Describe your inquiry or order requirements...",
+            required: true,
+          },
+        ],
+        submitButtonText: "Submit Inquiry",
+        successMessage: "Thank you! Your inquiry has been submitted successfully. A representative will contact you shortly.",
+        privacyNotice: "Your information is securely handled and will only be used to respond to your inquiry.",
+        layoutWidth: "standard",
+      } as FormSectionData;
   }
 }
 
@@ -210,6 +259,9 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
       ...JSON.parse(JSON.stringify(target)),
       id: `sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
     };
+    if (duplicated.type === "form" && duplicated.data) {
+      duplicated.data.formKey = `form_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    }
     const next = [...sections];
     next.splice(index + 1, 0, duplicated);
     onChange(next);
@@ -363,6 +415,20 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                    {/* View Responses (Form section only) */}
+                    {section.type === "form" && section.data?.formKey && (
+                      <a
+                        href={`/ayc/form-submissions?formKey=${encodeURIComponent(section.data.formKey)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200"
+                        title="View Form Submissions"
+                      >
+                        <ExternalLink size={12} />
+                        <span>Responses</span>
+                      </a>
+                    )}
+
                     {/* Toggle Visibility */}
                     <button
                       type="button"
@@ -445,6 +511,12 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
                     )}
                     {section.type === "call_to_action" && (
                       <CtaEditor
+                        data={section.data}
+                        onChange={(d) => handleUpdateSectionData(index, d)}
+                      />
+                    )}
+                    {section.type === "form" && (
+                      <FormSectionEditor
                         data={section.data}
                         onChange={(d) => handleUpdateSectionData(index, d)}
                       />

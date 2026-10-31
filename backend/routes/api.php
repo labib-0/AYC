@@ -39,6 +39,8 @@ use App\Http\Controllers\Api\V1\PublicSettingsController;
 use App\Http\Controllers\Api\V1\Admin\AdminSettingsController;
 use App\Http\Controllers\Api\V1\PublicCmsPageController;
 use App\Http\Controllers\Api\V1\Admin\AdminCmsPageController;
+use App\Http\Controllers\Api\V1\PublicFormSubmissionController;
+use App\Http\Controllers\Api\V1\Admin\AdminFormSubmissionController;
 use App\Http\Controllers\Api\V1\GeolocationController;
 use App\Http\Controllers\Api\V1\Internal\InternalStorefrontAccessController;
 use Illuminate\Support\Facades\Route;
@@ -69,6 +71,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     Route::get('/pages/footer', [PublicCmsPageController::class, 'footer']);
     Route::get('/pages/published', [PublicCmsPageController::class, 'published']);
     Route::get('/pages/{slug}', [PublicCmsPageController::class, 'show']);
+
+    // Public Form Submissions
+    Route::post('/public/forms/{formKey}/submissions', [PublicFormSubmissionController::class, 'submit'])
+        ->middleware('throttle:15,1');
 
     // Public Storefront Geolocation Detection (Reusing stevebauman/location & MaxMind GeoLite2)
     Route::get('/geolocation/detect', [GeolocationController::class, 'detect']);
@@ -709,6 +715,20 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
                 ->middleware('permission:page.footer.manage');
             Route::get('/{id}/preview', [AdminCmsPageController::class, 'preview'])
                 ->middleware('permission:page.view');
+        });
+
+        // Admin Form Submissions Management
+        Route::prefix('form-submissions')->group(function () {
+            Route::get('/', [AdminFormSubmissionController::class, 'index'])
+                ->middleware('permission:page.view');
+            Route::get('/forms', [AdminFormSubmissionController::class, 'formsList'])
+                ->middleware('permission:page.view');
+            Route::get('/{id}', [AdminFormSubmissionController::class, 'show'])
+                ->middleware('permission:page.view');
+            Route::patch('/{id}/status', [AdminFormSubmissionController::class, 'updateStatus'])
+                ->middleware('permission:page.edit');
+            Route::delete('/{id}', [AdminFormSubmissionController::class, 'destroy'])
+                ->middleware('permission:page.delete');
         });
 
         // ── RBAC Management (Phase 1 Foundation) ────────────────────────────

@@ -134,6 +134,11 @@ jobs:
           echo "▶ Running CMS hero banner rich text editor tests..."
           npx tsx tests/cms-hero-banner-rich-text-editor.test.ts
 
+      - name: CMS Form Builder & Submissions Tests
+        run: |
+          echo "▶ Running CMS form builder and submission tests..."
+          npx tsx tests/cms-form-builder.test.ts
+
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
@@ -313,6 +318,20 @@ jobs:
           echo "▶ Running CmsPageHeroBannerRichTextTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Admin/CmsPageHeroBannerRichTextTest.php
 
+      - name: Run CMS Form Builder & Submissions Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CmsPageFormSubmissionsTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CmsPageFormSubmissionsTest.php
+
   # ── Job 3: Automated Production VPS Deployment ──────────────────────────────
   deploy-production:
     name: Production VPS Deployment
@@ -451,12 +470,14 @@ jobs:
           DEPLOY_PATH: ${{ vars.PRODUCTION_DEPLOY_PATH || '/var/www/ayaan' }}
           TARGET_SHA: ${{ inputs.target_commit || github.sha }}
         run: |
-          # Decision Rule: Migrations can run ONLY on manual dispatch with explicit authorization
+          # Decision Rule: Migrations can run on push to main or workflow_dispatch when authorized
           RUN_MIG=false
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && \
-             [ "${{ inputs.run_migrations }}" = "true" ] && \
-             [ "${{ vars.ENABLE_PRODUCTION_MIGRATIONS || 'false' }}" = "true" ]; then
-            RUN_MIG=true
+          if [ "${{ vars.ENABLE_PRODUCTION_MIGRATIONS || 'false' }}" = "true" ]; then
+            if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              RUN_MIG=true
+            elif [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.run_migrations }}" = "true" ]; then
+              RUN_MIG=true
+            fi
           fi
 
           MIG_FLAG=""

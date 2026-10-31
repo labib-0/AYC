@@ -9,6 +9,7 @@ import FeatureGridSection from "./sections/FeatureGridSection";
 import FaqAccordionSection from "./sections/FaqAccordionSection";
 import GalleryGridSection from "./sections/GalleryGridSection";
 import CtaSection from "./sections/CtaSection";
+import FormSection from "./sections/FormSection";
 
 interface CmsSectionRendererProps {
   section: CmsSection;
@@ -39,6 +40,8 @@ export default function CmsSectionRenderer({ section }: CmsSectionRendererProps)
       return <GalleryGridSection data={sectionData} />;
     case "call_to_action":
       return <CtaSection data={sectionData} />;
+    case "form":
+      return <FormSection data={sectionData} />;
     default:
       console.warn(`[CMS] Unknown section type encountered: ${type}`);
       return null;
