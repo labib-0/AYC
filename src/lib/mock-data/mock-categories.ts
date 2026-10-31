@@ -28,6 +28,8 @@ export const INITIAL_MOCK_CATEGORIES: CategoryModel[] = [
     image: "https://images.pexels.com/photos/7658459/pexels-photo-7658459.jpeg?auto=compress&cs=tinysrgb&h=650&w=940",
     description: "100% Combed cotton, heavyweight jersey, and graphic tees.",
     sort_order: 2,
+    landing_sort_order: 1,
+    is_featured_on_landing: true,
     is_active: true,
   },
   {
@@ -38,6 +40,8 @@ export const INITIAL_MOCK_CATEGORIES: CategoryModel[] = [
     image: "https://images.pexels.com/photos/1183266/pexels-photo-1183266.jpeg?auto=compress&cs=tinysrgb&h=650&w=940",
     description: "Brushed fleece pullover and zip-up hoodies with kangaroo pockets.",
     sort_order: 3,
+    landing_sort_order: 2,
+    is_featured_on_landing: true,
     is_active: true,
   },
   {
@@ -58,6 +62,8 @@ export const INITIAL_MOCK_CATEGORIES: CategoryModel[] = [
     image: "https://images.pexels.com/photos/1082529/pexels-photo-1082529.jpeg?auto=compress&cs=tinysrgb&h=650&w=940",
     description: "Heavyweight denim jeans, cargo pants, and utility workwear.",
     sort_order: 5,
+    landing_sort_order: 3,
+    is_featured_on_landing: true,
     is_active: true,
   },
   {
@@ -78,6 +84,8 @@ export const INITIAL_MOCK_CATEGORIES: CategoryModel[] = [
     image: "https://images.pexels.com/photos/19490409/pexels-photo-19490409.jpeg?auto=compress&cs=tinysrgb&h=650&w=940",
     description: "Denim trucker jackets, bomber jackets, and winter outerwear.",
     sort_order: 7,
+    landing_sort_order: 4,
+    is_featured_on_landing: true,
     is_active: true,
   },
   {
@@ -98,6 +106,8 @@ export const INITIAL_MOCK_CATEGORIES: CategoryModel[] = [
     image: "https://images.pexels.com/photos/37451174/pexels-photo-37451174.jpeg?auto=compress&cs=tinysrgb&h=650&w=940",
     description: "Moisture-wicking dry-fit performance apparel and gym sets.",
     sort_order: 9,
+    landing_sort_order: 5,
+    is_featured_on_landing: true,
     is_active: true,
   },
   {

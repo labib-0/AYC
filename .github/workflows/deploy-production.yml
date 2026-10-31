@@ -129,6 +129,11 @@ jobs:
           echo "▶ Running existing drag-and-drop reorder tests..."
           npx tsx tests/admin-drag-drop-reorder.test.ts
 
+      - name: Brand & Category Serial & Position Sorting Tests
+        run: |
+          echo "▶ Running brand and category serial number and position sorting tests..."
+          npx tsx tests/brand-and-category-serial-and-position-sorting.test.ts
+
       - name: CMS Hero Banner Rich Text Editor Tests
         run: |
           echo "▶ Running CMS hero banner rich text editor tests..."
@@ -303,6 +308,20 @@ jobs:
         run: |
           echo "▶ Running PinnedProductsManagementTest and CatalogPersistentReorderingTest..."
           ./vendor/bin/phpunit tests/Feature/Catalog/PinnedProductsManagementTest.php tests/Feature/Catalog/CatalogPersistentReorderingTest.php
+
+      - name: Run Brand & Category Position Sorting Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running BrandAndCategoryPositionSortingTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Catalog/BrandAndCategoryPositionSortingTest.php
 
       - name: Run CMS Hero Banner Rich Text Backend Tests
         working-directory: backend

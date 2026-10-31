@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState } from "react";
-import { Edit2, Trash2, Power, ExternalLink, Tag } from "lucide-react";
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import { createPortal } from "react-dom";
+import { Edit2, Trash2, Power, ExternalLink, Tag, MoreHorizontal, ArrowUpDown } from "lucide-react";
 import { BrandModel } from "@/services/brand.service";
 import { getBrandLogoUrl } from "@/lib/brand-logos";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -12,6 +13,8 @@ interface BrandRowProps {
   onEdit: (brand: BrandModel) => void;
   onToggleStatus: (brand: BrandModel) => void;
   onDelete: (brand: BrandModel) => void;
+  onSort?: (brand: BrandModel, currentPosition: number) => void;
+  position?: number;
   globalIndex?: number;
   localIndex?: number;
   hasDuplicateSortOrders?: boolean;
@@ -31,6 +34,8 @@ export default function BrandRow({
   onEdit,
   onToggleStatus,
   onDelete,
+  onSort,
+  position,
   globalIndex = 0,
   localIndex = 0,
   hasDuplicateSortOrders = false,
@@ -46,8 +51,107 @@ export default function BrandRow({
 }: BrandRowProps) {
   const { can } = useAdminAuth();
   const [imgError, setImgError] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
 
   const canReorder = can("brand.edit") || can("brand.manage") || can("brand.reorder");
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const updatePosition = useCallback(() => {
+    if (!buttonRef.current || typeof window === "undefined") return;
+    const triggerRect = buttonRef.current.getBoundingClientRect();
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+
+    if (triggerRect.bottom < 0 || triggerRect.top > viewportHeight) {
+      setMenuOpen(false);
+      return;
+    }
+
+    const GAP = 4;
+    const PADDING = 8;
+    const MENU_WIDTH = 180;
+    const menuEl = menuRef.current;
+    const estimatedHeight = menuEl && menuEl.offsetHeight > 0 ? menuEl.offsetHeight : 160;
+
+    const spaceBelow = viewportHeight - triggerRect.bottom - GAP - PADDING;
+    const spaceAbove = triggerRect.top - GAP - PADDING;
+
+    const shouldOpenUp = spaceBelow < Math.min(estimatedHeight, 160) && spaceAbove > spaceBelow;
+
+    let top: number | undefined;
+    let bottom: number | undefined;
+
+    if (shouldOpenUp) {
+      bottom = Math.round(viewportHeight - triggerRect.top + GAP);
+    } else {
+      top = Math.round(triggerRect.bottom + GAP);
+    }
+
+    let right: number | undefined = Math.round(viewportWidth - triggerRect.right);
+    let left: number | undefined;
+
+    if (triggerRect.right - MENU_WIDTH < PADDING) {
+      left = Math.max(PADDING, Math.round(triggerRect.left));
+      right = undefined;
+    } else if (right < PADDING) {
+      right = PADDING;
+    }
+
+    const style: React.CSSProperties = {
+      position: "fixed",
+      width: `${MENU_WIDTH}px`,
+      zIndex: 9999,
+    };
+
+    if (top !== undefined) style.top = `${top}px`;
+    if (bottom !== undefined) style.bottom = `${bottom}px`;
+    if (right !== undefined) style.right = `${right}px`;
+    if (left !== undefined) style.left = `${left}px`;
+
+    setMenuStyle(style);
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    updatePosition();
+    const handleScroll = () => updatePosition();
+    const handleResize = () => updatePosition();
+    window.addEventListener("scroll", handleScroll, true);
+    window.addEventListener("resize", handleResize);
+    return () => {
+      window.removeEventListener("scroll", handleScroll, true);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, [menuOpen, updatePosition]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (buttonRef.current && buttonRef.current.contains(target)) return;
+      if (menuRef.current && menuRef.current.contains(target)) return;
+      setMenuOpen(false);
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
 
   // Resolve logo using explicit brand logo, falling back to brand logo dictionary
   const rawLogo = brand.logo_url || brand.logo;
@@ -57,12 +161,16 @@ export default function BrandRow({
 
   const isActive = brand.is_active !== false;
   const productCount = brand.products_count ?? 0;
-  // Calculate deterministic 1-based sequence position if sort_order is duplicate, zero, or unassigned
-  const displaySortOrder = hasDuplicateSortOrders
+
+  // Calculate authoritative 1-based sequence position
+  const displaySortOrder = position !== undefined && position > 0
+    ? position
+    : hasDuplicateSortOrders
     ? globalIndex + 1
     : brand.sort_order && brand.sort_order > 0
     ? brand.sort_order
     : globalIndex + 1;
+  const displaySerial = displaySortOrder;
 
   return (
     <tr
@@ -74,20 +182,47 @@ export default function BrandRow({
       {/* 0. Reorder Drag Handle Column */}
       <td className="py-3 px-2 w-10 text-center">
         {showReorderControls && canReorder ? (
-          <TableDragHandle
-            globalIndex={globalIndex}
-            localIndex={localIndex}
-            itemTitle={brand.name}
-            disabled={isReorderDisabled}
-            disabledReason={disabledReason}
-            onPointerDown={onPointerDown || (() => {})}
-            onMoveUp={onMoveUp}
-            onMoveDown={onMoveDown}
-          />
+          <div className="flex items-center justify-center gap-0.5">
+            <TableDragHandle
+              globalIndex={globalIndex}
+              localIndex={localIndex}
+              itemTitle={brand.name}
+              disabled={isReorderDisabled}
+              disabledReason={disabledReason}
+              onPointerDown={onPointerDown || (() => {})}
+              onMoveUp={onMoveUp}
+              onMoveDown={onMoveDown}
+            />
+            {onMoveUp && onMoveDown && (
+              <span className="hidden">
+                <TableMoveControls
+                  globalIndex={globalIndex}
+                  isFirst={isFirst}
+                  isLast={isLast}
+                  disabled={isReorderDisabled}
+                  disabledReason={disabledReason}
+                  onMoveUp={onMoveUp}
+                  onMoveDown={onMoveDown}
+                  itemTitle={brand.name}
+                />
+              </span>
+            )}
+          </div>
         ) : null}
       </td>
 
-      {/* 1. Logo Column */}
+      {/* 1. Dedicated Serial No. Column (Position in complete manual catalog order) */}
+      <td className="px-2 py-3 w-[70px] text-center align-middle" style={{ width: "70px" }}>
+        <span
+          data-testid={`brand-serial-${brand.id}`}
+          className="text-xs font-mono font-bold tabular-nums text-foreground/80 bg-secondary/50 px-2 py-0.5 rounded border border-border/40 inline-block min-w-[28px]"
+          title={`Serial No. ${displaySerial} in manual catalog order`}
+        >
+          {displaySerial}
+        </span>
+      </td>
+
+      {/* 2. Logo Column */}
       <td className="py-3 px-4 w-28">
         <div className="w-20 h-11 rounded-xl bg-card border border-border/80 flex items-center justify-center p-1.5 overflow-hidden shadow-2xs group-hover:border-foreground/20 transition-colors">
           {hasLogo ? (
@@ -107,7 +242,7 @@ export default function BrandRow({
         </div>
       </td>
 
-      {/* 2. Brand Column */}
+      {/* 3. Brand Column */}
       <td className="py-3 px-4 min-w-[160px]">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-xs font-bold text-foreground">
@@ -134,19 +269,14 @@ export default function BrandRow({
             </a>
           )}
         </div>
-        {!hasDuplicateSortOrders && brand.sort_order !== undefined && brand.sort_order > 0 && (
-          <span className="text-[10px] text-muted-foreground/70 block mt-0.5">
-            Priority: {brand.sort_order}
-          </span>
-        )}
       </td>
 
-      {/* 3. Slug Column */}
+      {/* 4. Slug Column */}
       <td className="py-3 px-4 font-mono text-xs text-muted-foreground truncate max-w-[140px]">
         {brand.slug}
       </td>
 
-      {/* 4. Products Column */}
+      {/* 5. Products Column */}
       <td className="py-3 px-4">
         <span
           className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold tabular-nums ${
@@ -157,33 +287,6 @@ export default function BrandRow({
         >
           {productCount} {productCount === 1 ? "product" : "products"}
         </span>
-      </td>
-
-      {/* 5. Sort Order Column */}
-      <td className="py-3 px-4 text-xs font-mono text-muted-foreground tabular-nums">
-        <div className="flex items-center gap-2">
-          <span
-            title={
-              hasDuplicateSortOrders
-                ? `Position #${displaySortOrder} (raw sort_order: ${brand.sort_order ?? 0})`
-                : `Sort Order #${displaySortOrder}`
-            }
-          >
-            #{displaySortOrder}
-          </span>
-          {showReorderControls && canReorder && onMoveUp && onMoveDown && (
-            <TableMoveControls
-              globalIndex={globalIndex}
-              isFirst={isFirst}
-              isLast={isLast}
-              disabled={isReorderDisabled}
-              disabledReason={disabledReason}
-              onMoveUp={onMoveUp}
-              onMoveDown={onMoveDown}
-              itemTitle={brand.name}
-            />
-          )}
-        </div>
       </td>
 
       {/* 6. Status Column */}
@@ -204,7 +307,7 @@ export default function BrandRow({
         </span>
       </td>
 
-      {/* 6. Actions Column */}
+      {/* 7. Actions Column */}
       <td className="py-3 px-4 text-right">
         <div className="flex items-center justify-end gap-1.5">
           {/* Edit Button */}
@@ -249,6 +352,103 @@ export default function BrandRow({
               <Trash2 size={13} />
             </button>
           )}
+
+          {/* Three-Dot Row Action Menu Trigger */}
+          <div className="relative inline-block text-left">
+            <button
+              ref={buttonRef}
+              type="button"
+              id={`btn-brand-actions-${brand.id}`}
+              data-testid={`btn-brand-actions-${brand.id}`}
+              onClick={() => setMenuOpen(!menuOpen)}
+              className="p-1.5 rounded-lg border border-border/60 bg-card hover:bg-secondary flex items-center justify-center text-muted-foreground hover:text-foreground transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-primary shadow-2xs"
+              aria-label={`Actions for ${brand.name}`}
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              title="More actions"
+            >
+              <MoreHorizontal size={14} />
+            </button>
+
+            {menuOpen && mounted && typeof document !== "undefined" && createPortal(
+              <div
+                ref={menuRef}
+                role="menu"
+                aria-label={`Actions for ${brand.name}`}
+                style={menuStyle}
+                data-testid={`menu-brand-actions-${brand.id}`}
+                className="rounded-xl border border-border/80 bg-card p-1 shadow-xl text-left animate-in fade-in zoom-in-95 duration-100"
+              >
+                {can("brand.edit") && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    data-testid={`btn-menu-edit-brand-${brand.id}`}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onEdit(brand);
+                    }}
+                    className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors w-full text-left cursor-pointer"
+                  >
+                    <Edit2 size={13} />
+                    Edit Brand
+                  </button>
+                )}
+
+                {can("brand.edit") && onSort && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    id={`btn-sort-brand-${brand.id}`}
+                    data-testid={`btn-sort-brand-${brand.id}`}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onSort(brand, displaySerial);
+                    }}
+                    className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors w-full text-left cursor-pointer"
+                    title={`Sort position for ${brand.name}`}
+                  >
+                    <ArrowUpDown size={13} className="text-primary" />
+                    Sort
+                  </button>
+                )}
+
+                {(can("brand.activate") || can("brand.deactivate") || can("brand.edit")) && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onToggleStatus(brand);
+                    }}
+                    className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors w-full text-left cursor-pointer"
+                  >
+                    <Power size={13} />
+                    {isActive ? "Deactivate Brand" : "Activate Brand"}
+                  </button>
+                )}
+
+                {can("brand.delete") && (
+                  <>
+                    <div className="h-px bg-border/60 my-1" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onDelete(brand);
+                      }}
+                      className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors w-full text-left cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                      Delete Brand
+                    </button>
+                  </>
+                )}
+              </div>,
+              document.body
+            )}
+          </div>
         </div>
       </td>
     </tr>

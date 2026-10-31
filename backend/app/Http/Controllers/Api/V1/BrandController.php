@@ -386,6 +386,92 @@ class BrandController extends ApiController
     }
 
     /**
+     * PUT or POST /api/v1/brands/{id}/position
+     * Move a brand to an exact position in the complete manual brand order.
+     * All brands between its previous and new positions automatically shift by one.
+     */
+    public function updatePosition(Request $request, string $id): JsonResponse
+    {
+        $user = $request->user();
+        if ($user && !$this->authorization->can($user, 'brand.reorder') && !$this->authorization->can($user, 'brand.edit')) {
+            return $this->forbidden("Forbidden: you do not have permission to change brand positions.");
+        }
+
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'position' => ['required', 'integer'],
+        ], [
+            'position.required' => 'Required position is required.',
+            'position.integer' => 'Required position must be an integer.',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error($validator->errors()->first(), 422);
+        }
+
+        $targetPosition = (int) $request->input('position');
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($id, $targetPosition) {
+            $allBrands = Brand::query()
+                ->orderBy('sort_order', 'asc')
+                ->orderBy('id', 'asc')
+                ->lockForUpdate()
+                ->get();
+
+            $currentIndex = $allBrands->search(fn($b) => (string) $b->id === (string) $id);
+            if ($currentIndex === false) {
+                return $this->notFound("Brand not found");
+            }
+
+            $total = $allBrands->count();
+            if ($total === 0) {
+                return $this->error('No brands available to position.', 422);
+            }
+
+            $currentPosition = $currentIndex + 1;
+            $targetBrand = $allBrands->get($currentIndex);
+
+            if ($targetPosition < 1 || $targetPosition > $total) {
+                return $this->error("Required position must be between 1 and {$total}.", 422);
+            }
+
+            if ($currentPosition === $targetPosition) {
+                return $this->success([
+                    'id' => (string) $id,
+                    'name' => $targetBrand->name,
+                    'previous_position' => $currentPosition,
+                    'current_position' => $targetPosition,
+                    'total_brands' => $total,
+                ], "Brand '{$targetBrand->name}' is already at position {$targetPosition}.");
+            }
+
+            $items = $allBrands->all();
+            $movedItem = array_splice($items, $currentIndex, 1)[0];
+            array_splice($items, $targetPosition - 1, 0, [$movedItem]);
+
+            foreach ($items as $idx => $brand) {
+                $newPos = $idx + 1;
+                Brand::where('id', $brand->id)->update([
+                    'sort_order' => $newPos,
+                    'landing_sort_order' => $newPos,
+                ]);
+                HomepageFeaturedBrand::where('brand_id', $brand->id)->update([
+                    'sort_order' => $newPos,
+                ]);
+            }
+
+            $this->invalidateBrandCache(null, 'reorder');
+
+            return $this->success([
+                'id' => (string) $id,
+                'name' => $movedItem->name,
+                'previous_position' => $currentPosition,
+                'current_position' => $targetPosition,
+                'total_brands' => $total,
+            ], "Brand '{$movedItem->name}' moved to position {$targetPosition} successfully.");
+        });
+    }
+
+    /**
      * If logo is a base64 Data URI, decode, sanitize, and persist it to public disk.
      */
     private function normalizeAndPersistLogo(?string $logo): ?string

@@ -15,6 +15,8 @@ interface CategoryTableProps {
   onDelete: (category: CategoryModel) => void;
   onAddCategory: () => void;
   onClearFilters: () => void;
+  onSort?: (category: CategoryModel, currentPosition: number) => void;
+  getCategoryPosition?: (category: CategoryModel, localIndex: number) => number;
   startIndex?: number;
   showReorderControls?: boolean;
   isReorderDisabled?: boolean;
@@ -36,6 +38,8 @@ export default function CategoryTable({
   onDelete,
   onAddCategory,
   onClearFilters,
+  onSort,
+  getCategoryPosition,
   startIndex = 0,
   showReorderControls = false,
   isReorderDisabled = false,
@@ -68,11 +72,11 @@ export default function CategoryTable({
             <thead>
               <tr className="border-b border-border/80 bg-secondary/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 <th className="py-3 px-3 w-10 text-center"><span className="sr-only">Reorder</span></th>
+                <th className="py-3 px-2 w-[70px] text-center align-middle">Serial No.</th>
                 <th className="py-3 px-4 w-24">Image</th>
                 <th className="py-3 px-4">Category</th>
                 <th className="py-3 px-4">Slug</th>
                 <th className="py-3 px-4">Products</th>
-                <th className="py-3 px-4">Sort Order</th>
                 <th className="py-3 px-4">Status</th>
                 <th className="py-3 px-4 text-right">Actions</th>
               </tr>
@@ -82,6 +86,9 @@ export default function CategoryTable({
                 <tr key={i} className="border-b border-border/40">
                   <td className="py-3 px-3 w-10 text-center">
                     <div className="w-5 h-5 bg-secondary animate-pulse rounded mx-auto" />
+                  </td>
+                  <td className="py-3 px-2 w-[70px] text-center">
+                    <div className="w-8 h-4 bg-secondary animate-pulse rounded mx-auto" />
                   </td>
                   <td className="py-3 px-4">
                     <div className="w-16 h-12 bg-secondary animate-pulse rounded-xl" />
@@ -94,9 +101,6 @@ export default function CategoryTable({
                   </td>
                   <td className="py-3 px-4">
                     <div className="h-5 w-20 bg-secondary animate-pulse rounded-full" />
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="h-3.5 w-8 bg-secondary animate-pulse rounded" />
                   </td>
                   <td className="py-3 px-4">
                     <div className="h-5 w-16 bg-secondary animate-pulse rounded-full" />
@@ -138,11 +142,13 @@ export default function CategoryTable({
           <thead>
             <tr className="border-b border-border/80 bg-secondary/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               <th scope="col" className="py-3 px-3 w-10 text-center"><span className="sr-only">Reorder</span></th>
+              <th scope="col" className="py-3 px-2 w-[70px] text-center align-middle" title="Position in Catalog Order">
+                Serial No.
+              </th>
               <th scope="col" className="py-3 px-4 w-24">Image</th>
               <th scope="col" className="py-3 px-4">Category</th>
               <th scope="col" className="py-3 px-4">Slug</th>
               <th scope="col" className="py-3 px-4">Products</th>
-              <th scope="col" className="py-3 px-4">Sort Order</th>
               <th scope="col" className="py-3 px-4">Status</th>
               <th scope="col" className="py-3 px-4 text-right">Actions</th>
             </tr>
@@ -150,12 +156,14 @@ export default function CategoryTable({
           <tbody data-ordered-container className="divide-y divide-border/40">
             {categories.map((c, i) => {
               const globalIndex = startIndex + i;
+              const position = getCategoryPosition ? getCategoryPosition(c, i) : globalIndex + 1;
               return (
                 <CategoryRow
                   key={c.id}
                   category={c}
                   globalIndex={globalIndex}
                   localIndex={i}
+                  position={position}
                   hasDuplicateSortOrders={hasDuplicateSortOrders}
                   showReorderControls={showReorderControls}
                   isReorderDisabled={isReorderDisabled}
@@ -169,6 +177,7 @@ export default function CategoryTable({
                   onEdit={onEdit}
                   onToggleStatus={onToggleStatus}
                   onDelete={onDelete}
+                  onSort={onSort}
                 />
               );
             })}
@@ -180,12 +189,14 @@ export default function CategoryTable({
       <div data-ordered-container className="md:hidden p-3 space-y-2.5">
         {categories.map((c, i) => {
           const globalIndex = startIndex + i;
+          const position = getCategoryPosition ? getCategoryPosition(c, i) : globalIndex + 1;
           return (
             <CategoryCard
               key={c.id}
               category={c}
               globalIndex={globalIndex}
               localIndex={i}
+              position={position}
               hasDuplicateSortOrders={hasDuplicateSortOrders}
               rowVisualClass={showReorderControls && getRowVisualClass ? getRowVisualClass(globalIndex) : ""}
               showReorderControls={showReorderControls}
@@ -199,6 +210,7 @@ export default function CategoryTable({
               onEdit={onEdit}
               onToggleStatus={onToggleStatus}
               onDelete={onDelete}
+              onSort={onSort}
             />
           );
         })}

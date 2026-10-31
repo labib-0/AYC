@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Edit2, Trash2, Power, Layers } from "lucide-react";
+import { Edit2, Trash2, Power, Layers, ArrowUpDown } from "lucide-react";
 import { CategoryModel } from "@/services/category.service";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { TableDragHandle, TableMoveControls } from "@/components/admin/ordered-list";
@@ -11,6 +11,8 @@ export interface CategoryCardProps {
   onEdit: (category: CategoryModel) => void;
   onToggleStatus: (category: CategoryModel) => void;
   onDelete: (category: CategoryModel) => void;
+  onSort?: (category: CategoryModel, currentPosition: number) => void;
+  position?: number;
   globalIndex?: number;
   localIndex?: number;
   hasDuplicateSortOrders?: boolean;
@@ -30,6 +32,8 @@ export default function CategoryCard({
   onEdit,
   onToggleStatus,
   onDelete,
+  onSort,
+  position,
   globalIndex = 0,
   localIndex = 0,
   hasDuplicateSortOrders = false,
@@ -53,7 +57,9 @@ export default function CategoryCard({
 
   const isActive = category.is_active !== false;
   const productCount = category.products_count ?? 0;
-  const displaySortOrder = hasDuplicateSortOrders
+  const displaySortOrder = position !== undefined && position > 0
+    ? position
+    : hasDuplicateSortOrders
     ? globalIndex + 1
     : category.sort_order && category.sort_order > 0
     ? category.sort_order
@@ -147,6 +153,17 @@ export default function CategoryCard({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {can("category.edit") && onSort && (
+            <button
+              type="button"
+              onClick={() => onSort(category, displaySortOrder)}
+              className="p-1.5 rounded-lg border border-border bg-background text-primary hover:bg-secondary text-xs cursor-pointer"
+              title={`Sort ${category.name}`}
+              aria-label={`Sort ${category.name}`}
+            >
+              <ArrowUpDown size={13} />
+            </button>
+          )}
           {can("category.edit") && (
             <button
               type="button"

@@ -1,6 +1,7 @@
 import { mockStore } from "@/lib/mock-data/mock-store";
 import { apiClient } from "./api-client";
 import { isFrontendOnly } from "@/lib/frontend-mode";
+import { homepageService } from "./homepage.service";
 
 export interface BrandModel {
   id: string | number;
@@ -297,6 +298,35 @@ export class BrandService {
     this.invalidateCache();
     return this.getBrands({ all: true, isAdmin: true });
   }
+
+  /**
+   * Move a brand to an exact position in the complete manual brand order.
+   * All brands between its previous and new positions automatically shift by one.
+   */
+  async moveBrandToPosition(
+    id: string | number,
+    targetPosition: number
+  ): Promise<BrandModel[]> {
+    if (!isFrontendOnly()) {
+      await apiClient.put(`/brands/${id}/position`, { position: targetPosition });
+      this.invalidateCache();
+      if (typeof window !== "undefined") {
+        homepageService.invalidateStorefrontCache();
+        window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
+      }
+      return this.getBrands({ all: true, isAdmin: true });
+    }
+
+    mockStore.moveBrandToPosition(id, targetPosition);
+    this.invalidateCache();
+    if (typeof window !== "undefined") {
+      homepageService.invalidateStorefrontCache();
+      window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
+    }
+    return this.getBrands({ all: true, isAdmin: true });
+  }
 }
 
 export const brandService = new BrandService();
+export const moveBrandToPosition = (id: string | number, targetPosition: number) =>
+  brandService.moveBrandToPosition(id, targetPosition);

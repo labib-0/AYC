@@ -6,6 +6,8 @@ export { default as CategoryRow } from "./CategoryRow";
 export { default as CategoryCard } from "./CategoryCard";
 export { default as CategoryModal } from "./CategoryModal";
 export type { CategoryModalProps } from "./CategoryModal";
+export { default as CategorySortModal } from "./CategorySortModal";
+export type { CategorySortModalProps } from "./CategorySortModal";
 export { default as CategoryForm } from "./CategoryForm";
 export type { CategoryFormData } from "./CategoryForm";
 export { default as CategoryBasicInfoSection } from "./CategoryBasicInfoSection";

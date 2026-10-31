@@ -422,6 +422,92 @@ class CategoryController extends ApiController
     }
 
     /**
+     * PUT or POST /api/v1/categories/{id}/position
+     * Move a category to an exact position in the complete manual category order.
+     * All categories between its previous and new positions automatically shift by one.
+     */
+    public function updatePosition(Request $request, string $id): JsonResponse
+    {
+        $user = $request->user();
+        if ($user && !$this->authorization->can($user, 'category.reorder') && !$this->authorization->can($user, 'category.edit')) {
+            return $this->forbidden("Forbidden: you do not have permission to change category positions.");
+        }
+
+        $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
+            'position' => ['required', 'integer'],
+        ], [
+            'position.required' => 'Required position is required.',
+            'position.integer' => 'Required position must be an integer.',
+        ]);
+
+        if ($validator->fails()) {
+            return $this->error($validator->errors()->first(), 422);
+        }
+
+        $targetPosition = (int) $request->input('position');
+
+        return \Illuminate\Support\Facades\DB::transaction(function () use ($id, $targetPosition) {
+            $allCategories = Category::query()
+                ->orderBy('sort_order', 'asc')
+                ->orderBy('id', 'asc')
+                ->lockForUpdate()
+                ->get();
+
+            $currentIndex = $allCategories->search(fn($c) => (string) $c->id === (string) $id);
+            if ($currentIndex === false) {
+                return $this->notFound("Category not found");
+            }
+
+            $total = $allCategories->count();
+            if ($total === 0) {
+                return $this->error('No categories available to position.', 422);
+            }
+
+            $currentPosition = $currentIndex + 1;
+            $targetCategory = $allCategories->get($currentIndex);
+
+            if ($targetPosition < 1 || $targetPosition > $total) {
+                return $this->error("Required position must be between 1 and {$total}.", 422);
+            }
+
+            if ($currentPosition === $targetPosition) {
+                return $this->success([
+                    'id' => (string) $id,
+                    'name' => $targetCategory->name,
+                    'previous_position' => $currentPosition,
+                    'current_position' => $targetPosition,
+                    'total_categories' => $total,
+                ], "Category '{$targetCategory->name}' is already at position {$targetPosition}.");
+            }
+
+            $items = $allCategories->all();
+            $movedItem = array_splice($items, $currentIndex, 1)[0];
+            array_splice($items, $targetPosition - 1, 0, [$movedItem]);
+
+            foreach ($items as $idx => $category) {
+                $newPos = $idx + 1;
+                Category::where('id', $category->id)->update([
+                    'sort_order' => $newPos,
+                    'landing_sort_order' => $newPos,
+                ]);
+                HomepageHotSaleCategory::where('category_id', $category->id)->update([
+                    'sort_order' => $newPos,
+                ]);
+            }
+
+            $this->invalidateCategoryCache(null, 'reorder');
+
+            return $this->success([
+                'id' => (string) $id,
+                'name' => $movedItem->name,
+                'previous_position' => $currentPosition,
+                'current_position' => $targetPosition,
+                'total_categories' => $total,
+            ], "Category '{$movedItem->name}' moved to position {$targetPosition} successfully.");
+        });
+    }
+
+    /**
      * If image is a base64 Data URI, decode, sanitize, and persist it to public disk.
      */
     private function normalizeAndPersistImage(?string $image): ?string

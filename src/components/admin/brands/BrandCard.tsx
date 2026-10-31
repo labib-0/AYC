@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { Edit2, Trash2, Power, Tag } from "lucide-react";
+import { Edit2, Trash2, Power, Tag, ArrowUpDown } from "lucide-react";
 import { BrandModel } from "@/services/brand.service";
 import { getBrandLogoUrl } from "@/lib/brand-logos";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -12,6 +12,8 @@ export interface BrandCardProps {
   onEdit: (brand: BrandModel) => void;
   onToggleStatus: (brand: BrandModel) => void;
   onDelete: (brand: BrandModel) => void;
+  onSort?: (brand: BrandModel, currentPosition: number) => void;
+  position?: number;
   globalIndex?: number;
   localIndex?: number;
   hasDuplicateSortOrders?: boolean;
@@ -31,6 +33,8 @@ export default function BrandCard({
   onEdit,
   onToggleStatus,
   onDelete,
+  onSort,
+  position,
   globalIndex = 0,
   localIndex = 0,
   hasDuplicateSortOrders = false,
@@ -56,7 +60,9 @@ export default function BrandCard({
 
   const isActive = brand.is_active !== false;
   const productCount = brand.products_count ?? 0;
-  const displaySortOrder = hasDuplicateSortOrders
+  const displaySortOrder = position !== undefined && position > 0
+    ? position
+    : hasDuplicateSortOrders
     ? globalIndex + 1
     : brand.sort_order && brand.sort_order > 0
     ? brand.sort_order
@@ -150,6 +156,17 @@ export default function BrandCard({
         </div>
 
         <div className="flex items-center gap-1.5">
+          {can("brand.edit") && onSort && (
+            <button
+              type="button"
+              onClick={() => onSort(brand, displaySortOrder)}
+              className="p-1.5 rounded-lg border border-border bg-background text-primary hover:bg-secondary text-xs cursor-pointer"
+              title={`Sort ${brand.name}`}
+              aria-label={`Sort ${brand.name}`}
+            >
+              <ArrowUpDown size={13} />
+            </button>
+          )}
           {can("brand.edit") && (
             <button
               type="button"

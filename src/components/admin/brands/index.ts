@@ -6,6 +6,8 @@ export { default as BrandRow } from "./BrandRow";
 export { default as BrandCard } from "./BrandCard";
 export { default as BrandModal } from "./BrandModal";
 export type { BrandModalProps } from "./BrandModal";
+export { default as BrandSortModal } from "./BrandSortModal";
+export type { BrandSortModalProps } from "./BrandSortModal";
 export { default as BrandForm } from "./BrandForm";
 export type { BrandFormData } from "./BrandForm";
 export { default as BrandLogoUploader } from "./BrandLogoUploader";
