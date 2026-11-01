@@ -21,8 +21,10 @@ import {
   downloadProformaInvoicePDF,
 } from "@/lib/pdf-generator";
 import { orderServiceClient, triggerBlobDownload } from "@/services/order.service";
-import { CouponRecord } from "@/services/admin/coupon.service";
-import { validateCoupon } from "@/lib/coupon";
+import {
+  couponValidationService,
+  AppliedCheckoutCoupon,
+} from "@/services/coupon-validation.service";
 import { sanitizeRedirectUrl } from "@/lib/safe-redirect";
 import { securityService } from "@/services/security.service";
 import { authService } from "@/services/auth.service";
@@ -264,10 +266,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [piError, setPiError] = useState<string | null>(null);
 
   // Promo Code / Coupon State
-  const [appliedCoupon, setAppliedCoupon] = useState<CouponRecord | null>(null);
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCheckoutCoupon | null>(null);
   const [promoInput, setPromoInput] = useState("");
   const [promoError, setPromoError] = useState("");
   const [promoLoading, setPromoLoading] = useState(false);
+  const couponValidationSeqRef = useRef(0);
 
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -473,15 +476,41 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   }, [isOpen, addressFormMode, onClose, handleCloseAddressSheet]);
 
   // Revalidate applied coupon when subtotal changes (e.g. cart quantity modified)
+  const appliedCouponCode = appliedCoupon?.code;
   useEffect(() => {
-    if (appliedCoupon && subtotal > 0) {
-      const result = validateCoupon(appliedCoupon.code, subtotal);
-      if (!result.isValid) {
-        setAppliedCoupon(null);
-        setPromoError(result.error);
+    if (!appliedCouponCode || subtotal <= 0) return;
+
+    // Already validated for this exact subtotal
+    if (appliedCoupon && appliedCoupon.validated_subtotal === subtotal) return;
+
+    const currentSeq = ++couponValidationSeqRef.current;
+    let isCancelled = false;
+
+    const timer = setTimeout(async () => {
+      try {
+        const result = await couponValidationService.validate(appliedCouponCode, subtotal);
+        if (isCancelled || currentSeq !== couponValidationSeqRef.current) return;
+
+        if (result.isValid) {
+          setAppliedCoupon(result.coupon);
+          setPromoError("");
+        } else {
+          setAppliedCoupon(null);
+          setPromoError(result.error);
+        }
+      } catch {
+        if (!isCancelled && currentSeq === couponValidationSeqRef.current) {
+          setAppliedCoupon(null);
+          setPromoError("Unable to revalidate promo code for updated subtotal.");
+        }
       }
-    }
-  }, [subtotal, appliedCoupon]);
+    }, 250);
+
+    return () => {
+      isCancelled = true;
+      clearTimeout(timer);
+    };
+  }, [subtotal, appliedCouponCode, appliedCoupon]);
 
   // Handle selecting a saved address card
   const handleSelectAddress = (addr: UserAddress) => {
@@ -659,12 +688,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
   if (!isOpen) return null;
 
-  // Coupon discount calculation (strictly capped at merchandise subtotal)
-  const discountAmount = appliedCoupon
-    ? (validateCoupon(appliedCoupon.code, subtotal).isValid
-        ? (validateCoupon(appliedCoupon.code, subtotal) as any).discountAmount
-        : 0)
-    : 0;
+  // Coupon discount calculation: reads validated discount amount from state, strictly capped at merchandise subtotal
+  const discountAmount =
+    appliedCoupon && appliedCoupon.validated_subtotal === subtotal
+      ? Math.min(subtotal, Math.max(0, appliedCoupon.discount_amount))
+      : 0;
   const merchandiseAfterDiscount = Math.max(0, subtotal - discountAmount);
 
   const aramexShippingCost =
@@ -674,7 +702,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const total = merchandiseAfterDiscount + aramexShippingCost;
 
   // Apply Promo Code Handler
-  const handleApplyCoupon = () => {
+  const handleApplyCoupon = async () => {
     if (promoLoading) return;
     const trimmed = promoInput.trim();
     if (!trimmed) {
@@ -686,15 +714,17 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     setPromoError("");
 
     try {
-      const result = validateCoupon(trimmed, subtotal);
+      const result = await couponValidationService.validate(trimmed, subtotal);
       if (result.isValid) {
         setAppliedCoupon(result.coupon);
         setPromoError("");
       } else {
         setPromoError(result.error);
+        setAppliedCoupon(null);
       }
     } catch {
-      setPromoError("Unable to validate promo code. Please try again.");
+      setPromoError("Unable to validate promo code right now. Please try again.");
+      setAppliedCoupon(null);
     } finally {
       setPromoLoading(false);
     }
@@ -702,6 +732,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
   // Remove Promo Code Handler
   const handleRemoveCoupon = () => {
+    couponValidationSeqRef.current++;
     setAppliedCoupon(null);
     setPromoError("");
     setPromoInput("");
@@ -744,19 +775,26 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       return;
     }
 
-    // Revalidate coupon before order placement
+    // Revalidate coupon before order placement through real validation service
     let finalDiscountAmount = 0;
     let finalCouponCode: string | undefined = undefined;
 
     if (appliedCoupon) {
-      const valResult = validateCoupon(appliedCoupon.code, subtotal);
-      if (valResult.isValid) {
-        finalDiscountAmount = valResult.discountAmount;
-        finalCouponCode = valResult.code;
-      } else {
-        setError(`Promo code error: ${valResult.error}`);
-        setAppliedCoupon(null);
-        setPromoError(valResult.error);
+      try {
+        const valResult = await couponValidationService.validate(appliedCoupon.code, subtotal);
+        if (valResult.isValid) {
+          finalDiscountAmount = valResult.coupon.discount_amount;
+          finalCouponCode = valResult.coupon.code;
+          setAppliedCoupon(valResult.coupon);
+        } else {
+          setError(`Promo code error: ${valResult.error}`);
+          setAppliedCoupon(null);
+          setPromoError(valResult.error);
+          isSubmittingRef.current = false;
+          return;
+        }
+      } catch {
+        setError("Unable to re-verify promo code eligibility. Please try again.");
         isSubmittingRef.current = false;
         return;
       }

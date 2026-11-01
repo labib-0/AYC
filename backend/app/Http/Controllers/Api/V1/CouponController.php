@@ -28,28 +28,34 @@ class CouponController extends ApiController
         $coupon = Coupon::where('code', $code)->first();
 
         if (!$coupon) {
-            return $this->error('Invalid promo code.', 422, ['code' => $code]);
+            return $this->error('Invalid promo code.', 422, ['code' => ['Invalid promo code.']]);
         }
 
         if (!$coupon->is_active) {
-            return $this->error('This promo code is currently inactive.', 422, ['code' => $code]);
+            return $this->error('This promo code is currently inactive.', 422, ['code' => ['This promo code is currently inactive.']]);
         }
 
         if ($coupon->starts_at && now()->lt($coupon->starts_at)) {
-            return $this->error('This promo code is not active yet.', 422, ['code' => $code]);
+            return $this->error('This promo code is not active yet.', 422, ['code' => ['This promo code is not active yet.']]);
         }
 
-        if ($coupon->expires_at && now()->gt($coupon->expires_at)) {
-            return $this->error('Promo code has expired.', 422, ['code' => $code]);
+        $effectiveExpiry = $coupon->expires_at && $coupon->expires_at->format('H:i:s') === '00:00:00'
+            ? $coupon->expires_at->copy()->endOfDay()
+            : $coupon->expires_at;
+
+        if ($effectiveExpiry && now()->gt($effectiveExpiry)) {
+            return $this->error('Promo code has expired.', 422, ['code' => ['Promo code has expired.']]);
         }
 
         if ($coupon->usage_limit && $coupon->usage_count >= $coupon->usage_limit) {
-            return $this->error('This promo code has reached its usage limit.', 422, ['code' => $code]);
+            return $this->error('This promo code has reached its usage limit.', 422, ['code' => ['This promo code has reached its usage limit.']]);
         }
 
         $minSpend = (float) ($coupon->min_spend ?? 0);
         if ($minSpend > 0 && $subtotal < $minSpend) {
-            return $this->error("Minimum order of \${$minSpend} is required for this promo code.", 422, ['code' => $code]);
+            $minSpendFormatted = ($minSpend == (int) $minSpend) ? (string) (int) $minSpend : number_format($minSpend, 2, '.', '');
+            $msg = "Minimum order of \${$minSpendFormatted} is required for this promo code.";
+            return $this->error($msg, 422, ['code' => [$msg]]);
         }
 
         // Calculate discount safely
