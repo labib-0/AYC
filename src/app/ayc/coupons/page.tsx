@@ -14,7 +14,7 @@ import {
   CouponPagination,
   CouponAdminBindingsSection,
 } from "@/components/admin/coupons";
-import { Tag, UserCheck } from "lucide-react";
+import { Tag, UserCheck, AlertCircle, RefreshCw } from "lucide-react";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
@@ -28,6 +28,7 @@ export default function AdminCouponsPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState<AdminPageSize>(DEFAULT_ADMIN_PAGE_SIZE);
   const [activeTab, setActiveTab] = useState<"coupons" | "bindings">("coupons");
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Coupon Modals State
@@ -47,11 +48,14 @@ export default function AdminCouponsPage() {
 
   const loadCoupons = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await adminCouponService.getCoupons();
       setCoupons(data);
     } catch (err: unknown) {
-      showToast((err as Error)?.message || "Failed to load coupons.", "error");
+      const msg = (err as Error)?.message || "Failed to load coupons.";
+      setLoadError(msg);
+      showToast(msg, "error");
     } finally {
       setLoading(false);
     }
@@ -66,9 +70,12 @@ export default function AdminCouponsPage() {
     try {
       const data = await adminCouponService.getCoupons();
       setCoupons(data);
+      setLoadError(null);
       showToast("Coupons refreshed.", "success");
     } catch (err: unknown) {
-      showToast((err as Error)?.message || "Failed to refresh coupons.", "error");
+      const msg = (err as Error)?.message || "Failed to refresh coupons.";
+      setLoadError(msg);
+      showToast(msg, "error");
     } finally {
       setIsRefreshing(false);
     }
@@ -105,6 +112,7 @@ export default function AdminCouponsPage() {
 
   // Handlers
   const handleOpenAdd = () => {
+    setActiveTab("coupons");
     setEditingCoupon(null);
     setIsModalOpen(true);
   };
@@ -115,14 +123,26 @@ export default function AdminCouponsPage() {
   };
 
   const handleSave = async (data: Partial<CouponRecord>) => {
-    if (editingCoupon) {
+    const isEdit = Boolean(editingCoupon);
+    const couponCode = data.code || editingCoupon?.code || "";
+
+    if (isEdit && editingCoupon) {
       await adminCouponService.updateCoupon(editingCoupon.id, data);
-      showToast(`Coupon ${data.code || editingCoupon.code} updated.`, "success");
+      showToast(`Coupon ${couponCode} updated.`, "success");
     } else {
       await adminCouponService.createCoupon(data);
-      showToast(`Coupon ${data.code} created successfully.`, "success");
+      showToast(`Coupon ${couponCode} created successfully.`, "success");
+      setPage(1);
     }
-    await loadCoupons();
+
+    try {
+      await loadCoupons();
+    } catch {
+      showToast(
+        `Coupon ${couponCode} ${isEdit ? "updated" : "created"}, but the list could not be refreshed. Please refresh the page.`,
+        "error"
+      );
+    }
   };
 
   const handleToggleActive = async (coupon: CouponRecord) => {
@@ -203,6 +223,25 @@ export default function AdminCouponsPage() {
           </button>
         </div>
 
+        {/* Error State Banner with Retry */}
+        {loadError && activeTab === "coupons" && (
+          <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2 text-xs font-medium min-w-0">
+              <AlertCircle size={16} className="shrink-0" />
+              <span className="truncate">{loadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={loadCoupons}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-destructive/20 hover:bg-destructive/30 text-destructive text-xs font-semibold cursor-pointer transition-colors shrink-0"
+              id="btn-retry-coupons"
+            >
+              <RefreshCw size={12} />
+              <span>Retry</span>
+            </button>
+          </div>
+        )}
+
         {activeTab === "coupons" ? (
           <>
             {/* 3. Filters & Search */}
@@ -251,27 +290,27 @@ export default function AdminCouponsPage() {
                 setPage(1);
               }}
             />
-
-            {/* 6. Modals */}
-            <CouponModal
-              isOpen={isModalOpen}
-              onClose={() => setIsModalOpen(false)}
-              coupon={editingCoupon}
-              onSave={handleSave}
-            />
-
-            <CouponDeleteDialog
-              isOpen={Boolean(deletingCoupon)}
-              coupon={deletingCoupon}
-              onClose={() => setDeletingCoupon(null)}
-              onConfirmDelete={handleConfirmDelete}
-              isDeleting={isDeleting}
-            />
           </>
         ) : (
-          /* 7. Coupon Admin Bindings Section */
+          /* 6. Coupon Admin Bindings Section */
           <CouponAdminBindingsSection showToast={showToast} />
         )}
+
+        {/* 7. Modals (Mounted unconditionally so tab switching preserves or displays dialogs) */}
+        <CouponModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          coupon={editingCoupon}
+          onSave={handleSave}
+        />
+
+        <CouponDeleteDialog
+          isOpen={Boolean(deletingCoupon)}
+          coupon={deletingCoupon}
+          onClose={() => setDeletingCoupon(null)}
+          onConfirmDelete={handleConfirmDelete}
+          isDeleting={isDeleting}
+        />
 
         {/* 8. Toasts */}
         <ProductToast toasts={toasts} onDismiss={dismissToast} />

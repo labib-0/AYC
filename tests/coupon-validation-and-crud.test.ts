@@ -132,6 +132,80 @@ async function runCouponTests() {
   assert.equal(deleted, true, "Coupon deleted successfully");
   console.log("  ✅ [PASS] 6. Admin CRUD operations with flat coupon succeed end-to-end");
 
+  // 7. Tab-Switching and Unconditional Modal Mounting
+  console.log("\n▶ Test Group 7: Tab-Switching & Modal Mount Architecture");
+  const pagePath = path.join(process.cwd(), "src", "app", "ayc", "coupons", "page.tsx");
+  const pageContent = fs.readFileSync(pagePath, "utf-8");
+
+  // handleOpenAdd switches tab, clears editingCoupon, opens modal
+  assert(
+    pageContent.includes('const handleOpenAdd = () => {\n    setActiveTab("coupons");\n    setEditingCoupon(null);\n    setIsModalOpen(true);\n  };'),
+    "handleOpenAdd resets state and switches activeTab to 'coupons'"
+  );
+
+  // CouponModal and CouponDeleteDialog must be mounted outside the tab ternary
+  const ternaryIndex = pageContent.indexOf('{activeTab === "coupons" ?');
+  const modalIndex = pageContent.indexOf("<CouponModal");
+  const deleteIndex = pageContent.indexOf("<CouponDeleteDialog");
+  const bindingsSectionIndex = pageContent.indexOf("<CouponAdminBindingsSection");
+
+  assert(ternaryIndex !== -1, "activeTab conditional exists");
+  assert(bindingsSectionIndex > ternaryIndex, "CouponAdminBindingsSection rendered inside conditional");
+  assert(modalIndex > bindingsSectionIndex, "CouponModal is mounted outside/after the tab conditional");
+  assert(deleteIndex > bindingsSectionIndex, "CouponDeleteDialog is mounted outside/after the tab conditional");
+  console.log("  ✅ [PASS] 7. CouponModal and CouponDeleteDialog are mounted unconditionally at page root");
+
+  // 8. Service Error Propagation Contract
+  console.log("\n▶ Test Group 8: Service Error Propagation (No Silent Fallback)");
+  const servicePath = path.join(process.cwd(), "src", "services", "admin", "coupon.service.ts");
+  const serviceContent = fs.readFileSync(servicePath, "utf-8");
+
+  // getCoupons must not swallow errors into mockStore when !isFrontendOnly()
+  assert(
+    !serviceContent.includes("try {\n        const res = await apiClient.get<any>(\"/admin/coupons\""),
+    "getCoupons does not catch and swallow errors in !isFrontendOnly() mode"
+  );
+  assert(
+    !serviceContent.includes("try {\n        const res = await apiClient.get<any>(\"/admin/coupon-bindings\""),
+    "getBindings does not catch and swallow errors in !isFrontendOnly() mode"
+  );
+  console.log("  ✅ [PASS] 8. coupon.service.ts propagates real API errors without fallback to mockStore");
+
+  // 9. Backend Normalization & Case-Insensitive Uniqueness Contracts
+  console.log("\n▶ Test Group 9: Backend Case-Insensitive Uniqueness & Positive Values");
+  assert(
+    controllerContent.includes("Rule::unique('coupons', 'code')"),
+    "store() uses Rule::unique for coupons code"
+  );
+  assert(
+    controllerContent.includes("Rule::unique('coupons', 'code')->ignore($coupon->id)"),
+    "update() uses Rule::unique ignoring current coupon id"
+  );
+  assert(
+    controllerContent.includes("'discount_value' => ['required', 'numeric', 'gt:0']"),
+    "store() enforces discount_value gt:0"
+  );
+  assert(
+    controllerContent.includes("'discount_value' => ['sometimes', 'numeric', 'gt:0']"),
+    "update() enforces discount_value gt:0"
+  );
+  assert(
+    controllerContent.includes("$request->merge(['code' => strtoupper(trim($request->input('code')))])"),
+    "Code is canonicalized before validation in store and update"
+  );
+  console.log("  ✅ [PASS] 9. Backend CouponController enforces case-insensitive code uniqueness and gt:0 values");
+
+  // 10. Retryable Error Banners
+  console.log("\n▶ Test Group 10: Retryable Error Banners");
+  assert(pageContent.includes("loadError && activeTab === \"coupons\""), "page.tsx has loadError alert banner");
+  assert(pageContent.includes("btn-retry-coupons"), "page.tsx has retry button for coupons");
+
+  const bindingsSectionPath = path.join(process.cwd(), "src", "components", "admin", "coupons", "CouponAdminBindingsSection.tsx");
+  const bindingsSectionContent = fs.readFileSync(bindingsSectionPath, "utf-8");
+  assert(bindingsSectionContent.includes("loadError && ("), "CouponAdminBindingsSection has loadError alert banner");
+  assert(bindingsSectionContent.includes("btn-retry-bindings"), "CouponAdminBindingsSection has retry button for bindings");
+  console.log("  ✅ [PASS] 10. Both Coupons page and Bindings section provide retryable error banners");
+
   console.log("\n==================================================");
   console.log("ALL COUPON CREATE & VALIDATION TESTS PASSED!");
   console.log("==================================================");

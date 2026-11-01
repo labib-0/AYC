@@ -8,6 +8,7 @@ use App\Services\Audit\ActivityLogger;
 use App\Services\Rbac\AdminAuthorizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class CouponController extends ApiController
 {
@@ -55,10 +56,14 @@ class CouponController extends ApiController
             return $this->forbidden("Forbidden: you do not have the 'coupon.create' permission.");
         }
 
+        if ($request->has('code') && is_string($request->input('code'))) {
+            $request->merge(['code' => strtoupper(trim($request->input('code')))]);
+        }
+
         $validated = $request->validate([
-            'code' => ['required', 'string', 'max:50', 'unique:coupons,code'],
+            'code' => ['required', 'string', 'max:50', Rule::unique('coupons', 'code')],
             'discount_type' => ['required', 'string', 'in:percentage,flat,fixed,fixed_amount'],
-            'discount_value' => ['required', 'numeric', 'min:0'],
+            'discount_value' => ['required', 'numeric', 'gt:0'],
             'min_spend' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
@@ -114,10 +119,14 @@ class CouponController extends ApiController
 
         $coupon = Coupon::findOrFail($id);
 
+        if ($request->has('code') && is_string($request->input('code'))) {
+            $request->merge(['code' => strtoupper(trim($request->input('code')))]);
+        }
+
         $validated = $request->validate([
-            'code' => ['sometimes', 'string', 'max:50', 'unique:coupons,code,' . $id],
+            'code' => ['sometimes', 'string', 'max:50', Rule::unique('coupons', 'code')->ignore($coupon->id)],
             'discount_type' => ['sometimes', 'string', 'in:percentage,flat,fixed,fixed_amount'],
-            'discount_value' => ['sometimes', 'numeric', 'min:0'],
+            'discount_value' => ['sometimes', 'numeric', 'gt:0'],
             'min_spend' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],

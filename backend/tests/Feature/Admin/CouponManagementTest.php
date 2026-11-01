@@ -258,4 +258,92 @@ class CouponManagementTest extends TestCase
         $this->postJson('/api/v1/promotions/validate', ['code' => 'TEST', 'subtotal' => 100])
             ->assertStatus(404);
     }
+
+    public function test_coupon_creation_rejects_case_insensitive_duplicates_with_422(): void
+    {
+        // 1. Create initial uppercase coupon
+        Coupon::create([
+            'code' => 'DUPLICATE10',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'min_spend' => 100.00,
+            'is_active' => true,
+        ]);
+
+        // 2. Attempt to create lowercase duplicate 'duplicate10'
+        $response = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/coupons', [
+                'code' => 'duplicate10',
+                'discount_type' => 'percentage',
+                'discount_value' => 15.00,
+                'min_spend' => 150.00,
+                'is_active' => true,
+            ]);
+
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['code']);
+    }
+
+    public function test_coupon_creation_requires_positive_discount_value(): void
+    {
+        // Zero discount value must be rejected
+        $responseZero = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/coupons', [
+                'code' => 'ZEROVALUE',
+                'discount_type' => 'percentage',
+                'discount_value' => 0,
+                'min_spend' => 100.00,
+            ]);
+
+        $responseZero->assertStatus(422)
+            ->assertJsonValidationErrors(['discount_value']);
+
+        // Negative discount value must be rejected
+        $responseNegative = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/admin/coupons', [
+                'code' => 'NEGATIVEVAL',
+                'discount_type' => 'flat',
+                'discount_value' => -10.00,
+                'min_spend' => 100.00,
+            ]);
+
+        $responseNegative->assertStatus(422)
+            ->assertJsonValidationErrors(['discount_value']);
+    }
+
+    public function test_coupon_self_update_does_not_collide_with_own_code(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SELFUPDATE15',
+            'discount_type' => 'percentage',
+            'discount_value' => 15.00,
+            'min_spend' => 200.00,
+            'is_active' => true,
+        ]);
+
+        // Updating other fields while passing the same code in lowercase or uppercase
+        $response = $this->actingAs($this->admin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'code' => 'selfupdate15',
+                'discount_value' => 20.00,
+                'min_spend' => 250.00,
+            ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('data.code', 'SELFUPDATE15')
+            ->assertJsonPath('data.discount_value', '20.00')
+            ->assertJsonPath('data.min_spend', '250.00');
+    }
+
+    public function test_unauthenticated_requests_are_rejected(): void
+    {
+        $this->getJson('/api/v1/admin/coupons')
+            ->assertStatus(401);
+
+        $this->postJson('/api/v1/admin/coupons', [
+            'code' => 'UNAUTH10',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+        ])->assertStatus(401);
+    }
 }
