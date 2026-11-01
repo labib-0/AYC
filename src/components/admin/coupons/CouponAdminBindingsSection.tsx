@@ -16,7 +16,8 @@ import {
   XCircle, 
   Clock, 
   Loader2,
-  ShieldAlert
+  ShieldAlert,
+  AlertCircle
 } from "lucide-react";
 import CouponBindModal from "./CouponBindModal";
 
@@ -29,6 +30,7 @@ export default function CouponAdminBindingsSection({
 }: CouponAdminBindingsSectionProps) {
   const [bindings, setBindings] = useState<CouponAdminBindingRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isBindModalOpen, setIsBindModalOpen] = useState(false);
@@ -39,11 +41,14 @@ export default function CouponAdminBindingsSection({
 
   const loadBindings = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const data = await adminCouponService.getBindings();
       setBindings(data);
     } catch (err: unknown) {
-      showToast((err as Error)?.message || "Failed to load coupon bindings.", "error");
+      const msg = (err as Error)?.message || "Failed to load coupon bindings.";
+      setLoadError(msg);
+      showToast(msg, "error");
     } finally {
       setLoading(false);
     }
@@ -58,9 +63,12 @@ export default function CouponAdminBindingsSection({
     try {
       const data = await adminCouponService.getBindings();
       setBindings(data);
+      setLoadError(null);
       showToast("Coupon bindings refreshed.", "success");
     } catch (err: unknown) {
-      showToast((err as Error)?.message || "Failed to refresh bindings.", "error");
+      const msg = (err as Error)?.message || "Failed to refresh bindings.";
+      setLoadError(msg);
+      showToast(msg, "error");
     } finally {
       setIsRefreshing(false);
     }
@@ -108,6 +116,25 @@ export default function CouponAdminBindingsSection({
 
   return (
     <div className="space-y-4">
+      {/* Error State Banner with Retry */}
+      {loadError && (
+        <div className="p-4 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-medium min-w-0">
+            <AlertCircle size={16} className="shrink-0" />
+            <span className="truncate">{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={loadBindings}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-destructive/20 hover:bg-destructive/30 text-destructive text-xs font-semibold cursor-pointer transition-colors shrink-0"
+            id="btn-retry-bindings"
+          >
+            <RefreshCw size={12} />
+            <span>Retry</span>
+          </button>
+        </div>
+      )}
+
       {/* Section Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-card border border-border rounded-xl shadow-2xs min-w-0 w-full">
         <div className="relative w-full sm:max-w-sm min-w-0">
