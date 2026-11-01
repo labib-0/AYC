@@ -552,6 +552,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:shipment.create');
         Route::post('/orders/{id}/tracking/refresh', [AdminOrderController::class, 'refreshTracking'])
             ->middleware('permission:tracking.refresh');
+        Route::post('/orders/{id}/emails/{dispatchId}/retry', [AdminOrderController::class, 'retryEmailDispatch'])
+            ->middleware('permission:order.update');
 
         // Point of Sale (POS) Phase 1 & Phase 2
         Route::prefix('pos')->group(function () {

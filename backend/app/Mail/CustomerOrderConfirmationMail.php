@@ -53,6 +53,7 @@ class CustomerOrderConfirmationMail extends Mailable
 
         $this->whatsappUrl = $this->exporterProfile['whatsapp_url'] ?? 'https://wa.me/8801620853502';
         $this->whatsappDisplay = $this->exporterProfile['whatsapp_display'] ?? '+880 1620-853502';
+        $this->subject = "AYAAN CLOTHING — Order Placed {$this->order->order_number}";
     }
 
     /**
@@ -63,10 +64,8 @@ class CustomerOrderConfirmationMail extends Mailable
         $fromAddress = config('order.emails.from_address', config('mail.from.address', 'export@ayaanclothing.com'));
         $fromName = config('order.emails.from_name', config('mail.from.name', 'AYAAN CLOTHING'));
 
-        $subject = "AYAAN CLOTHING — Order Placed {$this->order->order_number}";
-
         $mail = $this->from($fromAddress, $fromName)
-            ->subject($subject)
+            ->subject($this->subject)
             ->view('emails.orders.order-confirmation')
             ->text('emails.orders.order-confirmation-text');
 

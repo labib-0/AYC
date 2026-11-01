@@ -1325,6 +1325,9 @@ class OrderController extends ApiController
         } elseif (in_array($normalizedType, ['INVOICE', 'SALES_INVOICE', 'TAX_INVOICE'])) {
             $invoiceService = app(\App\Services\Documents\InvoiceService::class);
             $docPayload = $invoiceService->generateForOrder($order, $isAdmin);
+        } elseif ($normalizedType === 'COMMERCIAL_INVOICE') {
+            $ciService = app(\App\Services\Documents\CommercialInvoiceService::class);
+            $docPayload = $ciService->generateForOrder($order);
         } else {
             $docPayload = $order->getCommercialDocument($docType);
         }

@@ -165,6 +165,26 @@ class OrderResource extends JsonResource
                     ];
                 });
             }),
+            'email_dispatches' => $this->whenLoaded('emailDispatches', function () {
+                return $this->emailDispatches->map(function ($dispatch) {
+                    return [
+                        'id' => (string) $dispatch->id,
+                        'order_id' => (string) $dispatch->order_id,
+                        'notification_type' => $dispatch->notification_type,
+                        'recipient_email' => $dispatch->recipient_email,
+                        'recipient_name' => $dispatch->recipient_name,
+                        'status' => $dispatch->status,
+                        'attempts' => (int) $dispatch->attempts,
+                        'attachments_count' => (int) $dispatch->attachments_count,
+                        'attachments_summary' => $dispatch->attachments_summary,
+                        'error_category' => $dispatch->error_category,
+                        'error_message' => $dispatch->error_message,
+                        'last_attempted_at' => $dispatch->last_attempted_at?->toISOString(),
+                        'sent_at' => $dispatch->sent_at?->toISOString(),
+                        'created_at' => $dispatch->created_at?->toISOString(),
+                    ];
+                });
+            }),
         ];
     }
 }

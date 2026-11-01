@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Api\ApiController;
 use App\Http\Resources\Api\V1\OrderResource;
 use App\Models\Order;
+use App\Models\OrderEmailDispatch;
 use App\Models\OrderStatusEvent;
 use App\Models\Payment;
 use App\Models\ProductVariant;
@@ -205,7 +206,7 @@ class OrderController extends ApiController
      */
     public function show(int|string $id): JsonResponse
     {
-        $query = Order::with(['user', 'items.variant', 'payments', 'statusEvents.user']);
+        $query = Order::with(['user', 'items.variant', 'payments', 'statusEvents.user', 'emailDispatches']);
 
         if (is_numeric($id)) {
             $order = $query->where('id', (int) $id)->first();
@@ -748,6 +749,13 @@ class OrderController extends ApiController
             }
         } else {
             $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_PAYMENT_PENDING, "Payment review notice: {$note}. Please resubmit your payment proof.");
+
+            // Transactional Email: Queue payment proof rejected notification (safely post-commit)
+            try {
+                app(\App\Services\Mail\OrderEmailService::class)->queuePaymentProofRejected($order, $note);
+            } catch (\Throwable $e) {
+                \Illuminate\Support\Facades\Log::error("Failed to queue payment proof rejected email for Order #{$order->order_number}: " . $e->getMessage());
+            }
         }
 
         return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])), "Payment proof {$action}d successfully");
@@ -861,5 +869,42 @@ class OrderController extends ApiController
             'shipping_snapshot' => $updatedOrder->shipping_snapshot,
             'message' => "Freight quote updated to \${$validated['amount']} USD successfully.",
         ], 'Shipping quote updated successfully');
+    }
+
+    /**
+     * POST /api/v1/admin/orders/{id}/emails/{dispatchId}/retry
+     * Admin retry for a failed or stuck email notification.
+     */
+    public function retryEmailDispatch(Request $request, int|string $id, int|string $dispatchId): JsonResponse
+    {
+        $admin = $request->user();
+        $authorization = app(\App\Services\Rbac\AdminAuthorizationService::class);
+        if (!$authorization->can($admin, 'order.update')) {
+            return $this->forbidden("Forbidden: you do not have permission to retry order notifications.");
+        }
+
+        $order = Order::where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->firstOrFail();
+
+        $dispatch = OrderEmailDispatch::where('order_id', $order->id)
+            ->where('id', (int) $dispatchId)
+            ->firstOrFail();
+
+        $emailService = app(\App\Services\Mail\OrderEmailService::class);
+        $retried = $emailService->retryDispatch($dispatch);
+
+        if (!$retried) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Email dispatch has already been sent or cannot be retried.',
+            ], 422);
+        }
+
+        return $this->success($dispatch->fresh(), 'Email notification queued for retry');
     }
 }

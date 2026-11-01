@@ -59,6 +59,18 @@ class SendPaymentProofReceivedEmailJob implements ShouldQueue
                 ->latest()
                 ->first();
         }
+        if (!$dispatch) {
+            $dispatch = OrderEmailDispatch::firstOrCreate([
+                'order_id' => $order->id,
+                'notification_type' => OrderEmailDispatch::TYPE_PAYMENT_PROOF_RECEIVED,
+            ], [
+                'idempotency_key' => "payment_proof_{$order->id}_" . time(),
+                'recipient_email' => $order->email,
+                'recipient_name' => $order->shipping_name ?? $order->user?->name,
+                'status' => OrderEmailDispatch::STATUS_QUEUED,
+                'attempts' => 0,
+            ]);
+        }
 
         // Duplicate-Resistance Check: Never re-send if already marked sent
         if ($dispatch && $dispatch->status === OrderEmailDispatch::STATUS_SENT) {

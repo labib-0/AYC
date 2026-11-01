@@ -123,6 +123,8 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
 
         $piFilename = $piArtifact['filename'];
         $offerFilename = $offerArtifact['filename'];
+        $piNumber = $piDoc['docNumber'] ?? $piDoc['doc_number'] ?? $piArtifact['document_number'] ?? "PI-{$order->order_number}";
+        $offerNumber = $offerArtifact['document_number'] ?? "OFFER-{$order->order_number}";
 
         // Validate total attachment payload size against configured limit
         $maxBytes = (int) config('order.emails.max_attachment_size_mb', 20) * 1024 * 1024;
@@ -140,6 +142,7 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
                 'filename' => $piFilename,
                 'size_bytes' => strlen($piBinary),
                 'mime_type' => 'application/pdf',
+                'checksum_sha256' => hash('sha256', $piBinary),
             ],
             [
                 'type' => 'OFFER_SHEET',
@@ -147,6 +150,7 @@ class SendOrderConfirmationEmailJob implements ShouldQueue
                 'filename' => $offerFilename,
                 'size_bytes' => strlen($offerBinary),
                 'mime_type' => 'application/pdf',
+                'checksum_sha256' => hash('sha256', $offerBinary),
             ],
         ];
 

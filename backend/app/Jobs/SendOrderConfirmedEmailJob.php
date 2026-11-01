@@ -5,6 +5,8 @@ namespace App\Jobs;
 use App\Mail\CustomerOrderConfirmedMail;
 use App\Models\Order;
 use App\Models\OrderEmailDispatch;
+use App\Services\Documents\CommercialInvoiceService;
+use App\Services\Documents\CommercialPdfArtifactService;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -90,13 +92,61 @@ class SendOrderConfirmedEmailJob implements ShouldQueue
             return;
         }
 
+        // Generate the authoritative Commercial Invoice PDF using unified CommercialPdfArtifactService
+        try {
+            $ciService = app(CommercialInvoiceService::class);
+            $ciDoc = $ciService->generateForOrder($order);
+            $artifactService = app(CommercialPdfArtifactService::class);
+            $ciArtifact = $artifactService->getOrGenerateForOrder($order, 'COMMERCIAL_INVOICE', $ciDoc, false);
+            $ciBinary = $ciArtifact['content'];
+            if (empty($ciBinary) || !str_starts_with($ciBinary, '%PDF-')) {
+                throw new \RuntimeException("Generated Commercial Invoice binary failed standard PDF header validation.");
+            }
+        } catch (\Throwable $e) {
+            $dispatch?->markAsFailed('ci_generation_failed', 'Failed generating Commercial Invoice PDF: ' . $e->getMessage());
+            throw $e;
+        }
+
+        $ciFilename = $ciArtifact['filename'];
+        $cleanOrderNumber = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $order->order_number);
+        $ciNumber = $ciDoc['docNumber'] ?? $ciDoc['doc_number'] ?? "CI-{$cleanOrderNumber}";
+        $amountPaid = (float) ($ciDoc['financials']['paid_amount'] ?? ($order->paid_amount ?? $order->total_amount));
+        $balanceDue = (float) ($ciDoc['financials']['balance_due'] ?? ($order->balance_due ?? 0.00));
+
+        // Validate attachment payload size against configured limit
+        $maxBytes = (int) config('order.emails.max_attachment_size_mb', 20) * 1024 * 1024;
+        $totalBytes = strlen($ciBinary);
+        if ($totalBytes > $maxBytes) {
+            $dispatch?->markAsFailed('attachment_size_exceeded', "Commercial Invoice attachment exceeds maximum allowable size ({$totalBytes} bytes > {$maxBytes} bytes).");
+            Log::error("SendOrderConfirmedEmailJob: Attachments for Order #{$order->order_number} exceed {$maxBytes} bytes limit.");
+            return;
+        }
+
+        $attachmentsSummary = [
+            [
+                'type' => 'COMMERCIAL_INVOICE',
+                'document_number' => $ciNumber,
+                'filename' => $ciFilename,
+                'size_bytes' => strlen($ciBinary),
+                'mime_type' => 'application/pdf',
+                'checksum_sha256' => hash('sha256', $ciBinary),
+            ],
+        ];
+
         // Send transactional email
         try {
-            Mail::to($recipientEmail)->send(new CustomerOrderConfirmedMail($order));
+            Mail::to($recipientEmail)->send(new CustomerOrderConfirmedMail(
+                $order,
+                $ciBinary,
+                $ciFilename,
+                $ciNumber,
+                $amountPaid,
+                $balanceDue
+            ));
 
-            $dispatch?->markAsSent([]);
+            $dispatch?->markAsSent($attachmentsSummary);
 
-            Log::info("SendOrderConfirmedEmailJob: Order confirmed email sent successfully for Order #{$order->order_number} to {$recipientEmail}.");
+            Log::info("SendOrderConfirmedEmailJob: Order confirmed email with Commercial Invoice sent successfully for Order #{$order->order_number} to {$recipientEmail}.");
         } catch (\Throwable $e) {
             $sanitizedError = preg_replace('/password=[^&\s]+/i', 'password=***', $e->getMessage());
             $dispatch?->markAsFailed('transport_error', $sanitizedError);

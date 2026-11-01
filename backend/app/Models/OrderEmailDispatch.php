@@ -12,6 +12,7 @@ class OrderEmailDispatch extends Model
 
     public const TYPE_ORDER_CONFIRMATION = 'order_confirmation';
     public const TYPE_PAYMENT_PROOF_RECEIVED = 'payment_proof_received';
+    public const TYPE_PAYMENT_PROOF_REJECTED = 'payment_proof_rejected';
     public const TYPE_ORDER_CONFIRMED = 'order_confirmed';
 
     public const STATUS_PENDING = 'pending';

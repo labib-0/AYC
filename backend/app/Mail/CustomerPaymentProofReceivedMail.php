@@ -48,6 +48,7 @@ class CustomerPaymentProofReceivedMail extends Mailable
 
         $details = is_array($order->payment_details) ? $order->payment_details : (json_decode($order->payment_details, true) ?: []);
         $this->submittedAt = $details['submitted_at'] ?? now()->toIso8601String();
+        $this->subject = "AYAAN CLOTHING — Payment Proof Received {$this->order->order_number}";
     }
 
     /**
@@ -58,10 +59,8 @@ class CustomerPaymentProofReceivedMail extends Mailable
         $fromAddress = config('order.emails.from_address', config('mail.from.address', 'export@ayaanclothing.com'));
         $fromName = config('order.emails.from_name', config('mail.from.name', 'AYAAN CLOTHING'));
 
-        $subject = "AYAAN CLOTHING — Payment Proof Received {$this->order->order_number}";
-
         return $this->from($fromAddress, $fromName)
-            ->subject($subject)
+            ->subject($this->subject)
             ->view('emails.orders.payment-proof-received')
             ->text('emails.orders.payment-proof-received-text');
     }

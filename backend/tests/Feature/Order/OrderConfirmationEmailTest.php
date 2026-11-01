@@ -97,7 +97,8 @@ class OrderConfirmationEmailTest extends TestCase
             'shipping_name' => 'Commercial Buyer Ltd.',
             'shipping_address1' => 'Terminalgatan 4',
             'shipping_city' => 'Gothenburg',
-            'shipping_country_code' => 'Sweden',
+            'shipping_postal_code' => '41101',
+            'shipping_country_code' => 'SE',
             'shipping_phone' => '+46 31 123 4567',
         ]);
 
@@ -184,6 +185,9 @@ class OrderConfirmationEmailTest extends TestCase
             'total_amount' => 100.00,
             'email' => null,
             'shipping_name' => 'Anonymous Walkin',
+            'shipping_address1' => '123 Walkin Ave',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1000',
         ]);
 
         $service = app(OrderEmailService::class);
@@ -212,6 +216,9 @@ class OrderConfirmationEmailTest extends TestCase
             'total_amount' => 50.00,
             'email' => 'walkin_customer_8801700000000@ayaan.local',
             'shipping_name' => 'Walkin POS Buyer',
+            'shipping_address1' => 'POS Terminal Storefront',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1000',
         ]);
 
         $service = app(OrderEmailService::class);
@@ -250,6 +257,14 @@ class OrderConfirmationEmailTest extends TestCase
         $this->assertEquals(OrderEmailDispatch::STATUS_SENT, $dispatch->status);
         $this->assertNotNull($dispatch->sent_at);
         $this->assertEquals(2, $dispatch->attachments_count);
+
+        $summary = $dispatch->attachments_summary;
+        $this->assertIsArray($summary);
+        $this->assertCount(2, $summary);
+        $this->assertNotEmpty($summary[0]['document_number']);
+        $this->assertNotEmpty($summary[0]['checksum_sha256']);
+        $this->assertNotEmpty($summary[1]['document_number']);
+        $this->assertNotEmpty($summary[1]['checksum_sha256']);
 
         Mail::assertSent(CustomerOrderConfirmationMail::class, function ($mail) {
             $this->assertEquals($this->order->email, $mail->to[0]['address']);

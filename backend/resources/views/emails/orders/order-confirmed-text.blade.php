@@ -14,12 +14,20 @@ VIEW CONFIRMED ORDER:
 {{ $orderUrl }}
 
 --------------------------------------------------
-CONFIRMED ORDER DETAILS
+CONFIRMED ORDER & PAYMENT DETAILS
 --------------------------------------------------
-Order Reference: {{ $order->order_number }}
-Order Total:     {{ $currency }} {{ number_format($totalAmount, 2) }}
-Order Status:    Confirmed / Processing
-Item Lines:      {{ $itemsCount }} line item(s)
+Order Reference:  {{ $order->order_number }}
+Order Total:      {{ $currency }} {{ number_format($totalAmount, 2) }}
+Amount Paid:      {{ $currency }} {{ number_format($amountPaid, 2) }}
+Balance Due:      {{ $balanceDue <= 0.0001 ? "Paid in Full ({$currency} 0.00)" : "{$currency} " . number_format($balanceDue, 2) }}
+Payment Status:   {{ $balanceDue <= 0.0001 ? 'Verified & Paid in Full' : 'Partial Payment Verified' }}
+Item Lines:       {{ $itemsCount }} line item(s)
+Attached Invoice: {{ $ciFilename }}
+
+--------------------------------------------------
+COMMERCIAL INVOICE ATTACHED
+--------------------------------------------------
+Your official Commercial Invoice ({{ $ciFilename }}) has been generated and attached to this email.
 
 --------------------------------------------------
 WHATSAPP EXPORT SUPPORT

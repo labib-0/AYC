@@ -389,6 +389,20 @@ jobs:
           echo "▶ Running CouponValidationTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Order/CouponValidationTest.php
 
+      - name: Run Order Email Lifecycle & Commercial Documents Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderConfirmationEmailTest.php and TransactionalOrderEmailLifecycleTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderConfirmationEmailTest.php tests/Feature/Order/TransactionalOrderEmailLifecycleTest.php
+
   # ── Job 3: Automated Production VPS Deployment ──────────────────────────────
   deploy-production:
     name: Production VPS Deployment

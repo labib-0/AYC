@@ -5,6 +5,7 @@ namespace App\Services\Mail;
 use App\Jobs\SendOrderConfirmationEmailJob;
 use App\Jobs\SendOrderConfirmedEmailJob;
 use App\Jobs\SendPaymentProofReceivedEmailJob;
+use App\Jobs\SendPaymentProofRejectedEmailJob;
 use App\Models\Order;
 use App\Models\OrderEmailDispatch;
 use Illuminate\Support\Facades\Log;
@@ -180,6 +181,73 @@ class OrderEmailService
     }
 
     /**
+     * Queue customer notification when payment proof is rejected by administrator.
+     *
+     * @param Order $order The order whose payment proof was rejected
+     * @param string|null $rejectionReason Customer-safe rejection reason
+     * @param string|null $rejectionId Unique rejection event identifier (for deduplication)
+     * @return OrderEmailDispatch|null
+     */
+    public function queuePaymentProofRejected(
+        Order $order,
+        ?string $rejectionReason = null,
+        ?string $rejectionId = null
+    ): ?OrderEmailDispatch {
+        if (!config('order.emails.enabled', false)) {
+            Log::debug("OrderEmailService: ORDER_EMAILS_ENABLED is false. Suppression active for Order #{$order->order_number} payment rejection.");
+            return null;
+        }
+
+        $recipientEmail = trim((string) ($order->email ?? ''));
+
+        // Customer-safe fallback for rejection reason
+        $safeReason = !empty(trim((string) $rejectionReason))
+            ? trim((string) $rejectionReason)
+            : 'The submitted payment proof could not be verified. Please review your receipt and resubmit an updated payment proof.';
+
+        // Derive stable rejection key for legitimate resubmission & review rounds
+        $rejectionKey = $rejectionId ?: substr(md5(($order->payment_proof_url ?? '') . '_' . $safeReason . '_' . now()->toDateString()), 0, 16);
+        $idempotencyKey = "payment_proof_rejected_{$order->id}_{$rejectionKey}";
+
+        $dispatch = OrderEmailDispatch::firstOrCreate([
+            'idempotency_key' => $idempotencyKey,
+        ], [
+            'order_id' => $order->id,
+            'notification_type' => OrderEmailDispatch::TYPE_PAYMENT_PROOF_REJECTED,
+            'recipient_email' => $recipientEmail,
+            'recipient_name' => $order->shipping_name ?? $order->user?->name,
+            'status' => OrderEmailDispatch::STATUS_PENDING,
+            'attempts' => 0,
+        ]);
+
+        if ($dispatch->status === OrderEmailDispatch::STATUS_SENT) {
+            Log::info("OrderEmailService: Order #{$order->order_number} payment rejection notification already sent for key {$idempotencyKey}. Skipping duplicate.");
+            return $dispatch;
+        }
+
+        if (empty($recipientEmail) || !filter_var($recipientEmail, FILTER_VALIDATE_EMAIL)) {
+            $dispatch->markAsFailed('invalid_recipient', 'Customer email is missing or malformed.');
+            return $dispatch;
+        }
+
+        if (str_ends_with(strtolower($recipientEmail), '@ayaan.local')) {
+            $dispatch->markAsSkipped("POS walk-in synthetic account address ({$recipientEmail}).");
+            return $dispatch;
+        }
+
+        $dispatch->markAsQueued();
+        SendPaymentProofRejectedEmailJob::dispatch(
+            $order->id,
+            $dispatch->id,
+            $safeReason
+        )->afterCommit();
+
+        Log::info("OrderEmailService: Queued payment proof rejected notification for Order #{$order->order_number} (Dispatch ID {$dispatch->id}).");
+
+        return $dispatch;
+    }
+
+    /**
      * Operator / Admin retry for a failed or stuck dispatch record.
      */
     public function retryDispatch(OrderEmailDispatch $dispatch): bool
@@ -196,6 +264,7 @@ class OrderEmailService
 
         match ($dispatch->notification_type) {
             OrderEmailDispatch::TYPE_PAYMENT_PROOF_RECEIVED => SendPaymentProofReceivedEmailJob::dispatch($dispatch->order_id, $dispatch->id),
+            OrderEmailDispatch::TYPE_PAYMENT_PROOF_REJECTED => SendPaymentProofRejectedEmailJob::dispatch($dispatch->order_id, $dispatch->id),
             OrderEmailDispatch::TYPE_ORDER_CONFIRMED => SendOrderConfirmedEmailJob::dispatch($dispatch->order_id, $dispatch->id),
             default => SendOrderConfirmationEmailJob::dispatch($dispatch->order_id, $dispatch->id),
         };
