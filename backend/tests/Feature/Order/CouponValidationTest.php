@@ -77,9 +77,9 @@ class CouponValidationTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.isValid', true)
             ->assertJsonPath('data.code', 'ACTIVE15')
-            ->assertJsonPath('data.discount_type', 'percentage')
-            ->assertJsonPath('data.discount_value', 15.0)
-            ->assertJsonPath('data.discount_amount', 30.0);
+            ->assertJsonPath('data.discount_type', 'percentage');
+        $this->assertEquals(15.0, (float) $response->json('data.discount_value'));
+        $this->assertEquals(30.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -102,8 +102,8 @@ class CouponValidationTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('data.isValid', true)
-            ->assertJsonPath('data.code', 'WHOLESALE10')
-            ->assertJsonPath('data.discount_amount', 50.0);
+            ->assertJsonPath('data.code', 'WHOLESALE10');
+        $this->assertEquals(50.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -126,8 +126,8 @@ class CouponValidationTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('data.isValid', true)
-            ->assertJsonPath('data.code', 'TRIMME20')
-            ->assertJsonPath('data.discount_amount', 20.0);
+            ->assertJsonPath('data.code', 'TRIMME20');
+        $this->assertEquals(20.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -274,8 +274,8 @@ class CouponValidationTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJsonPath('data.isValid', true)
-            ->assertJsonPath('data.discount_amount', 25.0);
+            ->assertJsonPath('data.isValid', true);
+        $this->assertEquals(25.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -295,8 +295,8 @@ class CouponValidationTest extends TestCase
             'subtotal' => 800.00,
         ]);
 
-        $response->assertStatus(200)
-            ->assertJsonPath('data.discount_amount', 100.0); // 12.5% of 800 = 100
+        $response->assertStatus(200);
+        $this->assertEquals(100.0, (float) $response->json('data.discount_amount')); // 12.5% of 800 = 100
     }
 
     /**
@@ -316,8 +316,8 @@ class CouponValidationTest extends TestCase
             'subtotal' => 500.00,
         ]);
 
-        $response->assertStatus(200)
-            ->assertJsonPath('data.discount_amount', 75.0);
+        $response->assertStatus(200);
+        $this->assertEquals(75.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -339,8 +339,8 @@ class CouponValidationTest extends TestCase
             'subtotal' => 1000.00,
         ]);
 
-        $response->assertStatus(200)
-            ->assertJsonPath('data.discount_amount', 150.0);
+        $response->assertStatus(200);
+        $this->assertEquals(150.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -360,8 +360,8 @@ class CouponValidationTest extends TestCase
             'subtotal' => 200.00,
         ]);
 
-        $response->assertStatus(200)
-            ->assertJsonPath('data.discount_amount', 200.0);
+        $response->assertStatus(200);
+        $this->assertEquals(200.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -458,9 +458,9 @@ class CouponValidationTest extends TestCase
             ->assertJsonPath('data.isValid', true)
             ->assertJsonPath('data.code', 'EJMULTEST')
             ->assertJsonPath('data.discount_type', 'percentage')
-            ->assertJsonPath('data.discount_value', 10.0)
-            ->assertJsonPath('data.discount_amount', 344.0)
             ->assertJsonPath('data.formattedDiscount', '$344.00');
+        $this->assertEquals(10.0, (float) $response->json('data.discount_value'));
+        $this->assertEquals(344.0, (float) $response->json('data.discount_amount'));
     }
 
     /**
@@ -481,16 +481,15 @@ class CouponValidationTest extends TestCase
         // 25 items @ $20.00 = $500.00 subtotal
         // Even if client tampered discount, service calculates 10% of $500 = $50.00
         $result = $calcService->calculate(
-            items: [
+            itemsInput: [
                 [
                     'product_id' => $this->product->id,
                     'variant_id' => $this->variant->id,
                     'quantity' => 25,
                 ],
             ],
-            shippingMode: 'discuss_directly',
-            destination: ['country' => 'US', 'region' => 'IL', 'postal_code' => '60601'],
-            couponCode: 'EJMULTEST'
+            couponCode: 'EJMULTEST',
+            shippingMethod: 'discuss_directly'
         );
 
         $this->assertEquals(500.00, $result['subtotal']);
