@@ -149,6 +149,11 @@ jobs:
           echo "▶ Running coupon validation and CRUD tests..."
           npx tsx tests/coupon-validation-and-crud.test.ts
 
+      - name: Checkout Coupon Validation Tests
+        run: |
+          echo "▶ Running storefront checkout coupon validation tests..."
+          npx tsx tests/coupon-checkout-validation.test.ts
+
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
@@ -369,6 +374,20 @@ jobs:
         run: |
           echo "▶ Running CouponManagementTest.php and CouponAdminBindingTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Admin/CouponManagementTest.php tests/Feature/Admin/CouponAdminBindingTest.php
+
+      - name: Run Storefront Coupon Validation Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CouponValidationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/CouponValidationTest.php
 
   # ── Job 3: Automated Production VPS Deployment ──────────────────────────────
   deploy-production:

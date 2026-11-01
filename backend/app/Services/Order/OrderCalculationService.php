@@ -207,7 +207,10 @@ class OrderCalculationService
             if ($coupon->starts_at && now()->lt($coupon->starts_at)) {
                 throw new InvalidArgumentException('This promo code is not active yet.');
             }
-            if ($coupon->expires_at && now()->gt($coupon->expires_at)) {
+            $effectiveExpiry = $coupon->expires_at && $coupon->expires_at->format('H:i:s') === '00:00:00'
+                ? $coupon->expires_at->copy()->endOfDay()
+                : $coupon->expires_at;
+            if ($effectiveExpiry && now()->gt($effectiveExpiry)) {
                 throw new InvalidArgumentException('Promo code has expired.');
             }
             if ($coupon->usage_limit && $coupon->usage_count >= $coupon->usage_limit) {
@@ -215,7 +218,8 @@ class OrderCalculationService
             }
             $minSpend = (float) ($coupon->min_spend ?? 0);
             if ($minSpend > 0 && $subtotal < $minSpend) {
-                throw new InvalidArgumentException("Minimum order of \${$minSpend} is required for this promo code.");
+                $minSpendFormatted = ($minSpend == (int) $minSpend) ? (string) (int) $minSpend : number_format($minSpend, 2, '.', '');
+                throw new InvalidArgumentException("Minimum order of \${$minSpendFormatted} is required for this promo code.");
             }
 
             if ($coupon->discount_type === 'percentage') {
