@@ -86,7 +86,7 @@ class CouponAdminBindingService
      *
      * @throws ValidationException
      */
-    public function bind(int $couponId, int $adminUserId, ?User $actor = null): CouponAdminBinding
+    public function bind(int $couponId, int $adminUserId, ?User $actor = null, bool $isCommissionOwner = false): CouponAdminBinding
     {
         // 1. Verify administrator existence and eligibility
         $admin = User::find($adminUserId);
@@ -134,19 +134,90 @@ class CouponAdminBindingService
             'created_by'    => $actor?->id,
         ]);
 
-        // 5. Invalidate coupon sales cache immediately
-        \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($adminUserId);
+        // 5. If requested, designate as authoritative commission owner
+        if ($isCommissionOwner) {
+            $coupon->commission_owner_user_id = $adminUserId;
+            $coupon->save();
+        }
 
-        // 6. Record immutable audit log
+        // 6. Invalidate coupon sales cache immediately
+        \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($adminUserId);
+        \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
+
+        // 7. Record immutable audit log
         ActivityLogger::log('coupon.bound_to_admin', $binding, [
-            'coupon_id'     => $coupon->id,
-            'coupon_code'   => $coupon->code,
-            'admin_user_id' => $admin->id,
-            'admin_name'    => $admin->name,
-            'admin_email'   => $admin->email,
+            'coupon_id'           => $coupon->id,
+            'coupon_code'         => $coupon->code,
+            'admin_user_id'       => $admin->id,
+            'admin_name'          => $admin->name,
+            'admin_email'         => $admin->email,
+            'is_commission_owner' => $isCommissionOwner,
         ], $actor);
 
         return $binding->fresh(['coupon', 'adminUser', 'creator']);
+    }
+
+    /**
+     * Designate or clear the authoritative commission owner for a coupon.
+     * Enforces the invariant that any designated owner must be an active admin already bound to the coupon.
+     *
+     * @throws ValidationException
+     */
+    public function setCommissionOwner(int $couponId, ?int $adminUserId, ?User $actor = null): Coupon
+    {
+        $coupon = Coupon::findOrFail($couponId);
+
+        if ($adminUserId === null) {
+            $coupon->commission_owner_user_id = null;
+            $coupon->save();
+
+            \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
+
+            ActivityLogger::log('coupon.commission_owner_cleared', $coupon, [
+                'coupon_id' => $coupon->id,
+                'coupon_code' => $coupon->code,
+            ], $actor);
+
+            return $coupon->fresh(['commissionOwner:id,name,email', 'admins:id,name,email']);
+        }
+
+        $admin = User::find($adminUserId);
+        if (!$admin) {
+            throw ValidationException::withMessages([
+                'admin_user_id' => 'The selected user does not exist.',
+            ]);
+        }
+
+        if (!$admin->isAdmin() || !$admin->isActiveAdmin()) {
+            throw ValidationException::withMessages([
+                'admin_user_id' => 'The designated commission owner must be an active administrator.',
+            ]);
+        }
+
+        $isBound = CouponAdminBinding::where('coupon_id', $couponId)
+            ->where('admin_user_id', $adminUserId)
+            ->exists();
+
+        if (!$isBound) {
+            throw ValidationException::withMessages([
+                'admin_user_id' => "Administrator '{$admin->name}' must be bound to coupon '{$coupon->code}' before being designated as the commission owner.",
+            ]);
+        }
+
+        $coupon->commission_owner_user_id = $adminUserId;
+        $coupon->save();
+
+        \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($adminUserId);
+        \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
+
+        ActivityLogger::log('coupon.commission_owner_updated', $coupon, [
+            'coupon_id' => $coupon->id,
+            'coupon_code' => $coupon->code,
+            'commission_owner_user_id' => $adminUserId,
+            'admin_name' => $admin->name,
+        ], $actor);
+
+        return $coupon->fresh(['commissionOwner:id,name,email', 'admins:id,name,email']);
     }
 
     /**
@@ -157,6 +228,13 @@ class CouponAdminBindingService
     {
         $binding = CouponAdminBinding::with(['coupon', 'adminUser'])->findOrFail($bindingId);
         $adminUserId = (int) $binding->admin_user_id;
+
+        // Prevent unbinding if this admin is the designated commission owner
+        if ($binding->coupon && (int) $binding->coupon->commission_owner_user_id === $adminUserId) {
+            throw ValidationException::withMessages([
+                'admin_user_id' => "Cannot unbind administrator '{$binding->adminUser?->name}' because they are the designated commission owner for coupon '{$binding->coupon->code}'. Please reassign or clear the commission owner before removing this binding.",
+            ]);
+        }
 
         // Record audit log before removal
         ActivityLogger::log('coupon.unbound_from_admin', $binding, [
@@ -171,6 +249,7 @@ class CouponAdminBindingService
 
         // Invalidate coupon sales cache immediately
         \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($adminUserId);
+        \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
 
         return true;
     }

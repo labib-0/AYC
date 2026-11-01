@@ -12,6 +12,24 @@ export interface CouponRecord {
   discount_value: number;
   min_spend: number; // Minimum Order Amount (USD) - mandatory, must be > 0
   max_discount?: number | null;
+  manager_commission_type?: "percentage" | "flat" | null;
+  manager_commission_value?: number | null;
+  commission_owner_user_id?: number | null;
+  commission_owner?: {
+    id: number;
+    name: string;
+    email: string;
+  } | null;
+  commissionOwner?: {
+    id: number;
+    name: string;
+    email: string;
+  } | null;
+  admins?: Array<{
+    id: number;
+    name: string;
+    email: string;
+  }>;
   usage_limit?: number | null;
   usage_count: number;
   starts_at?: string | null;
@@ -24,6 +42,7 @@ export interface CouponAdminBindingRecord {
   id: number;
   coupon_id: number;
   admin_user_id: number;
+  is_commission_owner?: boolean;
   created_by?: number | null;
   created_at: string;
   updated_at: string;
@@ -34,6 +53,19 @@ export interface CouponAdminBindingRecord {
     discount_value: number;
     min_spend?: number;
     max_discount?: number;
+    manager_commission_type?: string | null;
+    manager_commission_value?: number | null;
+    commission_owner_user_id?: number | null;
+    commission_owner?: {
+      id: number;
+      name: string;
+      email: string;
+    } | null;
+    commissionOwner?: {
+      id: number;
+      name: string;
+      email: string;
+    } | null;
     is_active: boolean;
     expires_at?: string;
     usage_count: number;
@@ -121,15 +153,26 @@ export class AdminCouponService {
     return mockStore.getCouponBindings(params);
   }
 
-  async bindAdmin(couponId: number, adminUserId: number): Promise<CouponAdminBindingRecord> {
+  async bindAdmin(couponId: number, adminUserId: number, isCommissionOwner = false): Promise<CouponAdminBindingRecord> {
     if (!isFrontendOnly()) {
       const res = await apiClient.post<any>("/admin/coupon-bindings", {
         coupon_id: couponId,
         admin_user_id: adminUserId,
+        is_commission_owner: isCommissionOwner,
       });
       return (res?.data || res) as CouponAdminBindingRecord;
     }
     return mockStore.createCouponBinding(couponId, adminUserId);
+  }
+
+  async setCommissionOwner(couponId: number, adminUserId: number | null): Promise<CouponRecord> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.put<any>(`/admin/coupon-bindings/${couponId}/commission-owner`, {
+        admin_user_id: adminUserId,
+      });
+      return (res?.data || res) as CouponRecord;
+    }
+    return mockStore.setCouponCommissionOwner(couponId, adminUserId);
   }
 
   async unbindAdmin(bindingId: number): Promise<boolean> {
@@ -280,7 +323,13 @@ export interface CouponSalesSummary {
   }>;
   total_orders: number;
   total_sales: number;
-  total_discounts: number;
+  total_customer_discounts: number;
+  total_discounts: number; // backward compatibility
+  legacy_unknown_discount_orders: number;
+  total_manager_earnings: number;
+  unassigned_commissions_amount?: number;
+  unassigned_commissions_orders?: number;
+  legacy_unknown_commission_orders?: number;
   currency: string;
   total_coupons?: number;
   total_active_coupons?: number;
@@ -303,6 +352,13 @@ export interface CouponPerformanceRecord {
   discount_value: number;
   min_spend: number;
   max_discount?: number | null;
+  manager_commission_type?: "percentage" | "flat" | null;
+  manager_commission_value?: number | null;
+  commission_owner?: {
+    id: number;
+    name: string;
+    email: string;
+  } | null;
   usage_limit?: number | null;
   usage_count: number;
   remaining_usage?: number | null;
@@ -310,7 +366,10 @@ export interface CouponPerformanceRecord {
   expires_at?: string | null;
   orders_count: number;
   sales_value: number;
-  total_discount: number;
+  total_customer_discounts: number;
+  total_discount: number; // backward compatibility
+  legacy_unknown_discount_orders?: number;
+  total_manager_earnings: number;
   bound_admins: Array<{
     id: number;
     name: string;
@@ -329,6 +388,18 @@ export interface CouponSalesOrderRecord {
   shipping_cost: number;
   tax_amount: number;
   discount_amount: number;
+  coupon_discount_amount?: number | null;
+  is_coupon_discount_unknown?: boolean;
+  coupon_manager_user_id?: string | null;
+  coupon_manager_name?: string | null;
+  coupon_manager_email?: string | null;
+  coupon_manager_commission_type?: string | null;
+  coupon_manager_commission_value?: number | null;
+  coupon_commissionable_amount?: number | null;
+  coupon_manager_commission_amount?: number | null;
+  can_view_commission?: boolean;
+  is_commission_owner?: boolean;
+  manual_discount_amount?: number;
   total_amount: number;
   coupon_id?: string | null;
   coupon_code?: string | null;
@@ -338,9 +409,23 @@ export interface CouponSalesOrderRecord {
     discount_type: string;
     discount_value: number;
     min_spend?: number | null;
+    manager_commission_type?: string | null;
+    manager_commission_value?: number | null;
+    commission_owner_user_id?: number | null;
+    commissionOwner?: {
+      id: number;
+      name: string;
+      email: string;
+    } | null;
+  } | null;
+  coupon_manager?: {
+    id: number;
+    name: string;
+    email: string;
   } | null;
   email?: string | null;
   shipping_name?: string | null;
+  shipping_phone?: string | null;
   placed_at?: string;
   created_at: string;
 }

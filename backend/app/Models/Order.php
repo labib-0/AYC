@@ -38,6 +38,14 @@ class Order extends Model
         'tax_amount',
         'other_charges',
         'discount_amount',
+        'coupon_discount_amount',
+        'coupon_manager_user_id',
+        'coupon_manager_name',
+        'coupon_manager_email',
+        'coupon_manager_commission_type',
+        'coupon_manager_commission_value',
+        'coupon_commissionable_amount',
+        'coupon_manager_commission_amount',
         'manual_discount_amount',
         'manual_discount_type',
         'manual_discount_value',
@@ -84,6 +92,11 @@ class Order extends Model
         'tax_amount' => 'decimal:2',
         'other_charges' => 'decimal:2',
         'discount_amount' => 'decimal:2',
+        'coupon_discount_amount' => 'decimal:2',
+        'coupon_manager_user_id' => 'integer',
+        'coupon_manager_commission_value' => 'decimal:2',
+        'coupon_commissionable_amount' => 'decimal:2',
+        'coupon_manager_commission_amount' => 'decimal:2',
         'manual_discount_amount' => 'decimal:2',
         'manual_discount_value' => 'decimal:2',
         'total_amount' => 'decimal:2',
@@ -118,6 +131,14 @@ class Order extends Model
     public function coupon(): BelongsTo
     {
         return $this->belongsTo(Coupon::class);
+    }
+
+    /**
+     * Designated coupon manager receiving commission attribution snapshot for this order.
+     */
+    public function couponManager(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'coupon_manager_user_id');
     }
 
     public function items(): HasMany
@@ -222,6 +243,24 @@ class Order extends Model
                 $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
                   ->orWhere('payment_status', 'paid');
             });
+    }
+
+    /**
+     * Check if this order is a canonical qualifying sale for earned commission reporting.
+     * Excludes cancelled, refunded, soft-deleted, and unconfirmed pending orders.
+     */
+    public function isQualifyingSale(): bool
+    {
+        if ($this->deleted_at !== null) {
+            return false;
+        }
+
+        if ($this->status === 'cancelled' || $this->payment_status === 'refunded') {
+            return false;
+        }
+
+        return in_array($this->status, ['confirmed', 'processing', 'shipped', 'delivered'], true)
+            || $this->payment_status === 'paid';
     }
 
     /**

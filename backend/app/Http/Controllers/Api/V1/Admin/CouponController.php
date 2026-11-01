@@ -41,7 +41,9 @@ class CouponController extends ApiController
             }
         }
 
-        $coupons = $query->orderBy('created_at', 'desc')->get();
+        $coupons = $query->with(['commissionOwner:id,name,email', 'admins:id,name,email'])
+            ->orderBy('created_at', 'desc')
+            ->get();
 
         return $this->success($coupons, 'Coupons retrieved');
     }
@@ -66,6 +68,18 @@ class CouponController extends ApiController
             'discount_value' => ['required', 'numeric', 'gt:0'],
             'min_spend' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
+            'manager_commission_type' => ['required', 'string', 'in:percentage,flat'],
+            'manager_commission_value' => [
+                'required',
+                'numeric',
+                'gt:0',
+                function ($attribute, $value, $fail) use ($request) {
+                    if ($request->input('manager_commission_type') === 'percentage' && (float) $value > 100) {
+                        $fail('The manager commission percentage cannot exceed 100%.');
+                    }
+                },
+            ],
+            'commission_owner_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
@@ -80,7 +94,29 @@ class CouponController extends ApiController
             $validated['max_discount'] = null; // Cap only applies to percentage
         }
 
+        $owner = null;
+        if (!empty($validated['commission_owner_user_id'])) {
+            $owner = \App\Models\User::find($validated['commission_owner_user_id']);
+            if (!$owner || !$owner->isAdmin() || !$owner->isActiveAdmin()) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'commission_owner_user_id' => 'The designated commission owner must be an active administrator.',
+                ]);
+            }
+        }
+
         $coupon = Coupon::create($validated);
+
+        // If an owner was designated on creation, ensure binding is established immediately
+        if ($owner) {
+            \App\Models\CouponAdminBinding::firstOrCreate([
+                'coupon_id' => $coupon->id,
+                'admin_user_id' => $owner->id,
+            ], [
+                'created_by' => $user?->id,
+            ]);
+        }
+
+        $coupon->load(['commissionOwner:id,name,email', 'admins:id,name,email']);
 
         \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
 
@@ -88,6 +124,9 @@ class CouponController extends ApiController
             'code' => $coupon->code,
             'discount_type' => $coupon->discount_type,
             'discount_value' => $coupon->discount_value,
+            'manager_commission_type' => $coupon->manager_commission_type,
+            'manager_commission_value' => $coupon->manager_commission_value,
+            'commission_owner_user_id' => $coupon->commission_owner_user_id,
         ], $user);
 
         return $this->success($coupon, 'Coupon created successfully', 201);
@@ -103,7 +142,7 @@ class CouponController extends ApiController
             return $this->forbidden("Forbidden: you do not have the 'coupon.view' permission.");
         }
 
-        $coupon = Coupon::findOrFail($id);
+        $coupon = Coupon::with(['commissionOwner:id,name,email', 'admins:id,name,email'])->findOrFail($id);
         return $this->success($coupon, 'Coupon retrieved');
     }
 
@@ -129,6 +168,20 @@ class CouponController extends ApiController
             'discount_value' => ['sometimes', 'numeric', 'gt:0'],
             'min_spend' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
+            'manager_commission_type' => ['sometimes', 'nullable', 'string', 'in:percentage,flat'],
+            'manager_commission_value' => [
+                'sometimes',
+                'nullable',
+                'numeric',
+                'gt:0',
+                function ($attribute, $value, $fail) use ($request, $coupon) {
+                    $type = $request->input('manager_commission_type', $coupon->manager_commission_type);
+                    if ($type === 'percentage' && (float) $value > 100) {
+                        $fail('The manager commission percentage cannot exceed 100%.');
+                    }
+                },
+            ],
+            'commission_owner_user_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date'],
@@ -154,7 +207,32 @@ class CouponController extends ApiController
             }
         }
 
+        // Validate commission owner assignment
+        if (array_key_exists('commission_owner_user_id', $validated)) {
+            if ($validated['commission_owner_user_id'] !== null) {
+                $ownerId = (int) $validated['commission_owner_user_id'];
+                $owner = \App\Models\User::find($ownerId);
+                if (!$owner || !$owner->isAdmin() || !$owner->isActiveAdmin()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'commission_owner_user_id' => 'The designated commission owner must be an active administrator.',
+                    ]);
+                }
+
+                // Invariant: The owner must already be bound to this coupon
+                $isBound = \App\Models\CouponAdminBinding::where('coupon_id', $coupon->id)
+                    ->where('admin_user_id', $ownerId)
+                    ->exists();
+
+                if (!$isBound) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'commission_owner_user_id' => 'The selected administrator must already be bound to this coupon before being designated as the commission owner.',
+                    ]);
+                }
+            }
+        }
+
         $coupon->update($validated);
+        $coupon->load(['commissionOwner:id,name,email', 'admins:id,name,email']);
 
         \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
 

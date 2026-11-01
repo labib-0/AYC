@@ -622,19 +622,22 @@ class OrderController extends ApiController
 
                 // Process Coupon / Discounts
                 $discountAmount = 0.00;
+                $couponDiscountAmount = 0.00;
                 $appliedCoupon = null;
                 if (!empty($couponCodeReq)) {
                     $coupon = Coupon::where('code', strtoupper(trim($couponCodeReq)))->first();
                     if ($coupon && $coupon->isValid()) {
                         if (!$coupon->min_spend || $subtotal >= (float) $coupon->min_spend) {
                             if ($coupon->discount_type === 'percentage') {
-                                $discountAmount = round(($subtotal * (float) $coupon->discount_value) / 100, 2);
-                                if ($coupon->max_discount && $discountAmount > (float) $coupon->max_discount) {
-                                    $discountAmount = (float) $coupon->max_discount;
+                                $couponDiscountAmount = round(($subtotal * (float) $coupon->discount_value) / 100, 2);
+                                if ($coupon->max_discount && $couponDiscountAmount > (float) $coupon->max_discount) {
+                                    $couponDiscountAmount = (float) $coupon->max_discount;
                                 }
                             } else {
-                                $discountAmount = min($subtotal, (float) $coupon->discount_value);
+                                $couponDiscountAmount = min($subtotal, (float) $coupon->discount_value);
                             }
+                            $couponDiscountAmount = min($subtotal, max(0.0, round($couponDiscountAmount, 2)));
+                            $discountAmount = $couponDiscountAmount;
                             $coupon->increment('usage_count');
                             $appliedCoupon = $coupon;
                         }
@@ -642,6 +645,16 @@ class OrderController extends ApiController
                 } elseif ($discountAmountReq !== null && (float) $discountAmountReq > 0) {
                     $discountAmount = min($subtotal, round((float) $discountAmountReq, 2));
                 }
+
+                // Authoritative Manager Commission Snapshot
+                $commissionService = new \App\Services\Coupon\CouponManagerCommissionService();
+                $manualDiscountAmount = $appliedCoupon ? max(0.0, round($discountAmount - $couponDiscountAmount, 2)) : $discountAmount;
+                $commissionSnapshot = $commissionService->calculate(
+                    coupon: $appliedCoupon,
+                    subtotal: $subtotal,
+                    customerCouponDiscount: $couponDiscountAmount,
+                    manualCustomerDiscount: $manualDiscountAmount
+                );
 
                 // Authoritative Calculations (USD)
                 $shippingCost = $shippingCostReq !== null
@@ -744,6 +757,14 @@ class OrderController extends ApiController
                     'tax_amount' => $taxAmount,
                     'other_charges' => $otherCharges,
                     'discount_amount' => $discountAmount,
+                    'coupon_discount_amount' => $appliedCoupon ? $couponDiscountAmount : null,
+                    'coupon_manager_user_id' => $commissionSnapshot['owner_user_id'] ?? null,
+                    'coupon_manager_name' => $commissionSnapshot['owner_name'] ?? null,
+                    'coupon_manager_email' => $commissionSnapshot['owner_email'] ?? null,
+                    'coupon_manager_commission_type' => $commissionSnapshot['commission_type'] ?? null,
+                    'coupon_manager_commission_value' => $commissionSnapshot['commission_value'] ?? null,
+                    'coupon_commissionable_amount' => $commissionSnapshot['commissionable_amount'] ?? null,
+                    'coupon_manager_commission_amount' => $commissionSnapshot['commission_amount'] ?? null,
                     'total_amount' => $totalAmount,
                     'email' => $email,
                     'shipping_name' => $shippingName,
@@ -848,6 +869,18 @@ class OrderController extends ApiController
             } catch (\Throwable $e) {
                 // Critical Safety: Mail dispatch failure must NEVER roll back or disrupt a committed order
                 \Illuminate\Support\Facades\Log::error("Failed to queue order confirmation email for Order #{$order->order_number}: " . $e->getMessage());
+            }
+
+            // Invalidate Coupon Sales cache when an order using a coupon is placed
+            if ($order->coupon_id) {
+                try {
+                    \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
+                    if ($order->coupon_manager_user_id) {
+                        \App\Services\Cache\CouponSalesCacheService::invalidateAdmin((int) $order->coupon_manager_user_id);
+                    }
+                } catch (\Throwable $cacheEx) {
+                    \Illuminate\Support\Facades\Log::warning('CouponSalesCacheService::invalidate failed on order placement: ' . $cacheEx->getMessage());
+                }
             }
 
             $responseData = [

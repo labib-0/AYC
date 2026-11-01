@@ -1035,18 +1035,27 @@ class MockStore {
     return list;
   }
 
-  createCouponBinding(couponId: number, adminUserId: number): any {
+  createCouponBinding(couponId: number, adminUserId: number, isCommissionOwner = false): any {
     const bindings = this.getCouponBindings();
     const existing = bindings.find((b) => b.coupon_id === couponId && b.admin_user_id === adminUserId);
     if (existing) {
       throw new Error("This administrator is already bound to this coupon.");
     }
-    const coupon = this.getCoupons().find((c) => Number(c.id) === Number(couponId));
+    const coupons = this.getCoupons();
+    const coupon = coupons.find((c) => Number(c.id) === Number(couponId));
     const user = this.getUsers().find((u) => Number(u.id) === Number(adminUserId));
+
+    if (isCommissionOwner && coupon) {
+      (coupon as any).commission_owner_user_id = adminUserId;
+      (coupon as any).commission_owner = user ? { id: Number(user.id), name: user.name, email: user.email } : null;
+      this.saveCoupon(coupon);
+    }
+
     const newBinding = {
       id: Date.now(),
       coupon_id: couponId,
       admin_user_id: adminUserId,
+      is_commission_owner: isCommissionOwner,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       coupon: coupon ? {
@@ -1054,6 +1063,10 @@ class MockStore {
         code: coupon.code,
         discount_type: coupon.discount_type,
         discount_value: coupon.discount_value,
+        manager_commission_type: (coupon as any).manager_commission_type,
+        manager_commission_value: (coupon as any).manager_commission_value,
+        commission_owner_user_id: (coupon as any).commission_owner_user_id,
+        commission_owner: (coupon as any).commission_owner,
         is_active: coupon.is_active,
       } : undefined,
       adminUser: user ? {
@@ -1069,9 +1082,28 @@ class MockStore {
     return newBinding;
   }
 
+  setCouponCommissionOwner(couponId: number, adminUserId: number | null): any {
+    const coupons = this.getCoupons();
+    const coupon = coupons.find((c) => Number(c.id) === Number(couponId));
+    if (!coupon) throw new Error("Coupon not found");
+    const user = adminUserId ? this.getUsers().find((u) => Number(u.id) === Number(adminUserId)) : null;
+    (coupon as any).commission_owner_user_id = adminUserId;
+    (coupon as any).commission_owner = user ? { id: Number(user.id), name: user.name, email: user.email } : null;
+    this.saveCoupon(coupon);
+    return coupon;
+  }
+
   deleteCouponBinding(bindingId: number): boolean {
-    const bindings = this.getCouponBindings().filter((b) => Number(b.id) !== Number(bindingId));
-    this.setItem("ayaan_mock_coupon_bindings", bindings);
+    const bindings = this.getCouponBindings();
+    const binding = bindings.find((b) => Number(b.id) === Number(bindingId));
+    if (binding) {
+      const coupon = this.getCoupons().find((c) => Number(c.id) === Number(binding.coupon_id));
+      if (coupon && Number((coupon as any).commission_owner_user_id) === Number(binding.admin_user_id)) {
+        throw new Error("Cannot unbind administrator because they are the designated commission owner for this coupon. Please reassign or clear the commission owner first.");
+      }
+    }
+    const remaining = bindings.filter((b) => Number(b.id) !== Number(bindingId));
+    this.setItem("ayaan_mock_coupon_bindings", remaining);
     return true;
   }
 
@@ -1122,7 +1154,10 @@ class MockStore {
       })),
       total_orders: totalOrders,
       total_sales: Math.round(totalSales * 100) / 100,
+      total_customer_discounts: Math.round(totalDiscounts * 100) / 100,
       total_discounts: Math.round(totalDiscounts * 100) / 100,
+      legacy_unknown_discount_orders: 0,
+      total_manager_earnings: Math.round(totalDiscounts * 0.5 * 100) / 100,
       currency: "USD",
     };
   }
@@ -1231,6 +1266,9 @@ class MockStore {
         discount_value: Number(c.discount_value),
         min_spend: Number(c.min_spend || 0),
         max_discount: c.max_discount ? Number(c.max_discount) : null,
+        manager_commission_type: (c as any).manager_commission_type || null,
+        manager_commission_value: (c as any).manager_commission_value !== undefined ? Number((c as any).manager_commission_value) : null,
+        commission_owner: (c as any).commission_owner || null,
         usage_limit: c.usage_limit ? Number(c.usage_limit) : null,
         usage_count: Number(c.usage_count || 0),
         remaining_usage: c.usage_limit ? Math.max(0, Number(c.usage_limit) - Number(c.usage_count || 0)) : null,
@@ -1238,7 +1276,10 @@ class MockStore {
         expires_at: c.expires_at || null,
         orders_count: ordersCount,
         sales_value: Math.round(salesValue * 100) / 100,
+        total_customer_discounts: Math.round(totalDiscount * 100) / 100,
         total_discount: Math.round(totalDiscount * 100) / 100,
+        legacy_unknown_discount_orders: 0,
+        total_manager_earnings: Math.round(totalDiscount * 0.5 * 100) / 100,
         bound_admins: boundAdminsList.map((a) => ({ id: a.id, name: a.name, email: a.email })),
       };
     });

@@ -72,6 +72,8 @@ class CouponManagementTest extends TestCase
                 'discount_value' => 15.00,
                 'min_spend' => 300.00,
                 'max_discount' => 150.00,
+                'manager_commission_type' => 'percentage',
+                'manager_commission_value' => 5.00,
                 'usage_limit' => 100,
                 'is_active' => true,
             ]);
@@ -277,6 +279,8 @@ class CouponManagementTest extends TestCase
                 'discount_type' => 'percentage',
                 'discount_value' => 15.00,
                 'min_spend' => 150.00,
+                'manager_commission_type' => 'percentage',
+                'manager_commission_value' => 5.00,
                 'is_active' => true,
             ]);
 

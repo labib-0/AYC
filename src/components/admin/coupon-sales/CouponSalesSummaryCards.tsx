@@ -1,7 +1,18 @@
 "use client";
 
 import React from "react";
-import { ShoppingBag, DollarSign, Percent, Tag, CheckCircle2, Users, Flame } from "lucide-react";
+import { 
+  ShoppingBag, 
+  DollarSign, 
+  Percent, 
+  Tag, 
+  CheckCircle2, 
+  Users, 
+  Flame, 
+  Award,
+  AlertTriangle,
+  Info
+} from "lucide-react";
 import { CouponSalesSummary } from "@/services/admin/coupon.service";
 
 export interface CouponSalesSummaryCardsProps {
@@ -25,9 +36,13 @@ export default function CouponSalesSummaryCards({
     })}`;
   };
 
+  const customerDiscounts = summary?.total_customer_discounts ?? summary?.total_discounts ?? 0;
+  const legacyUnknownCount = summary?.legacy_unknown_discount_orders ?? 0;
+  const managerEarnings = summary?.total_manager_earnings ?? 0;
+
   const primaryCards = [
     {
-      title: "TOTAL ORDERS",
+      title: "TOTAL QUALIFYING ORDERS",
       value: summary ? summary.total_orders.toLocaleString() : "0",
       description: isSuperAdmin ? "Global qualifying coupon orders" : "Attributed qualifying sales",
       icon: ShoppingBag,
@@ -35,24 +50,25 @@ export default function CouponSalesSummaryCards({
     {
       title: "TOTAL SALES",
       value: summary ? formatAmount(summary.total_sales) : `${currencySymbol}0.00`,
-      description: isSuperAdmin ? "Authoritative global revenue" : "Authoritative revenue generated",
+      description: isSuperAdmin ? "Authoritative merchandise revenue" : "Merchandise sales from your coupons",
       icon: DollarSign,
     },
     {
-      title: "TOTAL DISCOUNT",
-      value: summary ? formatAmount(summary.total_discounts) : `${currencySymbol}0.00`,
-      description: isSuperAdmin ? "Total savings granted via coupons" : "Savings via assigned coupons",
+      title: "TOTAL CUSTOMER DISCOUNTS",
+      value: summary ? formatAmount(customerDiscounts) : `${currencySymbol}0.00`,
+      description: legacyUnknownCount > 0
+        ? `Excludes ${legacyUnknownCount} legacy order(s) with unrecorded discount`
+        : "Savings granted solely via coupons",
       icon: Percent,
+      highlightWarning: legacyUnknownCount > 0,
     },
     {
-      title: isSuperAdmin ? "TOTAL COUPONS" : "COUPONS",
-      value: summary
-        ? (isSuperAdmin ? (summary.total_coupons ?? summary.bound_coupons_count) : summary.bound_coupons_count).toString()
-        : "0",
+      title: "TOTAL MANAGER EARNINGS",
+      value: summary ? formatAmount(managerEarnings) : `${currencySymbol}0.00`,
       description: isSuperAdmin
-        ? `${summary?.total_active_coupons ?? 0} active • ${summary?.total_inactive_coupons ?? 0} inactive`
-        : "Active coupons in scope",
-      icon: Tag,
+        ? "Accrued commissions from qualifying sales"
+        : "Your accrued commission (before payouts)",
+      icon: Award,
     },
   ];
 
@@ -82,7 +98,7 @@ export default function CouponSalesSummaryCards({
                   card.value
                 )}
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1 truncate">
+              <p className={`text-[11px] mt-1 truncate ${card.highlightWarning ? "text-amber-600 dark:text-amber-400 font-medium" : "text-muted-foreground"}`} title={card.description}>
                 {card.description}
               </p>
             </div>
@@ -90,19 +106,19 @@ export default function CouponSalesSummaryCards({
         })}
       </div>
 
-      {/* Super Admin Extended Metrics Bar (Section 8) */}
+      {/* Super Admin Extended Metrics Bar */}
       {isSuperAdmin && summary && !loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3 bg-secondary/25 border border-border/70 rounded-2xl text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-secondary/25 border border-border/70 rounded-2xl text-xs">
           <div className="flex items-center gap-2.5 px-3 py-1">
             <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
               <CheckCircle2 size={13} />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
-                USED COUPONS
+                COUPONS CATALOG
               </span>
-              <span className="font-semibold text-foreground">
-                {summary.total_used_coupons ?? 0} coupons redeemed
+              <span className="font-semibold text-foreground truncate block">
+                {summary.total_active_coupons ?? 0} active • {summary.total_inactive_coupons ?? 0} inactive
               </span>
             </div>
           </div>
@@ -111,14 +127,26 @@ export default function CouponSalesSummaryCards({
             <div className="p-1.5 rounded-lg bg-primary/10 text-primary border border-primary/20">
               <Flame size={13} />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
-                REMAINING USAGE
+                REDEEMED COUPONS
               </span>
-              <span className="font-semibold text-foreground">
-                {summary.total_remaining_usage !== undefined
-                  ? `${summary.total_remaining_usage.toLocaleString()} uses available`
-                  : "Unlimited"}
+              <span className="font-semibold text-foreground truncate block">
+                {summary.total_used_coupons ?? 0} coupons with orders
+              </span>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2.5 px-3 py-1">
+            <div className="p-1.5 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+              <Info size={13} />
+            </div>
+            <div className="min-w-0">
+              <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
+                UNASSIGNED COMMISSIONS
+              </span>
+              <span className="font-semibold text-foreground truncate block">
+                {formatAmount(summary.unassigned_commissions_amount)} ({summary.unassigned_commissions_orders ?? 0} orders)
               </span>
             </div>
           </div>
@@ -127,12 +155,12 @@ export default function CouponSalesSummaryCards({
             <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
               <Users size={13} />
             </div>
-            <div>
+            <div className="min-w-0">
               <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
                 BOUND ADMINISTRATORS
               </span>
-              <span className="font-semibold text-foreground">
-                {summary.eligible_admins?.length ?? 0} assigned agents
+              <span className="font-semibold text-foreground truncate block">
+                {summary.eligible_admins?.length ?? 0} active agents
               </span>
             </div>
           </div>

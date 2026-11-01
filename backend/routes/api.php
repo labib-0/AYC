@@ -602,6 +602,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::get('/coupon-bindings/my-bindings', [CouponAdminBindingController::class, 'myBindings']);
         Route::post('/coupon-bindings', [CouponAdminBindingController::class, 'store'])
             ->middleware('permission:coupon.edit');
+        Route::put('/coupon-bindings/{couponId}/commission-owner', [CouponAdminBindingController::class, 'setCommissionOwner'])
+            ->whereNumber('couponId')
+            ->middleware('permission:coupon.edit');
         Route::delete('/coupon-bindings/{id}', [CouponAdminBindingController::class, 'destroy'])
             ->whereNumber('id')
             ->middleware('permission:coupon.edit');

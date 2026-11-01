@@ -555,6 +555,11 @@ class AdminUserController extends ApiController
             $this->authorization->invalidateUser($admin);
             $admin->tokens()->delete();
 
+            // Clear active coupon ownership and bindings for the deleted admin
+            \App\Models\Coupon::where('commission_owner_user_id', $admin->id)->update(['commission_owner_user_id' => null]);
+            \App\Models\CouponAdminBinding::where('admin_user_id', $admin->id)->delete();
+            \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($admin->id);
+
             // Soft delete user record to maintain foreign key integrity on orders, activities, etc.
             $admin->delete();
 

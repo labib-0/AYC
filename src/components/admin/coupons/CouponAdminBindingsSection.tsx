@@ -16,7 +16,8 @@ import {
   XCircle, 
   Clock, 
   Loader2,
-  ShieldAlert,
+  Crown,
+  Shield,
   AlertCircle
 } from "lucide-react";
 import CouponBindModal from "./CouponBindModal";
@@ -35,9 +36,10 @@ export default function CouponAdminBindingsSection({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isBindModalOpen, setIsBindModalOpen] = useState(false);
 
-  // Unbinding state
+  // Unbinding and Owner transition state
   const [unbindingId, setUnbindingId] = useState<number | null>(null);
   const [confirmUnbindId, setConfirmUnbindId] = useState<number | null>(null);
+  const [settingOwnerId, setSettingOwnerId] = useState<number | null>(null);
 
   const loadBindings = useCallback(async () => {
     setLoading(true);
@@ -74,11 +76,41 @@ export default function CouponAdminBindingsSection({
     }
   };
 
-  const handleUnbind = async (bindingId: number) => {
-    setUnbindingId(bindingId);
+  const handleSetCommissionOwner = async (couponId: number, adminUserId: number | null, bindingId: number) => {
+    setSettingOwnerId(bindingId);
     try {
-      await adminCouponService.unbindAdmin(bindingId);
-      setBindings((prev) => prev.filter((b) => b.id !== bindingId));
+      await adminCouponService.setCommissionOwner(couponId, adminUserId);
+      showToast(
+        adminUserId ? "Commission owner updated successfully." : "Commission owner cleared successfully.",
+        "success"
+      );
+      await loadBindings();
+    } catch (err: unknown) {
+      showToast((err as Error)?.message || "Failed to update commission owner.", "error");
+    } finally {
+      setSettingOwnerId(null);
+    }
+  };
+
+  const handleUnbind = async (binding: CouponAdminBindingRecord) => {
+    const isOwner = Boolean(
+      binding.is_commission_owner ||
+      (binding.coupon && Number(binding.coupon.commission_owner_user_id) === Number(binding.admin_user_id))
+    );
+
+    if (isOwner) {
+      showToast(
+        "Cannot unbind administrator because they are the designated Commission Owner. Please reassign or clear the Commission Owner first.",
+        "error"
+      );
+      setConfirmUnbindId(null);
+      return;
+    }
+
+    setUnbindingId(binding.id);
+    try {
+      await adminCouponService.unbindAdmin(binding.id);
+      setBindings((prev) => prev.filter((b) => b.id !== binding.id));
       setConfirmUnbindId(null);
       showToast("Administrator unbound from coupon successfully.", "success");
     } catch (err: unknown) {
@@ -138,25 +170,25 @@ export default function CouponAdminBindingsSection({
       {/* Section Toolbar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-card border border-border rounded-xl shadow-2xs min-w-0 w-full">
         <div className="relative w-full sm:max-w-sm min-w-0">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground shrink-0" />
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search by admin name/email or coupon code..."
-            className="w-full pl-9 pr-3 py-2 sm:py-1.5 min-h-[38px] text-xs rounded-lg border border-border bg-secondary/30 text-foreground placeholder:text-muted-foreground focus:outline-hidden focus:ring-1 focus:ring-primary"
+            placeholder="Search by admin name, email or coupon code..."
+            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary font-sans"
             id="input-search-bindings"
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setIsBindModalOpen(true)}
-            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2 sm:py-1.5 min-h-[38px] rounded-lg bg-primary text-primary-foreground font-semibold text-xs uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer shadow-2xs whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 min-h-[36px] text-xs font-bold uppercase tracking-wider rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
             id="btn-open-bind-modal"
           >
-            <Plus size={14} className="shrink-0" />
+            <Plus size={14} />
             <span>Bind Coupon</span>
           </button>
 
@@ -164,9 +196,8 @@ export default function CouponAdminBindingsSection({
             type="button"
             onClick={handleRefresh}
             disabled={isRefreshing}
-            className="h-[38px] w-[38px] sm:h-auto sm:w-auto p-2 sm:p-1.5 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 cursor-pointer shadow-2xs shrink-0"
+            className="p-2 min-h-[36px] min-w-[36px] rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer inline-flex items-center justify-center disabled:opacity-50"
             title="Refresh bindings"
-            aria-label="Refresh bindings"
           >
             <RefreshCw size={14} className={isRefreshing ? "animate-spin text-primary" : ""} />
           </button>
@@ -177,11 +208,12 @@ export default function CouponAdminBindingsSection({
       <div className="bg-card border border-border rounded-xl overflow-hidden shadow-2xs min-w-0 w-full">
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-x-auto subtle-scrollbar w-full min-w-0">
-          <table className="w-full text-left border-collapse text-xs min-w-[560px]">
+          <table className="w-full text-left border-collapse text-xs min-w-[640px]">
             <thead>
               <tr className="border-b border-border/80 bg-secondary/30 text-muted-foreground font-semibold uppercase tracking-wider text-[11px]">
                 <th className="py-2.5 px-4">Administrator</th>
                 <th className="py-2.5 px-4">Coupon</th>
+                <th className="py-2.5 px-4">Ownership Status</th>
                 <th className="py-2.5 px-4">Status</th>
                 <th className="py-2.5 px-4">Bound At</th>
                 <th className="py-2.5 px-4 text-right">Actions</th>
@@ -190,7 +222,7 @@ export default function CouponAdminBindingsSection({
             <tbody className="divide-y divide-border/50">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-muted-foreground">
+                  <td colSpan={6} className="py-12 text-center text-muted-foreground">
                     <div className="flex items-center justify-center gap-2">
                       <Loader2 size={16} className="animate-spin text-primary" />
                       <span>Loading coupon bindings...</span>
@@ -199,7 +231,7 @@ export default function CouponAdminBindingsSection({
                 </tr>
               ) : filteredBindings.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center">
+                  <td colSpan={6} className="py-12 text-center">
                     <div className="max-w-sm mx-auto flex flex-col items-center">
                       <div className="p-3 rounded-2xl bg-secondary/50 text-muted-foreground mb-2">
                         <Tag size={24} />
@@ -227,6 +259,12 @@ export default function CouponAdminBindingsSection({
                   const coupon = binding.coupon;
                   const isUnbinding = unbindingId === binding.id;
                   const isConfirming = confirmUnbindId === binding.id;
+                  const isSettingOwner = settingOwnerId === binding.id;
+
+                  const isOwner = Boolean(
+                    binding.is_commission_owner ||
+                    (coupon && Number(coupon.commission_owner_user_id) === Number(binding.admin_user_id))
+                  );
 
                   // Determine coupon status badge
                   const isActive = coupon?.is_active ?? true;
@@ -279,6 +317,39 @@ export default function CouponAdminBindingsSection({
                         )}
                       </td>
 
+                      {/* Ownership Status Column */}
+                      <td className="py-3 px-4">
+                        <div className="flex items-center gap-2">
+                          {isOwner ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                              <Crown size={11} className="shrink-0" />
+                              <span>Commission Owner</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">
+                              <Shield size={10} className="shrink-0" />
+                              <span>Bound Admin</span>
+                            </span>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleSetCommissionOwner(binding.coupon_id, isOwner ? null : binding.admin_user_id, binding.id)}
+                            disabled={isSettingOwner}
+                            className="text-[10px] font-medium text-primary hover:underline cursor-pointer disabled:opacity-50"
+                            title={isOwner ? "Clear commission ownership from this administrator" : "Designate this administrator as authoritative commission owner"}
+                          >
+                            {isSettingOwner ? (
+                              <Loader2 size={10} className="animate-spin inline" />
+                            ) : isOwner ? (
+                              "Clear Owner"
+                            ) : (
+                              "Make Owner"
+                            )}
+                          </button>
+                        </div>
+                      </td>
+
                       {/* Status Column */}
                       <td className="py-3 px-4">
                         {isExpired ? (
@@ -311,7 +382,7 @@ export default function CouponAdminBindingsSection({
                             <span className="text-[10px] text-destructive font-medium hidden sm:inline">Confirm?</span>
                             <button
                               type="button"
-                              onClick={() => handleUnbind(binding.id)}
+                              onClick={() => handleUnbind(binding)}
                               disabled={isUnbinding}
                               className="px-2.5 py-1.5 min-h-[36px] text-[11px] font-bold rounded-md bg-destructive text-destructive-foreground hover:opacity-90 transition-opacity disabled:opacity-50 inline-flex items-center justify-center cursor-pointer"
                               id={`btn-confirm-unbind-${binding.id}`}
@@ -330,9 +401,18 @@ export default function CouponAdminBindingsSection({
                         ) : (
                           <button
                             type="button"
-                            onClick={() => setConfirmUnbindId(binding.id)}
+                            onClick={() => {
+                              if (isOwner) {
+                                showToast(
+                                  "Cannot unbind administrator because they are the designated Commission Owner. Please reassign or clear the Commission Owner first.",
+                                  "error"
+                                );
+                                return;
+                              }
+                              setConfirmUnbindId(binding.id);
+                            }}
                             className="inline-flex items-center gap-1 px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 border border-transparent hover:border-destructive/20 transition-all cursor-pointer"
-                            title="Unbind administrator from this coupon"
+                            title={isOwner ? "Cannot unbind Commission Owner directly" : "Unbind administrator from this coupon"}
                             id={`btn-unbind-${binding.id}`}
                           >
                             <Trash2 size={13} />
@@ -382,8 +462,14 @@ export default function CouponAdminBindingsSection({
               const coupon = binding.coupon;
               const isUnbinding = unbindingId === binding.id;
               const isConfirming = confirmUnbindId === binding.id;
+              const isSettingOwner = settingOwnerId === binding.id;
               const isActive = coupon?.is_active ?? true;
               const isExpired = coupon?.expires_at ? new Date(coupon.expires_at) < new Date() : false;
+
+              const isOwner = Boolean(
+                binding.is_commission_owner ||
+                (coupon && Number(coupon.commission_owner_user_id) === Number(binding.admin_user_id))
+              );
 
               return (
                 <div key={binding.id} className="p-4 space-y-3" data-testid={`binding-card-${binding.id}`}>
@@ -423,23 +509,49 @@ export default function CouponAdminBindingsSection({
                     </div>
                   </div>
 
-                  {/* Coupon Info Box */}
-                  <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-secondary/30 border border-border/60 text-xs">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="font-mono font-bold text-foreground truncate">
-                        {coupon?.code || `Coupon #${binding.coupon_id}`}
-                      </span>
-                      {coupon && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground font-medium shrink-0">
-                          {coupon.discount_type === "percentage"
-                            ? `${coupon.discount_value}% OFF`
-                            : `$${Number(coupon.discount_value).toFixed(2)} OFF`}
+                  {/* Ownership & Coupon Info Box */}
+                  <div className="p-2.5 rounded-xl bg-secondary/30 border border-border/60 text-xs space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-mono font-bold text-foreground truncate">
+                          {coupon?.code || `Coupon #${binding.coupon_id}`}
                         </span>
-                      )}
+                        {coupon && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground font-medium shrink-0">
+                            {coupon.discount_type === "percentage"
+                              ? `${coupon.discount_value}% OFF`
+                              : `$${Number(coupon.discount_value).toFixed(2)} OFF`}
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-[10px] text-muted-foreground font-mono shrink-0">
+                        {formatDate(binding.created_at)}
+                      </span>
                     </div>
-                    <span className="text-[11px] text-muted-foreground font-mono shrink-0">
-                      {formatDate(binding.created_at)}
-                    </span>
+
+                    <div className="flex items-center justify-between pt-1 border-t border-border/40 text-[11px]">
+                      <div>
+                        {isOwner ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/25">
+                            <Crown size={10} />
+                            <span>Commission Owner</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">
+                            Bound Admin
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSetCommissionOwner(binding.coupon_id, isOwner ? null : binding.admin_user_id, binding.id)}
+                        disabled={isSettingOwner}
+                        className="text-[11px] font-semibold text-primary hover:underline cursor-pointer disabled:opacity-50"
+                      >
+                        {isSettingOwner ? "Updating..." : isOwner ? "Clear Owner" : "Make Owner"}
+                      </button>
+                    </div>
                   </div>
 
                   {/* Actions Row */}
@@ -449,7 +561,7 @@ export default function CouponAdminBindingsSection({
                         <span className="text-[11px] text-destructive font-semibold">Confirm removal?</span>
                         <button
                           type="button"
-                          onClick={() => handleUnbind(binding.id)}
+                          onClick={() => handleUnbind(binding)}
                           disabled={isUnbinding}
                           className="px-3 py-1.5 min-h-[36px] text-xs font-bold rounded-lg bg-destructive text-destructive-foreground hover:opacity-90 transition-opacity disabled:opacity-50 inline-flex items-center justify-center cursor-pointer"
                           id={`btn-confirm-unbind-mobile-${binding.id}`}
@@ -468,7 +580,16 @@ export default function CouponAdminBindingsSection({
                     ) : (
                       <button
                         type="button"
-                        onClick={() => setConfirmUnbindId(binding.id)}
+                        onClick={() => {
+                          if (isOwner) {
+                            showToast(
+                              "Cannot unbind administrator because they are the designated Commission Owner. Please reassign or clear the Commission Owner first.",
+                              "error"
+                            );
+                            return;
+                          }
+                          setConfirmUnbindId(binding.id);
+                        }}
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 border border-border/60 hover:border-destructive/20 transition-all cursor-pointer"
                         id={`btn-unbind-mobile-${binding.id}`}
                       >

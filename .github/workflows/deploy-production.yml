@@ -375,6 +375,20 @@ jobs:
           echo "▶ Running CouponManagementTest.php and CouponAdminBindingTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Admin/CouponManagementTest.php tests/Feature/Admin/CouponAdminBindingTest.php
 
+      - name: Run Coupon Manager Commission Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CouponManagerCommissionTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CouponManagerCommissionTest.php
+
       - name: Run Storefront Coupon Validation Backend Tests
         working-directory: backend
         env:

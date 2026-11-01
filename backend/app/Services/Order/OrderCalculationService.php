@@ -361,12 +361,20 @@ class OrderCalculationService
             'notes' => "{$totalCartons} Master Export Carton(s)",
         ];
 
+        $commissionSnapshot = (new \App\Services\Coupon\CouponManagerCommissionService())->calculate(
+            coupon: $appliedCoupon,
+            subtotal: $subtotal,
+            customerCouponDiscount: $couponDiscountAmount,
+            manualCustomerDiscount: $manualDiscountAmount
+        );
+
         return [
             'subtotal' => round($subtotal, 2),
             'coupon_discount_amount' => round($couponDiscountAmount, 2),
             'manual_discount_amount' => round($manualDiscountAmount, 2),
             'discount_amount' => round($totalDiscountAmount, 2),
             'applied_coupon' => $appliedCoupon,
+            'commission_snapshot' => $commissionSnapshot,
             'manual_discount' => $manualDiscountData,
             'shipping_cost' => round($shippingCost, 2),
             'shipping_method' => $shippingMethodName,

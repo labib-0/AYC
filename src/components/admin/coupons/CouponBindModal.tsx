@@ -33,6 +33,7 @@ export default function CouponBindModal({
 
   const [selectedAdminId, setSelectedAdminId] = useState<number | null>(null);
   const [selectedCouponId, setSelectedCouponId] = useState<number | null>(null);
+  const [isCommissionOwner, setIsCommissionOwner] = useState(false);
 
   const [loadingAdmins, setLoadingAdmins] = useState(false);
   const [loadingCoupons, setLoadingCoupons] = useState(false);
@@ -70,6 +71,7 @@ export default function CouponBindModal({
     if (isOpen) {
       setSelectedAdminId(null);
       setSelectedCouponId(null);
+      setIsCommissionOwner(false);
       setAdminSearch("");
       setCouponSearch("");
       setError(null);
@@ -121,8 +123,13 @@ export default function CouponBindModal({
     setError(null);
 
     try {
-      await adminCouponService.bindAdmin(selectedCouponId, selectedAdminId);
-      showToast("Coupon successfully bound to administrator.", "success");
+      await adminCouponService.bindAdmin(selectedCouponId, selectedAdminId, isCommissionOwner);
+      showToast(
+        isCommissionOwner
+          ? "Coupon bound and administrator designated as Commission Owner."
+          : "Coupon successfully bound to administrator.",
+        "success"
+      );
       onBindSuccess();
       onClose();
     } catch (err: unknown) {
@@ -323,6 +330,25 @@ export default function CouponBindModal({
                 })
               )}
             </div>
+          </div>
+
+          {/* Designate Commission Owner Option */}
+          <div className="p-3 rounded-xl bg-secondary/30 border border-border/70 space-y-1">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={isCommissionOwner}
+                onChange={(e) => setIsCommissionOwner(e.target.checked)}
+                className="w-4 h-4 rounded border-border text-primary focus:ring-primary cursor-pointer"
+                id="checkbox-bind-commission-owner"
+              />
+              <span className="text-xs font-semibold text-foreground">
+                Designate as Commission Owner
+              </span>
+            </label>
+            <p className="text-[10px] text-muted-foreground pl-6">
+              If checked, this administrator will authoritatively earn commissions from qualifying sales using this coupon. Replaces any existing owner on this coupon.
+            </p>
           </div>
 
           {/* Action Footer */}

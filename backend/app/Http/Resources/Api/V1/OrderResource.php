@@ -23,6 +23,9 @@ class OrderResource extends JsonResource
 
         $user = $request->user();
         $isAdmin = $user && $user->isAdmin();
+        $isSuperAdmin = $user && $user->isSuperAdmin();
+        $isCommissionOwner = $user && (int) $this->coupon_manager_user_id === (int) $user->id;
+        $canViewCommission = $isAdmin && ($isSuperAdmin || $isCommissionOwner);
 
         $canViewCustomer = true;
         $canViewItems = true;
@@ -57,6 +60,17 @@ class OrderResource extends JsonResource
             'other_charges_cents' => (int) round($otherCharges * 100),
             'discount_amount' => $discountAmount,
             'discount_cents' => (int) round($discountAmount * 100),
+            'coupon_discount_amount' => $this->coupon_discount_amount !== null ? (float) $this->coupon_discount_amount : null,
+            'is_coupon_discount_unknown' => $this->coupon_id !== null && $this->coupon_discount_amount === null,
+            'can_view_commission' => $this->when($isAdmin, $canViewCommission),
+            'is_commission_owner' => $this->when($isAdmin, $isCommissionOwner),
+            'coupon_manager_user_id' => $this->when($canViewCommission, $this->coupon_manager_user_id ? (string) $this->coupon_manager_user_id : null),
+            'coupon_manager_name' => $this->when($canViewCommission, $this->coupon_manager_name ?: ($this->couponManager?->name)),
+            'coupon_manager_email' => $this->when($canViewCommission, $this->coupon_manager_email ?: ($this->couponManager?->email)),
+            'coupon_manager_commission_type' => $this->when($canViewCommission, $this->coupon_manager_commission_type),
+            'coupon_manager_commission_value' => $this->when($canViewCommission, $this->coupon_manager_commission_value !== null ? (float) $this->coupon_manager_commission_value : null),
+            'coupon_commissionable_amount' => $this->when($canViewCommission, $this->coupon_commissionable_amount !== null ? (float) $this->coupon_commissionable_amount : null),
+            'coupon_manager_commission_amount' => $this->when($canViewCommission, $this->coupon_manager_commission_amount !== null ? (float) $this->coupon_manager_commission_amount : null),
             'manual_discount_amount' => (float) ($this->manual_discount_amount ?? 0.00),
             'manual_discount_type' => $this->manual_discount_type,
             'manual_discount_value' => $this->manual_discount_value !== null ? (float) $this->manual_discount_value : null,

@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -16,12 +17,18 @@ class Coupon extends Model
     public const TYPE_FLAT = 'flat';
     public const TYPE_FIXED = 'fixed';
 
+    public const COMMISSION_TYPE_PERCENTAGE = 'percentage';
+    public const COMMISSION_TYPE_FLAT = 'flat';
+
     protected $fillable = [
         'code',
         'discount_type',
         'discount_value',
         'min_spend',
         'max_discount',
+        'manager_commission_type',
+        'manager_commission_value',
+        'commission_owner_user_id',
         'usage_limit',
         'usage_count',
         'starts_at',
@@ -33,6 +40,8 @@ class Coupon extends Model
         'discount_value' => 'decimal:2',
         'min_spend' => 'decimal:2',
         'max_discount' => 'decimal:2',
+        'manager_commission_value' => 'decimal:2',
+        'commission_owner_user_id' => 'integer',
         'usage_limit' => 'integer',
         'usage_count' => 'integer',
         'starts_at' => 'datetime',
@@ -55,6 +64,14 @@ class Coupon extends Model
     public function adminBindings(): HasMany
     {
         return $this->hasMany(CouponAdminBinding::class, 'coupon_id');
+    }
+
+    /**
+     * The designated commission owner for this coupon.
+     */
+    public function commissionOwner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'commission_owner_user_id');
     }
 
     /**

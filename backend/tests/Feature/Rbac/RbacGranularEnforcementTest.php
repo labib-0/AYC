@@ -804,9 +804,11 @@ class RbacGranularEnforcementTest extends TestCase
         ], 'Coupon Creator');
 
         $resCreate = $this->actingAs($couponCreator, 'sanctum')->postJson('/api/v1/admin/coupons', [
-            'code'           => 'ALLOWED_' . uniqid(),
-            'discount_type'  => 'percentage',
-            'discount_value' => 15.00,
+            'code'                     => 'ALLOWED_' . uniqid(),
+            'discount_type'            => 'percentage',
+            'discount_value'           => 15.00,
+            'manager_commission_type'  => 'percentage',
+            'manager_commission_value' => 10.00,
         ]);
         $resCreate->assertStatus(201);
         $newCouponId = $resCreate->json('data.id');

@@ -7,13 +7,13 @@ import {
   Tag, 
   User as UserIcon, 
   Calendar, 
-  ChevronLeft, 
-  ChevronRight, 
   CheckCircle2, 
   Clock, 
   Truck, 
   PackageCheck,
-  SearchX
+  SearchX,
+  UserCheck,
+  Lock
 } from "lucide-react";
 import { CouponSalesOrderRecord } from "@/services/admin/coupon.service";
 import AdminPagination from "@/components/admin/common/AdminPagination";
@@ -111,7 +111,7 @@ export default function CouponSalesOrdersTable({
             ATTRIBUTED ORDERS
           </h2>
           <p className="text-[11px] text-muted-foreground">
-            Orders generated using your assigned coupons
+            Orders generated using assigned coupons with customer savings and manager earnings
           </p>
         </div>
         <div className="inline-flex items-center px-2 py-0.5 rounded-lg bg-secondary text-[11px] font-mono font-semibold text-muted-foreground border border-border/60">
@@ -120,22 +120,23 @@ export default function CouponSalesOrdersTable({
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-left border-collapse text-xs">
+        <table className="w-full text-left border-collapse text-xs min-w-[840px]">
           <thead>
             <tr className="border-b border-border/80 bg-secondary/30 text-muted-foreground font-mono font-semibold uppercase tracking-wider text-[10px]">
               <th className="py-2.5 px-4">ORDER</th>
               <th className="py-2.5 px-4">DATE</th>
               <th className="py-2.5 px-4">CUSTOMER</th>
               <th className="py-2.5 px-4">COUPON</th>
-              <th className="py-2.5 px-4 text-right">DISCOUNT</th>
-              <th className="py-2.5 px-4 text-right">TOTAL</th>
+              <th className="py-2.5 px-4 text-right">CUSTOMER DISCOUNT</th>
+              <th className="py-2.5 px-4 text-right">MANAGER EARNING</th>
+              <th className="py-2.5 px-4 text-right">ORDER TOTAL</th>
               <th className="py-2.5 px-4 text-center">STATUS</th>
               <th className="py-2.5 px-4 text-right">ACTION</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border/50">
             {loading ? (
-              // Polished Table Skeletons to prevent layout shifts
+              // Polished Table Skeletons
               Array.from({ length: Math.min(5, typeof perPage === "number" ? perPage : 5) }).map((_, idx) => (
                 <tr key={`skeleton-${idx}`} className="animate-pulse">
                   <td className="py-3.5 px-4">
@@ -155,6 +156,9 @@ export default function CouponSalesOrdersTable({
                     <div className="h-3.5 w-14 bg-secondary/50 rounded-md ml-auto" />
                   </td>
                   <td className="py-3.5 px-4 text-right">
+                    <div className="h-3.5 w-14 bg-secondary/50 rounded-md ml-auto" />
+                  </td>
+                  <td className="py-3.5 px-4 text-right">
                     <div className="h-4 w-18 bg-secondary/60 rounded-md ml-auto" />
                   </td>
                   <td className="py-3.5 px-4 text-center">
@@ -167,7 +171,7 @@ export default function CouponSalesOrdersTable({
               ))
             ) : orders.length === 0 ? (
               <tr>
-                <td colSpan={8} className="py-14 text-center">
+                <td colSpan={9} className="py-14 text-center">
                   <div className="max-w-xs mx-auto flex flex-col items-center">
                     <div className="p-3 rounded-2xl bg-secondary/50 text-muted-foreground mb-2.5">
                       {search ? <SearchX size={22} /> : <ShoppingBag size={22} />}
@@ -186,11 +190,14 @@ export default function CouponSalesOrdersTable({
             ) : (
               orders.map((order) => {
                 const couponCode = order.coupon_code || order.coupon?.code || "COUPON";
-                const discountType = order.coupon?.discount_type;
-                const discountVal = order.coupon?.discount_value;
-                const discountAmount = Number(order.discount_amount || 0);
                 const totalAmount = Number(order.total_amount || 0);
                 const currency = order.currency || "USD";
+
+                const hasKnownCustomerDiscount = order.coupon_discount_amount !== null && order.coupon_discount_amount !== undefined;
+                const isLegacyUnknownDiscount = Boolean(order.is_coupon_discount_unknown || (!hasKnownCustomerDiscount && order.coupon_id));
+
+                const canViewCommission = order.can_view_commission !== false;
+                const hasCommissionAmount = order.coupon_manager_commission_amount !== null && order.coupon_manager_commission_amount !== undefined;
 
                 return (
                   <tr
@@ -216,7 +223,7 @@ export default function CouponSalesOrdersTable({
                     </td>
 
                     {/* Customer */}
-                    <td className="py-3 px-4 max-w-[200px]">
+                    <td className="py-3 px-4 max-w-[180px]">
                       <div className="flex items-center gap-2 min-w-0">
                         <div className="p-1 rounded-md bg-secondary text-muted-foreground shrink-0">
                           <UserIcon size={11} />
@@ -239,17 +246,49 @@ export default function CouponSalesOrdersTable({
                       <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-primary/10 border border-primary/20 text-primary">
                         <Tag size={11} />
                         <span className="font-mono font-bold">{couponCode}</span>
-                        {discountVal !== undefined && (
-                          <span className="text-[10px] opacity-75 font-mono">
-                            ({discountType === "percentage" ? `${discountVal}%` : `$${discountVal}`})
-                          </span>
-                        )}
                       </div>
                     </td>
 
-                    {/* Discount */}
-                    <td className="py-3 px-4 text-right font-medium text-amber-600 dark:text-amber-400 font-mono whitespace-nowrap">
-                      -{formatCurrency(discountAmount, currency)}
+                    {/* Customer Discount (Critical Correction A) */}
+                    <td className="py-3 px-4 text-right whitespace-nowrap font-mono">
+                      {hasKnownCustomerDiscount ? (
+                        <span className="font-medium text-amber-600 dark:text-amber-400">
+                          -{formatCurrency(Number(order.coupon_discount_amount), currency)}
+                        </span>
+                      ) : isLegacyUnknownDiscount ? (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60" title="Historical order placed before dedicated coupon discount snapshots were tracked">
+                          Historical — not recorded
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">$0.00</span>
+                      )}
+                    </td>
+
+                    {/* Manager Earning (Server-side Access Control) */}
+                    <td className="py-3 px-4 text-right whitespace-nowrap">
+                      {!canViewCommission ? (
+                        <span className="inline-flex items-center gap-1 text-muted-foreground font-mono text-[11px]" title="Commission details are restricted to the assigned manager and Super Admin">
+                          <Lock size={10} />
+                          <span>—</span>
+                        </span>
+                      ) : hasCommissionAmount ? (
+                        <div>
+                          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 block">
+                            +{formatCurrency(Number(order.coupon_manager_commission_amount), currency)}
+                          </span>
+                          {order.coupon_manager_name && (
+                            <span className="text-[10px] text-muted-foreground truncate max-w-[120px] block ml-auto font-sans" title={`Earned by ${order.coupon_manager_name}`}>
+                              {order.coupon_manager_name}
+                            </span>
+                          )}
+                        </div>
+                      ) : order.coupon_id ? (
+                        <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">
+                          Not configured — historical
+                        </span>
+                      ) : (
+                        <span className="font-mono text-muted-foreground">$0.00</span>
+                      )}
                     </td>
 
                     {/* Order Total */}
@@ -268,11 +307,11 @@ export default function CouponSalesOrdersTable({
                         type="button"
                         onClick={() => onViewOrder(order)}
                         className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg bg-secondary hover:bg-primary hover:text-primary-foreground text-foreground border border-border/60 transition-all cursor-pointer shadow-2xs"
+                        title="View order details and financial breakdown"
                         id={`btn-view-order-${order.id}`}
-                        title="View order details"
                       >
                         <Eye size={12} />
-                        <span>View</span>
+                        <span>Details</span>
                       </button>
                     </td>
                   </tr>
@@ -283,17 +322,24 @@ export default function CouponSalesOrdersTable({
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <AdminPagination
-        currentPage={currentPage}
-        totalPages={lastPage}
-        totalItems={totalItems}
-        perPage={perPage}
-        onPageChange={onPageChange}
-        onPerPageChange={onPerPageChange}
-        itemName="attributed orders"
-        idPrefix="coupon-sales-orders-pagination"
-      />
+      {/* Pagination Bar */}
+      {totalItems > 0 && (
+        <div className="border-t border-border/80 px-4 py-3 bg-secondary/10 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="text-[11px] text-muted-foreground font-mono">
+            Showing Page <span className="font-bold text-foreground">{currentPage}</span> of{" "}
+            <span className="font-bold text-foreground">{Math.max(1, lastPage)}</span> ({totalItems} orders)
+          </div>
+
+          <AdminPagination
+            currentPage={currentPage}
+            totalPages={Math.max(1, lastPage)}
+            totalItems={totalItems}
+            perPage={typeof perPage === "number" ? (perPage as AdminPageSize) : perPage}
+            onPageChange={onPageChange}
+            onPerPageChange={onPerPageChange}
+          />
+        </div>
+      )}
     </div>
   );
 }

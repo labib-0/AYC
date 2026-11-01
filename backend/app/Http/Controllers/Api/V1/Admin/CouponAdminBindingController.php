@@ -68,10 +68,33 @@ class CouponAdminBindingController extends ApiController
         $binding = $this->bindingService->bind(
             couponId: (int) $request->input('coupon_id'),
             adminUserId: (int) $request->input('admin_user_id'),
-            actor: $user
+            actor: $user,
+            isCommissionOwner: (bool) $request->input('is_commission_owner', false)
         );
 
         return $this->success($binding, 'Coupon successfully bound to administrator', 201);
+    }
+
+    /**
+     * PUT /api/v1/admin/coupon-bindings/{couponId}/commission-owner
+     * Designate or unassign the commission owner for a coupon. Requires Super Admin or coupon.edit permission.
+     */
+    public function setCommissionOwner(Request $request, int $couponId): JsonResponse
+    {
+        $user = $request->user();
+        if (!$user->isSuperAdmin() && !$this->authorization->can($user, 'coupon.edit')) {
+            return $this->forbidden("Forbidden: you do not have permission to designate coupon commission owners.");
+        }
+
+        $validated = $request->validate([
+            'admin_user_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+
+        $adminUserId = $request->filled('admin_user_id') ? (int) $request->input('admin_user_id') : null;
+
+        $coupon = $this->bindingService->setCommissionOwner($couponId, $adminUserId, $user);
+
+        return $this->success($coupon, 'Coupon commission owner updated successfully');
     }
 
     /**

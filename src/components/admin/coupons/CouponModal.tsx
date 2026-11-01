@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from "react";
-import { X, Tag, Loader2, Save } from "lucide-react";
-import { CouponRecord, CouponDiscountType } from "@/services/admin/coupon.service";
+import { X, Tag, Loader2, Save, DollarSign, Calculator, UserCheck, Percent, HelpCircle, Shield } from "lucide-react";
+import { CouponRecord, CouponDiscountType, adminCouponService } from "@/services/admin/coupon.service";
 
 export interface CouponModalProps {
   isOpen: boolean;
@@ -9,13 +9,19 @@ export interface CouponModalProps {
   onSave: (data: Partial<CouponRecord>) => Promise<void>;
 }
 
+interface EligibleAdmin {
+  id: number;
+  name: string;
+  email: string;
+}
+
 export default function CouponModal({
   isOpen,
   onClose,
   coupon,
   onSave,
 }: CouponModalProps) {
-  // Form State - string-based to eliminate HTML5 number input leading zero bugs (e.g. "01000")
+  // ── Section A: Customer Discount Form State ─────────────────────────────
   const [code, setCode] = useState("");
   const [discountType, setDiscountType] = useState<CouponDiscountType>("percentage");
   const [discountValue, setDiscountValue] = useState<string>("10");
@@ -25,9 +31,36 @@ export default function CouponModal({
   const [expiresAt, setExpiresAt] = useState("");
   const [isActive, setIsActive] = useState(true);
 
-  // UX State
+  // ── Section B: Coupon Manager Earning Form State ────────────────────────
+  const [managerCommissionType, setManagerCommissionType] = useState<"percentage" | "flat">("percentage");
+  const [managerCommissionValue, setManagerCommissionValue] = useState<string>("5");
+  const [commissionOwnerUserId, setCommissionOwnerUserId] = useState<number | null>(null);
+
+  // ── Admin Selection & UX State ──────────────────────────────────────────
+  const [eligibleAdmins, setEligibleAdmins] = useState<EligibleAdmin[]>([]);
+  const [loadingAdmins, setLoadingAdmins] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+
+  // Load eligible administrators for Commission Owner selection
+  useEffect(() => {
+    if (isOpen) {
+      setLoadingAdmins(true);
+      adminCouponService
+        .getEligibleAdmins()
+        .then((admins) => {
+          setEligibleAdmins(
+            admins.map((a) => ({ id: a.id, name: a.name, email: a.email }))
+          );
+        })
+        .catch(() => {
+          // graceful fallback
+        })
+        .finally(() => {
+          setLoadingAdmins(false);
+        });
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (isOpen) {
@@ -60,6 +93,19 @@ export default function CouponModal({
         );
         setExpiresAt(coupon.expires_at ? coupon.expires_at.split("T")[0] : "");
         setIsActive(Boolean(coupon.is_active));
+
+        // Commission values
+        setManagerCommissionType(
+          coupon.manager_commission_type === "flat" ? "flat" : "percentage"
+        );
+        setManagerCommissionValue(
+          coupon.manager_commission_value !== undefined && coupon.manager_commission_value !== null
+            ? String(coupon.manager_commission_value)
+            : "5"
+        );
+        setCommissionOwnerUserId(
+          coupon.commission_owner_user_id ?? (coupon.commission_owner?.id ?? null)
+        );
       } else {
         // Fresh Add form
         setCode("");
@@ -70,6 +116,10 @@ export default function CouponModal({
         setUsageLimit("100");
         setExpiresAt("");
         setIsActive(true);
+
+        setManagerCommissionType("percentage");
+        setManagerCommissionValue("5");
+        setCommissionOwnerUserId(null);
       }
       setErrors({});
     }
@@ -115,9 +165,36 @@ export default function CouponModal({
     return clean;
   };
 
+  // ── Live Simulation Calculations ($1,000 Order Subtotal) ────────────────
+  const simSubtotal = 1000;
+  const numDiscVal = parseFloat(discountValue) || 0;
+  const numMaxDisc = parseFloat(maxDiscount) || 0;
+
+  let simCustomerDiscount = 0;
+  if (discountType === "percentage") {
+    simCustomerDiscount = (simSubtotal * Math.min(100, Math.max(0, numDiscVal))) / 100;
+    if (numMaxDisc > 0) {
+      simCustomerDiscount = Math.min(simCustomerDiscount, numMaxDisc);
+    }
+  } else {
+    simCustomerDiscount = Math.min(simSubtotal, Math.max(0, numDiscVal));
+  }
+  simCustomerDiscount = Math.round(simCustomerDiscount * 100) / 100;
+
+  const simNetMerchandise = Math.max(0, Math.round((simSubtotal - simCustomerDiscount) * 100) / 100);
+
+  const numCommVal = parseFloat(managerCommissionValue) || 0;
+  let simManagerEarning = 0;
+  if (managerCommissionType === "percentage") {
+    simManagerEarning = Math.round(((simNetMerchandise * Math.min(100, Math.max(0, numCommVal))) / 100) * 100) / 100;
+  } else {
+    simManagerEarning = Math.min(simNetMerchandise, Math.max(0, numCommVal));
+  }
+
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
 
+    // Section A Validation
     const cleanCode = code.trim().toUpperCase();
     if (!cleanCode) {
       errs.code = "Coupon code is required.";
@@ -153,6 +230,14 @@ export default function CouponModal({
       }
     }
 
+    // Section B Validation (Manager Earning)
+    const commNum = parseFloat(managerCommissionValue);
+    if (isNaN(commNum) || commNum <= 0) {
+      errs.managerCommissionValue = "Manager earning value must be greater than zero.";
+    } else if (managerCommissionType === "percentage" && commNum > 100) {
+      errs.managerCommissionValue = "Manager earning percentage cannot exceed 100%.";
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -174,6 +259,7 @@ export default function CouponModal({
         usageLimit.trim() !== "" && parseInt(usageLimit, 10) > 0
           ? parseInt(usageLimit, 10)
           : null;
+      const parsedCommissionValue = parseFloat(managerCommissionValue);
 
       const payload: Partial<CouponRecord> = {
         code: code.trim().toUpperCase(),
@@ -184,6 +270,9 @@ export default function CouponModal({
         usage_limit: parsedUsageLimit,
         expires_at: expiresAt ? `${expiresAt}T23:59:59.000Z` : null,
         is_active: isActive,
+        manager_commission_type: managerCommissionType,
+        manager_commission_value: parsedCommissionValue,
+        commission_owner_user_id: commissionOwnerUserId,
       };
 
       await onSave(payload);
@@ -199,6 +288,9 @@ export default function CouponModal({
         if (apiErr.errors.max_discount?.[0]) fieldErrors.maxDiscount = apiErr.errors.max_discount[0];
         if (apiErr.errors.usage_limit?.[0]) fieldErrors.usageLimit = apiErr.errors.usage_limit[0];
         if (apiErr.errors.expires_at?.[0]) fieldErrors.expiresAt = apiErr.errors.expires_at[0];
+        if (apiErr.errors.manager_commission_type?.[0]) fieldErrors.managerCommissionType = apiErr.errors.manager_commission_type[0];
+        if (apiErr.errors.manager_commission_value?.[0]) fieldErrors.managerCommissionValue = apiErr.errors.manager_commission_value[0];
+        if (apiErr.errors.commission_owner_user_id?.[0]) fieldErrors.commissionOwnerUserId = apiErr.errors.commission_owner_user_id[0];
         fieldErrors.form = apiErr.message || "Please correct the highlighted fields.";
         setErrors(fieldErrors);
       } else {
@@ -236,21 +328,21 @@ export default function CouponModal({
 
       {/* Modal Dialog Content */}
       <div
-        className="relative bg-card w-full max-w-lg rounded-2xl border border-border shadow-2xl overflow-hidden my-8 z-10 animate-in zoom-in-95 duration-150"
+        className="relative bg-card w-full max-w-2xl rounded-2xl border border-border shadow-2xl overflow-hidden my-8 z-10 animate-in zoom-in-95 duration-150 flex flex-col max-h-[92vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-border/80 bg-secondary/30">
+        <div className="flex items-center justify-between p-4 sm:p-5 border-b border-border/80 bg-secondary/30 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-xl bg-primary/10 text-primary">
               <Tag size={18} />
             </div>
             <div>
               <h2 id="coupon-modal-title" className="text-sm sm:text-base font-bold text-foreground">
-                {coupon ? "Edit Coupon" : "Create Coupon"}
+                {coupon ? "Edit Coupon & Commission" : "Create Coupon & Commission"}
               </h2>
               <p className="text-[11px] text-muted-foreground">
-                Configure discount type (Percentage or Flat Amount), minimum order subtotal, and redemption limits.
+                Configure both independent values: customer savings and coupon manager earnings.
               </p>
             </div>
           </div>
@@ -265,209 +357,357 @@ export default function CouponModal({
           </button>
         </div>
 
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4">
+        {/* Scrollable Form Body */}
+        <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-6 overflow-y-auto flex-1">
           {errors.form && (
             <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/20 text-xs text-red-600 dark:text-red-400 font-medium">
               {errors.form}
             </div>
           )}
 
-          {/* Coupon Code */}
-          <div className="space-y-1">
-            <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-              <span>
-                Coupon Code <span className="text-red-500">*</span>
+          {/* ══════════════════════════════════════════════════════════════ */}
+          {/* SECTION A — CUSTOMER DISCOUNT                                 */}
+          {/* ══════════════════════════════════════════════════════════════ */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 pb-2 border-b border-border/70">
+              <span className="p-1 rounded-md bg-primary/10 text-primary">
+                <Percent size={13} />
               </span>
-              <span className="text-[10px] text-muted-foreground font-normal">Uppercase, alphanumeric</span>
-            </label>
-            <input
-              type="text"
-              value={code}
-              onChange={(e) => {
-                setCode(e.target.value.toUpperCase());
-                clearFieldError("code");
-              }}
-              placeholder="e.g. WHOLESALE10, BULK50"
-              className={`w-full px-3 py-2 text-xs rounded-xl border bg-background font-mono tracking-wider focus:outline-none focus:ring-1 focus:ring-primary ${
-                errors.code ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
-              }`}
-              id="input-coupon-code"
-            />
-            {errors.code && <p className="text-[11px] text-red-500">{errors.code}</p>}
-          </div>
-
-          {/* Discount Type & Value */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">
-                Discount Type <span className="text-red-500">*</span>
-              </label>
-              <select
-                value={discountType}
-                onChange={(e) => {
-                  const newType = e.target.value as CouponDiscountType;
-                  setDiscountType(newType);
-                  if (newType === "flat") {
-                    setMaxDiscount("");
-                  }
-                  clearFieldError("discountType");
-                  clearFieldError("discountValue");
-                  clearFieldError("maxDiscount");
-                }}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-                id="select-modal-discount-type"
-              >
-                <option value="percentage">Percentage (%)</option>
-                <option value="flat">Flat Amount ($)</option>
-              </select>
-              {errors.discountType && <p className="text-[11px] text-red-500">{errors.discountType}</p>}
+              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
+                SECTION A: CUSTOMER DISCOUNT (WHAT BUYER SAVES)
+              </h3>
             </div>
 
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">
-                Discount Value <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={discountValue}
-                  onChange={(e) => {
-                    setDiscountValue(sanitizeNumericInput(e.target.value, true));
-                    clearFieldError("discountValue");
-                  }}
-                  placeholder={discountType === "percentage" ? "10" : "50"}
-                  className={`w-full pl-3 pr-8 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
-                    errors.discountValue ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
-                  }`}
-                  id="input-discount-value"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-semibold">
-                  {discountType === "percentage" ? "%" : "$"}
-                </span>
-              </div>
-              {errors.discountValue && <p className="text-[11px] text-red-500">{errors.discountValue}</p>}
-            </div>
-          </div>
-
-          {/* Min Spend (Mandatory) & Max Discount (Optional) */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">
-                Min. Order Subtotal ($) <span className="text-red-500">*</span>
-              </label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-semibold">$</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={minSpend}
-                  onChange={(e) => {
-                    setMinSpend(sanitizeNumericInput(e.target.value, true));
-                    clearFieldError("minSpend");
-                  }}
-                  placeholder="1000"
-                  className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
-                    errors.minSpend ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
-                  }`}
-                  id="input-min-spend"
-                />
-              </div>
-              {errors.minSpend ? (
-                <p className="text-[11px] text-red-500">{errors.minSpend}</p>
-              ) : (
-                <p className="text-[10px] text-muted-foreground">
-                  Order subtotal must meet or exceed this amount.
-                </p>
-              )}
-            </div>
-
+            {/* Coupon Code */}
             <div className="space-y-1">
               <label className="text-xs font-semibold text-foreground flex items-center justify-between">
-                <span>Max Discount Cap ($)</span>
-                {discountType === "flat" && (
-                  <span className="text-[10px] text-muted-foreground font-normal">N/A for Flat</span>
-                )}
+                <span>
+                  Coupon Code <span className="text-red-500">*</span>
+                </span>
+                <span className="text-[10px] text-muted-foreground font-normal">Uppercase, alphanumeric</span>
               </label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground font-semibold">$</span>
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  value={discountType === "flat" ? "" : maxDiscount}
-                  disabled={discountType === "flat"}
+              <input
+                type="text"
+                value={code}
+                onChange={(e) => {
+                  setCode(e.target.value.toUpperCase());
+                  clearFieldError("code");
+                }}
+                placeholder="e.g. WHOLESALE10, BULK50"
+                className={`w-full px-3 py-2 text-xs rounded-xl border bg-background font-mono tracking-wider focus:outline-none focus:ring-1 focus:ring-primary ${
+                  errors.code ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                }`}
+                id="input-coupon-code"
+              />
+              {errors.code && <p className="text-[11px] text-red-500">{errors.code}</p>}
+            </div>
+
+            {/* Discount Type & Value */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Discount Type <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={discountType}
                   onChange={(e) => {
-                    setMaxDiscount(sanitizeNumericInput(e.target.value, true));
+                    const newType = e.target.value as CouponDiscountType;
+                    setDiscountType(newType);
+                    if (newType === "flat") {
+                      setMaxDiscount("");
+                    }
+                    clearFieldError("discountType");
+                    clearFieldError("discountValue");
                     clearFieldError("maxDiscount");
                   }}
-                  placeholder={discountType === "flat" ? "N/A for Flat Amount" : "0 (Unlimited)"}
-                  className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
-                    discountType === "flat"
-                      ? "opacity-50 cursor-not-allowed bg-muted text-muted-foreground"
-                      : errors.maxDiscount
-                      ? "border-red-500 ring-1 ring-red-500/40"
-                      : "border-border"
-                  }`}
-                  id="input-max-discount"
-                />
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                  id="select-modal-discount-type"
+                >
+                  <option value="percentage">Percentage (%)</option>
+                  <option value="flat">Flat Amount ($)</option>
+                </select>
+                {errors.discountType && <p className="text-[11px] text-red-500">{errors.discountType}</p>}
               </div>
-              {errors.maxDiscount ? (
-                <p className="text-[11px] text-red-500">{errors.maxDiscount}</p>
-              ) : (
-                <p className="text-[10px] text-muted-foreground">
-                  {discountType === "flat"
-                    ? "Flat amount discounts apply directly without percentage capping."
-                    : "Optional cap for percentage discounts."}
-                </p>
-              )}
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Discount Value <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2 text-xs text-muted-foreground font-semibold">
+                    {discountType === "percentage" ? "%" : "$"}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={discountValue}
+                    onChange={(e) => {
+                      setDiscountValue(sanitizeNumericInput(e.target.value, true));
+                      clearFieldError("discountValue");
+                    }}
+                    placeholder={discountType === "percentage" ? "10" : "50"}
+                    className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
+                      errors.discountValue ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                    }`}
+                    id="input-discount-value"
+                  />
+                </div>
+                {errors.discountValue && <p className="text-[11px] text-red-500">{errors.discountValue}</p>}
+              </div>
+            </div>
+
+            {/* Minimum Order Subtotal & Max Discount Cap */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Min. Order Subtotal ($)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2 text-xs text-muted-foreground font-semibold">$</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={minSpend}
+                    onChange={(e) => {
+                      setMinSpend(sanitizeNumericInput(e.target.value, true));
+                      clearFieldError("minSpend");
+                    }}
+                    placeholder="1000"
+                    className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
+                      errors.minSpend ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                    }`}
+                    id="input-min-spend"
+                  />
+                </div>
+                {errors.minSpend && <p className="text-[11px] text-red-500">{errors.minSpend}</p>}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Max Discount Cap ($)
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2 text-xs text-muted-foreground font-semibold">$</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    disabled={discountType === "flat"}
+                    value={discountType === "flat" ? "" : maxDiscount}
+                    onChange={(e) => {
+                      setMaxDiscount(sanitizeNumericInput(e.target.value, true));
+                      clearFieldError("maxDiscount");
+                    }}
+                    placeholder={discountType === "percentage" ? "e.g. 500 (Optional)" : "N/A for flat"}
+                    className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary disabled:opacity-50 disabled:bg-secondary/40 ${
+                      errors.maxDiscount ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                    }`}
+                    id="input-max-discount"
+                  />
+                </div>
+                {errors.maxDiscount && <p className="text-[11px] text-red-500">{errors.maxDiscount}</p>}
+              </div>
+            </div>
+
+            {/* Usage Limit & Expiration */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Total Usage Limit</label>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={usageLimit}
+                  onChange={(e) => {
+                    setUsageLimit(sanitizeNumericInput(e.target.value, false));
+                    clearFieldError("usageLimit");
+                  }}
+                  placeholder="e.g. 100 (Blank for unlimited)"
+                  className={`w-full px-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
+                    errors.usageLimit ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                  }`}
+                  id="input-usage-limit"
+                />
+                {errors.usageLimit && <p className="text-[11px] text-red-500">{errors.usageLimit}</p>}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">Expiration Date</label>
+                <input
+                  type="date"
+                  value={expiresAt}
+                  onChange={(e) => {
+                    setExpiresAt(e.target.value);
+                    clearFieldError("expiresAt");
+                  }}
+                  className={`w-full px-3 py-2 text-xs rounded-xl border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer ${
+                    errors.expiresAt ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                  }`}
+                  id="input-expires-at"
+                />
+                {errors.expiresAt && <p className="text-[11px] text-red-500">{errors.expiresAt}</p>}
+              </div>
             </div>
           </div>
 
-          {/* Usage Limit & Expiration */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Usage Limit</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={usageLimit}
-                onChange={(e) => {
-                  setUsageLimit(sanitizeNumericInput(e.target.value, false));
-                  clearFieldError("usageLimit");
-                }}
-                placeholder="0 (Unlimited)"
-                className={`w-full px-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
-                  errors.usageLimit ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
-                }`}
-                id="input-usage-limit"
-              />
-              {errors.usageLimit ? (
-                <p className="text-[11px] text-red-500">{errors.usageLimit}</p>
-              ) : (
-                <p className="text-[10px] text-muted-foreground">Maximum total redemptions (leave blank for unlimited).</p>
-              )}
+          {/* ══════════════════════════════════════════════════════════════ */}
+          {/* SECTION B — COUPON MANAGER EARNING                            */}
+          {/* ══════════════════════════════════════════════════════════════ */}
+          <div className="space-y-4 pt-2">
+            <div className="flex items-center gap-2 pb-2 border-b border-border/70">
+              <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <DollarSign size={13} />
+              </span>
+              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
+                SECTION B: COUPON MANAGER EARNING (WHAT ASSIGNED MANAGER RECEIVES)
+              </h3>
             </div>
 
+            {/* Manager Earning Type & Value */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Manager Earning Type <span className="text-red-500">*</span>
+                </label>
+                <select
+                  value={managerCommissionType}
+                  onChange={(e) => {
+                    setManagerCommissionType(e.target.value as "percentage" | "flat");
+                    clearFieldError("managerCommissionType");
+                    clearFieldError("managerCommissionValue");
+                  }}
+                  className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+                  id="select-manager-commission-type"
+                >
+                  <option value="percentage">Percentage (%) of Net Merchandise</option>
+                  <option value="flat">Flat Dollar Amount ($) per Order</option>
+                </select>
+                {errors.managerCommissionType && (
+                  <p className="text-[11px] text-red-500">{errors.managerCommissionType}</p>
+                )}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-foreground">
+                  Manager Earning Value <span className="text-red-500">*</span>
+                </label>
+                <div className="relative">
+                  <span className="absolute left-3 top-2 text-xs text-muted-foreground font-semibold">
+                    {managerCommissionType === "percentage" ? "%" : "$"}
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    value={managerCommissionValue}
+                    onChange={(e) => {
+                      setManagerCommissionValue(sanitizeNumericInput(e.target.value, true));
+                      clearFieldError("managerCommissionValue");
+                    }}
+                    placeholder={managerCommissionType === "percentage" ? "5" : "25"}
+                    className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
+                      errors.managerCommissionValue ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                    }`}
+                    id="input-manager-commission-value"
+                  />
+                </div>
+                {errors.managerCommissionValue && (
+                  <p className="text-[11px] text-red-500">{errors.managerCommissionValue}</p>
+                )}
+              </div>
+            </div>
+
+            <p className="text-[11px] text-muted-foreground">
+              {managerCommissionType === "percentage"
+                ? "Percentage commission is computed authoritatively on net merchandise (Subtotal minus all customer discounts). Taxes, shipping, and freight are strictly excluded."
+                : "Flat commission is paid per qualifying order, capped at net merchandise value."}
+            </p>
+
+            {/* Commission Owner Selector */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground">Expiration Date</label>
-              <input
-                type="date"
-                value={expiresAt}
+              <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <UserCheck size={13} className="text-primary" />
+                  <span>Commission Owner (Designated Administrator)</span>
+                </span>
+                <span className="text-[10px] text-muted-foreground">Optional at creation</span>
+              </label>
+
+              <select
+                value={commissionOwnerUserId !== null ? String(commissionOwnerUserId) : ""}
                 onChange={(e) => {
-                  setExpiresAt(e.target.value);
-                  clearFieldError("expiresAt");
+                  const val = e.target.value ? Number(e.target.value) : null;
+                  setCommissionOwnerUserId(val);
+                  clearFieldError("commissionOwnerUserId");
                 }}
-                className={`w-full px-3 py-2 text-xs rounded-xl border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer ${
-                  errors.expiresAt ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
-                }`}
-                id="input-expires-at"
-              />
-              {errors.expiresAt ? (
-                <p className="text-[11px] text-red-500">{errors.expiresAt}</p>
-              ) : (
-                <p className="text-[10px] text-muted-foreground">Leave blank if the coupon does not expire.</p>
+                disabled={loadingAdmins}
+                className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer disabled:opacity-50"
+                id="select-commission-owner"
+              >
+                <option value="">Unassigned (No commission owner designated)</option>
+                {eligibleAdmins.map((admin) => (
+                  <option key={admin.id} value={admin.id}>
+                    {admin.name} ({admin.email})
+                  </option>
+                ))}
+              </select>
+              {errors.commissionOwnerUserId && (
+                <p className="text-[11px] text-red-500">{errors.commissionOwnerUserId}</p>
               )}
+              <p className="text-[10px] text-muted-foreground">
+                Only this designated administrator will earn commissions from this coupon. When saved, this administrator will be automatically bound as the commission owner. Other bound administrators can view the coupon but do not receive commissions.
+              </p>
+            </div>
+
+            {/* ── Live Calculation Simulation Preview Card ────────────── */}
+            <div className="p-3.5 rounded-xl bg-secondary/35 border border-border/80 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <Calculator size={13} className="text-primary" />
+                  <span>Live Calculation Simulation ($1,000 Order Subtotal)</span>
+                </span>
+                <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
+                  Real-time
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div className="p-2 rounded-lg bg-card border border-border/60">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Order Subtotal</span>
+                  <span className="font-mono font-semibold text-foreground text-xs">$1,000.00</span>
+                </div>
+
+                <div className="p-2 rounded-lg bg-card border border-border/60">
+                  <span className="text-[10px] font-bold uppercase text-amber-600 dark:text-amber-400 block">
+                    Customer Saves
+                  </span>
+                  <span className="font-mono font-semibold text-amber-600 dark:text-amber-400 text-xs">
+                    -${simCustomerDiscount.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="p-2 rounded-lg bg-card border border-border/60">
+                  <span className="text-[10px] font-bold uppercase text-muted-foreground block">Net Merchandise</span>
+                  <span className="font-mono font-semibold text-foreground text-xs">
+                    ${simNetMerchandise.toFixed(2)}
+                  </span>
+                </div>
+
+                <div className="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                  <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 block">
+                    Manager Earns
+                  </span>
+                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-xs">
+                    +${simManagerEarning.toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="text-[10px] text-muted-foreground italic flex items-center justify-between">
+                <span>
+                  Customer gets {discountType === "percentage" ? `${numDiscVal}%` : `$${numDiscVal}`} off • Manager earns{" "}
+                  {managerCommissionType === "percentage"
+                    ? `${numCommVal}% of $${simNetMerchandise.toFixed(2)} net`
+                    : `$${numCommVal.toFixed(2)} flat`}
+                </span>
+              </div>
             </div>
           </div>
 

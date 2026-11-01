@@ -1,5 +1,5 @@
 import React from "react";
-import { Tag, SearchX } from "lucide-react";
+import { Tag, SearchX, UserCheck } from "lucide-react";
 import { CouponRecord } from "@/services/admin/coupon.service";
 import CouponRow from "./CouponRow";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -28,6 +28,7 @@ export default function CouponTable({
   onResetFilters,
 }: CouponTableProps) {
   const { can } = useAdminAuth();
+
   // 1. Loading Skeleton
   if (loading) {
     return (
@@ -76,7 +77,7 @@ export default function CouponTable({
           No coupons yet
         </h3>
         <p className="text-xs text-muted-foreground max-w-sm">
-          Create percentage or flat discount coupons with minimum order requirements.
+          Create coupons with independent customer discount savings and coupon manager earnings.
         </p>
         {can("coupon.create") && (
           <button
@@ -96,15 +97,14 @@ export default function CouponTable({
     <div className="bg-card rounded-2xl border border-border/80 shadow-2xs overflow-hidden min-w-0 w-full">
       {/* Desktop Table View */}
       <div className="hidden md:block overflow-x-auto subtle-scrollbar">
-        <table className="w-full text-left border-collapse min-w-[680px]">
+        <table className="w-full text-left border-collapse min-w-[760px]">
           <thead>
             <tr className="border-b border-border/80 bg-secondary/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
               <th className="py-3 px-4">Coupon Code</th>
-              <th className="py-3 px-4">Type</th>
-              <th className="py-3 px-4">Discount</th>
-              <th className="py-3 px-4">Min. Order</th>
+              <th className="py-3 px-4">Customer Discount</th>
+              <th className="py-3 px-4">Manager Earning</th>
               <th className="py-3 px-4">Usage</th>
-              <th className="py-3 px-4">Expires</th>
+              <th className="py-3 px-4">Commission Owner</th>
               <th className="py-3 px-4">Status</th>
               <th className="py-3 px-4 text-right">Actions</th>
             </tr>
@@ -127,6 +127,8 @@ export default function CouponTable({
       <div className="md:hidden divide-y divide-border/60" data-testid="coupons-mobile-cards">
         {coupons.map((coupon) => {
           const isPercentage = coupon.discount_type === "percentage";
+          const commissionOwner = coupon.commission_owner || coupon.commissionOwner;
+
           return (
             <div key={coupon.id} className="p-4 space-y-3" data-testid={`coupon-card-${coupon.id}`}>
               <div className="flex items-start justify-between gap-2">
@@ -134,17 +136,12 @@ export default function CouponTable({
                   <span className="font-mono font-bold text-xs text-foreground tracking-wider px-2 py-0.5 rounded bg-secondary border border-border break-all inline-block">
                     {coupon.code}
                   </span>
-                  <p className="text-[11px] text-muted-foreground">
-                    {isPercentage ? "Percentage" : "Flat Discount"}
-                  </p>
+                  <div className="text-[11px] text-muted-foreground">
+                    Min. Order: ${Number(coupon.min_spend || 0).toFixed(2)}
+                  </div>
                 </div>
 
                 <div className="text-right space-y-0.5 shrink-0">
-                  <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400 block">
-                    {isPercentage
-                      ? `${coupon.discount_value}%`
-                      : `$${coupon.discount_value}`}
-                  </span>
                   {coupon.is_active ? (
                     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
                       Active
@@ -157,24 +154,47 @@ export default function CouponTable({
                 </div>
               </div>
 
+              {/* Financial Comparisons */}
               <div className="grid grid-cols-2 gap-2 text-[11px] bg-secondary/30 p-2.5 rounded-xl border border-border/60">
                 <div className="min-w-0">
-                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Min. Order</span>
-                  <span className="font-mono font-medium text-foreground truncate block">
-                    ${coupon.min_spend ? Number(coupon.min_spend).toFixed(2) : "0.00"}
+                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Customer Saves</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 truncate block">
+                    {isPercentage ? `${coupon.discount_value}% OFF` : `$${coupon.discount_value} OFF`}
                   </span>
                 </div>
                 <div className="min-w-0">
-                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Usage</span>
-                  <span className="font-mono font-medium text-foreground truncate block">
-                    {coupon.usage_count ?? 0} / {coupon.usage_limit ? coupon.usage_limit : "∞"}
+                  <span className="text-muted-foreground block text-[10px] uppercase font-semibold">Manager Earns</span>
+                  <span className="font-bold text-emerald-600 dark:text-emerald-400 truncate block">
+                    {coupon.manager_commission_type && coupon.manager_commission_value !== null && Number(coupon.manager_commission_value) > 0
+                      ? (coupon.manager_commission_type === "percentage" ? `${coupon.manager_commission_value}% net` : `$${coupon.manager_commission_value} flat`)
+                      : "Not configured"}
                   </span>
                 </div>
               </div>
 
+              {/* Owner & Usage */}
+              <div className="flex items-center justify-between text-[11px] px-1 text-muted-foreground">
+                <div className="flex items-center gap-1 truncate max-w-[180px]">
+                  <span className="text-[10px] font-medium text-muted-foreground">Owner:</span>
+                  {commissionOwner ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-primary/10 text-primary border border-primary/20 truncate">
+                      <UserCheck size={10} />
+                      <span className="truncate">{commissionOwner.name}</span>
+                    </span>
+                  ) : (
+                    <span className="text-[10px] text-muted-foreground italic">Unassigned</span>
+                  )}
+                </div>
+
+                <div className="text-right font-mono text-[11px]">
+                  Usage: <span className="text-foreground font-semibold">{coupon.usage_count ?? 0}</span> / {coupon.usage_limit ? coupon.usage_limit : "∞"}
+                </div>
+              </div>
+
+              {/* Mobile Actions */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground pt-1 border-t border-border/40">
-                <span className="text-[11px] text-muted-foreground">
-                  {coupon.expires_at ? `Expires: ${new Date(coupon.expires_at).toLocaleDateString()}` : "No expiry"}
+                <span className="text-[10px] text-muted-foreground">
+                  {coupon.expires_at ? `Exp: ${new Date(coupon.expires_at).toLocaleDateString()}` : "No expiry"}
                 </span>
 
                 <div className="flex items-center gap-1.5">

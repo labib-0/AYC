@@ -4,7 +4,11 @@ import {
   Trash2, 
   CheckCircle2, 
   XCircle, 
-  Tag 
+  Tag,
+  UserCheck,
+  Percent,
+  DollarSign,
+  AlertCircle
 } from "lucide-react";
 import { CouponRecord } from "@/services/admin/coupon.service";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -25,69 +29,93 @@ export default function CouponRow({
   const { can } = useAdminAuth();
   const isExpired = coupon.expires_at ? new Date(coupon.expires_at) < new Date() : false;
   const isPercentage = coupon.discount_type === "percentage";
+  const commissionOwner = coupon.commission_owner || coupon.commissionOwner;
 
   return (
     <tr className="border-b border-border/60 hover:bg-secondary/20 transition-colors">
-      {/* 1. Code */}
+      {/* 1. Coupon Code */}
       <td className="py-3 px-4">
         <div className="flex items-center gap-2">
           <div className="p-1 rounded-md bg-secondary text-foreground">
             <Tag size={13} />
           </div>
-          <span className="font-mono font-bold text-xs text-foreground tracking-wider px-2 py-0.5 rounded bg-secondary/80 border border-border/80">
-            {coupon.code}
-          </span>
+          <div>
+            <span className="font-mono font-bold text-xs text-foreground tracking-wider px-2 py-0.5 rounded bg-secondary/80 border border-border/80">
+              {coupon.code}
+            </span>
+            {coupon.expires_at && (
+              <span className={`block text-[10px] mt-0.5 ${isExpired ? "text-red-500 font-medium" : "text-muted-foreground"}`}>
+                {isExpired ? "Expired" : `Exp: ${new Date(coupon.expires_at).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`}
+              </span>
+            )}
+          </div>
         </div>
       </td>
 
-      {/* 2. Type */}
+      {/* 2. Customer Discount */}
       <td className="py-3 px-4 whitespace-nowrap">
-        <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-medium bg-secondary text-foreground border border-border/60">
-          {isPercentage ? "Percentage" : "Flat Discount"}
-        </span>
+        <div className="text-xs font-bold text-foreground">
+          {isPercentage ? (
+            <span className="text-emerald-600 dark:text-emerald-400">
+              {coupon.discount_value}% OFF
+            </span>
+          ) : (
+            <span className="text-emerald-600 dark:text-emerald-400">
+              ${Number(coupon.discount_value).toFixed(2)} OFF
+            </span>
+          )}
+          {isPercentage && coupon.max_discount && Number(coupon.max_discount) > 0 && (
+            <span className="text-[10px] text-muted-foreground font-normal ml-1">
+              (Cap: ${Number(coupon.max_discount).toFixed(2)})
+            </span>
+          )}
+        </div>
+        <div className="text-[10px] text-muted-foreground font-mono">
+          Min. Order: ${Number(coupon.min_spend || 0).toFixed(2)}
+        </div>
       </td>
 
-      {/* 3. Discount Value */}
-      <td className="py-3 px-4 whitespace-nowrap text-xs font-bold text-foreground">
-        {isPercentage ? (
-          <span className="text-emerald-600 dark:text-emerald-400">
-            {coupon.discount_value}%
-          </span>
+      {/* 3. Manager Earning */}
+      <td className="py-3 px-4 whitespace-nowrap">
+        {coupon.manager_commission_type && coupon.manager_commission_value !== null && Number(coupon.manager_commission_value) > 0 ? (
+          <div>
+            <span className="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              {coupon.manager_commission_type === "percentage"
+                ? `${coupon.manager_commission_value}%`
+                : `$${Number(coupon.manager_commission_value).toFixed(2)} flat`}
+            </span>
+            <span className="text-[10px] text-muted-foreground block">
+              {coupon.manager_commission_type === "percentage" ? "of net merchandise" : "per qualifying order"}
+            </span>
+          </div>
         ) : (
-          <span className="text-emerald-600 dark:text-emerald-400">
-            ${coupon.discount_value}
+          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">
+            Not configured
           </span>
         )}
       </td>
 
-      {/* 4. Minimum Order */}
-      <td className="py-3 px-4 whitespace-nowrap text-xs font-mono text-foreground font-semibold">
-        ${coupon.min_spend ? Number(coupon.min_spend).toFixed(2) : "0.00"}
-      </td>
-
-      {/* 5. Usage */}
+      {/* 4. Usage */}
       <td className="py-3 px-4 whitespace-nowrap text-xs font-mono text-muted-foreground">
         <span className="text-foreground font-semibold">{coupon.usage_count ?? 0}</span>
         <span> / {coupon.usage_limit ? coupon.usage_limit : "∞"}</span>
       </td>
 
-      {/* 6. Expiry */}
-      <td className="py-3 px-4 whitespace-nowrap text-xs text-muted-foreground">
-        {coupon.expires_at ? (
-          <span className={isExpired ? "text-red-500 font-medium" : ""}>
-            {new Date(coupon.expires_at).toLocaleDateString("en-US", {
-              year: "numeric",
-              month: "short",
-              day: "numeric",
-            })}
-            {isExpired && " (Expired)"}
-          </span>
+      {/* 5. Commission Owner */}
+      <td className="py-3 px-4 whitespace-nowrap">
+        {commissionOwner ? (
+          <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-primary/10 text-primary border border-primary/20 max-w-[170px] truncate" title={`${commissionOwner.name} (${commissionOwner.email})`}>
+            <UserCheck size={11} className="shrink-0" />
+            <span className="truncate">{commissionOwner.name}</span>
+          </div>
         ) : (
-          <span>No expiry</span>
+          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">
+            Unassigned
+          </span>
         )}
       </td>
 
-      {/* 7. Status */}
+      {/* 6. Status */}
       <td className="py-3 px-4 whitespace-nowrap">
         {(can("coupon.activate") || can("coupon.deactivate") || can("coupon.edit")) ? (
           <button
@@ -125,7 +153,7 @@ export default function CouponRow({
         )}
       </td>
 
-      {/* 8. Actions */}
+      {/* 7. Actions */}
       <td className="py-3 px-4 whitespace-nowrap text-right">
         <div className="flex items-center justify-end gap-1.5">
           {can("coupon.edit") && (

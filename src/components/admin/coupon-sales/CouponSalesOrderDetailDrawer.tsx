@@ -12,7 +12,13 @@ import {
   Package, 
   AlertCircle,
   Loader2,
-  DollarSign
+  DollarSign,
+  Award,
+  Lock,
+  CheckCircle2,
+  Clock,
+  ShieldCheck,
+  Calculator
 } from "lucide-react";
 import { adminCouponService, CouponSalesOrderRecord } from "@/services/admin/coupon.service";
 
@@ -65,6 +71,42 @@ export default function CouponSalesOrderDetailDrawer({
 
   const displayOrder = fullOrder || order;
 
+  // Subtotal & Financial Breakdown
+  const subtotal = Number(displayOrder.subtotal || 0);
+  const hasKnownCouponDiscount = displayOrder.coupon_discount_amount !== null && displayOrder.coupon_discount_amount !== undefined;
+  const couponDiscountAmount = hasKnownCouponDiscount ? Number(displayOrder.coupon_discount_amount) : 0;
+  const manualDiscountAmount = Number(displayOrder.manual_discount_amount || 0);
+  const shippingCost = Number(displayOrder.shipping_cost || 0);
+  const taxAmount = Number(displayOrder.tax_amount || 0);
+  const totalAmount = Number(displayOrder.total_amount || 0);
+
+  const netMerchandise = Math.max(0, subtotal - (couponDiscountAmount + manualDiscountAmount));
+
+  // Commission Scope & Masking
+  const canViewCommission = displayOrder.can_view_commission !== false;
+  const commissionAmount = displayOrder.coupon_manager_commission_amount !== null && displayOrder.coupon_manager_commission_amount !== undefined
+    ? Number(displayOrder.coupon_manager_commission_amount)
+    : null;
+  const commissionType = displayOrder.coupon_manager_commission_type;
+  const commissionValue = displayOrder.coupon_manager_commission_value !== null && displayOrder.coupon_manager_commission_value !== undefined
+    ? Number(displayOrder.coupon_manager_commission_value)
+    : null;
+  const commissionableAmount = displayOrder.coupon_commissionable_amount !== null && displayOrder.coupon_commissionable_amount !== undefined
+    ? Number(displayOrder.coupon_commissionable_amount)
+    : netMerchandise;
+
+  const ownerName = displayOrder.coupon_manager_name || displayOrder.couponManager?.name || displayOrder.coupon_manager?.name;
+  const ownerEmail = displayOrder.coupon_manager_email || displayOrder.couponManager?.email || displayOrder.coupon_manager?.email;
+
+  // Qualifying Status
+  const statusLower = String(displayOrder.status || "").toLowerCase();
+  const paymentStatusLower = String(displayOrder.payment_status || "").toLowerCase();
+  const isCancelledOrRefunded = statusLower === "cancelled" || paymentStatusLower === "refunded";
+  const isQualifying = !isCancelledOrRefunded && (
+    ["confirmed", "processing", "shipped", "delivered"].includes(statusLower) ||
+    paymentStatusLower === "paid"
+  );
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
       <div
@@ -88,7 +130,7 @@ export default function CouponSalesOrderDetailDrawer({
                 </span>
               </div>
               <p className="text-xs text-muted-foreground">
-                Attributed coupon sale details
+                Attributed coupon sale details and commission breakdown
               </p>
             </div>
           </div>
@@ -112,7 +154,7 @@ export default function CouponSalesOrderDetailDrawer({
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-6 space-y-5">
           {error && (
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs">
               <AlertCircle size={16} className="shrink-0 mt-0.5" />
@@ -127,57 +169,181 @@ export default function CouponSalesOrderDetailDrawer({
             </div>
           ) : (
             <>
-              {/* Financial Snapshot */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-4 rounded-xl bg-secondary/20 border border-border/70">
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Subtotal</div>
-                  <div className="text-sm font-semibold font-mono text-foreground mt-0.5">
-                    ${Number(displayOrder.subtotal || 0).toFixed(2)}
+              {/* ════════════════════════════════════════════════════════════ */}
+              {/* SECTION 1: CUSTOMER SAVINGS BREAKDOWN                       */}
+              {/* ════════════════════════════════════════════════════════════ */}
+              <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                    <DollarSign size={13} className="text-primary" />
+                    <span>Customer Savings Breakdown</span>
+                  </span>
+                  <span className="font-mono text-xs font-bold text-foreground bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-lg">
+                    {displayOrder.coupon_code || displayOrder.coupon?.code || "COUPON"}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="p-2.5 rounded-lg bg-secondary/30 border border-border/60">
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">Merchandise Subtotal</span>
+                    <span className="font-mono font-semibold text-foreground text-xs mt-0.5 block">
+                      ${subtotal.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-secondary/30 border border-border/60">
+                    <span className="text-[10px] font-bold uppercase text-amber-600 dark:text-amber-400 block">
+                      Coupon Savings
+                    </span>
+                    {hasKnownCouponDiscount ? (
+                      <span className="font-mono font-bold text-amber-600 dark:text-amber-400 text-xs mt-0.5 block">
+                        -${couponDiscountAmount.toFixed(2)}
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-medium text-muted-foreground block mt-0.5 italic">
+                        Historical — not recorded
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-secondary/30 border border-border/60">
+                    <span className="text-[10px] font-bold uppercase text-muted-foreground block">Manual Discount</span>
+                    <span className="font-mono font-semibold text-foreground text-xs mt-0.5 block">
+                      {manualDiscountAmount > 0 ? `-$${manualDiscountAmount.toFixed(2)}` : "$0.00"}
+                    </span>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-secondary/30 border border-border/60">
+                    <span className="text-[10px] font-bold uppercase text-foreground block">Net Merchandise</span>
+                    <span className="font-mono font-bold text-foreground text-xs mt-0.5 block">
+                      ${netMerchandise.toFixed(2)}
+                    </span>
                   </div>
                 </div>
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Coupon Discount</div>
-                  <div className="text-sm font-semibold font-mono text-amber-600 dark:text-amber-400 mt-0.5">
-                    -${Number(displayOrder.discount_amount || 0).toFixed(2)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Shipping Cost</div>
-                  <div className="text-sm font-semibold font-mono text-foreground mt-0.5">
-                    ${Number(displayOrder.shipping_cost || 0).toFixed(2)}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-primary">Final Total</div>
-                  <div className="text-sm font-bold font-mono text-primary mt-0.5">
-                    ${Number(displayOrder.total_amount || 0).toFixed(2)}
-                  </div>
+
+                <div className="flex flex-wrap items-center justify-between text-[11px] text-muted-foreground pt-1 border-t border-border/40">
+                  <span>Shipping: ${shippingCost.toFixed(2)} • Tax: ${taxAmount.toFixed(2)}</span>
+                  <span className="font-bold text-foreground font-mono">Final Order Total: ${totalAmount.toFixed(2)}</span>
                 </div>
               </div>
 
-              {/* Attribution & Coupon Info */}
-              <div className="p-4 rounded-xl border border-border/70 bg-card space-y-2">
-                <div className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                  <Tag size={13} className="text-primary" />
-                  <span>Attributed Coupon</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 pt-1">
-                  <span className="font-mono font-bold text-sm text-foreground bg-primary/10 border border-primary/20 px-2.5 py-1 rounded-lg">
-                    {displayOrder.coupon_code || displayOrder.coupon?.code || "COUPON"}
+              {/* ════════════════════════════════════════════════════════════ */}
+              {/* SECTION 2: COUPON MANAGER EARNING BREAKDOWN                 */}
+              {/* ════════════════════════════════════════════════════════════ */}
+              <div className="p-4 rounded-xl border border-border/80 bg-card space-y-3">
+                <div className="flex items-center justify-between pb-2 border-b border-border/60">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                    <Award size={13} className="text-emerald-600 dark:text-emerald-400" />
+                    <span>Coupon Manager Earning Breakdown</span>
                   </span>
-                  {displayOrder.coupon?.discount_type && (
-                    <span className="text-xs px-2 py-1 rounded-lg bg-secondary text-secondary-foreground font-medium">
-                      {displayOrder.coupon.discount_type === "percentage"
-                        ? `${displayOrder.coupon.discount_value}% OFF`
-                        : `$${displayOrder.coupon.discount_value} OFF`}
-                    </span>
-                  )}
-                  {displayOrder.coupon?.min_spend && (
-                    <span className="text-xs text-muted-foreground">
-                      (Min Spend: ${displayOrder.coupon.min_spend})
-                    </span>
-                  )}
+                  <div>
+                    {isQualifying ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                        <CheckCircle2 size={11} />
+                        <span>Qualifying Sale</span>
+                      </span>
+                    ) : isCancelledOrRefunded ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20">
+                        <AlertCircle size={11} />
+                        <span>Disqualified Sale</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                        <Clock size={11} />
+                        <span>Payment Unconfirmed</span>
+                      </span>
+                    )}
+                  </div>
                 </div>
+
+                {!canViewCommission ? (
+                  <div className="p-4 rounded-xl bg-secondary/30 border border-border/60 flex items-center gap-2.5 text-xs text-muted-foreground">
+                    <Lock size={15} className="text-muted-foreground shrink-0" />
+                    <span>
+                      Commission details for this order are private and restricted to the designated manager and Super Administrators.
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                      {/* Historical Owner Snapshot */}
+                      <div className="p-2.5 rounded-lg bg-secondary/30 border border-border/60 space-y-1">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Designated Historical Owner
+                        </span>
+                        {ownerName ? (
+                          <div className="font-semibold text-foreground">
+                            <span>{ownerName}</span>
+                            {ownerEmail && (
+                              <span className="text-[11px] text-muted-foreground block font-mono">
+                                {ownerEmail}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground italic">
+                            Unassigned at order time
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Configured Rate */}
+                      <div className="p-2.5 rounded-lg bg-secondary/30 border border-border/60 space-y-1">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Configured Commission Rate
+                        </span>
+                        {commissionType && commissionValue !== null ? (
+                          <div className="font-semibold text-foreground font-mono">
+                            {commissionType === "percentage" ? `${commissionValue}% of net merchandise` : `$${commissionValue.toFixed(2)} flat per order`}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-muted-foreground italic">
+                            Not configured — historical
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Financial Snapshot for Commission */}
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="p-2.5 rounded-lg bg-secondary/30 border border-border/60">
+                        <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                          Commissionable Merchandise Base
+                        </span>
+                        <span className="font-mono font-semibold text-foreground text-xs mt-0.5 block">
+                          ${commissionableAmount.toFixed(2)}
+                        </span>
+                        <span className="text-[9px] text-muted-foreground block">
+                          Strictly excludes tax, shipping & freight
+                        </span>
+                      </div>
+
+                      <div className="p-2.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+                        <span className="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 block">
+                          Calculated Commission Earning
+                        </span>
+                        {commissionAmount !== null ? (
+                          <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 text-sm mt-0.5 block">
+                            +${commissionAmount.toFixed(2)}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-muted-foreground block mt-0.5 italic">
+                            Not configured
+                          </span>
+                        )}
+                        <span className="text-[9px] text-emerald-600/80 dark:text-emerald-400/80 block">
+                          {isQualifying ? "Accrued to manager balance" : "Pending qualification"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-[10px] text-muted-foreground italic bg-secondary/20 p-2 rounded-lg border border-border/40">
+                      Formula: Commissionable merchandise ($
+                      {commissionableAmount.toFixed(2)}) is calculated as Subtotal (${subtotal.toFixed(2)}) minus Customer Discounts ($
+                      {(couponDiscountAmount + manualDiscountAmount).toFixed(2)}).
+                    </div>
+                  </>
+                )}
               </div>
 
               {/* Customer & Shipping Scope */}
@@ -219,7 +385,7 @@ export default function CouponSalesOrderDetailDrawer({
                 </div>
               </div>
 
-              {/* Line Items (if permitted and loaded) */}
+              {/* Line Items */}
               {Array.isArray(displayOrder.items) && displayOrder.items.length > 0 && (
                 <div className="space-y-2">
                   <div className="text-xs font-bold uppercase tracking-wider text-foreground">

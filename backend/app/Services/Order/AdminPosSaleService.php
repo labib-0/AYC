@@ -775,6 +775,14 @@ class AdminPosSaleService
                     'tax_amount' => $calc['tax_amount'],
                     'other_charges' => $calc['other_charges'],
                     'discount_amount' => $calc['discount_amount'],
+                    'coupon_discount_amount' => $calc['applied_coupon'] ? (float) ($calc['coupon_discount_amount'] ?? 0.00) : null,
+                    'coupon_manager_user_id' => $calc['commission_snapshot']['owner_user_id'] ?? null,
+                    'coupon_manager_name' => $calc['commission_snapshot']['owner_name'] ?? null,
+                    'coupon_manager_email' => $calc['commission_snapshot']['owner_email'] ?? null,
+                    'coupon_manager_commission_type' => $calc['commission_snapshot']['commission_type'] ?? null,
+                    'coupon_manager_commission_value' => $calc['commission_snapshot']['commission_value'] ?? null,
+                    'coupon_commissionable_amount' => $calc['commission_snapshot']['commissionable_amount'] ?? null,
+                    'coupon_manager_commission_amount' => $calc['commission_snapshot']['commission_amount'] ?? null,
                     'manual_discount_amount' => (float) ($calc['manual_discount_amount'] ?? 0.00),
                     'manual_discount_type' => $calc['manual_discount']['type'] ?? null,
                     'manual_discount_value' => isset($calc['manual_discount']['value']) ? (float) $calc['manual_discount']['value'] : null,
@@ -944,6 +952,18 @@ class AdminPosSaleService
 
                 return $order;
             });
+
+            // Invalidate Coupon Sales cache when a POS order using a coupon is created
+            if ($createdOrder->coupon_id) {
+                try {
+                    \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
+                    if ($createdOrder->coupon_manager_user_id) {
+                        \App\Services\Cache\CouponSalesCacheService::invalidateAdmin((int) $createdOrder->coupon_manager_user_id);
+                    }
+                } catch (\Throwable $cacheEx) {
+                    \Illuminate\Support\Facades\Log::warning('CouponSalesCacheService::invalidate failed on POS order: ' . $cacheEx->getMessage());
+                }
+            }
 
             if (!empty($idempotencyKey)) {
                 Cache::put("pos_idempotency_{$idempotencyKey}", $createdOrder->id, now()->addMinutes(15));

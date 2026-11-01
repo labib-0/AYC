@@ -644,6 +644,8 @@ class AdminApiTest extends TestCase
                 'discount_type' => 'percentage',
                 'discount_value' => 20.00,
                 'min_spend' => 100.00,
+                'manager_commission_type' => 'percentage',
+                'manager_commission_value' => 10.00,
                 'usage_limit' => 50,
                 'is_active' => true,
             ]);

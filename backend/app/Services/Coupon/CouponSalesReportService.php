@@ -181,21 +181,27 @@ class CouponSalesReportService
                 $orderStatus
             );
 
-            $stats = $query->selectRaw('
+            $adminUserIdInt = (int) $adminUser->id;
+            $stats = $query->selectRaw("
                 COUNT(DISTINCT orders.id) as total_orders,
                 COALESCE(SUM(orders.total_amount), 0) as total_sales,
-                COALESCE(SUM(orders.discount_amount), 0) as total_discounts
-            ')->first();
+                COALESCE(SUM(orders.coupon_discount_amount), 0) as total_customer_discounts,
+                COUNT(CASE WHEN orders.coupon_id IS NOT NULL AND orders.coupon_discount_amount IS NULL THEN 1 END) as legacy_unknown_discount_orders,
+                COALESCE(SUM(CASE WHEN orders.coupon_manager_user_id = {$adminUserIdInt} THEN orders.coupon_manager_commission_amount ELSE 0 END), 0) as total_manager_earnings
+            ")->first();
 
             return [
-                'is_super_admin'      => false,
-                'has_bindings'        => true,
-                'bound_coupons_count' => $couponId ? 1 : $boundCount,
-                'bound_coupons'       => $this->mapCouponsForPills($boundCoupons),
-                'total_orders'        => (int) ($stats->total_orders ?? 0),
-                'total_sales'         => round((float) ($stats->total_sales ?? 0), 2),
-                'total_discounts'     => round((float) ($stats->total_discounts ?? 0), 2),
-                'currency'            => 'USD',
+                'is_super_admin'                 => false,
+                'has_bindings'                   => true,
+                'bound_coupons_count'            => $couponId ? 1 : $boundCount,
+                'bound_coupons'                  => $this->mapCouponsForPills($boundCoupons),
+                'total_orders'                   => (int) ($stats->total_orders ?? 0),
+                'total_sales'                    => round((float) ($stats->total_sales ?? 0), 2),
+                'total_customer_discounts'       => round((float) ($stats->total_customer_discounts ?? 0), 2),
+                'total_discounts'                => round((float) ($stats->total_customer_discounts ?? 0), 2),
+                'legacy_unknown_discount_orders' => (int) ($stats->legacy_unknown_discount_orders ?? 0),
+                'total_manager_earnings'         => round((float) ($stats->total_manager_earnings ?? 0), 2),
+                'currency'                       => 'USD',
             ];
         }
 
@@ -239,24 +245,35 @@ class CouponSalesReportService
         $stats = $query->selectRaw('
             COUNT(DISTINCT orders.id) as total_orders,
             COALESCE(SUM(orders.total_amount), 0) as total_sales,
-            COALESCE(SUM(orders.discount_amount), 0) as total_discounts
+            COALESCE(SUM(orders.coupon_discount_amount), 0) as total_customer_discounts,
+            COUNT(CASE WHEN orders.coupon_id IS NOT NULL AND orders.coupon_discount_amount IS NULL THEN 1 END) as legacy_unknown_discount_orders,
+            COALESCE(SUM(orders.coupon_manager_commission_amount), 0) as total_manager_earnings,
+            COALESCE(SUM(CASE WHEN orders.coupon_manager_user_id IS NULL AND orders.coupon_manager_commission_amount IS NOT NULL THEN orders.coupon_manager_commission_amount ELSE 0 END), 0) as unassigned_commissions_amount,
+            COUNT(CASE WHEN orders.coupon_manager_user_id IS NULL AND orders.coupon_id IS NOT NULL THEN 1 END) as unassigned_commissions_orders,
+            COUNT(CASE WHEN orders.coupon_id IS NOT NULL AND orders.coupon_manager_commission_amount IS NULL THEN 1 END) as legacy_unknown_commission_orders
         ')->first();
 
         return [
-            'is_super_admin'         => true,
-            'has_bindings'           => true,
-            'bound_coupons_count'    => $couponId ? 1 : $totalCoupons,
-            'bound_coupons'          => $this->mapCouponsForPills($allCoupons),
-            'total_orders'           => (int) ($stats->total_orders ?? 0),
-            'total_sales'            => round((float) ($stats->total_sales ?? 0), 2),
-            'total_discounts'        => round((float) ($stats->total_discounts ?? 0), 2),
-            'currency'               => 'USD',
-            'total_coupons'          => $totalCoupons,
-            'total_active_coupons'   => $activeCouponsCount,
-            'total_inactive_coupons' => $inactiveCouponsCount,
-            'total_used_coupons'     => $usedCouponsCount,
-            'total_remaining_usage'  => $remainingUsageTotal,
-            'eligible_admins'        => $eligibleAdmins->map(fn ($a) => [
+            'is_super_admin'                   => true,
+            'has_bindings'                     => true,
+            'bound_coupons_count'              => $couponId ? 1 : $totalCoupons,
+            'bound_coupons'                    => $this->mapCouponsForPills($allCoupons),
+            'total_orders'                     => (int) ($stats->total_orders ?? 0),
+            'total_sales'                      => round((float) ($stats->total_sales ?? 0), 2),
+            'total_customer_discounts'         => round((float) ($stats->total_customer_discounts ?? 0), 2),
+            'total_discounts'                  => round((float) ($stats->total_customer_discounts ?? 0), 2),
+            'legacy_unknown_discount_orders'   => (int) ($stats->legacy_unknown_discount_orders ?? 0),
+            'total_manager_earnings'           => round((float) ($stats->total_manager_earnings ?? 0), 2),
+            'unassigned_commissions_amount'    => round((float) ($stats->unassigned_commissions_amount ?? 0), 2),
+            'unassigned_commissions_orders'    => (int) ($stats->unassigned_commissions_orders ?? 0),
+            'legacy_unknown_commission_orders' => (int) ($stats->legacy_unknown_commission_orders ?? 0),
+            'currency'                         => 'USD',
+            'total_coupons'                    => $totalCoupons,
+            'total_active_coupons'             => $activeCouponsCount,
+            'total_inactive_coupons'           => $inactiveCouponsCount,
+            'total_used_coupons'               => $usedCouponsCount,
+            'total_remaining_usage'            => $remainingUsageTotal,
+            'eligible_admins'                  => $eligibleAdmins->map(fn ($a) => [
                 'id'    => $a->id,
                 'name'  => $a->name,
                 'email' => $a->email,
@@ -305,7 +322,9 @@ class CouponSalesReportService
             orderStatus: $orderStatus,
             filterAdminId: $filterAdminId
         )->with([
-            'coupon:id,code,discount_type,discount_value,min_spend',
+            'coupon:id,code,discount_type,discount_value,min_spend,manager_commission_type,manager_commission_value,commission_owner_user_id',
+            'coupon.commissionOwner:id,name,email',
+            'couponManager:id,name,email',
             'user:id,name,email,company_name',
         ]);
 
@@ -332,7 +351,7 @@ class CouponSalesReportService
             $cacheKey,
             CouponSalesCacheService::TTL_OVERVIEW,
             function () use ($filters) {
-                $query = Coupon::with(['admins:id,name,email']);
+                $query = Coupon::with(['commissionOwner:id,name,email', 'admins:id,name,email']);
 
                 if (!empty($filters['search'])) {
                     $term = trim($filters['search']);
@@ -351,7 +370,9 @@ class CouponSalesReportService
                         coupon_id,
                         COUNT(DISTINCT orders.id) as orders_count,
                         COALESCE(SUM(orders.total_amount), 0) as sales_value,
-                        COALESCE(SUM(orders.discount_amount), 0) as total_discount
+                        COALESCE(SUM(orders.coupon_discount_amount), 0) as total_customer_discounts,
+                        COUNT(CASE WHEN orders.coupon_discount_amount IS NULL THEN 1 END) as legacy_unknown_discount_orders,
+                        COALESCE(SUM(orders.coupon_manager_commission_amount), 0) as total_manager_earnings
                     ')
                     ->get()
                     ->keyBy('coupon_id');
@@ -368,23 +389,33 @@ class CouponSalesReportService
                     $remaining = $usageLimit !== null ? max(0, $usageLimit - $usageCount) : null;
 
                     return [
-                        'id'              => $coupon->id,
-                        'code'            => $coupon->code,
-                        'status'          => $status,
-                        'is_active'       => (bool) $coupon->is_active,
-                        'discount_type'   => $coupon->discount_type,
-                        'discount_value'  => (float) $coupon->discount_value,
-                        'min_spend'       => (float) ($coupon->min_spend ?? 0),
-                        'max_discount'    => $coupon->max_discount !== null ? (float) $coupon->max_discount : null,
-                        'usage_limit'     => $usageLimit,
-                        'usage_count'     => $usageCount,
-                        'remaining_usage' => $remaining,
-                        'starts_at'       => $coupon->starts_at?->toIso8601String(),
-                        'expires_at'      => $coupon->expires_at?->toIso8601String(),
-                        'orders_count'    => (int) ($stats->orders_count ?? 0),
-                        'sales_value'     => round((float) ($stats->sales_value ?? 0), 2),
-                        'total_discount'  => round((float) ($stats->total_discount ?? 0), 2),
-                        'bound_admins'    => $coupon->admins->map(fn ($admin) => [
+                        'id'                             => $coupon->id,
+                        'code'                           => $coupon->code,
+                        'status'                         => $status,
+                        'is_active'                      => (bool) $coupon->is_active,
+                        'discount_type'                  => $coupon->discount_type,
+                        'discount_value'                 => (float) $coupon->discount_value,
+                        'min_spend'                      => (float) ($coupon->min_spend ?? 0),
+                        'max_discount'                   => $coupon->max_discount !== null ? (float) $coupon->max_discount : null,
+                        'manager_commission_type'        => $coupon->manager_commission_type,
+                        'manager_commission_value'       => $coupon->manager_commission_value !== null ? (float) $coupon->manager_commission_value : null,
+                        'commission_owner'               => $coupon->commissionOwner ? [
+                            'id'    => $coupon->commissionOwner->id,
+                            'name'  => $coupon->commissionOwner->name,
+                            'email' => $coupon->commissionOwner->email,
+                        ] : null,
+                        'usage_limit'                    => $usageLimit,
+                        'usage_count'                    => $usageCount,
+                        'remaining_usage'                => $remaining,
+                        'starts_at'                      => $coupon->starts_at?->toIso8601String(),
+                        'expires_at'                     => $coupon->expires_at?->toIso8601String(),
+                        'orders_count'                   => (int) ($stats->orders_count ?? 0),
+                        'sales_value'                    => round((float) ($stats->sales_value ?? 0), 2),
+                        'total_customer_discounts'        => round((float) ($stats->total_customer_discounts ?? 0), 2),
+                        'total_discount'                 => round((float) ($stats->total_customer_discounts ?? 0), 2),
+                        'legacy_unknown_discount_orders' => (int) ($stats->legacy_unknown_discount_orders ?? 0),
+                        'total_manager_earnings'         => round((float) ($stats->total_manager_earnings ?? 0), 2),
+                        'bound_admins'                   => $coupon->admins->map(fn ($admin) => [
                             'id'    => $admin->id,
                             'name'  => $admin->name,
                             'email' => $admin->email,
@@ -419,7 +450,9 @@ class CouponSalesReportService
             orderStatus: $orderStatus,
             filterAdminId: $filterAdminId
         )->with([
-            'coupon:id,code,discount_type,discount_value',
+            'coupon:id,code,discount_type,discount_value,manager_commission_type,manager_commission_value,commission_owner_user_id',
+            'coupon.commissionOwner:id,name,email',
+            'couponManager:id,name,email',
             'user:id,name,email,company_name',
         ]);
 
@@ -440,13 +473,17 @@ class CouponSalesReportService
             // Write UTF-8 BOM for accurate opening in Excel
             fputs($handle, "\xEF\xBB\xBF");
 
-            // CSV Columns
+            $isSuperAdmin = $adminUser->isSuperAdmin();
+
+            // CSV Columns matching dashboard
             fputcsv($handle, [
                 'Order Number',
                 'Order Date',
                 'Customer',
                 'Coupon',
-                'Discount',
+                'Customer Discount',
+                'Manager Earning',
+                'Commission Owner',
                 'Order Total',
                 'Status',
             ]);
@@ -454,7 +491,7 @@ class CouponSalesReportService
             $exportedCount = 0;
 
             // Stream chunked to ensure low memory footprint
-            $query->chunk(250, function ($orders) use ($handle, &$exportedCount) {
+            $query->chunk(250, function ($orders) use ($handle, &$exportedCount, $adminUser, $isSuperAdmin) {
                 foreach ($orders as $order) {
                     $exportedCount++;
                     $orderDate = $order->created_at
@@ -462,7 +499,37 @@ class CouponSalesReportService
                         : '';
                     $customer = $order->shipping_name ?: ($order->user?->name ?: ($order->email ?: 'Customer'));
                     $couponCode = $order->coupon_code ?: ($order->coupon?->code ?: 'N/A');
-                    $discount = number_format((float) ($order->coupon_discount ?? $order->discount_amount ?? 0), 2, '.', '');
+
+                    // 1. Customer Discount: strict dedicated snapshot (Critical Correction A)
+                    if ($order->coupon_discount_amount !== null) {
+                        $customerDiscount = number_format((float) $order->coupon_discount_amount, 2, '.', '');
+                    } elseif ($order->coupon_id !== null) {
+                        $customerDiscount = 'Historical — not recorded';
+                    } else {
+                        $customerDiscount = '0.00';
+                    }
+
+                    // 2. Manager Earning & Commission Owner: server-side masking
+                    $isOwner = (int) $order->coupon_manager_user_id === (int) $adminUser->id;
+                    $canSeeCommission = $isSuperAdmin || $isOwner;
+
+                    if ($canSeeCommission) {
+                        if ($order->coupon_manager_commission_amount !== null) {
+                            $managerEarning = number_format((float) $order->coupon_manager_commission_amount, 2, '.', '');
+                        } elseif ($order->coupon_id !== null) {
+                            $managerEarning = 'Not configured — historical';
+                        } else {
+                            $managerEarning = '0.00';
+                        }
+                    } else {
+                        // Masked for bound admins who are not the commission owner
+                        $managerEarning = '—';
+                    }
+
+                    $ownerName = $order->coupon_manager_name
+                        ?: ($order->couponManager?->name
+                        ?: ($order->coupon?->commissionOwner?->name ?: 'Unassigned'));
+
                     $total = number_format((float) ($order->total_amount ?? 0), 2, '.', '');
                     $status = ucfirst($order->status ?? 'Pending');
 
@@ -471,7 +538,9 @@ class CouponSalesReportService
                         $orderDate,
                         $customer,
                         $couponCode,
-                        $discount,
+                        $customerDiscount,
+                        $managerEarning,
+                        $ownerName,
                         $total,
                         $status,
                     ]);

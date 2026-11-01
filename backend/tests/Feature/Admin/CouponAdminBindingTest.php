@@ -348,6 +348,8 @@ class CouponAdminBindingTest extends TestCase
                 'discount_type' => 'percentage',
                 'discount_value' => 25.00,
                 'min_spend' => 75.00,
+                'manager_commission_type' => 'percentage',
+                'manager_commission_value' => 10.00,
             ]);
 
         $createRes->assertCreated()

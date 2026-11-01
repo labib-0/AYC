@@ -14,8 +14,9 @@ class BindCouponAdminRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'coupon_id'     => ['required', 'integer', 'exists:coupons,id'],
-            'admin_user_id' => ['required', 'integer', 'exists:users,id'],
+            'coupon_id'           => ['required', 'integer', 'exists:coupons,id'],
+            'admin_user_id'       => ['required', 'integer', 'exists:users,id'],
+            'is_commission_owner' => ['nullable', 'boolean'],
         ];
     }
 

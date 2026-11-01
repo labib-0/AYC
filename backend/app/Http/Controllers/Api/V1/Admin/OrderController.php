@@ -389,6 +389,19 @@ class OrderController extends ApiController
             ], $admin);
         });
 
+        // Invalidate Coupon Sales cache when order status changes qualifying eligibility
+        // (e.g. cancelled/refunded orders leave the qualifying sales scope)
+        if ($order->coupon_id && in_array($newStatus, ['confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded'], true)) {
+            try {
+                \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
+                if ($order->coupon_manager_user_id) {
+                    \App\Services\Cache\CouponSalesCacheService::invalidateAdmin((int) $order->coupon_manager_user_id);
+                }
+            } catch (\Throwable $cacheEx) {
+                \Illuminate\Support\Facades\Log::warning('CouponSalesCacheService::invalidateGlobal failed after order status change: ' . $cacheEx->getMessage());
+            }
+        }
+
         // Dispatch canonical lifecycle notification
         if (in_array($newStatus, ['shipped', 'delivered'], true)) {
             $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_ON_SHIPMENT);
@@ -735,6 +748,18 @@ class OrderController extends ApiController
 
         if ($alreadyProcessed) {
             return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])), 'Payment has already been approved and confirmed.');
+        }
+
+        // Invalidate Coupon Sales cache when payment approval changes qualifying status
+        if ($order->coupon_id && $isApprove) {
+            try {
+                \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
+                if ($order->coupon_manager_user_id) {
+                    \App\Services\Cache\CouponSalesCacheService::invalidateAdmin((int) $order->coupon_manager_user_id);
+                }
+            } catch (\Throwable $cacheEx) {
+                \Illuminate\Support\Facades\Log::warning('CouponSalesCacheService::invalidateGlobal failed after payment approval: ' . $cacheEx->getMessage());
+            }
         }
 
         // Requirement 8: Dispatch canonical lifecycle notification
