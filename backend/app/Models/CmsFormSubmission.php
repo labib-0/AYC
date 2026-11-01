@@ -28,6 +28,7 @@ class CmsFormSubmission extends Model
 
     protected $fillable = [
         'uuid',
+        'idempotency_key',
         'form_key',
         'page_id',
         'section_id',
@@ -66,6 +67,11 @@ class CmsFormSubmission extends Model
     public function scopeRead(Builder $query): Builder
     {
         return $query->where('status', self::STATUS_READ);
+    }
+
+    public function scopeForIdempotency(Builder $query, string $key): Builder
+    {
+        return $query->where('idempotency_key', $key);
     }
 
     /* ─── RELATIONSHIPS ─── */

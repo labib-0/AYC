@@ -142,12 +142,14 @@ export interface FormSectionData {
 export interface CmsFormSubmission {
   id: number;
   uuid: string;
+  idempotency_key?: string | null;
   form_key: string;
   page_id?: number | string | null;
   page_title?: string | null;
+  page?: { id: number; title: string; slug: string } | null;
   section_id?: string | null;
   form_title?: string | null;
-  responses: Record<string, any>;
+  responses?: Record<string, any>;
   field_labels?: Record<string, string>;
   submitter_name?: string | null;
   submitter_email?: string | null;

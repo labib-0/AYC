@@ -26,7 +26,8 @@ class PublicFormSubmissionController extends ApiController
 
         // Anti-spam 1: Request size limit (< 64KB)
         $contentLength = $request->header('Content-Length');
-        if ($contentLength && (int) $contentLength > 65536) {
+        $rawContent = $request->getContent();
+        if (($contentLength && (int) $contentLength > 65536) || strlen($rawContent) > 65536) {
             return $this->error('Request payload exceeds maximum permitted size (64KB).', Response::HTTP_REQUEST_ENTITY_TOO_LARGE);
         }
 
@@ -37,20 +38,42 @@ class PublicFormSubmissionController extends ApiController
             return $this->success(null, 'Thank you! Your response has been submitted successfully.');
         }
 
+        // Idempotency: Require a valid client-supplied idempotency key
+        $idempotencyKey = $request->header('X-Idempotency-Key') ?: $request->input('idempotency_key');
+        if (empty($idempotencyKey) || !is_string($idempotencyKey) || strlen(trim($idempotencyKey)) < 16 || strlen(trim($idempotencyKey)) > 128) {
+            return $this->error('A valid idempotency key (16-128 characters) is required for submission.', Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $cleanIdempotencyKey = trim($idempotencyKey);
+
         // Locate published CMS page containing this formKey
-        $publishedPages = CmsPage::published()->get();
         $targetPage = null;
         $targetSection = null;
 
-        foreach ($publishedPages as $page) {
-            if (!is_array($page->sections)) {
-                continue;
+        if ($request->filled('page_id')) {
+            $candidatePage = CmsPage::published()->find($request->input('page_id'));
+            if ($candidatePage && is_array($candidatePage->sections)) {
+                foreach ($candidatePage->sections as $section) {
+                    if (($section['type'] ?? '') === 'form' && ($section['data']['formKey'] ?? '') === $cleanFormKey) {
+                        $targetPage = $candidatePage;
+                        $targetSection = $section;
+                        break;
+                    }
+                }
             }
-            foreach ($page->sections as $section) {
-                if (($section['type'] ?? '') === 'form' && ($section['data']['formKey'] ?? '') === $cleanFormKey) {
-                    $targetPage = $page;
-                    $targetSection = $section;
-                    break 2;
+        }
+
+        if (!$targetPage) {
+            $publishedPages = CmsPage::published()->select(['id', 'title', 'slug', 'sections'])->get();
+            foreach ($publishedPages as $page) {
+                if (!is_array($page->sections)) {
+                    continue;
+                }
+                foreach ($page->sections as $section) {
+                    if (($section['type'] ?? '') === 'form' && ($section['data']['formKey'] ?? '') === $cleanFormKey) {
+                        $targetPage = $page;
+                        $targetSection = $section;
+                        break 2;
+                    }
                 }
             }
         }
@@ -211,7 +234,7 @@ class PublicFormSubmissionController extends ApiController
                         break;
 
                     default:
-                        $sanitizedResponses[$fId] = is_string($val) ? mb_substr(trim($val), 0, 1000) : $val;
+                        $validationErrors[$fId] = "Unsupported field type '{$fType}' for '{$fLabel}'.";
                         break;
                 }
             }
@@ -221,36 +244,83 @@ class PublicFormSubmissionController extends ApiController
             return $this->error('Validation failed for one or more fields.', Response::HTTP_UNPROCESSABLE_ENTITY, $validationErrors);
         }
 
-        // Anti-spam 3: Duplicate submission protection (within 5 seconds from same IP)
-        $ip = $request->ip() ?? '127.0.0.1';
-        $submissionHash = md5($cleanFormKey . '_' . $ip . '_' . json_encode($sanitizedResponses));
-        $cacheLockKey = "cms_form_sub_lock_{$submissionHash}";
+        // Idempotency: Check if this idempotency key was already submitted
+        $existing = CmsFormSubmission::where('idempotency_key', $cleanIdempotencyKey)->first();
+        if ($existing) {
+            $existingResponses = $existing->responses ?? [];
+            $isSameForm = ($existing->form_key === $cleanFormKey);
+            $isSamePayload = $isSameForm && ($existingResponses == $sanitizedResponses);
 
-        if (Cache::has($cacheLockKey)) {
-            // Return existing success without creating duplicate database row
-            return $this->success(null, $formSectionData['successMessage'] ?? 'Thank you! Your response has been submitted successfully.');
+            if ($isSamePayload) {
+                // Idempotent retry: return original success response
+                return $this->success(
+                    [
+                        'submission_uuid'   => $existing->uuid,
+                        'idempotent_replay' => true,
+                    ],
+                    $formSectionData['successMessage'] ?? 'Thank you! Your response has been submitted successfully.'
+                );
+            }
+
+            // Reuse of the same idempotency key with a different form or different payload is a Conflict
+            return $this->error(
+                'Idempotency key conflict: this key has already been used with a different form or payload.',
+                Response::HTTP_CONFLICT
+            );
         }
-        Cache::put($cacheLockKey, true, now()->addSeconds(5));
 
-        // Persist submission
-        $submission = CmsFormSubmission::create([
-            'uuid'            => (string) Str::uuid(),
-            'form_key'        => $cleanFormKey,
-            'page_id'         => $targetPage->id,
-            'section_id'      => $targetSection['id'] ?? null,
-            'form_title'      => $formSectionData['title'] ?? 'Form Submission',
-            'responses'       => $sanitizedResponses,
-            'field_labels'    => $fieldLabels,
-            'submitter_name'  => $submitterName,
-            'submitter_email' => $submitterEmail,
-            'status'          => CmsFormSubmission::STATUS_NEW,
-            'ip_address'      => $ip,
-            'user_agent'      => mb_substr((string) $request->userAgent(), 0, 500),
-            'submitted_at'    => now(),
-        ]);
+        $ip = $request->ip() ?? '127.0.0.1';
+
+        // Persist submission with database unique constraint protection against concurrent duplicates
+        try {
+            $submission = CmsFormSubmission::create([
+                'uuid'            => (string) Str::uuid(),
+                'idempotency_key' => $cleanIdempotencyKey,
+                'form_key'        => $cleanFormKey,
+                'page_id'         => $targetPage->id,
+                'section_id'      => $targetSection['id'] ?? null,
+                'form_title'      => $formSectionData['title'] ?? 'Form Submission',
+                'responses'       => $sanitizedResponses,
+                'field_labels'    => $fieldLabels,
+                'submitter_name'  => $submitterName,
+                'submitter_email' => $submitterEmail,
+                'status'          => CmsFormSubmission::STATUS_NEW,
+                'ip_address'      => $ip,
+                'user_agent'      => mb_substr((string) $request->userAgent(), 0, 500),
+                'submitted_at'    => now(),
+            ]);
+        } catch (\Throwable $e) {
+            // Concurrent submission attempt with same key: re-query and return replay or conflict
+            $existing = CmsFormSubmission::where('idempotency_key', $cleanIdempotencyKey)->first();
+            if ($existing) {
+                $existingResponses = $existing->responses ?? [];
+                $isSameForm = ($existing->form_key === $cleanFormKey);
+                $isSamePayload = $isSameForm && ($existingResponses == $sanitizedResponses);
+
+                if ($isSamePayload) {
+                    return $this->success(
+                        [
+                            'submission_uuid'   => $existing->uuid,
+                            'idempotent_replay' => true,
+                        ],
+                        $formSectionData['successMessage'] ?? 'Thank you! Your response has been submitted successfully.'
+                    );
+                }
+
+                return $this->error(
+                    'Idempotency key conflict: this key has already been used with a different form or payload.',
+                    Response::HTTP_CONFLICT
+                );
+            }
+
+            throw $e;
+        }
 
         return $this->success(
-            ['submission_uuid' => $submission->uuid],
+            [
+                'submission_uuid'   => $submission->uuid,
+                'idempotent_replay' => false,
+            ],
             $formSectionData['successMessage'] ?? 'Thank you! Your response has been submitted successfully.'
         );
     }
