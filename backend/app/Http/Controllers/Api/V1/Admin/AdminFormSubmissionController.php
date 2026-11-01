@@ -17,6 +17,7 @@ class AdminFormSubmissionController extends ApiController
 
     /**
      * List form submissions with filtering, search, and pagination.
+     * Summary data only (data minimization): excludes full responses, field labels, IP address, and user agent.
      * GET /api/v1/admin/form-submissions
      */
     public function index(Request $request): JsonResponse
@@ -26,7 +27,22 @@ class AdminFormSubmissionController extends ApiController
             return $this->forbidden("Forbidden: insufficient permission 'page.view'.");
         }
 
-        $query = CmsFormSubmission::with(['page:id,title,slug']);
+        $query = CmsFormSubmission::query()
+            ->select([
+                'id',
+                'uuid',
+                'idempotency_key',
+                'form_key',
+                'page_id',
+                'section_id',
+                'form_title',
+                'submitter_name',
+                'submitter_email',
+                'status',
+                'submitted_at',
+                'created_at',
+            ])
+            ->with(['page:id,title,slug']);
 
         // Filter by specific form_key
         if ($request->filled('form_key')) {
@@ -58,7 +74,8 @@ class AdminFormSubmissionController extends ApiController
     }
 
     /**
-     * View single submission details.
+     * View single submission details with complete responses and field labels.
+     * Excludes raw IP and user agent for privacy minimization.
      * GET /api/v1/admin/form-submissions/{id}
      */
     public function show(Request $request, int|string $id): JsonResponse
@@ -68,7 +85,27 @@ class AdminFormSubmissionController extends ApiController
             return $this->forbidden("Forbidden: insufficient permission 'page.view'.");
         }
 
-        $submission = CmsFormSubmission::with(['page:id,title,slug'])->find($id);
+        $submission = CmsFormSubmission::query()
+            ->select([
+                'id',
+                'uuid',
+                'idempotency_key',
+                'form_key',
+                'page_id',
+                'section_id',
+                'form_title',
+                'responses',
+                'field_labels',
+                'submitter_name',
+                'submitter_email',
+                'status',
+                'submitted_at',
+                'created_at',
+                'updated_at',
+            ])
+            ->with(['page:id,title,slug'])
+            ->find($id);
+
         if (!$submission) {
             return $this->notFound('Form submission not found.');
         }
@@ -126,7 +163,7 @@ class AdminFormSubmissionController extends ApiController
 
     /**
      * List distinct forms and submission counts for filtering.
-     * GET /api/v1/admin/form-submissions-forms
+     * GET /api/v1/admin/form-submissions/forms
      */
     public function formsList(Request $request): JsonResponse
     {
@@ -135,12 +172,23 @@ class AdminFormSubmissionController extends ApiController
             return $this->forbidden("Forbidden: insufficient permission 'page.view'.");
         }
 
-        $forms = CmsFormSubmission::selectRaw('form_key, MAX(form_title) as form_title, COUNT(*) as count, SUM(CASE WHEN status = \'new\' THEN 1 ELSE 0 END) as new_count')
+        $forms = CmsFormSubmission::selectRaw('form_key, MAX(form_title) as form_title, COUNT(*) as count, SUM(CASE WHEN status = \'new\' THEN 1 ELSE 0 END) as new_count, SUM(CASE WHEN status = \'read\' THEN 1 ELSE 0 END) as read_count')
             ->groupBy('form_key')
             ->orderBy('form_key', 'asc')
             ->get();
 
-        return $this->success($forms, 'Forms list retrieved successfully.');
+        $totalCount = CmsFormSubmission::count();
+        $newCount = (int) CmsFormSubmission::where('status', CmsFormSubmission::STATUS_NEW)->count();
+        $readCount = (int) CmsFormSubmission::where('status', CmsFormSubmission::STATUS_READ)->count();
+
+        return $this->success([
+            'forms'  => $forms,
+            'counts' => [
+                'total' => $totalCount,
+                'new'   => $newCount,
+                'read'  => $readCount,
+            ],
+        ], 'Forms list retrieved successfully.');
     }
 }
 

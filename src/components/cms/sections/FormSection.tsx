@@ -18,6 +18,12 @@ export default function FormSection({ data, pageId }: FormSectionProps) {
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [idempotencyKey, setIdempotencyKey] = useState<string>(() => {
+    if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+      return crypto.randomUUID();
+    }
+    return `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
+  });
 
   const safeData: FormSectionData = data || {
     formKey: "",
@@ -121,11 +127,17 @@ export default function FormSection({ data, pageId }: FormSectionProps) {
           responses: values,
           _ayc_hp_email: honeypot,
           page_id: pageId,
+          idempotency_key: idempotencyKey,
         };
 
         const res = await apiClient.post<any>(
           `/public/forms/${encodeURIComponent(safeData.formKey)}/submissions`,
-          payload
+          payload,
+          {
+            headers: {
+              "X-Idempotency-Key": idempotencyKey,
+            },
+          }
         );
 
         if (res && res.success !== false) {
@@ -182,6 +194,11 @@ export default function FormSection({ data, pageId }: FormSectionProps) {
                     setIsSubmitted(false);
                     setValues({});
                     setFieldErrors({});
+                    setIdempotencyKey(
+                      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+                        ? crypto.randomUUID()
+                        : `idemp_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`
+                    );
                   }}
                   className="inline-flex items-center px-4 py-2 text-xs font-semibold text-foreground bg-secondary hover:bg-secondary/80 rounded-lg transition-colors cursor-pointer"
                 >
