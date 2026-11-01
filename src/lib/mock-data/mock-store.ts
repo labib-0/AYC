@@ -385,6 +385,20 @@ class MockStore {
     this.setItem(STORAGE_KEYS.CATEGORIES, categories);
   }
 
+  moveCategoryToPosition(id: string | number, targetPosition: number): void {
+    const categories = this.getCategories();
+    const currentIndex = categories.findIndex((c) => String(c.id) === String(id));
+    if (currentIndex === -1) return;
+    const targetIndex = Math.max(0, Math.min(categories.length - 1, targetPosition - 1));
+    const [moved] = categories.splice(currentIndex, 1);
+    categories.splice(targetIndex, 0, moved);
+    categories.forEach((c, idx) => {
+      c.sort_order = idx + 1;
+      c.landing_sort_order = idx + 1;
+    });
+    this.setItem(STORAGE_KEYS.CATEGORIES, categories);
+  }
+
   saveCategory(data: Partial<CategoryModel>): CategoryModel {
     const categories = this.getCategories();
     const id = data.id || `c_${(data.name || "cat").toLowerCase().replace(/[^a-z0-9]+/g, "_")}`;
@@ -450,6 +464,20 @@ class MockStore {
       }
     });
     brands.sort((a, b) => ((a.sort_order ?? 0) - (b.sort_order ?? 0)));
+    this.setItem(STORAGE_KEYS.BRANDS, brands);
+  }
+
+  moveBrandToPosition(id: string | number, targetPosition: number): void {
+    const brands = this.getBrands();
+    const currentIndex = brands.findIndex((b) => String(b.id) === String(id));
+    if (currentIndex === -1) return;
+    const targetIndex = Math.max(0, Math.min(brands.length - 1, targetPosition - 1));
+    const [moved] = brands.splice(currentIndex, 1);
+    brands.splice(targetIndex, 0, moved);
+    brands.forEach((b, idx) => {
+      b.sort_order = idx + 1;
+      b.landing_sort_order = idx + 1;
+    });
     this.setItem(STORAGE_KEYS.BRANDS, brands);
   }
 

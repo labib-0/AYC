@@ -10,6 +10,7 @@ import {
   CategoryStatusFilter,
   CategoryTable,
   CategoryModal,
+  CategorySortModal,
   CategoryStatusDialog,
   CategoryDeleteDialog,
   CategoryPagination,
@@ -49,6 +50,12 @@ export default function AdminCategoriesPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [targetDeleteCategory, setTargetDeleteCategory] = useState<CategoryModel | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // ── Category Position Sort Modal State ──
+  const [isSortModalOpen, setIsSortModalOpen] = useState(false);
+  const [sortModalCategory, setSortModalCategory] = useState<CategoryModel | null>(null);
+  const [sortModalPosition, setSortModalPosition] = useState<number>(0);
+  const [catalogPositions, setCatalogPositions] = useState<Map<string, number>>(new Map());
 
   // Toast State
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -230,6 +237,55 @@ export default function AdminCategoriesPage() {
     },
     showToast: (message, type) => addToast(type, message),
   });
+
+  // Master catalog sequence position calculation (persisted manual position)
+  useEffect(() => {
+    if (categories.length > 0) {
+      const sorted = [...categories].sort(
+        (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.id).localeCompare(String(b.id))
+      );
+      const posMap = new Map<string, number>();
+      sorted.forEach((c, idx) => {
+        posMap.set(String(c.id), idx + 1);
+      });
+      setCatalogPositions(posMap);
+    }
+  }, [categories]);
+
+  const getCategoryPosition = useCallback(
+    (category: CategoryModel, localIndex: number) => {
+      const mapped = catalogPositions.get(String(category.id));
+      if (mapped !== undefined && mapped > 0) return mapped;
+      if (typeof category.sort_order === "number" && category.sort_order > 0) return category.sort_order;
+      return startIndex + localIndex + 1;
+    },
+    [catalogPositions, startIndex]
+  );
+
+  const catalogTotal = useMemo(() => {
+    if (categories.length > 0) return categories.length;
+    if (catalogPositions.size > 0) return catalogPositions.size;
+    return 1;
+  }, [categories.length, catalogPositions.size]);
+
+  const handleOpenSortModal = useCallback((category: CategoryModel, currentPos: number) => {
+    setSortModalCategory(category);
+    setSortModalPosition(currentPos);
+    setIsSortModalOpen(true);
+  }, []);
+
+  const handleSaveSortPosition = useCallback(
+    async (category: CategoryModel, newPos: number) => {
+      await categoryService.moveCategoryToPosition(category.id, newPos);
+      addToast("success", `Category "${category.name}" moved to position ${newPos} successfully.`);
+      await loadCategories(true);
+      if (typeof window !== "undefined") {
+        homepageService.invalidateStorefrontCache();
+        window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
+      }
+    },
+    [addToast, loadCategories]
+  );
 
   // Determine next available sort order for category creation
   const nextSortOrder = useMemo(() => {
@@ -492,6 +548,8 @@ export default function AdminCategoriesPage() {
               onDelete={handlePromptDelete}
               onAddCategory={handleOpenCreate}
               onClearFilters={handleClearFilters}
+              onSort={handleOpenSortModal}
+              getCategoryPosition={getCategoryPosition}
               startIndex={startIndex}
               showReorderControls={isReorderEligible}
               isReorderDisabled={!isReorderEligible}
@@ -531,6 +589,19 @@ export default function AdminCategoriesPage() {
           category={editingCategory}
           onSuccess={handleCategorySaved}
           defaultSortOrder={nextSortOrder}
+        />
+
+        {/* ── Category Position Sort Modal ── */}
+        <CategorySortModal
+          isOpen={isSortModalOpen}
+          onClose={() => {
+            setIsSortModalOpen(false);
+            setSortModalCategory(null);
+          }}
+          category={sortModalCategory}
+          currentPosition={sortModalPosition}
+          totalCategories={catalogTotal}
+          onSave={handleSaveSortPosition}
         />
 
         {/* ── Status Change Confirmation Dialog ── */}

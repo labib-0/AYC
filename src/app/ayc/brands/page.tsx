@@ -9,6 +9,7 @@ import {
   BrandStatusFilter,
   BrandTable,
   BrandModal,
+  BrandSortModal,
   BrandStatusDialog,
   BrandDeleteDialog,
   BrandPagination,
@@ -44,6 +45,12 @@ export default function AdminBrandsPage() {
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [targetDeleteBrand, setTargetDeleteBrand] = useState<BrandModel | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
+
+  // ── Brand Position Sort Modal State ──
+  const [isSortModalOpen, setIsSortModalOpen] = useState(false);
+  const [sortModalBrand, setSortModalBrand] = useState<BrandModel | null>(null);
+  const [sortModalPosition, setSortModalPosition] = useState<number>(0);
+  const [catalogPositions, setCatalogPositions] = useState<Map<string, number>>(new Map());
 
   // Toast State
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -196,6 +203,55 @@ export default function AdminBrandsPage() {
     },
     showToast: (message, type) => addToast(type, message),
   });
+
+  // Master catalog sequence position calculation (persisted manual position)
+  useEffect(() => {
+    if (brands.length > 0) {
+      const sorted = [...brands].sort(
+        (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.id).localeCompare(String(b.id))
+      );
+      const posMap = new Map<string, number>();
+      sorted.forEach((b, idx) => {
+        posMap.set(String(b.id), idx + 1);
+      });
+      setCatalogPositions(posMap);
+    }
+  }, [brands]);
+
+  const getBrandPosition = useCallback(
+    (brand: BrandModel, localIndex: number) => {
+      const mapped = catalogPositions.get(String(brand.id));
+      if (mapped !== undefined && mapped > 0) return mapped;
+      if (typeof brand.sort_order === "number" && brand.sort_order > 0) return brand.sort_order;
+      return startIndex + localIndex + 1;
+    },
+    [catalogPositions, startIndex]
+  );
+
+  const catalogTotal = useMemo(() => {
+    if (brands.length > 0) return brands.length;
+    if (catalogPositions.size > 0) return catalogPositions.size;
+    return 1;
+  }, [brands.length, catalogPositions.size]);
+
+  const handleOpenSortModal = useCallback((brand: BrandModel, currentPos: number) => {
+    setSortModalBrand(brand);
+    setSortModalPosition(currentPos);
+    setIsSortModalOpen(true);
+  }, []);
+
+  const handleSaveSortPosition = useCallback(
+    async (brand: BrandModel, newPos: number) => {
+      await brandService.moveBrandToPosition(brand.id, newPos);
+      addToast("success", `Brand "${brand.name}" moved to position ${newPos} successfully.`);
+      await loadBrands(true);
+      if (typeof window !== "undefined") {
+        homepageService.invalidateStorefrontCache();
+        window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
+      }
+    },
+    [addToast, loadBrands]
+  );
 
   // Determine next available sort order for brand creation
   const nextSortOrder = useMemo(() => {
@@ -386,6 +442,8 @@ export default function AdminBrandsPage() {
               onDelete={handlePromptDelete}
               onAddBrand={handleOpenCreate}
               onClearFilters={handleClearFilters}
+              onSort={handleOpenSortModal}
+              getBrandPosition={getBrandPosition}
               startIndex={startIndex}
               showReorderControls={isReorderEligible}
               isReorderDisabled={!isReorderEligible}
@@ -422,6 +480,19 @@ export default function AdminBrandsPage() {
           brand={editingBrand}
           onSuccess={handleBrandSaved}
           defaultSortOrder={nextSortOrder}
+        />
+
+        {/* ── Brand Position Sort Modal ── */}
+        <BrandSortModal
+          isOpen={isSortModalOpen}
+          onClose={() => {
+            setIsSortModalOpen(false);
+            setSortModalBrand(null);
+          }}
+          brand={sortModalBrand}
+          currentPosition={sortModalPosition}
+          totalBrands={catalogTotal}
+          onSave={handleSaveSortPosition}
         />
 
         {/* ── Status Change Confirmation Dialog ── */}

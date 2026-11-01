@@ -226,6 +226,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
                 ->middleware('permission:category.edit');
             Route::post('/reorder', [CategoryController::class, 'reorder'])
                 ->middleware('permission:category.edit');
+            Route::match(['put', 'post'], '/{id}/position', [CategoryController::class, 'updatePosition'])
+                ->middleware('permission:category.edit');
+            Route::match(['put', 'post'], '/{id}/sort-position', [CategoryController::class, 'updatePosition'])
+                ->middleware('permission:category.edit');
             Route::post('/', [CategoryController::class, 'store'])
                 ->middleware('permission:category.create');
             Route::put('/{id}', [CategoryController::class, 'update'])
@@ -248,6 +252,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::put('/reorder', [BrandController::class, 'reorder'])
                 ->middleware('permission:brand.edit');
             Route::post('/reorder', [BrandController::class, 'reorder'])
+                ->middleware('permission:brand.edit');
+            Route::match(['put', 'post'], '/{id}/position', [BrandController::class, 'updatePosition'])
+                ->middleware('permission:brand.edit');
+            Route::match(['put', 'post'], '/{id}/sort-position', [BrandController::class, 'updatePosition'])
                 ->middleware('permission:brand.edit');
             Route::post('/', [BrandController::class, 'store'])
                 ->middleware('permission:brand.create');

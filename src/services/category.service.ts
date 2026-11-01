@@ -3,6 +3,7 @@ import { mockStore } from "@/lib/mock-data/mock-store";
 import { apiClient } from "./api-client";
 import { isFrontendOnly } from "@/lib/frontend-mode";
 import { getCategoryImageUrl } from "@/lib/category-images";
+import { homepageService } from "./homepage.service";
 
 export interface CategoryModel extends Category {
   parent_id?: number | string | null;
@@ -296,6 +297,35 @@ export class CategoryService {
     this.invalidateCache();
     return this.getCategories({ all: true, isAdmin: true });
   }
+
+  /**
+   * Move a category to an exact position in the complete manual category order.
+   * All categories between its previous and new positions automatically shift by one.
+   */
+  async moveCategoryToPosition(
+    id: string | number,
+    targetPosition: number
+  ): Promise<CategoryModel[]> {
+    if (!isFrontendOnly()) {
+      await apiClient.put(`/categories/${id}/position`, { position: targetPosition });
+      this.invalidateCache();
+      if (typeof window !== "undefined") {
+        homepageService.invalidateStorefrontCache();
+        window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
+      }
+      return this.getCategories({ all: true, isAdmin: true });
+    }
+
+    mockStore.moveCategoryToPosition(id, targetPosition);
+    this.invalidateCache();
+    if (typeof window !== "undefined") {
+      homepageService.invalidateStorefrontCache();
+      window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
+    }
+    return this.getCategories({ all: true, isAdmin: true });
+  }
 }
 
 export const categoryService = new CategoryService();
+export const moveCategoryToPosition = (id: string | number, targetPosition: number) =>
+  categoryService.moveCategoryToPosition(id, targetPosition);
