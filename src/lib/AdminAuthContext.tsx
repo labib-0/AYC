@@ -10,6 +10,7 @@ interface AdminAuthContextType {
   loading: boolean;
   isAdmin: boolean;
   isSuperAdmin: boolean;
+  isSalesManagerOnly: boolean;
   rbacProfile: MyRbacProfile | null;
   can: (permissionSlug: string) => boolean;
   canAny: (permissionSlugs: string[]) => boolean;
@@ -99,6 +100,33 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     return permissionSlugs.every((slug) => effectiveSet.has(slug));
   }, [adminUser, isSuperAdmin, effectiveSet]);
 
+  const isSalesManagerOnly = useMemo(() => {
+    if (!adminUser || adminUser.role !== "admin" || isSuperAdmin) return false;
+
+    const roles = rbacProfile?.assigned_roles || [];
+    const hasOnlySalesManagerRole =
+      roles.length > 0 && roles.every((r) => r === "sales_manager_coupon");
+
+    const perms = rbacProfile?.effective_permissions || [];
+    const hasCouponSalesView = perms.includes("coupon.sales.view");
+    const nonSalesPerms = perms.filter((p) => p !== "coupon.sales.view");
+
+    if (hasOnlySalesManagerRole) return true;
+    if (
+      hasCouponSalesView &&
+      (nonSalesPerms.length === 0 ||
+        (!effectiveSet.has("analytics.dashboard.view") &&
+          !effectiveSet.has("order.view") &&
+          !effectiveSet.has("product.view") &&
+          !effectiveSet.has("admin.view") &&
+          !effectiveSet.has("coupon.view")))
+    ) {
+      return true;
+    }
+
+    return false;
+  }, [adminUser, isSuperAdmin, rbacProfile, effectiveSet]);
+
   const signInAdmin = async (
     email: string,
     password: string,
@@ -148,6 +176,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         loading,
         isAdmin: Boolean(adminUser && adminUser.role === "admin"),
         isSuperAdmin,
+        isSalesManagerOnly,
         rbacProfile,
         can,
         canAny,

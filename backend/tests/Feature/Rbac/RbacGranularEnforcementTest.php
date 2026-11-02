@@ -809,6 +809,7 @@ class RbacGranularEnforcementTest extends TestCase
             'discount_value'           => 15.00,
             'manager_commission_type'  => 'percentage',
             'manager_commission_value' => 10.00,
+            'commission_owner_user_id' => $couponCreator->id,
         ]);
         $resCreate->assertStatus(201);
         $newCouponId = $resCreate->json('data.id');

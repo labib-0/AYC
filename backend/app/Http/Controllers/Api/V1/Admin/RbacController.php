@@ -157,7 +157,7 @@ class RbacController extends ApiController
             return $this->notFound('Role not found');
         }
 
-        if ($role->is_system) {
+        if ($role->is_system || $role->slug === 'sales_manager_coupon') {
             return $this->error('System roles cannot be deleted.', 422);
         }
 
@@ -190,6 +190,10 @@ class RbacController extends ApiController
         $role = Role::with('permissions')->find($id);
         if (! $role) {
             return $this->notFound('Role not found');
+        }
+
+        if ($role->slug === 'sales_manager_coupon') {
+            return $this->error("The 'Sales Manager (Coupon)' role is a protected system role with an immutable permission scope ('coupon.sales.view'). Its permissions cannot be modified or expanded.", 422);
         }
 
         $validated = $request->validate([

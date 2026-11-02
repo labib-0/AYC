@@ -45,7 +45,10 @@ class AdminUserController extends ApiController
         }
 
         $query = User::where('role', User::ROLE_ADMIN)
-            ->with(['rbacRoles:id,name,slug,is_system,is_active']);
+            ->with([
+                'rbacRoles:id,name,slug,is_system,is_active',
+                'ownedCoupons:id,code,discount_type,discount_value,is_active,commission_owner_user_id',
+            ]);
 
         // Search by name, email, or phone
         if ($request->filled('search')) {
@@ -98,7 +101,13 @@ class AdminUserController extends ApiController
             'access_level' => ['nullable', 'string', 'max:50'],
             'role_slugs'   => ['nullable', 'array'],
             'role_slugs.*' => ['string', Rule::exists('roles', 'slug')],
+            'coupon_ids'   => ['nullable', 'array'],
+            'coupon_ids.*' => ['integer', Rule::exists('coupons', 'id')],
         ]);
+
+        if (! empty($validated['coupon_ids']) && ! $actor->isSuperAdmin()) {
+            return $this->forbidden('Only Super Administrators can assign coupons to administrators.');
+        }
 
         // Role assignment authorization and delegation check upfront
         $rolesToAssign = collect();
@@ -152,6 +161,13 @@ class AdminUserController extends ApiController
                 $this->authorization->invalidateUser($newAdmin);
             }
 
+            if ($actor->isSuperAdmin() && ! empty($validated['coupon_ids'])) {
+                $bindingService = app(\App\Services\Coupon\CouponAdminBindingService::class);
+                foreach ($validated['coupon_ids'] as $couponId) {
+                    $bindingService->setCommissionOwner((int) $couponId, $newAdmin->id, $actor);
+                }
+            }
+
             ActivityLogger::log('admin.created', $newAdmin, [
                 'admin' => [
                     'id'         => $newAdmin->id,
@@ -166,7 +182,7 @@ class AdminUserController extends ApiController
         });
 
         return $this->success(
-            $this->formatAdmin($admin->load('rbacRoles'), detailed: true),
+            $this->formatAdmin($admin->load(['rbacRoles', 'ownedCoupons']), detailed: true),
             'Administrator account created successfully',
             201
         );
@@ -185,7 +201,10 @@ class AdminUserController extends ApiController
         }
 
         $admin = User::where('role', User::ROLE_ADMIN)
-            ->with(['rbacRoles:id,name,slug,description,is_system,is_active'])
+            ->with([
+                'rbacRoles:id,name,slug,description,is_system,is_active',
+                'ownedCoupons:id,code,discount_type,discount_value,is_active,commission_owner_user_id',
+            ])
             ->find($id);
 
         if (! $admin) {
@@ -228,7 +247,14 @@ class AdminUserController extends ApiController
             'access_level' => ['nullable', 'string', 'max:50'],
             'role_slugs'   => ['nullable', 'array'],
             'role_slugs.*' => ['string', Rule::exists('roles', 'slug')],
+            'coupon_ids'   => ['nullable', 'array'],
+            'coupon_ids.*' => ['integer', Rule::exists('coupons', 'id')],
         ]);
+
+        // Prevent ordinary admins from assigning or reassigning coupons
+        if (array_key_exists('coupon_ids', $validated) && ! $actor->isSuperAdmin()) {
+            return $this->forbidden('Only Super Administrators can assign or reassign coupons.');
+        }
 
         // Prevent ordinary admins from elevating access_level to super_admin
         if (isset($validated['access_level']) && $validated['access_level'] === 'super_admin' && ! $actor->isSuperAdmin()) {
@@ -323,6 +349,28 @@ class AdminUserController extends ApiController
                 ]);
             }
 
+            // Update coupon assignments if provided by Super Admin
+            if ($actor->isSuperAdmin() && array_key_exists('coupon_ids', $validated)) {
+                $bindingService = app(\App\Services\Coupon\CouponAdminBindingService::class);
+                $desiredCouponIds = array_map('intval', $validated['coupon_ids'] ?? []);
+
+                $currentOwnedIds = \App\Models\Coupon::where('commission_owner_user_id', $admin->id)
+                    ->pluck('id')
+                    ->map(fn ($cid) => (int) $cid)
+                    ->all();
+
+                $toAssign = array_diff($desiredCouponIds, $currentOwnedIds);
+                foreach ($toAssign as $cId) {
+                    $bindingService->setCommissionOwner($cId, $admin->id, $actor);
+                }
+
+                $toRemove = array_diff($currentOwnedIds, $desiredCouponIds);
+                foreach ($toRemove as $cId) {
+                    // Reassign to actor (Super Admin) to preserve single-owner invariant
+                    $bindingService->setCommissionOwner($cId, $actor->id, $actor);
+                }
+            }
+
             $this->authorization->invalidateUser($admin);
 
             ActivityLogger::log('admin.updated', $admin, [
@@ -333,7 +381,7 @@ class AdminUserController extends ApiController
         });
 
         return $this->success(
-            $this->formatAdmin($admin->fresh()->load('rbacRoles'), detailed: true),
+            $this->formatAdmin($admin->fresh()->load(['rbacRoles', 'ownedCoupons']), detailed: true),
             'Administrator account updated successfully'
         );
     }
@@ -592,6 +640,15 @@ class AdminUserController extends ApiController
 
         $effectivePerms = $this->authorization->getPermissionSlugs($admin);
 
+        $assignedCoupons = ($admin->relationLoaded('ownedCoupons') ? $admin->ownedCoupons : $admin->ownedCoupons()->get())
+            ->map(fn ($c) => [
+                'id'             => (int) $c->id,
+                'code'           => $c->code,
+                'discount_type'  => $c->discount_type,
+                'discount_value' => (float) $c->discount_value,
+                'is_active'      => (bool) $c->is_active,
+            ])->values();
+
         $data = [
             'id'                          => $admin->id,
             'name'                        => $admin->name,
@@ -607,6 +664,8 @@ class AdminUserController extends ApiController
             'roles'                       => $roles,
             'role_count'                  => $roles->count(),
             'effective_permissions_count' => count($effectivePerms),
+            'assigned_coupons'            => $assignedCoupons,
+            'assigned_coupons_count'      => $assignedCoupons->count(),
             'created_at'                  => $admin->created_at?->toISOString(),
             'updated_at'                  => $admin->updated_at?->toISOString(),
         ];

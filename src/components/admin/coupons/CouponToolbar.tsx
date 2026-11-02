@@ -1,5 +1,6 @@
 import React from "react";
 import { Search, Filter, X } from "lucide-react";
+import { adminButtonStyles } from "@/components/admin/button-styles";
 
 export interface CouponToolbarProps {
   search: string;
@@ -23,10 +24,10 @@ export default function CouponToolbar({
   hasActiveFilters,
 }: CouponToolbarProps) {
   return (
-    <div className="bg-card rounded-2xl border border-border/80 p-3 sm:p-4 shadow-2xs space-y-3 min-w-0 w-full">
+    <div className="bg-card rounded-xl border border-border/80 p-3 sm:p-4 shadow-2xs space-y-3 min-w-0 w-full">
       <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
         {/* Search Input */}
-        <div className="relative flex-1 w-full min-w-0">
+        <div className="relative flex-1 w-full min-w-0 sm:max-w-[28rem]">
           <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground shrink-0" />
           <input
             type="text"
@@ -77,7 +78,7 @@ export default function CouponToolbar({
             <button
               type="button"
               onClick={onResetFilters}
-              className="inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[38px] text-xs rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0"
+              className={`${adminButtonStyles.secondary} shrink-0`}
               title="Clear all filters"
             >
               <Filter size={12} />

@@ -646,6 +646,7 @@ class AdminApiTest extends TestCase
                 'min_spend' => 100.00,
                 'manager_commission_type' => 'percentage',
                 'manager_commission_value' => 10.00,
+                'commission_owner_user_id' => $this->admin->id,
                 'usage_limit' => 50,
                 'is_active' => true,
             ]);

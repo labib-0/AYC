@@ -212,6 +212,14 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Coupons for which this administrator is the authoritative commission owner.
+     */
+    public function ownedCoupons(): HasMany
+    {
+        return $this->hasMany(\App\Models\Coupon::class, 'commission_owner_user_id');
+    }
+
+    /**
      * Associated email verification challenge tokens.
      */
     public function emailVerificationTokens(): HasMany

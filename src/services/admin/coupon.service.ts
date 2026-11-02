@@ -15,12 +15,23 @@ export interface CouponRecord {
   manager_commission_type?: "percentage" | "flat" | null;
   manager_commission_value?: number | null;
   commission_owner_user_id?: number | null;
+  assigned_admin_user_id?: number | null;
   commission_owner?: {
     id: number;
     name: string;
     email: string;
   } | null;
   commissionOwner?: {
+    id: number;
+    name: string;
+    email: string;
+  } | null;
+  assigned_admin?: {
+    id: number;
+    name: string;
+    email: string;
+  } | null;
+  assignedAdmin?: {
     id: number;
     name: string;
     email: string;
@@ -313,6 +324,8 @@ export function downloadBlob(blob: Blob, filename: string): void {
 export interface CouponSalesSummary {
   is_super_admin?: boolean;
   has_bindings: boolean;
+  has_assigned_coupons?: boolean;
+  message?: string;
   bound_coupons_count: number;
   bound_coupons: Array<{
     id: number;

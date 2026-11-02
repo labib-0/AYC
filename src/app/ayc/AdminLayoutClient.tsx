@@ -15,7 +15,7 @@ function AdminLayoutInner({
 }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { adminUser, loading, isAdmin, signOutAdmin } = useAdminAuth();
+  const { adminUser, loading, isAdmin, isSalesManagerOnly, signOutAdmin } = useAdminAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -66,6 +66,15 @@ function AdminLayoutInner({
     pathname === "/admin/login" ||
     pathname === "/login";
 
+  const isCouponSalesPath = pathname === "/ayc/coupon-sales";
+
+  // Route Protection: If user is Sales Manager (Coupon) only, redirect any restricted admin route to /ayc/coupon-sales
+  useEffect(() => {
+    if (!loading && isAdmin && isSalesManagerOnly && !isCouponSalesPath && !isLoginPage) {
+      router.replace("/ayc/coupon-sales");
+    }
+  }, [loading, isAdmin, isSalesManagerOnly, isCouponSalesPath, isLoginPage, router]);
+
   // 1. Initial Admin Session Loading Skeleton
   if (loading) {
     return (
@@ -106,6 +115,20 @@ function AdminLayoutInner({
   // If on login page but already authenticated as admin, AdminLoginPage handles redirection
   if (isLoginPage) {
     return <AdminLoginPage />;
+  }
+
+  // 2.5 Strict Isolation Guard: For Sales Manager (Coupon) only, prevent mounting restricted page trees
+  if (isSalesManagerOnly && !isCouponSalesPath) {
+    return (
+      <div className="min-h-screen bg-secondary/30 text-foreground flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <div className="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-mono">
+            Redirecting to Coupon Sales Dashboard...
+          </p>
+        </div>
+      </div>
+    );
   }
 
   // 3. Authenticated Admin Shell

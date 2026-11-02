@@ -21,7 +21,7 @@ import { setFlashToast } from "@/lib/flash-toast";
 
 export default function AdminLoginPage() {
   const router = useRouter();
-  const { signInAdmin, isAdmin } = useAdminAuth();
+  const { signInAdmin, isAdmin, isSalesManagerOnly } = useAdminAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [honeypot, setHoneypot] = useState("");
@@ -36,6 +36,9 @@ export default function AdminLoginPage() {
   }, []);
 
   const getRedirectTarget = () => {
+    if (isSalesManagerOnly) {
+      return "/ayc/coupon-sales";
+    }
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       let target = params.get("redirect");

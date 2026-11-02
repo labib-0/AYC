@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { X, User, Mail, Lock, Phone, Shield, ShieldCheck, Check, AlertCircle } from "lucide-react";
 import { AdminUserRecord, CreateAdminUserInput, UpdateAdminUserInput } from "@/services/admin/admin-user.service";
 import { RbacRole } from "@/services/admin/rbac.service";
+import { adminCouponService, CouponRecord } from "@/services/admin/coupon.service";
 
 export interface AdminFormModalProps {
   isOpen: boolean;
@@ -34,8 +35,29 @@ export default function AdminFormModal({
   const [phone, setPhone] = useState("");
   const [status, setStatus] = useState<"active" | "inactive">("active");
   const [selectedRoleSlugs, setSelectedRoleSlugs] = useState<string[]>([]);
+  const [availableCoupons, setAvailableCoupons] = useState<CouponRecord[]>([]);
+  const [selectedCouponIds, setSelectedCouponIds] = useState<number[]>([]);
+  const [loadingCoupons, setLoadingCoupons] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Load available coupons for Super Admin
+  useEffect(() => {
+    if (isOpen && isCurrentUserSuperAdmin) {
+      setLoadingCoupons(true);
+      adminCouponService
+        .getCoupons()
+        .then((list) => {
+          setAvailableCoupons(list);
+        })
+        .catch((err) => {
+          console.warn("Failed to load coupons in AdminFormModal:", err);
+        })
+        .finally(() => {
+          setLoadingCoupons(false);
+        });
+    }
+  }, [isOpen, isCurrentUserSuperAdmin]);
 
   useEffect(() => {
     if (admin) {
@@ -46,6 +68,10 @@ export default function AdminFormModal({
       setStatus(admin.status || "active");
       const assigned = admin.roles ? admin.roles.map((r) => r.slug) : [];
       setSelectedRoleSlugs(assigned);
+      const assignedCids = admin.assigned_coupons
+        ? admin.assigned_coupons.map((c) => Number(c.id))
+        : [];
+      setSelectedCouponIds(assignedCids);
     } else {
       setName("");
       setEmail("");
@@ -53,6 +79,7 @@ export default function AdminFormModal({
       setPhone("");
       setStatus("active");
       setSelectedRoleSlugs([]);
+      setSelectedCouponIds([]);
     }
     setError(null);
   }, [admin, isOpen]);
@@ -74,6 +101,12 @@ export default function AdminFormModal({
   const toggleRole = (slug: string) => {
     setSelectedRoleSlugs((prev) =>
       prev.includes(slug) ? prev.filter((s) => s !== slug) : [...prev, slug]
+    );
+  };
+
+  const toggleCoupon = (couponId: number) => {
+    setSelectedCouponIds((prev) =>
+      prev.includes(couponId) ? prev.filter((id) => id !== couponId) : [...prev, couponId]
     );
   };
 
@@ -105,6 +138,7 @@ export default function AdminFormModal({
           phone: phone.trim() || undefined,
           status: isSelf ? "active" : status,
           role_slugs: isTargetSuper ? undefined : selectedRoleSlugs,
+          coupon_ids: isCurrentUserSuperAdmin ? selectedCouponIds : undefined,
         };
         await onSave(payload);
       } else {
@@ -115,6 +149,7 @@ export default function AdminFormModal({
           phone: phone.trim() || undefined,
           status,
           role_slugs: selectedRoleSlugs,
+          coupon_ids: isCurrentUserSuperAdmin ? selectedCouponIds : undefined,
         };
         await onSave(payload);
       }
@@ -350,6 +385,81 @@ export default function AdminFormModal({
               </div>
             )}
           </div>
+
+          {/* Coupon Assignment Section (Super Admin only) */}
+          {isCurrentUserSuperAdmin && (
+            <div className="pt-2 border-t border-border/60 space-y-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground font-mono">
+                    Assigned Coupons (Sales Manager Ownership)
+                  </label>
+                  <p className="text-[11px] text-muted-foreground mt-0.5">
+                    Select coupons to assign to this administrator for commission and sales attribution.
+                  </p>
+                </div>
+                <span className="text-[10px] text-muted-foreground font-mono">
+                  {selectedCouponIds.length} assigned
+                </span>
+              </div>
+
+              {loadingCoupons ? (
+                <div className="p-3 text-center text-muted-foreground text-xs italic">
+                  Loading available coupons...
+                </div>
+              ) : availableCoupons.length === 0 ? (
+                <div className="p-3 text-center text-muted-foreground text-xs italic">
+                  No coupons in the catalog. Create coupons in the Coupons module first.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-40 overflow-y-auto pr-1">
+                  {availableCoupons.map((coupon) => {
+                    const isChecked = selectedCouponIds.includes(coupon.id);
+                    const currentOwnerName =
+                      coupon.commissionOwner?.name || coupon.commission_owner?.name;
+                    return (
+                      <label
+                        key={coupon.id}
+                        onClick={() => toggleCoupon(coupon.id)}
+                        className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-all cursor-pointer select-none ${
+                          isChecked
+                            ? "bg-foreground/5 border-foreground/30 text-foreground"
+                            : "bg-secondary/20 border-border/70 text-muted-foreground hover:bg-secondary/40"
+                        }`}
+                      >
+                        <div
+                          className={`w-4 h-4 rounded mt-0.5 flex items-center justify-center shrink-0 border transition-all ${
+                            isChecked
+                              ? "bg-foreground border-foreground text-background"
+                              : "border-border bg-card"
+                          }`}
+                        >
+                          {isChecked && <Check size={11} strokeWidth={3} />}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-1">
+                            <span className="font-mono font-bold text-xs truncate">
+                              {coupon.code}
+                            </span>
+                            <span className="text-[10px] font-semibold text-primary">
+                              {coupon.discount_type === "percentage"
+                                ? `${coupon.discount_value}%`
+                                : `$${coupon.discount_value}`}
+                            </span>
+                          </div>
+                          {currentOwnerName && (
+                            <p className="text-[10px] text-muted-foreground line-clamp-1 mt-0.5">
+                              Current owner: {currentOwnerName}
+                            </p>
+                          )}
+                        </div>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Form Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/60">

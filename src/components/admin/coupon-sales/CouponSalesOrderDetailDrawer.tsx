@@ -21,6 +21,7 @@ import {
   Calculator
 } from "lucide-react";
 import { adminCouponService, CouponSalesOrderRecord } from "@/services/admin/coupon.service";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 export interface CouponSalesOrderDetailDrawerProps {
   order: CouponSalesOrderRecord | null;
@@ -33,6 +34,8 @@ export default function CouponSalesOrderDetailDrawer({
   isOpen,
   onClose,
 }: CouponSalesOrderDetailDrawerProps) {
+  const { can, isSuperAdmin } = useAdminAuth();
+  const canViewFullOrder = isSuperAdmin || can("order.view");
   const [fullOrder, setFullOrder] = useState<any | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,14 +138,16 @@ export default function CouponSalesOrderDetailDrawer({
             </div>
           </div>
           <div className="flex items-center gap-1.5">
-            <Link
-              href={`/ayc/orders/${order.id}`}
-              className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-secondary hover:bg-primary hover:text-primary-foreground text-foreground border border-border/60 transition-colors"
-              title="Open full order management view"
-            >
-              <span>Full Order Page</span>
-              <ExternalLink size={12} />
-            </Link>
+            {canViewFullOrder && (
+              <Link
+                href={`/ayc/orders/${order.id}`}
+                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-secondary hover:bg-primary hover:text-primary-foreground text-foreground border border-border/60 transition-colors"
+                title="Open full order management view"
+              >
+                <span>Full Order Page</span>
+                <ExternalLink size={12} />
+              </Link>
+            )}
             <button
               type="button"
               onClick={onClose}

@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, Home } from "lucide-react";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 interface BreadcrumbItem {
   label: string;
@@ -178,6 +179,7 @@ export function getAdminBreadcrumbs(pathname: string): BreadcrumbItem[] {
 
 export default function AdminBreadcrumbs() {
   const pathname = usePathname();
+  const { isSalesManagerOnly } = useAdminAuth();
 
   // Don't render on login pages
   if (
@@ -186,6 +188,18 @@ export default function AdminBreadcrumbs() {
     pathname === "/login"
   ) {
     return null;
+  }
+
+  // If user is sales manager only, render dedicated single crumb
+  if (isSalesManagerOnly) {
+    return (
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground pb-1">
+        <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-foreground">
+          <Home size={13} className="text-primary" />
+          <span>Coupon Sales</span>
+        </span>
+      </nav>
+    );
   }
 
   const breadcrumbs = getAdminBreadcrumbs(pathname);
@@ -205,9 +219,9 @@ export default function AdminBreadcrumbs() {
   return (
     <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-muted-foreground pb-1">
       <Link
-        href="/ayc/dashboard"
+        href={isSalesManagerOnly ? "/ayc/coupon-sales" : "/ayc/dashboard"}
         className="flex items-center gap-1 hover:text-foreground transition-colors p-1 -m-1 rounded-md"
-        title="Go to Dashboard"
+        title={isSalesManagerOnly ? "Go to Coupon Sales" : "Go to Dashboard"}
       >
         <Home size={13} className="text-primary" />
         <span className="sr-only sm:not-sr-only text-[11px] font-bold uppercase tracking-wider">

@@ -76,24 +76,25 @@ export default function AdminPagination({
     <div
       className={`flex flex-col sm:flex-row items-center justify-between gap-4 py-3 px-1 border-t border-border/50 ${className}`}
     >
-      {/* Left: Record Count & Page Size Selector */}
-      <div className="flex items-center gap-4 flex-wrap">
-        <p className="text-xs text-muted-foreground font-medium tabular-nums">
-          {totalItems <= 0 ? (
-            <span>Showing <span className="font-bold text-foreground">0</span> of <span className="font-bold text-foreground">0</span> {itemName}</span>
-          ) : isAll ? (
-            <span>
-              Showing all <span className="font-bold text-foreground">{totalItems.toLocaleString()}</span> {itemName}
-            </span>
-          ) : (
-            <span>
-              Showing <span className="font-bold text-foreground">{from}</span>–
-              <span className="font-bold text-foreground">{to}</span> of{" "}
-              <span className="font-bold text-foreground">{totalItems.toLocaleString()}</span> {itemName}
-            </span>
-          )}
-        </p>
+      {/* Left: Record Count */}
+      <p className="text-xs text-muted-foreground font-medium tabular-nums">
+        {totalItems <= 0 ? (
+          <span>Showing <span className="font-bold text-foreground">0</span> of <span className="font-bold text-foreground">0</span> {itemName}</span>
+        ) : isAll ? (
+          <span>
+            Showing all <span className="font-bold text-foreground">{totalItems.toLocaleString()}</span> {itemName}
+          </span>
+        ) : (
+          <span>
+            Showing <span className="font-bold text-foreground">{from}</span>–
+            <span className="font-bold text-foreground">{to}</span> of{" "}
+            <span className="font-bold text-foreground">{totalItems.toLocaleString()}</span> {itemName}
+          </span>
+        )}
+      </p>
 
+      {/* Right: Page Size Selector & Navigation Controls */}
+      <div className="flex flex-wrap items-center justify-end gap-3">
         {showPageSizeSelector && onPerPageChange && (
           <PageSizeSelector
             id={`${idPrefix}-page-size`}
@@ -101,71 +102,71 @@ export default function AdminPagination({
             onChange={onPerPageChange}
           />
         )}
-      </div>
 
-      {/* Right: Navigation Controls (hidden in 'All' mode since every item is on the single page) */}
-      {!isAll && (
-        <div className="flex items-center gap-1">
-          {/* Previous */}
-          <button
-            type="button"
-            onClick={() => onPageChange(safePage - 1)}
-            disabled={safePage <= 1}
-            className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            aria-label="Previous page"
-          >
-            <ChevronLeft size={14} />
-          </button>
-
-          {/* Page Numbers */}
-          {effectiveTotalPages > 1 ? (
-            getPageNumbers().map((p, idx) =>
-              p === "ellipsis" ? (
-                <span
-                  key={`ellipsis-${idx}`}
-                  className="w-8 h-8 flex items-center justify-center text-xs text-muted-foreground select-none"
-                >
-                  …
-                </span>
-              ) : (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => onPageChange(p)}
-                  className={`h-8 w-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    p === safePage
-                      ? "bg-foreground text-background"
-                      : "border border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
-                  }`}
-                  aria-current={p === safePage ? "page" : undefined}
-                >
-                  {p}
-                </button>
-              )
-            )
-          ) : (
+        {/* Navigation Controls (hidden in 'All' mode since every item is on the single page) */}
+        {!isAll && (
+          <div className="flex items-center gap-1">
+            {/* Previous */}
             <button
               type="button"
-              disabled
-              className="h-8 w-8 rounded-lg text-xs font-bold bg-foreground text-background cursor-default"
-              aria-current="page"
+              onClick={() => onPageChange(safePage - 1)}
+              disabled={safePage <= 1}
+              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              aria-label="Previous page"
             >
-              1
+              <ChevronLeft size={14} />
             </button>
-          )}
 
-          {/* Next */}
-          <button
-            type="button"
-            onClick={() => onPageChange(safePage + 1)}
-            disabled={safePage >= effectiveTotalPages}
-            className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-            aria-label="Next page"
-          >
-            <ChevronRight size={14} />
-          </button>
-        </div>
-      )}
+            {/* Page Numbers */}
+            {effectiveTotalPages > 1 ? (
+              getPageNumbers().map((p, idx) =>
+                p === "ellipsis" ? (
+                  <span
+                    key={`ellipsis-${idx}`}
+                    className="w-8 h-8 flex items-center justify-center text-xs text-muted-foreground select-none"
+                  >
+                    …
+                  </span>
+                ) : (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => onPageChange(p)}
+                    className={`h-8 w-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                      p === safePage
+                        ? "bg-foreground text-background"
+                        : "border border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
+                    }`}
+                    aria-current={p === safePage ? "page" : undefined}
+                  >
+                    {p}
+                  </button>
+                )
+              )
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="h-8 w-8 rounded-lg text-xs font-bold bg-foreground text-background cursor-default"
+                aria-current="page"
+              >
+                1
+              </button>
+            )}
+
+            {/* Next */}
+            <button
+              type="button"
+              onClick={() => onPageChange(safePage + 1)}
+              disabled={safePage >= effectiveTotalPages}
+              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              aria-label="Next page"
+            >
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

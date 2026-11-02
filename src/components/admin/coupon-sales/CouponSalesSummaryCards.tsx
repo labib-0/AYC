@@ -81,7 +81,7 @@ export default function CouponSalesSummaryCards({
           return (
             <div
               key={idx}
-              className="p-4 rounded-2xl bg-card border border-border/80 shadow-2xs transition-all hover:border-border"
+              className="p-4 rounded-xl bg-card border border-border/80 shadow-2xs transition-all hover:border-border"
             >
               <div className="flex items-center justify-between gap-3 mb-2.5">
                 <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-mono">
@@ -98,7 +98,14 @@ export default function CouponSalesSummaryCards({
                   card.value
                 )}
               </div>
-              <p className={`text-[11px] mt-1 truncate ${card.highlightWarning ? "text-amber-600 dark:text-amber-400 font-medium" : "text-muted-foreground"}`} title={card.description}>
+              <p
+                className={`text-xs mt-1 truncate ${
+                  card.highlightWarning
+                    ? "text-amber-600 dark:text-amber-400 font-medium"
+                    : "text-muted-foreground"
+                }`}
+                title={card.description}
+              >
                 {card.description}
               </p>
             </div>
@@ -108,13 +115,13 @@ export default function CouponSalesSummaryCards({
 
       {/* Super Admin Extended Metrics Bar */}
       {isSuperAdmin && summary && !loading && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-secondary/25 border border-border/70 rounded-2xl text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 p-3 bg-secondary/25 border border-border/70 rounded-xl text-xs">
           <div className="flex items-center gap-2.5 px-3 py-1">
             <div className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
               <CheckCircle2 size={13} />
             </div>
             <div className="min-w-0">
-              <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
+              <span className="text-muted-foreground text-xs uppercase font-bold tracking-wider font-mono block">
                 COUPONS CATALOG
               </span>
               <span className="font-semibold text-foreground truncate block">
@@ -128,7 +135,7 @@ export default function CouponSalesSummaryCards({
               <Flame size={13} />
             </div>
             <div className="min-w-0">
-              <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
+              <span className="text-muted-foreground text-xs uppercase font-bold tracking-wider font-mono block">
                 REDEEMED COUPONS
               </span>
               <span className="font-semibold text-foreground truncate block">
@@ -142,7 +149,7 @@ export default function CouponSalesSummaryCards({
               <Info size={13} />
             </div>
             <div className="min-w-0">
-              <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
+              <span className="text-muted-foreground text-xs uppercase font-bold tracking-wider font-mono block">
                 UNASSIGNED COMMISSIONS
               </span>
               <span className="font-semibold text-foreground truncate block">
@@ -156,7 +163,7 @@ export default function CouponSalesSummaryCards({
               <Users size={13} />
             </div>
             <div className="min-w-0">
-              <span className="text-muted-foreground text-[10px] uppercase font-bold tracking-wider font-mono block">
+              <span className="text-muted-foreground text-xs uppercase font-bold tracking-wider font-mono block">
                 BOUND ADMINISTRATORS
               </span>
               <span className="font-semibold text-foreground truncate block">

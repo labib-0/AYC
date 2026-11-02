@@ -89,7 +89,7 @@ export default function CouponRow({
             </span>
           </div>
         ) : (
-          <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">
             Not configured
           </span>
         )}
@@ -154,17 +154,18 @@ export default function CouponRow({
       </td>
 
       {/* 7. Actions */}
-      <td className="py-3 px-4 whitespace-nowrap text-right">
-        <div className="flex items-center justify-end gap-1.5">
+      <td className="w-24 py-3 px-4 whitespace-nowrap text-right">
+        <div className="flex items-center justify-end gap-2">
           {can("coupon.edit") && (
             <button
               type="button"
               onClick={() => onEdit(coupon)}
-              className="p-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              aria-label={`Edit coupon ${coupon.code}`}
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
               title="Edit coupon"
               data-testid={`btn-edit-coupon-${coupon.id}`}
             >
-              <Edit2 size={13} />
+              <Edit2 size={15} />
             </button>
           )}
 
@@ -172,10 +173,11 @@ export default function CouponRow({
             <button
               type="button"
               onClick={() => onDelete(coupon)}
-              className="p-1.5 rounded-lg border border-red-500/20 bg-card hover:bg-red-500/10 text-red-600 dark:text-red-400 transition-colors cursor-pointer"
+              aria-label={`Delete coupon ${coupon.code}`}
+              className="h-9 w-9 inline-flex items-center justify-center rounded-lg border border-red-500/20 bg-card hover:bg-red-500/10 text-red-600 dark:text-red-400 transition-colors cursor-pointer"
               title="Delete coupon"
             >
-              <Trash2 size={13} />
+              <Trash2 size={15} />
             </button>
           )}
         </div>

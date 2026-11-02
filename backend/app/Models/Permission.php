@@ -265,6 +265,7 @@ class Permission extends Model
 
             // ── Coupons ────────────────────────────────────────────────────
             'coupon.view'             => ['name' => 'View Coupons',          'module' => 'Marketing', 'action' => 'view',           'description' => 'View coupon list and details',          'requires' => []],
+            'coupon.sales.view'       => ['name' => 'View Coupon Sales',     'module' => 'Marketing', 'action' => 'sales.view',      'description' => 'View exclusive coupon sales, orders, and commissions for assigned coupons', 'requires' => []],
             'coupon.create'           => ['name' => 'Create Coupon',         'module' => 'Marketing', 'action' => 'create',         'description' => 'Create new discount coupons',           'requires' => ['coupon.view']],
             'coupon.edit'             => ['name' => 'Edit Coupon',           'module' => 'Marketing', 'action' => 'edit',           'description' => 'Edit existing coupon configuration',   'requires' => ['coupon.view']],
             'coupon.delete'           => ['name' => 'Delete Coupon',         'module' => 'Marketing', 'action' => 'delete',         'description' => 'Delete coupons',                        'requires' => ['coupon.view']],

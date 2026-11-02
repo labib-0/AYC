@@ -375,7 +375,7 @@ jobs:
           echo "▶ Running CouponManagementTest.php and CouponAdminBindingTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Admin/CouponManagementTest.php tests/Feature/Admin/CouponAdminBindingTest.php
 
-      - name: Run Coupon Manager Commission Backend Tests
+      - name: Run Coupon Manager Commission, Ownership & Role Backend Tests
         working-directory: backend
         env:
           APP_ENV: testing
@@ -386,8 +386,8 @@ jobs:
           DB_USERNAME: ayaan_test_user
           DB_PASSWORD: ayaan_test_password
         run: |
-          echo "▶ Running CouponManagerCommissionTest.php in isolated PostgreSQL environment..."
-          ./vendor/bin/phpunit tests/Feature/Admin/CouponManagerCommissionTest.php
+          echo "▶ Running CouponManagerCommissionTest, CouponMandatoryAssignmentAndOwnershipTest, and SalesManagerCouponRoleAndDashboardTest in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CouponManagerCommissionTest.php tests/Feature/Admin/CouponMandatoryAssignmentAndOwnershipTest.php tests/Feature/Admin/SalesManagerCouponRoleAndDashboardTest.php
 
       - name: Run Storefront Coupon Validation Backend Tests
         working-directory: backend

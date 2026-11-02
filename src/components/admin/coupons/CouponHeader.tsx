@@ -1,5 +1,6 @@
 import React from "react";
 import { Plus, RefreshCw } from "lucide-react";
+import { adminButtonStyles } from "@/components/admin/button-styles";
 
 export interface CouponHeaderProps {
   onAddCoupon: () => void;
@@ -27,7 +28,7 @@ export default function CouponHeader({
         <button
           type="button"
           onClick={onAddCoupon}
-          className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 min-h-[40px] rounded-full bg-primary text-primary-foreground font-bold text-xs uppercase tracking-wider hover:opacity-90 transition-all shadow-sm cursor-pointer whitespace-nowrap"
+          className={`${adminButtonStyles.primary} flex-1 sm:flex-initial whitespace-nowrap`}
           id="btn-add-coupon"
           data-testid="btn-add-coupon"
         >
@@ -39,7 +40,7 @@ export default function CouponHeader({
           type="button"
           onClick={onRefresh}
           disabled={isRefreshing}
-          className="h-10 w-10 shrink-0 inline-flex items-center justify-center rounded-full border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50 cursor-pointer shadow-2xs"
+          className={adminButtonStyles.icon}
           title="Refresh coupon data"
           aria-label="Refresh coupon data"
           id="btn-refresh-coupons"

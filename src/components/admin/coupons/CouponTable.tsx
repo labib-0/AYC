@@ -3,6 +3,7 @@ import { Tag, SearchX, UserCheck } from "lucide-react";
 import { CouponRecord } from "@/services/admin/coupon.service";
 import CouponRow from "./CouponRow";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminButtonStyles } from "@/components/admin/button-styles";
 
 export interface CouponTableProps {
   coupons: CouponRecord[];
@@ -32,7 +33,7 @@ export default function CouponTable({
   // 1. Loading Skeleton
   if (loading) {
     return (
-      <div className="bg-card rounded-2xl border border-border/80 shadow-2xs overflow-hidden">
+      <div className="bg-card rounded-xl border border-border/80 shadow-2xs overflow-hidden">
         <div className="p-4 space-y-3">
           {Array.from({ length: 5 }).map((_, i) => (
             <div key={i} className="h-14 bg-secondary/60 rounded-xl animate-pulse" />
@@ -45,7 +46,7 @@ export default function CouponTable({
   // 2. Filtered Empty State
   if (coupons.length === 0 && (search || hasActiveFilters)) {
     return (
-      <div className="bg-card rounded-2xl border border-dashed border-border p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-3 shadow-2xs">
+      <div className="bg-card rounded-xl border border-dashed border-border p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-3 shadow-2xs">
         <div className="p-3 rounded-full bg-secondary text-muted-foreground">
           <SearchX size={24} />
         </div>
@@ -58,7 +59,7 @@ export default function CouponTable({
         <button
           type="button"
           onClick={onResetFilters}
-          className="px-4 py-2 rounded-lg bg-secondary hover:bg-secondary/80 text-foreground font-semibold text-xs transition-colors cursor-pointer"
+          className={adminButtonStyles.secondary}
         >
           Clear Filters
         </button>
@@ -69,7 +70,7 @@ export default function CouponTable({
   // 3. Unfiltered Empty State
   if (coupons.length === 0) {
     return (
-      <div className="bg-card rounded-2xl border border-dashed border-border p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-3 shadow-2xs">
+      <div className="bg-card rounded-xl border border-dashed border-border p-8 sm:p-12 text-center flex flex-col items-center justify-center space-y-3 shadow-2xs">
         <div className="p-3 rounded-full bg-primary/10 text-primary">
           <Tag size={24} />
         </div>
@@ -83,7 +84,7 @@ export default function CouponTable({
           <button
             type="button"
             onClick={onAddCoupon}
-            className="px-5 py-2 rounded-full bg-primary text-primary-foreground font-bold text-xs uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer"
+            className={adminButtonStyles.primary}
           >
             Create First Coupon
           </button>
@@ -94,7 +95,7 @@ export default function CouponTable({
 
   // 4. Main Table
   return (
-    <div className="bg-card rounded-2xl border border-border/80 shadow-2xs overflow-hidden min-w-0 w-full">
+    <div className="bg-card rounded-xl border border-border/80 shadow-2xs overflow-hidden min-w-0 w-full">
       {/* Desktop Table View */}
       <div className="hidden md:block overflow-x-auto subtle-scrollbar">
         <table className="w-full text-left border-collapse min-w-[760px]">
@@ -104,9 +105,9 @@ export default function CouponTable({
               <th className="py-3 px-4">Customer Discount</th>
               <th className="py-3 px-4">Manager Earning</th>
               <th className="py-3 px-4">Usage</th>
-              <th className="py-3 px-4">Commission Owner</th>
+              <th className="py-3 px-4">Assigned Administrator</th>
               <th className="py-3 px-4">Status</th>
-              <th className="py-3 px-4 text-right">Actions</th>
+              <th className="w-24 py-3 px-4 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -133,7 +134,7 @@ export default function CouponTable({
             <div key={coupon.id} className="p-4 space-y-3" data-testid={`coupon-card-${coupon.id}`}>
               <div className="flex items-start justify-between gap-2">
                 <div className="space-y-1 min-w-0 flex-1">
-                  <span className="font-mono font-bold text-xs text-foreground tracking-wider px-2 py-0.5 rounded bg-secondary border border-border break-all inline-block">
+                  <span className="font-mono font-bold text-xs text-foreground tracking-wider px-2 py-0.5 rounded-md bg-secondary border border-border break-all inline-block">
                     {coupon.code}
                   </span>
                   <div className="text-[11px] text-muted-foreground">

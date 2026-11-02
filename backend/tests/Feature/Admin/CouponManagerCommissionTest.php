@@ -253,6 +253,7 @@ class CouponManagerCommissionTest extends TestCase
                 'discount_value' => 10.00,
                 'manager_commission_type' => 'percentage',
                 'manager_commission_value' => 105.00,
+                'commission_owner_user_id' => $this->superAdmin->id,
             ]);
 
         $res->assertStatus(422)
@@ -416,23 +417,16 @@ class CouponManagerCommissionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Attempting to set an unbound admin as commission owner must fail
+        // Attempting to set an invalid non-admin user as commission owner must fail
         $res = $this->actingAs($this->superAdmin, 'sanctum')
             ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
-                'commission_owner_user_id' => $this->managerA->id,
+                'commission_owner_user_id' => 999999,
             ]);
 
         $res->assertStatus(422)
             ->assertJsonValidationErrors(['commission_owner_user_id']);
 
-        // Now bind managerA to the coupon
-        CouponAdminBinding::create([
-            'coupon_id' => $coupon->id,
-            'admin_user_id' => $this->managerA->id,
-            'created_by' => $this->superAdmin->id,
-        ]);
-
-        // Updating with the now-bound managerA must succeed
+        // Updating with a valid active administrator succeeds and assigns ownership
         $resSuccess = $this->actingAs($this->superAdmin, 'sanctum')
             ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
                 'commission_owner_user_id' => $this->managerA->id,
@@ -457,9 +451,8 @@ class CouponManagerCommissionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Bind both Manager A and Manager B to the coupon for visibility
+        // Bind Manager A to the coupon
         CouponAdminBinding::create(['coupon_id' => $coupon->id, 'admin_user_id' => $this->managerA->id]);
-        CouponAdminBinding::create(['coupon_id' => $coupon->id, 'admin_user_id' => $this->managerB->id]);
 
         $calc = $this->commissionService->calculate(
             coupon: $coupon,
@@ -542,7 +535,6 @@ class CouponManagerCommissionTest extends TestCase
         ]);
 
         CouponAdminBinding::create(['coupon_id' => $coupon->id, 'admin_user_id' => $this->managerA->id]);
-        CouponAdminBinding::create(['coupon_id' => $coupon->id, 'admin_user_id' => $this->managerB->id]);
 
         // Place Order 1 with 5% manager commission ($45.00)
         $order = $this->createOrderHelper([
@@ -693,19 +685,22 @@ class CouponManagerCommissionTest extends TestCase
         $res->assertStatus(422)
             ->assertJsonValidationErrors(['admin_user_id']);
 
-        // Explicitly clear owner via dedicated endpoint or coupon update
-        $this->actingAs($this->superAdmin, 'sanctum')
+        // Super Admin attempts to clear owner to null, which must fail under mandatory assignment
+        $resClear = $this->actingAs($this->superAdmin, 'sanctum')
             ->putJson("/api/v1/admin/coupon-bindings/{$coupon->id}/commission-owner", [
                 'admin_user_id' => null,
-            ])
-            ->assertOk();
+            ]);
 
-        // Now deletion must succeed
-        $resDelete = $this->actingAs($this->superAdmin, 'sanctum')
-            ->deleteJson("/api/v1/admin/coupon-bindings/{$binding->id}");
+        $resClear->assertStatus(422)
+            ->assertJsonValidationErrors(['admin_user_id']);
 
-        $resDelete->assertOk();
-        $this->assertDatabaseMissing('coupon_admin_bindings', ['id' => $binding->id]);
+        // Super Admin reassigns owner to Manager B
+        $resReassign = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupon-bindings/{$coupon->id}/commission-owner", [
+                'admin_user_id' => $this->managerB->id,
+            ]);
+
+        $resReassign->assertOk();
     }
 
     /**
@@ -825,15 +820,10 @@ class CouponManagerCommissionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Bind both Manager A and Manager B to the coupon
+        // Bind Manager A to the coupon
         CouponAdminBinding::create([
             'coupon_id' => $coupon->id,
             'admin_user_id' => $this->managerA->id,
-            'created_by' => $this->superAdmin->id,
-        ]);
-        CouponAdminBinding::create([
-            'coupon_id' => $coupon->id,
-            'admin_user_id' => $this->managerB->id,
             'created_by' => $this->superAdmin->id,
         ]);
 
@@ -895,15 +885,10 @@ class CouponManagerCommissionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Bind 2 administrators to the coupon
+        // Bind administrator to the coupon
         CouponAdminBinding::create([
             'coupon_id' => $coupon->id,
             'admin_user_id' => $this->managerA->id,
-            'created_by' => $this->superAdmin->id,
-        ]);
-        CouponAdminBinding::create([
-            'coupon_id' => $coupon->id,
-            'admin_user_id' => $this->managerB->id,
             'created_by' => $this->superAdmin->id,
         ]);
 
@@ -930,7 +915,7 @@ class CouponManagerCommissionTest extends TestCase
         $this->assertEquals(900.00, (float) $record['sales_value']);
         $this->assertEquals(100.00, (float) $record['total_customer_discounts']);
         $this->assertEquals(45.00, (float) $record['total_manager_earnings']);
-        $this->assertCount(2, $record['bound_admins']);
+        $this->assertCount(1, $record['bound_admins']);
         $this->assertEquals('Sales Manager A', $record['commission_owner']['name']);
     }
 

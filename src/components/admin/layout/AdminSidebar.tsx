@@ -83,7 +83,13 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     title: "MARKETING",
     items: [
       { label: "Coupons", href: "/ayc/coupons", icon: Percent, permission: ADMIN_PERMISSIONS.COUPON_VIEW },
-      { label: "Coupon Sales", href: "/ayc/coupon-sales", icon: TrendingUp, permission: ADMIN_PERMISSIONS.ANALYTICS_SALES_VIEW },
+      {
+        label: "Coupon Sales",
+        href: "/ayc/coupon-sales",
+        icon: TrendingUp,
+        permission: ADMIN_PERMISSIONS.COUPON_SALES_VIEW,
+        fallbackPermission: ADMIN_PERMISSIONS.ANALYTICS_SALES_VIEW,
+      },
     ],
   },
   {
@@ -135,19 +141,36 @@ export default function AdminSidebar({
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const currentTab = searchParams.get("tab");
-  const { can, isSuperAdmin } = useAdminAuth();
+  const { can, isSuperAdmin, isSalesManagerOnly } = useAdminAuth();
 
-  // Filter sections and items based on permissions
-  const visibleSections = ADMIN_NAV_SECTIONS.map((section) => {
-    const visibleItems = section.items.filter((item) => {
-      if (!item.permission) return true;
-      if (isSuperAdmin) return true;
-      if (can(item.permission)) return true;
-      if (item.fallbackPermission && can(item.fallbackPermission)) return true;
-      return false;
-    });
-    return { ...section, items: visibleItems };
-  }).filter((section) => section.items.length > 0);
+  // Filter sections and items based on permissions.
+  // For Sales Manager (Coupon) only, strictly isolate to Coupon Sales.
+  const salesManagerSections: NavSection[] = [
+    {
+      title: "COUPON SALES",
+      items: [
+        {
+          label: "Coupon Sales",
+          href: "/ayc/coupon-sales",
+          icon: TrendingUp,
+          permission: ADMIN_PERMISSIONS.COUPON_SALES_VIEW,
+        },
+      ],
+    },
+  ];
+
+  const visibleSections = isSalesManagerOnly
+    ? salesManagerSections
+    : ADMIN_NAV_SECTIONS.map((section) => {
+        const visibleItems = section.items.filter((item) => {
+          if (!item.permission) return true;
+          if (isSuperAdmin) return true;
+          if (can(item.permission)) return true;
+          if (item.fallbackPermission && can(item.fallbackPermission)) return true;
+          return false;
+        });
+        return { ...section, items: visibleItems };
+      }).filter((section) => section.items.length > 0);
 
   return (
     <aside
@@ -228,7 +251,7 @@ export default function AdminSidebar({
             {isCollapsed ? (
               sIdx > 0 && <div className="h-px bg-border/50 my-2 mx-auto w-6" />
             ) : (
-              <span className="text-[10px] font-extrabold uppercase tracking-widest text-muted-foreground/80 px-3 block mb-1 font-mono">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-primary/80 px-3 block mt-3 mb-2 font-mono">
                 {section.title}
               </span>
             )}
@@ -291,7 +314,7 @@ export default function AdminSidebar({
                     onClick={onNavigate}
                     title={isCollapsed ? item.label : undefined}
                     aria-label={item.label}
-                    className={`flex items-center rounded-xl text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
+                    className={`flex items-center rounded-xl text-xs font-semibold normal-case tracking-normal transition-all cursor-pointer ${
                       isCollapsed
                         ? "justify-center p-2.5 mx-auto w-10 h-10"
                         : "justify-between px-3 py-2"

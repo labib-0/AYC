@@ -29,8 +29,11 @@ class CouponAdminBindingController extends ApiController
 
         $bindings = $this->bindingService->listBindings(
             search: $request->input('search'),
-            adminId: $request->filled('admin_id') ? (int) $request->input('admin_id') : null,
-            couponId: $request->filled('coupon_id') ? (int) $request->input('coupon_id') : null
+            adminId: $user->isSuperAdmin()
+                ? ($request->filled('admin_id') ? (int) $request->input('admin_id') : null)
+                : $user->id,
+            couponId: $request->filled('coupon_id') ? (int) $request->input('coupon_id') : null,
+            viewer: $user
         );
 
         return $this->success($bindings, 'Coupon bindings retrieved successfully');
@@ -77,24 +80,26 @@ class CouponAdminBindingController extends ApiController
 
     /**
      * PUT /api/v1/admin/coupon-bindings/{couponId}/commission-owner
-     * Designate or unassign the commission owner for a coupon. Requires Super Admin or coupon.edit permission.
+     * Designate the assigned administrator / commission owner for a coupon. Requires Super Admin.
      */
     public function setCommissionOwner(Request $request, int $couponId): JsonResponse
     {
         $user = $request->user();
-        if (!$user->isSuperAdmin() && !$this->authorization->can($user, 'coupon.edit')) {
-            return $this->forbidden("Forbidden: you do not have permission to designate coupon commission owners.");
+        if (!$user->isSuperAdmin()) {
+            return $this->forbidden("Forbidden: only Super Administrators can reassign coupon ownership.");
         }
 
         $validated = $request->validate([
-            'admin_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'admin_user_id' => ['required', 'integer', 'exists:users,id'],
+        ], [
+            'admin_user_id.required' => 'An assigned coupon administrator is required.',
         ]);
 
-        $adminUserId = $request->filled('admin_user_id') ? (int) $request->input('admin_user_id') : null;
+        $adminUserId = (int) $request->input('admin_user_id');
 
         $coupon = $this->bindingService->setCommissionOwner($couponId, $adminUserId, $user);
 
-        return $this->success($coupon, 'Coupon commission owner updated successfully');
+        return $this->success($coupon, 'Coupon assigned administrator updated successfully');
     }
 
     /**

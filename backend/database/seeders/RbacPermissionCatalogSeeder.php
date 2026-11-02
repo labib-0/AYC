@@ -337,6 +337,15 @@ class RbacPermissionCatalogSeeder extends Seeder
                     'analytics.orders.view',
                 ],
             ],
+            [
+                'name'        => 'Sales Manager (Coupon)',
+                'slug'        => 'sales_manager_coupon',
+                'description' => 'Dedicated sales manager role restricted exclusively to viewing sales, attributed orders, and commissions for assigned coupons.',
+                'is_system'   => true, // Protected system role per Prompt 2
+                'permissions' => [
+                    'coupon.sales.view',
+                ],
+            ],
         ];
 
         foreach ($systemRoles as $roleData) {
@@ -350,11 +359,16 @@ class RbacPermissionCatalogSeeder extends Seeder
                 ]
             );
 
-            // Sync permissions (additive: never removes permissions if slug not in list)
+            // Sync permissions
             $permissionIds = Permission::whereIn('slug', $roleData['permissions'])->pluck('id')->all();
 
-            // syncWithoutDetaching to avoid removing manually assigned extras
-            $role->permissions()->syncWithoutDetaching($permissionIds);
+            if ($roleData['slug'] === 'sales_manager_coupon') {
+                // Strict exclusive sync for protected Sales Manager role
+                $role->permissions()->sync($permissionIds);
+            } else {
+                // syncWithoutDetaching to avoid removing manually assigned extras on general roles
+                $role->permissions()->syncWithoutDetaching($permissionIds);
+            }
         }
 
         $this->command->line('  ✓ System roles seeded: ' . count($systemRoles));

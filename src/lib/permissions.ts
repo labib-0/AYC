@@ -87,6 +87,7 @@ export const ADMIN_PERMISSIONS = {
   COUPON_CREATE: "coupon.create",
   COUPON_EDIT: "coupon.edit",
   COUPON_DELETE: "coupon.delete",
+  COUPON_SALES_VIEW: "coupon.sales.view",
 
   // Homepage
   HOMEPAGE_VIEW: "homepage.view",

@@ -11,13 +11,13 @@ import {
   Store, 
   LogOut, 
   Bell, 
-  ShieldCheck,
   ExternalLink,
   CheckCheck
 } from "lucide-react";
 import { User } from "@/types/api";
 import { getCustomerAppUrl } from "@/config/site-urls";
 import { adminNotificationService, AdminNotificationItem } from "@/services/admin";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 export interface AdminHeaderProps {
   user: User | null;
@@ -73,6 +73,7 @@ export default function AdminHeader({
   const popoverRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const storefrontUrl = getCustomerAppUrl();
+  const { isSalesManagerOnly } = useAdminAuth();
 
   useEffect(() => {
     setMounted(true);
@@ -248,9 +249,9 @@ export default function AdminHeader({
         </button>
 
         <Link
-          href="/ayc/dashboard"
+          href={isSalesManagerOnly ? "/ayc/coupon-sales" : "/ayc/dashboard"}
           className="flex items-center gap-2 sm:gap-2.5 group focus:outline-none min-w-0"
-          aria-label="Ayaan Clothing Admin Portal Dashboard"
+          aria-label={isSalesManagerOnly ? "Ayaan Clothing Coupon Sales Dashboard" : "Ayaan Clothing Admin Portal Dashboard"}
         >
           <div className="relative w-7 h-7 sm:w-8.5 sm:h-8.5 shrink-0 flex items-center justify-center">
             <Image
@@ -271,7 +272,7 @@ export default function AdminHeader({
                 ADMIN
               </span>
             </div>
-            <p className="text-[10px] text-muted-foreground font-medium -mt-0.5 hidden sm:block">
+            <p className="text-xs text-muted-foreground font-medium -mt-0.5 hidden sm:block">
               Internal Export Management System
             </p>
           </div>
@@ -280,165 +281,172 @@ export default function AdminHeader({
 
       {/* Right: Notifications, Admin User, Logout, and Storefront Link */}
       <div className="flex items-center gap-2.5 sm:gap-3.5">
-        {/* Environment Status Badge */}
-        <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold">
-          <ShieldCheck size={13} />
-          <span>Admin Workspace Active</span>
-        </div>
+        {/* Environment Status Indicator */}
+        {!isSalesManagerOnly && (
+          <div className="hidden lg:inline-flex items-center gap-2 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            <span
+              aria-hidden="true"
+              className="h-2 w-2 rounded-full bg-emerald-500 shrink-0"
+            />
+            <span>Admin Workspace Active</span>
+          </div>
+        )}
 
         {/* Notifications Popover Toggle */}
-        <div className="relative">
-          <button
-            ref={buttonRef}
-            type="button"
-            onClick={() => setShowNotifications((prev) => !prev)}
-            className="p-2 rounded-xl border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors relative cursor-pointer"
-            aria-label="View system notifications"
-            aria-expanded={showNotifications}
-            aria-haspopup="dialog"
-            title="Notifications"
-            id="btn-admin-notifications"
-          >
-            <Bell size={16} />
-            {unreadCount > 0 && (
-              <span
-                className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary ring-2 ring-card"
-                aria-label={`${unreadCount} unread notifications`}
-              />
-            )}
-          </button>
+        {!isSalesManagerOnly && (
+          <div className="relative">
+            <button
+              ref={buttonRef}
+              type="button"
+              onClick={() => setShowNotifications((prev) => !prev)}
+              className="p-2 rounded-xl border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors relative cursor-pointer"
+              aria-label="View system notifications"
+              aria-expanded={showNotifications}
+              aria-haspopup="dialog"
+              title="Notifications"
+              id="btn-admin-notifications"
+            >
+              <Bell size={16} />
+              {unreadCount > 0 && (
+                <span
+                  className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-primary ring-2 ring-card"
+                  aria-label={`${unreadCount} unread notifications`}
+                />
+              )}
+            </button>
 
-          {showNotifications && (() => {
-            const popoverElement = (
-              <div
-                ref={popoverRef}
-                style={{
-                  position: "fixed",
-                  left: popoverPos?.left ?? 12,
-                  top: popoverPos?.top !== undefined ? popoverPos.top : undefined,
-                  bottom: popoverPos?.bottom !== undefined ? popoverPos.bottom : undefined,
-                  width: popoverPos?.width ?? "calc(100vw - 24px)",
-                  maxHeight: popoverPos?.maxHeight ?? 420,
-                  zIndex: 9999,
-                }}
-                data-placement={popoverPos?.placement || "bottom"}
-                className="bg-card border border-border rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-150 overflow-hidden flex flex-col max-w-[calc(100vw-24px)]"
-                role="region"
-                aria-label="Notifications panel"
-                id="admin-notifications-popover"
-              >
-                {/* Header */}
-                <div className="flex items-center justify-between px-4 py-3 border-b border-border/80 bg-secondary/20 shrink-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-foreground">Notifications</span>
+            {showNotifications && (() => {
+              const popoverElement = (
+                <div
+                  ref={popoverRef}
+                  style={{
+                    position: "fixed",
+                    left: popoverPos?.left ?? 12,
+                    top: popoverPos?.top !== undefined ? popoverPos.top : undefined,
+                    bottom: popoverPos?.bottom !== undefined ? popoverPos.bottom : undefined,
+                    width: popoverPos?.width ?? "calc(100vw - 24px)",
+                    maxHeight: popoverPos?.maxHeight ?? 420,
+                    zIndex: 9999,
+                  }}
+                  data-placement={popoverPos?.placement || "bottom"}
+                  className="bg-card border border-border rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-150 overflow-hidden flex flex-col max-w-[calc(100vw-24px)]"
+                  role="region"
+                  aria-label="Notifications panel"
+                  id="admin-notifications-popover"
+                >
+                  {/* Header */}
+                  <div className="flex items-center justify-between px-4 py-3 border-b border-border/80 bg-secondary/20 shrink-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-foreground">Notifications</span>
+                      {unreadCount > 0 && (
+                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
+                          {unreadCount} new
+                        </span>
+                      )}
+                    </div>
                     {unreadCount > 0 && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">
-                        {unreadCount} new
-                      </span>
+                      <button
+                        type="button"
+                        onClick={handleMarkAllAsRead}
+                        className="text-[11px] font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
+                      >
+                        <CheckCheck size={13} />
+                        <span>Mark all read</span>
+                      </button>
                     )}
                   </div>
-                  {unreadCount > 0 && (
-                    <button
-                      type="button"
-                      onClick={handleMarkAllAsRead}
-                      className="text-[11px] font-medium text-muted-foreground hover:text-foreground flex items-center gap-1 cursor-pointer"
-                    >
-                      <CheckCheck size={13} />
-                      <span>Mark all read</span>
-                    </button>
-                  )}
-                </div>
 
-                {/* List / Empty State */}
-                <div className="overflow-y-auto subtle-scrollbar divide-y divide-border/50 text-xs flex-1 min-h-0">
-                  {loadingNotifications ? (
-                    <div className="py-8 px-4 text-center text-muted-foreground text-xs">
-                      Loading notifications...
-                    </div>
-                  ) : notifications.length > 0 ? (
-                    notifications.map((notif) => {
-                      const isUnread = !notif.read_at;
-                      const orderId = notif.data?.order_id;
-                      const message =
-                        notif.data?.message ||
-                        (notif.data?.order_number
-                          ? `Order update: ${notif.data.order_number}`
-                          : "System Notification");
-                      const relativeTime = formatRelativeTime(notif.created_at);
+                  {/* List / Empty State */}
+                  <div className="overflow-y-auto subtle-scrollbar divide-y divide-border/50 text-xs flex-1 min-h-0">
+                    {loadingNotifications ? (
+                      <div className="py-8 px-4 text-center text-muted-foreground text-xs">
+                        Loading notifications...
+                      </div>
+                    ) : notifications.length > 0 ? (
+                      notifications.map((notif) => {
+                        const isUnread = !notif.read_at;
+                        const orderId = notif.data?.order_id;
+                        const message =
+                          notif.data?.message ||
+                          (notif.data?.order_number
+                            ? `Order update: ${notif.data.order_number}`
+                            : "System Notification");
+                        const relativeTime = formatRelativeTime(notif.created_at);
 
-                      const content = (
-                        <div
-                          key={notif.id}
-                          onClick={() => handleItemClick(notif)}
-                          className={`p-3.5 flex items-start gap-3 hover:bg-secondary/40 transition-colors cursor-pointer ${
-                            isUnread ? "bg-primary/5" : ""
-                          }`}
-                        >
+                        const content = (
                           <div
-                            className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                              isUnread
-                                ? "bg-primary/10 text-primary"
-                                : "bg-secondary text-muted-foreground"
+                            key={notif.id}
+                            onClick={() => handleItemClick(notif)}
+                            className={`p-3.5 flex items-start gap-3 hover:bg-secondary/40 transition-colors cursor-pointer ${
+                              isUnread ? "bg-primary/5" : ""
                             }`}
                           >
-                            <Bell size={13} />
-                          </div>
-                          <div className="flex-1 min-w-0 space-y-0.5">
-                            <p
-                              className={`text-xs leading-snug line-clamp-2 break-words ${
-                                isUnread ? "font-semibold text-foreground" : "text-muted-foreground"
+                            <div
+                              className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                                isUnread
+                                  ? "bg-primary/10 text-primary"
+                                  : "bg-secondary text-muted-foreground"
                               }`}
                             >
-                              {message}
-                            </p>
-                            <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
-                              {relativeTime && <span>{relativeTime}</span>}
-                              {Boolean(notif.data?.status) && (
-                                <span className="uppercase font-mono text-[9px] px-1.5 py-0.5 rounded bg-secondary">
-                                  {String(notif.data?.status)}
-                                </span>
-                              )}
+                              <Bell size={13} />
                             </div>
+                            <div className="flex-1 min-w-0 space-y-0.5">
+                              <p
+                                className={`text-xs leading-snug line-clamp-2 break-words ${
+                                  isUnread ? "font-semibold text-foreground" : "text-muted-foreground"
+                                }`}
+                              >
+                                {message}
+                              </p>
+                              <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+                                {relativeTime && <span>{relativeTime}</span>}
+                                {Boolean(notif.data?.status) && (
+                                  <span className="uppercase font-mono text-[9px] px-1.5 py-0.5 rounded-md bg-secondary">
+                                    {String(notif.data?.status)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                            {isUnread && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-primary mt-2 shrink-0" />
+                            )}
                           </div>
-                          {isUnread && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-primary mt-2 shrink-0" />
-                          )}
+                        );
+
+                        return orderId ? (
+                          <Link
+                            key={notif.id}
+                            href={`/ayc/orders/${orderId}`}
+                            onClick={() => handleItemClick(notif)}
+                            className="block"
+                          >
+                            {content}
+                          </Link>
+                        ) : (
+                          content
+                        );
+                      })
+                    ) : (
+                      <div className="py-8 px-4 text-center space-y-2">
+                        <div className="w-9 h-9 rounded-full bg-secondary flex items-center justify-center mx-auto text-muted-foreground">
+                          <Bell size={16} />
                         </div>
-                      );
-
-                      return orderId ? (
-                        <Link
-                          key={notif.id}
-                          href={`/ayc/orders/${orderId}`}
-                          onClick={() => handleItemClick(notif)}
-                          className="block"
-                        >
-                          {content}
-                        </Link>
-                      ) : (
-                        content
-                      );
-                    })
-                  ) : (
-                    <div className="py-8 px-4 text-center space-y-2">
-                      <div className="w-9 h-9 rounded-full bg-secondary flex items-center justify-center mx-auto text-muted-foreground">
-                        <Bell size={16} />
+                        <p className="text-xs font-semibold text-foreground">No notifications</p>
+                        <p className="text-[11px] text-muted-foreground max-w-[200px] mx-auto">
+                          You have no pending alerts or unread notifications.
+                        </p>
                       </div>
-                      <p className="text-xs font-semibold text-foreground">No notifications</p>
-                      <p className="text-[11px] text-muted-foreground max-w-[200px] mx-auto">
-                        You have no pending alerts or unread notifications.
-                      </p>
-                    </div>
-                  )}
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
+              );
 
-            return mounted && typeof document !== "undefined"
-              ? createPortal(popoverElement, document.body)
-              : popoverElement;
-          })()}
-        </div>
+              return mounted && typeof document !== "undefined"
+                ? createPortal(popoverElement, document.body)
+                : popoverElement;
+            })()}
+          </div>
+        )}
 
         {/* Admin User Profile Pill */}
         {user && (
@@ -468,17 +476,19 @@ export default function AdminHeader({
         )}
 
         {/* View Customer Storefront External Link */}
-        <a
-          href={storefrontUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border bg-secondary/70 hover:bg-secondary text-foreground text-xs font-bold uppercase tracking-wider transition-all hover:scale-[1.02] active:scale-[0.98] shadow-2xs"
-          title="Open Customer Ecommerce Storefront in a new tab"
-        >
-          <Store size={14} className="text-primary" />
-          <span className="hidden sm:inline">View Store</span>
-          <ExternalLink size={11} className="text-muted-foreground" />
-        </a>
+        {!isSalesManagerOnly && (
+          <a
+            href={storefrontUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-transparent bg-transparent hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            title="Open Customer Ecommerce Storefront in a new tab"
+          >
+            <Store size={14} className="text-primary shrink-0" />
+            <span className="hidden sm:inline">View Store</span>
+            <ExternalLink size={11} className="text-muted-foreground shrink-0" />
+          </a>
+        )}
       </div>
     </header>
   );

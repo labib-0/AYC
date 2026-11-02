@@ -609,18 +609,18 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->whereNumber('id')
             ->middleware('permission:coupon.edit');
 
-        // Coupon Sales Reporting (Prompt 2 & 3)
+        // Coupon Sales Reporting (Prompt 2: Exclusively requires coupon.sales.view)
         Route::get('/coupon-sales/summary', [CouponSalesReportController::class, 'summary'])
-            ->middleware('permission:analytics.sales.view');
+            ->middleware('permission:coupon.sales.view');
         Route::get('/coupon-sales/coupons-overview', [CouponSalesReportController::class, 'couponsOverview'])
-            ->middleware('permission:analytics.sales.view');
+            ->middleware('permission:coupon.sales.view');
         Route::get('/coupon-sales/orders', [CouponSalesReportController::class, 'orders'])
-            ->middleware('permission:order.view');
+            ->middleware('permission:coupon.sales.view');
         Route::get('/coupon-sales/export', [CouponSalesReportController::class, 'export'])
-            ->middleware('permission:order.view');
+            ->middleware('permission:coupon.sales.view');
         Route::get('/coupon-sales/orders/{id}', [CouponSalesReportController::class, 'show'])
             ->whereNumber('id')
-            ->middleware('permission:order.view');
+            ->middleware('permission:coupon.sales.view');
 
         // Settings & Shipping Configuration
         Route::get('/settings/shipping', [ShippingController::class, 'settings'])

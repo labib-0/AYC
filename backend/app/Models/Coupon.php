@@ -2,12 +2,13 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Coupon extends Model
 {
@@ -49,6 +50,48 @@ class Coupon extends Model
         'is_active' => 'boolean',
     ];
 
+    protected $appends = [
+        'assigned_admin_user_id',
+    ];
+
+    public function getAssignedAdminUserIdAttribute(): ?int
+    {
+        return $this->commission_owner_user_id !== null ? (int) $this->commission_owner_user_id : null;
+    }
+
+    public function setAssignedAdminUserIdAttribute($value): void
+    {
+        $this->attributes['commission_owner_user_id'] = $value !== null ? (int) $value : null;
+    }
+
+    public function isOwnedBy(User|int $user): bool
+    {
+        $userId = $user instanceof User ? (int) $user->id : (int) $user;
+        return $this->commission_owner_user_id !== null && (int) $this->commission_owner_user_id === $userId;
+    }
+
+    /**
+     * Scope query to only coupons accessible by the given administrator.
+     * Super Admin sees all coupons; normal admins strictly see only their own assigned coupons.
+     */
+    public function scopeAccessibleBy(Builder $query, User $user): Builder
+    {
+        if ($user->isSuperAdmin()) {
+            return $query;
+        }
+
+        return $query->where('commission_owner_user_id', $user->id);
+    }
+
+    /**
+     * Scope query to coupons owned by the specified administrator.
+     */
+    public function scopeOwnedBy(Builder $query, User|int $user): Builder
+    {
+        $userId = $user instanceof User ? (int) $user->id : (int) $user;
+        return $query->where('commission_owner_user_id', $userId);
+    }
+
     public function isValid(): bool
     {
         if (!$this->is_active) return false;
@@ -67,11 +110,35 @@ class Coupon extends Model
     }
 
     /**
-     * The designated commission owner for this coupon.
+     * The single authoritative admin binding for this coupon.
+     */
+    public function adminBinding(): HasOne
+    {
+        return $this->hasOne(CouponAdminBinding::class, 'coupon_id');
+    }
+
+    /**
+     * The designated assigned administrator for this coupon.
+     */
+    public function assignedAdmin(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'commission_owner_user_id');
+    }
+
+    /**
+     * The designated commission owner for this coupon (alias for assignedAdmin).
      */
     public function commissionOwner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'commission_owner_user_id');
+    }
+
+    /**
+     * Immutable ownership transfer histories.
+     */
+    public function ownershipHistories(): HasMany
+    {
+        return $this->hasMany(CouponOwnershipHistory::class, 'coupon_id')->orderBy('created_at', 'desc');
     }
 
     /**

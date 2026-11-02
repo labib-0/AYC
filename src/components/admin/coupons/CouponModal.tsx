@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Tag, Loader2, Save, DollarSign, Calculator, UserCheck, Percent, HelpCircle, Shield } from "lucide-react";
 import { CouponRecord, CouponDiscountType, adminCouponService } from "@/services/admin/coupon.service";
+import { adminButtonStyles } from "@/components/admin/button-styles";
 
 export interface CouponModalProps {
   isOpen: boolean;
@@ -230,12 +231,16 @@ export default function CouponModal({
       }
     }
 
-    // Section B Validation (Manager Earning)
+    // Section B Validation (Manager Earning & Assignment)
     const commNum = parseFloat(managerCommissionValue);
     if (isNaN(commNum) || commNum <= 0) {
       errs.managerCommissionValue = "Manager earning value must be greater than zero.";
     } else if (managerCommissionType === "percentage" && commNum > 100) {
       errs.managerCommissionValue = "Manager earning percentage cannot exceed 100%.";
+    }
+
+    if (!commissionOwnerUserId) {
+      errs.commissionOwnerUserId = "An assigned coupon administrator is required.";
     }
 
     setErrors(errs);
@@ -261,7 +266,7 @@ export default function CouponModal({
           : null;
       const parsedCommissionValue = parseFloat(managerCommissionValue);
 
-      const payload: Partial<CouponRecord> = {
+      const payload: Partial<CouponRecord> & { assigned_admin_user_id?: number | null } = {
         code: code.trim().toUpperCase(),
         discount_type: discountType,
         discount_value: parsedDiscountValue,
@@ -273,6 +278,7 @@ export default function CouponModal({
         manager_commission_type: managerCommissionType,
         manager_commission_value: parsedCommissionValue,
         commission_owner_user_id: commissionOwnerUserId,
+        assigned_admin_user_id: commissionOwnerUserId,
       };
 
       await onSave(payload);
@@ -341,7 +347,7 @@ export default function CouponModal({
               <h2 id="coupon-modal-title" className="text-sm sm:text-base font-bold text-foreground">
                 {coupon ? "Edit Coupon & Commission" : "Create Coupon & Commission"}
               </h2>
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 Configure both independent values: customer savings and coupon manager earnings.
               </p>
             </div>
@@ -373,18 +379,18 @@ export default function CouponModal({
               <span className="p-1 rounded-md bg-primary/10 text-primary">
                 <Percent size={13} />
               </span>
-              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                SECTION A: CUSTOMER DISCOUNT (WHAT BUYER SAVES)
+              <h3 className="text-sm font-semibold tracking-normal text-foreground">
+                A. Customer discount — what the buyer saves
               </h3>
             </div>
 
             {/* Coupon Code */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+              <label htmlFor="input-coupon-code" className="text-xs font-semibold text-foreground flex items-center justify-between">
                 <span>
                   Coupon Code <span className="text-red-500">*</span>
                 </span>
-                <span className="text-[10px] text-muted-foreground font-normal">Uppercase, alphanumeric</span>
+                <span className="text-xs text-muted-foreground font-normal">Uppercase, alphanumeric</span>
               </label>
               <input
                 type="text"
@@ -405,7 +411,7 @@ export default function CouponModal({
             {/* Discount Type & Value */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">
+                <label htmlFor="select-modal-discount-type" className="text-xs font-semibold text-foreground">
                   Discount Type <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -430,7 +436,7 @@ export default function CouponModal({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">
+                <label htmlFor="input-discount-value" className="text-xs font-semibold text-foreground">
                   Discount Value <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
@@ -459,7 +465,7 @@ export default function CouponModal({
             {/* Minimum Order Subtotal & Max Discount Cap */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">
+                <label htmlFor="input-min-spend" className="text-xs font-semibold text-foreground">
                   Min. Order Subtotal ($)
                 </label>
                 <div className="relative">
@@ -483,7 +489,7 @@ export default function CouponModal({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">
+                <label htmlFor="input-max-discount" className="text-xs font-semibold text-foreground">
                   Max Discount Cap ($)
                 </label>
                 <div className="relative">
@@ -511,7 +517,7 @@ export default function CouponModal({
             {/* Usage Limit & Expiration */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Total Usage Limit</label>
+                <label htmlFor="input-usage-limit" className="text-xs font-semibold text-foreground">Total Usage Limit</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -530,7 +536,7 @@ export default function CouponModal({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Expiration Date</label>
+                <label htmlFor="input-expires-at" className="text-xs font-semibold text-foreground">Expiration Date</label>
                 <input
                   type="date"
                   value={expiresAt}
@@ -556,15 +562,15 @@ export default function CouponModal({
               <span className="p-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <DollarSign size={13} />
               </span>
-              <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-                SECTION B: COUPON MANAGER EARNING (WHAT ASSIGNED MANAGER RECEIVES)
+              <h3 className="text-sm font-semibold tracking-normal text-foreground">
+                B. Manager earning — what the assigned manager receives
               </h3>
             </div>
 
             {/* Manager Earning Type & Value */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">
+                <label htmlFor="select-manager-commission-type" className="text-xs font-semibold text-foreground">
                   Manager Earning Type <span className="text-red-500">*</span>
                 </label>
                 <select
@@ -586,7 +592,7 @@ export default function CouponModal({
               </div>
 
               <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">
+                <label htmlFor="input-manager-commission-value" className="text-xs font-semibold text-foreground">
                   Manager Earning Value <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
@@ -620,14 +626,16 @@ export default function CouponModal({
                 : "Flat commission is paid per qualifying order, capped at net merchandise value."}
             </p>
 
-            {/* Commission Owner Selector */}
+            {/* Assigned Coupon Administrator Selector (Required) */}
             <div className="space-y-1">
-              <label className="text-xs font-semibold text-foreground flex items-center justify-between">
+              <label htmlFor="select-commission-owner" className="text-xs font-semibold text-foreground flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <UserCheck size={13} className="text-primary" />
-                  <span>Commission Owner (Designated Administrator)</span>
+                  <span>
+                    Assigned Coupon Administrator <span className="text-red-500">*</span>
+                  </span>
                 </span>
-                <span className="text-[10px] text-muted-foreground">Optional at creation</span>
+                <span className="text-[10px] font-semibold text-red-500">Required</span>
               </label>
 
               <select
@@ -638,10 +646,12 @@ export default function CouponModal({
                   clearFieldError("commissionOwnerUserId");
                 }}
                 disabled={loadingAdmins}
-                className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer disabled:opacity-50"
+                className={`w-full px-3 py-2 text-xs rounded-xl border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer disabled:opacity-50 ${
+                  errors.commissionOwnerUserId ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
+                }`}
                 id="select-commission-owner"
               >
-                <option value="">Unassigned (No commission owner designated)</option>
+                <option value="">-- Select Assigned Administrator (Required) --</option>
                 {eligibleAdmins.map((admin) => (
                   <option key={admin.id} value={admin.id}>
                     {admin.name} ({admin.email})
@@ -652,7 +662,7 @@ export default function CouponModal({
                 <p className="text-[11px] text-red-500">{errors.commissionOwnerUserId}</p>
               )}
               <p className="text-[10px] text-muted-foreground">
-                Only this designated administrator will earn commissions from this coupon. When saved, this administrator will be automatically bound as the commission owner. Other bound administrators can view the coupon but do not receive commissions.
+                Every coupon must be assigned to exactly one designated administrator who manages the coupon and receives its sales commissions.
               </p>
             </div>
 
@@ -722,7 +732,7 @@ export default function CouponModal({
               </span>
             </div>
 
-            <label className="relative inline-flex items-center cursor-pointer">
+            <label htmlFor="checkbox-coupon-active" className="relative inline-flex items-center cursor-pointer">
               <input
                 type="checkbox"
                 checked={isActive}
@@ -740,7 +750,7 @@ export default function CouponModal({
               type="button"
               onClick={onClose}
               disabled={saving}
-              className="px-4 py-2 text-xs rounded-xl border border-border bg-card hover:bg-secondary text-foreground font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              className={adminButtonStyles.secondary}
             >
               Cancel
             </button>
@@ -748,7 +758,7 @@ export default function CouponModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-1.5 px-5 py-2 text-xs rounded-xl bg-primary text-primary-foreground font-bold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+              className={adminButtonStyles.primary}
               id="btn-save-coupon"
             >
               {saving ? (

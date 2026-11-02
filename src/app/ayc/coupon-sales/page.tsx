@@ -19,7 +19,7 @@ import {
 } from "@/components/admin/coupon-sales";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
-import { TrendingUp, ShieldAlert, Sparkles, AlertCircle, RefreshCw, ShoppingBag, Tag, Crown } from "lucide-react";
+import { TrendingUp, ShieldAlert, AlertCircle, RefreshCw, ShoppingBag, Tag } from "lucide-react";
 import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
 
 function CouponSalesDashboardContent() {
@@ -240,40 +240,37 @@ function CouponSalesDashboardContent() {
     setIsDetailOpen(true);
   };
 
-  const hasBindings = summary?.has_bindings ?? true;
+  const hasBindings = (summary?.has_bindings ?? true) && (summary?.has_assigned_coupons ?? true);
   const isSuperAdmin = Boolean(summary?.is_super_admin);
 
   return (
-    <AdminPageGate permission="analytics.sales.view" moduleName="Coupon Sales Dashboard">
+    <AdminPageGate
+      anyOf={["coupon.sales.view", "analytics.sales.view"]}
+      moduleName="Coupon Sales Dashboard"
+    >
       <div className="space-y-6">
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/80">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 rounded-2xl bg-primary/10 border border-primary/20 text-primary">
+            <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-primary shrink-0">
               <TrendingUp size={22} />
             </div>
             <div>
-              <h1 className="text-xl font-display font-bold uppercase tracking-tight text-foreground flex items-center gap-2">
-                <span>COUPON SALES</span>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-display font-bold text-foreground">
+                  Coupon Sales
+                </h1>
                 {isSuperAdmin && (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-mono font-bold px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/20 normal-case">
-                    <Crown size={12} />
-                    <span>Global Super Admin</span>
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-primary/10 text-primary text-xs font-semibold">
+                    Super Admin Global View
                   </span>
                 )}
-              </h1>
-              <p className="text-xs text-muted-foreground">
+              </div>
+              <p className="text-xs text-muted-foreground mt-0.5">
                 {isSuperAdmin
                   ? "Overall coupon performance, sales revenue, and administrator bindings across all coupons."
                   : "Your coupon performance and attributed orders."}
               </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-start sm:self-auto">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-secondary/60 text-foreground border border-border/70 text-xs font-semibold">
-              <Sparkles size={13} className="text-primary" />
-              <span>{isSuperAdmin ? "Super Admin Global View" : "Strict Data Scoping Active"}</span>
             </div>
           </div>
         </div>
@@ -306,7 +303,7 @@ function CouponSalesDashboardContent() {
               NO COUPONS ASSIGNED
             </h2>
             <p className="text-xs text-muted-foreground mt-2 leading-relaxed">
-              You are not currently assigned to any sales coupons. Please contact your Super Administrator to bind coupons to your account.
+              {summary?.message || "No coupon has been assigned to your account yet. Please contact Super Admin."}
             </p>
           </div>
         ) : (

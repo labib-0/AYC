@@ -103,20 +103,20 @@ export default function CouponSalesOrdersTable({
   };
 
   return (
-    <div className="bg-card border border-border/80 rounded-2xl overflow-hidden shadow-2xs">
+    <div className="bg-card border border-border/80 rounded-xl overflow-hidden shadow-2xs">
       {/* Table Section Header */}
-      <div className="px-5 py-3.5 border-b border-border/80 flex items-center justify-between bg-secondary/15">
-        <div>
-          <h2 className="text-xs font-mono font-bold uppercase tracking-wider text-foreground">
-            ATTRIBUTED ORDERS
+      <div className="px-5 py-3.5 border-b border-border/80 bg-secondary/15">
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className="text-sm font-semibold tracking-normal text-foreground">
+            Attributed orders
           </h2>
-          <p className="text-[11px] text-muted-foreground">
-            Orders generated using assigned coupons with customer savings and manager earnings
-          </p>
+          <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-secondary text-xs font-mono font-semibold text-foreground border border-border/60">
+            {totalItems} {totalItems === 1 ? "Order" : "Orders"}
+          </span>
         </div>
-        <div className="inline-flex items-center px-2 py-0.5 rounded-lg bg-secondary text-[11px] font-mono font-semibold text-muted-foreground border border-border/60">
-          {totalItems} {totalItems === 1 ? "Order" : "Orders"}
-        </div>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          Orders generated using assigned coupons with customer savings and manager earnings
+        </p>
       </div>
 
       <div className="overflow-x-auto">

@@ -3,6 +3,14 @@ import { isFrontendOnly } from "@/lib/frontend-mode";
 import { mockStore } from "@/lib/mock-data/mock-store";
 import { AdminPermissionsProvenance } from "./rbac.service";
 
+export interface AdminAssignedCoupon {
+  id: number;
+  code: string;
+  discount_type: string;
+  discount_value: number;
+  is_active: boolean;
+}
+
 export interface AdminRoleItem {
   id: number;
   name: string;
@@ -27,6 +35,8 @@ export interface AdminUserRecord {
   role_count?: number;
   effective_permissions_count?: number;
   effective_permissions?: string[];
+  assigned_coupons?: AdminAssignedCoupon[];
+  assigned_coupons_count?: number;
   created_at?: string;
   updated_at?: string;
 }
@@ -38,6 +48,7 @@ export interface CreateAdminUserInput {
   phone?: string;
   status?: "active" | "inactive";
   role_slugs?: string[];
+  coupon_ids?: number[];
   access_level?: string;
 }
 
@@ -48,6 +59,7 @@ export interface UpdateAdminUserInput {
   phone?: string;
   status?: "active" | "inactive";
   role_slugs?: string[];
+  coupon_ids?: number[];
   access_level?: string;
 }
 
@@ -78,6 +90,8 @@ export class AdminUserService {
             role_count: a.role_count ?? (Array.isArray(a.roles) ? a.roles.length : 0),
             effective_permissions_count: a.effective_permissions_count ?? (a.effective_permissions ? a.effective_permissions.length : 0),
             effective_permissions: Array.isArray(a.effective_permissions) ? a.effective_permissions : [],
+            assigned_coupons: Array.isArray(a.assigned_coupons) ? a.assigned_coupons : [],
+            assigned_coupons_count: a.assigned_coupons_count ?? (Array.isArray(a.assigned_coupons) ? a.assigned_coupons.length : 0),
             created_at: a.created_at,
             updated_at: a.updated_at,
           }));
@@ -151,6 +165,8 @@ export class AdminUserService {
           role_count: data.role_count ?? (Array.isArray(data.roles) ? data.roles.length : 0),
           effective_permissions_count: data.effective_permissions_count ?? (data.effective_permissions ? data.effective_permissions.length : 0),
           effective_permissions: Array.isArray(data.effective_permissions) ? data.effective_permissions : [],
+          assigned_coupons: Array.isArray(data.assigned_coupons) ? data.assigned_coupons : [],
+          assigned_coupons_count: data.assigned_coupons_count ?? (Array.isArray(data.assigned_coupons) ? data.assigned_coupons.length : 0),
           created_at: data.created_at,
           updated_at: data.updated_at,
         };
@@ -179,6 +195,8 @@ export class AdminUserService {
       role_count: 0,
       effective_permissions_count: 0,
       effective_permissions: [],
+      assigned_coupons: [],
+      assigned_coupons_count: 0,
       created_at: u.created_at,
     };
   }
@@ -203,6 +221,8 @@ export class AdminUserService {
         role_count: data.role_count ?? (Array.isArray(data.roles) ? data.roles.length : 0),
         effective_permissions_count: data.effective_permissions_count ?? 0,
         effective_permissions: Array.isArray(data.effective_permissions) ? data.effective_permissions : [],
+        assigned_coupons: Array.isArray(data.assigned_coupons) ? data.assigned_coupons : [],
+        assigned_coupons_count: data.assigned_coupons_count ?? (Array.isArray(data.assigned_coupons) ? data.assigned_coupons.length : 0),
         created_at: data.created_at,
       };
     }
@@ -230,6 +250,8 @@ export class AdminUserService {
       role_count: 0,
       effective_permissions_count: 0,
       effective_permissions: [],
+      assigned_coupons: [],
+      assigned_coupons_count: 0,
       created_at: newAdmin.created_at,
     };
   }
@@ -254,6 +276,8 @@ export class AdminUserService {
         role_count: data.role_count ?? (Array.isArray(data.roles) ? data.roles.length : 0),
         effective_permissions_count: data.effective_permissions_count ?? 0,
         effective_permissions: Array.isArray(data.effective_permissions) ? data.effective_permissions : [],
+        assigned_coupons: Array.isArray(data.assigned_coupons) ? data.assigned_coupons : [],
+        assigned_coupons_count: data.assigned_coupons_count ?? (Array.isArray(data.assigned_coupons) ? data.assigned_coupons.length : 0),
         updated_at: data.updated_at,
       };
     }

@@ -8,11 +8,11 @@ export default function AdminFooter() {
           <span className="font-bold text-foreground uppercase tracking-wider font-display">
             AYAAN CLOTHING ADMIN
           </span>
-          <span className="text-[10px] bg-secondary px-2 py-0.5 rounded text-muted-foreground font-mono">
+          <span className="text-[10px] bg-secondary px-2 py-0.5 rounded-md text-muted-foreground font-mono">
             v2.4-frontend
           </span>
         </div>
-        <p className="text-[11px] text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           © 2026 Ayaan Clothing. Internal B2B Export Operations &amp; Management Portal.
         </p>
       </div>

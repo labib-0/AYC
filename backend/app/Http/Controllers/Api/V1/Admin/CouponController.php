@@ -28,6 +28,11 @@ class CouponController extends ApiController
 
         $query = Coupon::query();
 
+        // Scope to user's assigned coupons unless Super Admin
+        if ($user) {
+            $query->accessibleBy($user);
+        }
+
         if ($request->filled('search')) {
             $search = $request->input('search');
             $query->where('code', 'ilike', "%{$search}%");
@@ -41,7 +46,12 @@ class CouponController extends ApiController
             }
         }
 
-        $coupons = $query->with(['commissionOwner:id,name,email', 'admins:id,name,email'])
+        $coupons = $query->with([
+            'commissionOwner:id,name,email',
+            'admins:id,name,email',
+            'ownershipHistories.previousOwner:id,name',
+            'ownershipHistories.newOwner:id,name',
+        ])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -62,6 +72,11 @@ class CouponController extends ApiController
             $request->merge(['code' => strtoupper(trim($request->input('code')))]);
         }
 
+        // Accept either commission_owner_user_id or assigned_admin_user_id
+        if ($request->has('assigned_admin_user_id') && !$request->has('commission_owner_user_id')) {
+            $request->merge(['commission_owner_user_id' => $request->input('assigned_admin_user_id')]);
+        }
+
         $validated = $request->validate([
             'code' => ['required', 'string', 'max:50', Rule::unique('coupons', 'code')],
             'discount_type' => ['required', 'string', 'in:percentage,flat,fixed,fixed_amount'],
@@ -79,11 +94,13 @@ class CouponController extends ApiController
                     }
                 },
             ],
-            'commission_owner_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'commission_owner_user_id' => ['required', 'integer', 'exists:users,id'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'is_active' => ['nullable', 'boolean'],
+        ], [
+            'commission_owner_user_id.required' => 'An assigned coupon administrator is required.',
         ]);
 
         $validated['code'] = strtoupper(trim($validated['code']));
@@ -94,30 +111,49 @@ class CouponController extends ApiController
             $validated['max_discount'] = null; // Cap only applies to percentage
         }
 
-        $owner = null;
-        if (!empty($validated['commission_owner_user_id'])) {
-            $owner = \App\Models\User::find($validated['commission_owner_user_id']);
-            if (!$owner || !$owner->isAdmin() || !$owner->isActiveAdmin()) {
-                throw \Illuminate\Validation\ValidationException::withMessages([
-                    'commission_owner_user_id' => 'The designated commission owner must be an active administrator.',
-                ]);
-            }
-        }
-
-        $coupon = Coupon::create($validated);
-
-        // If an owner was designated on creation, ensure binding is established immediately
-        if ($owner) {
-            \App\Models\CouponAdminBinding::firstOrCreate([
-                'coupon_id' => $coupon->id,
-                'admin_user_id' => $owner->id,
-            ], [
-                'created_by' => $user?->id,
+        $owner = \App\Models\User::find($validated['commission_owner_user_id']);
+        if (!$owner || !$owner->isAdmin() || !$owner->isActiveAdmin()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'commission_owner_user_id' => 'The assigned coupon administrator must be an active administrator.',
             ]);
         }
 
-        $coupon->load(['commissionOwner:id,name,email', 'admins:id,name,email']);
+        // Non-super-admins can only assign coupons to themselves
+        if ($user && !$user->isSuperAdmin() && (int) $owner->id !== (int) $user->id) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'commission_owner_user_id' => 'You can only assign coupons to yourself. Only Super Administrators can assign coupons to other administrators.',
+            ]);
+        }
 
+        // Atomic transaction: Create coupon + 1:1 binding + initial ownership history
+        $coupon = \Illuminate\Support\Facades\DB::transaction(function () use ($validated, $owner, $user) {
+            $coupon = Coupon::create($validated);
+
+            \App\Models\CouponAdminBinding::create([
+                'coupon_id'     => $coupon->id,
+                'admin_user_id' => $owner->id,
+                'created_by'    => $user?->id,
+            ]);
+
+            \App\Models\CouponOwnershipHistory::create([
+                'coupon_id'              => $coupon->id,
+                'previous_owner_user_id' => null,
+                'new_owner_user_id'      => $owner->id,
+                'changed_by_user_id'     => $user?->id,
+                'reason'                 => 'Initial coupon administrator assignment',
+            ]);
+
+            return $coupon;
+        });
+
+        $coupon->load([
+            'commissionOwner:id,name,email',
+            'admins:id,name,email',
+            'ownershipHistories.previousOwner:id,name',
+            'ownershipHistories.newOwner:id,name',
+        ]);
+
+        \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($owner->id);
         \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
 
         ActivityLogger::log('coupon.created', $coupon, [
@@ -142,7 +178,19 @@ class CouponController extends ApiController
             return $this->forbidden("Forbidden: you do not have the 'coupon.view' permission.");
         }
 
-        $coupon = Coupon::with(['commissionOwner:id,name,email', 'admins:id,name,email'])->findOrFail($id);
+        $query = Coupon::query();
+        if ($user) {
+            $query->accessibleBy($user);
+        }
+
+        $coupon = $query->with([
+            'commissionOwner:id,name,email',
+            'admins:id,name,email',
+            'ownershipHistories.previousOwner:id,name',
+            'ownershipHistories.newOwner:id,name',
+            'ownershipHistories.changedBy:id,name',
+        ])->findOrFail($id);
+
         return $this->success($coupon, 'Coupon retrieved');
     }
 
@@ -156,10 +204,20 @@ class CouponController extends ApiController
             return $this->forbidden("Forbidden: you do not have the 'coupon.edit' permission.");
         }
 
-        $coupon = Coupon::findOrFail($id);
+        $query = Coupon::query();
+        if ($user) {
+            $query->accessibleBy($user);
+        }
+
+        $coupon = $query->findOrFail($id);
 
         if ($request->has('code') && is_string($request->input('code'))) {
             $request->merge(['code' => strtoupper(trim($request->input('code')))]);
+        }
+
+        // Accept either commission_owner_user_id or assigned_admin_user_id
+        if ($request->has('assigned_admin_user_id') && !$request->has('commission_owner_user_id')) {
+            $request->merge(['commission_owner_user_id' => $request->input('assigned_admin_user_id')]);
         }
 
         $validated = $request->validate([
@@ -181,11 +239,13 @@ class CouponController extends ApiController
                     }
                 },
             ],
-            'commission_owner_user_id' => ['sometimes', 'nullable', 'integer', 'exists:users,id'],
+            'commission_owner_user_id' => ['sometimes', 'required', 'integer', 'exists:users,id'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date'],
             'is_active' => ['sometimes', 'boolean'],
+        ], [
+            'commission_owner_user_id.required' => 'An assigned coupon administrator is required. Unassigning is not permitted.',
         ]);
 
         if (isset($validated['code'])) {
@@ -207,38 +267,73 @@ class CouponController extends ApiController
             }
         }
 
-        // Validate commission owner assignment
+        // Check if ownership is being changed
+        $previousOwnerId = $coupon->commission_owner_user_id ? (int) $coupon->commission_owner_user_id : null;
+        $ownerChanged = false;
+
         if (array_key_exists('commission_owner_user_id', $validated)) {
-            if ($validated['commission_owner_user_id'] !== null) {
-                $ownerId = (int) $validated['commission_owner_user_id'];
-                $owner = \App\Models\User::find($ownerId);
-                if (!$owner || !$owner->isAdmin() || !$owner->isActiveAdmin()) {
+            $newOwnerId = (int) $validated['commission_owner_user_id'];
+            if ($previousOwnerId !== $newOwnerId) {
+                // Reassigning owner requires Super Admin
+                if ($user && !$user->isSuperAdmin()) {
+                    return $this->forbidden("Forbidden: only Super Administrators can reassign coupon ownership.");
+                }
+
+                $newOwner = \App\Models\User::find($newOwnerId);
+                if (!$newOwner || !$newOwner->isAdmin() || !$newOwner->isActiveAdmin()) {
                     throw \Illuminate\Validation\ValidationException::withMessages([
-                        'commission_owner_user_id' => 'The designated commission owner must be an active administrator.',
+                        'commission_owner_user_id' => 'The assigned administrator must be an active administrator.',
                     ]);
                 }
 
-                // Invariant: The owner must already be bound to this coupon
-                $isBound = \App\Models\CouponAdminBinding::where('coupon_id', $coupon->id)
-                    ->where('admin_user_id', $ownerId)
-                    ->exists();
-
-                if (!$isBound) {
-                    throw \Illuminate\Validation\ValidationException::withMessages([
-                        'commission_owner_user_id' => 'The selected administrator must already be bound to this coupon before being designated as the commission owner.',
-                    ]);
-                }
+                $ownerChanged = true;
             }
         }
 
-        $coupon->update($validated);
-        $coupon->load(['commissionOwner:id,name,email', 'admins:id,name,email']);
+        \Illuminate\Support\Facades\DB::transaction(function () use ($coupon, $validated, $ownerChanged, $previousOwnerId, $user) {
+            $coupon->update($validated);
+
+            if ($ownerChanged) {
+                $newOwnerId = (int) $validated['commission_owner_user_id'];
+
+                // Enforce single 1:1 binding
+                \App\Models\CouponAdminBinding::updateOrCreate(
+                    ['coupon_id' => $coupon->id],
+                    [
+                        'admin_user_id' => $newOwnerId,
+                        'created_by'    => $user?->id,
+                    ]
+                );
+
+                \App\Models\CouponOwnershipHistory::create([
+                    'coupon_id'              => $coupon->id,
+                    'previous_owner_user_id' => $previousOwnerId,
+                    'new_owner_user_id'      => $newOwnerId,
+                    'changed_by_user_id'     => $user?->id,
+                    'reason'                 => 'Administrator reassigned by Super Admin',
+                ]);
+
+                if ($previousOwnerId) {
+                    \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($previousOwnerId);
+                }
+                \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($newOwnerId);
+            }
+        });
+
+        $coupon->load([
+            'commissionOwner:id,name,email',
+            'admins:id,name,email',
+            'ownershipHistories.previousOwner:id,name',
+            'ownershipHistories.newOwner:id,name',
+            'ownershipHistories.changedBy:id,name',
+        ]);
 
         \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
 
         ActivityLogger::log('coupon.updated', $coupon, [
             'code' => $coupon->code,
             'updated_fields' => array_keys($validated),
+            'owner_changed' => $ownerChanged,
         ], $user);
 
         return $this->success($coupon, 'Coupon updated successfully');
@@ -254,7 +349,12 @@ class CouponController extends ApiController
             return $this->forbidden("Forbidden: you do not have the 'coupon.delete' permission.");
         }
 
-        $coupon = Coupon::findOrFail($id);
+        $query = Coupon::query();
+        if ($user) {
+            $query->accessibleBy($user);
+        }
+
+        $coupon = $query->findOrFail($id);
 
         ActivityLogger::log('coupon.deleted', $coupon, [
             'code' => $coupon->code,
