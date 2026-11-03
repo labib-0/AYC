@@ -321,6 +321,7 @@ function AdminProductsContent() {
       const data = await getProducts({
         isAdmin: true,
         all: true,
+        sort: "manual",
         search: filters.search || undefined,
         brand: filters.brand !== "all" ? filters.brand : undefined,
         audience: filters.audience !== "all" ? filters.audience : undefined,

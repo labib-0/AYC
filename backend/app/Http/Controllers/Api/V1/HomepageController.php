@@ -125,8 +125,7 @@ class HomepageController extends ApiController
 
         // 4. Fetch active featured products ordered correctly:
         //    RULE A: Admin-selected (pinned) products appear FIRST in their exact sort_order (Admin-curated sequence).
-        //    RULE B: After all pinned products, remaining eligible published products follow in UPLOAD ORDER (created_at DESC).
-        //            newest upload = first position among non-pinned products.
+        //    RULE B: After all pinned products, remaining eligible published products follow in canonical catalog order (sort_order ASC, id ASC).
         //    RULE C: No product appears twice — pinned product IDs are excluded from the remaining list.
         //    RULE D: updated_at is intentionally NOT used — editing a product must NOT change its position.
         $featuredProducts = CatalogCacheService::rememberFeatured(function () {
@@ -191,7 +190,7 @@ class HomepageController extends ApiController
                     ];
                 });
 
-            // Combined: Admin-pinned selected products FIRST → remaining in created_at DESC, id DESC
+            // Combined: Admin-pinned selected products FIRST → remaining in canonical sort_order ASC, id ASC
             $featuredProducts = $selectedFeatured->concat($remainingFeatured);
 
             // Fallback: If no records in homepage_featured_products, check products with is_pinned = true or is_featured = true
