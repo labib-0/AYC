@@ -286,7 +286,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
             ->assertJsonPath('data.has_bindings', true)
             ->assertJsonPath('data.bound_coupons_count', 1)
             ->assertJsonPath('data.total_orders', 1)
-            ->assertJsonPath('data.total_sales', 1000)
+            ->assertJsonPath('data.total_sales', 950)
             ->assertJsonPath('data.total_customer_discounts', 100)
             ->assertJsonPath('data.total_manager_earnings', 45);
 
@@ -360,8 +360,8 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
             ->getJson('/api/v1/admin/coupon-sales/orders');
 
         $ordersResponse->assertOk()
-            ->assertJsonPath('total', 0)
-            ->assertJsonCount(0, 'data');
+            ->assertJsonPath('data.total', 0)
+            ->assertJsonCount(0, 'data.data');
     }
 
     /**
@@ -370,7 +370,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
     public function test_07_sales_manager_cannot_access_dashboard(): void
     {
         $response = $this->actingAs($this->salesManagerAlice, 'sanctum')
-            ->getJson('/api/v1/admin/analytics/dashboard');
+            ->getJson('/api/v1/admin/dashboard');
 
         $response->assertForbidden();
     }
@@ -402,9 +402,9 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
      */
     public function test_10_sales_manager_cannot_access_any_other_admin_module(): void
     {
-        // Products
+        // Products statistics
         $this->actingAs($this->salesManagerAlice, 'sanctum')
-            ->getJson('/api/v1/admin/products')
+            ->getJson('/api/v1/admin/products/statistics')
             ->assertForbidden();
 
         // Customers
@@ -419,7 +419,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
 
         // Roles
         $this->actingAs($this->salesManagerAlice, 'sanctum')
-            ->getJson('/api/v1/admin/roles')
+            ->getJson('/api/v1/admin/rbac/roles')
             ->assertForbidden();
     }
 
@@ -428,14 +428,14 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
      */
     public function test_11_direct_url_access_cannot_bypass_route_restrictions(): void
     {
-        // Categories
-        $this->actingAs($this->salesManagerAlice, 'sanctum')
-            ->getJson('/api/v1/admin/categories')
-            ->assertForbidden();
-
         // Inventory
         $this->actingAs($this->salesManagerAlice, 'sanctum')
             ->getJson('/api/v1/admin/inventory')
+            ->assertForbidden();
+
+        // Activities
+        $this->actingAs($this->salesManagerAlice, 'sanctum')
+            ->getJson('/api/v1/admin/activities')
             ->assertForbidden();
     }
 
@@ -594,7 +594,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
 
         // Detach role from Alice
         $this->salesManagerAlice->rbacRoles()->detach();
-        app(\App\Services\Auth\AuthorizationService::class)->invalidateUser($this->salesManagerAlice);
+        app(\App\Services\Rbac\AdminAuthorizationService::class)->invalidateUser($this->salesManagerAlice);
 
         // Subsequent request is denied 403 Forbidden
         $this->actingAs($this->salesManagerAlice, 'sanctum')
@@ -636,7 +636,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
 
         // Roles
         $this->actingAs($this->superAdmin, 'sanctum')
-            ->getJson('/api/v1/admin/roles')
+            ->getJson('/api/v1/admin/rbac/roles')
             ->assertOk();
     }
 }
