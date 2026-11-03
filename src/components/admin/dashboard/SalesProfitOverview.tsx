@@ -222,8 +222,8 @@ export default function SalesProfitOverview() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 pb-4 border-b border-border/60 min-w-0">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base sm:text-lg font-bold uppercase tracking-wider text-foreground font-sans truncate">
-              SALES &amp; PROFIT OVERVIEW
+            <h2 className="text-base sm:text-lg font-bold text-foreground font-sans truncate">
+              Sales &amp; Profit Overview
             </h2>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
               COMMERCIAL
@@ -292,9 +292,10 @@ export default function SalesProfitOverview() {
             disabled={loading || refreshing}
             title="Refresh analytics data"
             aria-label="Refresh analytics data"
-            className="p-1.5 rounded-lg bg-secondary/80 hover:bg-secondary text-muted-foreground hover:text-foreground border border-border/70 transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-card hover:bg-secondary text-muted-foreground hover:text-foreground border border-border/80 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 shadow-2xs active:scale-[0.98]"
           >
-            <RotateCcw size={14} className={refreshing ? "animate-spin" : ""} />
+            <RotateCcw size={13} className={refreshing ? "animate-spin text-foreground" : "text-muted-foreground"} />
+            <span className="hidden sm:inline">{refreshing ? "Refreshing..." : "Refresh"}</span>
           </button>
         </div>
       </div>
@@ -470,12 +471,12 @@ export default function SalesProfitOverview() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-sans">
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-2.5 h-2.5 rounded-xs bg-[#2563eb]" />
-              <span className="text-muted-foreground font-medium text-[11px] sm:text-xs">Sales ($)</span>
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#2563eb]" />
+              <span className="text-muted-foreground font-medium text-xs">Sales ($)</span>
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-2.5 h-2.5 rounded-xs bg-[#10b981]" />
-              <span className="text-muted-foreground font-medium text-[11px] sm:text-xs">Gross Profit ($)</span>
+              <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />
+              <span className="text-muted-foreground font-medium text-xs">Gross Profit ($)</span>
             </div>
           </div>
 
@@ -498,10 +499,10 @@ export default function SalesProfitOverview() {
           <div className="relative h-64 sm:h-80 w-full pt-2 sm:pt-4 min-w-0 overflow-hidden">
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-card/85 backdrop-blur-2xs z-10 rounded-xl space-y-1.5 p-4 text-center">
               <DollarSign size={24} className="text-muted-foreground/60 shrink-0" />
-              <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground font-sans max-w-[280px] sm:max-w-none">
+              <p className="text-sm font-semibold text-foreground font-sans max-w-[280px] sm:max-w-none">
                 No sales data for this period.
               </p>
-              <p className="text-[11px] text-muted-foreground/80 font-sans max-w-[280px] sm:max-w-none">
+              <p className="text-xs text-muted-foreground font-sans max-w-[280px] sm:max-w-none">
                 Try selecting a different date range or period granularity above.
               </p>
             </div>

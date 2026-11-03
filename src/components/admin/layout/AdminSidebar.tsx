@@ -251,12 +251,12 @@ export default function AdminSidebar({
             {isCollapsed ? (
               sIdx > 0 && <div className="h-px bg-border/50 my-2 mx-auto w-6" />
             ) : (
-              <span className="text-[10px] font-bold uppercase tracking-widest text-primary/80 px-3 block mt-3 mb-2 font-mono">
+              <span className="text-[10px] font-bold uppercase tracking-widest text-primary/80 px-3.5 block mt-3 mb-2 font-mono">
                 {section.title}
               </span>
             )}
 
-            <nav className="space-y-0.5 w-full">
+            <nav className="space-y-1 w-full">
               {section.items.map((item) => {
                 const Icon = item.icon;
                 const [itemPath, itemQuery] = item.href.split("?");
@@ -317,14 +317,14 @@ export default function AdminSidebar({
                     className={`flex items-center rounded-xl text-xs font-semibold normal-case tracking-normal transition-all cursor-pointer ${
                       isCollapsed
                         ? "justify-center p-2.5 mx-auto w-10 h-10"
-                        : "justify-between px-3 py-2"
+                        : "justify-between px-3.5 py-2.5"
                     } ${
                       isActive
                         ? "bg-foreground text-background shadow-xs font-extrabold"
                         : "text-muted-foreground hover:text-foreground hover:bg-secondary/70"
                     }`}
                   >
-                    <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-2.5 min-w-0"}`}>
+                    <div className={`flex items-center ${isCollapsed ? "justify-center" : "gap-3 min-w-0"}`}>
                       <Icon
                         size={15}
                         className={`shrink-0 ${isActive ? "text-background" : "text-muted-foreground"}`}

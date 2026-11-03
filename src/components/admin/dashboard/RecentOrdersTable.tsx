@@ -96,7 +96,7 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
                     <td className="py-2.5 px-3.5 text-foreground/90 max-w-[160px] truncate font-sans">
                       <span className="block truncate font-medium">{buyerDisplay}</span>
                       {order.user?.email && order.user.email !== buyerDisplay && (
-                        <span className="block text-[10px] text-muted-foreground truncate">
+                        <span className="block text-xs text-muted-foreground truncate">
                           {order.user.email}
                         </span>
                       )}
@@ -110,7 +110,7 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
                     <td className="py-2.5 px-3.5 text-center whitespace-nowrap">
                       {getStatusBadge(order.status)}
                     </td>
-                    <td className="py-2.5 px-3.5 text-right text-muted-foreground whitespace-nowrap text-[11px] font-sans">
+                    <td className="py-2.5 px-3.5 text-right text-muted-foreground whitespace-nowrap text-xs font-sans">
                       {dateDisplay}
                     </td>
                   </tr>
@@ -121,10 +121,10 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
         ) : (
           <div className="py-10 px-4 text-center flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
             <Inbox size={24} strokeWidth={1.5} className="text-muted-foreground/60 mb-1" />
-            <p className="text-xs font-semibold uppercase tracking-wider text-foreground font-sans">
+            <p className="text-xs font-semibold text-foreground font-sans">
               No recent orders.
             </p>
-            <p className="text-[11px] text-muted-foreground font-sans">
+            <p className="text-xs text-muted-foreground font-sans">
               New customer and B2B orders will appear here.
             </p>
           </div>
