@@ -2,7 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
-import { LucideIcon } from "lucide-react";
+import { LucideIcon, ArrowUpRight } from "lucide-react";
 
 export interface DashboardMetricCardProps {
   label: string;
@@ -62,6 +62,13 @@ export default function DashboardMetricCard({
           </p>
         )}
       </div>
+
+      {href && (
+        <div className="pt-2 mt-2 border-t border-border/40 flex items-center justify-between text-[11px] text-muted-foreground group-hover:text-primary transition-colors font-medium">
+          <span>View details</span>
+          <ArrowUpRight size={12} className="transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+        </div>
+      )}
     </div>
   );
 

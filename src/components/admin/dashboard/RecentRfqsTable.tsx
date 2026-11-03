@@ -94,7 +94,7 @@ export default function RecentRfqsTable({ rfqs }: RecentRfqsTableProps) {
                         {rfq.company_name || rfq.buyer_name || "Enterprise Buyer"}
                       </span>
                       {rfq.buyer_name && rfq.company_name && (
-                        <span className="block text-[10px] text-muted-foreground truncate">
+                        <span className="block text-xs text-muted-foreground truncate">
                           Attn: {rfq.buyer_name}
                         </span>
                       )}
@@ -102,7 +102,7 @@ export default function RecentRfqsTable({ rfqs }: RecentRfqsTableProps) {
                     <td className="py-2.5 px-3.5 text-center whitespace-nowrap">
                       {getRfqBadge(rfq.status)}
                     </td>
-                    <td className="py-2.5 px-3.5 text-right text-muted-foreground whitespace-nowrap text-[11px] font-sans">
+                    <td className="py-2.5 px-3.5 text-right text-muted-foreground whitespace-nowrap text-xs font-sans">
                       {dateDisplay}
                     </td>
                   </tr>
@@ -113,10 +113,10 @@ export default function RecentRfqsTable({ rfqs }: RecentRfqsTableProps) {
         ) : (
           <div className="py-10 px-4 text-center flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
             <Inbox size={24} strokeWidth={1.5} className="text-muted-foreground/60 mb-1" />
-            <p className="text-xs font-semibold uppercase tracking-wider text-foreground font-sans">
+            <p className="text-xs font-semibold text-foreground font-sans">
               No recent RFQs.
             </p>
-            <p className="text-[11px] text-muted-foreground font-sans">
+            <p className="text-xs text-muted-foreground font-sans">
               Incoming enterprise quotation requests will appear here.
             </p>
           </div>

@@ -235,7 +235,7 @@ export default function AdminHeader({
   };
 
   return (
-    <header className="sticky top-0 z-40 h-14 bg-card/95 backdrop-blur-md border-b border-border/80 px-3 sm:px-6 flex items-center justify-between shadow-xs shrink-0 w-full min-w-0">
+    <header className="sticky top-0 z-40 h-14 bg-card/95 backdrop-blur-md border-b border-border/80 px-4 sm:px-6 flex items-center justify-between shadow-xs shrink-0">
       {/* Left: Mobile Toggle & Admin Brand */}
       <div className="flex items-center gap-2 sm:gap-3 min-w-0">
         <button

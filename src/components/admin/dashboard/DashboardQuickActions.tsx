@@ -32,9 +32,9 @@ export default function DashboardQuickActions() {
       {canAddProduct && (
         <Link
           href={addProductHref}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border/80 bg-card hover:bg-secondary text-xs font-semibold text-foreground transition-all shadow-2xs hover:-translate-y-0.5"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-xs font-semibold transition-all shadow-xs hover:-translate-y-0.5"
         >
-          <Plus size={13} className="text-primary" />
+          <Plus size={14} className="text-primary-foreground" />
           <span>Add New Product</span>
         </Link>
       )}

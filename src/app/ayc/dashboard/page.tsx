@@ -81,10 +81,10 @@ export default function AdminDashboardPage() {
                 className="h-24 p-3 sm:p-4 rounded-xl bg-card border border-border/70 shadow-2xs space-y-2 animate-pulse min-w-0"
               >
                 <div className="flex justify-between items-center">
-                  <div className="h-3 w-16 bg-secondary/80 rounded" />
+                  <div className="h-3 w-16 bg-secondary/80 rounded-md" />
                   <div className="h-5 w-5 bg-secondary/80 rounded-md shrink-0" />
                 </div>
-                <div className="h-6 w-12 bg-secondary rounded" />
+                <div className="h-6 w-12 bg-secondary rounded-md" />
               </div>
             ))}
           </div>
@@ -102,7 +102,7 @@ export default function AdminDashboardPage() {
             <AlertTriangle size={20} />
           </div>
           <div className="space-y-1">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-foreground font-sans">
+            <h2 className="text-sm font-bold text-foreground font-sans">
               Unable to load dashboard data.
             </h2>
             <p className="text-xs text-muted-foreground font-sans">
@@ -112,10 +112,10 @@ export default function AdminDashboardPage() {
           <button
             type="button"
             onClick={() => fetchMetrics(false)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-foreground text-background text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-foreground text-background text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer shadow-xs"
           >
             <RotateCcw size={13} />
-            <span>RETRY</span>
+            <span>Retry</span>
           </button>
         </div>
       ) : (
