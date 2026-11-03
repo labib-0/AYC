@@ -320,3 +320,4 @@ class AuthoritativeProductOrderingAndPublicationTest extends TestCase
         $this->assertEquals(4, $u3->fresh()->sort_order);
     }
 }
+

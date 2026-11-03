@@ -42,10 +42,9 @@ class ProductCatalogOrderingService
                 ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
                 : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
 
-            // Lock products table to prevent race conditions during concurrent publications
+            // Calculate active pinned count
             $pinnedCount = Product::where('id', '!=', $product->id)
                 ->whereRaw($pinnedCond)
-                ->lockForUpdate()
                 ->count();
 
             $targetPosition = $pinnedCount + 1;
@@ -53,7 +52,6 @@ class ProductCatalogOrderingService
             // Atomically shift down all existing unpinned products with sort_order >= targetPosition
             Product::where('id', '!=', $product->id)
                 ->where('sort_order', '>=', $targetPosition)
-                ->lockForUpdate()
                 ->increment('sort_order');
 
             // Assign target position to newly published product
@@ -96,7 +94,6 @@ class ProductCatalogOrderingService
 
                 $maxPinnedOrder = (int) (Product::where('id', '!=', $product->id)
                     ->whereRaw($pinnedCond)
-                    ->lockForUpdate()
                     ->max('pinned_order') ?? 0);
                 $newPinnedOrder = $maxPinnedOrder + 1;
 
@@ -139,7 +136,6 @@ class ProductCatalogOrderingService
 
             $maxPinnedOrder = (int) (Product::where('id', '!=', $product->id)
                 ->whereRaw($pinnedCond)
-                ->lockForUpdate()
                 ->max('pinned_order') ?? 0);
             $newPinnedOrder = $maxPinnedOrder + 1;
 
@@ -238,3 +234,4 @@ class ProductCatalogOrderingService
         });
     }
 }
+

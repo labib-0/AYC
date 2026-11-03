@@ -86,3 +86,4 @@ return new class extends Migration
         // Normalizing catalog sort order does not require reversal as it is a sequence normalization.
     }
 };
+

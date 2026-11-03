@@ -224,3 +224,4 @@ describe("Authoritative Product Ordering and New Product Insertion Test Suite", 
     assert.deepEqual(ranks, expectedRanks, "Ranks must be strictly 1..N without duplicates or gaps");
   });
 });
+

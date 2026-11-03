@@ -3174,8 +3174,6 @@ class ProductController extends ApiController
                     }
                 }
             }
-
-            $this->catalogOrderingService->normalizeCatalogPositions();
         });
 
         CatalogCacheService::invalidateAll();
