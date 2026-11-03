@@ -22,12 +22,14 @@ use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
 
 use App\Services\Catalog\AdminProductMetricsService;
+use App\Services\Catalog\ProductCatalogOrderingService;
 
 class ProductController extends ApiController
 {
     public function __construct(
         private readonly \App\Services\Rbac\AdminAuthorizationService $authorization,
-        private readonly AdminProductMetricsService $productMetricsService
+        private readonly AdminProductMetricsService $productMetricsService,
+        private readonly ProductCatalogOrderingService $catalogOrderingService = new ProductCatalogOrderingService()
     ) {}
 
     /**
@@ -382,7 +384,7 @@ class ProductController extends ApiController
                 case 'sort_order':
                     $query->orderBy('is_sold_out', 'asc')
                           ->orderBy('sort_order', 'asc')
-                          ->orderBy('id', 'desc');
+                          ->orderBy('id', 'asc');
                     break;
                 case 'newest':
                 default:
@@ -392,11 +394,11 @@ class ProductController extends ApiController
                     break;
             }
         } else {
-            // ADMIN ORDERING RULE (Section 5):
+            // ADMIN ORDERING RULE (Rule A, B & D):
             // 1. Pinned products appear first across All Products and filtered admin views
-            // 2. Unpinned products follow
+            // 2. Unpinned products follow in authoritative sequence (sort_order ASC, id ASC)
             // 3. Within pinned group: saved pinned/manual order (ascending)
-            // 4. Within unpinned group: preserve selected admin sort
+            // 4. Within unpinned group: preserve canonical catalog order by default
             $isPg = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql';
             $pinnedCond = $isPg
                 ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
@@ -427,16 +429,15 @@ class ProductController extends ApiController
                 case 'name_desc':
                     $query->orderByRaw('LOWER(TRIM(name)) DESC')->orderBy('id', 'desc');
                     break;
+                case 'created_at_desc':
+                    $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+                    break;
                 case 'manual':
                 case 'sort_order':
-                    $query->orderBy('sort_order', 'asc')->orderBy('id', 'desc');
-                    break;
                 case 'featured':
-                    $query->orderBy('created_at', 'desc');
-                    break;
                 case 'newest':
                 default:
-                    $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+                    $query->orderBy('sort_order', 'asc')->orderBy('id', 'asc');
                     break;
             }
         }
@@ -616,21 +617,12 @@ class ProductController extends ApiController
                 } else {
                     // Unified authoritative catalog ordering:
                     // 1. Pinned / featured products appear first in designated pinned order
-                    // 2. Unpinned products follow in newest / catalog sequence
+                    // 2. Unpinned products follow in canonical catalog sequence (sort_order ASC, id ASC)
                     // Strictly mirrors the admin catalog sequence shown in the Admin → Catalog → Products page.
-                    $isPg = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql';
-                    $pinnedCond = $isPg
-                        ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
-                        : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
-
                     $allEligibleQuery = Product::query();
                     $applyStorefrontFilters($allEligibleQuery);
                     $allOrderedIds = $allEligibleQuery
-                        ->orderByRaw("CASE WHEN {$pinnedCond} THEN 0 ELSE 1 END ASC")
-                        ->orderByRaw("CASE WHEN {$pinnedCond} THEN COALESCE(pinned_order, featured_sort_order, sort_order, 0) ELSE NULL END ASC")
-                        ->orderByRaw("CASE WHEN {$pinnedCond} THEN id ELSE NULL END ASC")
-                        ->orderBy('sort_order', 'asc')
-                        ->orderBy('id', 'asc')
+                        ->authoritativeCatalogOrder()
                         ->pluck('id')
                         ->toArray();
                 }
@@ -1296,6 +1288,11 @@ class ProductController extends ApiController
             }
 
             $product = Product::create($productData);
+
+            // Rule C: Newly published products automatically occupy the first unpinned position
+            if ($product->status === 'published') {
+                $this->catalogOrderingService->handleProductPublished($product);
+            }
 
             $syncCats = !empty($validated['categories']) ? $validated['categories'] : (!empty($validated['category_id']) ? [$validated['category_id']] : []);
             if (!empty($syncCats)) {
@@ -2204,9 +2201,15 @@ class ProductController extends ApiController
                     $user,
                     $effectiveMoq,
                     $validatedShippingProfiles,
-                    &$variantsMap
+                    &$variantsMap,
+                    $isTransitionToPublished
                 ) {
                     $product->update($productData);
+
+                    // Rule C: Drafts transitioning to published automatically occupy the first unpinned position
+                    if ($isTransitionToPublished) {
+                        $this->catalogOrderingService->handleProductPublished($product);
+                    }
 
                     if ($request->has('categories')) {
                         $catInputs = (array) $request->input('categories', []);
@@ -3171,6 +3174,8 @@ class ProductController extends ApiController
                     }
                 }
             }
+
+            $this->catalogOrderingService->normalizeCatalogPositions();
         });
 
         CatalogCacheService::invalidateAll();
@@ -3255,7 +3260,7 @@ class ProductController extends ApiController
 
             // If already at target position, no shift needed
             if ($currentPosition === $targetPosition) {
-                $this->normalizeCatalogSortOrders($allProducts);
+                $this->catalogOrderingService->normalizeCatalogPositions();
                 return $this->success([
                     'id' => $id,
                     'name' => $targetProduct->name,
@@ -3305,34 +3310,6 @@ class ProductController extends ApiController
                 'total_products' => $total,
             ], "Product '{$movedItem->name}' moved from position {$currentPosition} to position {$targetPosition} successfully.");
         });
-    }
-
-    /**
-     * Helper to ensure all products in catalog have 1-based sequential sort_orders.
-     */
-    private function normalizeCatalogSortOrders($products): void
-    {
-        $needsNormalization = false;
-        foreach ($products as $idx => $prod) {
-            if ((int) $prod->sort_order !== ($idx + 1)) {
-                $needsNormalization = true;
-                break;
-            }
-        }
-        if ($needsNormalization) {
-            $pinnedIndex = 1;
-            foreach ($products as $idx => $prod) {
-                $newPos = $idx + 1;
-                $isPinned = (bool) ($prod->is_pinned || $prod->is_featured);
-                $updateData = ['sort_order' => $newPos];
-                if ($isPinned) {
-                    $updateData['pinned_order'] = $pinnedIndex;
-                    $updateData['featured_sort_order'] = $pinnedIndex;
-                    $pinnedIndex++;
-                }
-                Product::where('id', $prod->id)->update($updateData);
-            }
-        }
     }
 
     /**
@@ -3399,39 +3376,11 @@ class ProductController extends ApiController
      */
     protected function applyPinState(Product $product, bool $targetPinState): JsonResponse
     {
-        DB::transaction(function () use ($product, $targetPinState) {
-            if ($targetPinState) {
-                // Determine next pinned sort order (joins the pinned group without displacing existing pinned products)
-                $maxPinnedOrder = HomepageFeaturedProduct::max('sort_order')
-                    ?? Product::where('is_pinned', true)->max('pinned_order')
-                    ?? 0;
-                $nextOrder = (int) $maxPinnedOrder + 1;
-
-                HomepageFeaturedProduct::updateOrCreate(
-                    ['product_id' => $product->id],
-                    ['sort_order' => $nextOrder, 'is_active' => true]
-                );
-
-                $product->update([
-                    'is_pinned' => true,
-                    'is_featured' => true,
-                    'pinned_order' => $nextOrder,
-                    'featured_sort_order' => $nextOrder,
-                ]);
-            } else {
-                HomepageFeaturedProduct::where('product_id', $product->id)->delete();
-
-                $product->update([
-                    'is_pinned' => false,
-                    'is_featured' => false,
-                    'pinned_order' => 0,
-                    'featured_sort_order' => 0,
-                ]);
-            }
-        });
-
-        CatalogCacheService::invalidateAll();
-        CatalogCacheService::bumpFeaturedVersion();
+        if ($targetPinState) {
+            $this->catalogOrderingService->handleProductPinned($product);
+        } else {
+            $this->catalogOrderingService->handleProductUnpinned($product);
+        }
 
         $product->refresh();
         return $this->success(
