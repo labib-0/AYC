@@ -298,8 +298,8 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
             ->getJson('/api/v1/admin/coupon-sales/orders');
 
         $ordersResponse->assertOk()
-            ->assertJsonPath('total', 1)
-            ->assertJsonPath('data.0.coupon_code', 'ALICE_DEAL');
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.coupon_code', 'ALICE_DEAL');
     }
 
     /**
