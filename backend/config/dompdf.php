@@ -78,7 +78,11 @@ return [
          * direct class use like:
          * $dompdf = new DOMPDF();  $dompdf->load_html($htmldata); $dompdf->render(); $pdfdata = $dompdf->output();
          */
-        'chroot' => realpath(base_path()),
+        'chroot' => array_values(array_unique(array_filter([
+            realpath(base_path()) ?: base_path(),
+            realpath(storage_path()) ?: storage_path(),
+            realpath(public_path()) ?: public_path(),
+        ]))),
 
         /**
          * Protocol whitelist

@@ -16,7 +16,7 @@ class ProductOfferSheetService
     public const TARGET_SIZE_BYTES = 2097152; // 2.0 MB target
     public const MAX_SIZE_BYTES = 5242880;    // 5.0 MB hard limit
 
-    public const LAYOUT_VERSION = 'v16.0_offer_sheet_single_heading_per_product';
+    public const LAYOUT_VERSION = 'v17.0_offer_sheet_symlink_storage_chroot_images';
 
     public function __construct(
         protected OfferSheetService $offerSheetService,

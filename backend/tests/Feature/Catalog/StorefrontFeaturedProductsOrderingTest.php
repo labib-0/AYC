@@ -369,10 +369,9 @@ class StorefrontFeaturedProductsOrderingTest extends TestCase
     // Test 13: Pinned products respect sort_order — same as non-pinned
     // ──────────────────────────────────────────────────────────────────────────
 
-    public function test_pinned_products_follow_sort_order_not_pinned_order(): void
+    public function test_pinned_products_precede_unpinned_products_in_featured_order(): void
     {
-        // Create products: pinned products have higher sort_order than non-pinned
-        // Old behavior would put pinned first; new behavior uses sort_order only.
+        // Pinned products must appear at the top of the storefront catalog, preceding unpinned products
         $unpinned = $this->makeProduct('Unpinned First',  1, [
             'is_pinned'   => false,
             'is_featured' => false,
@@ -394,11 +393,11 @@ class StorefrontFeaturedProductsOrderingTest extends TestCase
         $unpinnedIdx = array_search($unpinned->id, $ids);
         $pinnedIdx   = array_search($pinned->id, $ids);
 
-        // Unpinned has sort_order 1 → must appear before pinned with sort_order 2
+        // Pinned product must appear before unpinned product in storefront featured sequence
         $this->assertLessThan(
-            $pinnedIdx,
             $unpinnedIdx,
-            'Unpinned product with lower sort_order must appear before pinned product with higher sort_order'
+            $pinnedIdx,
+            'Pinned product must appear before unpinned product in storefront featured sequence'
         );
     }
 

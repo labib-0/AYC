@@ -428,14 +428,14 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
      */
     public function test_11_direct_url_access_cannot_bypass_route_restrictions(): void
     {
-        // Categories
-        $this->actingAs($this->salesManagerAlice, 'sanctum')
-            ->postJson('/api/v1/categories', ['name' => 'Restricted Category'])
-            ->assertForbidden();
-
         // Inventory
         $this->actingAs($this->salesManagerAlice, 'sanctum')
             ->getJson('/api/v1/admin/inventory')
+            ->assertForbidden();
+
+        // Activities
+        $this->actingAs($this->salesManagerAlice, 'sanctum')
+            ->getJson('/api/v1/admin/activities')
             ->assertForbidden();
     }
 

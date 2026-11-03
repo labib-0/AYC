@@ -54,7 +54,18 @@ class DocumentPdfService implements Stringable
         $orientation = $options['orientation'] ?? 'portrait';
         $paper = $options['paper'] ?? 'a4';
 
-        // Configure Dompdf securely without remote resource hazards
+        // Configure Dompdf securely without remote resource hazards.
+        // Include both base_path and realpath of storage/public paths to support
+        // production symlinked storage structures (/var/www/ayaan/shared/storage).
+        $allowedChroots = array_values(array_unique(array_filter([
+            base_path(),
+            realpath(base_path()) ?: null,
+            storage_path(),
+            realpath(storage_path()) ?: null,
+            public_path(),
+            realpath(public_path()) ?: null,
+        ])));
+
         $this->domPdf = Pdf::loadView($viewName, ['doc' => $doc])
             ->setPaper($paper, $orientation)
             ->setOptions([
@@ -62,7 +73,7 @@ class DocumentPdfService implements Stringable
                 'isRemoteEnabled'      => false,
                 'isPhpEnabled'         => true,
                 'defaultFont'          => 'sans-serif',
-                'chroot'               => base_path(),
+                'chroot'               => $allowedChroots,
             ]);
 
         return $this;

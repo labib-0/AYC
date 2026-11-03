@@ -614,19 +614,21 @@ class ProductController extends ApiController
                     $newQuery->orderBy('created_at', 'desc');
                     $allOrderedIds = $newQuery->pluck('id')->toArray();
                 } else {
-                    // Unified admin sort_order ordering: ALL eligible storefront products sorted by
-                    // products.sort_order ASC (the canonical admin manual sequence), with id ASC
-                    // as a stable tie-breaker. This is the single source of truth for product
-                    // ordering — the same sequence shown in the Admin → Catalog → Products page.
-                    //
-                    // Note: The legacy split into "pinned first (HFP.sort_order)" then "remaining
-                    // (created_at DESC)" was the cause of the ordering inconsistency between the
-                    // admin catalog and the storefront Featured Products section. The products
-                    // table sort_order is already kept in sync across all pinned/unpinned products
-                    // by the reorder and position endpoints.
+                    // Unified authoritative catalog ordering:
+                    // 1. Pinned / featured products appear first in designated pinned order
+                    // 2. Unpinned products follow in newest / catalog sequence
+                    // Strictly mirrors the admin catalog sequence shown in the Admin → Catalog → Products page.
+                    $isPg = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql';
+                    $pinnedCond = $isPg
+                        ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
+                        : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
+
                     $allEligibleQuery = Product::query();
                     $applyStorefrontFilters($allEligibleQuery);
                     $allOrderedIds = $allEligibleQuery
+                        ->orderByRaw("CASE WHEN {$pinnedCond} THEN 0 ELSE 1 END ASC")
+                        ->orderByRaw("CASE WHEN {$pinnedCond} THEN COALESCE(pinned_order, featured_sort_order, sort_order, 0) ELSE NULL END ASC")
+                        ->orderByRaw("CASE WHEN {$pinnedCond} THEN id ELSE NULL END ASC")
                         ->orderBy('sort_order', 'asc')
                         ->orderBy('id', 'asc')
                         ->pluck('id')
