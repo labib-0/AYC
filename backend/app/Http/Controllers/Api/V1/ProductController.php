@@ -629,7 +629,6 @@ class ProductController extends ApiController
                         ->orderByRaw("CASE WHEN {$pinnedCond} THEN 0 ELSE 1 END ASC")
                         ->orderByRaw("CASE WHEN {$pinnedCond} THEN COALESCE(pinned_order, featured_sort_order, sort_order, 0) ELSE NULL END ASC")
                         ->orderByRaw("CASE WHEN {$pinnedCond} THEN id ELSE NULL END ASC")
-                        ->orderBy('created_at', 'desc')
                         ->orderBy('sort_order', 'asc')
                         ->orderBy('id', 'asc')
                         ->pluck('id')

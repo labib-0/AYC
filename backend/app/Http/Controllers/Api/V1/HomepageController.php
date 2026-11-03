@@ -178,7 +178,6 @@ class HomepageController extends ApiController
                     'pricingTiers',
                     'packageAllocations',
                 ])
-                ->orderBy('created_at', 'desc')
                 ->orderBy('sort_order', 'asc')
                 ->orderBy('id', 'asc')
                 ->get()
