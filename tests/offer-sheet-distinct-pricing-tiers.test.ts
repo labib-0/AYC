@@ -44,12 +44,33 @@ describe("AYC Offer Sheet — Distinct Pricing Tiers, Full-Stock Quantity & Prod
     );
   });
 
-  it("3. Standard range does NOT append '+' when bounded (e.g. 200–399 pcs)", () => {
-    // In blade template, ensure preg_replace does not mutate bounded range
+  it("3. Standard MOQ is displayed as an exact quantity while bounded ranges remain intact", () => {
     assert.ok(
-      bladeContent.includes("!str_contains($qBasis, '–')") && bladeContent.includes("!str_contains($qBasis, '-')"),
-      "Blade template must never append '+ pcs (Minimum Order)' to bounded ranges containing dashes"
+      bladeContent.includes("strcasecmp((string) $tName, 'Standard') === 0") &&
+      bladeContent.includes("pcs (Minimum Order)"),
+      "Blade template must normalize legacy Standard MOQ labels to an exact quantity"
     );
+
+    const exactMoq = extractProductPricingTiers({
+      moq: 200,
+      wholesale_price: 2.02,
+      full_stock_price: 2.00,
+      available_stock: 1670,
+    });
+    assert.equal(exactMoq[0].quantityBasis, "200 pcs (Minimum Order)");
+    assert.equal(exactMoq[0].unitPrice, 2.02);
+    assert.equal(exactMoq[0].totalPrice, 404);
+    assert.equal(exactMoq[1].tierName, "Full Stock");
+    assert.equal(exactMoq[1].quantityBasis, "1,670 pcs (Available Stock)");
+    assert.equal(exactMoq[1].unitPrice, 2.00);
+    assert.equal(exactMoq[1].totalPrice, 3340);
+
+    const boundedStandard = extractProductPricingTiers({
+      moq: 200,
+      wholesale_price: 2.02,
+      pricing_tiers: [{ min_quantity: 200, max_quantity: 399, unit_price: 2.02 }],
+    });
+    assert.equal(boundedStandard[0].quantityBasis, "200–399 pcs");
   });
 
   it("4. Sourcing for Quantity is strictly full-stock quantity, with 0 pcs for zero-stock", () => {

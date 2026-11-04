@@ -362,7 +362,7 @@ describe("AYC Offer Sheet — 4:5 Portrait Gallery Ratio and Image Maximization 
             <tr><th>TIER</th><th>MINIMUM ORDER</th><th>UNIT PRICE</th><th class="text-right">TOTAL</th></tr>
         </thead>
         <tbody>
-            <tr><td class="tier-name">Standard</td><td>300-899+ pcs (Minimum Order)</td><td>$1.00 / pc</td><td class="text-right">$300.00 USD</td></tr>
+            <tr><td class="tier-name">Standard</td><td>300–899 pcs</td><td>$1.00 / pc</td><td class="text-right">$300.00 USD</td></tr>
             <tr><td class="tier-name">Volume Tier</td><td>300–899 pcs</td><td>$1.00 / pc</td><td class="text-right">$300.00 USD</td></tr>
             <tr><td class="tier-name">Full Stock</td><td>900 pcs (Available Stock)</td><td>$1.00 / pc</td><td class="text-right">$900.00 USD</td></tr>
             <tr><td class="tier-name">Volume Tier</td><td>900+ pcs</td><td>$0.90 / pc</td><td class="text-right">$810.00 USD</td></tr>

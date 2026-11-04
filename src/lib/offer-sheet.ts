@@ -618,6 +618,22 @@ export function extractProductSpecifications(product: any): OfferSheetSpecificat
  * Never exposes internal purchase or cost prices.
  * Preserves configured purchase unit (e.g. PCS).
  */
+function formatStandardMinimumOrderBasis(quantityBasis: string, unitLabel: string): string {
+  const normalized = String(quantityBasis ?? '').trim();
+  if (!normalized) return normalized;
+
+  // Preserve genuine bounded ranges; only an unbounded Standard tier is an exact MOQ.
+  if (/[0-9]\s*[-–—]\s*[0-9]/.test(normalized)) return normalized;
+
+  const match = normalized.match(/^([0-9,]+)/);
+  if (!match) return normalized;
+
+  const quantity = Number(match[1].replace(/,/g, ''));
+  if (!Number.isFinite(quantity) || quantity <= 0) return normalized;
+
+  return `${quantity.toLocaleString()} ${unitLabel} (Minimum Order)`;
+}
+
 export function extractProductPricingTiers(product: any): OfferSheetPricingTier[] {
   if (!product) return [];
   const unit = (product.unit || product.purchaseUnit || product.purchase_unit || "PCS").trim().toUpperCase();
@@ -638,7 +654,10 @@ export function extractProductPricingTiers(product: any): OfferSheetPricingTier[
         .filter((t: any) => t.isAvailable !== false && Number(t.unitPrice ?? t.unit_price) > 0)
         .map((t: any) => ({
           tierName: t.tierName,
-          quantityBasis: t.quantityBasis,
+          quantityBasis:
+            String(t.tierName).toLowerCase() === "standard"
+              ? formatStandardMinimumOrderBasis(String(t.quantityBasis), unitLabel)
+              : String(t.quantityBasis),
           unitPrice: Number(t.unitPrice ?? t.unit_price),
           totalPrice: t.totalPrice !== undefined && t.totalPrice !== null
             ? Number(t.totalPrice)
@@ -764,8 +783,8 @@ export function extractProductPricingTiers(product: any): OfferSheetPricingTier[
   // Tier 1: Standard Tier
   if (stdPrice > 0) {
     const standardBasis = standardMaxQty
-      ? `${moq}–${standardMaxQty} ${unitLabel}`
-      : `${moq}+ ${unitLabel} (Minimum Order)`;
+      ? `${moq.toLocaleString()}–${standardMaxQty.toLocaleString()} ${unitLabel}`
+      : `${moq.toLocaleString()} ${unitLabel} (Minimum Order)`;
 
     workingTiers.push({
       tierName: "Standard",

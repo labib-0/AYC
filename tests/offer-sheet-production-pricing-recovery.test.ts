@@ -30,7 +30,7 @@ describe("AYC Offer Sheet Production Pricing Recovery & Canonical Harmonization"
     // Must have exactly 1 row
     assert.equal(tiers.length, 1, "Product 200 must generate exactly 1 pricing tier");
     assert.equal(tiers[0].tierName, "Standard");
-    assert.equal(tiers[0].quantityBasis, "100+ pcs (Minimum Order)");
+    assert.equal(tiers[0].quantityBasis, "100 pcs (Minimum Order)");
     assert.equal(tiers[0].unitPrice, 4.0);
     assert.equal(tiers[0].totalPrice, 400.0);
     assert.equal(tiers[0].isAvailable, true);
@@ -40,7 +40,7 @@ describe("AYC Offer Sheet Production Pricing Recovery & Canonical Harmonization"
     assert.equal(offerDoc.products.length, 1);
     assert.equal(offerDoc.products[0].pricingTiers.length, 1);
     assert.equal(offerDoc.products[0].pricingTiers[0].tierName, "Standard");
-    assert.equal(offerDoc.products[0].pricingTiers[0].quantityBasis, "100+ pcs (Minimum Order)");
+    assert.equal(offerDoc.products[0].pricingTiers[0].quantityBasis, "100 pcs (Minimum Order)");
     assert.equal(offerDoc.products[0].pricingTiers[0].unitPrice, 4.0);
     assert.equal(offerDoc.products[0].pricingTiers[0].totalPrice, 400.0);
   });
@@ -170,7 +170,7 @@ describe("AYC Offer Sheet Production Pricing Recovery & Canonical Harmonization"
     assert.equal(tiers[1].totalPrice, 1700.0);
   });
 
-  it("5. Passthrough of already formatted OfferSheetPricingTier objects", () => {
+  it("5. Normalizes legacy preformatted Standard MOQ objects without changing their pricing", () => {
     const preFormatted = {
       id: 99,
       sku: "PRE-FMT-01",
@@ -188,7 +188,7 @@ describe("AYC Offer Sheet Production Pricing Recovery & Canonical Harmonization"
     const tiers = extractProductPricingTiers(preFormatted);
     assert.equal(tiers.length, 1);
     assert.equal(tiers[0].tierName, "Standard");
-    assert.equal(tiers[0].quantityBasis, "100+ pcs (Minimum Order)");
+    assert.equal(tiers[0].quantityBasis, "100 pcs (Minimum Order)");
     assert.equal(tiers[0].unitPrice, 5.0);
   });
 });

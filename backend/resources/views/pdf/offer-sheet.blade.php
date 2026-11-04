@@ -573,9 +573,14 @@
                         @php
                             $tName = $tier['tierName'] ?? 'Standard';
                             $qBasis = $tier['quantityBasis'] ?? ($tier['minimum_order'] ?? (($tier['min_qty'] ?? 100) . '+ pcs'));
-                            if ($tName === 'Standard' && !str_contains($qBasis, '–') && !str_contains($qBasis, '-') && !str_contains($qBasis, '(Minimum Order)')) {
-                                $qBasis = preg_replace('/(\+?\s*pcs)$/i', '', $qBasis);
-                                $qBasis = trim($qBasis) . '+ pcs (Minimum Order)';
+                            // Standard is an exact MOQ quantity, not an open-ended quantity range.
+                            // Normalize legacy values while preserving genuine bounded ranges.
+                            if (
+                                strcasecmp((string) $tName, 'Standard') === 0
+                                && !preg_match('/[0-9]\s*[-–—]\s*[0-9]/u', (string) $qBasis)
+                                && preg_match('/^\s*([0-9,]+)/', (string) $qBasis, $moqMatches)
+                            ) {
+                                $qBasis = number_format((int) str_replace(',', '', $moqMatches[1])) . ' pcs (Minimum Order)';
                             }
                             $uPrice = (float)($tier['unitPrice'] ?? ($tier['unit_price'] ?? 0));
                             $totPrice = isset($tier['totalPrice']) && $tier['totalPrice'] !== null 

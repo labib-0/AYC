@@ -513,7 +513,7 @@ class OfferSheetService
             return [
                 [
                     'tierName' => 'Standard',
-                    'quantityBasis' => "{$qty}+ pcs (Minimum Order)",
+                    'quantityBasis' => number_format($qty) . " pcs (Minimum Order)",
                     'unitPrice' => $uPrice,
                     'totalPrice' => round($uPrice * $qty, 2),
                 ],
@@ -603,7 +603,7 @@ class OfferSheetService
         // 1. Standard Tier
         $standardBasis = $standardMaxQty
             ? "{$moq}–{$standardMaxQty} pcs"
-            : "{$moq}+ pcs (Minimum Order)";
+            : number_format($moq) . " pcs (Minimum Order)";
 
         $tiers = [];
         $tiers[] = [

@@ -378,7 +378,7 @@ describe("AYC Offer Sheet Reference-Matched Redesign & Complete Pricing Tiers Su
         <tbody>
             <tr>
                 <td class="tier-name">Standard</td>
-                <td>100+ pcs (Minimum Order)</td>
+                <td>100 pcs (Minimum Order)</td>
                 <td>$6.50 / pc</td>
                 <td class="text-right">$650.00 USD</td>
             </tr>
