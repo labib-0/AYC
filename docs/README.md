@@ -119,6 +119,7 @@ This matrix establishes which implementation file, service, or configuration gov
 ### 10. Security Architecture & Access Control Specifications (`security/`)
 * **[`security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md`](security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md)**: Complete production architecture audit and secure implementation plan for Administrator Storefront Preview Access under regional geo-blocking.
 * **[`security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md`](security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md)**: Implementation and test verification report for Administrator Storefront Preview Access under regional geo-blocking.
+* **[`security/admin-storefront-preview-access/03_PRODUCTION_DEPLOYMENT_AND_LIVE_VERIFICATION.md`](security/admin-storefront-preview-access/03_PRODUCTION_DEPLOYMENT_AND_LIVE_VERIFICATION.md)**: Production deployment, edge Nginx hardening, and live behavioral verification report for Administrator Storefront Preview Access.
 
 ---
 

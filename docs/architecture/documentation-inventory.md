@@ -209,6 +209,7 @@
 | [`docs/qa/2026-11-04-offersheet-exact-moq-production-verification.md`](../qa/2026-11-04-offersheet-exact-moq-production-verification.md) | Complete production verification report for Offer Sheet Standard MOQ exact quantity display (PR #20). | Production Verification | QA & Release Gate | Active & Indexed |
 | [`docs/security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md`](../security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md) | Production architecture audit and secure implementation plan for Administrator Storefront Preview Access under regional geo-blocking. | Security & Architecture Specification | Security Blueprint | Active & Indexed |
 | [`docs/security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md`](../security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md) | Implementation and test verification report for Administrator Storefront Preview Access under regional geo-blocking. | Security Implementation & Test Verification | Test Report | Active & Indexed |
+| [`docs/security/admin-storefront-preview-access/03_PRODUCTION_DEPLOYMENT_AND_LIVE_VERIFICATION.md`](../security/admin-storefront-preview-access/03_PRODUCTION_DEPLOYMENT_AND_LIVE_VERIFICATION.md) | Production deployment, edge Nginx hardening, and live behavioral verification report for Administrator Storefront Preview Access. | Production Deployment & Live Verification | Verification Report | Active & Indexed |
 
 ---
 
