@@ -23,6 +23,8 @@ interface AdminAuthContextType {
   ) => Promise<{ error?: string; user?: User }>;
   signOutAdmin: () => Promise<void>;
   refreshAdminSession: () => Promise<void>;
+  requestPreviewGrant: () => Promise<boolean>;
+  revokePreviewGrant: () => Promise<boolean>;
 }
 
 const AdminAuthContext = createContext<AdminAuthContextType | undefined>(undefined);
@@ -169,6 +171,14 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     await fetchSession();
   };
 
+  const requestPreviewGrant = useCallback(async (): Promise<boolean> => {
+    return adminAuthService.requestPreviewGrant();
+  }, []);
+
+  const revokePreviewGrant = useCallback(async (): Promise<boolean> => {
+    return adminAuthService.revokePreviewGrant();
+  }, []);
+
   return (
     <AdminAuthContext.Provider
       value={{
@@ -184,6 +194,8 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         signInAdmin,
         signOutAdmin,
         refreshAdminSession,
+        requestPreviewGrant,
+        revokePreviewGrant,
       }}
     >
       {children}

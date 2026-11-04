@@ -37,6 +37,7 @@ use App\Http\Controllers\Api\V1\WishlistController;
 use App\Http\Controllers\Api\V1\UploadController;
 use App\Http\Controllers\Api\V1\PublicSettingsController;
 use App\Http\Controllers\Api\V1\Admin\AdminSettingsController;
+use App\Http\Controllers\Api\V1\Admin\AdminStorefrontPreviewGrantController;
 use App\Http\Controllers\Api\V1\PublicCmsPageController;
 use App\Http\Controllers\Api\V1\Admin\AdminCmsPageController;
 use App\Http\Controllers\Api\V1\PublicFormSubmissionController;
@@ -777,6 +778,12 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::delete('/admins/{adminId}/roles/{roleId}', [RbacController::class, 'removeRole'])
                 ->middleware('permission:role.unassign');
         });
+
+        // Storefront Preview Grant (Authorized Admin Access under Geo-Blocking)
+        Route::post('/preview-grant', [AdminStorefrontPreviewGrantController::class, 'issue'])
+            ->middleware('throttle:30,1');
+        Route::delete('/preview-grant', [AdminStorefrontPreviewGrantController::class, 'revoke']);
+        Route::get('/preview-grant/status', [AdminStorefrontPreviewGrantController::class, 'status']);
     });
 
     // ── Internal Server-to-Server Endpoints ──────────────────────────────

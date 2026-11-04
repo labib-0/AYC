@@ -145,6 +145,9 @@ export class AdminAuthService {
       }
       apiClient.setAdminToken(token);
 
+      // Automatically acquire short-lived preview grant so admin can immediately preview storefront
+      this.requestPreviewGrant().catch(() => {});
+
       return { user, token };
     }
 
@@ -174,12 +177,49 @@ export class AdminAuthService {
   }
 
   /**
+   * Acquires or renews a short-lived storefront preview grant from Laravel.
+   * Establishes the HttpOnly SameSite cookie for seamless storefront browsing.
+   */
+  async requestPreviewGrant(): Promise<boolean> {
+    if (typeof window === "undefined" || isFrontendOnly()) return false;
+    const token = this.getAdminToken();
+    if (!token) return false;
+
+    try {
+      await apiClient.post("/admin/preview-grant", {}, { token });
+      return true;
+    } catch (err) {
+      console.warn("Notice: Failed to establish storefront preview grant:", err);
+      return false;
+    }
+  }
+
+  /**
+   * Revokes all active preview grants and purges the preview cookie.
+   */
+  async revokePreviewGrant(): Promise<boolean> {
+    if (typeof window === "undefined" || isFrontendOnly()) return false;
+    const token = this.getAdminToken();
+
+    try {
+      await apiClient.delete("/admin/preview-grant", { token: token || undefined });
+      return true;
+    } catch (err) {
+      console.warn("Notice: Failed to revoke storefront preview grant:", err);
+      return false;
+    }
+  }
+
+  /**
    * Terminates ONLY the admin session without affecting customer storefront sessions.
    */
   async logoutAdmin(): Promise<void> {
     if (!isFrontendOnly()) {
       try {
         await apiClient.post("/auth/logout");
+      } catch {}
+      try {
+        await this.revokePreviewGrant();
       } catch {}
     }
     this.clearAdminSession();

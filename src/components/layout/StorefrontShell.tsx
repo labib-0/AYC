@@ -8,15 +8,20 @@ import MiniCart from "@/components/cart/MiniCart";
 import ProductQuickAddModal from "@/components/product/ProductQuickAddModal";
 import GlobalToast from "@/components/common/GlobalToast";
 import GlobalPageViewTracker from "@/components/analytics/GlobalPageViewTracker";
+import AdminPreviewBanner from "@/components/layout/AdminPreviewBanner";
 
 interface StorefrontShellProps {
   children: React.ReactNode;
   isAdminHost?: boolean;
+  isPreviewMode?: boolean;
+  previewUser?: string;
 }
 
 export default function StorefrontShell({
   children,
   isAdminHost = false,
+  isPreviewMode = false,
+  previewUser,
 }: StorefrontShellProps) {
   const pathname = usePathname();
 
@@ -42,6 +47,7 @@ export default function StorefrontShell({
   return (
     <div className="flex flex-col min-h-screen bg-background text-foreground">
       <GlobalPageViewTracker />
+      {isPreviewMode && <AdminPreviewBanner adminName={previewUser} />}
       <Header />
       <MiniCart />
       <ProductQuickAddModal />

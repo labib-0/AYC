@@ -99,6 +99,26 @@ This matrix establishes which implementation file, service, or configuration gov
 
 ### 8. Historical QA Audits & Hotfix Suites (`qa/`)
 *All 59 files in `docs/qa/` are preserved as immutable verification evidence, documenting hotfix cycles #15–#22, #23–#30, #31–#38, responsive audits, offer sheet recovery, and language system refactoring. Full catalog available in [`docs/architecture/documentation-inventory.md`](architecture/documentation-inventory.md).*
+* **[`qa/2026-11-04-offersheet-exact-moq-production-verification.md`](qa/2026-11-04-offersheet-exact-moq-production-verification.md)**: Production verification of Offer Sheet Standard MOQ exact quantity display (PR #20).
+
+### 9. Transactional Email System & Deliverability Audits (`email-audit/`)
+* **[`email-audit/01_EMAIL_SYSTEM_ARCHITECTURE.md`](email-audit/01_EMAIL_SYSTEM_ARCHITECTURE.md)**: End-to-end transactional email subsystem architecture.
+* **[`email-audit/02_EMAIL_TRIGGER_AND_TEMPLATE_MATRIX.md`](email-audit/02_EMAIL_TRIGGER_AND_TEMPLATE_MATRIX.md)**: Master matrix of 13 transactional triggers and templates.
+* **[`email-audit/03_EMAIL_INFRASTRUCTURE_AND_DNS_AUDIT.md`](email-audit/03_EMAIL_INFRASTRUCTURE_AND_DNS_AUDIT.md)**: SMTP, TLS, and DNS records (SPF, DKIM, DMARC) audit.
+* **[`email-audit/04_EMAIL_QUEUE_AND_FAILURE_HANDLING.md`](email-audit/04_EMAIL_QUEUE_AND_FAILURE_HANDLING.md)**: Outbox pattern, idempotency, retry mechanisms, and rate limits.
+* **[`email-audit/05_COMMERCIAL_DOCUMENT_EMAIL_ATTACHMENT_MATRIX.md`](email-audit/05_COMMERCIAL_DOCUMENT_EMAIL_ATTACHMENT_MATRIX.md)**: Attachment compilation, size caps, and byte parity.
+* **[`email-audit/06_EMAIL_TEMPLATE_QA_REPORT.md`](email-audit/06_EMAIL_TEMPLATE_QA_REPORT.md)**: Template design system, typography, responsive QA.
+* **[`email-audit/07_EMAIL_END_TO_END_TEST_RESULTS.md`](email-audit/07_EMAIL_END_TO_END_TEST_RESULTS.md)**: Transactional test suite verification.
+* **[`email-audit/08_PRODUCTION_MAIL_DELIVERY_VERIFICATION.md`](email-audit/08_PRODUCTION_MAIL_DELIVERY_VERIFICATION.md)**: Initial production mail deliverability audit.
+* **[`email-audit/09_EMAIL_SECURITY_AND_PRIVACY_AUDIT.md`](email-audit/09_EMAIL_SECURITY_AND_PRIVACY_AUDIT.md)**: Security, credential protection, and privacy boundary audit.
+* **[`email-audit/10_EMAIL_SYSTEM_GAP_AND_REMEDIATION_REGISTER.md`](email-audit/10_EMAIL_SYSTEM_GAP_AND_REMEDIATION_REGISTER.md)**: Remediation tracker for email subsystem.
+* **[`email-audit/11_EMAIL_AUDIT_EXECUTIVE_REPORT.md`](email-audit/11_EMAIL_AUDIT_EXECUTIVE_REPORT.md)**: Master executive audit summary and scorecards.
+* **[`email-audit/12_PRODUCTION_EMAIL_RECOVERY_AND_VERIFICATION.md`](email-audit/12_PRODUCTION_EMAIL_RECOVERY_AND_VERIFICATION.md)**: Production credential recovery and failed jobs forensic audit.
+* **[`email-audit/13_PRODUCTION_EMAIL_AUTHENTICATION_AND_DELIVERY_RECOVERY.md`](email-audit/13_PRODUCTION_EMAIL_AUTHENTICATION_AND_DELIVERY_RECOVERY.md)**: Final SMTP credential verification, Hostinger session check, and recovery blueprint.
+
+### 10. Security Architecture & Access Control Specifications (`security/`)
+* **[`security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md`](security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md)**: Complete production architecture audit and secure implementation plan for Administrator Storefront Preview Access under regional geo-blocking.
+* **[`security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md`](security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md)**: Implementation and test verification report for Administrator Storefront Preview Access under regional geo-blocking.
 
 ---
 

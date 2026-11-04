@@ -72,12 +72,28 @@ class InternalStorefrontAccessController extends Controller
             ], 400);
         }
 
-        // 4. Evaluate Access via StorefrontCountryAccessService
+        // 4. Check for Preview Grant (X-Admin-Preview-Grant)
+        $previewGrant = $request->header('X-Admin-Preview-Grant');
+        if (!empty($previewGrant) && is_string($previewGrant)) {
+            $grantService = app(\App\Services\Security\AdminStorefrontPreviewGrantService::class);
+            $validation = $grantService->validateGrant($previewGrant);
+            if ($validation['valid']) {
+                return response()->json([
+                    'allowed' => true,
+                    'preview' => true,
+                    'admin_user_id' => $validation['admin_id'],
+                    'admin_name' => $validation['admin_name'],
+                ]);
+            }
+        }
+
+        // 5. Evaluate Access via StorefrontCountryAccessService
         $decision = $this->accessService->checkAccess($clientIp);
 
-        // 5. Return minimal decision DTO (never exposing PII, city, ISP, ASN, or diagnostics)
+        // 6. Return minimal decision DTO (never exposing PII, city, ISP, ASN, or diagnostics)
         return response()->json([
             'allowed' => (bool) $decision['allowed'],
+            'preview' => false,
         ]);
     }
 }

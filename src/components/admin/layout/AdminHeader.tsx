@@ -73,7 +73,15 @@ export default function AdminHeader({
   const popoverRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const storefrontUrl = getCustomerAppUrl();
-  const { isSalesManagerOnly } = useAdminAuth();
+  const { isSalesManagerOnly, requestPreviewGrant } = useAdminAuth();
+
+  const handlePreviewStorefrontClick = async () => {
+    try {
+      await requestPreviewGrant();
+    } catch (e) {
+      console.warn("Notice: Storefront preview grant pre-fetch notice:", e);
+    }
+  };
 
   useEffect(() => {
     setMounted(true);
@@ -475,17 +483,19 @@ export default function AdminHeader({
           </div>
         )}
 
-        {/* View Customer Storefront External Link */}
+        {/* View Customer Storefront External Link (Admin Preview Active) */}
         {!isSalesManagerOnly && (
           <a
             href={storefrontUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-transparent bg-transparent hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            title="Open Customer Ecommerce Storefront in a new tab"
+            onClick={handlePreviewStorefrontClick}
+            id="btn-admin-preview-storefront"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border/60 bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            title="Open Customer Ecommerce Storefront in a new tab with Admin Preview access"
           >
-            <Store size={14} className="text-primary shrink-0" />
-            <span className="hidden sm:inline">View Store</span>
+            <Store size={14} className="text-amber-500 shrink-0" />
+            <span className="hidden sm:inline">Preview Store</span>
             <ExternalLink size={11} className="text-muted-foreground shrink-0" />
           </a>
         )}

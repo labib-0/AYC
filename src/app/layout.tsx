@@ -116,6 +116,10 @@ export default async function RootLayout({
   const isAdminHeader = headersList.get("x-is-admin-host") === "1" || headersList.get("x-admin-app") === "true";
   const isAdminHost = isAdminHeader || host.includes(":3001") || host.startsWith("admin.") || host === "admin.localhost";
   const isAdminRoute = isAdminHost || pathname.startsWith("/ayc") || pathname.startsWith("/admin");
+  const isPreviewMode = headersList.get("x-admin-preview-active") === "1";
+  const previewUser = headersList.get("x-admin-preview-user")
+    ? decodeURIComponent(headersList.get("x-admin-preview-user")!)
+    : undefined;
 
   let publicSettings: PublicSiteSettings | null = null;
   if (!isAdminRoute) {
@@ -153,7 +157,7 @@ export default async function RootLayout({
                 <WishlistProvider>
                   <RfqProvider>
                     <ProductModalProvider>
-                      <StorefrontShell isAdminHost={isAdminHost}>{children}</StorefrontShell>
+                      <StorefrontShell isAdminHost={isAdminHost} isPreviewMode={isPreviewMode} previewUser={previewUser}>{children}</StorefrontShell>
                     </ProductModalProvider>
                   </RfqProvider>
                 </WishlistProvider>

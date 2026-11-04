@@ -170,9 +170,33 @@ class AuthController extends ApiController
      */
     public function logout(Request $request): JsonResponse
     {
-        $request->user()->currentAccessToken()->delete();
+        $user = $request->user();
+        $expiredCookie = null;
 
-        return $this->success(null, 'Logged out successfully');
+        // If an administrator logs out, immediately revoke all storefront preview grants and purge cookie
+        if ($user && method_exists($user, 'isAdmin') && $user->isAdmin()) {
+            $grantService = app(\App\Services\Security\AdminStorefrontPreviewGrantService::class);
+            $grantService->revokeAllGrantsForUser((int) $user->id);
+
+            $cookieGrant = $request->cookie(\App\Services\Security\AdminStorefrontPreviewGrantService::COOKIE_NAME);
+            if ($cookieGrant && is_string($cookieGrant)) {
+                $grantService->revokeGrant($cookieGrant);
+            }
+
+            $expiredCookie = $grantService->makeExpiredCookie();
+        }
+
+        if ($user && $user->currentAccessToken()) {
+            $user->currentAccessToken()->delete();
+        }
+
+        $response = $this->success(null, 'Logged out successfully');
+
+        if ($expiredCookie) {
+            $response->withCookie($expiredCookie);
+        }
+
+        return $response;
     }
 
     /**

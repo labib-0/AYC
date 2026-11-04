@@ -159,6 +159,16 @@ jobs:
           echo "▶ Running deployment pipeline safety test suite..."
           node --test tests/deploy-production-script.test.mjs
 
+      - name: Admin Storefront Preview Access Security & Integration Tests
+        run: |
+          echo "▶ Running admin storefront preview access security tests..."
+          npx tsx tests/admin-storefront-preview-access.test.ts
+
+      - name: Bangladesh Storefront Access Control Audit Tests
+        run: |
+          echo "▶ Running Bangladesh storefront access control audit tests..."
+          npx tsx tests/admin-homepage-bangladesh-storefront-access.test.ts
+
       - name: Next.js Production Build
         run: |
           echo "▶ Compiling Next.js production build (npm run build)..."
@@ -416,6 +426,20 @@ jobs:
         run: |
           echo "▶ Running OrderConfirmationEmailTest.php and TransactionalOrderEmailLifecycleTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Order/OrderConfirmationEmailTest.php tests/Feature/Order/TransactionalOrderEmailLifecycleTest.php
+
+      - name: Run Admin Storefront Preview Grant & Geo-Access Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running AdminStorefrontPreviewGrantTest.php and StorefrontCountryAccessTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Security/AdminStorefrontPreviewGrantTest.php tests/Feature/Security/StorefrontCountryAccessTest.php
 
   # ── Job 3: Automated Production VPS Deployment ──────────────────────────────
   deploy-production:
