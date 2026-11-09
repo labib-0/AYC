@@ -365,7 +365,8 @@ class OrderCalculationService
             coupon: $appliedCoupon,
             subtotal: $subtotal,
             customerCouponDiscount: $couponDiscountAmount,
-            manualCustomerDiscount: $manualDiscountAmount
+            manualCustomerDiscount: $manualDiscountAmount,
+            totalQuantity: $totalQuantity
         );
 
         return [

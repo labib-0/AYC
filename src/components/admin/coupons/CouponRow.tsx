@@ -75,17 +75,23 @@ export default function CouponRow({
         </div>
       </td>
 
-      {/* 3. Manager Earning */}
+      {/* 3. Manager Commission */}
       <td className="py-3 px-4 whitespace-nowrap">
         {coupon.manager_commission_type && coupon.manager_commission_value !== null && Number(coupon.manager_commission_value) > 0 ? (
           <div>
             <span className="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400">
-              {coupon.manager_commission_type === "percentage"
-                ? `${coupon.manager_commission_value}%`
+              {coupon.manager_commission_type === "per_piece"
+                ? `$${Number(coupon.manager_commission_value).toFixed(2)} / pc`
+                : coupon.manager_commission_type === "percentage"
+                ? `${coupon.manager_commission_value}% net`
                 : `$${Number(coupon.manager_commission_value).toFixed(2)} flat`}
             </span>
             <span className="text-[10px] text-muted-foreground block">
-              {coupon.manager_commission_type === "percentage" ? "of net merchandise" : "per qualifying order"}
+              {coupon.manager_commission_type === "per_piece"
+                ? "per piece"
+                : coupon.manager_commission_type === "percentage"
+                ? "legacy percentage"
+                : "per qualifying order"}
             </span>
           </div>
         ) : (

@@ -12,7 +12,7 @@ export interface CouponRecord {
   discount_value: number;
   min_spend: number; // Minimum Order Amount (USD) - mandatory, must be > 0
   max_discount?: number | null;
-  manager_commission_type?: "percentage" | "flat" | null;
+  manager_commission_type?: "flat" | "per_piece" | "percentage" | null;
   manager_commission_value?: number | null;
   commission_owner_user_id?: number | null;
   assigned_admin_user_id?: number | null;
@@ -365,7 +365,7 @@ export interface CouponPerformanceRecord {
   discount_value: number;
   min_spend: number;
   max_discount?: number | null;
-  manager_commission_type?: "percentage" | "flat" | null;
+  manager_commission_type?: "flat" | "per_piece" | "percentage" | null;
   manager_commission_value?: number | null;
   commission_owner?: {
     id: number;
@@ -408,6 +408,7 @@ export interface CouponSalesOrderRecord {
   coupon_manager_email?: string | null;
   coupon_manager_commission_type?: string | null;
   coupon_manager_commission_value?: number | null;
+  coupon_manager_commission_piece_quantity?: number | null;
   coupon_commissionable_amount?: number | null;
   coupon_manager_commission_amount?: number | null;
   can_view_commission?: boolean;

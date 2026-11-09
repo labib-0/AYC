@@ -18,8 +18,9 @@ class Coupon extends Model
     public const TYPE_FLAT = 'flat';
     public const TYPE_FIXED = 'fixed';
 
-    public const COMMISSION_TYPE_PERCENTAGE = 'percentage';
     public const COMMISSION_TYPE_FLAT = 'flat';
+    public const COMMISSION_TYPE_PER_PIECE = 'per_piece';
+    public const COMMISSION_TYPE_PERCENTAGE = 'percentage';
 
     protected $fillable = [
         'code',

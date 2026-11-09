@@ -154,6 +154,11 @@ jobs:
           echo "▶ Running storefront checkout coupon validation tests..."
           npx tsx tests/coupon-checkout-validation.test.ts
 
+      - name: Coupon Manager Commission Refinement Tests
+        run: |
+          echo "▶ Running coupon manager commission refinement tests..."
+          npx tsx tests/coupon-manager-commission-refinement.test.ts
+
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."

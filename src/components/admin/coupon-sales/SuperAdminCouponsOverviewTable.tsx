@@ -196,7 +196,9 @@ export default function SuperAdminCouponsOverviewTable({
                       {c.manager_commission_type && c.manager_commission_value !== null && Number(c.manager_commission_value) > 0 ? (
                         <div>
                           <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">
-                            {c.manager_commission_type === "percentage"
+                            {c.manager_commission_type === "per_piece"
+                              ? `$${Number(c.manager_commission_value).toFixed(2)} / pc`
+                              : c.manager_commission_type === "percentage"
                               ? `${c.manager_commission_value}% net`
                               : `$${Number(c.manager_commission_value).toFixed(2)} flat`}
                           </span>

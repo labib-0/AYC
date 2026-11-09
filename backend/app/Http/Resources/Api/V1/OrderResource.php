@@ -69,6 +69,7 @@ class OrderResource extends JsonResource
             'coupon_manager_email' => $this->when($canViewCommission, $this->coupon_manager_email ?: ($this->couponManager?->email)),
             'coupon_manager_commission_type' => $this->when($canViewCommission, $this->coupon_manager_commission_type),
             'coupon_manager_commission_value' => $this->when($canViewCommission, $this->coupon_manager_commission_value !== null ? (float) $this->coupon_manager_commission_value : null),
+            'coupon_manager_commission_piece_quantity' => $this->when($canViewCommission, $this->coupon_manager_commission_piece_quantity !== null ? (int) $this->coupon_manager_commission_piece_quantity : null),
             'coupon_commissionable_amount' => $this->when($canViewCommission, $this->coupon_commissionable_amount !== null ? (float) $this->coupon_commissionable_amount : null),
             'coupon_manager_commission_amount' => $this->when($canViewCommission, $this->coupon_manager_commission_amount !== null ? (float) $this->coupon_manager_commission_amount : null),
             'manual_discount_amount' => (float) ($this->manual_discount_amount ?? 0.00),

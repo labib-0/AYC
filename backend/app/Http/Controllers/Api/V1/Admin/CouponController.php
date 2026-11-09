@@ -83,23 +83,15 @@ class CouponController extends ApiController
             'discount_value' => ['required', 'numeric', 'gt:0'],
             'min_spend' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
-            'manager_commission_type' => ['required', 'string', 'in:percentage,flat'],
-            'manager_commission_value' => [
-                'required',
-                'numeric',
-                'gt:0',
-                function ($attribute, $value, $fail) use ($request) {
-                    if ($request->input('manager_commission_type') === 'percentage' && (float) $value > 100) {
-                        $fail('The manager commission percentage cannot exceed 100%.');
-                    }
-                },
-            ],
+            'manager_commission_type' => ['required', 'string', 'in:flat,per_piece'],
+            'manager_commission_value' => ['required', 'numeric', 'gt:0'],
             'commission_owner_user_id' => ['required', 'integer', 'exists:users,id'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'is_active' => ['nullable', 'boolean'],
         ], [
+            'manager_commission_type.in' => 'The manager commission type must be either flat or per_piece. Percentage-based manager commission is no longer permitted.',
             'commission_owner_user_id.required' => 'An assigned coupon administrator is required.',
         ]);
 
@@ -220,31 +212,45 @@ class CouponController extends ApiController
             $request->merge(['commission_owner_user_id' => $request->input('assigned_admin_user_id')]);
         }
 
+        // Require explicit conversion from legacy percentage commission before saving
+        if ($coupon->manager_commission_type === Coupon::COMMISSION_TYPE_PERCENTAGE) {
+            $newType = $request->input('manager_commission_type');
+            if (!$newType || !in_array($newType, [Coupon::COMMISSION_TYPE_FLAT, Coupon::COMMISSION_TYPE_PER_PIECE], true)) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'manager_commission_type' => 'This coupon has a legacy percentage-based commission. You must explicitly convert it to either "flat" or "per_piece" before saving.',
+                ]);
+            }
+
+            // Reject conversion if the new commission amount is missing, empty, zero, or negative
+            if (!$request->has('manager_commission_value') || $request->input('manager_commission_value') === null || trim((string) $request->input('manager_commission_value')) === '') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'manager_commission_value' => 'An explicitly entered positive commission amount is required when converting a legacy percentage coupon.',
+                ]);
+            }
+
+            $newValue = $request->input('manager_commission_value');
+            if (!is_numeric($newValue) || (float) $newValue <= 0) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'manager_commission_value' => 'The commission amount must be a positive number greater than zero when converting a legacy percentage coupon.',
+                ]);
+            }
+        }
+
         $validated = $request->validate([
             'code' => ['sometimes', 'string', 'max:50', Rule::unique('coupons', 'code')->ignore($coupon->id)],
             'discount_type' => ['sometimes', 'string', 'in:percentage,flat,fixed,fixed_amount'],
             'discount_value' => ['sometimes', 'numeric', 'gt:0'],
             'min_spend' => ['nullable', 'numeric', 'min:0'],
             'max_discount' => ['nullable', 'numeric', 'min:0'],
-            'manager_commission_type' => ['sometimes', 'nullable', 'string', 'in:percentage,flat'],
-            'manager_commission_value' => [
-                'sometimes',
-                'nullable',
-                'numeric',
-                'gt:0',
-                function ($attribute, $value, $fail) use ($request, $coupon) {
-                    $type = $request->input('manager_commission_type', $coupon->manager_commission_type);
-                    if ($type === 'percentage' && (float) $value > 100) {
-                        $fail('The manager commission percentage cannot exceed 100%.');
-                    }
-                },
-            ],
+            'manager_commission_type' => ['sometimes', 'nullable', 'string', 'in:flat,per_piece'],
+            'manager_commission_value' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'commission_owner_user_id' => ['sometimes', 'required', 'integer', 'exists:users,id'],
             'usage_limit' => ['nullable', 'integer', 'min:1'],
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date'],
             'is_active' => ['sometimes', 'boolean'],
         ], [
+            'manager_commission_type.in' => 'The manager commission type must be either flat or per_piece. Percentage-based manager commission is no longer permitted.',
             'commission_owner_user_id.required' => 'An assigned coupon administrator is required. Unassigning is not permitted.',
         ]);
 

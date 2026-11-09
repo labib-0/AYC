@@ -348,8 +348,8 @@ class CouponAdminBindingTest extends TestCase
                 'discount_type' => 'percentage',
                 'discount_value' => 25.00,
                 'min_spend' => 75.00,
-                'manager_commission_type' => 'percentage',
-                'manager_commission_value' => 10.00,
+                'manager_commission_type' => 'flat',
+                'manager_commission_value' => 50.00,
                 'commission_owner_user_id' => $this->superAdmin->id,
             ]);
 

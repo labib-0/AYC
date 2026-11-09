@@ -807,7 +807,7 @@ class RbacGranularEnforcementTest extends TestCase
             'code'                     => 'ALLOWED_' . uniqid(),
             'discount_type'            => 'percentage',
             'discount_value'           => 15.00,
-            'manager_commission_type'  => 'percentage',
+            'manager_commission_type'  => 'flat',
             'manager_commission_value' => 10.00,
             'commission_owner_user_id' => $couponCreator->id,
         ]);

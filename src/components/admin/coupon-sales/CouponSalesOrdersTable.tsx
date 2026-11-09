@@ -281,6 +281,15 @@ export default function CouponSalesOrdersTable({
                               {order.coupon_manager_name}
                             </span>
                           )}
+                          {order.coupon_manager_commission_type && (
+                            <span className="text-[9px] text-muted-foreground/80 block ml-auto font-mono">
+                              {order.coupon_manager_commission_type === "per_piece"
+                                ? `${order.coupon_manager_commission_value ? `$${Number(order.coupon_manager_commission_value).toFixed(2)}/pc` : "per piece"}${order.coupon_manager_commission_piece_quantity ? ` (${order.coupon_manager_commission_piece_quantity} pcs)` : ""}`
+                                : order.coupon_manager_commission_type === "flat"
+                                ? "flat per order"
+                                : "legacy %"}
+                            </span>
+                          )}
                         </div>
                       ) : order.coupon_id ? (
                         <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-secondary text-muted-foreground border border-border/60">

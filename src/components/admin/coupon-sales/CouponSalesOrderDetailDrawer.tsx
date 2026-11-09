@@ -94,6 +94,9 @@ export default function CouponSalesOrderDetailDrawer({
   const commissionValue = displayOrder.coupon_manager_commission_value !== null && displayOrder.coupon_manager_commission_value !== undefined
     ? Number(displayOrder.coupon_manager_commission_value)
     : null;
+  const pieceQuantity = displayOrder.coupon_manager_commission_piece_quantity !== null && displayOrder.coupon_manager_commission_piece_quantity !== undefined
+    ? Number(displayOrder.coupon_manager_commission_piece_quantity)
+    : (displayOrder.package_quantity ? Number(displayOrder.package_quantity) : null);
   const commissionableAmount = displayOrder.coupon_commissionable_amount !== null && displayOrder.coupon_commissionable_amount !== undefined
     ? Number(displayOrder.coupon_commissionable_amount)
     : netMerchandise;
@@ -297,9 +300,17 @@ export default function CouponSalesOrderDetailDrawer({
                         <span className="text-[10px] font-bold uppercase text-muted-foreground block">
                           Configured Commission Rate
                         </span>
-                        {commissionType && commissionValue !== null ? (
+                        {commissionType === "per_piece" && commissionValue !== null ? (
                           <div className="font-semibold text-foreground font-mono">
-                            {commissionType === "percentage" ? `${commissionValue}% of net merchandise` : `$${commissionValue.toFixed(2)} flat per order`}
+                            ${commissionValue.toFixed(2)} per piece {pieceQuantity !== null ? `(${pieceQuantity} pieces)` : ""}
+                          </div>
+                        ) : commissionType === "flat" && commissionValue !== null ? (
+                          <div className="font-semibold text-foreground font-mono">
+                            ${commissionValue.toFixed(2)} flat per order
+                          </div>
+                        ) : commissionType === "percentage" && commissionValue !== null ? (
+                          <div className="font-semibold text-foreground font-mono">
+                            {commissionValue}% of net merchandise (legacy)
                           </div>
                         ) : (
                           <span className="text-[11px] text-muted-foreground italic">
@@ -343,9 +354,19 @@ export default function CouponSalesOrderDetailDrawer({
                     </div>
 
                     <div className="text-[10px] text-muted-foreground italic bg-secondary/20 p-2 rounded-lg border border-border/40">
-                      Formula: Commissionable merchandise ($
-                      {commissionableAmount.toFixed(2)}) is calculated as Subtotal (${subtotal.toFixed(2)}) minus Customer Discounts ($
-                      {(couponDiscountAmount + manualDiscountAmount).toFixed(2)}).
+                      {commissionType === "per_piece" && commissionValue !== null && pieceQuantity !== null ? (
+                        <span>
+                          Calculation: <strong className="text-foreground not-italic font-mono">Per piece: ${commissionValue.toFixed(2)} × {pieceQuantity} pieces = ${commissionAmount?.toFixed(2) ?? "0.00"}</strong> (Capped at net merchandise base ${commissionableAmount.toFixed(2)}).
+                        </span>
+                      ) : commissionType === "flat" && commissionValue !== null ? (
+                        <span>
+                          Calculation: <strong className="text-foreground not-italic font-mono">Flat per order: ${commissionValue.toFixed(2)}</strong> once per qualifying order (Capped at net merchandise base ${commissionableAmount.toFixed(2)}).
+                        </span>
+                      ) : (
+                        <span>
+                          Formula: Commissionable merchandise (${commissionableAmount.toFixed(2)}) is calculated as Subtotal (${subtotal.toFixed(2)}) minus Customer Discounts (${(couponDiscountAmount + manualDiscountAmount).toFixed(2)}).
+                        </span>
+                      )}
                     </div>
                   </>
                 )}

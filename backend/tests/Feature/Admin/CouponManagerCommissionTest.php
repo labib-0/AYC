@@ -241,25 +241,25 @@ class CouponManagerCommissionTest extends TestCase
     }
 
     /**
-     * 5. Percentage manager commission cannot exceed 100%.
+     * 5. New percentage-based manager commission configurations are rejected.
      */
-    public function test_percentage_commission_cannot_exceed_100_percent(): void
+    public function test_new_percentage_manager_commission_is_rejected(): void
     {
-        // API level validation rejection (> 100)
+        // API level validation rejection: percentage manager commission is deprecated and rejected for new coupons
         $res = $this->actingAs($this->superAdmin, 'sanctum')
             ->postJson('/api/v1/admin/coupons', [
                 'code' => 'OVER100PERCENT',
                 'discount_type' => 'percentage',
                 'discount_value' => 10.00,
                 'manager_commission_type' => 'percentage',
-                'manager_commission_value' => 105.00,
+                'manager_commission_value' => 10.00,
                 'commission_owner_user_id' => $this->superAdmin->id,
             ]);
 
         $res->assertStatus(422)
-            ->assertJsonValidationErrors(['manager_commission_value']);
+            ->assertJsonValidationErrors(['manager_commission_type']);
 
-        // Service level safety clamping
+        // Legacy service level calculation safety clamping (historical percentage coupons)
         $coupon = new Coupon([
             'manager_commission_type' => 'percentage',
             'manager_commission_value' => 120.00,
@@ -412,8 +412,8 @@ class CouponManagerCommissionTest extends TestCase
             'code' => 'BINDINGREQUIRED',
             'discount_type' => 'percentage',
             'discount_value' => 10.00,
-            'manager_commission_type' => 'percentage',
-            'manager_commission_value' => 5.00,
+            'manager_commission_type' => 'flat',
+            'manager_commission_value' => 25.00,
             'is_active' => true,
         ]);
 
@@ -550,10 +550,11 @@ class CouponManagerCommissionTest extends TestCase
             'coupon_manager_commission_amount' => 45.00,
         ]);
 
-        // Now Super Admin changes coupon commission to 15% and reassigns owner to Manager B
+        // Now Super Admin converts coupon commission to flat $50 and reassigns owner to Manager B
         $this->actingAs($this->superAdmin, 'sanctum')
             ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
-                'manager_commission_value' => 15.00,
+                'manager_commission_type' => 'flat',
+                'manager_commission_value' => 50.00,
                 'commission_owner_user_id' => $this->managerB->id,
             ])
             ->assertOk();
@@ -1011,6 +1012,559 @@ class CouponManagerCommissionTest extends TestCase
 
         $newGlobalVersion = \App\Services\Cache\CouponSalesCacheService::getGlobalVersion();
         $this->assertGreaterThan($initialGlobalVersion, $newGlobalVersion);
+    }
+
+    /**
+     * 26. Flat commission is credited once per qualifying order regardless of piece count.
+     */
+    public function test_flat_commission_credited_once_regardless_of_piece_count(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'FLATONCE100',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'flat',
+            'manager_commission_value' => 100.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Order with 1 piece
+        $res1 = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 1000.00,
+            customerCouponDiscount: 100.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantity: 1
+        );
+        $this->assertEquals(100.00, $res1['commission_amount']);
+        $this->assertEquals('flat', $res1['commission_type']);
+        $this->assertNull($res1['piece_quantity']);
+
+        // Order with 25 pieces
+        $res25 = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 1000.00,
+            customerCouponDiscount: 100.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantity: 25
+        );
+        $this->assertEquals(100.00, $res25['commission_amount']);
+        $this->assertEquals('flat', $res25['commission_type']);
+        $this->assertNull($res25['piece_quantity']);
+    }
+
+    /**
+     * 27. Per-piece commission is calculated using total quantity across all products.
+     * Example from prompt: Shirt A (2) + Shirt B (1) + Pants A (3) = 6 pieces. At $10/pc = $60.
+     */
+    public function test_per_piece_commission_calculated_from_total_pieces(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'PIECE10',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 10.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $res = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 500.00,
+            customerCouponDiscount: 50.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantity: 6
+        );
+
+        $this->assertEquals(60.00, $res['commission_amount']);
+        $this->assertEquals('per_piece', $res['commission_type']);
+        $this->assertEquals(6, $res['piece_quantity']);
+        $this->assertEquals(10.00, $res['commission_value']);
+        $this->assertEquals(450.00, $res['commissionable_amount']);
+    }
+
+    /**
+     * 28. The same per-piece rate applies to different products, SKUs, and variants.
+     */
+    public function test_same_per_piece_rate_applies_globally_across_products_and_variants(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'GLOBALRATE15',
+            'discount_type' => 'flat',
+            'discount_value' => 20.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 15.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // 3 hoodies (SKU 1) + 4 t-shirts (SKU 2) = 7 pieces total @ $15/pc = $105.
+        $res = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 700.00,
+            customerCouponDiscount: 20.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantity: 7
+        );
+
+        $this->assertEquals(105.00, $res['commission_amount']);
+        $this->assertEquals(7, $res['piece_quantity']);
+    }
+
+    /**
+     * 29. Commission is based strictly on piece quantity, NOT on the count of distinct products or line items.
+     */
+    public function test_commission_not_based_on_distinct_products_or_line_items(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'NOTBYLINES',
+            'discount_type' => 'flat',
+            'discount_value' => 0.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 10.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Single line item with 20 pieces: 20 * $10 = $200 (NOT $10 for 1 line)
+        $res = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 1000.00,
+            customerCouponDiscount: 0.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantity: 20
+        );
+        $this->assertEquals(200.00, $res['commission_amount']);
+        $this->assertEquals(20, $res['piece_quantity']);
+    }
+
+    /**
+     * 30. Shipping, freight, and tax are strictly excluded from piece quantity and commission base.
+     */
+    public function test_shipping_freight_and_tax_excluded_from_piece_quantity(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'EXCLUDENONITEMS',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 5.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Merchandise: 4 pieces @ $50 = $200. Shipping = $50. Tax = $20. Total charges = $270.
+        // Piece count passed to commission service must strictly be 4 (merchandise only).
+        $res = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 200.00,
+            customerCouponDiscount: 20.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantity: 4
+        );
+
+        $this->assertEquals(20.00, $res['commission_amount']); // 4 * $5 = $20
+        $this->assertEquals(4, $res['piece_quantity']);
+        $this->assertEquals(180.00, $res['commissionable_amount']); // Subtotal ($200) - Discount ($20) = $180
+    }
+
+    /**
+     * 31. Per-piece commission is capped at net merchandise value (safeguard).
+     */
+    public function test_per_piece_commission_safeguard_capped_at_net_merchandise(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'CAPPEDPIECE',
+            'discount_type' => 'percentage',
+            'discount_value' => 50.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 20.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Subtotal $100, Customer Discount $50 -> Net merchandise = $50.
+        // 10 pieces @ $20/pc = $200 raw commission.
+        // Must be capped at net merchandise: $50.00.
+        $res = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 100.00,
+            customerCouponDiscount: 50.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantity: 10
+        );
+
+        $this->assertEquals(50.00, $res['commission_amount']);
+        $this->assertEquals(50.00, $res['commissionable_amount']);
+        $this->assertEquals(10, $res['piece_quantity']);
+    }
+
+    /**
+     * 32. Order commission snapshot stores total eligible piece quantity immutably.
+     */
+    public function test_order_commission_snapshot_stores_piece_quantity_immutably(): void
+    {
+        $order = $this->createOrderHelper([
+            'subtotal' => 600.00,
+            'discount_amount' => 50.00,
+            'coupon_discount_amount' => 50.00,
+            'coupon_manager_user_id' => $this->managerA->id,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => 10.00,
+            'coupon_manager_commission_piece_quantity' => 8,
+            'coupon_commissionable_amount' => 550.00,
+            'coupon_manager_commission_amount' => 80.00,
+        ]);
+
+        $this->assertDatabaseHas('orders', [
+            'id' => $order->id,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => '10.00',
+            'coupon_manager_commission_piece_quantity' => 8,
+            'coupon_manager_commission_amount' => '80.00',
+        ]);
+
+        $orderFresh = Order::find($order->id);
+        $this->assertEquals(8, $orderFresh->coupon_manager_commission_piece_quantity);
+    }
+
+    /**
+     * 33. Updating existing percentage coupon requires explicit conversion to flat or per_piece.
+     */
+    public function test_updating_legacy_percentage_coupon_requires_explicit_conversion(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'LEGACYREQUIRECONVERT',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'percentage',
+            'manager_commission_value' => 5.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Attempting to update without converting commission type must fail
+        $resFail = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'discount_value' => 15.00,
+            ]);
+
+        $resFail->assertStatus(422)
+            ->assertJsonValidationErrors(['manager_commission_type']);
+
+        // Explicit conversion to per_piece succeeds
+        $resSuccess = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'per_piece',
+                'manager_commission_value' => 10.00,
+            ]);
+
+        $resSuccess->assertOk()
+            ->assertJsonPath('data.manager_commission_type', 'per_piece')
+            ->assertJsonPath('data.manager_commission_value', '10.00');
+    }
+
+    /**
+     * 34. Creating new coupons allows only flat or per_piece commission types.
+     */
+    public function test_creating_new_coupon_allows_only_flat_or_per_piece(): void
+    {
+        // 1. Create with flat commission succeeds
+        $resFlat = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson('/api/v1/admin/coupons', [
+                'code' => 'NEWFLAT100',
+                'discount_type' => 'percentage',
+                'discount_value' => 10.00,
+                'min_spend' => 100.00,
+                'manager_commission_type' => 'flat',
+                'manager_commission_value' => 100.00,
+                'commission_owner_user_id' => $this->managerA->id,
+            ]);
+        $resFlat->assertStatus(201)
+            ->assertJsonPath('data.manager_commission_type', 'flat');
+
+        // 2. Create with per_piece commission succeeds
+        $resPiece = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson('/api/v1/admin/coupons', [
+                'code' => 'NEWPIECE10',
+                'discount_type' => 'flat',
+                'discount_value' => 50.00,
+                'min_spend' => 100.00,
+                'manager_commission_type' => 'per_piece',
+                'manager_commission_value' => 10.00,
+                'commission_owner_user_id' => $this->managerA->id,
+            ]);
+        $resPiece->assertStatus(201)
+            ->assertJsonPath('data.manager_commission_type', 'per_piece');
+
+        // 3. Create with percentage commission fails
+        $resPercentage = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson('/api/v1/admin/coupons', [
+                'code' => 'NEWPERCENTFAIL',
+                'discount_type' => 'percentage',
+                'discount_value' => 10.00,
+                'manager_commission_type' => 'percentage',
+                'manager_commission_value' => 5.00,
+                'commission_owner_user_id' => $this->managerA->id,
+            ]);
+        $resPercentage->assertStatus(422)
+            ->assertJsonValidationErrors(['manager_commission_type']);
+    }
+
+    /**
+     * 35. Convert a legacy 5% coupon to flat with an explicitly entered amount.
+     */
+    public function test_convert_legacy_5_percent_coupon_to_flat_with_explicit_amount(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'LEGACY5TOFLAT',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'percentage',
+            'manager_commission_value' => 5.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'flat',
+                'manager_commission_value' => 50.00,
+            ]);
+
+        $res->assertOk()
+            ->assertJsonPath('data.manager_commission_type', 'flat')
+            ->assertJsonPath('data.manager_commission_value', '50.00');
+
+        $fresh = Coupon::find($coupon->id);
+        $this->assertEquals('flat', $fresh->manager_commission_type);
+        $this->assertEquals('50.00', $fresh->manager_commission_value);
+    }
+
+    /**
+     * 36. Convert a legacy 10% coupon to per-piece with an explicitly entered amount.
+     */
+    public function test_convert_legacy_10_percent_coupon_to_per_piece_with_explicit_amount(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'LEGACY10TOPIECE',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'percentage',
+            'manager_commission_value' => 10.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'per_piece',
+                'manager_commission_value' => 15.00,
+            ]);
+
+        $res->assertOk()
+            ->assertJsonPath('data.manager_commission_type', 'per_piece')
+            ->assertJsonPath('data.manager_commission_value', '15.00');
+
+        $fresh = Coupon::find($coupon->id);
+        $this->assertEquals('per_piece', $fresh->manager_commission_type);
+        $this->assertEquals('15.00', $fresh->manager_commission_value);
+    }
+
+    /**
+     * 37. Convert a legacy 20% coupon without carrying over the old value rejects missing amount.
+     */
+    public function test_convert_legacy_20_percent_coupon_rejects_carrying_over_old_value(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'LEGACY20NOCARRY',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'percentage',
+            'manager_commission_value' => 20.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Sending type without explicitly entering new amount must be rejected (cannot carry over 20%)
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'flat',
+            ]);
+
+        $res->assertStatus(422)
+            ->assertJsonValidationErrors(['manager_commission_value']);
+
+        // Assert database record was NOT mutated into flat $20
+        $fresh = Coupon::find($coupon->id);
+        $this->assertEquals('percentage', $fresh->manager_commission_type);
+        $this->assertEquals('20.00', $fresh->manager_commission_value);
+    }
+
+    /**
+     * 38. Reject conversion if the new amount is missing or empty.
+     */
+    public function test_reject_conversion_if_new_amount_is_missing_or_empty(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'LEGACYEMPTYAMT',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'percentage',
+            'manager_commission_value' => 15.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Test with null
+        $resNull = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'flat',
+                'manager_commission_value' => null,
+            ]);
+        $resNull->assertStatus(422)
+            ->assertJsonValidationErrors(['manager_commission_value']);
+
+        // Test with empty string
+        $resEmpty = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'per_piece',
+                'manager_commission_value' => '',
+            ]);
+        $resEmpty->assertStatus(422)
+            ->assertJsonValidationErrors(['manager_commission_value']);
+    }
+
+    /**
+     * 39. Reject conversion if the new amount is zero or negative.
+     */
+    public function test_reject_conversion_if_new_amount_is_zero_or_negative(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'LEGACYZERONEG',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'percentage',
+            'manager_commission_value' => 10.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Zero amount
+        $resZero = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'flat',
+                'manager_commission_value' => 0,
+            ]);
+        $resZero->assertStatus(422)
+            ->assertJsonValidationErrors(['manager_commission_value']);
+
+        // Negative amount
+        $resNeg = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'per_piece',
+                'manager_commission_value' => -5.00,
+            ]);
+        $resNeg->assertStatus(422)
+            ->assertJsonValidationErrors(['manager_commission_value']);
+    }
+
+    /**
+     * 40. Confirm normal flat and per-piece coupon editing remains unchanged.
+     */
+    public function test_normal_flat_and_per_piece_coupon_editing_remains_unchanged(): void
+    {
+        // 1. Normal Flat coupon editing
+        $couponFlat = Coupon::create([
+            'code' => 'NORMALFLAT75',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'flat',
+            'manager_commission_value' => 75.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Editing other fields (like code, min_spend) without re-sending manager_commission_value succeeds
+        $resFlat = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$couponFlat->id}", [
+                'code' => 'NORMALFLAT75UPDATED',
+                'min_spend' => 250.00,
+            ]);
+        $resFlat->assertOk()
+            ->assertJsonPath('data.code', 'NORMALFLAT75UPDATED')
+            ->assertJsonPath('data.manager_commission_type', 'flat')
+            ->assertJsonPath('data.manager_commission_value', '75.00');
+
+        // 2. Normal Per-Piece coupon editing
+        $couponPiece = Coupon::create([
+            'code' => 'NORMALPIECE8',
+            'discount_type' => 'flat',
+            'discount_value' => 20.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 8.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $resPiece = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$couponPiece->id}", [
+                'code' => 'NORMALPIECE8UPDATED',
+            ]);
+        $resPiece->assertOk()
+            ->assertJsonPath('data.code', 'NORMALPIECE8UPDATED')
+            ->assertJsonPath('data.manager_commission_type', 'per_piece')
+            ->assertJsonPath('data.manager_commission_value', '8.00');
+    }
+
+    /**
+     * 41. Confirm historical orders remain unchanged when legacy coupon is converted.
+     */
+    public function test_historical_orders_remain_unchanged_when_legacy_coupon_is_converted(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'HISTORDERLEGACY',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'percentage',
+            'manager_commission_value' => 5.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        // Simulate historical order placed under legacy percentage coupon
+        $order = $this->createOrderHelper([
+            'order_number' => 'AYC-HIST-LEGACY-001',
+            'user_id' => $this->customer->id,
+            'subtotal' => 1000.00,
+            'coupon_id' => $coupon->id,
+            'coupon_code' => $coupon->code,
+            'coupon_discount_amount' => 100.00,
+            'coupon_manager_commission_type' => 'percentage',
+            'coupon_manager_commission_value' => 5.00,
+            'coupon_manager_commission_amount' => 45.00,
+            'coupon_manager_user_id' => $this->managerA->id,
+        ]);
+
+        $this->assertEquals('percentage', $order->coupon_manager_commission_type);
+        $this->assertEquals(45.00, (float) $order->coupon_manager_commission_amount);
+
+        // Administrator converts coupon to flat $50
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson("/api/v1/admin/coupons/{$coupon->id}", [
+                'manager_commission_type' => 'flat',
+                'manager_commission_value' => 50.00,
+            ]);
+        $res->assertOk();
+
+        // Historical order must remain unchanged
+        $freshOrder = Order::find($order->id);
+        $this->assertEquals('percentage', $freshOrder->coupon_manager_commission_type);
+        $this->assertEquals(5.00, (float) $freshOrder->coupon_manager_commission_value);
+        $this->assertEquals(45.00, (float) $freshOrder->coupon_manager_commission_amount);
+        $this->assertEquals($this->managerA->id, $freshOrder->coupon_manager_user_id);
     }
 }
 

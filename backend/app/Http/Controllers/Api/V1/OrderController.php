@@ -649,11 +649,13 @@ class OrderController extends ApiController
                 // Authoritative Manager Commission Snapshot
                 $commissionService = new \App\Services\Coupon\CouponManagerCommissionService();
                 $manualDiscountAmount = $appliedCoupon ? max(0.0, round($discountAmount - $couponDiscountAmount, 2)) : $discountAmount;
+                $totalPieceQuantity = (int) array_sum(array_column($validatedLines, 'quantity'));
                 $commissionSnapshot = $commissionService->calculate(
                     coupon: $appliedCoupon,
                     subtotal: $subtotal,
                     customerCouponDiscount: $couponDiscountAmount,
-                    manualCustomerDiscount: $manualDiscountAmount
+                    manualCustomerDiscount: $manualDiscountAmount,
+                    totalQuantity: $totalPieceQuantity
                 );
 
                 // Authoritative Calculations (USD)
@@ -763,6 +765,7 @@ class OrderController extends ApiController
                     'coupon_manager_email' => $commissionSnapshot['owner_email'] ?? null,
                     'coupon_manager_commission_type' => $commissionSnapshot['commission_type'] ?? null,
                     'coupon_manager_commission_value' => $commissionSnapshot['commission_value'] ?? null,
+                    'coupon_manager_commission_piece_quantity' => $commissionSnapshot['piece_quantity'] ?? null,
                     'coupon_commissionable_amount' => $commissionSnapshot['commissionable_amount'] ?? null,
                     'coupon_manager_commission_amount' => $commissionSnapshot['commission_amount'] ?? null,
                     'total_amount' => $totalAmount,

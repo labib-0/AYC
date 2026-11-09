@@ -11,15 +11,22 @@ class CouponManagerCommissionService
     /**
      * Authoritatively compute manager commission for an order.
      *
+     * Supports:
+     * - 'flat': Flat Commission per Order ($configured_amount once per qualifying order)
+     * - 'per_piece': Per-Piece Commission ($configured_amount * total_eligible_pieces)
+     * - 'percentage': Legacy support for existing historical percentage-based coupons
+     *
      * @param Coupon|null $coupon The coupon applied to the order (if any)
      * @param float $subtotal Merchandise subtotal (excludes shipping, freight, taxes, other charges)
      * @param float $customerCouponDiscount Customer savings attributable solely to the coupon
      * @param float $manualCustomerDiscount Additional manual customer discounts applied
+     * @param int|float $totalQuantity Total quantity of all merchandise pieces across all line items
      * @return array{
      *     commissionable_amount: ?float,
      *     commission_amount: ?float,
      *     commission_type: ?string,
      *     commission_value: ?float,
+     *     piece_quantity: ?int,
      *     owner_user_id: ?int,
      *     owner_name: ?string,
      *     owner_email: ?string
@@ -29,7 +36,8 @@ class CouponManagerCommissionService
         ?Coupon $coupon,
         float $subtotal,
         float $customerCouponDiscount = 0.0,
-        float $manualCustomerDiscount = 0.0
+        float $manualCustomerDiscount = 0.0,
+        int|float $totalQuantity = 0
     ): array {
         if (!$coupon) {
             return [
@@ -37,6 +45,7 @@ class CouponManagerCommissionService
                 'commission_amount' => null,
                 'commission_type' => null,
                 'commission_value' => null,
+                'piece_quantity' => null,
                 'owner_user_id' => null,
                 'owner_name' => null,
                 'owner_email' => null,
@@ -46,13 +55,14 @@ class CouponManagerCommissionService
         $commissionType = $coupon->manager_commission_type;
         $commissionValue = $coupon->manager_commission_value !== null ? (float) $coupon->manager_commission_value : null;
 
-        // Legacy coupons without commission configuration
+        // Coupons without commission configuration
         if (empty($commissionType) || $commissionValue === null || $commissionValue <= 0) {
             return [
                 'commissionable_amount' => null,
                 'commission_amount' => null,
                 'commission_type' => null,
                 'commission_value' => null,
+                'piece_quantity' => null,
                 'owner_user_id' => null,
                 'owner_name' => null,
                 'owner_email' => null,
@@ -60,12 +70,18 @@ class CouponManagerCommissionService
         }
 
         $commissionType = strtolower(trim((string) $commissionType));
-        if (!in_array($commissionType, [Coupon::COMMISSION_TYPE_PERCENTAGE, Coupon::COMMISSION_TYPE_FLAT], true)) {
+        $validTypes = [
+            Coupon::COMMISSION_TYPE_FLAT,
+            Coupon::COMMISSION_TYPE_PER_PIECE,
+            Coupon::COMMISSION_TYPE_PERCENTAGE,
+        ];
+        if (!in_array($commissionType, $validTypes, true)) {
             return [
                 'commissionable_amount' => null,
                 'commission_amount' => null,
                 'commission_type' => null,
                 'commission_value' => null,
+                'piece_quantity' => null,
                 'owner_user_id' => null,
                 'owner_name' => null,
                 'owner_email' => null,
@@ -79,13 +95,26 @@ class CouponManagerCommissionService
         // Strictly excludes shipping, freight, taxes, and other charges
         $commissionableAmount = max(0.0, round($subtotal - $totalCustomerDiscounts, 2));
 
-        if ($commissionType === Coupon::COMMISSION_TYPE_PERCENTAGE) {
-            $percentage = min(100.0, max(0.0, $commissionValue));
-            $commissionAmount = round(($commissionableAmount * $percentage) / 100.0, 2);
-        } else {
-            // Flat commission: cannot exceed commissionable merchandise value
+        $pieceQuantity = null;
+
+        if ($commissionType === Coupon::COMMISSION_TYPE_FLAT) {
+            // Flat Commission per Order: configured_amount credited once per qualifying order.
+            // Safeguard: cannot exceed commissionable net merchandise value.
             $commissionAmount = min($commissionValue, $commissionableAmount);
             $commissionAmount = max(0.0, round($commissionAmount, 2));
+        } elseif ($commissionType === Coupon::COMMISSION_TYPE_PER_PIECE) {
+            // Per-Piece Commission: configured_amount * total_order_item_quantity.
+            // Applied globally across all eligible merchandise pieces in the order.
+            $cleanQuantity = max(0, (int) round($totalQuantity));
+            $pieceQuantity = $cleanQuantity;
+            $rawCommission = round($commissionValue * $cleanQuantity, 2);
+            // Safeguard: cannot exceed commissionable net merchandise value.
+            $commissionAmount = min($rawCommission, $commissionableAmount);
+            $commissionAmount = max(0.0, round($commissionAmount, 2));
+        } else {
+            // Legacy percentage commission: preserved for historical calculation and reporting.
+            $percentage = min(100.0, max(0.0, $commissionValue));
+            $commissionAmount = round(($commissionableAmount * $percentage) / 100.0, 2);
         }
 
         $owner = $coupon->commissionOwner ?? ($coupon->commission_owner_user_id ? User::find($coupon->commission_owner_user_id) : null);
@@ -95,6 +124,7 @@ class CouponManagerCommissionService
             'commission_amount' => $commissionAmount,
             'commission_type' => $commissionType,
             'commission_value' => round($commissionValue, 2),
+            'piece_quantity' => $pieceQuantity,
             'owner_user_id' => $owner ? (int) $owner->id : ($coupon->commission_owner_user_id ? (int) $coupon->commission_owner_user_id : null),
             'owner_name' => $owner?->name,
             'owner_email' => $owner?->email,

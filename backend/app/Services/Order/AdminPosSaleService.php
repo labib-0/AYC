@@ -781,6 +781,7 @@ class AdminPosSaleService
                     'coupon_manager_email' => $calc['commission_snapshot']['owner_email'] ?? null,
                     'coupon_manager_commission_type' => $calc['commission_snapshot']['commission_type'] ?? null,
                     'coupon_manager_commission_value' => $calc['commission_snapshot']['commission_value'] ?? null,
+                    'coupon_manager_commission_piece_quantity' => $calc['commission_snapshot']['piece_quantity'] ?? null,
                     'coupon_commissionable_amount' => $calc['commission_snapshot']['commissionable_amount'] ?? null,
                     'coupon_manager_commission_amount' => $calc['commission_snapshot']['commission_amount'] ?? null,
                     'manual_discount_amount' => (float) ($calc['manual_discount_amount'] ?? 0.00),

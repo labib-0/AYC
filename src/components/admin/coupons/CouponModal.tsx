@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from "react";
-import { X, Tag, Loader2, Save, DollarSign, Calculator, UserCheck, Percent, HelpCircle, Shield } from "lucide-react";
+import { X, Tag, Loader2, Save, DollarSign, Calculator, UserCheck, Percent, HelpCircle, Shield, AlertCircle } from "lucide-react";
 import { CouponRecord, CouponDiscountType, adminCouponService } from "@/services/admin/coupon.service";
 import { adminButtonStyles } from "@/components/admin/button-styles";
 
@@ -33,9 +33,11 @@ export default function CouponModal({
   const [isActive, setIsActive] = useState(true);
 
   // ── Section B: Coupon Manager Earning Form State ────────────────────────
-  const [managerCommissionType, setManagerCommissionType] = useState<"percentage" | "flat">("percentage");
-  const [managerCommissionValue, setManagerCommissionValue] = useState<string>("5");
+  const [managerCommissionType, setManagerCommissionType] = useState<"flat" | "per_piece" | "percentage">("flat");
+  const [managerCommissionValue, setManagerCommissionValue] = useState<string>("100");
   const [commissionOwnerUserId, setCommissionOwnerUserId] = useState<number | null>(null);
+  const [isLegacyPercentage, setIsLegacyPercentage] = useState<boolean>(false);
+  const [legacyPercentageValue, setLegacyPercentageValue] = useState<string | null>(null);
 
   // ── Admin Selection & UX State ──────────────────────────────────────────
   const [eligibleAdmins, setEligibleAdmins] = useState<EligibleAdmin[]>([]);
@@ -96,14 +98,42 @@ export default function CouponModal({
         setIsActive(Boolean(coupon.is_active));
 
         // Commission values
-        setManagerCommissionType(
-          coupon.manager_commission_type === "flat" ? "flat" : "percentage"
-        );
-        setManagerCommissionValue(
-          coupon.manager_commission_value !== undefined && coupon.manager_commission_value !== null
-            ? String(coupon.manager_commission_value)
-            : "5"
-        );
+        if (coupon.manager_commission_type === "per_piece") {
+          setManagerCommissionType("per_piece");
+          setIsLegacyPercentage(false);
+          setLegacyPercentageValue(null);
+          setManagerCommissionValue(
+            coupon.manager_commission_value !== undefined && coupon.manager_commission_value !== null
+              ? String(coupon.manager_commission_value)
+              : "10"
+          );
+        } else if (coupon.manager_commission_type === "flat") {
+          setManagerCommissionType("flat");
+          setIsLegacyPercentage(false);
+          setLegacyPercentageValue(null);
+          setManagerCommissionValue(
+            coupon.manager_commission_value !== undefined && coupon.manager_commission_value !== null
+              ? String(coupon.manager_commission_value)
+              : "100"
+          );
+        } else if (coupon.manager_commission_type === "percentage") {
+          const oldPercent =
+            coupon.manager_commission_value !== undefined && coupon.manager_commission_value !== null
+              ? String(coupon.manager_commission_value)
+              : "0";
+          setManagerCommissionType("percentage");
+          setIsLegacyPercentage(true);
+          setLegacyPercentageValue(oldPercent);
+          // Requirement 1, 2, 3: When opening a legacy percentage coupon, display old percentage as read-only,
+          // and clear the monetary amount input to prevent re-interpreting percentage as dollars.
+          setManagerCommissionValue("");
+        } else {
+          setManagerCommissionType("flat");
+          setIsLegacyPercentage(false);
+          setLegacyPercentageValue(null);
+          setManagerCommissionValue("100");
+        }
+
         setCommissionOwnerUserId(
           coupon.commission_owner_user_id ?? (coupon.commission_owner?.id ?? null)
         );
@@ -118,8 +148,10 @@ export default function CouponModal({
         setExpiresAt("");
         setIsActive(true);
 
-        setManagerCommissionType("percentage");
-        setManagerCommissionValue("5");
+        setManagerCommissionType("flat");
+        setManagerCommissionValue("100");
+        setIsLegacyPercentage(false);
+        setLegacyPercentageValue(null);
         setCommissionOwnerUserId(null);
       }
       setErrors({});
@@ -166,8 +198,9 @@ export default function CouponModal({
     return clean;
   };
 
-  // ── Live Simulation Calculations ($1,000 Order Subtotal) ────────────────
+  // ── Live Simulation Calculations ($1,000 Order Subtotal, 10 Pieces) ──────
   const simSubtotal = 1000;
+  const simTotalPieces = 10;
   const numDiscVal = parseFloat(discountValue) || 0;
   const numMaxDisc = parseFloat(maxDiscount) || 0;
 
@@ -186,10 +219,25 @@ export default function CouponModal({
 
   const numCommVal = parseFloat(managerCommissionValue) || 0;
   let simManagerEarning = 0;
+  let simFormulaDescription = "";
+
   if (managerCommissionType === "percentage") {
-    simManagerEarning = Math.round(((simNetMerchandise * Math.min(100, Math.max(0, numCommVal))) / 100) * 100) / 100;
+    const legacyVal = parseFloat(legacyPercentageValue || "0") || 0;
+    simManagerEarning = Math.round(((simNetMerchandise * Math.min(100, Math.max(0, legacyVal))) / 100) * 100) / 100;
+    simFormulaDescription = `Legacy percentage: ${legacyVal}% of $${simNetMerchandise.toFixed(2)} net = $${simManagerEarning.toFixed(2)} (Conversion required)`;
+  } else if (!managerCommissionValue.trim() || numCommVal <= 0) {
+    simManagerEarning = 0;
+    simFormulaDescription = managerCommissionType === "per_piece"
+      ? "Enter a commission amount per piece to calculate manager earnings."
+      : "Enter a flat commission amount to calculate manager earnings.";
+  } else if (managerCommissionType === "per_piece") {
+    const rawComm = numCommVal * simTotalPieces;
+    simManagerEarning = Math.min(simNetMerchandise, Math.max(0, rawComm));
+    simManagerEarning = Math.round(simManagerEarning * 100) / 100;
+    simFormulaDescription = `Per piece: $${numCommVal.toFixed(2)} × ${simTotalPieces} pieces = $${simManagerEarning.toFixed(2)}`;
   } else {
     simManagerEarning = Math.min(simNetMerchandise, Math.max(0, numCommVal));
+    simFormulaDescription = `Flat per order: $${numCommVal.toFixed(2)}`;
   }
 
   const validate = (): boolean => {
@@ -232,11 +280,21 @@ export default function CouponModal({
     }
 
     // Section B Validation (Manager Earning & Assignment)
-    const commNum = parseFloat(managerCommissionValue);
-    if (isNaN(commNum) || commNum <= 0) {
-      errs.managerCommissionValue = "Manager earning value must be greater than zero.";
-    } else if (managerCommissionType === "percentage" && commNum > 100) {
-      errs.managerCommissionValue = "Manager earning percentage cannot exceed 100%.";
+    if (managerCommissionType === "percentage" || isLegacyPercentage) {
+      errs.managerCommissionType = "Please convert this coupon to either 'Flat Commission per Order' or 'Per-Piece Commission'. Percentage commission is no longer supported.";
+    }
+
+    if (!managerCommissionValue.trim()) {
+      errs.managerCommissionValue = managerCommissionType === "per_piece"
+        ? "Commission per piece is required."
+        : "Commission amount is required.";
+    } else {
+      const commNum = parseFloat(managerCommissionValue);
+      if (isNaN(commNum) || commNum <= 0) {
+        errs.managerCommissionValue = managerCommissionType === "per_piece"
+          ? "Commission per piece must be greater than zero."
+          : "Commission amount must be greater than zero.";
+      }
     }
 
     if (!commissionOwnerUserId) {
@@ -555,7 +613,7 @@ export default function CouponModal({
           </div>
 
           {/* ══════════════════════════════════════════════════════════════ */}
-          {/* SECTION B — COUPON MANAGER EARNING                            */}
+          {/* SECTION B — COUPON MANAGER COMMISSION                         */}
           {/* ══════════════════════════════════════════════════════════════ */}
           <div className="space-y-4 pt-2">
             <div className="flex items-center gap-2 pb-2 border-b border-border/70">
@@ -563,28 +621,54 @@ export default function CouponModal({
                 <DollarSign size={13} />
               </span>
               <h3 className="text-sm font-semibold tracking-normal text-foreground">
-                B. Manager earning — what the assigned manager receives
+                B. Manager Commission — earning credited to assigned manager
               </h3>
             </div>
 
-            {/* Manager Earning Type & Value */}
+            {/* Legacy Percentage Alert Banner */}
+            {(isLegacyPercentage || legacyPercentageValue !== null) && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-700 dark:text-amber-400 space-y-1">
+                <div className="flex items-center gap-2 font-semibold text-xs">
+                  <AlertCircle size={14} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                  <span>Legacy Percentage Commission Detected</span>
+                </div>
+                <p className="text-[11px] leading-relaxed">
+                  This coupon was historically configured with <strong>{legacyPercentageValue}%</strong> percentage-based manager commission (read-only). Percentage-based manager commission is deprecated. Please select <strong>Flat Commission per Order</strong> or <strong>Per-Piece Commission</strong> and enter a new commission amount manually.
+                </p>
+              </div>
+            )}
+
+            {/* Manager Commission Type & Amount */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1">
                 <label htmlFor="select-manager-commission-type" className="text-xs font-semibold text-foreground">
-                  Manager Earning Type <span className="text-red-500">*</span>
+                  Manager Commission Type <span className="text-red-500">*</span>
                 </label>
                 <select
                   value={managerCommissionType}
                   onChange={(e) => {
-                    setManagerCommissionType(e.target.value as "percentage" | "flat");
+                    const val = e.target.value as "flat" | "per_piece";
+                    const wasLegacy = isLegacyPercentage || managerCommissionType === "percentage";
+                    setManagerCommissionType(val);
+                    setIsLegacyPercentage(false);
                     clearFieldError("managerCommissionType");
                     clearFieldError("managerCommissionValue");
+                    if (wasLegacy) {
+                      // Requirement 2: When selecting either Flat or Per-Piece on a legacy percentage coupon, clear the commission amount input.
+                      // Requirement 3: Do not automatically transfer, convert, or guess a new monetary amount.
+                      setManagerCommissionValue("");
+                    }
                   }}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
                   id="select-manager-commission-type"
                 >
-                  <option value="percentage">Percentage (%) of Net Merchandise</option>
-                  <option value="flat">Flat Dollar Amount ($) per Order</option>
+                  {isLegacyPercentage && (
+                    <option value="percentage" disabled>
+                      Legacy: Percentage ({legacyPercentageValue}%) — Please Convert
+                    </option>
+                  )}
+                  <option value="flat">Flat Commission per Order</option>
+                  <option value="per_piece">Per-Piece Commission</option>
                 </select>
                 {errors.managerCommissionType && (
                   <p className="text-[11px] text-red-500">{errors.managerCommissionType}</p>
@@ -593,7 +677,12 @@ export default function CouponModal({
 
               <div className="space-y-1">
                 <label htmlFor="input-manager-commission-value" className="text-xs font-semibold text-foreground">
-                  Manager Earning Value <span className="text-red-500">*</span>
+                  {managerCommissionType === "percentage"
+                    ? "Legacy Percentage (Read-only)"
+                    : managerCommissionType === "per_piece"
+                    ? "Commission per Piece"
+                    : "Commission Amount"}{" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <div className="relative">
                   <span className="absolute left-3 top-2 text-xs text-muted-foreground font-semibold">
@@ -602,18 +691,40 @@ export default function CouponModal({
                   <input
                     type="text"
                     inputMode="decimal"
-                    value={managerCommissionValue}
+                    readOnly={managerCommissionType === "percentage"}
+                    disabled={managerCommissionType === "percentage"}
+                    value={
+                      managerCommissionType === "percentage"
+                        ? `${legacyPercentageValue}% (Read-only)`
+                        : managerCommissionValue
+                    }
                     onChange={(e) => {
+                      if (managerCommissionType === "percentage") return;
                       setManagerCommissionValue(sanitizeNumericInput(e.target.value, true));
                       clearFieldError("managerCommissionValue");
                     }}
-                    placeholder={managerCommissionType === "percentage" ? "5" : "25"}
+                    placeholder={
+                      managerCommissionType === "percentage"
+                        ? `${legacyPercentageValue}%`
+                        : managerCommissionType === "per_piece"
+                        ? "Enter amount per piece"
+                        : "Enter flat amount"
+                    }
                     className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
+                      managerCommissionType === "percentage"
+                        ? "opacity-75 bg-secondary/30 cursor-not-allowed text-muted-foreground"
+                        : ""
+                    } ${
                       errors.managerCommissionValue ? "border-red-500 ring-1 ring-red-500/40" : "border-border"
                     }`}
                     id="input-manager-commission-value"
                   />
                 </div>
+                {managerCommissionType === "percentage" && (
+                  <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium">
+                    Old rate: {legacyPercentageValue}%. Select Flat or Per-Piece above to enter a new monetary amount.
+                  </p>
+                )}
                 {errors.managerCommissionValue && (
                   <p className="text-[11px] text-red-500">{errors.managerCommissionValue}</p>
                 )}
@@ -621,9 +732,11 @@ export default function CouponModal({
             </div>
 
             <p className="text-[11px] text-muted-foreground">
-              {managerCommissionType === "percentage"
-                ? "Percentage commission is computed authoritatively on net merchandise (Subtotal minus all customer discounts). Taxes, shipping, and freight are strictly excluded."
-                : "Flat commission is paid per qualifying order, capped at net merchandise value."}
+              {managerCommissionType === "per_piece"
+                ? "Per-Piece Commission: The manager receives this configured amount multiplied by the total quantity of all product pieces in the qualifying order. The rate applies globally across all products, SKUs, and variants."
+                : managerCommissionType === "flat"
+                ? "Flat Commission per Order: The manager receives this amount once for each qualifying order using the coupon, regardless of the number of products or pieces."
+                : "Legacy percentage commission must be explicitly converted to Flat Commission per Order or Per-Piece Commission before saving."}
             </p>
 
             {/* Assigned Coupon Administrator Selector (Required) */}
@@ -671,7 +784,7 @@ export default function CouponModal({
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                   <Calculator size={13} className="text-primary" />
-                  <span>Live Calculation Simulation ($1,000 Order Subtotal)</span>
+                  <span>Live Calculation Simulation ($1,000 Order • 10 Pieces)</span>
                 </span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
                   Real-time
@@ -681,7 +794,7 @@ export default function CouponModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-[10px] font-bold uppercase text-muted-foreground block">Order Subtotal</span>
-                  <span className="font-mono font-semibold text-foreground text-xs">$1,000.00</span>
+                  <span className="font-mono font-semibold text-foreground text-xs">$1,000.00 (10 pcs)</span>
                 </div>
 
                 <div className="p-2 rounded-lg bg-card border border-border/60">
@@ -712,10 +825,8 @@ export default function CouponModal({
 
               <div className="text-[10px] text-muted-foreground italic flex items-center justify-between">
                 <span>
-                  Customer gets {discountType === "percentage" ? `${numDiscVal}%` : `$${numDiscVal}`} off • Manager earns{" "}
-                  {managerCommissionType === "percentage"
-                    ? `${numCommVal}% of $${simNetMerchandise.toFixed(2)} net`
-                    : `$${numCommVal.toFixed(2)} flat`}
+                  Customer gets {discountType === "percentage" ? `${numDiscVal}%` : `$${numDiscVal}`} off • Manager earns:{" "}
+                  <strong className="text-foreground not-italic">{simFormulaDescription}</strong>
                 </span>
               </div>
             </div>
