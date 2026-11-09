@@ -918,4 +918,74 @@ class StorefrontCountryAccessTest extends TestCase
         $respShip = $this->withServerVariables(['REMOTE_ADDR' => self::BD_IPV4])->getJson('/api/v1/shipping/settings');
         $this->assertNotEquals(403, $respShip->getStatusCode());
     }
+
+    /**
+     * Architectural Policy Test: Unresolvable IP fails open safely in StorefrontCountryAccessService
+     * to protect legitimate international visitors whose IP addresses are unmapped or private
+     */
+    public function test_geoip_unresolvable_ip_fails_open_safely_for_international_visitors(): void
+    {
+        $this->service->setBlockEnabled(true);
+
+        // Unknown IP not registered in Location::fake
+        $unknownIp = '198.51.100.42';
+        $decision = $this->service->checkAccess($unknownIp);
+
+        $this->assertTrue($decision['enabled']);
+        $this->assertNull($decision['country']);
+        $this->assertFalse($decision['blocked']);
+        $this->assertTrue($decision['allowed']);
+    }
+
+    /**
+     * Administrative Security Guard: Inactive administrator with a valid Sanctum token is blocked under regional geo-blocking
+     */
+    public function test_inactive_admin_with_sanctum_token_is_blocked_under_regional_geoblocking(): void
+    {
+        $this->service->setBlockEnabled(true);
+
+        $inactiveAdmin = User::factory()->create([
+            'name' => 'Inactive Administrator',
+            'email' => 'inactive.guard@ayaan-test.local',
+            'role' => User::ROLE_ADMIN,
+            'is_super_admin' => false,
+            'status' => 'inactive',
+        ]);
+
+        $token = $inactiveAdmin->createToken('inactive_guard_token')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->withServerVariables(['REMOTE_ADDR' => self::BD_IPV4])
+            ->getJson('/api/v1/homepage');
+
+        $response->assertStatus(403);
+        $response->assertJson([
+            'success' => false,
+            'error_code' => 'GEO_BLOCKED_BANGLADESH',
+        ]);
+    }
+
+    /**
+     * Administrative Security Guard: Active administrator with a valid Sanctum token retains access under regional geo-blocking
+     */
+    public function test_active_admin_with_sanctum_token_retains_access_under_regional_geoblocking(): void
+    {
+        $this->service->setBlockEnabled(true);
+
+        $activeAdmin = User::factory()->create([
+            'name' => 'Active Administrator',
+            'email' => 'active.guard@ayaan-test.local',
+            'role' => User::ROLE_ADMIN,
+            'is_super_admin' => false,
+            'status' => 'active',
+        ]);
+
+        $token = $activeAdmin->createToken('active_guard_token')->plainTextToken;
+
+        $response = $this->withHeader('Authorization', 'Bearer ' . $token)
+            ->withServerVariables(['REMOTE_ADDR' => self::BD_IPV4])
+            ->getJson('/api/v1/homepage');
+
+        $this->assertNotEquals(403, $response->getStatusCode());
+    }
 }

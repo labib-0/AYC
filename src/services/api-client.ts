@@ -54,12 +54,16 @@ class ApiClient {
   private tokenKey = "ayaan_auth_token";
 
   constructor() {
-    const envUrl =
-      typeof window === "undefined" && process.env.INTERNAL_API_URL
-        ? process.env.INTERNAL_API_URL
-        : process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
-    let url = envUrl;
-    if (process.env.NODE_ENV === "production" && (url.includes(":8000") || url.includes("127.0.0.1") || url.includes("localhost"))) {
+    let url = "/api/v1";
+    if (typeof window === "undefined") {
+      url = process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+    } else {
+      url = process.env.NEXT_PUBLIC_API_URL || "/api/v1";
+      if (url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost")) {
+        url = `${window.location.origin}/api/v1`;
+      }
+    }
+    if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_APP_ENV !== "testing" && process.env.APP_ENV !== "testing" && (url.includes(":8000") || url.includes("127.0.0.1") || url.includes("localhost"))) {
       url = "https://ayaanclothing.com/api/v1";
     }
     if (url.endsWith("/")) {

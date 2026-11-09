@@ -12,7 +12,8 @@ import {
   LogOut, 
   Bell, 
   ExternalLink,
-  CheckCheck
+  CheckCheck,
+  Loader2
 } from "lucide-react";
 import { User } from "@/types/api";
 import { getCustomerAppUrl } from "@/config/site-urls";
@@ -74,12 +75,50 @@ export default function AdminHeader({
   const buttonRef = useRef<HTMLButtonElement>(null);
   const storefrontUrl = getCustomerAppUrl();
   const { isSalesManagerOnly, requestPreviewGrant } = useAdminAuth();
+  const [isPreviewLoading, setIsPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
 
-  const handlePreviewStorefrontClick = async () => {
+  const handlePreviewStorefrontClick = async (e: React.MouseEvent) => {
+    e.preventDefault();
+    if (isPreviewLoading) return;
+
+    setIsPreviewLoading(true);
+    setPreviewError(null);
+
+    // Pre-open blank tab synchronously during user gesture to avoid popup blockers
+    let newTab: Window | null = null;
     try {
-      await requestPreviewGrant();
-    } catch (e) {
-      console.warn("Notice: Storefront preview grant pre-fetch notice:", e);
+      newTab = window.open("about:blank", "_blank");
+      if (newTab) {
+        newTab.opener = null;
+      }
+    } catch {
+      newTab = null;
+    }
+
+    try {
+      const success = await requestPreviewGrant();
+      if (!success) {
+        if (newTab && !newTab.closed) {
+          newTab.close();
+        }
+        setPreviewError("Unable to establish storefront preview grant. Please ensure your admin session is active.");
+        return;
+      }
+
+      if (newTab && !newTab.closed) {
+        newTab.location.href = storefrontUrl;
+      } else {
+        window.open(storefrontUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      if (newTab && !newTab.closed) {
+        newTab.close();
+      }
+      setPreviewError("Failed to establish storefront preview access.");
+      console.warn("Notice: Storefront preview grant error:", err);
+    } finally {
+      setIsPreviewLoading(false);
     }
   };
 
@@ -473,6 +512,7 @@ export default function AdminHeader({
 
             <button
               type="button"
+              id="btn-admin-sign-out"
               onClick={onSignOut}
               className="p-2 rounded-xl border border-border/80 bg-card hover:bg-red-500/10 hover:border-red-500/20 text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer ml-1"
               title="Sign Out of Admin Portal"
@@ -485,19 +525,34 @@ export default function AdminHeader({
 
         {/* View Customer Storefront External Link (Admin Preview Active) */}
         {!isSalesManagerOnly && (
-          <a
-            href={storefrontUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={handlePreviewStorefrontClick}
-            id="btn-admin-preview-storefront"
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border/60 bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            title="Open Customer Ecommerce Storefront in a new tab with Admin Preview access"
-          >
-            <Store size={14} className="text-amber-500 shrink-0" />
-            <span className="hidden sm:inline">Preview Store</span>
-            <ExternalLink size={11} className="text-muted-foreground shrink-0" />
-          </a>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={handlePreviewStorefrontClick}
+              disabled={isPreviewLoading}
+              id="btn-admin-preview-storefront"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-border/60 bg-secondary/50 hover:bg-secondary text-muted-foreground hover:text-foreground text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+              title="Open Customer Ecommerce Storefront in a new tab with Admin Preview access"
+            >
+              {isPreviewLoading ? (
+                <Loader2 size={14} className="text-amber-500 shrink-0 animate-spin" />
+              ) : (
+                <Store size={14} className="text-amber-500 shrink-0" />
+              )}
+              <span className="hidden sm:inline">
+                {isPreviewLoading ? "Connecting..." : "Preview Store"}
+              </span>
+              <ExternalLink size={11} className="text-muted-foreground shrink-0" />
+            </button>
+            {previewError && (
+              <div
+                role="alert"
+                className="absolute right-0 top-full mt-1.5 w-64 p-2 bg-destructive/10 border border-destructive/20 text-destructive text-[11px] rounded-lg shadow-lg z-50 animate-in fade-in slide-in-from-top-1"
+              >
+                {previewError}
+              </div>
+            )}
+          </div>
         )}
       </div>
     </header>

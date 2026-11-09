@@ -120,6 +120,8 @@ This matrix establishes which implementation file, service, or configuration gov
 * **[`security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md`](security/admin-storefront-preview-access/01_ARCHITECTURE_AUDIT_AND_IMPLEMENTATION_PLAN.md)**: Complete production architecture audit and secure implementation plan for Administrator Storefront Preview Access under regional geo-blocking.
 * **[`security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md`](security/admin-storefront-preview-access/02_IMPLEMENTATION_AND_TEST_REPORT.md)**: Implementation and test verification report for Administrator Storefront Preview Access under regional geo-blocking.
 * **[`security/admin-storefront-preview-access/03_PRODUCTION_DEPLOYMENT_AND_LIVE_VERIFICATION.md`](security/admin-storefront-preview-access/03_PRODUCTION_DEPLOYMENT_AND_LIVE_VERIFICATION.md)**: Production deployment, edge Nginx hardening, and live behavioral verification report for Administrator Storefront Preview Access.
+* **[`security/admin-storefront-preview-access/04_POST_DEPLOYMENT_HARDENING_AND_BROWSER_VERIFICATION.md`](security/admin-storefront-preview-access/04_POST_DEPLOYMENT_HARDENING_AND_BROWSER_VERIFICATION.md)**: Post-deployment security hardening, infrastructure fail-closed protections, and real headless browser E2E verification report.
+* **[`security/admin-storefront-preview-access/05_API_ROUTE_POLICY_MATRIX.md`](security/admin-storefront-preview-access/05_API_ROUTE_POLICY_MATRIX.md)**: Exhaustive route-by-route security policy matrix, country enforcement rules, and preview grant permissions for all API route clusters.
 
 ---
 

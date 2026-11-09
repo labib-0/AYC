@@ -69,13 +69,15 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     Route::get('/faqs', [PublicSettingsController::class, 'getFaqs']);
 
     // Public Storefront CMS Pages
-    Route::get('/pages/footer', [PublicCmsPageController::class, 'footer']);
-    Route::get('/pages/published', [PublicCmsPageController::class, 'published']);
-    Route::get('/pages/{slug}', [PublicCmsPageController::class, 'show']);
+    Route::prefix('pages')->middleware('storefront.country.access')->group(function () {
+        Route::get('/footer', [PublicCmsPageController::class, 'footer']);
+        Route::get('/published', [PublicCmsPageController::class, 'published']);
+        Route::get('/{slug}', [PublicCmsPageController::class, 'show']);
+    });
 
-    // Public Form Submissions
+    // Public Form Submissions (Storefront Country Access Enforced)
     Route::post('/public/forms/{formKey}/submissions', [PublicFormSubmissionController::class, 'submit'])
-        ->middleware('throttle:15,1');
+        ->middleware(['throttle:15,1', 'storefront.country.access']);
 
     // Public Storefront Geolocation Detection (Reusing stevebauman/location & MaxMind GeoLite2)
     Route::get('/geolocation/detect', [GeolocationController::class, 'detect']);
@@ -133,14 +135,14 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         });
     });
 
-    // User Profile (Customer)
-    Route::middleware(['auth:sanctum', 'role:customer'])->prefix('users')->group(function () {
+    // User Profile (Customer — Storefront Country Access Enforced)
+    Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('users')->group(function () {
         Route::get('/me', [UserController::class, 'me']);
         Route::put('/me', [UserController::class, 'update']);
     });
 
-    // Addresses (Customer)
-    Route::middleware(['auth:sanctum', 'role:customer'])->prefix('addresses')->group(function () {
+    // Addresses (Customer — Storefront Country Access Enforced)
+    Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('addresses')->group(function () {
         Route::get('/', [AddressController::class, 'index']);
         Route::post('/', [AddressController::class, 'store']);
         Route::put('/{id}', [AddressController::class, 'update']);
@@ -291,10 +293,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     });
 
     Route::prefix('orders')->group(function () {
-        Route::get('/{id}/tracking', [OrderController::class, 'tracking']);
+        Route::get('/{id}/tracking', [OrderController::class, 'tracking'])
+            ->middleware('storefront.country.access');
 
         // Order-wise Document Center (accessible by authenticated customer or admin)
-        Route::get('/documents', [OrderController::class, 'documentCenter'])->middleware('auth:sanctum');
+        Route::get('/documents', [OrderController::class, 'documentCenter'])->middleware(['auth:sanctum', 'storefront.country.access']);
 
         // Strictly customer mutations & customer personal order listing
         Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->group(function () {
@@ -304,7 +307,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         });
 
         // Detail, document, and payment-proof updates (accessible by customer owner or admin)
-        Route::middleware('auth:sanctum')->group(function () {
+        Route::middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
             Route::get('/{id}', [OrderController::class, 'show']);
             Route::post('/{id}/payment-proof', [OrderController::class, 'uploadPaymentProof'])->middleware('throttle:payment-proof-upload');
             Route::get('/{id}/documents/{docType}', [OrderController::class, 'document']);
@@ -313,10 +316,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     });
 
     // Customer Document Center alias
-    Route::get('/customer/documents', [OrderController::class, 'documentCenter'])->middleware('auth:sanctum');
+    Route::get('/customer/documents', [OrderController::class, 'documentCenter'])->middleware(['auth:sanctum', 'storefront.country.access']);
 
     // Customer & System Notifications
-    Route::prefix('notifications')->middleware('auth:sanctum')->group(function () {
+    Route::prefix('notifications')->middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
         Route::get('/', [\App\Http\Controllers\Api\V1\NotificationController::class, 'index']);
         Route::get('/unread-count', [\App\Http\Controllers\Api\V1\NotificationController::class, 'unreadCount']);
         Route::patch('/{id}/read', [\App\Http\Controllers\Api\V1\NotificationController::class, 'markAsRead']);
@@ -326,7 +329,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Shipping & Real-time Rate Quotes & Settings
     Route::prefix('shipping')->group(function () {
         Route::get('/settings', [ShippingController::class, 'settings']);
-        Route::post('/quote', [ShippingController::class, 'quote'])->middleware('throttle:30,1');
+        Route::post('/quote', [ShippingController::class, 'quote'])
+            ->middleware(['throttle:30,1', 'storefront.country.access']);
     });
 
     // Payments
@@ -335,8 +339,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     });
 
 
-    // Wishlist (Customer)
-    Route::middleware(['auth:sanctum', 'role:customer'])->prefix('wishlist')->group(function () {
+    // Wishlist (Customer Storefront Protected)
+    Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('wishlist')->group(function () {
         Route::get('/', [WishlistController::class, 'index']);
         Route::post('/', [WishlistController::class, 'store']);
         Route::post('/items', [WishlistController::class, 'store']);
@@ -354,7 +358,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         });
 
         // RFQ management & messages
-        Route::middleware('auth:sanctum')->group(function () {
+        Route::middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
             Route::get('/', [RfqController::class, 'index']);
             Route::get('/{id}', [RfqController::class, 'show']);
             Route::patch('/{id}/status', [RfqController::class, 'updateStatus']);
@@ -364,15 +368,15 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     });
 
     // Plural alias /rfqs for customer RFQ index and detail retrieval (STF-005)
-    Route::prefix('rfqs')->middleware('auth:sanctum')->group(function () {
+    Route::prefix('rfqs')->middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
         Route::get('/', [RfqController::class, 'index']);
         Route::get('/{id}', [RfqController::class, 'show']);
         Route::get('/{id}/messages', [RfqController::class, 'getMessages']);
         Route::post('/{id}/messages', [RfqController::class, 'addMessage'])->middleware('throttle:rfq-message');
     });
 
-    // Customer Quotations & Documents
-    Route::prefix('quotations')->middleware('auth:sanctum')->group(function () {
+    // Customer Quotations & Documents (Storefront Country Access Enforced)
+    Route::prefix('quotations')->middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
         Route::get('/', [QuotationController::class, 'index']);
         Route::get('/{id}', [QuotationController::class, 'show']);
         Route::middleware('role:customer')->post('/{id}/respond', [QuotationController::class, 'respond'])->middleware('throttle:quotation-action');
@@ -782,9 +786,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         // Storefront Preview Grant (Authorized Admin Access under Geo-Blocking)
         Route::post('/preview-grant', [AdminStorefrontPreviewGrantController::class, 'issue'])
             ->middleware('throttle:30,1');
-        Route::delete('/preview-grant', [AdminStorefrontPreviewGrantController::class, 'revoke']);
         Route::get('/preview-grant/status', [AdminStorefrontPreviewGrantController::class, 'status']);
     });
+
+    // Storefront Preview Grant Revocation (Callable by Authenticated Admin OR Storefront Preview Cookie Bearer)
+    Route::delete('/admin/preview-grant', [AdminStorefrontPreviewGrantController::class, 'revoke']);
 
     // ── Internal Server-to-Server Endpoints ──────────────────────────────
     // Protected by X-Internal-Secret; used exclusively by Next.js proxy
@@ -799,7 +805,7 @@ Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(functi
 });
 
 // Direct alias for /api/homepage
-Route::get('/homepage', [HomepageController::class, 'index']);
+Route::get('/homepage', [HomepageController::class, 'index'])->middleware('storefront.country.access');
 
 // Direct aliases for /api/geolocation/detect and /api/location/detect
 Route::get('/geolocation/detect', [GeolocationController::class, 'detect']);

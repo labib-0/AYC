@@ -81,6 +81,7 @@ export default function AdminLoginPage() {
       setError(err?.message || "Failed to authenticate administrator.");
     } finally {
       setLoading(false);
+      securityService.getFormToken("admin-login").then(setFormToken).catch(() => {});
     }
   };
 

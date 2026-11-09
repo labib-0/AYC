@@ -14,6 +14,7 @@
     "lint": "eslint",
     "test": "node scripts/run-storefront-regression.mjs",
     "test:storefront": "node scripts/run-storefront-regression.mjs",
+    "test:e2e:admin-preview": "npx tsx tests/admin-storefront-preview-real-e2e.test.ts",
     "release:gate": "node scripts/run-release-gate.mjs",
     "release:check": "node scripts/run-release-gate.mjs",
     "deploy:production": "bash scripts/deploy-production.sh",

@@ -214,7 +214,7 @@ test("EnforceStorefrontCountryAccess middleware exists and evaluates StorefrontC
 });
 
 test("EnforceStorefrontCountryAccess middleware preserves authenticated administrative access", () => {
-  expect(middlewareSrc).toContain("isAdmin()");
+  expect(middlewareSrc).toContain("isActiveAdmin()");
   expect(middlewareSrc).toContain("user('sanctum')");
 });
 

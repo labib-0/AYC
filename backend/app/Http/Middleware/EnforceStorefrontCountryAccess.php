@@ -39,7 +39,7 @@ class EnforceStorefrontCountryAccess
 
         // 2. Preserve administrative access: authenticated active admins via Sanctum are never restricted
         $user = $request->user('sanctum') ?? $request->user();
-        if ($user && method_exists($user, 'isAdmin') && $user->isAdmin()) {
+        if ($user && method_exists($user, 'isActiveAdmin') && $user->isActiveAdmin()) {
             return $next($request);
         }
 
@@ -61,7 +61,14 @@ class EnforceStorefrontCountryAccess
         }
 
         // 4. Resolve client IP from trusted request
-        $clientIp = $request->ip();
+        $rawClientIp = $request->ip();
+        if (in_array($rawClientIp, ['127.0.0.1', '::1'], true) && $request->hasHeader('X-Real-IP')) {
+            $clientIp = (string) $request->header('X-Real-IP');
+        } elseif (in_array($rawClientIp, ['127.0.0.1', '::1'], true) && $request->hasHeader('X-Forwarded-For')) {
+            $clientIp = trim(explode(',', (string) $request->header('X-Forwarded-For'))[0]);
+        } else {
+            $clientIp = $rawClientIp;
+        }
 
         // 5. Evaluate access policy
         $decision = $this->accessService->checkAccess($clientIp);

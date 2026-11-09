@@ -145,8 +145,8 @@ export class AdminAuthService {
       }
       apiClient.setAdminToken(token);
 
-      // Automatically acquire short-lived preview grant so admin can immediately preview storefront
-      this.requestPreviewGrant().catch(() => {});
+      // In addition to server-side Set-Cookie in admin login response, explicitly synchronize preview grant
+      await this.requestPreviewGrant().catch(() => {});
 
       return { user, token };
     }

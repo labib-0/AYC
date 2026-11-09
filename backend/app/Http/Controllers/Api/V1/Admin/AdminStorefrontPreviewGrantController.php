@@ -54,14 +54,15 @@ class AdminStorefrontPreviewGrantController extends ApiController
      */
     public function revoke(Request $request): JsonResponse
     {
-        $user = $request->user();
+        $user = $request->user('sanctum') ?: $request->user();
 
         if ($user) {
             $this->grantService->revokeAllGrantsForUser((int) $user->id);
         }
 
-        // Also revoke specific grant from cookie if present
-        $cookieGrant = $request->cookie(AdminStorefrontPreviewGrantService::COOKIE_NAME);
+        // Also revoke specific grant from cookie or header if present
+        $cookieGrant = $request->cookie(AdminStorefrontPreviewGrantService::COOKIE_NAME)
+            ?? $request->header('X-Admin-Preview-Grant');
         if ($cookieGrant && is_string($cookieGrant)) {
             $this->grantService->revokeGrant($cookieGrant);
         }

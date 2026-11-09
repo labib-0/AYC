@@ -85,29 +85,15 @@ const STALE_WHATSAPP_NUMBERS = [
   "1826304930",
 ];
 
-export function SiteSettingsProvider({ children }: { children: React.ReactNode }) {
-  const [settings, setSettings] = useState<PublicSiteSettings>(() => {
-    if (typeof window !== "undefined") {
-      try {
-        const cached = localStorage.getItem("ayaan_site_settings_cache");
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          const cachedNum = parsed?.whatsapp?.number ? String(parsed.whatsapp.number).replace(/\D+/g, "") : "";
-          const cachedDisplay = parsed?.whatsapp?.display ? String(parsed.whatsapp.display) : "";
-          if (
-            (cachedNum && STALE_WHATSAPP_NUMBERS.includes(cachedNum)) ||
-            STALE_WHATSAPP_NUMBERS.some((old) => cachedDisplay.includes(old))
-          ) {
-            localStorage.removeItem("ayaan_site_settings_cache");
-            return INITIAL_SETTINGS;
-          }
-          return parsed;
-        }
-      } catch {}
-    }
-    return INITIAL_SETTINGS;
-  });
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+export function SiteSettingsProvider({
+  children,
+  initialSettings,
+}: {
+  children: React.ReactNode;
+  initialSettings?: PublicSiteSettings | null;
+}) {
+  const [settings, setSettings] = useState<PublicSiteSettings>(() => initialSettings || INITIAL_SETTINGS);
+  const [isLoading, setIsLoading] = useState<boolean>(!initialSettings);
 
   const fetchSettings = useCallback(async () => {
     try {
@@ -131,6 +117,28 @@ export function SiteSettingsProvider({ children }: { children: React.ReactNode }
       setIsLoading(false);
     }
   }, []);
+
+  // Safe client-side hydration from localStorage only if server did not provide initialSettings
+  useEffect(() => {
+    if (!initialSettings && typeof window !== "undefined") {
+      try {
+        const cached = localStorage.getItem("ayaan_site_settings_cache");
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          const cachedNum = parsed?.whatsapp?.number ? String(parsed.whatsapp.number).replace(/\D+/g, "") : "";
+          const cachedDisplay = parsed?.whatsapp?.display ? String(parsed.whatsapp.display) : "";
+          if (
+            (cachedNum && STALE_WHATSAPP_NUMBERS.includes(cachedNum)) ||
+            STALE_WHATSAPP_NUMBERS.some((old) => cachedDisplay.includes(old))
+          ) {
+            localStorage.removeItem("ayaan_site_settings_cache");
+          } else if (parsed) {
+            setSettings(parsed);
+          }
+        }
+      } catch {}
+    }
+  }, [initialSettings]);
 
   useEffect(() => {
     fetchSettings();

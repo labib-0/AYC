@@ -1,7 +1,17 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
-import { GEO_BLOCKED_HTML } from '@/lib/geo-block-page';
+import { GEO_BLOCKED_HTML, SERVICE_UNAVAILABLE_HTML } from '@/lib/geo-block-page';
+
+function makeServiceUnavailableResponse(): NextResponse {
+  return new NextResponse(SERVICE_UNAVAILABLE_HTML, {
+    status: 503,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store, no-cache, must-revalidate',
+    },
+  });
+}
 
 /**
  * Proxy (formerly Middleware) — Next.js 16+
@@ -171,9 +181,23 @@ export async function proxy(request: NextRequest) {
 
     // Extract client IP forwarded from trusted Nginx upstream.
     // Nginx sets X-Real-IP to $remote_addr (connection socket IP).
+    const realIp = request.headers.get('x-real-ip')?.trim() || '';
     const forwardedHeader = request.headers.get('x-forwarded-for');
     const forwardedLastIp = forwardedHeader ? forwardedHeader.split(',').pop()?.trim() : '';
-    let clientIp = (request.headers.get('x-real-ip')?.trim()) || forwardedLastIp || '';
+
+    // Next.js base-server automatically populates x-forwarded-for with socket.remoteAddress (127.0.0.1)
+    // when missing. In a reverse-proxied topology, loopback on x-forwarded-for without x-real-ip
+    // indicates the upstream proxy failed to forward the client IP.
+    let clientIp = realIp;
+    if (
+      !clientIp &&
+      forwardedLastIp &&
+      forwardedLastIp !== '127.0.0.1' &&
+      forwardedLastIp !== '::1' &&
+      forwardedLastIp !== '::ffff:127.0.0.1'
+    ) {
+      clientIp = forwardedLastIp;
+    }
 
     // Normalize IP format (strip IPv6 brackets or IPv4 port if present)
     if (clientIp.startsWith('[') && clientIp.includes(']')) {
@@ -186,8 +210,9 @@ export async function proxy(request: NextRequest) {
     }
 
     if (!clientIp) {
-      // If no client IP can be established, allow access safely (fail open)
-      return NextResponse.next();
+      // Inability to establish trusted client IP fails closed to protect restricted storefront
+      console.warn('[proxy] Storefront access check failed: missing or unresolvable client IP');
+      return makeServiceUnavailableResponse();
     }
 
     // Extract short-lived admin preview grant cookie if present
@@ -208,78 +233,93 @@ export async function proxy(request: NextRequest) {
       checkHeaders['x-admin-preview-grant'] = previewGrant;
     }
 
-    const res = await fetch(checkUrl, {
-      method: 'GET',
-      headers: checkHeaders,
-      signal: controller.signal,
-      cache: 'no-store',
-    });
-    clearTimeout(timeoutId);
+    let res: Response;
+    try {
+      res = await fetch(checkUrl, {
+        method: 'GET',
+        headers: checkHeaders,
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+    } finally {
+      clearTimeout(timeoutId);
+    }
 
-    if (res.ok) {
-      const data = await res.json();
+    if (!res.ok) {
+      console.warn(`[proxy] Storefront access check returned non-200 status: ${res.status}`);
+      return makeServiceUnavailableResponse();
+    }
 
-      if (data && data.allowed === true) {
-        const finalHeaders = new Headers(request.headers);
-        // Neutralize any client-supplied spoofed headers on customer storefront
-        finalHeaders.delete('x-admin-app');
-        finalHeaders.delete('x-is-admin-host');
-        finalHeaders.delete('x-admin-preview-active');
-        finalHeaders.delete('x-admin-preview-user');
-        finalHeaders.set('x-pathname', url.pathname);
+    let data: any;
+    try {
+      data = await res.json();
+    } catch {
+      console.warn('[proxy] Storefront access check returned malformed JSON payload');
+      return makeServiceUnavailableResponse();
+    }
 
-        // If validated as authorized administrator preview, inject trusted server indicators
-        if (data.preview === true) {
-          finalHeaders.set('x-admin-preview-active', '1');
-          if (data.admin_name) {
-            finalHeaders.set('x-admin-preview-user', encodeURIComponent(String(data.admin_name)));
-          }
-          const response = NextResponse.next({
-            request: {
-              headers: finalHeaders,
-            },
-          });
-          response.headers.set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
-          response.headers.set('Vary', 'Cookie, Accept-Encoding');
-          return response;
+    if (data && data.allowed === true) {
+      const finalHeaders = new Headers(request.headers);
+      // Neutralize any client-supplied spoofed headers on customer storefront
+      finalHeaders.delete('x-admin-app');
+      finalHeaders.delete('x-is-admin-host');
+      finalHeaders.delete('x-admin-preview-active');
+      finalHeaders.delete('x-admin-preview-user');
+      finalHeaders.set('x-pathname', url.pathname);
+
+      // If validated as authorized administrator preview, inject trusted server indicators
+      if (data.preview === true) {
+        finalHeaders.set('x-admin-preview-active', '1');
+        if (data.admin_name) {
+          finalHeaders.set('x-admin-preview-user', encodeURIComponent(String(data.admin_name)));
         }
-
-        return NextResponse.next({
+        const response = NextResponse.next({
           request: {
             headers: finalHeaders,
           },
         });
+        response.headers.set('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+        response.headers.set('Vary', 'Cookie, Accept-Encoding');
+        // Refresh the preview cookie sliding TTL in browser cookie jar on storefront navigation
+        if (previewGrant) {
+          response.cookies.set({
+            name: 'ayc_admin_preview',
+            value: previewGrant,
+            path: '/',
+            httpOnly: true,
+            secure: process.env.NODE_ENV === 'production',
+            sameSite: 'lax',
+            maxAge: 1800,
+          });
+        }
+        return response;
       }
 
-      if (data && data.allowed === false) {
-        return new NextResponse(GEO_BLOCKED_HTML, {
-          status: 403,
-          headers: {
-            'content-type': 'text/html; charset=utf-8',
-            'cache-control': 'no-store, no-cache, must-revalidate',
-          },
-        });
-      }
-    } else {
-      console.warn(`[proxy] Storefront access check returned non-200 status: ${res.status}`);
+      return NextResponse.next({
+        request: {
+          headers: finalHeaders,
+        },
+      });
     }
-  } catch (err) {
-    // Fail-safe: Always preserve normal storefront access if check fails or times out
-    console.warn('[proxy] Storefront access check warning:', (err as Error)?.message);
-  }
 
-  const finalHeaders = new Headers(request.headers);
-  // Ensure spoofed preview headers cannot pass through on fallback
-  finalHeaders.delete('x-admin-app');
-  finalHeaders.delete('x-is-admin-host');
-  finalHeaders.delete('x-admin-preview-active');
-  finalHeaders.delete('x-admin-preview-user');
-  finalHeaders.set('x-pathname', url.pathname);
-  return NextResponse.next({
-    request: {
-      headers: finalHeaders,
-    },
-  });
+    if (data && data.allowed === false) {
+      return new NextResponse(GEO_BLOCKED_HTML, {
+        status: 403,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'no-store, no-cache, must-revalidate',
+        },
+      });
+    }
+
+    // Malformed schema (neither allowed: true nor false) -> fail closed safely
+    console.warn('[proxy] Storefront access check returned unexpected schema:', data);
+    return makeServiceUnavailableResponse();
+  } catch (err) {
+    // Fail-closed: Infrastructure exceptions or timeouts must not fall through to unverified access
+    console.warn('[proxy] Storefront access check exception:', (err as Error)?.message);
+    return makeServiceUnavailableResponse();
+  }
 }
 
 

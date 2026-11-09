@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -24,13 +24,19 @@ export default function StorefrontShell({
   previewUser,
 }: StorefrontShellProps) {
   const pathname = usePathname();
+  const [isClientAdmin, setIsClientAdmin] = useState(false);
 
-  // Check client-side host and port
-  const isClientAdmin = typeof window !== "undefined" && (
-    window.location.port === "3001" ||
-    window.location.hostname.startsWith("admin.") ||
-    window.location.hostname === "admin.localhost"
-  );
+  // Check client-side host and port safely post-mount to prevent SSR hydration divergence
+  useEffect(() => {
+    if (
+      typeof window !== "undefined" &&
+      (window.location.port === "3001" ||
+        window.location.hostname.startsWith("admin.") ||
+        window.location.hostname === "admin.localhost")
+    ) {
+      setIsClientAdmin(true);
+    }
+  }, []);
 
   const isAdminRoute =
     isAdminHost ||

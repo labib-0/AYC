@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Cookie;
 
 class AdminStorefrontPreviewGrantService
@@ -23,10 +24,11 @@ class AdminStorefrontPreviewGrantService
      *
      * @param User $admin
      * @param Request|null $request
+     * @param int|null $sanctumTokenId Optional explicitly provided Sanctum personal access token ID
      * @return array{raw_grant: string, expires_at: int, absolute_expiry: int}
      * @throws \InvalidArgumentException If user is not an active administrator
      */
-    public function issueGrant(User $admin, ?Request $request = null): array
+    public function issueGrant(User $admin, ?Request $request = null, ?int $sanctumTokenId = null): array
     {
         if (!$admin->isActiveAdmin()) {
             throw new \InvalidArgumentException('Storefront preview grants can only be issued to active administrators.');
@@ -41,9 +43,8 @@ class AdminStorefrontPreviewGrantService
             $expiresAt = $now + self::GRANT_TTL_SECONDS;
             $absoluteExpiry = $now + self::MAX_LIFETIME_SECONDS;
 
-            // Optional Sanctum token binding if available on current request
-            $sanctumTokenId = null;
-            if ($request && $request->user('sanctum')) {
+            // Optional Sanctum token binding: use provided ID or resolve from current request context
+            if ($sanctumTokenId === null && $request && $request->user('sanctum')) {
                 $currentToken = $request->user('sanctum')->currentAccessToken();
                 if ($currentToken && isset($currentToken->id)) {
                     $sanctumTokenId = (int) $currentToken->id;
@@ -108,26 +109,46 @@ class AdminStorefrontPreviewGrantService
 
         // If the grant token is encrypted (e.g. via Laravel test harness withCookie() or cookie encryption middleware), attempt decrypt
         if (strlen($rawGrant) !== 64 || !ctype_xdigit($rawGrant)) {
-            try {
-                $decrypted = \Illuminate\Support\Facades\Crypt::decrypt($rawGrant, false);
-                if (is_string($decrypted)) {
-                    $rawGrant = trim(trim($decrypted), '"\'');
-                }
-            } catch (\Throwable) {
+            $decryptAttempts = [
+                fn () => \Illuminate\Support\Facades\Crypt::decrypt($rawGrant, false),
+                fn () => \Illuminate\Support\Facades\Crypt::decrypt(urldecode($rawGrant), false),
+                fn () => \Illuminate\Support\Facades\Crypt::decryptString($rawGrant),
+            ];
+
+            foreach ($decryptAttempts as $attempt) {
                 try {
-                    $decrypted = \Illuminate\Support\Facades\Crypt::decrypt(urldecode($rawGrant), false);
+                    $decrypted = $attempt();
                     if (is_string($decrypted)) {
-                        $rawGrant = trim(trim($decrypted), '"\'');
+                        $candidate = trim(trim($decrypted), '"\'');
+                        if (strlen($candidate) === 64 && ctype_xdigit($candidate)) {
+                            $rawGrant = $candidate;
+                            break;
+                        }
+
+                        // Handle CookieValuePrefix if present (e.g. 40-char SHA1 hash followed by '|')
+                        if (strlen($candidate) > 41 && $candidate[40] === '|') {
+                            $unprefixed = trim(trim(substr($candidate, 41)), '"\'');
+                            if (strlen($unprefixed) === 64 && ctype_xdigit($unprefixed)) {
+                                $rawGrant = $unprefixed;
+                                break;
+                            }
+                            $candidate = $unprefixed;
+                        }
+
+                        // Handle PHP serialization if present (e.g. s:64:"...")
+                        if (str_starts_with($candidate, 's:') || str_contains($candidate, ':')) {
+                            $unserialized = @unserialize($candidate);
+                            if (is_string($unserialized)) {
+                                $candidate = trim(trim($unserialized), '"\'');
+                                if (strlen($candidate) === 64 && ctype_xdigit($candidate)) {
+                                    $rawGrant = $candidate;
+                                    break;
+                                }
+                            }
+                        }
                     }
                 } catch (\Throwable) {
-                    try {
-                        $decrypted = \Illuminate\Support\Facades\Crypt::decryptString($rawGrant);
-                        if (is_string($decrypted)) {
-                            $rawGrant = trim(trim($decrypted), '"\'');
-                        }
-                    } catch (\Throwable) {
-                        // Not an encrypted string or decryption failed
-                    }
+                    // Continue to next attempt
                 }
             }
         }
@@ -167,7 +188,20 @@ class AdminStorefrontPreviewGrantService
                 return ['valid' => false, 'reason' => 'admin_account_inactive_or_deactivated'];
             }
 
-            // 4. Safe sliding renewal (do not slide past absolute_expiry)
+            // 4. Sanctum token binding verification: if the grant was bound to a specific token ID,
+            // ensure the administrator token has not been revoked or deleted in the database
+            if (!empty($record['sanctum_token_id'])) {
+                $tokenExists = PersonalAccessToken::where('id', $record['sanctum_token_id'])
+                    ->where('tokenable_id', $record['admin_id'])
+                    ->exists();
+
+                if (!$tokenExists) {
+                    $this->revokeGrantByHash($grantHash, (int) $record['admin_id']);
+                    return ['valid' => false, 'reason' => 'associated_sanctum_token_revoked'];
+                }
+            }
+
+            // 5. Safe sliding renewal (do not slide past absolute_expiry)
             $remainingAllowedSeconds = (int) $record['absolute_expiry'] - $now;
             if ($remainingAllowedSeconds > 0) {
                 $newSlidingExpiry = min($now + self::GRANT_TTL_SECONDS, (int) $record['absolute_expiry']);

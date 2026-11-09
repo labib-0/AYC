@@ -151,7 +151,7 @@ export default async function RootLayout({
         )}
         <GlobalNumberInputWheelGuard />
         <AuthProvider>
-          <SiteSettingsProvider>
+          <SiteSettingsProvider initialSettings={publicSettings}>
             <PreferencesProvider>
               <CartProvider>
                 <WishlistProvider>

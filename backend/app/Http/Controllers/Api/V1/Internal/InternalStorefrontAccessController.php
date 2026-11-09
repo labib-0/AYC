@@ -72,8 +72,20 @@ class InternalStorefrontAccessController extends Controller
             ], 400);
         }
 
-        // 4. Check for Preview Grant (X-Admin-Preview-Grant)
-        $previewGrant = $request->header('X-Admin-Preview-Grant');
+        // 4. Check for Preview Grant (X-Admin-Preview-Grant header, parsed cookie, or raw Cookie header)
+        $cookieName = \App\Services\Security\AdminStorefrontPreviewGrantService::COOKIE_NAME;
+        $previewGrant = $request->header('X-Admin-Preview-Grant')
+            ?: $request->cookie($cookieName);
+
+        if (empty($previewGrant)) {
+            $rawCookieHeader = $request->header('Cookie');
+            if (!empty($rawCookieHeader) && is_string($rawCookieHeader)) {
+                if (preg_match('/(?:^|;\s*)' . preg_quote($cookieName, '/') . '=([^;]+)/', $rawCookieHeader, $matches)) {
+                    $previewGrant = trim(urldecode($matches[1]));
+                }
+            }
+        }
+
         if (!empty($previewGrant) && is_string($previewGrant)) {
             $grantService = app(\App\Services\Security\AdminStorefrontPreviewGrantService::class);
             $validation = $grantService->validateGrant($previewGrant);

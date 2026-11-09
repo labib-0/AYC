@@ -77,6 +77,12 @@ const authControllerSrc = fs.readFileSync(authControllerPath, "utf-8");
 const apiClientPath = path.resolve(__dirname, "../src/services/api-client.ts");
 const apiClientSrc = fs.readFileSync(apiClientPath, "utf-8");
 
+const routesApiPath = path.resolve(__dirname, "../backend/routes/api.php");
+const routesApiSrc = fs.readFileSync(routesApiPath, "utf-8");
+
+const geoBlockPath = path.resolve(__dirname, "../src/lib/geo-block-page.ts");
+const geoBlockSrc = fs.readFileSync(geoBlockPath, "utf-8");
+
 // ▶ Suite 1: Nginx Edge & Header Spoofing Protections
 console.log("\n▶ Suite 1: Nginx Edge & Header Spoofing Protections");
 
@@ -85,9 +91,28 @@ test("Nginx customer location / explicitly clears X-Admin-App and X-Is-Admin-Hos
   expect(nginxSrc).toContain('proxy_set_header X-Is-Admin-Host "";');
 });
 
+test("Nginx customer location / explicitly clears X-Admin-Preview-Active and X-Admin-Preview-User headers", () => {
+  expect(nginxSrc).toContain('proxy_set_header X-Admin-Preview-Active "";');
+  expect(nginxSrc).toContain('proxy_set_header X-Admin-Preview-User "";');
+});
+
 test("Nginx admin location ^~ /ayc sets authoritative admin markers", () => {
   expect(nginxSrc).toContain('proxy_set_header X-Admin-App "true";');
   expect(nginxSrc).toContain('proxy_set_header X-Is-Admin-Host "1";');
+});
+
+test("Nginx FastCGI @laravel block strips admin headers and internal secrets", () => {
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_ADMIN_APP "";');
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_IS_ADMIN_HOST "";');
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_ADMIN_PREVIEW_ACTIVE "";');
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_ADMIN_PREVIEW_USER "";');
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_INTERNAL_SECRET "";');
+});
+
+test("Nginx FastCGI @laravel_ayc block sets authoritative admin markers", () => {
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_ADMIN_APP "true";');
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_IS_ADMIN_HOST "1";');
+  expect(nginxSrc).toContain('fastcgi_param HTTP_X_INTERNAL_SECRET "";');
 });
 
 // ▶ Suite 2: Next.js Proxy Security & Preview Gate
@@ -122,6 +147,42 @@ test("Next.js proxy requires INTERNAL_API_SECRET in production and fails closed 
   expect(proxySrc).toContain("INTERNAL_API_SECRET is unset in production. Failing closed.");
   // Must NOT contain old hardcoded fallback secret
   expect(proxySrc).notToContain("c0ce71ca5f5ba4f9fdb2e60b3deaa277b503e4d83ce5f217c10e20c3c4327513");
+});
+
+test("Next.js proxy fails closed with HTTP 503 if client IP is missing", () => {
+  expect(proxySrc).toContain("if (!clientIp) {");
+  expect(proxySrc).toContain("return makeServiceUnavailableResponse();");
+});
+
+test("Next.js proxy fails closed with HTTP 503 on internal access-check timeout or non-200 response", () => {
+  expect(proxySrc).toContain("AbortController");
+  expect(proxySrc).toContain("setTimeout(() => controller.abort(), 2500)");
+  expect(proxySrc).toContain("if (!res.ok) {");
+  expect(proxySrc).toContain("return makeServiceUnavailableResponse();");
+});
+
+test("Next.js proxy fails closed with HTTP 503 on malformed JSON, schema, or exception", () => {
+  expect(proxySrc).toContain("Storefront access check returned malformed JSON payload");
+  expect(proxySrc).toContain("return makeServiceUnavailableResponse();");
+  expect(proxySrc).toContain("Storefront access check returned unexpected schema");
+  expect(proxySrc).toContain("Storefront access check exception");
+});
+
+test("Next.js proxy renders branded SERVICE_UNAVAILABLE_HTML on 503 with no-store cache headers", () => {
+  expect(geoBlockSrc).toContain("SERVICE_UNAVAILABLE_HTML");
+  expect(geoBlockSrc).toContain("Service Temporarily Unavailable");
+  expect(geoBlockSrc).toContain("#EA580C");
+  expect(proxySrc).toContain("status: 503");
+  expect(proxySrc).toContain("'cache-control': 'no-store, no-cache, must-revalidate'");
+});
+
+test("Next.js proxy refreshes the preview cookie sliding TTL on storefront navigation", () => {
+  expect(proxySrc).toContain("response.cookies.set");
+  expect(proxySrc).toContain("name: 'ayc_admin_preview'");
+  expect(proxySrc).toContain("maxAge: 1800");
+  expect(proxySrc).toContain("path: '/'");
+  expect(proxySrc).toContain("httpOnly: true");
+  expect(proxySrc).toContain("sameSite: 'lax'");
 });
 
 // ▶ Suite 3: Admin Preview Banner & Shell Integration
@@ -179,6 +240,23 @@ test("AdminHeader includes Preview Store action button with prefetch handler", (
   expect(adminHeaderSrc).toContain("requestPreviewGrant");
 });
 
+test("AdminHeader pre-opens blank window synchronously to prevent browser popup blocking", () => {
+  expect(adminHeaderSrc).toContain('window.open("about:blank", "_blank");');
+  expect(adminHeaderSrc).toContain("newTab.location.href = storefrontUrl;");
+});
+
+test("AdminHeader manages loading state, displays spinner, and disables button during grant acquisition", () => {
+  expect(adminHeaderSrc).toContain("isPreviewLoading");
+  expect(adminHeaderSrc).toContain("disabled={isPreviewLoading}");
+  expect(adminHeaderSrc).toContain("<Loader2");
+});
+
+test("AdminHeader safely closes popup tab and displays inline alert if grant acquisition fails", () => {
+  expect(adminHeaderSrc).toContain("newTab.close();");
+  expect(adminHeaderSrc).toContain("setPreviewError(");
+  expect(adminHeaderSrc).toContain("role=\"alert\"");
+});
+
 test("ApiClient uses credentials: include for same-origin preview cookie transmission", () => {
   expect(apiClientSrc).toContain('credentials: "include"');
 });
@@ -211,6 +289,16 @@ test("Grant service validates active administrator status in real-time", () => {
   expect(grantServiceSrc).toContain("admin_account_inactive_or_deactivated");
 });
 
+test("Grant service validates associated Sanctum token existence in personal_access_tokens", () => {
+  expect(grantServiceSrc).toContain("PersonalAccessToken::where('id', $record['sanctum_token_id'])");
+  expect(grantServiceSrc).toContain("->where('tokenable_id', $record['admin_id'])");
+});
+
+test("Grant service revokes grant if associated Sanctum personal access token has been revoked", () => {
+  expect(grantServiceSrc).toContain("associated_sanctum_token_revoked");
+  expect(grantServiceSrc).toContain("$this->revokeGrantByHash($grantHash, (int) $record['admin_id']);");
+});
+
 test("Grant service sets HttpOnly, SameSite=Lax, Secure cookie", () => {
   expect(grantServiceSrc).toContain("httpOnly: true");
   expect(grantServiceSrc).toContain("sameSite: 'lax'");
@@ -230,11 +318,24 @@ test("AuthController automatically revokes preview grants upon administrator log
   expect(authControllerSrc).toContain("withCookie($expiredCookie)");
 });
 
+test("AuthController automatically attaches preview grant cookie upon administrator login", () => {
+  expect(authControllerSrc).toContain("issueGrant($user, $request, $tokenId ? (int) $tokenId : null)");
+  expect(authControllerSrc).toContain("makeCookie($grant['raw_grant'])");
+  expect(authControllerSrc).toContain("response->withCookie($cookie)");
+  expect(authControllerSrc).toContain("User::ROLE_ADMIN");
+});
+
+test("AuthController me endpoint refreshes preview cookie for active administrator sessions", () => {
+  expect(authControllerSrc).toContain("isActiveAdmin()");
+  expect(authControllerSrc).toContain("makeCookie($grant['raw_grant'])");
+});
+
 // ▶ Suite 6: Laravel API Middleware Route Governance
 console.log("\n▶ Suite 6: Laravel API Middleware Route Governance");
 
-test("InternalStorefrontAccessController validates X-Admin-Preview-Grant header", () => {
+test("InternalStorefrontAccessController validates X-Admin-Preview-Grant header and cookie fallback", () => {
   expect(internalControllerSrc).toContain("X-Admin-Preview-Grant");
+  expect(internalControllerSrc).toContain("COOKIE_NAME");
   expect(internalControllerSrc).toContain("validateGrant($previewGrant)");
   expect(internalControllerSrc).toContain("'preview' => true");
 });
@@ -256,6 +357,19 @@ test("EnforceStorefrontCountryAccess strictly excludes cart, checkout, orders, r
   expect(middlewareSrc).notToContain("^rfq");
 });
 
+test("EnforceStorefrontCountryAccess requires isActiveAdmin() to prevent deactivated admin bypass", () => {
+  expect(middlewareSrc).toContain("isActiveAdmin()");
+  expect(middlewareSrc).toContain("user('sanctum')");
+});
+
+test("Routes api.php protects public forms, shipping quotes, CMS pages, wishlist, and quotations with storefront.country.access", () => {
+  expect(routesApiSrc).toContain("Route::post('/public/forms/{formKey}/submissions'");
+  expect(routesApiSrc).toContain("Route::post('/quote', [ShippingController::class, 'quote'])");
+  expect(routesApiSrc).toContain("Route::prefix('pages')->middleware('storefront.country.access')");
+  expect(routesApiSrc).toContain("Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('wishlist')");
+  expect(routesApiSrc).toContain("Route::prefix('quotations')->middleware(['auth:sanctum', 'storefront.country.access'])");
+});
+
 console.log("\n==================================================================");
-console.log("ALL 25 SECURITY & INTEGRATION TEST SCENARIOS PASSED SUCCESSFULLY");
+console.log("ALL SECURITY & INTEGRATION TEST SCENARIOS PASSED SUCCESSFULLY");
 console.log("==================================================================");

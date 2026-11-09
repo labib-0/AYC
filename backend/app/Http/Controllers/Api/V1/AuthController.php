@@ -157,12 +157,25 @@ class AuthController extends ApiController
         }
 
         // 4. Token creation ONLY occurs after successful credentials, status, and role validation
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $newAccessToken = $user->createToken('auth_token');
+        $token = $newAccessToken->plainTextToken;
+        $tokenId = $newAccessToken->accessToken?->id;
 
-        return $this->success([
+        $response = $this->success([
             'user' => $user,
             'token' => $token,
         ], 'Login successful');
+
+        // 5. For administrators, immediately attach server-verifiable preview grant cookie (ayc_admin_preview)
+        // Bound to the newly issued Sanctum token, establishing instant storefront bypass capability across tabs
+        if ($requiredRole === User::ROLE_ADMIN && method_exists($user, 'isActiveAdmin') && $user->isActiveAdmin()) {
+            $grantService = app(\App\Services\Security\AdminStorefrontPreviewGrantService::class);
+            $grant = $grantService->issueGrant($user, $request, $tokenId ? (int) $tokenId : null);
+            $cookie = $grantService->makeCookie($grant['raw_grant']);
+            $response->withCookie($cookie);
+        }
+
+        return $response;
     }
 
     /**
@@ -204,7 +217,28 @@ class AuthController extends ApiController
      */
     public function me(Request $request): JsonResponse
     {
-        return $this->success($request->user(), 'User profile retrieved');
+        $user = $request->user();
+        $response = $this->success($user, 'User profile retrieved');
+
+        // Keep active administrator preview grant cookie fresh and alive whenever session is verified
+        if ($user && method_exists($user, 'isActiveAdmin') && $user->isActiveAdmin()) {
+            $grantService = app(\App\Services\Security\AdminStorefrontPreviewGrantService::class);
+            $cookieGrant = $request->cookie(\App\Services\Security\AdminStorefrontPreviewGrantService::COOKIE_NAME);
+            if ($cookieGrant && is_string($cookieGrant)) {
+                $validation = $grantService->validateGrant($cookieGrant);
+                if ($validation['valid']) {
+                    $response->withCookie($grantService->makeCookie($cookieGrant));
+                } else {
+                    $grant = $grantService->issueGrant($user, $request);
+                    $response->withCookie($grantService->makeCookie($grant['raw_grant']));
+                }
+            } else {
+                $grant = $grantService->issueGrant($user, $request);
+                $response->withCookie($grantService->makeCookie($grant['raw_grant']));
+            }
+        }
+
+        return $response;
     }
 
     /**

@@ -19,9 +19,11 @@ The **Admin Storefront Preview Access** feature has been successfully integrated
 ┌────────────────────────────────────────────────────────────────────────────────────────┐
 │                               PRODUCTION STATUS: VERIFIED LIVE                         │
 ├────────────────────────────────┬───────────────────────────────────────────────────────┤
-│ Production Release Directory   │ /var/www/ayaan/releases/release_20261104_213250_20958d8│
-│ Active Production Commit SHA   │ 20958d8fa7f0e9b341c5fa290b21eb1f3ca53aed              │
-│ Commit SHA Parity              │ 100% (Local main == Origin main == Production VPS)    │
+│ Feature Deployment Release     │ /var/www/ayaan/releases/release_20261104_213250_20958d8│
+│ Active Production Release      │ /var/www/ayaan/releases/release_20261104_214537_347166c│
+│ Active Production Commit SHA   │ 347166ce1e8c3f41396dd891b1fd06143376bd0c              │
+│ Preceding Feature Commit SHA   │ 20958d8fa7f0e9b341c5fa290b21eb1f3ca53aed              │
+│ Commit SHA Parity              │ 100% (Origin main commit 347166c == Production VPS)   │
 │ Production Health Endpoint     │ HTTP 200 OK — commit_sha matches authoritative main   │
 │ Production Edge Protection     │ Nginx stripped of public X-Admin-App / X-Is-Admin-Host│
 │ Bangladesh Customer Blocking   │ 100% ACTIVE — Ordinary BD visitors return HTTP 403    │
@@ -43,9 +45,10 @@ The **Admin Storefront Preview Access** feature has been successfully integrated
 | **Feature Branch** | `feature/admin-storefront-preview-access` |
 | **Pull Request** | [PR #21: feat(security): allow authenticated admins to preview storefront under geo-blocking](https://github.com/ayaanclproject26-max/ayaan/pull/21) |
 | **Merge Strategy** | Squash and Merge |
-| **Authoritative Merge SHA on `main`** | `20958d8fa7f0e9b341c5fa290b21eb1f3ca53aed` |
-| **Next.js Production Build ID** | `HJcCdqZN5xJWlBmkOijNn` |
-| **Production Release ID** | `release_20261104_213250_20958d8` |
+| **Feature Merge SHA on `main`** | `20958d8fa7f0e9b341c5fa290b21eb1f3ca53aed` |
+| **Feature Release ID** | `release_20261104_213250_20958d8` |
+| **Subsequent Doc Commit on `main`** | `347166ce1e8c3f41396dd891b1fd06143376bd0c` |
+| **Active Live Production Release ID** | `release_20261104_214537_347166c` |
 
 ---
 
@@ -67,18 +70,24 @@ Every continuous integration gate was executed and passed with zero bypassed ste
   - PHPUnit Catalog, Position Sorting, CMS, and Coupon Suites: Passed.
   - PHPUnit Admin Storefront Preview Grant & Geo-Access Suite: 62/62 tests passed, 194 assertions, 0 failures.
 
-### 3.2 Production Deployment Workflow Run (Run ID: `41916382992`)
+### 3.2 Feature Deployment Workflow Run (Run ID: `41916382992`)
 - **URL**: `https://github.com/ayaanclproject26-max/ayaan/actions/runs/41916382992`
+- **Trigger**: Push to `main` (Merge PR #21 commit `20958d8`)
 - **Frontend Validation & Test Suite** (Job `126877072643`): **PASSED** (2m 40s)
 - **Backend Validation & Test Suite** (Job `126877073042`): **PASSED** (4m 5s)
 - **Production VPS Deployment** (Job `126879298398`): **PASSED** (2m 44s)
-  - SSH Connection & Pinned Host Verification: Verified `200.97.169.230`.
-  - Atomic Release Directory Creation: `/var/www/ayaan/releases/release_20261104_213250_20958d8`.
-  - Shared Storage & Config Symlinking: Symlinked persistent media, logs, and `backend.env`.
-  - Production Database Migrations: Verified schema up to date.
-  - OPcache Reset & PHP-FPM Reload: Executed without downtime.
-  - PM2 Zero-Downtime Cluster Reload: `ayaan-customer` and `ayaan-admin` online.
-  - Release Symlink Switch: Atomic cutover `/var/www/ayaan/current -> release_20261104_213250_20958d8`.
+  - Release Directory Created: `/var/www/ayaan/releases/release_20261104_213250_20958d8`.
+  - Atomic Symlink Switched: `/var/www/ayaan/current -> release_20261104_213250_20958d8`.
+
+### 3.3 Subsequent Documentation Deployment Workflow Run (Run ID: `41918199089`)
+- **URL**: `https://github.com/ayaanclproject26-max/ayaan/actions/runs/41918199089`
+- **Trigger**: Push to `main` (Documentation commit `347166ce1e8c3f41396dd891b1fd06143376bd0c`)
+- **Frontend Validation & Test Suite**: **PASSED**
+- **Backend Validation & Test Suite**: **PASSED**
+- **Production VPS Deployment**: **PASSED**
+  - Release Directory Created: `/var/www/ayaan/releases/release_20261104_214537_347166c`.
+  - Active Atomic Symlink Switched: `/var/www/ayaan/current -> release_20261104_214537_347166c`.
+  - Live Health Check: `commit_sha: 347166ce1e8c3f41396dd891b1fd06143376bd0c`, `release_id: release_20261104_214537_347166c`.
 
 ---
 
@@ -271,5 +280,14 @@ Live execution on production VPS with active administrator account (`id=3`, Ayaa
 ## 8. Verification Sign-Off
 
 - **Lead AI Security Architect**: Antigravity (Google DeepMind Advanced Agentic Coding)
-- **Authoritative Commit**: `20958d8fa7f0e9b341c5fa290b21eb1f3ca53aed`
+- **Feature Merge Commit**: `20958d8fa7f0e9b341c5fa290b21eb1f3ca53aed`
+- **Active Production Head Commit**: `347166ce1e8c3f41396dd891b1fd06143376bd0c`
+- **Active Release Symlink**: `/var/www/ayaan/current -> /var/www/ayaan/releases/release_20261104_214537_347166c`
 - **Verification Verdict**: **PRODUCTION SIGN-OFF COMPLETE — ALL SYSTEMS OPERATIONAL**
+
+> [!NOTE]
+> For the comprehensive post-deployment security hardening, infrastructure fail-closed protections, and multi-tier verification audit, refer to:
+> [`docs/security/admin-storefront-preview-access/04_POST_DEPLOYMENT_HARDENING_AND_BROWSER_VERIFICATION.md`](04_POST_DEPLOYMENT_HARDENING_AND_BROWSER_VERIFICATION.md)
+>
+> For the exhaustive route-by-route API security policy matrix and country access governance, refer to:
+> [`docs/security/admin-storefront-preview-access/05_API_ROUTE_POLICY_MATRIX.md`](05_API_ROUTE_POLICY_MATRIX.md)

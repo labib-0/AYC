@@ -20,7 +20,11 @@ export default function AdminPreviewBanner({ adminName }: AdminPreviewBannerProp
   const handleExitPreview = async () => {
     try {
       setIsExiting(true);
-      await adminAuthService.revokePreviewGrant();
+      await fetch("/api/v1/admin/preview-grant", {
+        method: "DELETE",
+        credentials: "include",
+      }).catch(() => null);
+      await adminAuthService.revokePreviewGrant().catch(() => null);
       // Reload current page to re-evaluate storefront gate
       window.location.reload();
     } catch {
@@ -31,7 +35,7 @@ export default function AdminPreviewBanner({ adminName }: AdminPreviewBannerProp
   return (
     <aside
       aria-label="Admin Storefront Preview Active"
-      className="relative z-50 w-full bg-slate-950 text-slate-100 border-b border-amber-500/40 shadow-md transition-all select-none"
+      className="sticky top-0 z-[100] w-full bg-slate-950 text-slate-100 border-b border-amber-500/40 shadow-md transition-all select-none"
     >
       <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         {/* Left: Badge & Notice */}
@@ -71,6 +75,7 @@ export default function AdminPreviewBanner({ adminName }: AdminPreviewBannerProp
 
           <button
             type="button"
+            id="btn-admin-preview-exit"
             onClick={handleExitPreview}
             disabled={isExiting}
             className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[11px] font-semibold transition-colors disabled:opacity-50 cursor-pointer"
