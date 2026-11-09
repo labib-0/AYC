@@ -157,7 +157,7 @@ jobs:
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
-          node --test tests/deploy-production-script.test.mjs
+          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs
 
       - name: Admin Storefront Preview Access Security & Integration Tests
         run: |

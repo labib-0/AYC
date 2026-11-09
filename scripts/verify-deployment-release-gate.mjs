@@ -18,6 +18,7 @@ import http from "http";
 import https from "https";
 import fs from "fs";
 import { execSync } from "child_process";
+import { buildPageAuditHeaders } from "./release-gate-client-ip.mjs";
 
 const TARGET_HOST = process.env.DEPLOY_TARGET_HOST || "127.0.0.1";
 const TARGET_PORT = parseInt(process.env.DEPLOY_TARGET_PORT || "3000", 10);
@@ -277,11 +278,11 @@ async function verifyPagesAndAssets() {
   let pagesOk = true;
 
   for (const r of ROUTES_TO_AUDIT) {
-    const headers = {};
-    if (r.isAdmin) {
-      headers["x-admin-app"] = "true";
-      headers["x-is-admin-host"] = "1";
-    }
+    // The release gate calls Next.js directly on loopback, bypassing Nginx.
+    // Nginx normally supplies X-Real-IP; without it Next.js only sees the
+    // loopback X-Forwarded-For address and correctly fails closed with 503.
+    // Use a known allowed-country IP for these read-only public-page health checks.
+    const headers = buildPageAuditHeaders(r);
 
     try {
       const res = await fetchEndpoint(`http://${TARGET_HOST}:${TARGET_PORT}${r.path}`, headers);
