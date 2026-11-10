@@ -366,7 +366,8 @@ class OrderCalculationService
             subtotal: $subtotal,
             customerCouponDiscount: $couponDiscountAmount,
             manualCustomerDiscount: $manualDiscountAmount,
-            totalQuantity: $totalQuantity
+            totalQuantity: $totalQuantity,
+            totalQuantityOrItems: $validatedLines
         );
 
         return [

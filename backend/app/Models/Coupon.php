@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -42,7 +43,7 @@ class Coupon extends Model
         'discount_value' => 'decimal:2',
         'min_spend' => 'decimal:2',
         'max_discount' => 'decimal:2',
-        'manager_commission_value' => 'decimal:2',
+        'manager_commission_value' => 'decimal:4',
         'commission_owner_user_id' => 'integer',
         'usage_limit' => 'integer',
         'usage_count' => 'integer',
@@ -158,5 +159,27 @@ class Coupon extends Model
     public function orders(): HasMany
     {
         return $this->hasMany(Order::class, 'coupon_id');
+    }
+
+    /**
+     * Accessor ensuring backwards-compatible 2-decimal string formatting for standard rates (e.g. 10.00)
+     * while preserving 4-decimal precision for fractional rates (e.g. 0.0010).
+     */
+    protected function managerCommissionValue(): Attribute
+    {
+        return Attribute::make(
+            get: function ($value) {
+                if ($value === null) {
+                    return null;
+                }
+                $floatVal = (float) $value;
+                $valStr = (string) $value;
+                $parts = explode('.', $valStr);
+                if (isset($parts[1]) && strlen(rtrim($parts[1], '0')) > 2) {
+                    return number_format($floatVal, 4, '.', '');
+                }
+                return number_format($floatVal, 2, '.', '');
+            }
+        );
     }
 }

@@ -655,7 +655,8 @@ class OrderController extends ApiController
                     subtotal: $subtotal,
                     customerCouponDiscount: $couponDiscountAmount,
                     manualCustomerDiscount: $manualDiscountAmount,
-                    totalQuantity: $totalPieceQuantity
+                    totalQuantity: $totalPieceQuantity,
+                    totalQuantityOrItems: $validatedLines
                 );
 
                 // Authoritative Calculations (USD)

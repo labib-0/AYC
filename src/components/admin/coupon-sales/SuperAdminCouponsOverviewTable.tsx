@@ -6,6 +6,7 @@ import { CouponPerformanceRecord } from "@/services/admin/coupon.service";
 import AdminPagination from "@/components/admin/common/AdminPagination";
 import { DEFAULT_ADMIN_PAGE_SIZE } from "@/types/admin-listing";
 import { useAdminListing } from "@/hooks/useAdminListing";
+import { formatCommissionRate } from "@/lib/coupon";
 
 export interface SuperAdminCouponsOverviewTableProps {
   coupons: CouponPerformanceRecord[];
@@ -197,10 +198,10 @@ export default function SuperAdminCouponsOverviewTable({
                         <div>
                           <span className="font-bold font-mono text-emerald-600 dark:text-emerald-400">
                             {c.manager_commission_type === "per_piece"
-                              ? `$${Number(c.manager_commission_value).toFixed(2)} / pc`
+                              ? `${formatCommissionRate(c.manager_commission_value)} / pc`
                               : c.manager_commission_type === "percentage"
                               ? `${c.manager_commission_value}% net`
-                              : `$${Number(c.manager_commission_value).toFixed(2)} flat`}
+                              : `${formatCommissionRate(c.manager_commission_value)} flat`}
                           </span>
                         </div>
                       ) : (

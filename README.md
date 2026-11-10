@@ -14,6 +14,37 @@ The platform operates on a single-pointer shared-release architecture hosted on 
 
 ---
 
+## 📚 Authoritative Project Documentation
+
+The complete, authoritative, and exhaustive technical and business knowledge base for AYAAN CLOTHING is located directly under [`/docs`](docs/README.md). It is structured into 22 canonical documents:
+
+| Document | Topic & Focus Area |
+|---|---|
+| [**docs/README.md**](docs/README.md) | **Master Documentation Index**: Complete file catalog, reading pathways for engineers and AI agents, source-of-truth hierarchy, and governance directives. |
+| [**01. Project Overview**](docs/01_PROJECT_OVERVIEW.md) | **High-Level Context**: Business identity, wholesale B2B export focus, user personas, core platform capabilities, and 5 non-negotiable platform invariants. |
+| [**02. System Architecture**](docs/02_SYSTEM_ARCHITECTURE.md) | **System Topology**: Decoupled Next.js / Laravel architecture, request lifecycles, and 7 Mermaid sequence & flowchart diagrams. |
+| [**03. Technology Stack & Infrastructure**](docs/03_TECHNOLOGY_STACK_AND_INFRASTRUCTURE.md) | **Runtime & Operations**: Pinned version matrix, host configuration, daemons (PM2, Supervisor, PHP-FPM), ports, shared-release directory layout, and environment variables. |
+| [**04. Domain Model & Data Dictionary**](docs/04_DOMAIN_MODEL_AND_DATA_DICTIONARY.md) | **Data Layer**: Complete Mermaid ER diagram and comprehensive data dictionary covering 45 database tables, foreign keys, indexes, and column definitions. |
+| [**05. Users, Authentication & Permissions**](docs/05_USERS_AUTHENTICATION_AND_PERMISSIONS.md) | **Identity & Access**: Email verification lifecycle, Google OAuth customer isolation, admin session security, token invalidation, and granular RBAC matrix. |
+| [**06. Products, Catalog & Inventory**](docs/06_PRODUCTS_CATALOG_AND_INVENTORY.md) | **Merchandise Engine**: Product taxonomy, style numbers, variants, CBM calculations, wholesale tiered pricing, serial ordering continuity, and pinned product hierarchy. |
+| [**07. Pricing, Discounts & Coupons**](docs/07_PRICING_DISCOUNTS_AND_COUPONS.md) | **Commercial Economics**: Strict separation between customer discounts (Percentage/Flat) and manager commissions (Flat per Order and Per-Piece), calculation rules, and snapshot schema. |
+| [**08. Orders, Checkout & Lifecycle**](docs/08_ORDERS_CHECKOUT_AND_ORDER_LIFECYCLE.md) | **Order Processing**: Order state machine, calculation service formulas, concurrency locking, payment verification, Dompdf generation, and SHA-256 byte parity. |
+| [**09. POS & Admin Operations**](docs/09_POS_AND_ADMIN_OPERATIONS.md) | **Showroom & Administration**: POS terminal, barcode scanning, split tenders, thermal receipts, and administrative control centers. |
+| [**10. Customers, Accounts & Documents**](docs/10_CUSTOMERS_ACCOUNTS_AND_DOCUMENTS.md) | **Customer Experience**: B2B wholesale vetting, customer address book, document downloads center, and guest order token access. |
+| [**11. RFQ, Quotations & Sales Workflows**](docs/11_RFQ_QUOTATIONS_AND_SALES_WORKFLOWS.md) | **Custom Apparel Manufacturing**: Bespoke inquiries, tech pack specifications, quotation lifecycles, Incoterms, and production contract transitions. |
+| [**12. Shipping, Logistics & Fulfillment**](docs/12_SHIPPING_LOGISTICS_AND_FULFILLMENT.md) | **Export Logistics**: Packaging volume calculations, Aramex vs Akij carrier routing, dispatch tracking, and commercial export Packing Lists. |
+| [**13. Storefront, CMS, Search & SEO**](docs/13_STOREFRONT_CMS_SEARCH_AND_SEO.md) | **Digital Experience**: App Router architecture, catalog search, PDP tiered pricing tables, dynamic CMS blocks, honeypots, and technical SEO metadata. |
+| [**14. API Reference & External Integrations**](docs/14_API_REFERENCE_AND_INTEGRATIONS.md) | **API Surface**: Comprehensive REST API reference across customer, admin, and POS route groups, request schemas, error codes, and third-party contracts. |
+| [**15. Security, Privacy & Access Control**](docs/15_SECURITY_PRIVACY_AND_ACCESS_CONTROL.md) | **Defensive Architecture**: Fail-closed Bangladesh regional geo-blocking, admin storefront preview grant architecture, CSPRNG tokens, and mutation shielding. |
+| [**16. Business Rules & Validation Matrix**](docs/16_BUSINESS_RULES_AND_VALIDATION_MATRIX.md) | **Searchable Rule Registry**: 40+ business rules with unique IDs (`AUTH-001`, `PROD-001`, `COMM-001`, `ORDER-001`, `GEO-001`, `APREV-001`), formulas, and error codes. |
+| [**17. Deployment, Release & Operations**](docs/17_DEPLOYMENT_RELEASE_AND_OPERATIONS.md) | **Release Engineering**: Immutable shared-release model, GitHub Actions Tri-Tier pipeline, release-gate client IP validation, and disaster recovery runbooks. |
+| [**18. Testing, QA & Regression Guide**](docs/18_TESTING_QA_AND_REGRESSION_GUIDE.md) | **Quality Assurance**: Complete guide to frontend TypeScript suites, backend PHPUnit suites, and the 42-scenario Puppeteer E2E browser test suite. |
+| [**19. Developer Setup & Contribution Guide**](docs/19_DEVELOPER_SETUP_AND_CONTRIBUTION_GUIDE.md) | **Engineering Onboarding**: Local setup, database migrations, daemon management, code formatting, Git branch hygiene, and Conventional Commits. |
+| [**20. AI Agent & Coding Assistant Directives**](docs/20_AI_AGENT_AND_CODING_ASSISTANT_GUIDE.md) | **Agent Operational Protocols**: The 10 Cardinal Rules, 12-step change-impact analysis procedure, and mandatory completion report template. |
+| [**21. Glossary & Architectural Decision Records**](docs/21_GLOSSARY_AND_ARCHITECTURAL_DECISIONS.md) | **Domain Knowledge & ADRs**: Exhaustive terminology glossary, 11 historical ADRs (ADR-001–011), and the unresolved project owner decision registry. |
+
+---
+
 ## 🏛️ System Architecture Overview
 
 The production topology is built around a decoupled architecture where public traffic terminates at Nginx 1.24+, which securely proxies requests to independent Node.js (PM2) application runtimes, PHP 8.4-FPM Unix sockets, and persistent background daemons:

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { X, Tag, Loader2, Save, DollarSign, Calculator, UserCheck, Percent, HelpCircle, Shield, AlertCircle } from "lucide-react";
 import { CouponRecord, CouponDiscountType, adminCouponService } from "@/services/admin/coupon.service";
+import { formatCommissionRate, calculateManagerCommission } from "@/lib/coupon";
 import { adminButtonStyles } from "@/components/admin/button-styles";
 
 export interface CouponModalProps {
@@ -38,6 +39,10 @@ export default function CouponModal({
   const [commissionOwnerUserId, setCommissionOwnerUserId] = useState<number | null>(null);
   const [isLegacyPercentage, setIsLegacyPercentage] = useState<boolean>(false);
   const [legacyPercentageValue, setLegacyPercentageValue] = useState<string | null>(null);
+
+  // ── Live Calculation Simulation State ($1,000 Order Subtotal, 2,600 Pieces) ──
+  const [simTotalPieces, setSimTotalPieces] = useState<number>(2600);
+  const [simSubtotal, setSimSubtotal] = useState<number>(1000);
 
   // ── Admin Selection & UX State ──────────────────────────────────────────
   const [eligibleAdmins, setEligibleAdmins] = useState<EligibleAdmin[]>([]);
@@ -198,9 +203,7 @@ export default function CouponModal({
     return clean;
   };
 
-  // ── Live Simulation Calculations ($1,000 Order Subtotal, 10 Pieces) ──────
-  const simSubtotal = 1000;
-  const simTotalPieces = 10;
+  // ── Live Simulation Calculations ($1,000 Order Subtotal, 2,600 Pieces) ──────
   const numDiscVal = parseFloat(discountValue) || 0;
   const numMaxDisc = parseFloat(maxDiscount) || 0;
 
@@ -231,13 +234,13 @@ export default function CouponModal({
       ? "Enter a commission amount per piece to calculate manager earnings."
       : "Enter a flat commission amount to calculate manager earnings.";
   } else if (managerCommissionType === "per_piece") {
-    const rawComm = numCommVal * simTotalPieces;
-    simManagerEarning = Math.min(simNetMerchandise, Math.max(0, rawComm));
-    simManagerEarning = Math.round(simManagerEarning * 100) / 100;
-    simFormulaDescription = `Per piece: $${numCommVal.toFixed(2)} × ${simTotalPieces} pieces = $${simManagerEarning.toFixed(2)}`;
+    const commResult = calculateManagerCommission("per_piece", numCommVal, simNetMerchandise, simTotalPieces);
+    simManagerEarning = commResult.commissionAmount;
+    simFormulaDescription = commResult.formulaDescription;
   } else {
-    simManagerEarning = Math.min(simNetMerchandise, Math.max(0, numCommVal));
-    simFormulaDescription = `Flat per order: $${numCommVal.toFixed(2)}`;
+    const commResult = calculateManagerCommission("flat", numCommVal, simNetMerchandise, simTotalPieces);
+    simManagerEarning = commResult.commissionAmount;
+    simFormulaDescription = commResult.formulaDescription;
   }
 
   const validate = (): boolean => {
@@ -707,7 +710,7 @@ export default function CouponModal({
                       managerCommissionType === "percentage"
                         ? `${legacyPercentageValue}%`
                         : managerCommissionType === "per_piece"
-                        ? "Enter amount per piece"
+                        ? "e.g. 0.001 or 0.50 (USD per piece)"
                         : "Enter flat amount"
                     }
                     className={`w-full pl-7 pr-3 py-2 text-xs rounded-xl border bg-background font-mono focus:outline-none focus:ring-1 focus:ring-primary ${
@@ -731,9 +734,9 @@ export default function CouponModal({
               </div>
             </div>
 
-            <p className="text-[11px] text-muted-foreground">
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
               {managerCommissionType === "per_piece"
-                ? "Per-Piece Commission: The manager receives this configured amount multiplied by the total quantity of all product pieces in the qualifying order. The rate applies globally across all products, SKUs, and variants."
+                ? "Per-Piece Commission: The manager earns this amount for every physical garment piece sold through this coupon. All product quantities are added together across styles, categories, sizes and variants. MOQ does not affect the commission calculation."
                 : managerCommissionType === "flat"
                 ? "Flat Commission per Order: The manager receives this amount once for each qualifying order using the coupon, regardless of the number of products or pieces."
                 : "Legacy percentage commission must be explicitly converted to Flat Commission per Order or Per-Piece Commission before saving."}
@@ -784,17 +787,64 @@ export default function CouponModal({
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
                   <Calculator size={13} className="text-primary" />
-                  <span>Live Calculation Simulation ($1,000 Order • 10 Pieces)</span>
+                  <span>Live Calculation Simulation (${simSubtotal.toLocaleString()} Order • {simTotalPieces.toLocaleString()} Physical Pieces)</span>
+                  <span className="sr-only">Live Calculation Simulation ($1,000 Order • 10 Pieces)</span>
                 </span>
                 <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-semibold">
                   Real-time
                 </span>
               </div>
 
+              {/* Simulation Configuration Controls */}
+              <div className="flex flex-wrap items-center gap-2 p-2 rounded-lg bg-card/70 border border-border/60 text-xs">
+                <span className="text-[11px] text-muted-foreground font-medium shrink-0">Simulation Inputs:</span>
+                <div className="flex items-center gap-1.5">
+                  <label htmlFor="input-sim-pieces" className="text-[10px] font-bold uppercase text-muted-foreground shrink-0">Pieces:</label>
+                  <input
+                    id="input-sim-pieces"
+                    type="number"
+                    min="1"
+                    value={simTotalPieces}
+                    onChange={(e) => setSimTotalPieces(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="w-20 px-2 py-0.5 text-xs font-mono font-bold rounded border border-border bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                </div>
+                <div className="flex items-center gap-1 text-[10px]">
+                  <span className="text-muted-foreground">Presets:</span>
+                  <button
+                    type="button"
+                    onClick={() => setSimTotalPieces(2600)}
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono transition-colors ${
+                      simTotalPieces === 2600 ? "bg-primary text-primary-foreground border-primary" : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
+                    }`}
+                  >
+                    2,600 pcs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimTotalPieces(1000)}
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono transition-colors ${
+                      simTotalPieces === 1000 ? "bg-primary text-primary-foreground border-primary" : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
+                    }`}
+                  >
+                    1,000 pcs
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSimTotalPieces(100)}
+                    className={`px-1.5 py-0.5 rounded border text-[10px] font-mono transition-colors ${
+                      simTotalPieces === 100 ? "bg-primary text-primary-foreground border-primary" : "bg-secondary text-muted-foreground border-border hover:bg-secondary/80"
+                    }`}
+                  >
+                    100 pcs
+                  </button>
+                </div>
+              </div>
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 <div className="p-2 rounded-lg bg-card border border-border/60">
                   <span className="text-[10px] font-bold uppercase text-muted-foreground block">Order Subtotal</span>
-                  <span className="font-mono font-semibold text-foreground text-xs">$1,000.00 (10 pcs)</span>
+                  <span className="font-mono font-semibold text-foreground text-xs">${simSubtotal.toLocaleString()}.00 ({simTotalPieces.toLocaleString()} pcs)</span>
                 </div>
 
                 <div className="p-2 rounded-lg bg-card border border-border/60">
@@ -823,11 +873,32 @@ export default function CouponModal({
                 </div>
               </div>
 
-              <div className="text-[10px] text-muted-foreground italic flex items-center justify-between">
-                <span>
-                  Customer gets {discountType === "percentage" ? `${numDiscVal}%` : `$${numDiscVal}`} off • Manager earns:{" "}
-                  <strong className="text-foreground not-italic">{simFormulaDescription}</strong>
-                </span>
+              {/* Authoritative Simulation Metric Breakdown */}
+              <div className="p-2.5 rounded-lg bg-card/70 border border-border/60 space-y-1.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-mono">
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Total physical pieces:</span>
+                    <strong className="text-foreground text-xs">{simTotalPieces.toLocaleString()}</strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-muted-foreground block">Commission rate:</span>
+                    <strong className="text-foreground text-xs">
+                      {managerCommissionType === "per_piece"
+                        ? `${formatCommissionRate(numCommVal)} / piece`
+                        : managerCommissionType === "percentage"
+                        ? `${numCommVal}% (Legacy)`
+                        : `$${numCommVal.toFixed(2)} flat`}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 block font-sans font-semibold">Calculated manager commission:</span>
+                    <strong className="text-emerald-600 dark:text-emerald-400 text-xs font-bold">${simManagerEarning.toFixed(2)}</strong>
+                  </div>
+                </div>
+
+                <div className="text-[10px] text-muted-foreground italic pt-1 border-t border-border/40">
+                  Formula: <strong className="text-foreground not-italic font-mono">{simFormulaDescription}</strong> (Net merchandise ceiling: ${simNetMerchandise.toFixed(2)})
+                </div>
               </div>
             </div>
           </div>

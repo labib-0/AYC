@@ -198,3 +198,97 @@ export function recordCouponUsage(codeOrId: string | number): void {
   mockStore.incrementCouponUsage(codeOrId);
 }
 
+/**
+ * Formats a manager commission rate preserving decimal precision for fractional rates
+ * such as $0.001 per piece, while formatting standard amounts with 2 decimals (e.g. $0.50, $100.00).
+ */
+export function formatCommissionRate(value: number | string | null | undefined): string {
+  if (value === null || value === undefined || value === "") return "$0.00";
+  const num = Number(value);
+  if (isNaN(num)) return "$0.00";
+  const str = String(value);
+  const decimalPart = str.includes(".") ? str.split(".")[1] : "";
+  if (decimalPart.length > 2) {
+    // Preserve fractional decimal precision up to 4 decimals (e.g. 0.001 -> $0.001)
+    const formatted = num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+    return `$${formatted}`;
+  }
+  return `$${num.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+/**
+ * Authoritatively calculates manager commission given a commission type, configured rate,
+ * net merchandise subtotal, and total physical merchandise pieces.
+ *
+ * Rules:
+ * - Flat Commission per Order: Math.min(commissionValue, netMerchandise)
+ * - Per-Piece Commission: Math.min(commissionValue * totalPieces, netMerchandise)
+ * - Both capped at net merchandise subtotal (cannot exceed net merchandise).
+ * - Net merchandise = Math.max(0, subtotal - totalCustomerDiscounts).
+ */
+export function calculateManagerCommission(
+  commissionType: "flat" | "per_piece" | "percentage" | string | null | undefined,
+  commissionValue: number | null | undefined,
+  netMerchandise: number,
+  totalPieces: number = 0
+): {
+  commissionAmount: number;
+  pieceQuantity: number | null;
+  commissionType: string | null;
+  commissionValue: number;
+  formulaDescription: string;
+} {
+  const numVal = Number(commissionValue) || 0;
+  if (!commissionType || numVal <= 0) {
+    return {
+      commissionAmount: 0,
+      pieceQuantity: null,
+      commissionType: commissionType || null,
+      commissionValue: numVal,
+      formulaDescription: "Commission not configured.",
+    };
+  }
+
+  const safeNet = Math.max(0, netMerchandise);
+  const safePieces = Math.max(0, Math.round(totalPieces));
+
+  if (commissionType === "per_piece") {
+    const raw = numVal * safePieces;
+    const capped = Math.min(raw, safeNet);
+    const finalAmount = Math.max(0, Math.round(capped * 100) / 100);
+    const rateStr = formatCommissionRate(numVal);
+    return {
+      commissionAmount: finalAmount,
+      pieceQuantity: safePieces,
+      commissionType: "per_piece",
+      commissionValue: numVal,
+      formulaDescription: `${rateStr} × ${safePieces.toLocaleString()} pieces = $${finalAmount.toFixed(2)}`,
+    };
+  }
+
+  if (commissionType === "flat") {
+    const capped = Math.min(numVal, safeNet);
+    const finalAmount = Math.max(0, Math.round(capped * 100) / 100);
+    return {
+      commissionAmount: finalAmount,
+      pieceQuantity: null,
+      commissionType: "flat",
+      commissionValue: numVal,
+      formulaDescription: `Flat per order: $${numVal.toFixed(2)}`,
+    };
+  }
+
+  // Legacy percentage
+  const pct = Math.min(100, Math.max(0, numVal));
+  const raw = (safeNet * pct) / 100;
+  const finalAmount = Math.max(0, Math.round(raw * 100) / 100);
+  return {
+    commissionAmount: finalAmount,
+    pieceQuantity: null,
+    commissionType: "percentage",
+    commissionValue: pct,
+    formulaDescription: `Legacy percentage: ${pct}% of $${safeNet.toFixed(2)} = $${finalAmount.toFixed(2)}`,
+  };
+}
+
+

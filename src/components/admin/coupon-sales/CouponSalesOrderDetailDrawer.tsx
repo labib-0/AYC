@@ -21,6 +21,7 @@ import {
   Calculator
 } from "lucide-react";
 import { adminCouponService, CouponSalesOrderRecord } from "@/services/admin/coupon.service";
+import { formatCommissionRate } from "@/lib/coupon";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 export interface CouponSalesOrderDetailDrawerProps {
@@ -302,7 +303,7 @@ export default function CouponSalesOrderDetailDrawer({
                         </span>
                         {commissionType === "per_piece" && commissionValue !== null ? (
                           <div className="font-semibold text-foreground font-mono">
-                            ${commissionValue.toFixed(2)} per piece {pieceQuantity !== null ? `(${pieceQuantity} pieces)` : ""}
+                            {formatCommissionRate(commissionValue)} per piece {pieceQuantity !== null ? `(${pieceQuantity.toLocaleString()} pieces)` : ""}
                           </div>
                         ) : commissionType === "flat" && commissionValue !== null ? (
                           <div className="font-semibold text-foreground font-mono">
@@ -356,7 +357,7 @@ export default function CouponSalesOrderDetailDrawer({
                     <div className="text-[10px] text-muted-foreground italic bg-secondary/20 p-2 rounded-lg border border-border/40">
                       {commissionType === "per_piece" && commissionValue !== null && pieceQuantity !== null ? (
                         <span>
-                          Calculation: <strong className="text-foreground not-italic font-mono">Per piece: ${commissionValue.toFixed(2)} × {pieceQuantity} pieces = ${commissionAmount?.toFixed(2) ?? "0.00"}</strong> (Capped at net merchandise base ${commissionableAmount.toFixed(2)}).
+                          Calculation: <strong className="text-foreground not-italic font-mono">Per piece: ${formatCommissionRate(commissionValue).replace(/^\$/, "")} × {pieceQuantity.toLocaleString()} pieces = ${commissionAmount?.toFixed(2) ?? "0.00"}</strong> (Capped at net merchandise base ${commissionableAmount.toFixed(2)}).
                         </span>
                       ) : commissionType === "flat" && commissionValue !== null ? (
                         <span>

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { CouponRecord } from "@/services/admin/coupon.service";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { formatCommissionRate } from "@/lib/coupon";
 
 export interface CouponRowProps {
   coupon: CouponRecord;
@@ -81,10 +82,10 @@ export default function CouponRow({
           <div>
             <span className="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400">
               {coupon.manager_commission_type === "per_piece"
-                ? `$${Number(coupon.manager_commission_value).toFixed(2)} / pc`
+                ? `${formatCommissionRate(coupon.manager_commission_value)} / pc`
                 : coupon.manager_commission_type === "percentage"
                 ? `${coupon.manager_commission_value}% net`
-                : `$${Number(coupon.manager_commission_value).toFixed(2)} flat`}
+                : `${formatCommissionRate(coupon.manager_commission_value)} flat`}
             </span>
             <span className="text-[10px] text-muted-foreground block">
               {coupon.manager_commission_type === "per_piece"

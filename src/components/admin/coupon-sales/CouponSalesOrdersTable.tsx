@@ -18,6 +18,7 @@ import {
 import { CouponSalesOrderRecord } from "@/services/admin/coupon.service";
 import AdminPagination from "@/components/admin/common/AdminPagination";
 import { AdminPageSize } from "@/types/admin-listing";
+import { formatCommissionRate } from "@/lib/coupon";
 
 export interface CouponSalesOrdersTableProps {
   orders: CouponSalesOrderRecord[];
@@ -284,7 +285,7 @@ export default function CouponSalesOrdersTable({
                           {order.coupon_manager_commission_type && (
                             <span className="text-[9px] text-muted-foreground/80 block ml-auto font-mono">
                               {order.coupon_manager_commission_type === "per_piece"
-                                ? `${order.coupon_manager_commission_value ? `$${Number(order.coupon_manager_commission_value).toFixed(2)}/pc` : "per piece"}${order.coupon_manager_commission_piece_quantity ? ` (${order.coupon_manager_commission_piece_quantity} pcs)` : ""}`
+                                ? `${order.coupon_manager_commission_value ? `${formatCommissionRate(order.coupon_manager_commission_value)}/pc` : "per piece"}${order.coupon_manager_commission_piece_quantity ? ` (${order.coupon_manager_commission_piece_quantity} pcs)` : ""}`
                                 : order.coupon_manager_commission_type === "flat"
                                 ? "flat per order"
                                 : "legacy %"}

@@ -1566,5 +1566,562 @@ class CouponManagerCommissionTest extends TestCase
         $this->assertEquals(45.00, (float) $freshOrder->coupon_manager_commission_amount);
         $this->assertEquals($this->managerA->id, $freshOrder->coupon_manager_user_id);
     }
+
+    /**
+     * Scenario 1: One product with 2,600 ordered pieces at $0.001/piece.
+     * Commission must equal exactly $2.60.
+     */
+    public function test_scenario_1_one_product_with_2600_ordered_pieces(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO1_2600',
+            'discount_type' => 'flat',
+            'discount_value' => 50.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $items = [
+            ['product_id' => $this->product->id, 'quantity' => 2600, 'price' => 20.00],
+        ];
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 52000.00,
+            customerCouponDiscount: 50.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: $items
+        );
+
+        $this->assertNotNull($result['commission_amount']);
+        $this->assertEquals('per_piece', $result['commission_type']);
+        $this->assertEquals(0.0010, (float) $result['commission_value']);
+        $this->assertEquals(2600, $result['piece_quantity']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+    }
+
+    /**
+     * Scenario 2: Two product categories totaling 2,600 pieces.
+     * Category 1 (T-Shirts): 1,500 pieces. Category 2 (Pants): 1,100 pieces.
+     * Rate: $0.001 -> Commission must be $2.60.
+     * Strictly verify NOT category count (2 * $0.001 = $0.002) and NOT line count (2 * $0.001 = $0.002).
+     */
+    public function test_scenario_2_two_product_categories_totaling_2600_pieces_strictly_piece_based(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO2_TWOCAT',
+            'discount_type' => 'percentage',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $cat1 = Category::create(['name' => 'T-Shirts', 'slug' => 't-shirts']);
+        $cat2 = Category::create(['name' => 'Pants', 'slug' => 'pants']);
+
+        $product1 = Product::create([
+            'brand_id' => $this->product->brand_id,
+            'name' => 'Oversized Tee',
+            'slug' => 'oversized-tee',
+            'sku' => 'TEE-001',
+            'wholesale_price' => 15.00,
+            'status' => 'published',
+        ]);
+        $product1->categories()->attach($cat1->id);
+
+        $product2 = Product::create([
+            'brand_id' => $this->product->brand_id,
+            'name' => 'Cargo Pants',
+            'slug' => 'cargo-pants',
+            'sku' => 'PNT-001',
+            'wholesale_price' => 25.00,
+            'status' => 'published',
+        ]);
+        $product2->categories()->attach($cat2->id);
+
+        $items = [
+            ['product_id' => $product1->id, 'category_id' => $cat1->id, 'quantity' => 1500, 'price' => 15.00],
+            ['product_id' => $product2->id, 'category_id' => $cat2->id, 'quantity' => 1100, 'price' => 25.00],
+        ];
+
+        $subtotal = (1500 * 15.00) + (1100 * 25.00); // 50,000
+        $customerDiscount = 5000.00;
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: $subtotal,
+            customerCouponDiscount: $customerDiscount,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: $items
+        );
+
+        $this->assertEquals(2600, $result['piece_quantity']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+        // Strict negative assertions:
+        $this->assertNotEquals(0.002, (float) $result['commission_amount'], 'Never multiply distinct categories by rate');
+        $this->assertNotEquals(0.002, (float) $result['commission_amount'], 'Never multiply line items by rate');
+    }
+
+    /**
+     * Scenario 3: Multiple product styles with different quantities.
+     * Style A: 500 pcs, Style B: 800 pcs, Style C: 1,300 pcs -> Total: 2,600 pcs.
+     * Commission: $2.60 at $0.001/pc.
+     */
+    public function test_scenario_3_multiple_product_styles_with_different_quantities(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO3_STYLES',
+            'discount_type' => 'flat',
+            'discount_value' => 0.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $items = [
+            ['style' => 'Crewneck', 'quantity' => 500, 'price' => 20.00],
+            ['style' => 'V-Neck', 'quantity' => 800, 'price' => 20.00],
+            ['style' => 'Polo', 'quantity' => 1300, 'price' => 20.00],
+        ];
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 52000.00,
+            customerCouponDiscount: 0.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: $items
+        );
+
+        $this->assertEquals(2600, $result['piece_quantity']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+    }
+
+    /**
+     * Scenario 4: Multiple SKUs, sizes and colors.
+     * SKU 1 (Red/S): 200, SKU 2 (Red/M): 300, SKU 3 (Blue/L): 500, SKU 4 (Black/XL): 1,600.
+     * Total: 2,600 pieces. Commission: $2.60 at $0.001/pc.
+     */
+    public function test_scenario_4_multiple_skus_sizes_and_colors(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO4_SKUS',
+            'discount_type' => 'flat',
+            'discount_value' => 100.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $items = [
+            ['sku' => 'TEE-RED-S', 'size' => 'S', 'color' => 'Red', 'quantity' => 200, 'price' => 10.00],
+            ['sku' => 'TEE-RED-M', 'size' => 'M', 'color' => 'Red', 'quantity' => 300, 'price' => 10.00],
+            ['sku' => 'TEE-BLU-L', 'size' => 'L', 'color' => 'Blue', 'quantity' => 500, 'price' => 10.00],
+            ['sku' => 'TEE-BLK-XL', 'size' => 'XL', 'color' => 'Black', 'quantity' => 1600, 'price' => 10.00],
+        ];
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 26000.00,
+            customerCouponDiscount: 100.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: $items
+        );
+
+        $this->assertEquals(2600, $result['piece_quantity']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+    }
+
+    /**
+     * Scenario 5: Product with MOQ = 50 and 2,600 ordered pieces.
+     * Commission must be $2.60 (2,600 * $0.001).
+     * Strictly assert NOT MOQ bundle count (52 * $0.001 = $0.052) or line count (1 * $0.001 = $0.001).
+     */
+    public function test_scenario_5_product_with_moq_50_and_2600_ordered_pieces_not_moq_bundles(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO5_MOQ',
+            'discount_type' => 'flat',
+            'discount_value' => 0.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $items = [
+            ['product_id' => $this->product->id, 'moq' => 50, 'quantity' => 2600, 'price' => 20.00],
+        ];
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 52000.00,
+            customerCouponDiscount: 0.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: $items
+        );
+
+        $this->assertEquals(2600, $result['piece_quantity']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+        $this->assertNotEquals(0.052, (float) $result['commission_amount'], 'Never divide pieces by MOQ to calculate commission');
+        $this->assertNotEquals(0.001, (float) $result['commission_amount'], 'Never treat MOQ bundle or line item as single piece');
+    }
+
+    /**
+     * Scenario 6: Pre-packs/cartons deriving physical piece count.
+     * 10 cartons ordered, where each carton contains 260 pieces.
+     * Derived piece count: 10 * 260 = 2,600 pieces. Commission: $2.60.
+     */
+    public function test_scenario_6_prepacks_and_cartons_deriving_physical_piece_count(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO6_CARTONS',
+            'discount_type' => 'flat',
+            'discount_value' => 0.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $items = [
+            [
+                'unit' => 'carton',
+                'quantity' => 10,
+                'package_quantity' => 260, // 260 pieces per carton
+                'price' => 2600.00,
+            ],
+        ];
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 26000.00,
+            customerCouponDiscount: 0.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: $items
+        );
+
+        $this->assertEquals(2600, $result['piece_quantity']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+    }
+
+    /**
+     * Scenario 7: Mixed products with different MOQ values.
+     * Product 1 (MOQ = 10): 600 pieces. Product 2 (MOQ = 100): 2,000 pieces.
+     * Total physical pieces: 2,600. Commission: $2.60.
+     */
+    public function test_scenario_7_mixed_products_with_different_moq_values(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO7_MIXED_MOQ',
+            'discount_type' => 'flat',
+            'discount_value' => 0.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $items = [
+            ['name' => 'Item 1', 'moq' => 10, 'quantity' => 600, 'price' => 10.00],
+            ['name' => 'Item 2', 'moq' => 100, 'quantity' => 2000, 'price' => 15.00],
+        ];
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 36000.00,
+            customerCouponDiscount: 0.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: $items
+        );
+
+        $this->assertEquals(2600, $result['piece_quantity']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+    }
+
+    /**
+     * Scenario 8: Per-piece commission with decimal rates ($0.001).
+     * Verify database persistence with 4 decimal places without truncation.
+     */
+    public function test_scenario_8_per_piece_commission_with_decimal_rates_0_001(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO8_DECIMAL',
+            'discount_type' => 'flat',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $fresh = Coupon::find($coupon->id);
+        $this->assertEquals(0.0010, (float) $fresh->manager_commission_value);
+        $this->assertEquals('0.0010', (string) $fresh->manager_commission_value);
+
+        $result = $this->commissionService->calculate(
+            coupon: $fresh,
+            subtotal: 1000.00,
+            customerCouponDiscount: 0.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: 2600
+        );
+
+        $this->assertEquals(0.0010, (float) $result['commission_value']);
+        $this->assertEquals(2.60, (float) $result['commission_amount']);
+    }
+
+    /**
+     * Scenario 9: Net merchandise ceiling clamp.
+     * Subtotal: $10.00, customer discount: $8.00 -> Net merchandise: $2.00.
+     * Raw per-piece commission: 5,000 * $0.001 = $5.00.
+     * Capped at net merchandise: $2.00.
+     */
+    public function test_scenario_9_net_merchandise_ceiling_clamp(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO9_CEILING',
+            'discount_type' => 'flat',
+            'discount_value' => 8.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 10.00,
+            customerCouponDiscount: 8.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: 5000
+        );
+
+        $this->assertEquals(5000, $result['piece_quantity']);
+        $this->assertEquals(2.00, (float) $result['commission_amount']);
+        $this->assertEquals(2.00, (float) $result['commissionable_amount']);
+    }
+
+    /**
+     * Scenario 10: Flat Commission per Order unchanged.
+     * Flat $50.00 rate with 2,600 pieces. Commission must be exactly $50.00 (NOT 2,600 * 50).
+     */
+    public function test_scenario_10_flat_commission_per_order_unchanged(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO10_FLAT',
+            'discount_type' => 'flat',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'flat',
+            'manager_commission_value' => 50.00,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $result = $this->commissionService->calculate(
+            coupon: $coupon,
+            subtotal: 1000.00,
+            customerCouponDiscount: 10.00,
+            manualCustomerDiscount: 0.00,
+            totalQuantityOrItems: 2600
+        );
+
+        $this->assertEquals('flat', $result['commission_type']);
+        $this->assertEquals(50.00, (float) $result['commission_amount']);
+        $this->assertNull($result['piece_quantity']);
+        $this->assertNotEquals(130000.00, (float) $result['commission_amount'], 'Never multiply flat commission by pieces');
+    }
+
+    /**
+     * Scenario 11: Storefront order commission snapshot accuracy.
+     * Verify snapshot fields are accurately saved on the Order model.
+     */
+    public function test_scenario_11_storefront_order_commission_snapshot_accuracy(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO11_SNAP',
+            'discount_type' => 'flat',
+            'discount_value' => 50.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $order = $this->createOrderHelper([
+            'coupon_id' => $coupon->id,
+            'coupon_code' => $coupon->code,
+            'coupon_manager_user_id' => $this->managerA->id,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => 0.0010,
+            'coupon_manager_commission_piece_quantity' => 2600,
+            'coupon_manager_commission_amount' => 2.60,
+        ]);
+
+        $fresh = Order::find($order->id);
+        $this->assertEquals('per_piece', $fresh->coupon_manager_commission_type);
+        $this->assertEquals(0.0010, (float) $fresh->coupon_manager_commission_value);
+        $this->assertEquals(2600, $fresh->coupon_manager_commission_piece_quantity);
+        $this->assertEquals(2.60, (float) $fresh->coupon_manager_commission_amount);
+        $this->assertEquals($this->managerA->id, $fresh->coupon_manager_user_id);
+    }
+
+    /**
+     * Scenario 12: POS order commission snapshot accuracy.
+     * Verify OrderCalculationService accurately captures per-piece commission snapshot.
+     */
+    public function test_scenario_12_pos_order_commission_snapshot_accuracy(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO12_POS',
+            'discount_type' => 'flat',
+            'discount_value' => 20.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $this->variant->update(['stock' => 5000]);
+
+        $calcService = app(OrderCalculationService::class);
+        $calc = $calcService->calculate(
+            itemsInput: [
+                [
+                    'product_id' => $this->product->id,
+                    'variant_id' => $this->variant->id,
+                    'quantity' => 2600,
+                ],
+            ],
+            couponCode: $coupon->code,
+            shippingMethod: 'discuss_directly'
+        );
+
+        $snapshot = $calc['commission_snapshot'];
+        $this->assertNotNull($snapshot);
+        $this->assertEquals('per_piece', $snapshot['commission_type']);
+        $this->assertEquals(0.0010, (float) $snapshot['commission_value']);
+        $this->assertEquals(2600, $snapshot['piece_quantity']);
+        $this->assertEquals(2.60, (float) $snapshot['commission_amount']);
+    }
+
+    /**
+     * Scenario 13: Cancelled or refunded orders are excluded from active commission earnings.
+     */
+    public function test_scenario_13_cancelled_or_refunded_orders_non_qualifying(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO13_CANC',
+            'discount_type' => 'flat',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $activeOrder = $this->createOrderHelper([
+            'status' => 'confirmed',
+            'payment_status' => 'paid',
+            'coupon_id' => $coupon->id,
+            'coupon_manager_user_id' => $this->managerA->id,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => 0.0010,
+            'coupon_manager_commission_piece_quantity' => 2600,
+            'coupon_manager_commission_amount' => 2.60,
+        ]);
+
+        $cancelledOrder = $this->createOrderHelper([
+            'status' => 'cancelled',
+            'payment_status' => 'refunded',
+            'coupon_id' => $coupon->id,
+            'coupon_manager_user_id' => $this->managerA->id,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => 0.0010,
+            'coupon_manager_commission_piece_quantity' => 2600,
+            'coupon_manager_commission_amount' => 2.60,
+        ]);
+
+        // Manager A earnings query should only count qualifying active orders
+        $totalEarned = Order::where('coupon_manager_user_id', $this->managerA->id)
+            ->whereNotIn('status', ['cancelled', 'draft', 'pending_payment'])
+            ->where('payment_status', '!=', 'refunded')
+            ->sum('coupon_manager_commission_amount');
+
+        $this->assertEquals(2.60, (float) $totalEarned);
+    }
+
+    /**
+     * Scenario 14: Historical snapshots unchanged when rate changes.
+     */
+    public function test_scenario_14_historical_snapshots_unchanged_when_rate_changes(): void
+    {
+        $coupon = Coupon::create([
+            'code' => 'SCENARIO14_HIST',
+            'discount_type' => 'flat',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $order = $this->createOrderHelper([
+            'coupon_id' => $coupon->id,
+            'coupon_manager_user_id' => $this->managerA->id,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => 0.0010,
+            'coupon_manager_commission_piece_quantity' => 2600,
+            'coupon_manager_commission_amount' => 2.60,
+        ]);
+
+        // Update coupon rate to $0.0050
+        $coupon->update([
+            'manager_commission_value' => 0.0050,
+        ]);
+
+        $freshOrder = Order::find($order->id);
+        $this->assertEquals(0.0010, (float) $freshOrder->coupon_manager_commission_value);
+        $this->assertEquals(2.60, (float) $freshOrder->coupon_manager_commission_amount);
+        $this->assertEquals(2600, $freshOrder->coupon_manager_commission_piece_quantity);
+    }
+
+    /**
+     * Scenario 15: Multi-bound coupon attribution isolation.
+     * Coupon bound to Manager A attributes commission strictly to Manager A.
+     */
+    public function test_scenario_15_multi_bound_coupon_attribution_isolation(): void
+    {
+        $couponA = Coupon::create([
+            'code' => 'COUPON_FOR_MGR_A',
+            'discount_type' => 'flat',
+            'discount_value' => 10.00,
+            'manager_commission_type' => 'per_piece',
+            'manager_commission_value' => 0.0010,
+            'commission_owner_user_id' => $this->managerA->id,
+            'is_active' => true,
+        ]);
+
+        $orderA = $this->createOrderHelper([
+            'coupon_id' => $couponA->id,
+            'coupon_manager_user_id' => $this->managerA->id,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => 0.0010,
+            'coupon_manager_commission_piece_quantity' => 2600,
+            'coupon_manager_commission_amount' => 2.60,
+        ]);
+
+        $managerAEarnings = Order::where('coupon_manager_user_id', $this->managerA->id)->sum('coupon_manager_commission_amount');
+        $managerBEarnings = Order::where('coupon_manager_user_id', $this->managerB->id)->sum('coupon_manager_commission_amount');
+
+        $this->assertEquals(2.60, (float) $managerAEarnings);
+        $this->assertEquals(0.00, (float) $managerBEarnings);
+    }
 }
+
 
