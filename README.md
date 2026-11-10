@@ -78,9 +78,9 @@ graph TD
 The live VPS operates under an immutable release model where releases are deployed into timestamped folders and activated simultaneously across frontend and backend via an atomic symlink swap:
 ```text
 /var/www/ayaan/
-├── current -> releases/release_20261030_114858_5c85912    (Active Full-Stack Symlink)
+├── current -> releases/release_20261110_112607_5a36e45    (Active Full-Stack Symlink)
 ├── releases/
-│   ├── release_20261030_114858_5c85912/                  (Active Release)
+│   ├── release_20261110_112607_5a36e45/                  (Active Release)
 │   │   ├── .next/                                        (Compiled Next.js Turbopack Build)
 │   │   ├── backend/                                      (Laravel 13.x API Core)
 │   │   │   ├── .env -> /var/www/ayaan/shared/backend.env
@@ -88,7 +88,7 @@ The live VPS operates under an immutable release model where releases are deploy
 │   │   ├── .env.production -> /var/www/ayaan/shared/.env.production
 │   │   ├── .env.local -> /var/www/ayaan/shared/.env.local
 │   │   └── node_modules -> /var/www/ayaan/node_modules
-│   └── release_20261030_111219_4061ab5/                  (Preserved Rollback Baseline)
+│   └── release_20261110_064005_5fc4882/                  (Preserved Rollback Baseline)
 └── shared/                                               (Persistent Data Tier)
     ├── .env.production
     ├── .env.local
@@ -117,53 +117,19 @@ The live VPS operates under an immutable release model where releases are deploy
 5. **Custom Manufacturing RFQ Pipeline**:
    - Multi-round technical specification and tech-pack quotation negotiation workflow connecting buyers directly to factory merchandisers.
 6. **Automated CI/CD & Deployment Safety (Tri-Tier Model)**:
-   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`) validate Next.js builds, TypeScript, sorting suites, 55 deployment safety tests, and Laravel feature tests on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `backend-development`, and pull requests.
+   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`) validate Next.js builds, TypeScript, sorting suites, 75 deployment-script safety tests and 3 release-gate client-IP tests, and Laravel feature tests on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `backend-development`, and pull requests.
    - **Production VPS Deployment Gate**: Deployment to the Hostinger VPS (`200.97.169.230`) runs automatically on pushes to `main` **only** if both validation jobs pass AND the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` is set. When unset or false, deployment is safely skipped.
    - **Vercel Decoupled Preview**: Decoupled frontend preview builds operate separately from live VPS full-stack deployments.
    - **Branch Gating**: `backend-development` and pull requests run validation only and never deploy to production.
-   - 55 automated deployment safety tests guarding symlink dereferencing, immutable bytecode release identities, worker drain/handover, and automatic rollback gates.
+   - 75 automated deployment-script safety tests plus 3 release-gate client-IP tests guarding symlink dereferencing, immutable bytecode release identities, worker drain/handover, and automatic rollback gates.
 
 ---
 
-## 📚 Master Technical Documentation Index
+## 📚 Canonical Technical Documentation
 
-Authoritative, deeply reconstructed technical documentation is maintained in [`docs/`](docs/) and cataloged in the [Documentation Inventory](docs/architecture/documentation-inventory.md):
-
-| Domain | Primary Reference Document | Scope & Contents |
-| :--- | :--- | :--- |
-| **Master Index** | **[`docs/README.md`](docs/README.md)** | Definitive master navigation index and architectural source-of-truth matrix |
-| **System Overview** | **[`docs/SYSTEM_OVERVIEW.md`](docs/SYSTEM_OVERVIEW.md)** | B2B wholesale business scope, customer/admin user journeys, component interactions |
-| **Architecture** | **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** | Full-stack infrastructure, single-pointer release layout, network routing, process supervision |
-| **Codebase Walkthrough** | **[`docs/CODEBASE_GUIDE.md`](docs/CODEBASE_GUIDE.md)** | Repository directory tree walkthrough, conventions, naming patterns, file mappings |
-| **Frontend** | **[`docs/FRONTEND.md`](docs/FRONTEND.md)** | Next.js 16 App Router, React 19, Tailwind CSS 4, UI tokens, admin proxy gateway |
-| **Storefront** | **[`docs/CUSTOMER_STOREFRONT.md`](docs/CUSTOMER_STOREFRONT.md)** | Storefront catalog browsing, hero banners, featured products ordering, responsive layouts |
-| **Backend API** | **[`docs/BACKEND.md`](docs/BACKEND.md)** | Laravel 13.x service layers, controllers, requests, models, and console commands |
-| **API Reference** | **[`docs/API_REFERENCE.md`](docs/API_REFERENCE.md)** | Complete REST API endpoint reference, schemas, status codes, auth gates |
-| **Database** | **[`docs/DATABASE.md`](docs/DATABASE.md)** | PostgreSQL 16 schemas, migrations, relations, indexes, data integrity, safe migration rules |
-| **Data Model** | **[`docs/DATABASE_AND_DATA_MODEL.md`](docs/DATABASE_AND_DATA_MODEL.md)** | Comprehensive entity-relationship mapping, field dictionaries, lifecycle states |
-| **Authentication** | **[`docs/AUTHENTICATION_AND_VERIFICATION.md`](docs/AUTHENTICATION_AND_VERIFICATION.md)** | Sanctum token handling, SHA-256 email verification, checkout gating |
-| **Google OAuth** | **[`docs/GOOGLE_OAUTH.md`](docs/GOOGLE_OAUTH.md)** | Google Socialite flow, customer isolation, account linking, verification rules |
-| **Administration & POS** | **[`docs/CUSTOMERS_AND_ADMINISTRATION.md`](docs/CUSTOMERS_AND_ADMINISTRATION.md)** | Admin portal (`/ayc`), customer management, POS terminal, role-based access control |
-| **POS & Permissions** | **[`docs/ADMIN_POS_AND_PERMISSIONS.md`](docs/ADMIN_POS_AND_PERMISSIONS.md)** | Detailed POS terminal operation, barcode scanning, walk-in sales, RBAC permission matrix |
-| **Product Catalog** | **[`docs/PRODUCTS_AND_CATALOG.md`](docs/PRODUCTS_AND_CATALOG.md)** | Catalog lifecycle, 3-tier wholesale pricing, MOQ, serial numbers, manual position sorting |
-| **Orders & Checkout** | **[`docs/ORDERS_AND_CHECKOUT.md`](docs/ORDERS_AND_CHECKOUT.md)** | B2B checkout pipeline, order state machine, idempotency keys, confirmation modals |
-| **Payments & Inventory**| **[`docs/PAYMENTS_AND_INVENTORY.md`](docs/PAYMENTS_AND_INVENTORY.md)** | Wire transfer verification, payment receipt proof uploads, inventory reservation/restores |
-| **Offer Sheets** | **[`docs/PRODUCT_OFFER_SHEETS.md`](docs/PRODUCT_OFFER_SHEETS.md)** | Canonical product Offer Sheet pre-generation, compression, caching, pure PHP merger |
-| **Proforma Invoices** | **[`docs/PROFORMA_INVOICES.md`](docs/PROFORMA_INVOICES.md)** | Order-specific PI generation, banking coordinates, calculations, email attachments |
-| **Document Storage** | **[`docs/DOCUMENT_STORAGE_AND_DELIVERY.md`](docs/DOCUMENT_STORAGE_AND_DELIVERY.md)** | Disk storage structure, atomic file persistence, 100% SHA-256 byte-parity guarantees |
-| **Security** | **[`docs/SECURITY.md`](docs/SECURITY.md)** | Dual-layer rate limiting (Nginx + Laravel), proxy trust rules, token protection, header stripping |
-| **Queues & Workers** | **[`docs/QUEUES_AND_BACKGROUND_JOBS.md`](docs/QUEUES_AND_BACKGROUND_JOBS.md)** | Redis queues, Supervisor daemon configuration, worker jobs, worker heartbeat monitoring |
-| **Caching & Tuning** | **[`docs/CACHING_AND_PERFORMANCE.md`](docs/CACHING_AND_PERFORMANCE.md)** | Redis caching, filesystem PDF caching, query optimizations, memory management |
-| **Deployment** | **[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)** | Single-pointer zero-downtime deployment script, symlinks, release gates, rollback runbook |
-| **CI/CD Pipeline** | **[`docs/deployment/github-actions-vps-cicd.md`](docs/deployment/github-actions-vps-cicd.md)** | Automated GitHub Actions production deployment guide, branch gating, SSH secrets |
-| **Operations Runbook**| **[`docs/OPERATIONS_RUNBOOK.md`](docs/OPERATIONS_RUNBOOK.md)** | Daily operations, health checks, log inspection, process management, incident response |
-| **Testing** | **[`docs/TESTING.md`](docs/TESTING.md)** | Test suites (TypeScript, PHPUnit on PostgreSQL 16, 55 deploy safety tests), CI checks |
-| **Troubleshooting** | **[`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md)** | Diagnostic runbooks for common operational failures and proven fixes |
-| **Configuration** | **[`docs/CONFIGURATION_REFERENCE.md`](docs/CONFIGURATION_REFERENCE.md)** | Complete environment variable and configuration reference (zero secrets exposed) |
-| **Changelog** | **[`docs/CHANGELOG.md`](docs/CHANGELOG.md)** | Chronological record of major architectural updates, migrations, and current baseline |
+The authoritative documentation index is [docs/README.md](docs/README.md). It catalogs the 21 numbered technical and business documents maintained directly under docs/. Keep the index and relevant numbered documents synchronized whenever implementation, business rules, infrastructure, or verified production state changes.
 
 ---
-
 ## 🛠️ Developer Quickstart & Commands
 
 ### Prerequisites
@@ -218,7 +184,7 @@ npx tsx tests/storefront-featured-products-ordering-cases.test.ts
 # 4. Drag-and-Drop Reordering Tests
 npx tsx tests/admin-drag-drop-reorder.test.ts
 
-# 5. Production Deployment & Architecture Guard Suite (55 tests)
+# 5. Production Deployment & Architecture Guard Suite (75 tests)
 node --test tests/deploy-production-script.test.mjs
 
 # 6. Next.js Production Build

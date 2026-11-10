@@ -7,10 +7,13 @@ The authoritative production deployment of AYAAN CLOTHING resides on a dedicated
 - **Operating System**: Ubuntu 24.04 LTS x86_64
 - **Root Application Path**: `/var/www/ayaan`
 - **Domain**: `https://ayaanclothing.com`
+- **Last Verified Production Release (2026-11-10)**: `release_20261110_112607_5a36e45`  
+- **Verified Commit SHA**: `5a36e4559a1f162039433dc4d55872250605b818`  
+- **Deployment Evidence**: [GitHub Actions Run #42806529047](https://github.com/ayaanclproject26-max/ayaan/actions/runs/42806529047) completed successfully with release adoption and runtime identity checks.  
 - **Edge Ingress**: Nginx 1.24+ reverse proxy (Ports 80 & 443) with Let's Encrypt TLS 1.3
 - **Application Daemons**:
-  - `ayaan-frontend`: Next.js 16.3.2 standalone Node server via PM2 cluster (Port 3000)
-  - `ayaan-admin-proxy`: Admin gateway forwarder via PM2 fork (Port 3001)
+  - `ayaan-customer`: Next.js 16.3.2 standalone Node server via PM2 cluster (Port 3000)
+  - `ayaan-admin`: Admin gateway forwarder via PM2 fork (Port 3001)
   - `php8.4-fpm`: FastCGI worker pool (Unix domain socket `/run/php/php8.4-fpm.sock`)
   - `ayaan-worker`: Supervisor queue worker daemon pool (`emails`, `default`, `documents`)
 
@@ -26,8 +29,8 @@ graph TD
         ActivePointer["/var/www/ayaan/current<br/>(Atomic Symlink)"]
         
         subgraph ReleasesPool["/var/www/ayaan/releases/"]
-            Rel1["release_20261109_030700_99d46f2 (Previous)"]
-            Rel2["release_20261109_102836_e2001b9 (Active)"]
+            Rel1["release_20261110_064005_5fc4882 (Previous)"]
+            Rel2["release_20261110_112607_5a36e45 (Active)"]
             Rel3["release_staging_new (Building)"]
         end
 
@@ -143,13 +146,25 @@ sudo systemctl status postgresql redis-server
 ```
 
 ### 5.2 Application Log Locations
-- **Next.js Application Logs**: `pm2 logs ayaan-frontend`
-- **Admin Gateway Proxy Logs**: `pm2 logs ayaan-admin-proxy`
+- **Next.js Application Logs**: `pm2 logs ayaan-customer`
+- **Admin Gateway Proxy Logs**: `pm2 logs ayaan-admin`
 - **Laravel API Logs**: `/var/www/ayaan/shared/storage/logs/laravel.log`
 - **Queue Worker Logs**: `/var/www/ayaan/shared/storage/logs/worker.log`
 - **Nginx Access & Error Logs**: `/var/log/nginx/access.log` and `/var/log/nginx/error.log`
 
-### 5.3 Manual Emergency Rollback
+### 5.3 Backup and Restore Operations
+
+The repository includes a separate production backup toolset under `scripts/backup/`:
+
+- `ayaan-backup.sh` backs up the `ayaan_production` PostgreSQL database in custom format, PostgreSQL globals, persistent media, and host configuration/environment snapshots.
+- The backup script validates the PostgreSQL dump with `pg_restore -l`, validates archives, and records SHA-256 checksums and a manifest.
+- `ayaan-backup.timer` is configured for a daily 02:00 UTC run with persistent timer behavior; verify on the VPS that the timer is installed and active.
+- `ayaan-restore-test.sh` validates a backup by restoring into an isolated temporary PostgreSQL database and checking representative data and media/configuration archives.
+- The backup root configured by the script is `/var/backups/ayaan`.
+
+**Release safety requirement:** the GitHub Actions deployment job and `scripts/deploy-production.sh` do not themselves invoke `pg_dump`. Before a production release, the operator must verify that a sufficiently recent backup manifest exists, that its database dump passes integrity checks, and that media/configuration backups are available. Do not infer backup success from a successful application deployment.
+
+### 5.4 Manual Emergency Rollback
 If an emergency rollback is required without running GitHub Actions:
 ```bash
 # 1. Identify previous healthy release directory
@@ -161,7 +176,7 @@ ln -sfn "$PREV_RELEASE" /var/www/ayaan/current.tmp
 mv -Tf /var/www/ayaan/current.tmp /var/www/ayaan/current
 
 # 3. Reload application daemons
-pm2 reload ayaan-frontend
+pm2 reload ayaan-customer
 sudo systemctl reload php8.4-fpm
 sudo supervisorctl restart ayaan-worker:*
 

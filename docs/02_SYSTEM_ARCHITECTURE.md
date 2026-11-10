@@ -240,8 +240,8 @@ graph TD
         CurrentSymlink["/var/www/ayaan/current<br/>(Atomic Symlink)"]
         
         subgraph Releases["/var/www/ayaan/releases"]
-            ReleaseOld["release_20261109_030700_99d46f2<br/>(Previous Deployed Release)"]
-            ReleaseCurrent["release_20261109_102836_e2001b9<br/>(Active Production Release)"]
+            ReleaseOld["release_20261110_064005_5fc4882<br/>(Previous Deployed Release)"]
+            ReleaseCurrent["release_20261110_112607_5a36e45<br/>(Active Production Release)"]
             ReleaseCandidate["release_YYYYMMDD_HHMMSS_target<br/>(Staging / Build Directory)"]
         end
 
@@ -268,6 +268,6 @@ graph TD
    ln -sfn "/var/www/ayaan/releases/release_<timestamp>_<sha>" "/var/www/ayaan/current.tmp"
    mv -Tf "/var/www/ayaan/current.tmp" "/var/www/ayaan/current"
    ```
-6. **Daemon Reloads**: PM2 gracefully reloads Next.js (`pm2 reload ayaan-frontend`), PHP-FPM reloads (`systemctl reload php8.4-fpm`), and Supervisor restarts queue workers (`supervisorctl restart ayaan-worker:*`).
+6. **Daemon Reloads**: PM2 gracefully reloads the storefront (`pm2 reload ayaan-customer`) and admin gateway (`pm2 reload ayaan-admin`), PHP-FPM reloads (`systemctl reload php8.4-fpm`), and Supervisor restarts queue workers (`supervisorctl restart ayaan-worker:*`).
 7. **Release Gate Verification**: The deployment runner executes direct upstream page queries with client IP headers to verify `HTTP 200` adoption before marking deployment successful.
 8. **Automatic Rollback**: If health verification fails, the symlink pointer is immediately pointed back to the previous release directory, and daemons are reloaded without service interruption.

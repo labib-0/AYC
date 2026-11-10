@@ -63,7 +63,7 @@ graph LR
 ### Port Allocation Reference:
 - **Port 80 (Public TCP)**: Nginx edge listener. Automatically redirects all insecure plaintext HTTP traffic to HTTPS via permanent 301 redirects.
 - **Port 443 (Public TCP)**: Nginx edge listener. Handles SSL/TLS termination, HTTP/2 negotiation, and GeoIP client IP determination.
-- **Port 3000 (Loopback TCP)**: Next.js standalone Node server. Managed by PM2 as `ayaan-frontend`.
+- **Port 3000 (Loopback TCP)**: Next.js standalone Node server. Managed by PM2 as `ayaan-customer`.
 - **Port 3001 (Loopback TCP)**: Admin gateway proxy script (`scripts/admin-proxy.js`). Injects administrative context headers (`x-admin-app: true`) for administrative routes under `/ayc/*`.
 - **Unix Domain Socket `/run/php/php8.4-fpm.sock`**: FastCGI socket connecting Nginx directly to Laravel API worker processes.
 - **Port 5432 (Loopback TCP)**: PostgreSQL 16 database server. External remote access is blocked by local firewall (`ufw`).
@@ -78,11 +78,11 @@ The production application utilizes an **atomic shared-release deployment struct
 ```text
 /var/www/ayaan/
 │
-├── current -> /var/www/ayaan/releases/release_20261109_102836_e2001b9
+├── current -> /var/www/ayaan/releases/release_20261110_112607_5a36e45
 │
 ├── releases/
-│   ├── release_20261109_030700_99d46f2/      # Previous immutable release
-│   └── release_20261109_102836_e2001b9/      # Active production release
+│   ├── release_20261110_064005_5fc4882/      # Previous immutable release
+│   └── release_20261110_112607_5a36e45/      # Active production release
 │       ├── .next/                            # Compiled Next.js standalone assets
 │       ├── backend/                          # Laravel application code
 │       │   ├── .env -> /var/www/ayaan/shared/.env
@@ -172,45 +172,33 @@ stopwaitsecs=3600
 
 ---
 
-## 6. PM2 Process Manager Configuration
+## 6. Production PM2 Process Identities
 
-The Next.js 16.3.2 standalone Node application is managed via PM2.
+The production deployment script manages two PM2 applications on the Hostinger VPS. These process names are the operational identities verified by the successful 2026-11-10 production deployment workflow; the repository does not define these identities in a committed PM2 ecosystem configuration file.
 
-#### Ecosystem Configuration (`ecosystem.config.cjs`):
-```javascript
-module.exports = {
-  apps: [
-    {
-      name: "ayaan-frontend",
-      cwd: "/var/www/ayaan/current",
-      script: "node",
-      args: "server.js",
-      instances: "max",
-      exec_mode: "cluster",
-      max_memory_restart: "1G",
-      env: {
-        PORT: 3000,
-        NODE_ENV: "production",
-      },
-    },
-    {
-      name: "ayaan-admin-proxy",
-      cwd: "/var/www/ayaan/current",
-      script: "scripts/admin-proxy.js",
-      instances: 1,
-      exec_mode: "fork",
-      env: {
-        ADMIN_PORT: 3001,
-        TARGET_PORT: 3000,
-        NODE_ENV: "production",
-      },
-    },
-  ],
-};
+| PM2 process | Responsibility | Local port |
+|---|---|---:|
+| `ayaan-customer` | Next.js standalone storefront, customer portal and application routes | 3000 |
+| `ayaan-admin` | Admin gateway proxy for `/ayc/*`, forwarding to the Next.js application | 3001 |
+
+The canonical deployment script reloads these processes using:
+
+```bash
+pm2 reload ayaan-customer --update-env
+pm2 reload ayaan-admin --update-env
 ```
 
----
+Operational inspection:
 
+```bash
+pm2 status
+pm2 logs ayaan-customer
+pm2 logs ayaan-admin
+```
+
+The deployment workflow verifies both processes are online and have adopted the target release before declaring deployment successful.
+
+---
 ## 7. Environment Variable Inventory & Configuration Catalog
 
 > [!CAUTION]
@@ -281,8 +269,8 @@ The platform provides dedicated health check endpoints for uptime monitoring and
       "app_name": "AYAAN CLOTHING",
       "environment": "production",
       "api_version": "v1",
-      "commit_sha": "e2001b9f2d403ce9251f40622d903b32af7530c0",
-      "release_id": "release_20261109_102836_e2001b9",
+      "commit_sha": "5a36e4559a1f162039433dc4d55872250605b818",
+      "release_id": "release_20261110_112607_5a36e45",
       "services": {
         "database": "ok",
         "cache": "ok",
@@ -290,7 +278,7 @@ The platform provides dedicated health check endpoints for uptime monitoring and
       },
       "database": "ok",
       "redis": "ok",
-      "timestamp": "2026-11-09T17:22:47+00:00"
+      "timestamp": "2026-11-10T11:28:21+00:00"
     }
   }
   ```

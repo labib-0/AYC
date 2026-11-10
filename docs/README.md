@@ -2,8 +2,9 @@
 
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
-**Active Production Release:** `release_20261109_102836_e2001b9`  
-**Verified Production Commit SHA:** `e2001b9f2d403ce9251f40622d903b32af7530c0`  
+**Active Production Release (verified 2026-11-10):** `release_20261110_112607_5a36e45`  
+**Verified Production Commit SHA:** `5a36e4559a1f162039433dc4d55872250605b818`  
+**Production Deployment Workflow:** [Run #42806529047](https://github.com/ayaanclproject26-max/ayaan/actions/runs/42806529047) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
 **Last Reconstructed & Verified:** November 10, 2026  
 

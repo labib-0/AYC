@@ -18,7 +18,7 @@ graph TD
     subgraph UnitStaticTier["Unit & Static Verification"]
         Typecheck["TypeScript Compiler (npx tsc --noEmit)<br/>Zero-error type enforcement"]
         PHPUnitUnit["PHPUnit Unit Tests (backend/tests/Unit/*)"]
-        DeploySafety["Deployment Safety Guard (deploy-production-script.test.mjs)<br/>55 tests verifying shell script safety"]
+        DeploySafety["Deployment Safety Guard (deploy-production-script.test.mjs)<br/>75 tests verifying deployment script safety"]
         NextBuild["Production Next.js Standalone Build (npm run build)"]
     end
 
@@ -57,8 +57,8 @@ npx tsx tests/coupon-manager-commission-refinement.test.ts
 npx tsx tests/admin-storefront-preview-access.test.ts
 npx tsx tests/geo-block-403-page.test.ts
 
-# 6. Deployment Script Safety Guard (55 Assertions)
-node --test tests/deploy-production-script.test.mjs
+# 6. Deployment Script Safety Guard (75 Test Cases + 3 Release-Gate Tests)
+node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs
 
 # 7. Production Build Verification
 npm run build
