@@ -14,7 +14,8 @@
     $buyerAddress = $buyer['address'] ?? ($doc['buyerAddress'] ?? 'Destination Address');
     $buyerCity = trim((string)($buyer['city'] ?? ($doc['shipping_city'] ?? '')));
     $buyerPostal = trim((string)($buyer['postal_code'] ?? ($doc['shipping_postal_code'] ?? '')));
-    $buyerCountry = trim((string)($buyer['country'] ?? ($doc['buyerCountry'] ?? 'US')));
+    $rawBuyerCountry = trim((string)($buyer['country'] ?? ($doc['buyerCountry'] ?? ($buyer['country_code'] ?? ''))));
+    $buyerCountry = \App\Services\Documents\DocumentHelper::resolveCountryName($rawBuyerCountry);
     $buyerLocationParts = array_filter([$buyerCity, $buyerPostal, $buyerCountry]);
     $buyerCityStateCountry = !empty($buyerLocationParts) ? implode(', ', $buyerLocationParts) : ($buyerCountry ?: 'International');
     $buyerEmail = $buyer['email'] ?? ($doc['buyerEmail'] ?? 'N/A');
@@ -24,7 +25,7 @@
     $piNumber = $doc['docNumber'] ?? ($doc['doc_number'] ?? 'PI-' . ($doc['orderNumber'] ?? '000000'));
     $orderNumber = $doc['orderNumber'] ?? ($doc['order_number'] ?? 'ORD-000000');
     $issueDate = date('M d, Y', strtotime($doc['date'] ?? now()));
-    $validityDate = date('M d, Y', strtotime($doc['validUntil'] ?? '+30 days'));
+    $validityDate = date('M d, Y', strtotime($doc['validUntil'] ?? '+7 days'));
 
     $items = $doc['items'] ?? [];
     $totalQty = 0;
@@ -36,6 +37,8 @@
     $discount = (float) ($fin['discount_amount'] ?? ($doc['discount'] ?? 0));
     $couponCode = $fin['coupon_code'] ?? ($doc['coupon_code'] ?? null);
     $merchandiseTotal = max(0, round($subtotal - $discount, 2));
+    $tax = (float) ($fin['tax_amount'] ?? ($fin['tax'] ?? ($doc['tax_amount'] ?? ($doc['tax'] ?? 0))));
+    $totalPayable = (float) ($fin['total_payable'] ?? ($fin['grand_total'] ?? ($doc['total_payable'] ?? ($doc['grandTotal'] ?? ($merchandiseTotal + $tax)))));
 
     $shipmentSummary = $doc['shipment_summary'] ?? [];
     $totalCbmFormatted = $shipmentSummary['total_cbm_formatted'] ?? ($doc['total_cbm_formatted'] ?? null);
@@ -413,7 +416,7 @@
             <tr>
                 <td style="width: 33.33%; padding: 4px 4px 2px 0;">
                     <div class="meta-label">VALIDITY</div>
-                    <div class="meta-val meta-val-red">30 Days ({{ $validityDate }})</div>
+                    <div class="meta-val meta-val-red">7 Days ({{ $validityDate }})</div>
                 </td>
                 <td style="width: 33.33%; padding: 4px 4px 2px 4px; vertical-align: top;">
                     <table style="width: 100%; border-collapse: collapse;">
@@ -498,13 +501,31 @@
                             <td class="totals-line" style="color: #475569; white-space: nowrap;">Shipping Charge:</td>
                             <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold; white-space: nowrap;">Excluded</td>
                         </tr>
-                        <tr>
-                            <td colspan="2"><div class="totals-divider"></div></td>
-                        </tr>
-                        <tr>
-                            <td class="totals-grand" style="color: #0f172a;">MERCHANDISE TOTAL:</td>
-                            <td class="totals-grand text-right totals-grand-num">${{ number_format($merchandiseTotal, 2) }} USD</td>
-                        </tr>
+                        @if($tax > 0)
+                            <tr>
+                                <td class="totals-line" style="color: #475569;">Export Duties &amp; Taxes:</td>
+                                <td class="totals-line text-right totals-num" style="color: #0f172a;">${{ number_format($tax, 2) }}</td>
+                            </tr>
+                            <tr>
+                                <td colspan="2"><div class="totals-divider"></div></td>
+                            </tr>
+                            <tr>
+                                <td class="totals-line" style="color: #475569; font-weight: bold;">MERCHANDISE TOTAL:</td>
+                                <td class="totals-line text-right totals-num" style="color: #0f172a; font-weight: bold;">${{ number_format($merchandiseTotal, 2) }} USD</td>
+                            </tr>
+                            <tr>
+                                <td class="totals-grand" style="color: #0f172a;">TOTAL PAYABLE AMOUNT:</td>
+                                <td class="totals-grand text-right totals-grand-num">${{ number_format($totalPayable, 2) }} USD</td>
+                            </tr>
+                        @else
+                            <tr>
+                                <td colspan="2"><div class="totals-divider"></div></td>
+                            </tr>
+                            <tr>
+                                <td class="totals-grand" style="color: #0f172a;">MERCHANDISE TOTAL:</td>
+                                <td class="totals-grand text-right totals-grand-num">${{ number_format($merchandiseTotal, 2) }} USD</td>
+                            </tr>
+                        @endif
                     </table>
                 </div>
             </td>

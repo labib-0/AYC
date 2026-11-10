@@ -267,7 +267,11 @@ class OrderController extends ApiController
         $shippingCity = $request->input('shipping_city');
         $shippingRegion = $request->input('shipping_region');
         $shippingPostalCode = $request->input('shipping_postal_code');
-        $shippingCountryCode = $request->input('shipping_country_code', 'US');
+        $rawCountryInput = $request->input('shipping_country_code')
+            ?: ($request->input('shipping_country')
+            ?: ($request->input('country_code')
+            ?: ($request->input('country') ?: null)));
+        $shippingCountryCode = $rawCountryInput ? (\App\Services\Documents\DocumentHelper::resolveCountryCode($rawCountryInput) ?: strtoupper(trim($rawCountryInput))) : null;
         $notes = $request->input('notes');
 
         $shippingMethodReq = $request->input('shipping_method');

@@ -427,7 +427,9 @@ class Order extends Model
             'document_type' => strtolower($normalizedType),
             'title' => $docTitle,
             'date' => date('Y-m-d', strtotime($this->created_at ?: now())),
-            'valid_until' => date('Y-m-d', strtotime('+30 days', strtotime($this->created_at ?: now()))),
+            'valid_until' => in_array($normalizedType, ['PROFORMA_INVOICE', 'PI'])
+                ? date('Y-m-d', strtotime('+7 days', strtotime($this->created_at ?: now())))
+                : date('Y-m-d', strtotime('+30 days', strtotime($this->created_at ?: now()))),
             'related_invoice_number' => $invNumber,
             'pi_number' => $piNumber,
             'order_sheet_number' => $ordNumber,
@@ -447,14 +449,16 @@ class Order extends Model
                 'city' => $this->shipping_city,
                 'region' => $this->shipping_region,
                 'postal_code' => $this->shipping_postal_code,
-                'country_code' => $this->shipping_country_code,
+                'country_code' => DocumentHelper::resolveCountryCode($this->shipping_country_code) ?: $this->shipping_country_code,
+                'country_name' => DocumentHelper::resolveCountryName($this->shipping_country_code),
+                'country' => DocumentHelper::resolveCountryName($this->shipping_country_code),
             ],
             'notify_party' => [
                 'name' => $this->shipping_name,
                 'company_name' => $this->user?->company_name ?? $this->shipping_name,
                 'address' => $this->shipping_address1 . ($this->shipping_address2 ? ', ' . $this->shipping_address2 : ''),
                 'city' => $this->shipping_city,
-                'country' => $this->shipping_country_code,
+                'country' => DocumentHelper::resolveCountryName($this->shipping_country_code),
                 'contact' => "Email: {$this->email} | Phone: " . ($this->shipping_phone ?: 'N/A'),
             ],
             'logistics' => [
@@ -464,7 +468,7 @@ class Order extends Model
                     ? ($docDefaults['sea_port_of_loading'] ?? 'Chattogram Sea Port (CGP), Bangladesh')
                     : ($docDefaults['air_port_of_loading'] ?? 'Hazrat Shahjalal International Airport (DAC), Dhaka'),
                 'port_of_discharge' => ($this->shipping_city ?: 'Destination City') . ($isSea ? ' Sea Port' : ' Airport / Port'),
-                'final_destination' => ($this->shipping_city ?: 'Destination') . ', ' . ($this->shipping_country_code ?: 'US'),
+                'final_destination' => ($this->shipping_city ?: 'Destination') . ($this->shipping_country_code ? ', ' . DocumentHelper::resolveCountryName($this->shipping_country_code) : ''),
                 'terms_of_delivery' => ($docDefaults['incoterm'] ?? 'DAP') . ' (Delivered at Place, Incoterms 2020)',
                 'mode_of_shipment' => $isSea
                     ? 'Ocean Freight Vessel (Akij Logistics LCL Container)'

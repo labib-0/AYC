@@ -331,7 +331,13 @@ class ProformaInvoiceService
         $discount = (float) $order->discount_amount;
         $shipping = 0.00; // Confirmed business rule: Shipping is excluded from PI total
         $merchandisePayable = max(0, round($subtotal - $discount, 2));
-        $grandTotal = $merchandisePayable; // Confirmed business rule: Shipping is excluded from PI total
+        $taxAmount = (float) ($order->tax_amount ?? 0.0);
+        $totalPayable = (float) ($order->total_amount ?: round($merchandisePayable + $taxAmount, 2));
+        $grandTotal = $totalPayable;
+
+        $rawCountry = $order->shipping_country_code ?: null;
+        $buyerCountryCode = $rawCountry ? DocumentHelper::resolveCountryCode($rawCountry) : null;
+        $buyerCountryName = DocumentHelper::resolveCountryName($rawCountry);
 
         return [
             'id' => "doc_PROFORMA_INVOICE_{$order->id}",
@@ -339,7 +345,7 @@ class ProformaInvoiceService
             'docType' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
             'date' => date('Y-m-d', strtotime($order->created_at ?: now())),
-            'validUntil' => date('Y-m-d', strtotime('+30 days', strtotime($order->created_at ?: now()))),
+            'validUntil' => date('Y-m-d', strtotime('+7 days', strtotime($order->created_at ?: now()))),
             'orderNumber' => $order->order_number,
             'order_id' => (string) $order->id,
             'companyName' => $order->user?->company_name ?? $order->shipping_name,
@@ -347,7 +353,7 @@ class ProformaInvoiceService
             'buyerEmail' => $order->email,
             'buyerPhone' => $order->shipping_phone,
             'buyerAddress' => $order->shipping_address1 . ($order->shipping_address2 ? ', ' . $order->shipping_address2 : ''),
-            'buyerCountry' => $order->shipping_country_code ?: 'United States',
+            'buyerCountry' => $buyerCountryName,
             'exporter' => DocumentHelper::getExporterProfile(),
             'buyer' => [
                 'name' => $order->shipping_name,
@@ -358,8 +364,8 @@ class ProformaInvoiceService
                 'city' => $order->shipping_city,
                 'region' => $order->shipping_region,
                 'postal_code' => $order->shipping_postal_code,
-                'country' => $order->shipping_country_code ?: 'United States',
-                'country_code' => $order->shipping_country_code ?: 'US',
+                'country' => $buyerCountryName,
+                'country_code' => $buyerCountryCode ?: ($rawCountry ?: null),
             ],
             'items' => $items,
             'shipment_summary' => $shipmentTotals,
@@ -374,7 +380,8 @@ class ProformaInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => 0.00, // Confirmed rule: Shipping excluded from PI total
                 'shipping_charge_text' => 'Excluded',
-                'tax_amount' => 0.00, // Mandatory B2B Export zero-rated tax
+                'tax_amount' => $taxAmount,
+                'tax' => $taxAmount,
                 'discount_amount' => $discount,
                 'coupon_code' => $order->coupon_code,
                 'coupon_discount_amount' => (float) ($order->coupon_discount_amount ?? max(0, $discount - (float) ($order->manual_discount_amount ?? 0))),
@@ -382,8 +389,8 @@ class ProformaInvoiceService
                 'paid_amount' => (float) ($order->paid_amount ?? ($order->payment_status === 'paid' ? $grandTotal : 0)),
                 'balance_due' => (float) max(0, round($grandTotal - ($order->paid_amount ?? ($order->payment_status === 'paid' ? $grandTotal : 0)), 2)),
                 'grand_total' => $grandTotal,
-                'total_payable' => $grandTotal,
-                'merchandise_total' => $grandTotal,
+                'total_payable' => $totalPayable,
+                'merchandise_total' => $merchandisePayable,
                 'amount_in_words' => DocumentHelper::numberToWords($grandTotal, $order->currency ?: 'USD'),
             ],
             'estimated_shipping_data' => [
@@ -401,12 +408,14 @@ class ProformaInvoiceService
             ],
             'subtotal' => $subtotal,
             'shipping' => 0.00, // Confirmed rule: Shipping excluded from PI calculation
-            'tax' => 0.00, // Mandatory B2B Export zero-rated tax
+            'tax' => $taxAmount,
+            'tax_amount' => $taxAmount,
             'discount' => $discount,
             'coupon_discount' => (float) ($order->coupon_discount_amount ?? 0),
             'manual_discount' => (float) ($order->manual_discount_amount ?? 0),
             'grandTotal' => $grandTotal,
-            'merchandise_total' => $grandTotal,
+            'total_payable' => $totalPayable,
+            'merchandise_total' => $merchandisePayable,
             'currency' => $order->currency ?: ($docDefaults['currency'] ?? 'USD'),
             'paymentTerms' => $order->payment_method === 'net_30' ? 'Commercial Credit Net 30' : ($order->payment_method === 'card' ? 'Prepaid Credit Card (Full in Advance)' : ($docDefaults['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)')),
             'shippingTerms' => $docDefaults['shipping_terms'] ?? 'Express Air Freight (DAP / DDP)',
@@ -521,7 +530,7 @@ class ProformaInvoiceService
             'docType' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
             'date' => date('Y-m-d', strtotime($quotation->created_at ?: now())),
-            'validUntil' => $quotation->valid_until ? $quotation->valid_until->format('Y-m-d') : date('Y-m-d', strtotime('+30 days')),
+            'validUntil' => $quotation->valid_until ? $quotation->valid_until->format('Y-m-d') : date('Y-m-d', strtotime('+7 days', strtotime($quotation->created_at ?: now()))),
             'quotationNumber' => $quotation->quotation_number,
             'rfqNumber' => $quotation->quote?->rfq_number,
             'companyName' => $quotation->company_name,
@@ -529,7 +538,7 @@ class ProformaInvoiceService
             'buyerEmail' => $quotation->buyer_email,
             'buyerPhone' => $quotation->buyer_phone,
             'buyerAddress' => "{$quotation->destination_city}, {$quotation->destination_country}",
-            'buyerCountry' => $quotation->destination_country,
+            'buyerCountry' => DocumentHelper::resolveCountryName($quotation->destination_country),
             'exporter' => DocumentHelper::getExporterProfile(),
             'buyer' => [
                 'name' => $quotation->buyer_name,

@@ -132,7 +132,7 @@ class OfferSheetService
             'buyerEmail' => $order->email,
             'buyerPhone' => $order->shipping_phone,
             'buyerAddress' => $order->shipping_address1 . ($order->shipping_address2 ? ', ' . $order->shipping_address2 : ''),
-            'buyerCountry' => $order->shipping_country_code ?: 'United States',
+            'buyerCountry' => DocumentHelper::resolveCountryName($order->shipping_country_code),
             'exporter' => DocumentHelper::getExporterProfile(),
             'items' => $items,
             'product_gallery' => $allGalleryImages,

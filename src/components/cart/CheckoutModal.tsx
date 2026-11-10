@@ -201,7 +201,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [postalCode, setPostalCode] = useState("");
-  const [country, setCountry] = useState("US");
+  const [country, setCountry] = useState("");
 
   // Shipping Service — internal defaults (not customer-facing selectors)
   const transportMethod: TransportMethod = "air";          // always air for Aramex; land ignored
@@ -309,7 +309,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         city: (savedAddr.city || "").trim(),
         state: (savedAddr.state || "").trim(),
         postalCode: (savedAddr.postal_code || "").trim(),
-        country: (savedAddr.country_code || "US").trim(),
+        country: (savedAddr.country_code || "").trim(),
       };
     }
 
@@ -384,7 +384,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     setCity(addr.city || "");
     setState(addr.state || "");
     setPostalCode(addr.postal_code || "");
-    setCountry(addr.country_code || "US");
+    setCountry(addr.country_code || "");
   }, []);
 
   // Load customer's saved addresses when modal opens

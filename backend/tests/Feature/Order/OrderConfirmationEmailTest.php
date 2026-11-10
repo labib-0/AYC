@@ -273,7 +273,7 @@ class OrderConfirmationEmailTest extends TestCase
             // Verify attachments
             $this->assertNotEmpty($mail->piPdfBinary);
             $this->assertStringStartsWith('%PDF-', $mail->piPdfBinary);
-            $this->assertStringStartsWith('AYC_PI_', $mail->piFilename);
+            $this->assertStringStartsWith('AYC_Proforma_Invoice_', $mail->piFilename);
 
             $this->assertNotEmpty($mail->offerPdfBinary);
             $this->assertStringStartsWith('%PDF-', $mail->offerPdfBinary);
@@ -345,7 +345,7 @@ class OrderConfirmationEmailTest extends TestCase
         $mail = new CustomerOrderConfirmationMail(
             $this->order,
             '%PDF-1.4 Mock PI',
-            'AYC_PI_PI-2026-990011.pdf',
+            'AYC_Proforma_Invoice_PI-2026-990011.pdf',
             '%PDF-1.4 Mock Offer Sheet',
             'AYC_Offer_Sheet_ORD-2026-990011.pdf'
         );
@@ -356,9 +356,11 @@ class OrderConfirmationEmailTest extends TestCase
         $this->assertStringContainsString('Commercial Buyer Ltd.', $html);
         $this->assertStringContainsString('ORD-2026-990011', $html);
         $this->assertStringContainsString('USD 2,650.00', $html);
+        $this->assertStringContainsString('Order Financial Summary', $html);
+        $this->assertStringContainsString('Total Payable Amount', $html);
 
         // 2. Attachments listed
-        $this->assertStringContainsString('AYC_PI_PI-2026-990011.pdf', $html);
+        $this->assertStringContainsString('AYC_Proforma_Invoice_PI-2026-990011.pdf', $html);
         $this->assertStringContainsString('AYC_Offer_Sheet_ORD-2026-990011.pdf', $html);
 
         // 3. Payment Instructions & Official Bank Details

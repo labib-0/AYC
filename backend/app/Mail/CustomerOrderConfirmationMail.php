@@ -31,7 +31,7 @@ class CustomerOrderConfirmationMail extends Mailable
     public function __construct(
         Order $order,
         ?string $piPdfBinary = null,
-        string $piFilename = 'AYC_PI.pdf',
+        string $piFilename = 'AYC_Proforma_Invoice.pdf',
         ?string $offerPdfBinary = null,
         string $offerFilename = 'AYC_Offer_Sheet.pdf'
     ) {

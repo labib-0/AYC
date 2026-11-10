@@ -22,7 +22,23 @@ COMMERCIAL ATTACHMENTS SUMMARY
 --------------------------------------------------
 Proforma Invoice: {{ $piFilename }}
 Offer Sheet:      {{ $offerFilename }}
-Order Total:      {{ $currency }} {{ number_format($order->total_amount, 2) }}
+
+--------------------------------------------------
+ORDER FINANCIAL SUMMARY
+--------------------------------------------------
+Merchandise Subtotal: {{ $currency }} {{ number_format($order->subtotal, 2) }}
+@if((float)($order->discount_amount ?? 0) > 0)
+Coupon Discount {{ $order->coupon_code ? "({$order->coupon_code})" : "" }}: -{{ $currency }} {{ number_format($order->discount_amount, 2) }}
+Net Merchandise Total: {{ $currency }} {{ number_format(max(0, $order->subtotal - $order->discount_amount), 2) }}
+@endif
+Shipping & Delivery:  @if((float)($order->shipping_cost ?? 0) > 0){{ $currency }} {{ number_format($order->shipping_cost, 2) }}@else Excluded (Arranged via WhatsApp / Email)@endif
+@if((float)($order->tax_amount ?? 0) > 0)
+Export Duties & Taxes (5%): {{ $currency }} {{ number_format($order->tax_amount, 2) }}
+@endif
+@if((float)($order->other_charges ?? 0) > 0)
+Other Logistics Charges: {{ $currency }} {{ number_format($order->other_charges, 2) }}
+@endif
+Total Payable Amount: {{ $currency }} {{ number_format($order->total_amount, 2) }}
 
 --------------------------------------------------
 BANK WIRE REMITTANCE INSTRUCTIONS ({{ $currency }})

@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 
 class CommercialPdfArtifactService
 {
-    public const LAYOUT_VERSION = 'v11.0_offer_sheet_fixed_7_day_validity_and_auto_gen';
+    public const LAYOUT_VERSION = 'v12.0_pi_7_day_validity_totals_reconciled';
 
     /**
      * Retrieve a cached commercial PDF artifact or render and persist it atomically.
@@ -28,7 +28,7 @@ class CommercialPdfArtifactService
         $cleanOrderNumber = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $order->order_number);
         if ($normalizedDocType === 'PROFORMA_INVOICE') {
             $piNumber = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($docPayload['docNumber'] ?? $docPayload['doc_number'] ?? "PI-{$cleanOrderNumber}"));
-            $filename = "AYC_PI_{$piNumber}.pdf";
+            $filename = "AYC_Proforma_Invoice_{$piNumber}.pdf";
         } elseif ($normalizedDocType === 'OFFER_SHEET' || $normalizedDocType === 'ORDER_SHEET') {
             $offerNumber = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($docPayload['doc_number'] ?? $docPayload['docNumber'] ?? "ORD-{$cleanOrderNumber}"));
             $filename = "AYC_Offer_Sheet_{$offerNumber}.pdf";
@@ -152,7 +152,7 @@ class CommercialPdfArtifactService
         $cacheFile = "{$cacheDir}/{$normalizedDocType}_{$fingerprint}.pdf";
         $cleanQuoteNumber = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $quotation->quotation_number);
         if ($normalizedDocType === 'PROFORMA_INVOICE') {
-            $filename = "AYC_PI_{$cleanQuoteNumber}.pdf";
+            $filename = "AYC_Proforma_Invoice_{$cleanQuoteNumber}.pdf";
         } elseif ($normalizedDocType === 'OFFER_SHEET' || $normalizedDocType === 'ORDER_SHEET') {
             $filename = "AYC_Offer_Sheet_{$cleanQuoteNumber}.pdf";
         } elseif ($normalizedDocType === 'QUOTATION') {

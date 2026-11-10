@@ -74,6 +74,10 @@ graph LR
 ```
 
 - **Proforma Invoices (PI)**: Downloadable immediately upon order placement for international bank wire transfer initiation.
+  - **Validity**: Strictly **7 calendar days** from generation date (`pi_expiry_at = pi_issue_at + 7 days`).
+  - **Canonical Filename**: `AYC_Proforma_Invoice_{piNumber}.pdf` (e.g. `AYC_Proforma_Invoice_PI-2026-EKGUQI.pdf`), free of duplicate `PI_PI-` prefixes.
+  - **Consignee Location**: Country names are dynamically resolved from standard ISO 3166-1 alpha-2 codes (e.g. `BD` -> `Bangladesh`) via `DocumentHelper::resolveCountryName()`.
+  - **Financial Breakdown**: Itemizes Merchandise Subtotal, Coupon Discounts, Net Merchandise Total, Shipping (Excluded / Arranged via WhatsApp), Export Duties & Taxes (5%), and Final Payable Amount.
 - **Commercial Invoices (CI) & Packing Lists**: Available once the consignment is packed and marked `shipped`.
 - **Product Offer Sheets**: High-resolution, multi-page specification brochures for every style contained within the buyer's active orders.
 

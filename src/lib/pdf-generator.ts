@@ -5,6 +5,7 @@ import { OrderRecord } from "@/services/order.service";
 import { CommercialDocument } from "@/types/b2b";
 import { deduplicateMediaUrls, getCanonicalMediaKey } from "@/lib/media";
 import { OFFICIAL_AYC_SITE_LOGO_DATA_URL, OFFICIAL_AYC_SITE_LOGO_PATH } from "@/lib/site-logo";
+import { getFullCountryName } from "@/lib/data/countries";
 import {
   extractProductSpecifications,
   extractProductSpecificationTiles,
@@ -67,12 +68,12 @@ function formatDate(dateStr?: string): string {
 }
 
 /**
- * Helper to compute 30 days from date
+ * Helper to compute 7 days from date (PI Validity)
  */
 function getExpiryDate(dateStr?: string): string {
   const base = dateStr ? new Date(dateStr) : new Date();
   const valid = isNaN(base.getTime()) ? new Date() : base;
-  valid.setDate(valid.getDate() + 30);
+  valid.setDate(valid.getDate() + 7);
   return valid.toLocaleDateString("en-US", {
     year: "numeric",
     month: "short",
@@ -1498,9 +1499,17 @@ export function generateProformaInvoiceDoc(
 
   const shippingAmount = isAramex ? (order.shipping_cost || 0) : 0;
   const discountVal = Number(order.discount_amount || 0);
-  const taxVal = 0; // Mandatory B2B Export zero-rated tax
+  const taxVal = Number(
+    order.tax_amount ||
+    (options as any)?.tax ||
+    (options as any)?.tax_amount ||
+    (options as any)?.financials?.tax_amount ||
+    0
+  );
   const merchandisePayable = Math.max(0, Number(order.subtotal || 0) - discountVal);
-  const grandTotal = isAramex && shippingAmount > 0 ? merchandisePayable + shippingAmount : merchandisePayable;
+  const grandTotal = isAramex && shippingAmount > 0
+    ? merchandisePayable + shippingAmount + taxVal
+    : merchandisePayable + taxVal;
 
   // 2. Exporter / Buyer Details (Two Columns)
   const colWidth = (contentWidth - 6) / 2;
@@ -1550,7 +1559,8 @@ export function generateProformaInvoiceDoc(
   doc.setTextColor(71, 85, 105);
   doc.text(`Attn: ${order.shipping_name || "Purchasing Manager"}`, buyerX + 3, y + 13.5);
   doc.text(`${(order.shipping_address1 || "Destination Address").slice(0, 36)}`, buyerX + 3, y + 17.5);
-  const buyerDest = [order.shipping_city, order.shipping_postal_code, order.shipping_country_code || "US"].filter(Boolean).join(", ");
+  const countryName = getFullCountryName(order.shipping_country_code || (options as any)?.buyerCountry || "");
+  const buyerDest = [order.shipping_city, order.shipping_postal_code, countryName].filter(Boolean).join(", ");
   doc.text(buyerDest || "International", buyerX + 3, y + 21.5);
   doc.text(`Email: ${order.email || "N/A"}`, buyerX + 3, y + 25.5);
   doc.text(`Phone: ${order.shipping_phone || "N/A"}`, buyerX + 3, y + 29.5);
@@ -1590,7 +1600,7 @@ export function generateProformaInvoiceDoc(
       { label: "Issue Date", value: issueDate },
       {
         label: "Validity",
-        value: `30 Days (${validityDate})`,
+        value: `7 Days (${validityDate})`,
         highlight: true,
         valueColor: [194, 65, 12],
       },
@@ -1677,7 +1687,8 @@ export function generateProformaInvoiceDoc(
 
   // Right side: Financial Totals Box
   const hasDiscount = discountVal > 0;
-  const boxHeight = (isAramex ? 25 : 20) + (hasDiscount ? 4.5 : 0);
+  const hasTax = taxVal > 0;
+  const boxHeight = (isAramex ? 25 : 20) + (hasDiscount ? 4.5 : 0) + (hasTax ? 9 : 0);
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
   doc.roundedRect(summaryX, y, summaryWidth, boxHeight, 1.5, 1.5, "FD");
@@ -1726,20 +1737,52 @@ export function generateProformaInvoiceDoc(
   doc.setTextColor(71, 85, 105);
   doc.text("Excluded", summaryX + summaryWidth - 3, subY, { align: "right" });
 
+  if (hasTax) {
+    subY += 4.5;
+    doc.setFontSize(8.2);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(71, 85, 105);
+    doc.text("Export Duties & Taxes:", summaryX + 3, subY);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.8);
+    doc.setTextColor(15, 23, 42);
+    doc.text(fmtUSD(taxVal), summaryX + summaryWidth - 3, subY, { align: "right" });
+  }
+
   // Divider
   subY += 2.5;
   doc.setDrawColor(203, 213, 225);
   doc.line(summaryX + 3, subY, summaryX + summaryWidth - 3, subY);
 
-  // Grand Total
-  subY += 4.5;
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(9);
-  doc.setTextColor(15, 23, 42);
-  doc.text(isAramex && shippingAmount > 0 ? "TOTAL PAYABLE:" : "MERCHANDISE TOTAL:", summaryX + 3, subY);
-  doc.setFontSize(10);
-  doc.setTextColor(30, 58, 138); // blue-900
-  doc.text(`${fmtUSD(grandTotal)} USD`, summaryX + summaryWidth - 3, subY, { align: "right" });
+  if (hasTax) {
+    subY += 4.5;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.2);
+    doc.setTextColor(71, 85, 105);
+    doc.text("MERCHANDISE TOTAL:", summaryX + 3, subY);
+    doc.setFontSize(8.8);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${fmtUSD(merchandisePayable)} USD`, summaryX + summaryWidth - 3, subY, { align: "right" });
+
+    subY += 4.5;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text("TOTAL PAYABLE:", summaryX + 3, subY);
+    doc.setFontSize(10);
+    doc.setTextColor(30, 58, 138); // blue-900
+    doc.text(`${fmtUSD(grandTotal)} USD`, summaryX + summaryWidth - 3, subY, { align: "right" });
+  } else {
+    // Grand Total
+    subY += 4.5;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9);
+    doc.setTextColor(15, 23, 42);
+    doc.text(isAramex && shippingAmount > 0 ? "TOTAL PAYABLE:" : "MERCHANDISE TOTAL:", summaryX + 3, subY);
+    doc.setFontSize(10);
+    doc.setTextColor(30, 58, 138); // blue-900
+    doc.text(`${fmtUSD(grandTotal)} USD`, summaryX + summaryWidth - 3, subY, { align: "right" });
+  }
 
   y += boxHeight + 5;
 
@@ -1925,7 +1968,8 @@ export function generateCommercialInvoiceDoc(order: OrderRecord, commercialDoc?:
   doc.text(buyerComp.slice(0, 36), buyerX, y + 9);
   doc.text(`Attn: ${buyerName}`.slice(0, 36), buyerX, y + 12.5);
   doc.text((order.shipping_address1 || commercialDoc?.buyerAddress || "Destination Address").slice(0, 36), buyerX, y + 16);
-  doc.text(`${order.shipping_city || ""} ${order.shipping_postal_code || ""}, ${order.shipping_country_code || commercialDoc?.buyerCountry || "US"}`.slice(0, 36), buyerX, y + 19.5);
+  const countryText = getFullCountryName(order.shipping_country_code || commercialDoc?.buyerCountry || "");
+  doc.text(`${order.shipping_city || ""} ${order.shipping_postal_code || ""}, ${countryText}`.trim().slice(0, 36), buyerX, y + 19.5);
   doc.text(`Email: ${order.email || commercialDoc?.buyerEmail || ""}`.slice(0, 36), buyerX, y + 23);
 
   // Pre-calculate Total CBM and Total Gross Weight from ordered items & packaging profiles
@@ -2291,7 +2335,7 @@ export function downloadProformaInvoicePDF(
   const doc = generateProformaInvoiceDoc(order, options);
   const cleanOrderNum = (order.order_number || "ORDER")
     .replace(/[^a-zA-Z0-9_-]/g, "_");
-  const filename = `AYAAN_PI_${cleanOrderNum}.pdf`;
+  const filename = `AYC_Proforma_Invoice_${cleanOrderNum}.pdf`;
   doc.save(filename);
 }
 
@@ -2356,15 +2400,15 @@ export async function generateCommercialDocumentPDFDoc(docData: CommercialDocume
     shipping_address1: docData.buyerAddress || "",
     shipping_city: "",
     shipping_postal_code: "",
-    shipping_country_code: docData.buyerCountry || "US",
+    shipping_country_code: docData.buyerCountry || "",
     payment_method: docData.payment_details?.payment_method || (docData.docType === "COMMERCIAL_INVOICE" ? "bank_transfer" : "proforma_invoice"),
     payment_details: docData.payment_details,
     subtotal: docData.subtotal || docData.goods_value || 0,
     subtotal_cents: Math.round((docData.subtotal || 0) * 100),
     shipping_cost: docData.shipping || 0,
     shipping_cents: Math.round((docData.shipping || 0) * 100),
-    tax_amount: 0,
-    tax_cents: 0,
+    tax_amount: Number(docData.tax || (docData as any).tax_amount || (docData as any).financials?.tax_amount || 0),
+    tax_cents: Math.round(Number(docData.tax || (docData as any).tax_amount || (docData as any).financials?.tax_amount || 0) * 100),
     discount_amount: docData.discount || 0,
     discount_cents: 0,
     total_amount: docData.grandTotal || docData.total_payable || docData.subtotal,
@@ -2398,7 +2442,7 @@ export async function generateCommercialDocumentPDFDoc(docData: CommercialDocume
   // Default: Proforma Invoice
   const doc = generateProformaInvoiceDoc(pseudoOrder, docData);
   const cleanOrderNum = (pseudoOrder.order_number || "ORDER").replace(/[^a-zA-Z0-9_-]/g, "_");
-  const filename = `AYAAN_PI_${cleanOrderNum}.pdf`;
+  const filename = `AYC_Proforma_Invoice_${cleanOrderNum}.pdf`;
   return { doc, filename };
 }
 

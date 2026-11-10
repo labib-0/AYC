@@ -30,16 +30,64 @@
         </div>
         <table width="100%" cellpadding="0" cellspacing="0" style="font-size: 13.5px; color: #0f172a;">
             <tr>
-                <td style="padding: 4px 0; font-weight: 500; color: #64748b; width: 160px;">Proforma Invoice (PI):</td>
+                <td style="padding: 4px 0; font-weight: 500; color: #64748b; width: 180px;">Proforma Invoice (PI):</td>
                 <td style="padding: 4px 0; font-weight: 600; color: #0f172a;">{{ $piFilename }}</td>
             </tr>
             <tr>
-                <td style="padding: 4px 0; font-weight: 500; color: #64748b;">Offer Sheet:</td>
+                <td style="padding: 4px 0; font-weight: 500; color: #64748b;">Commercial Offer Sheet:</td>
                 <td style="padding: 4px 0; font-weight: 600; color: #0f172a;">{{ $offerFilename }}</td>
             </tr>
+        </table>
+    </div>
+
+    <!-- Order Financial Summary -->
+    <div class="card" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px 20px; margin: 20px 0;">
+        <div class="card-title" style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; color: #64748b; margin: 0 0 12px 0;">
+            Order Financial Summary
+        </div>
+        <table width="100%" cellpadding="0" cellspacing="0" style="font-size: 13.5px; color: #0f172a;">
             <tr>
-                <td style="padding: 4px 0; font-weight: 500; color: #64748b;">Order Total:</td>
-                <td style="padding: 4px 0; font-weight: 700; color: #0f172a;">{{ $currency }} {{ number_format($order->total_amount, 2) }}</td>
+                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">Merchandise Subtotal:</td>
+                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">{{ $currency }} {{ number_format($order->subtotal, 2) }}</td>
+            </tr>
+            @if((float)($order->discount_amount ?? 0) > 0)
+            <tr>
+                <td style="padding: 5px 0; font-weight: 500; color: #15803d;">Coupon Discount {{ $order->coupon_code ? "({$order->coupon_code})" : "" }}:</td>
+                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #15803d;">-{{ $currency }} {{ number_format($order->discount_amount, 2) }}</td>
+            </tr>
+            <tr>
+                <td style="padding: 5px 0; font-weight: 600; color: #334155;">Net Merchandise Total:</td>
+                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">{{ $currency }} {{ number_format(max(0, $order->subtotal - $order->discount_amount), 2) }}</td>
+            </tr>
+            @endif
+            <tr>
+                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">Shipping &amp; Delivery:</td>
+                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #64748b;">
+                    @if((float)($order->shipping_cost ?? 0) > 0)
+                        {{ $currency }} {{ number_format($order->shipping_cost, 2) }}
+                    @else
+                        Excluded (Arranged via WhatsApp / Email)
+                    @endif
+                </td>
+            </tr>
+            @if((float)($order->tax_amount ?? 0) > 0)
+            <tr>
+                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">Export Duties &amp; Taxes (5%):</td>
+                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">{{ $currency }} {{ number_format($order->tax_amount, 2) }}</td>
+            </tr>
+            @endif
+            @if((float)($order->other_charges ?? 0) > 0)
+            <tr>
+                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">Other Logistics Charges:</td>
+                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">{{ $currency }} {{ number_format($order->other_charges, 2) }}</td>
+            </tr>
+            @endif
+            <tr>
+                <td colspan="2" style="padding: 8px 0 4px 0;"><div style="border-top: 1px solid #cbd5e1;"></div></td>
+            </tr>
+            <tr>
+                <td style="padding: 6px 0; font-weight: 700; font-size: 15px; color: #0f172a;">Total Payable Amount:</td>
+                <td style="padding: 6px 0; font-weight: 700; font-size: 15px; text-align: right; color: #0f172a;">{{ $currency }} {{ number_format($order->total_amount, 2) }}</td>
             </tr>
         </table>
     </div>
