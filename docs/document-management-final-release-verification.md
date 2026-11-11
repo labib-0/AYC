@@ -150,8 +150,9 @@ All feature test suites are fully integrated into `.github/workflows/deploy-prod
 
 ---
 
-## 6. Frontend Test Suite Results
+## 6. Verification Results: Frontend & Backend Automated Suites
 
+### A. Frontend Verification Suite (GitHub Actions & Local)
 ```bash
 # 1. TypeScript Static Typecheck
 $ npx tsc --noEmit
@@ -183,13 +184,30 @@ $ npx tsx tests/admin-drag-drop-reorder.test.ts # 14/14 passed
 $ node --test tests/deploy-production-script.test.mjs # 75/75 passed
 ```
 
+### B. Backend Commercial Document & Dynamic Tax Engine Suite
+The 5 designated PHPUnit feature test files run in an isolated PostgreSQL 16 container:
+```bash
+./vendor/bin/phpunit \
+  tests/Feature/Documents/DocumentSettingsApiTest.php \
+  tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php \
+  tests/Feature/Documents/DocumentMigrationUpgradeTest.php \
+  tests/Feature/Documents/CommercialInvoiceConsistencyTest.php \
+  tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
+```
+
+Key fixes and architectural alignments applied:
+1. **Dompdf Stream Compression in Testing**: `CommercialPdfArtifactService` applies `$compress = app()->environment('testing') ? 0 : 1;`, ensuring test assertions can perform string searches on binary PDF artifacts while production retains maximum zlib compression.
+2. **PostgreSQL Schema Conformance**: Explicitly supplied non-null attributes (`shipping_postal_code`, `line_total`, `currency`) in synthetic database seeding.
+3. **Temporal Invariance**: `Carbon::setTestNow()` guarantees that calendar-day validity tests remain mathematically exact across leap years and month boundaries regardless of runner system time.
+4. **Two-Phase Identity Snapshot Precision**: `DocumentHelper::getExporterProfile()` inspects both `office_address_formatted` and `office_address`, while preserving `null` tax rates on legacy orders without fabricating speculative percentages.
+
 ---
 
 ## 7. Production Isolation & Branch Safety Confirmation
 
 - **Active Branch**: `feature/document-management-tax-ledger`
 - **Authoritative Production Remote**: `ayaanclproject26-max/ayaan`
-- **Target Pull Request**: Draft PR targeting branch `main`
+- **Target Pull Request**: Draft PR #30 (`https://github.com/ayaanclproject26-max/ayaan/pull/30`) targeting branch `main`
 - **Existing Orders PR #29**: Strictly untouched.
 - **Production VPS**: Hostinger VPS `200.97.169.230` untouched. Deployment gates strictly prevent automatic deployment from feature branches or PRs.
 
