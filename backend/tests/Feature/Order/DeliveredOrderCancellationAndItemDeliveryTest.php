@@ -5,8 +5,10 @@ namespace Tests\Feature\Order;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -51,7 +53,27 @@ class DeliveredOrderCancellationAndItemDeliveryTest extends TestCase
             'is_super_admin' => false,
             'name' => 'Operations Officer',
             'email' => 'operations@ayaanclothing.com',
+            'status' => 'active',
         ]);
+
+        $permissions = [
+            'order.view' => ['name' => 'View Orders', 'module' => 'Orders', 'action' => 'view'],
+            'order.update_status' => ['name' => 'Update Status', 'module' => 'Orders', 'action' => 'update_status'],
+            'order.update_fulfillment' => ['name' => 'Update Fulfillment', 'module' => 'Orders', 'action' => 'update_fulfillment'],
+        ];
+
+        $permissionIds = [];
+        foreach ($permissions as $slug => $data) {
+            $p = Permission::firstOrCreate(['slug' => $slug], array_merge($data, ['is_system' => true]));
+            $permissionIds[] = $p->id;
+        }
+
+        $opsRole = Role::firstOrCreate(
+            ['slug' => 'operations_manager'],
+            ['name' => 'Operations Manager', 'description' => 'Operations Officer Role', 'is_system' => false]
+        );
+        $opsRole->permissions()->sync($permissionIds);
+        $this->regularAdmin->rbacRoles()->attach($opsRole->id);
 
         $this->warehouse = Warehouse::firstOrCreate(
             ['code' => 'WH-MAIN-01'],
