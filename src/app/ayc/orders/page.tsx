@@ -39,20 +39,24 @@ export default function AdminOrdersPage() {
   const [perPage, setPerPage] = useState<AdminPageSize>(DEFAULT_ADMIN_PAGE_SIZE);
   const [search, setSearch] = useState("");
   const [customerStatus, setCustomerStatus] = useState("all");
+  const [orderSource, setOrderSource] = useState("all");
   const [status, setStatus] = useState("all");
   const [paymentStatus, setPaymentStatus] = useState("all");
   const [datePreset, setDatePreset] = useState<DateFilterPreset>("all");
   const [dateFrom, setDateFrom] = useState<string | undefined>(undefined);
   const [dateTo, setDateTo] = useState<string | undefined>(undefined);
+  const hasHydratedUrlRef = useRef(false);
 
   // Sync initial filters from URL params if present
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || hasHydratedUrlRef.current) return;
     const params = new URLSearchParams(window.location.search);
     const initialPreset = params.get("date_preset");
     const initialFrom = params.get("date_from") || params.get("start_date");
     const initialTo = params.get("date_to") || params.get("end_date");
     const initialSearch = params.get("search");
+    const initialCustomerStatus = params.get("customer_status");
+    const initialOrderSource = params.get("order_source");
     const initialStatus = params.get("status");
     const initialPayment = params.get("payment_status");
     const initialPage = params.get("page");
@@ -63,16 +67,24 @@ export default function AdminOrdersPage() {
     if (initialFrom) setDateFrom(initialFrom);
     if (initialTo) setDateTo(initialTo);
     if (initialSearch) setSearch(initialSearch);
+    if (initialCustomerStatus) setCustomerStatus(initialCustomerStatus);
+    if (initialOrderSource && ["all", "storefront", "pos"].includes(initialOrderSource.toLowerCase())) {
+      setOrderSource(initialOrderSource.toLowerCase());
+    }
     if (initialStatus) setStatus(initialStatus);
     if (initialPayment) setPaymentStatus(initialPayment);
     if (initialPage && !isNaN(Number(initialPage))) setPage(Number(initialPage));
+
+    hasHydratedUrlRef.current = true;
   }, []);
 
-  // Update URL without full page reload when filters change
+  // Update URL without full page reload when filters change (only after initial URL hydration)
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || !hasHydratedUrlRef.current) return;
     const params = new URLSearchParams();
     if (search.trim()) params.set("search", search.trim());
+    if (customerStatus !== "all") params.set("customer_status", customerStatus);
+    if (orderSource !== "all") params.set("order_source", orderSource);
     if (status !== "all") params.set("status", status);
     if (paymentStatus !== "all") params.set("payment_status", paymentStatus);
     if (datePreset !== "all") params.set("date_preset", datePreset);
@@ -84,7 +96,7 @@ export default function AdminOrdersPage() {
 
     const newUrl = params.toString() ? `${window.location.pathname}?${params.toString()}` : window.location.pathname;
     window.history.replaceState(null, "", newUrl);
-  }, [search, status, paymentStatus, datePreset, dateFrom, dateTo, page]);
+  }, [search, customerStatus, orderSource, status, paymentStatus, datePreset, dateFrom, dateTo, page]);
 
   // Payment Proof Quick Review Modal State
   const [reviewOrder, setReviewOrder] = useState<OrderRecord | null>(null);
@@ -113,6 +125,7 @@ export default function AdminOrdersPage() {
           per_page: perPage,
           search: search.trim() || undefined,
           customer_status: customerStatus !== "all" ? customerStatus : undefined,
+          order_source: orderSource !== "all" ? orderSource : undefined,
           status: status !== "all" ? status : undefined,
           payment_status: paymentStatus !== "all" ? paymentStatus : undefined,
           date_preset: datePreset !== "all" ? datePreset : undefined,
@@ -147,7 +160,7 @@ export default function AdminOrdersPage() {
         isRefreshingRef.current = false;
       }
     }
-  }, [page, perPage, search, customerStatus, status, paymentStatus, datePreset, dateFrom, dateTo]);
+  }, [page, perPage, search, customerStatus, orderSource, status, paymentStatus, datePreset, dateFrom, dateTo]);
 
   useEffect(() => {
     loadData().catch(() => {});
@@ -175,6 +188,11 @@ export default function AdminOrdersPage() {
     setPage(1);
   };
 
+  const handleOrderSourceChange = (val: string) => {
+    setOrderSource(val);
+    setPage(1);
+  };
+
   const handleStatusChange = (val: string) => {
     setStatus(val);
     setPage(1);
@@ -195,6 +213,7 @@ export default function AdminOrdersPage() {
   const handleResetFilters = () => {
     setSearch("");
     setCustomerStatus("all");
+    setOrderSource("all");
     setStatus("all");
     setPaymentStatus("all");
     setDatePreset("all");
@@ -228,6 +247,7 @@ export default function AdminOrdersPage() {
   const hasFilters =
     search.trim() !== "" ||
     customerStatus !== "all" ||
+    orderSource !== "all" ||
     status !== "all" ||
     paymentStatus !== "all" ||
     datePreset !== "all" ||
@@ -260,6 +280,8 @@ export default function AdminOrdersPage() {
           onDateChange={handleDateChange}
           customerStatus={customerStatus}
           onCustomerStatusChange={handleCustomerStatusChange}
+          orderSource={orderSource}
+          onOrderSourceChange={handleOrderSourceChange}
           status={status}
           onStatusChange={handleStatusChange}
           paymentStatus={paymentStatus}

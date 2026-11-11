@@ -336,6 +336,8 @@ class CanonicalCustomerOrderLifecycleTest extends TestCase
             Order::CUSTOMER_STATUS_WAITING_FOR_APPROVAL,
             Order::CUSTOMER_STATUS_ORDER_CONFIRMED,
             Order::CUSTOMER_STATUS_ON_SHIPMENT,
+            Order::CUSTOMER_STATUS_DELIVERED,
+            Order::CUSTOMER_STATUS_CANCELLED,
         ];
 
         // Create 5 orders covering each lifecycle state
@@ -402,9 +404,13 @@ class CanonicalCustomerOrderLifecycleTest extends TestCase
         $h3 = Order::factory()->create(['user_id' => $this->customerA->id, 'status' => 'completed', 'payment_status' => 'paid']);
         $this->assertEquals(Order::CUSTOMER_STATUS_ON_SHIPMENT, $h3->customer_status);
 
-        // Legacy 'delivered' -> ON_SHIPMENT
+        // 'delivered' -> DELIVERED
         $h4 = Order::factory()->create(['user_id' => $this->customerA->id, 'status' => 'delivered', 'payment_status' => 'paid']);
-        $this->assertEquals(Order::CUSTOMER_STATUS_ON_SHIPMENT, $h4->customer_status);
+        $this->assertEquals(Order::CUSTOMER_STATUS_DELIVERED, $h4->customer_status);
+
+        // 'cancelled' -> CANCELLED
+        $h5 = Order::factory()->create(['user_id' => $this->customerA->id, 'status' => 'cancelled']);
+        $this->assertEquals(Order::CUSTOMER_STATUS_CANCELLED, $h5->customer_status);
     }
 
     /**

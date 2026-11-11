@@ -27,6 +27,8 @@ const FILTER_TABS: { key: OrderFilter; label: string }[] = [
   { key: "WAITING_FOR_APPROVAL", label: "Waiting for Approval" },
   { key: "ORDER_CONFIRMED", label: "Order Confirmed" },
   { key: "ON_SHIPMENT", label: "On Shipment" },
+  { key: "DELIVERED", label: "Delivered" },
+  { key: "CANCELLED", label: "Cancelled" },
 ];
 
 function formatUSD(amount: number): string {
@@ -59,6 +61,12 @@ function CustomerOrdersContent() {
     }
     if (normalized === "ON_SHIPMENT" || normalized === "SHIPPED") {
       return "ON_SHIPMENT";
+    }
+    if (normalized === "DELIVERED") {
+      return "DELIVERED";
+    }
+    if (normalized === "CANCELLED" || normalized === "CANCELED" || normalized === "VOID") {
+      return "CANCELLED";
     }
     return "all";
   }, [statusParam]);
@@ -145,6 +153,8 @@ function CustomerOrdersContent() {
       WAITING_FOR_APPROVAL: 0,
       ORDER_CONFIRMED: 0,
       ON_SHIPMENT: 0,
+      DELIVERED: 0,
+      CANCELLED: 0,
     };
 
     for (const order of orders) {
@@ -364,12 +374,19 @@ function CustomerOrdersContent() {
 
                       {/* Canonical Customer Status */}
                       <td className="py-4 px-4">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.625rem] font-bold uppercase tracking-wider ${statusPres.badgeClass}`}
-                        >
-                          <StatusIcon size={12} className={statusPres.iconClass} />
-                          {statusPres.label}
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.625rem] font-bold uppercase tracking-wider ${statusPres.badgeClass}`}
+                          >
+                            <StatusIcon size={12} className={statusPres.iconClass} />
+                            {statusPres.label}
+                          </span>
+                          {order.delivery_summary?.is_partially_delivered && (
+                            <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+                              {order.delivery_summary.delivered_items}/{order.delivery_summary.total_items} styles delivered
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* View Action */}
@@ -425,12 +442,19 @@ function CustomerOrdersContent() {
 
                   {/* Exactly One Canonical Status Badge */}
                   <div className="flex items-center justify-between pt-1">
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.625rem] font-bold uppercase tracking-wider ${statusPres.badgeClass}`}
-                    >
-                      <StatusIcon size={12} className={statusPres.iconClass} />
-                      {statusPres.label}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[0.625rem] font-bold uppercase tracking-wider ${statusPres.badgeClass}`}
+                      >
+                        <StatusIcon size={12} className={statusPres.iconClass} />
+                        {statusPres.label}
+                      </span>
+                      {order.delivery_summary?.is_partially_delivered && (
+                        <span className="text-[10px] font-semibold text-sky-600 dark:text-sky-400">
+                          ({order.delivery_summary.delivered_items}/{order.delivery_summary.total_items})
+                        </span>
+                      )}
+                    </div>
 
                     <Link
                       href={`/dashboard/orders/${order.id}`}

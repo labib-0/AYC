@@ -262,6 +262,8 @@ class AramexShippingService implements ShippingProviderInterface
             'last_shipment_error' => null,
         ]);
 
+        $order->syncItemFulfillmentStates();
+
         // Audit Event
         OrderStatusEvent::create([
             'order_id' => $order->id,

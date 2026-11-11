@@ -11,6 +11,8 @@ export interface OrderToolbarProps {
   onDateChange: (preset: DateFilterPreset, dateFrom?: string, dateTo?: string) => void;
   customerStatus?: string;
   onCustomerStatusChange?: (val: string) => void;
+  orderSource?: string;
+  onOrderSourceChange?: (val: string) => void;
   status: string;
   onStatusChange: (val: string) => void;
   paymentStatus: string;
@@ -28,6 +30,8 @@ export default function OrderToolbar({
   onDateChange,
   customerStatus = "all",
   onCustomerStatusChange,
+  orderSource = "all",
+  onOrderSourceChange,
   status,
   onStatusChange,
   paymentStatus,
@@ -40,6 +44,8 @@ export default function OrderToolbar({
     datePreset !== "all" ||
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
+    customerStatus !== "all" ||
+    orderSource !== "all" ||
     status !== "all" ||
     paymentStatus !== "all";
 
@@ -96,6 +102,23 @@ export default function OrderToolbar({
             <option value="WAITING_FOR_APPROVAL">Waiting for Approval</option>
             <option value="ORDER_CONFIRMED">Order Confirmed</option>
             <option value="ON_SHIPMENT">On Shipment</option>
+            <option value="DELIVERED">Delivered</option>
+            <option value="CANCELLED">Cancelled</option>
+          </select>
+        )}
+
+        {/* Order Channel / Source Filter */}
+        {onOrderSourceChange && (
+          <select
+            value={orderSource}
+            onChange={(e) => onOrderSourceChange(e.target.value)}
+            className="px-3 py-2 text-xs rounded-xl border border-border bg-card text-foreground focus:ring-1 focus:ring-primary outline-none cursor-pointer"
+            id="select-order-source"
+            aria-label="Filter by Order Channel"
+          >
+            <option value="all">All Channels</option>
+            <option value="storefront">Online Storefront</option>
+            <option value="pos">POS Counter</option>
           </select>
         )}
 

@@ -80,7 +80,11 @@ export default function OrderDetailHeader({
   const customerCompany = order.shipping_company || order.user?.company_name;
 
   const isPaid = order.payment_status === "paid";
-  const isTerminal = ["cancelled", "refunded", "delivered"].includes(order.status);
+  const isTerminal = ["cancelled", "refunded"].includes(order.status) || (order.status === "delivered" && !isSuperAdmin);
+  const canShowCancelAction = Boolean(onOpenCancelModal && (
+    (canCancel && !["cancelled", "refunded", "delivered"].includes(order.status)) ||
+    (isSuperAdmin && order.status === "delivered")
+  ));
   const isSea =
     order.transport_method?.toLowerCase() === "sea" ||
     order.shipping_method?.toLowerCase().includes("sea") ||
@@ -325,8 +329,8 @@ export default function OrderDetailHeader({
                   </button>
                 )}
 
-                {/* Destructive Action: Cancel Order */}
-                {canCancel && !isTerminal && onOpenCancelModal && (
+                {/* Destructive Action: Cancel Order / Delivered Order Return */}
+                {canShowCancelAction && onOpenCancelModal && (
                   <>
                     <div className="my-1 border-t border-border/50" />
                     <button
@@ -339,7 +343,7 @@ export default function OrderDetailHeader({
                       id="btn-actions-cancel-order"
                     >
                       <Ban size={14} />
-                      <span>Cancel Order...</span>
+                      <span>{order.status === "delivered" ? "Cancel Delivered Order (Return)..." : "Cancel Order..."}</span>
                     </button>
                   </>
                 )}
