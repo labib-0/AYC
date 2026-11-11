@@ -46,6 +46,14 @@ class DocumentMigrationUpgradeTest extends TestCase
         $order5pctId = DB::table('orders')->insertGetId([
             'order_number' => 'ORD-HIST-005',
             'user_id' => $user->id,
+            'email' => 'buyer5@test.com',
+            'shipping_name' => 'Historical Buyer 5',
+            'shipping_address1' => '123 Test St',
+            'shipping_city' => 'Test City',
+            'shipping_postal_code' => '12345',
+            'shipping_country_code' => 'US',
+            'currency' => 'USD',
+            'fulfillment_status' => 'unfulfilled',
             'subtotal' => 1000.00,
             'discount_amount' => 0.00,
             'tax_amount' => 50.00,
@@ -61,6 +69,14 @@ class DocumentMigrationUpgradeTest extends TestCase
         $order0pctId = DB::table('orders')->insertGetId([
             'order_number' => 'ORD-HIST-000',
             'user_id' => $user->id,
+            'email' => 'buyer0@test.com',
+            'shipping_name' => 'Historical Buyer 0',
+            'shipping_address1' => '123 Test St',
+            'shipping_city' => 'Test City',
+            'shipping_postal_code' => '12345',
+            'shipping_country_code' => 'US',
+            'currency' => 'USD',
+            'fulfillment_status' => 'unfulfilled',
             'subtotal' => 1500.00,
             'discount_amount' => 100.00,
             'tax_amount' => 0.00,
@@ -76,6 +92,14 @@ class DocumentMigrationUpgradeTest extends TestCase
         $orderUnprovenId = DB::table('orders')->insertGetId([
             'order_number' => 'ORD-HIST-UNPROVEN',
             'user_id' => $user->id,
+            'email' => 'buyerunproven@test.com',
+            'shipping_name' => 'Historical Buyer Unproven',
+            'shipping_address1' => '123 Test St',
+            'shipping_city' => 'Test City',
+            'shipping_postal_code' => '12345',
+            'shipping_country_code' => 'US',
+            'currency' => 'USD',
+            'fulfillment_status' => 'unfulfilled',
             'subtotal' => 2000.00,
             'discount_amount' => 0.00,
             'tax_amount' => 76.50,
@@ -91,6 +115,9 @@ class DocumentMigrationUpgradeTest extends TestCase
         $quote5pctId = DB::table('quotations')->insertGetId([
             'quotation_number' => 'QUO-HIST-005',
             'user_id' => $user->id,
+            'buyer_name' => 'Historical Buyer',
+            'buyer_email' => 'buyer@test.com',
+            'company_name' => 'Historical Corp',
             'subtotal' => 2000.00,
             'discount_total' => 200.00,
             'tax_amount' => 90.00,
@@ -105,6 +132,9 @@ class DocumentMigrationUpgradeTest extends TestCase
         $quote0pctId = DB::table('quotations')->insertGetId([
             'quotation_number' => 'QUO-HIST-000',
             'user_id' => $user->id,
+            'buyer_name' => 'Historical Buyer',
+            'buyer_email' => 'buyer@test.com',
+            'company_name' => 'Historical Corp',
             'subtotal' => 500.00,
             'discount_total' => 0.00,
             'tax_amount' => 0.00,
@@ -173,3 +203,4 @@ class DocumentMigrationUpgradeTest extends TestCase
         $this->migration->up();
     }
 }
+

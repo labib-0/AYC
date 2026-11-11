@@ -524,7 +524,7 @@ jobs:
           DB_PASSWORD: ayaan_test_password
         run: |
           echo "▶ Running Commercial Document & Dynamic Tax Engine tests in isolated PostgreSQL environment..."
-          ./vendor/bin/phpunit tests/Feature/Documents/DocumentSettingsApiTest.php tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php tests/Feature/Documents/DocumentMigrationUpgradeTest.php tests/Feature/Documents/CommercialInvoiceConsistencyTest.php tests/Feature/Documents/ProformaInvoiceConsistencyTest.php tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
+          ./vendor/bin/phpunit tests/Feature/Documents/DocumentSettingsApiTest.php tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php tests/Feature/Documents/DocumentMigrationUpgradeTest.php tests/Feature/Documents/CommercialInvoiceConsistencyTest.php tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
 
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:

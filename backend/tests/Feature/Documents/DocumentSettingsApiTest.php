@@ -44,9 +44,10 @@ class DocumentSettingsApiTest extends TestCase
             'name' => 'Super Administrator',
             'email' => 'superadmin@ayaanclothing.com',
             'role' => 'admin',
+            'is_super_admin' => true,
         ]);
         if ($superAdminRole) {
-            $this->superAdmin->roles()->syncWithoutDetaching([$superAdminRole->id]);
+            $this->superAdmin->rbacRoles()->syncWithoutDetaching([$superAdminRole->id]);
         }
 
         // Authorized admin with documents.manage
@@ -57,8 +58,9 @@ class DocumentSettingsApiTest extends TestCase
             'name' => 'Document Manager Admin',
             'email' => 'docmgr@ayaanclothing.com',
             'role' => 'admin',
+            'is_super_admin' => false,
         ]);
-        $this->authorizedAdmin->roles()->syncWithoutDetaching([$customRole->id]);
+        $this->authorizedAdmin->rbacRoles()->syncWithoutDetaching([$customRole->id]);
 
         // Unauthorized admin
         $emptyRole = Role::firstOrCreate(['slug' => 'restricted_admin'], ['name' => 'Restricted Admin']);
@@ -66,8 +68,9 @@ class DocumentSettingsApiTest extends TestCase
             'name' => 'Restricted Admin',
             'email' => 'restricted@ayaanclothing.com',
             'role' => 'admin',
+            'is_super_admin' => false,
         ]);
-        $this->unauthorizedAdmin->roles()->syncWithoutDetaching([$emptyRole->id]);
+        $this->unauthorizedAdmin->rbacRoles()->syncWithoutDetaching([$emptyRole->id]);
 
         // Standard customer
         $this->customer = User::factory()->create([

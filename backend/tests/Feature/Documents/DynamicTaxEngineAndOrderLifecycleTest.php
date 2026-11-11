@@ -62,7 +62,6 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'name' => 'Organic Cotton Hoodie',
             'sku' => 'HOODIE-ORG-001',
             'wholesale_price' => $price,
-            'is_published' => true,
         ]);
     }
 
@@ -80,7 +79,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'tax_amount' => 0.00,
             'shipping_cost' => 0.00,
             'total_amount' => 1800.00,
-            'document_snapshot' => DocumentHelper::captureSnapshotData(null, null, 0.00, 0.00),
+            'document_snapshot' => DocumentHelper::captureSnapshotData(taxRate: 0.00, taxAmount: 0.00, subtotal: 2000.00, discount: 200.00),
         ]);
 
         $this->assertEquals(0.00, (float) $order->tax_rate);
@@ -128,7 +127,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'tax_amount' => 90.00, // (2000 - 200) * 0.05 = 90.00
             'shipping_cost' => 0.00,
             'total_amount' => 1890.00,
-            'document_snapshot' => DocumentHelper::captureSnapshotData(null, null, 5.00, 90.00),
+            'document_snapshot' => DocumentHelper::captureSnapshotData(taxRate: 5.00, taxAmount: 90.00, subtotal: 2000.00, discount: 200.00),
         ]);
 
         $product = $this->createSampleProduct(50.00);
@@ -172,7 +171,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'tax_amount' => 137.09,
             'shipping_cost' => 150.00,
             'total_amount' => 3028.79, // Net 2741.70 + 137.09 + 150 = 3028.79
-            'document_snapshot' => DocumentHelper::captureSnapshotData(null, null, 5.00, 137.09),
+            'document_snapshot' => DocumentHelper::captureSnapshotData(taxRate: 5.00, taxAmount: 137.09, subtotal: 2964.00, discount: 222.30),
         ]);
 
         $product = $this->createSampleProduct(49.40);
@@ -218,7 +217,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'tax_amount' => 0.00,
             'shipping_cost' => 0.00,
             'total_amount' => 2741.70,
-            'document_snapshot' => DocumentHelper::captureSnapshotData(null, null, 0.00, 0.00),
+            'document_snapshot' => DocumentHelper::captureSnapshotData(taxRate: 0.00, taxAmount: 0.00, subtotal: 2000.00, discount: 200.00),
         ]);
 
         $product = $this->createSampleProduct(49.40);
@@ -271,7 +270,6 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
                 freezeIdentity: false,
                 subtotal: 1000.00,
                 discount: 100.00,
-                netMerchandise: 900.00,
                 taxRate: 5.00,
                 taxAmount: 45.00
             ),

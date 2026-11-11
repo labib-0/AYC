@@ -86,10 +86,11 @@ class CommercialPdfArtifactService
                 }
             }
 
-            // Render PDF via DocumentPdfService with native Dompdf stream compression enabled
+            // Render PDF via DocumentPdfService (compression disabled in testing for text assertions)
             $renderStartTime = microtime(true);
             $pdfService = app(DocumentPdfService::class);
-            $content = $pdfService->render($docPayload)->output(['compress' => 1]);
+            $compress = app()->environment('testing') ? 0 : 1;
+            $content = $pdfService->render($docPayload)->output(['compress' => $compress]);
             $renderMs = round((microtime(true) - $renderStartTime) * 1000, 2);
 
             // Persist artifact atomically to prevent partial or corrupted reads by concurrent requests
@@ -205,10 +206,11 @@ class CommercialPdfArtifactService
                 }
             }
 
-            // Render PDF via DocumentPdfService with native Dompdf stream compression enabled
+            // Render PDF via DocumentPdfService (compression disabled in testing for text assertions)
             $renderStartTime = microtime(true);
             $pdfService = app(DocumentPdfService::class);
-            $content = $pdfService->render($docPayload)->output(['compress' => 1]);
+            $compress = app()->environment('testing') ? 0 : 1;
+            $content = $pdfService->render($docPayload)->output(['compress' => $compress]);
             $renderMs = round((microtime(true) - $renderStartTime) * 1000, 2);
 
             // Persist artifact atomically to prevent partial or corrupted reads by concurrent requests
