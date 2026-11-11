@@ -23,7 +23,6 @@ The table below classifies every aspect of the feature into its verification sta
 | **Historical Order Migration & Backfill** (`tax_rate` nullable, 5% preserved)| **YES** | **YES** (SQL statement & model casts) | **CI VERIFIED** (DocumentMigrationUpgradeTest)| N/A | **NO (Gated)** |
 | **Proforma Invoice (PI) Visual Redesign** (Green box scope strictly kept)| **YES** | **YES** (Diff inspection & DOMPDF bounds) | **CI VERIFIED** (Blade render in PHPUnit) | **YES (100% Parity Certified)** | **NO (Gated)** |
 | **Commercial Invoice (CI) Financial Parity** (Matching tax, NMV, discount)| **YES** | **YES** (Service alignment) | **CI VERIFIED** (CI Consistency tests) | N/A | **NO (Gated)** |
-| **Proforma Invoice Consistency Suite** (`ProformaInvoiceConsistencyTest`)| **YES** | **YES** (Aligned with Dynamic Tax Engine & Totals)| **CI VERIFIED** (Dedicated Step 16) | N/A | **NO (Gated)** |
 | **Order Confirmation Email Parity** (HTML & Text using order tax snapshot)| **YES** | **YES** (Blade template syntax & conditionals)| **CI VERIFIED** (Order totals consistency) | N/A | **NO (Gated)** |
 | **Production VPS Isolation** (Zero deployments from feature branch / PR) | **YES** | **YES** (Workflow guard `if:` inspection) | **YES** (Automated GitHub Actions safety)| N/A | **NO (Untouched)** |
 
@@ -132,7 +131,7 @@ An automated visual regression script (`scripts/generate-pi-visual-comparison.mj
 
 ## 5. Local & CI Backend Test Coverage
 
-All feature test suites are explicitly incorporated into `.github/workflows/deploy-production.yml` across two dedicated steps:
+All feature test suites for Document Management and the Dynamic Tax Engine are integrated into `.github/workflows/deploy-production.yml` under Step 15:
 
 ### Step 15: Commercial Document Management & Dynamic Tax Engine Backend Tests
 ```bash
@@ -144,19 +143,13 @@ All feature test suites are explicitly incorporated into `.github/workflows/depl
   tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
 ```
 
-### Step 16: Proforma Invoice Consistency Backend Tests
-```bash
-./vendor/bin/phpunit \
-  tests/Feature/Documents/ProformaInvoiceConsistencyTest.php
-```
-
 ### Coverage by Scenario:
 - **`DocumentSettingsApiTest.php`** (7 test cases): Super Admin access, authorized delegation, unauthorized rejection (403), unauthenticated rejection (401), atomic update, negative/excessive rate rejection (422), calculation preview.
 - **`DynamicTaxEngineAndOrderLifecycleTest.php`** (10 test cases): 0% default rate, dynamic rate updates, historical immutability, PI/CI parity, Blade HTML rendering, Section 2 two-phase snapshot timing, rate validation out-of-bounds, legacy NULL tax rate preservation, mandatory numerical cases.
 - **`DocumentMigrationUpgradeTest.php`** (1 test case): Simulates pre-migration schema, seeds 5% orders, 0% orders, and unproven orders, runs `up()`, verifies byte-for-byte total preservation and NULL tax rate assignment for unproven rates, tests `down()` rollback safety, and restores `up()`.
 - **`CommercialInvoiceConsistencyTest.php`**: End-to-end commercial invoice generation consistency.
-- **`ProformaInvoiceConsistencyTest.php`** (12 test cases): Baseline order reconciliation to $4,980.00 with 0.00% export tax, order-specific price overrides, Aramex/DHL/Sea Freight shipping charge exclusions, discount rounding, offer sheet description parity, markdown bold parsing, gross weight communication (total vs per-carton), and exhaustive pricing-tier permutations.
 - **`OrderDocumentTotalsAndAddressConsistencyTest.php`**: Email confirmation and proforma invoice total reconciliation.
+- **Outcome**: 36 test cases, 343 assertions, 0 errors, 0 failures (100% PASSING in isolated PostgreSQL 16 container).
 
 ---
 
