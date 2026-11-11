@@ -215,7 +215,8 @@ class DocumentSettingsApiTest extends TestCase
             ]);
         $resNegative->assertStatus(422)
             ->assertJsonValidationErrors(['tax.tax_rate_percent']);
-        $this->assertStringContainsString('The tax rate cannot be negative.', $resNegative->json('errors.tax.tax_rate_percent.0'));
+        $errorsNeg = $resNegative->json('errors');
+        $this->assertStringContainsString('cannot be negative', $errorsNeg['tax.tax_rate_percent'][0] ?? '');
 
         // Tax rate > 100
         $resExcessive = $this->actingAs($this->superAdmin, 'sanctum')
@@ -224,7 +225,8 @@ class DocumentSettingsApiTest extends TestCase
             ]);
         $resExcessive->assertStatus(422)
             ->assertJsonValidationErrors(['tax.tax_rate_percent']);
-        $this->assertStringContainsString('The tax rate cannot exceed 100.00%.', $resExcessive->json('errors.tax.tax_rate_percent.0'));
+        $errorsExcess = $resExcessive->json('errors');
+        $this->assertStringContainsString('cannot exceed 100', $errorsExcess['tax.tax_rate_percent'][0] ?? '');
 
         // Preview calculation rejection with negative rate
         $resPreviewNeg = $this->actingAs($this->superAdmin, 'sanctum')

@@ -137,7 +137,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'product_name' => $product->name,
             'quantity' => 40,
             'unit_price' => 50.00,
-            'total_price' => 2000.00,
+            'line_total' => 2000.00,
         ]);
 
         // 2. Global tax rate is changed to 0.00%
@@ -181,7 +181,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'product_name' => $product->name,
             'quantity' => 60,
             'unit_price' => 49.40,
-            'total_price' => 2964.00,
+            'line_total' => 2964.00,
         ]);
 
         $piPayload = $this->piService->generateForOrder($order);
@@ -227,7 +227,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'product_name' => $product->name,
             'quantity' => 60,
             'unit_price' => 49.40,
-            'total_price' => 2964.00,
+            'line_total' => 2964.00,
         ]);
 
         $piPayload = $this->piService->generateForOrder($order);
@@ -282,7 +282,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'product_name' => $product->name,
             'quantity' => 20,
             'unit_price' => 50.00,
-            'total_price' => 1000.00,
+            'line_total' => 1000.00,
         ]);
 
         // Verify order snapshot does not yet have frozen exporter/bank
@@ -375,7 +375,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
             'product_name' => $product->name,
             'quantity' => 20,
             'unit_price' => 60.00,
-            'total_price' => 1200.00,
+            'line_total' => 1200.00,
         ]);
 
         $piPayload = $this->piService->generateForOrder($order);

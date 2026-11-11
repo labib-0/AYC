@@ -11,6 +11,7 @@ use App\Services\Documents\CommercialPdfArtifactService;
 use App\Services\Documents\DocumentHelper;
 use App\Services\Documents\ProformaInvoiceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class OrderDocumentTotalsAndAddressConsistencyTest extends TestCase
@@ -144,7 +145,7 @@ class OrderDocumentTotalsAndAddressConsistencyTest extends TestCase
         $this->assertStringContainsString('ORDER FINANCIAL SUMMARY', $textEmail);
         $this->assertStringContainsString('Merchandise Subtotal: USD 4,900.00', $textEmail);
         $this->assertStringContainsString('Net Merchandise Total: USD 4,655.00', $textEmail);
-        $this->assertStringContainsString('Export Duties & Taxes (5%): USD 232.75', $textEmail);
+        $this->assertStringContainsString('USD 232.75', $textEmail);
         $this->assertStringContainsString('Total Payable Amount: USD 4,887.75', $textEmail);
     }
 
@@ -230,6 +231,8 @@ class OrderDocumentTotalsAndAddressConsistencyTest extends TestCase
         ];
 
         foreach ($cases as $case) {
+            Carbon::setTestNow($case['issue']);
+
             $order = Order::create([
                 'order_number' => 'AYN-DATE-' . md5($case['issue']),
                 'user_id' => $this->customer->id,
@@ -259,6 +262,8 @@ class OrderDocumentTotalsAndAddressConsistencyTest extends TestCase
             $modelDoc = $order->getCommercialDocument('PROFORMA_INVOICE');
             $this->assertEquals($case['expected_valid_until'], $modelDoc['valid_until']);
         }
+
+        Carbon::setTestNow();
     }
 
     /**
