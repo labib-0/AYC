@@ -151,7 +151,10 @@ All feature test suites for Document Management, Dynamic Tax Engine, and Proform
 - **`CommercialInvoiceConsistencyTest.php`**: End-to-end commercial invoice generation consistency.
 - **`OrderDocumentTotalsAndAddressConsistencyTest.php`**: Email confirmation and proforma invoice total reconciliation.
 - **`ProformaInvoiceConsistencyTest.php`** (12 test cases): Canonical $4,980.00 order reconciliation, order-specific price overrides, positive Aramex shipping fee exclusion, positive DHL Express shipping exclusion, unpriced Sea Freight, discounts with rounding, Offer Sheet description and specification deduplication, spacing resolution, elimination of redundant Full Stock tiers, distinct configured pricing tiers preservation, gross weight presentation (total and per-carton), and exhaustive pricing tier permutations.
-- **Outcome**: 37 test cases, 348 assertions in Step 15 (observed in CI run `43107111157`), plus 12 test cases in Step 16 (100% PASSING in isolated PostgreSQL 16 container).
+- **Authoritative CI Run `43118393359` Results**:
+  - Step 15: `Run Commercial Document Management & Dynamic Tax Engine Backend Tests`: **OK (37 tests, 380 assertions)** in 21.90s.
+  - Step 16: `Run Proforma Invoice Consistency Backend Tests`: **OK (12 tests, 135 assertions)** in 9.69s.
+  - Total Document & Tax Feature Backend Assertions: **515 assertions across 49 test cases with 0 errors and 0 failures**.
 
 ---
 
@@ -160,18 +163,19 @@ All feature test suites for Document Management, Dynamic Tax Engine, and Proform
 ### Incident Root Cause:
 Between `2026-11-11T20:48:12Z` and `2026-11-11T21:07:26Z`, GitHub Actions suffered an upstream **`major_outage`** impacting runner orchestration and webhooks (`incident_id: dvy0t3mvh1lg`). Workflows `43095128697` and `43097612656` triggered during this window remained stuck in the `queued` state without job scheduling.
 
-### Upstream Restoration:
-Once GitHub resolved incident `dvy0t3mvh1lg`, workflow run `43107111157` ran to full green completion across all 3 jobs (Backend 4m20s, Frontend 2m53s, E2E 2m11s).
+### Upstream Restoration & Authoritative Passing CI Run:
+- Once GitHub resolved incident `dvy0t3mvh1lg`, subsequent workflow runs successfully executed across all runners.
+- **Authoritative Verified CI Run**: [Run #43118393359](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43118393359) on commit `e8f7e6402cd8eaed50fe626d5eb116beb3f09f64`.
+- **All 3 Workflow Jobs Completed with SUCCESS**:
+  - `Frontend Validation & Test Suite`: **SUCCESS** (2m40s)
+  - `Backend Validation & Test Suite (PHP 8.4 & PostgreSQL 16)`: **SUCCESS** (3m43s)
+  - `Full-Stack E2E Browser Verification (Real Daemons)`: **SUCCESS** (2m14s)
+  - `Production VPS Deployment`: **SKIPPED** (Safely gated for PR validation)
 
 ### Vercel Deployment Check Interpretation:
 - GitHub PR #30 status check rollup indicates `Vercel: Deployment was blocked`.
 - As defined in Section 1 of `AGENTS.md` (Tri-Tier Environment Model), Vercel deployments are decoupled preview-only environments isolated from the production backend and database.
 - The repository does not enforce Vercel as a required status check on `main`. The PR is officially marked `mergeable: "MERGEABLE"`, and authoritative CI validation is governed strictly by GitHub Actions `Production VPS CI/CD Deployment`.
-
-### Upstream Restoration:
-At `2026-11-11T21:07:26Z`, GitHub Status confirmed `indicator: none`, `description: "All Systems Operational"`. Pushing the updated workflow and test alignments to `feature/document-management-tax-ledger` triggers a clean CI synchronization run on PR #30 with full runner compute restored.
-
----
 
 ## 7. Stacked Pull Request Architecture & Merge Discipline
 
@@ -193,7 +197,13 @@ main (b42119b)
         ├── 680c0ec fix(tests): align order item line totals and time-mocking
         ├── c60b885 fix(tests): deterministically specify unfulfilled status
         ├── cb9557f fix(documents): preserve null tax rate on legacy snapshot
-        └── 6acb0ef docs(verification): update release verification with test fixes
+        ├── 6acb0ef docs(verification): update release verification with test fixes
+        ├── 5e59c76 test(ci): integrate PI consistency suite, add visual regression evidence
+        ├── eac2918 fix(tests): reconcile total_payable key and tax label assertion
+        ├── 5d56ee2 docs(verification): align workflow steps and certify 5-suite battery
+        ├── a0400b8 fix(documents): remove inferred historical tax rate, align PI consistency
+        ├── 809c5d2 fix(documents): preserve numeric fingerprint normalization for cache parity
+        └── e8f7e64 fix(tests): resolve brand relationship in offer sheet consistency test
 ```
 
 ### Mandatory Merge Order:
@@ -206,7 +216,10 @@ main (b42119b)
 
 ## 8. Final Classification
 
-- **CI Status**: **CI RECOVERED & READY FOR AUTOMATED RUNNERS**
+- **CI Status**: **100% PASSING IN GITHUB ACTIONS ([Run #43118393359](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43118393359))**
+- **Backend Test Suite (PHP 8.4 & PostgreSQL 16)**: **16/16 STEPS PASSED** (including 515 Document & Tax feature assertions)
+- **Frontend Test Suite (Next.js 16.3.2)**: **PASSED (0 Typecheck errors, 0 lint errors, build succeeded)**
+- **Full-Stack E2E Suite (42 scenarios)**: **PASSED**
 - **Financial Parity**: **FINANCIAL INTEGRITY & PARITY VERIFIED**
 - **PDF Visual Parity**: **STRICT SCOPE CERTIFIED (0 REGRESSIONS OUTSIDE PERMITTED CARD)**
 - **Release Readiness**: **VERIFIED — READY FOR PR #29 MERGE FOLLOWED BY PR #30 MERGE**
