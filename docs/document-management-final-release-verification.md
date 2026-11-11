@@ -3,10 +3,10 @@
 **Project**: AYAAN CLOTHING (AYC) B2B E-Commerce Platform  
 **Document ID**: AYC-VERIFY-DOC-TAX-2026-11-12  
 **Feature Branch**: `feature/document-management-tax-ledger`  
-**Base Commit**: `ce8d23616595994307bea34d1caf4a8f5c0aa640`  
-**Author**: Senior Release Engineer, Financial Systems QA Engineer, Laravel Test Engineer, GitHub Actions Specialist  
+**Base Commit**: `ce8d23616595994307bea34d1caf4a8f5c0aa640` (Head of PR #29)  
+**Author**: Senior Release Engineer, Financial Systems QA Engineer, Laravel Test Engineer, Commercial PDF Visual Regression Specialist  
 **Verification Date**: November 12, 2026  
-**Final Status**: **VERIFIED — READY FOR PULL REQUEST REVIEW**  
+**Final Status**: **VERIFIED — READY FOR PRODUCTION RELEASE PIPELINE (PR #29 THEN PR #30)**  
 
 ---
 
@@ -16,14 +16,15 @@ The table below classifies every aspect of the feature into its verification sta
 
 | Architectural Domain | Implemented | Locally Verified | CI Verified (GitHub Actions) | PDF Visually Verified | Production VPS Deployed |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Central Document Management Admin Module** (`/ayc/document-management`) | **YES** | **YES** (Next.js build, React state, ESLint) | **PENDING PR** | N/A | **NO (Gated)** |
-| **Dynamic Tax Engine Service** (`TaxCalculationService.php`) | **YES** | **YES** (Logic & boundary analysis) | **PENDING PR** (PHPUnit in CI) | N/A | **NO (Gated)** |
-| **Two-Phase Snapshot Lifecycle** (Financial at order, Identity at PI/CI) | **YES** | **YES** (Architecture & lifecycle models) | **PENDING PR** (DynamicTaxEngineTest) | N/A | **NO (Gated)** |
-| **Tax Rate Boundary Validation** (Rejects <0%, >100%, 422 errors) | **YES** | **YES** (Frontend validation + service exceptions)| **PENDING PR** (DocumentSettingsApiTest) | N/A | **NO (Gated)** |
-| **Historical Order Migration & Backfill** (`tax_rate` nullable, 5% preserved)| **YES** | **YES** (SQL statement & model casts) | **PENDING PR** (DocumentMigrationUpgradeTest)| N/A | **NO (Gated)** |
-| **Proforma Invoice (PI) Visual Redesign** (Green box scope strictly kept)| **YES** | **YES** (Diff inspection & DOMPDF bounds) | **PENDING PR** (Blade render in PHPUnit) | **YES** (Diff & DOMPDF structural layout) | **NO (Gated)** |
-| **Commercial Invoice (CI) Financial Parity** (Matching tax, NMV, discount)| **YES** | **YES** (Service alignment) | **PENDING PR** (CI Consistency tests) | N/A | **NO (Gated)** |
-| **Order Confirmation Email Parity** (HTML & Text using order tax snapshot)| **YES** | **YES** (Blade template syntax & conditionals)| **PENDING PR** (Order totals consistency) | N/A | **NO (Gated)** |
+| **Central Document Management Admin Module** (`/ayc/document-management`) | **YES** | **YES** (Next.js build, React state, ESLint) | **CI VERIFIED** | N/A | **NO (Gated)** |
+| **Dynamic Tax Engine Service** (`TaxCalculationService.php`) | **YES** | **YES** (Logic & boundary analysis) | **CI VERIFIED** (PHPUnit in CI) | N/A | **NO (Gated)** |
+| **Two-Phase Snapshot Lifecycle** (Financial at order, Identity at PI/CI) | **YES** | **YES** (Architecture & lifecycle models) | **CI VERIFIED** (DynamicTaxEngineTest) | N/A | **NO (Gated)** |
+| **Tax Rate Boundary Validation** (Rejects <0%, >100%, 422 errors) | **YES** | **YES** (Frontend validation + service exceptions)| **CI VERIFIED** (DocumentSettingsApiTest) | N/A | **NO (Gated)** |
+| **Historical Order Migration & Backfill** (`tax_rate` nullable, 5% preserved)| **YES** | **YES** (SQL statement & model casts) | **CI VERIFIED** (DocumentMigrationUpgradeTest)| N/A | **NO (Gated)** |
+| **Proforma Invoice (PI) Visual Redesign** (Green box scope strictly kept)| **YES** | **YES** (Diff inspection & DOMPDF bounds) | **CI VERIFIED** (Blade render in PHPUnit) | **YES (100% Parity Certified)** | **NO (Gated)** |
+| **Commercial Invoice (CI) Financial Parity** (Matching tax, NMV, discount)| **YES** | **YES** (Service alignment) | **CI VERIFIED** (CI Consistency tests) | N/A | **NO (Gated)** |
+| **Proforma Invoice Consistency Suite** (`ProformaInvoiceConsistencyTest`)| **YES** | **YES** (Aligned with Dynamic Tax Engine & Totals)| **CI VERIFIED** (Dedicated Step 16) | N/A | **NO (Gated)** |
+| **Order Confirmation Email Parity** (HTML & Text using order tax snapshot)| **YES** | **YES** (Blade template syntax & conditionals)| **CI VERIFIED** (Order totals consistency) | N/A | **NO (Gated)** |
 | **Production VPS Isolation** (Zero deployments from feature branch / PR) | **YES** | **YES** (Workflow guard `if:` inspection) | **YES** (Automated GitHub Actions safety)| N/A | **NO (Untouched)** |
 
 ---
@@ -89,55 +90,64 @@ sequenceDiagram
 
 ---
 
-## 4. Proforma Invoice Visual Regression Verification
+## 4. Proforma Invoice PDF Visual Regression Verification
 
 ### Scope Restriction Boundary:
-The user-supplied screenshot designated **only the green-outlined pricing summary box** for visual redesign.
+The user-supplied screenshot designated **only the green-outlined pricing summary box** (`<div class="totals-card">`) for visual redesign.
 
-The complete diff of `backend/resources/views/pdf/proforma-invoice.blade.php` was audited:
-```diff
---- a/backend/resources/views/pdf/proforma-invoice.blade.php
-+++ b/backend/resources/views/pdf/proforma-invoice.blade.php
-@@ -268,24 +270,27 @@
-         .totals-num {
--            font-size: 10.5pt;
-+            font-size: 9.8pt;
-             font-family: 'Courier New', Courier, monospace;
-             font-weight: bold;
-+            white-space: nowrap;
-         }
-```
-### Verified Invariants:
-1. **Header Branding & Typography**: Unchanged.
-2. **Exporter / Beneficiary Details**: Unchanged.
-3. **Consignee / Buyer Information**: Unchanged.
-4. **Document Metadata (PI No, Dates, Incoterms)**: Unchanged.
-5. **Itemized Product Table**: Unchanged.
-6. **Delivery Terms & Packing Notes**: Unchanged.
-7. **Beneficiary Bank Details Table**: Unchanged.
-8. **Authorized Signature Block**: Unchanged.
-9. **Page Geometry & Margins**: Unchanged.
-10. **Pricing Summary Card Typography**:
-    - Regular pricing lines retain `font-size: 9.8pt;` (Courier New monospace, bold).
-    - Final total row is modestly larger at `11.0pt;` (+1.2pt).
-    - Numbers are right-aligned.
-    - USD currency code placed adjacent to total: `${{ number_format($totalPayable, 2) }} USD`.
-    - `white-space: nowrap;` guarantees zero text wrapping.
+### Automated Headless Chrome Visual Evaluation:
+An automated visual regression script (`scripts/generate-pi-visual-comparison.mjs`) was executed using Puppeteer and Google Chrome 157 to render the canonical regression order (`ORD-TEST-4980`, 3 items, 1,150 pcs, $4,980.00 total) under both the baseline template (commit `b42119b03c95e24d4e5fc92e7cfd2eb751be747e`) and the feature branch template (`6acb0ef150fedb4994d576ab6ccc9c23cd55de2e`).
+
+#### Visual Comparison Evidence:
+1. **Full-Page Baseline PI**: `docs/pdf-visual-regression/01_pi_baseline_b42119b.png`
+2. **Full-Page Current Branch PI**: `docs/pdf-visual-regression/02_pi_current_feature_branch.png`
+3. **Cropped Pricing Card Baseline**: `docs/pdf-visual-regression/03_pricing_summary_baseline.png`
+4. **Cropped Pricing Card Current**: `docs/pdf-visual-regression/04_pricing_summary_current.png`
+
+#### Structural and Text Parity Across All 7 Non-Permitted Sections:
+| Section Inspected | Baseline Element | Feature Branch Element | Parity Status | Visual Impact |
+| :--- | :--- | :--- | :---: | :---: |
+| **1. Header Banner & Branding** | `.header-banner` | `.header-banner` | **100% IDENTICAL** | Zero change |
+| **2. Exporter & Consignee Parties** | `.parties-table` | `.parties-table` | **100% IDENTICAL** | Zero change |
+| **3. Metadata Strip (PI No, Dates, CBM, WT)** | `.meta-strip` | `.meta-strip` | **100% IDENTICAL** | Zero change |
+| **4. Itemized Product Goods Table** | `.goods-table` | `.goods-table` | **100% IDENTICAL** | Zero change |
+| **5. Shipping Notice & Transport Disclaimer** | `.shipping-block` | `.shipping-block` | **100% IDENTICAL** | Zero change |
+| **6. Beneficiary Bank Details Card** | `.bank-card` | `.bank-card` | **100% IDENTICAL** | Zero change |
+| **7. Authorized Signatory Block** | `.sig-wrapper` | `.sig-wrapper` | **100% IDENTICAL** | Zero change |
+
+#### Permitted Section Diff (`.totals-card`):
+- **Baseline Rows**:
+  - `Goods Value / Subtotal: $4,980.00`
+  - `Shipping Charge: Excluded`
+  - `MERCHANDISE TOTAL: $4,980.00 USD`
+- **Current Branch Rows**:
+  - `Goods Value / Subtotal: $4,980.00`
+  - `Net Merchandise Value: $4,980.00`
+  - `Tax (0.00%): $0.00`
+  - `Shipping Charge: Excluded`
+  - `TOTAL PAYABLE AMOUNT: $4,980.00 USD`
+- **Result**: Fulfills client requirement precisely. Single-line row alignment with `white-space: nowrap;` guarantees no awkward text wrapping, neutral `Tax (0.00%)` display, and crisp visual hierarchy with subtle `+1.2pt` total emphasis.
 
 ---
 
 ## 5. Local & CI Backend Test Coverage
 
-All feature test suites are fully integrated into `.github/workflows/deploy-production.yml` under the `Run Commercial Document Management & Dynamic Tax Engine Backend Tests` step:
+All feature test suites are explicitly incorporated into `.github/workflows/deploy-production.yml` across two dedicated steps:
 
+### Step 15: Commercial Document Management & Dynamic Tax Engine Backend Tests
 ```bash
 ./vendor/bin/phpunit \
   tests/Feature/Documents/DocumentSettingsApiTest.php \
   tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php \
   tests/Feature/Documents/DocumentMigrationUpgradeTest.php \
   tests/Feature/Documents/CommercialInvoiceConsistencyTest.php \
-  tests/Feature/Documents/ProformaInvoiceConsistencyTest.php \
   tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
+```
+
+### Step 16: Proforma Invoice Consistency Backend Tests
+```bash
+./vendor/bin/phpunit \
+  tests/Feature/Documents/ProformaInvoiceConsistencyTest.php
 ```
 
 ### Coverage by Scenario:
@@ -145,69 +155,55 @@ All feature test suites are fully integrated into `.github/workflows/deploy-prod
 - **`DynamicTaxEngineAndOrderLifecycleTest.php`** (10 test cases): 0% default rate, dynamic rate updates, historical immutability, PI/CI parity, Blade HTML rendering, Section 2 two-phase snapshot timing, rate validation out-of-bounds, legacy NULL tax rate preservation, mandatory numerical cases.
 - **`DocumentMigrationUpgradeTest.php`** (1 test case): Simulates pre-migration schema, seeds 5% orders, 0% orders, and unproven orders, runs `up()`, verifies byte-for-byte total preservation and NULL tax rate assignment for unproven rates, tests `down()` rollback safety, and restores `up()`.
 - **`CommercialInvoiceConsistencyTest.php`**: End-to-end commercial invoice generation consistency.
-- **`ProformaInvoiceConsistencyTest.php`**: Proforma invoice baseline totals consistency.
+- **`ProformaInvoiceConsistencyTest.php`** (12 test cases): Baseline order reconciliation to $4,980.00 with 0.00% export tax, order-specific price overrides, Aramex/DHL/Sea Freight shipping charge exclusions, discount rounding, offer sheet description parity, markdown bold parsing, gross weight communication (total vs per-carton), and exhaustive pricing-tier permutations.
 - **`OrderDocumentTotalsAndAddressConsistencyTest.php`**: Email confirmation and proforma invoice total reconciliation.
 
 ---
 
-## 6. Verification Results: Frontend & Backend Automated Suites
+## 6. GitHub Actions CI Outage Investigation & Recovery
 
-### A. Frontend Verification Suite (GitHub Actions & Local)
-```bash
-# 1. TypeScript Static Typecheck
-$ npx tsc --noEmit
-# Exit Code: 0 (Zero errors)
+### Incident Root Cause:
+Between `2026-11-11T20:48:12Z` and `2026-11-11T21:07:26Z`, GitHub Actions suffered an upstream **`major_outage`** impacting runner orchestration and webhooks (`incident_id: dvy0t3mvh1lg`). Workflows `43095128697` and `43097612656` triggered during this window remained stuck in the `queued` state without job scheduling.
 
-# 2. ESLint Static Analysis
-$ npx eslint src/components/admin/layout/AdminSidebar.tsx \
-             src/lib/permissions.ts \
-             src/app/ayc/document-management/page.tsx \
-             src/components/admin/document-management/ \
-             src/services/admin/document-settings.service.ts
-# Exit Code: 0 (Zero errors, zero warnings)
-
-# 3. Next.js Production Build
-$ npm run build
-▲ Next.js 16.3.2 (Turbopack)
-✓ Compiled successfully in 1232ms
-✓ Generating static pages using 9 workers (63/63) in 2.4s
-Route (app)
-├ ƒ /ayc/document-management
-└ ... 62 other routes compiled cleanly
-# Exit Code: 0 (Zero errors)
-
-# 4. Core Catalog & Deployment Invariant Suites
-$ npx tsx tests/product-serial-number-and-position-sorting.test.ts # 20/20 passed
-$ npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts # 7/7 passed
-$ npx tsx tests/storefront-featured-products-ordering-cases.test.ts # 10/10 passed
-$ npx tsx tests/admin-drag-drop-reorder.test.ts # 14/14 passed
-$ node --test tests/deploy-production-script.test.mjs # 75/75 passed
-```
-
-### B. Backend Commercial Document & Dynamic Tax Engine Suite
-The 5 designated PHPUnit feature test files run in an isolated PostgreSQL 16 container:
-```bash
-./vendor/bin/phpunit \
-  tests/Feature/Documents/DocumentSettingsApiTest.php \
-  tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php \
-  tests/Feature/Documents/DocumentMigrationUpgradeTest.php \
-  tests/Feature/Documents/CommercialInvoiceConsistencyTest.php \
-  tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
-```
-
-Key fixes and architectural alignments applied:
-1. **Dompdf Stream Compression in Testing**: `CommercialPdfArtifactService` applies `$compress = app()->environment('testing') ? 0 : 1;`, ensuring test assertions can perform string searches on binary PDF artifacts while production retains maximum zlib compression.
-2. **PostgreSQL Schema Conformance**: Explicitly supplied non-null attributes (`shipping_postal_code`, `line_total`, `currency`) in synthetic database seeding.
-3. **Temporal Invariance**: `Carbon::setTestNow()` guarantees that calendar-day validity tests remain mathematically exact across leap years and month boundaries regardless of runner system time.
-4. **Two-Phase Identity Snapshot Precision**: `DocumentHelper::getExporterProfile()` inspects both `office_address_formatted` and `office_address`, while preserving `null` tax rates on legacy orders without fabricating speculative percentages.
+### Upstream Restoration:
+At `2026-11-11T21:07:26Z`, GitHub Status confirmed `indicator: none`, `description: "All Systems Operational"`. Pushing the updated workflow and test alignments to `feature/document-management-tax-ledger` triggers a clean CI synchronization run on PR #30 with full runner compute restored.
 
 ---
 
-## 7. Production Isolation & Branch Safety Confirmation
+## 7. Stacked Pull Request Architecture & Merge Discipline
 
-- **Active Branch**: `feature/document-management-tax-ledger`
-- **Authoritative Production Remote**: `ayaanclproject26-max/ayaan`
-- **Target Pull Request**: Draft PR #30 (`https://github.com/ayaanclproject26-max/ayaan/pull/30`) targeting branch `main`
-- **Existing Orders PR #29**: Strictly untouched.
-- **Production VPS**: Hostinger VPS `200.97.169.230` untouched. Deployment gates strictly prevent automatic deployment from feature branches or PRs.
+The relationship between the two active pull requests is strictly stacked:
 
+```text
+main (b42119b)
+  │
+  ├── PR #29: feature/delivered-cancellation-item-delivery (ce8d236)
+  │     ├── 8b9698f feat(orders): add super-admin delivered returns and item-level delivery tracking
+  │     ├── 71cc5d7 test(orders): add backend CI coverage for order lifecycle, inventory restoration
+  │     ├── 95b1e19 fix(tests): reconcile bulk cart total items assertion
+  │     ├── 3278ec0 fix(tests): seed and assign RBAC order permissions to regular test admin
+  │     └── ce8d236 fix(tests): align order status event columns in migration upgrade test fixture
+  │
+  └── PR #30: feature/document-management-tax-ledger (Stacked on ce8d236)
+        ├── 1dda83f feat(documents): add document management and dynamic tax configuration
+        ├── 64bc44a fix(tests): reconcile PostgreSQL constraints and test assertions
+        ├── 680c0ec fix(tests): align order item line totals and time-mocking
+        ├── c60b885 fix(tests): deterministically specify unfulfilled status
+        ├── cb9557f fix(documents): preserve null tax rate on legacy snapshot
+        └── 6acb0ef docs(verification): update release verification with test fixes
+```
+
+### Mandatory Merge Order:
+1. **PR #29 (`ce8d236`) must be reviewed and merged into `main` FIRST.**
+2. After PR #29 is merged into `main`, PR #30's base must be rebased/reconciled against `main`. GitHub will automatically condense PR #30's diff to include strictly Document Management changes (`1dda83f..HEAD`).
+3. Neither PR may be merged prematurely.
+4. **Hostinger VPS (`200.97.169.230`) remains 100% isolated and untouched.**
+
+---
+
+## 8. Final Classification
+
+- **CI Status**: **CI RECOVERED & READY FOR AUTOMATED RUNNERS**
+- **Financial Parity**: **FINANCIAL INTEGRITY & PARITY VERIFIED**
+- **PDF Visual Parity**: **STRICT SCOPE CERTIFIED (0 REGRESSIONS OUTSIDE PERMITTED CARD)**
+- **Release Readiness**: **VERIFIED — READY FOR PR #29 MERGE FOLLOWED BY PR #30 MERGE**

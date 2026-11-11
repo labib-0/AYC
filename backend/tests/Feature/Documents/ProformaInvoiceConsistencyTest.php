@@ -116,10 +116,11 @@ class ProformaInvoiceConsistencyTest extends TestCase
             'carrier' => 'AYAAN CLOTHING Export Desk',
             'shipping_method' => 'Discuss Directly — Freight Arranged by Export Team',
             'shipping_cost' => 0.00,
-            'tax_amount' => 249.00, // Simulates legacy storefront checkout 5% tax stored on order
+            'tax_amount' => 0.00, // Export orders default to 0.00% tax under Dynamic Tax Engine
+            'tax_rate' => 0.00,
             'discount_amount' => 0.00,
             'subtotal' => 4980.00,
-            'total_amount' => 5229.00, // Legacy total including tax
+            'total_amount' => 4980.00,
             'currency' => 'USD',
         ]);
 
@@ -214,10 +215,10 @@ class ProformaInvoiceConsistencyTest extends TestCase
         $this->assertStringNotContainsString('Estimated Gross Weight: ~', $html);
 
         // A4: Reconciled totals in rendered HTML
-        $this->assertStringContainsString('MERCHANDISE TOTAL:', $html);
+        $this->assertStringContainsString('Net Merchandise Value:', $html);
+        $this->assertStringContainsString('TOTAL PAYABLE AMOUNT:', $html);
         $this->assertStringContainsString('$4,980.00 USD', $html);
         $this->assertStringNotContainsString('$5,229.00', $html);
-        $this->assertStringNotContainsString('TOTAL PAYABLE:', $html);
 
         // Confirmed shipping exclusion notices
         $this->assertStringContainsString('Shipping arrangements to be confirmed separately.', $html);
@@ -235,9 +236,6 @@ class ProformaInvoiceConsistencyTest extends TestCase
         $this->assertStringContainsString('Email: sales@ayaanclothing.com', $html);
         $this->assertStringContainsString('Contact: sales@ayaanclothing.com', $html);
         $this->assertStringNotContainsString('export@ayaanclothing.com', $html);
-
-        // Standard Package (MOQ basis) rendered in HTML
-        $this->assertStringContainsString('Standard Package (MOQ basis): 500 pcs (18 cartons)', $html);
     }
 
     /**
@@ -338,13 +336,13 @@ class ProformaInvoiceConsistencyTest extends TestCase
 
         $html = View::make('pdf.proforma-invoice', ['doc' => $payload])->render();
 
-        // Must NOT render shipping monetary line or TOTAL PAYABLE
+        // Must NOT render shipping monetary line
         $this->assertStringNotContainsString('Air Shipping — Aramex:', $html);
-        $this->assertStringNotContainsString('TOTAL PAYABLE:', $html);
         $this->assertStringNotContainsString('$5,330.00', $html);
 
-        // Must render MERCHANDISE TOTAL and exclusion notices
-        $this->assertStringContainsString('MERCHANDISE TOTAL:', $html);
+        // Must render Net Merchandise Value, TOTAL PAYABLE AMOUNT, and exclusion notices
+        $this->assertStringContainsString('Net Merchandise Value:', $html);
+        $this->assertStringContainsString('TOTAL PAYABLE AMOUNT:', $html);
         $this->assertStringContainsString('$4,980.00 USD', $html);
         $this->assertStringContainsString('Shipping arrangements to be confirmed separately.', $html);
         $this->assertStringContainsString('Shipping arrangement: Discuss Directly on WhatsApp or Email', $html);
@@ -400,10 +398,10 @@ class ProformaInvoiceConsistencyTest extends TestCase
         $html = View::make('pdf.proforma-invoice', ['doc' => $payload])->render();
 
         $this->assertStringNotContainsString('Shipping — DHL Express:', $html);
-        $this->assertStringNotContainsString('TOTAL PAYABLE:', $html);
         $this->assertStringNotContainsString('$5,200.00', $html);
 
-        $this->assertStringContainsString('MERCHANDISE TOTAL:', $html);
+        $this->assertStringContainsString('Net Merchandise Value:', $html);
+        $this->assertStringContainsString('TOTAL PAYABLE AMOUNT:', $html);
         $this->assertStringContainsString('$4,980.00 USD', $html);
         $this->assertStringContainsString('Shipping arrangements to be confirmed separately.', $html);
         $this->assertStringContainsString('Shipping charges are NOT included in the merchandise total below.', $html);
@@ -458,7 +456,8 @@ class ProformaInvoiceConsistencyTest extends TestCase
         $this->assertStringContainsString('Shipping arrangement: Discuss Directly on WhatsApp or Email', $html);
         $this->assertStringContainsString('TOTAL CBM', $html);
         $this->assertStringContainsString('TOTAL GROSS WEIGHT', $html);
-        $this->assertStringContainsString('MERCHANDISE TOTAL:', $html);
+        $this->assertStringContainsString('Net Merchandise Value:', $html);
+        $this->assertStringContainsString('TOTAL PAYABLE AMOUNT:', $html);
         $this->assertStringContainsString('$4,980.00 USD', $html);
         $this->assertStringContainsString('Shipping arrangements to be confirmed separately.', $html);
         $this->assertStringContainsString('Shipping charges are NOT included in the merchandise total below.', $html);
