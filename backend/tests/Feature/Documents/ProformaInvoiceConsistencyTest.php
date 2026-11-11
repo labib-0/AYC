@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Documents;
 
+use App\Models\Brand;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
@@ -511,10 +512,15 @@ class ProformaInvoiceConsistencyTest extends TestCase
      */
     public function test_offer_sheet_description_parity_and_spec_deduplication(): void
     {
+        $brand = Brand::firstOrCreate(
+            ['slug' => 'old-navy'],
+            ['name' => 'Old Navy', 'is_active' => true]
+        );
+
         $product = Product::factory()->create([
             'name' => 'Mens Sherpa Fleece Jacket',
             'sku' => 'SHERPA-001',
-            'brand' => 'Old Navy',
+            'brand_id' => $brand->id,
             'wholesale_price' => 7.00,
             'moq' => 50,
             'material' => 'Fabric / Composition: 65% Cotton, 35% Polyster',
