@@ -103,10 +103,8 @@ class OrderItemDeliveryMigrationUpgradeTest extends TestCase
             DB::table('order_status_events')->insert([
                 'order_id' => $deliveredOrderWithEvent->id,
                 'event_type' => 'status_delivered',
-                'from_status' => 'shipped',
-                'to_status' => 'delivered',
                 'user_id' => $this->admin->id,
-                'note' => 'Authentic carrier delivery confirmed',
+                'message' => 'Authentic carrier delivery confirmed',
                 'created_at' => '2026-10-15 14:35:00',
                 'updated_at' => '2026-10-15 14:35:00',
             ]);
