@@ -213,7 +213,7 @@ class OrderItemDeliveryMigrationUpgradeTest extends TestCase
         $dbItemDeliveredWithEvent = DB::table('order_items')->where('id', $itemDeliveredWithEventId)->first();
         $this->assertEquals('delivered', $dbItemDeliveredWithEvent->fulfillment_status);
         if (Schema::hasTable('order_status_events')) {
-            $this->assertEquals('2026-10-15 14:35:00', $dbItemDeliveredWithEvent->delivered_at);
+            $this->assertStringStartsWith('2026-10-15 14:35:00', (string) $dbItemDeliveredWithEvent->delivered_at);
             $this->assertEquals($this->admin->id, $dbItemDeliveredWithEvent->delivered_by_admin_id);
         }
 

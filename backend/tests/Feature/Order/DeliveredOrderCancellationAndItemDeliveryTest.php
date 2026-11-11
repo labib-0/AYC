@@ -240,8 +240,12 @@ class DeliveredOrderCancellationAndItemDeliveryTest extends TestCase
             'payment_status' => 'paid',
         ]);
 
-        $this->expectException(\DomainException::class);
-        $order->delete();
+        try {
+            $order->delete();
+            $this->fail('Expected DomainException was not thrown on delivered order deletion');
+        } catch (\DomainException $e) {
+            $this->assertStringContainsString('cannot be deleted', $e->getMessage());
+        }
 
         // Ensure record still exists
         $this->assertDatabaseHas('orders', ['id' => $order->id]);

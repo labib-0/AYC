@@ -20,8 +20,15 @@ return new class extends Migration
                 if (!Schema::hasColumn('order_items', 'delivered_by_admin_id')) {
                     $table->foreignId('delivered_by_admin_id')->nullable()->constrained('users')->nullOnDelete()->after('delivered_at');
                 }
-                $table->index(['order_id', 'fulfillment_status'], 'order_items_order_fulfillment_idx');
             });
+
+            try {
+                Schema::table('order_items', function (Blueprint $table) {
+                    $table->index(['order_id', 'fulfillment_status'], 'order_items_order_fulfillment_idx');
+                });
+            } catch (\Throwable $e) {
+                // Index may already exist
+            }
 
             // Authoritative, non-fabricating historical backfill:
             // 1. Existing delivered orders: Align line items with parent delivered status.
@@ -86,13 +93,15 @@ return new class extends Migration
     public function down(): void
     {
         if (Schema::hasTable('order_items')) {
-            Schema::table('order_items', function (Blueprint $table) {
-                try {
+            try {
+                Schema::table('order_items', function (Blueprint $table) {
                     $table->dropIndex('order_items_order_fulfillment_idx');
-                } catch (\Throwable $e) {
-                    // Index already dropped or not present
-                }
+                });
+            } catch (\Throwable $e) {
+                // Index already dropped or not present
+            }
 
+            Schema::table('order_items', function (Blueprint $table) {
                 if (Schema::hasColumn('order_items', 'delivered_by_admin_id')) {
                     $table->dropConstrainedForeignId('delivered_by_admin_id');
                 }

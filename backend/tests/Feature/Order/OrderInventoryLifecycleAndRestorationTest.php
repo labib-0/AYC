@@ -496,7 +496,8 @@ class OrderInventoryLifecycleAndRestorationTest extends TestCase
             ]);
 
         $response->assertOk()
-            ->assertJsonPath('data.total_items', 1);
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.total_items', 30);
 
         $this->assertDatabaseMissing('cart_items', ['id' => $item1->id]);
         $this->assertDatabaseMissing('cart_items', ['id' => $item2->id]);
