@@ -424,5 +424,134 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
         $this->assertEquals(198.77, $calc725['tax_amount']); // 2741.70 * 0.0725 = 198.77325 -> 198.77
         $this->assertEquals(2940.47, round($calc725['net_merchandise_value'] + $calc725['tax_amount'], 2));
     }
+
+    /**
+     * CORRECTION A: Comprehensive regression verification for the 6 historical tax rate cases
+     * across both Proforma Invoice and Commercial Invoice Blade rendering and service generation.
+     */
+    public function test_11_six_historical_and_legacy_tax_rate_matrix_cases(): void
+    {
+        $ciService = app(\App\Services\Documents\CommercialInvoiceService::class);
+
+        // Case 1: 5% known historical order -> label Tax (5.00%), amount preserved
+        $order1 = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'order_number' => 'ORD-TAX-CASE-1',
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_rate' => 5.00,
+            'tax_amount' => 50.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1050.00,
+        ]);
+        $piPayload1 = $this->piService->generateForOrder($order1);
+        $this->assertEquals(5.00, $piPayload1['tax_rate']);
+        $this->assertEquals(50.00, (float) $piPayload1['tax']);
+        $this->assertEquals('Tax (5.00%)', $piPayload1['tax_label']);
+        $htmlPi1 = View::make('pdf.proforma-invoice', ['doc' => $piPayload1])->render();
+        $this->assertStringContainsString('Tax (5.00%):', $htmlPi1);
+        $this->assertStringContainsString('$50.00', $htmlPi1);
+        $ciPayload1 = $ciService->generateForOrder($order1);
+        $htmlCi1 = View::make('pdf.commercial-invoice', ['doc' => $ciPayload1])->render();
+        $this->assertStringContainsString('Tax (5.00%):', $htmlCi1);
+
+        // Case 2: 0% known historical order -> label Tax (0.00%), amount = 0
+        $order2 = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'order_number' => 'ORD-TAX-CASE-2',
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_rate' => 0.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1000.00,
+        ]);
+        $piPayload2 = $this->piService->generateForOrder($order2);
+        $this->assertEquals(0.00, $piPayload2['tax_rate']);
+        $this->assertEquals(0.00, (float) $piPayload2['tax']);
+        $this->assertEquals('Tax (0.00%)', $piPayload2['tax_label']);
+        $htmlPi2 = View::make('pdf.proforma-invoice', ['doc' => $piPayload2])->render();
+        $this->assertStringContainsString('Tax (0.00%):', $htmlPi2);
+        $this->assertStringContainsString('$0.00', $htmlPi2);
+
+        // Case 3: Positive tax with unknown rate (NULL) -> label Tax:, amount preserved, NOT 5% inferred
+        $order3 = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'order_number' => 'ORD-TAX-CASE-3',
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_rate' => null,
+            'tax_amount' => 38.50,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1038.50,
+        ]);
+        $piPayload3 = $this->piService->generateForOrder($order3);
+        $this->assertNull($piPayload3['tax_rate']);
+        $this->assertEquals(38.50, (float) $piPayload3['tax']);
+        $this->assertEquals('Tax', $piPayload3['tax_label']);
+        $htmlPi3 = View::make('pdf.proforma-invoice', ['doc' => $piPayload3])->render();
+        $this->assertStringContainsString('Tax:', $htmlPi3);
+        $this->assertStringNotContainsString('Tax (5.00%):', $htmlPi3);
+        $this->assertStringNotContainsString('Tax (', $htmlPi3);
+        $this->assertStringContainsString('$38.50', $htmlPi3);
+        $ciPayload3 = $ciService->generateForOrder($order3);
+        $htmlCi3 = View::make('pdf.commercial-invoice', ['doc' => $ciPayload3])->render();
+        $this->assertStringContainsString('Tax:', $htmlCi3);
+        $this->assertStringNotContainsString('Tax (5.00%):', $htmlCi3);
+
+        // Case 4: Zero tax with unknown rate (NULL) -> label Tax:, amount = 0
+        $order4 = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'order_number' => 'ORD-TAX-CASE-4',
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_rate' => null,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1000.00,
+        ]);
+        $piPayload4 = $this->piService->generateForOrder($order4);
+        $this->assertNull($piPayload4['tax_rate']);
+        $this->assertEquals(0.00, (float) $piPayload4['tax']);
+        $this->assertEquals('Tax', $piPayload4['tax_label']);
+        $htmlPi4 = View::make('pdf.proforma-invoice', ['doc' => $piPayload4])->render();
+        $this->assertStringContainsString('Tax:', $htmlPi4);
+        $this->assertStringNotContainsString('Tax (', $htmlPi4);
+
+        // Case 5: Missing legacy tax metadata -> graceful handling in direct Blade render
+        $rawDocWithoutTaxMeta = [
+            'doc_number' => 'PI-RAW-LEGACY',
+            'financials' => [
+                'subtotal' => 500.00,
+                'discount_amount' => 0.00,
+                'tax_amount' => 25.00, // positive tax without rate or label keys
+                'total_payable' => 525.00,
+            ],
+        ];
+        $htmlRawPi = View::make('pdf.proforma-invoice', ['doc' => $rawDocWithoutTaxMeta])->render();
+        $this->assertStringContainsString('Tax:', $htmlRawPi);
+        $this->assertStringNotContainsString('5.00%', $htmlRawPi);
+        $htmlRawCi = View::make('pdf.commercial-invoice', ['doc' => $rawDocWithoutTaxMeta])->render();
+        $this->assertStringContainsString('Tax:', $htmlRawCi);
+        $this->assertStringNotContainsString('5.00%', $htmlRawCi);
+
+        // Case 6: New order with explicit 0% rate -> label Tax (0.00%)
+        SystemSetting::set('default_tax_percentage', '0.00');
+        $order6 = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'order_number' => 'ORD-TAX-CASE-6',
+            'subtotal' => 2500.00,
+            'discount_amount' => 0.00,
+            'tax_rate' => 0.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 2500.00,
+        ]);
+        $piPayload6 = $this->piService->generateForOrder($order6);
+        $this->assertEquals(0.00, $piPayload6['tax_rate']);
+        $this->assertEquals('Tax (0.00%)', $piPayload6['tax_label']);
+        $htmlPi6 = View::make('pdf.proforma-invoice', ['doc' => $piPayload6])->render();
+        $this->assertStringContainsString('Tax (0.00%):', $htmlPi6);
+    }
 }
 

@@ -47,8 +47,11 @@
     $netMerchandise = max(0, round($subtotal - $discount, 2));
 
     $tax = (float) ($fin['tax_amount'] ?? ($fin['tax'] ?? ($doc['tax_amount'] ?? ($doc['tax'] ?? 0))));
-    $taxRate = (float) ($fin['tax_rate'] ?? ($doc['tax_rate'] ?? ($tax > 0 ? 5.00 : 0.00)));
-    $taxLabel = $fin['tax_label'] ?? ($doc['tax_label'] ?? sprintf('Tax (%.2f%%)', $taxRate));
+    // CORRECTION A: Never infer a 5% historical tax rate from a positive tax amount alone.
+    // $taxRate is strictly null when neither fin nor doc snapshots carry an explicit rate.
+    $taxRateRaw = $fin['tax_rate'] ?? ($doc['tax_rate'] ?? 'MISSING');
+    $taxRate = ($taxRateRaw === 'MISSING') ? null : (float) $taxRateRaw;
+    $taxLabel = $fin['tax_label'] ?? ($doc['tax_label'] ?? ($taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax'));
 
     // Authoritative CI Total Payable reconciles with order snapshot and PI:
     // CI Total Payable = Net Merchandise Value + Tax Amount + Admin-Confirmed Shipping Fee

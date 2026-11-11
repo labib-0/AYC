@@ -1,31 +1,15 @@
 {
-  "verifiedAt": "2026-11-11T21:28:18.242Z",
-  "baseCommit": "b42119b03c95e24d4e5fc92e7cfd2eb751be747e",
-  "featureCommit": "6acb0ef150fedb4994d576ab6ccc9c23cd55de2e",
-  "fixtureOrder": "ORD-TEST-4980",
-  "totalPayableReconciled": "$4,980.00 USD",
-  "visualScopeConstraint": "STRICT: Only .totals-card (.totals-table) modified",
-  "nonPermittedSectionsEvaluated": 7,
-  "nonPermittedSectionsPassed": 7,
-  "permittedSectionDiff": {
-    "baselineRows": [
-      "Goods Value / Subtotal: $4,980.00",
-      "Shipping Charge: Excluded",
-      "MERCHANDISE TOTAL: $4,980.00 USD"
-    ],
-    "currentRows": [
-      "Goods Value / Subtotal: $4,980.00",
-      "Net Merchandise Value: $4,980.00",
-      "Tax (0.00%): $0.00",
-      "Shipping Charge: Excluded",
-      "TOTAL PAYABLE AMOUNT: $4,980.00 USD"
-    ],
-    "justification": "Fulfills Client Requirement: explicit Net Merchandise Value, statutory Tax (0.00%) display, single-line alignment, and TOTAL PAYABLE AMOUNT."
+  "status": "BLOCKED",
+  "reason": "Missing required execution environment binaries for actual Blade-to-Dompdf rendering and rasterization",
+  "missing_prerequisites": [
+    "PHP CLI with Laravel Dompdf environment",
+    "Poppler utils (pdftoppm) or Ghostscript (gs)"
+  ],
+  "canonical_baseline_ref": "b42119b:backend/resources/views/pdf/proforma-invoice.blade.php",
+  "current_template_path": "backend/resources/views/pdf/proforma-invoice.blade.php",
+  "verified_source_diff": {
+    "outside_totals_card": "100% byte identical to b42119b",
+    "inside_totals_card": "Restricted pricing ledger refinement (.totals-card only)"
   },
-  "artifacts": {
-    "baselineFullPage": "01_pi_baseline_b42119b.png",
-    "currentFullPage": "02_pi_current_feature_branch.png",
-    "baselineTotalsCrop": "03_pricing_summary_baseline.png",
-    "currentTotalsCrop": "04_pricing_summary_current.png"
-  }
+  "timestamp": "2026-11-11T22:51:28.230Z"
 }

@@ -526,6 +526,20 @@ jobs:
           echo "▶ Running Commercial Document & Dynamic Tax Engine tests in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Documents/DocumentSettingsApiTest.php tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php tests/Feature/Documents/DocumentMigrationUpgradeTest.php tests/Feature/Documents/CommercialInvoiceConsistencyTest.php tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
 
+      - name: Run Proforma Invoice Consistency Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running ProformaInvoiceConsistencyTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Documents/ProformaInvoiceConsistencyTest.php
+
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:
     name: Full-Stack E2E Browser Verification (Real Daemons)
