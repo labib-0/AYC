@@ -575,9 +575,8 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $html = View::make('pdf.commercial-invoice', ['doc' => $payload])->render();
 
         $this->assertStringContainsString('$4,500.00', $html);
-        $this->assertStringContainsString('Shipping &amp; Freight:', $html);
+        $this->assertStringContainsString('Shipping Fee:', $html);
         $this->assertStringContainsString('$300.00', $html);
-        $this->assertStringContainsString('Tax / Surcharge:', $html);
         $this->assertStringContainsString('$180.00', $html);
         $this->assertStringContainsString('-$150.00', $html);
         $this->assertStringContainsString('TOTAL PAYABLE:', $html);

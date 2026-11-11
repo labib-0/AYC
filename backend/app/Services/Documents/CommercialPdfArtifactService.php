@@ -341,7 +341,14 @@ class CommercialPdfArtifactService
             ]);
         })->join('-');
 
-        $exporter = DocumentHelper::getExporterProfile();
+        $snapshot = $order->document_snapshot;
+        $exporter = (is_array($snapshot) && !empty($snapshot['exporter']))
+            ? $snapshot['exporter']
+            : DocumentHelper::getExporterProfile();
+        $bank = (is_array($snapshot) && !empty($snapshot['bank']))
+            ? $snapshot['bank']
+            : DocumentHelper::getDefaultBankProfile();
+
         $exporterFingerprint = implode('^', [
             $exporter['company_name'] ?? '',
             $exporter['address'] ?? '',
@@ -349,6 +356,10 @@ class CommercialPdfArtifactService
             $exporter['contact_email'] ?? '',
             $exporter['whatsapp_display'] ?? '',
             $exporter['reg_number'] ?? '',
+            $bank['bank_name'] ?? '',
+            (string) ($bank['account_number'] ?? ''),
+            $bank['swift_code'] ?? '',
+            (float) ($order->tax_rate ?? ($order->tax_amount > 0 ? 5.00 : 0.00)),
         ]);
 
         return hash('sha256', "order_" . self::LAYOUT_VERSION . "_{$order->id}_{$normalizedDocType}_{$rolePart}_{$orderCore}_{$itemsPart}_{$exporterFingerprint}");
@@ -439,7 +450,14 @@ class CommercialPdfArtifactService
             ]);
         })->join('-');
 
-        $exporter = DocumentHelper::getExporterProfile();
+        $snapshot = $quotation->document_snapshot;
+        $exporter = (is_array($snapshot) && !empty($snapshot['exporter']))
+            ? $snapshot['exporter']
+            : DocumentHelper::getExporterProfile();
+        $bank = (is_array($snapshot) && !empty($snapshot['bank']))
+            ? $snapshot['bank']
+            : DocumentHelper::getDefaultBankProfile();
+
         $exporterFingerprint = implode('^', [
             $exporter['company_name'] ?? '',
             $exporter['address'] ?? '',
@@ -447,6 +465,10 @@ class CommercialPdfArtifactService
             $exporter['contact_email'] ?? '',
             $exporter['whatsapp_display'] ?? '',
             $exporter['reg_number'] ?? '',
+            $bank['bank_name'] ?? '',
+            (string) ($bank['account_number'] ?? ''),
+            $bank['swift_code'] ?? '',
+            (float) ($quotation->tax_rate ?? ($quotation->tax_amount > 0 ? 5.00 : 0.00)),
         ]);
 
         return hash('sha256', "quotation_" . self::LAYOUT_VERSION . "_{$quotation->id}_{$normalizedDocType}_{$rolePart}_{$quoteCore}_{$itemsPart}_{$exporterFingerprint}");

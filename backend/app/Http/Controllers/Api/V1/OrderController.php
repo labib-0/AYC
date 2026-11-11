@@ -668,10 +668,12 @@ class OrderController extends ApiController
                     ? (float) $shippingCostReq
                     : ($subtotal > 150 ? 0.00 : 15.00);
                 
-                $taxableAmount = max(0.0, $subtotal - $discountAmount);
-                $taxAmount = round($taxableAmount * 0.05, 2);
+                $taxService = app(\App\Services\Tax\TaxCalculationService::class);
+                $taxCalc = $taxService->calculate($subtotal, $discountAmount);
+                $taxRatePercent = $taxCalc['rate_percent'];
+                $taxAmount = $taxCalc['tax_amount'];
                 $otherCharges = max(0.0, (float) $otherChargesReq);
-                $totalAmount = round($taxableAmount + $shippingCost + $taxAmount + $otherCharges, 2);
+                $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $otherCharges, 2);
 
                 // Build Immutable Physical Shipping Snapshot
                 $totalCartons = 0;
@@ -761,6 +763,7 @@ class OrderController extends ApiController
                     'currency' => 'USD',
                     'subtotal' => $subtotal,
                     'shipping_cost' => $shippingCost,
+                    'tax_rate' => $taxRatePercent,
                     'tax_amount' => $taxAmount,
                     'other_charges' => $otherCharges,
                     'discount_amount' => $discountAmount,
@@ -787,6 +790,14 @@ class OrderController extends ApiController
                     'carrier' => $carrierName,
                     'shipping_quote_id' => $shippingQuoteIdReq,
                     'shipping_snapshot' => $immutableShippingSnapshot,
+                    'document_snapshot' => \App\Services\Documents\DocumentHelper::captureSnapshotData(
+                        taxRate: $taxRatePercent,
+                        taxAmount: $taxAmount,
+                        subtotal: $subtotal,
+                        discount: $discountAmount,
+                        currency: 'USD',
+                        freezeIdentity: false
+                    ),
                     'payment_method' => $paymentMethod,
                     'notes' => $notes,
                     'placed_at' => now(),

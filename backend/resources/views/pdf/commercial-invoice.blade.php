@@ -44,10 +44,15 @@
     $couponDiscount = (float) ($fin['coupon_discount_amount'] ?? ($doc['coupon_discount'] ?? 0));
     $manualDiscount = (float) ($fin['manual_discount_amount'] ?? ($doc['manual_discount'] ?? 0));
     $discount = (float) ($fin['discount_amount'] ?? ($doc['discount'] ?? ($couponDiscount + $manualDiscount)));
-    
-    // Authoritative CI Total Payable strictly excludes tax:
-    // CI Total Payable = Merchandise Subtotal - Applicable Discounts + Admin-Confirmed Shipping Fee
-    $grandTotal = (float) ($fin['grand_total'] ?? ($fin['total_payable'] ?? max(0, round($subtotal - $discount + $shipping, 2))));
+    $netMerchandise = max(0, round($subtotal - $discount, 2));
+
+    $tax = (float) ($fin['tax_amount'] ?? ($fin['tax'] ?? ($doc['tax_amount'] ?? ($doc['tax'] ?? 0))));
+    $taxRate = (float) ($fin['tax_rate'] ?? ($doc['tax_rate'] ?? ($tax > 0 ? 5.00 : 0.00)));
+    $taxLabel = $fin['tax_label'] ?? ($doc['tax_label'] ?? sprintf('Tax (%.2f%%)', $taxRate));
+
+    // Authoritative CI Total Payable reconciles with order snapshot and PI:
+    // CI Total Payable = Net Merchandise Value + Tax Amount + Admin-Confirmed Shipping Fee
+    $grandTotal = (float) ($fin['grand_total'] ?? ($fin['total_payable'] ?? max(0, round($netMerchandise + $tax + $shipping, 2))));
 
     $paidAmount = (float) ($fin['paid_amount'] ?? ($doc['amount_paid'] ?? ($doc['paid_amount'] ?? 0)));
     $balanceDue = (float) ($fin['balance_due'] ?? ($doc['balance_due'] ?? max(0, round($grandTotal - $paidAmount, 2))));
@@ -268,36 +273,41 @@
             border: 1px solid #cbd5e1;
             border-radius: 4px;
             padding: 8px 10px;
+            page-break-inside: avoid;
         }
         .totals-card {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 4px;
             padding: 8px 12px;
+            page-break-inside: avoid;
         }
         .totals-line {
             font-size: 8.8pt;
             padding: 2.5px 0;
         }
         .totals-num {
-            font-size: 10.5pt;
+            font-size: 10.0pt;
             font-family: 'Courier New', Courier, monospace;
             font-weight: bold;
+            white-space: nowrap;
         }
         .totals-divider {
             border-top: 1px solid #cbd5e1;
             margin: 5px 0;
         }
         .totals-grand {
-            font-size: 10pt;
+            font-size: 9.5pt;
             font-weight: bold;
             padding-top: 3px;
+            white-space: nowrap;
         }
         .totals-grand-num {
-            font-size: 12.0pt;
+            font-size: 11.5pt;
             font-weight: bold;
             font-family: 'Courier New', Courier, monospace;
             color: #1e3a8a;
+            white-space: nowrap;
         }
     </style>
 </head>
@@ -538,6 +548,14 @@
                                 <td class="totals-line text-right totals-num" style="color: #15803d;">-{{ $currPrefix }}{{ number_format($discount, 2) }}</td>
                             </tr>
                         @endif
+                        <tr>
+                            <td class="totals-line" style="color: #475569; font-weight: bold;">Net Merchandise Value:</td>
+                            <td class="totals-line text-right totals-num" style="color: #0f172a; font-weight: bold;">{{ $currPrefix }}{{ number_format($netMerchandise, 2) }}</td>
+                        </tr>
+                        <tr>
+                            <td class="totals-line" style="color: #475569;">{{ $taxLabel }}:</td>
+                            <td class="totals-line text-right totals-num" style="color: #0f172a;">{{ $currPrefix }}{{ number_format($tax, 2) }}</td>
+                        </tr>
                         {{-- EXPLICIT ADMIN-CONFIRMED SHIPPING FEE ROW --}}
                         <tr>
                             <td class="totals-line" style="color: #475569;">Shipping Fee:</td>

@@ -329,12 +329,22 @@ class CommercialInvoiceService
         $netWeight = isset($snapshot['net_weight']) ? (float) $snapshot['net_weight'] : round($grossWeight * 0.9, 2);
         $cbm = $shipmentTotals['total_cbm'] !== null ? $shipmentTotals['total_cbm'] : (float) ($snapshot['cbm'] ?? $snapshot['total_cbm'] ?? 0.072);
 
-        // Financial Calculation: B2B Export CI strictly excludes tax:
-        // CI Total Payable = Merchandise Subtotal - Applicable Discounts + Admin-Confirmed Shipping Fee
+        // Financial Calculation: B2B Export CI strictly reconciles with the order snapshot:
+        // CI Total Payable = Net Merchandise Value + Tax Amount + Admin-Confirmed Shipping Fee
+        $currency = $order->currency ?: ($docDefaults['currency'] ?? 'USD');
+        $snapshot = DocumentHelper::ensureCommercialIdentitySnapshot($order, $currency);
         $subtotal = (float) $order->subtotal;
         $discount = (float) $order->discount_amount;
+        $netMerchandise = max(0.0, round($subtotal - $discount, 2));
         $shipping = (float) ($order->shipping_cost ?? 0.0);
-        $totalPayable = max(0.0, round($subtotal - $discount + $shipping, 2));
+
+        $taxRate = isset($snapshot['tax']['rate_percent'])
+            ? (float) $snapshot['tax']['rate_percent']
+            : (isset($order->tax_rate) && $order->tax_rate !== null ? (float) $order->tax_rate : null);
+        $taxAmount = (float) ($order->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
+        $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
+
+        $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         $accounting = $this->resolvePaymentAccounting($order, $totalPayable);
 
@@ -359,7 +369,7 @@ class CommercialInvoiceService
             'buyerPhone' => $order->shipping_phone,
             'buyerAddress' => $order->shipping_address1 . ($order->shipping_address2 ? ', ' . $order->shipping_address2 : ''),
             'buyerCountry' => DocumentHelper::resolveCountryName($order->shipping_country_code),
-            'exporter' => DocumentHelper::getExporterProfile(),
+            'exporter' => DocumentHelper::resolveExporter($snapshot),
             'buyer' => [
                 'name' => $order->shipping_name,
                 'company_name' => $order->user?->company_name ?? $order->shipping_name,
@@ -378,7 +388,12 @@ class CommercialInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_fee' => $shipping,
-                'tax_amount' => 0.00,
+                'tax_rate' => $taxRate,
+                'tax_label' => $taxLabel,
+                'tax_amount' => $taxAmount,
+                'tax' => $taxAmount,
+                'net_merchandise_value' => $netMerchandise,
+                'merchandise_total' => $netMerchandise,
                 'discount_amount' => $discount,
                 'coupon_code' => $order->coupon_code,
                 'coupon_discount_amount' => (float) ($order->coupon_discount_amount ?? max(0, $discount - (float) ($order->manual_discount_amount ?? 0))),
@@ -402,7 +417,13 @@ class CommercialInvoiceService
             ],
             'subtotal' => $subtotal,
             'shipping' => $shipping,
-            'tax' => 0.00,
+            'shipping_fee' => $shipping,
+            'tax' => $taxAmount,
+            'tax_amount' => $taxAmount,
+            'tax_rate' => $taxRate,
+            'tax_label' => $taxLabel,
+            'net_merchandise_value' => $netMerchandise,
+            'merchandise_total' => $netMerchandise,
             'discount' => $discount,
             'coupon_discount' => (float) ($order->coupon_discount_amount ?? 0),
             'manual_discount' => (float) ($order->manual_discount_amount ?? 0),
@@ -421,8 +442,8 @@ class CommercialInvoiceService
             },
             'shippingTerms' => $docDefaults['shipping_terms'] ?? 'Express Air Freight (DAP / DDP)',
             'incoterm' => $docDefaults['incoterm'] ?? 'DAP',
-            'bankDetails' => DocumentHelper::getBankDetails($currency),
-            'bank_details' => DocumentHelper::getBankDetails($currency),
+            'bankDetails' => DocumentHelper::resolveBankDetails($snapshot, $currency),
+            'bank_details' => DocumentHelper::resolveBankDetails($snapshot, $currency),
             'buyer_payment' => [
                 'payer_name' => $accounting['payer_name'],
                 'payer_bank_name' => $accounting['payer_bank_name'],
@@ -546,10 +567,19 @@ class CommercialInvoiceService
             'missing_product_ids' => [],
         ];
 
+        $snapshot = DocumentHelper::ensureCommercialIdentitySnapshotForQuotation($quotation, 'USD');
         $subtotal = (float) $quotation->subtotal;
         $shipping = (float) $quotation->shipping_fee;
         $discount = (float) $quotation->discount_total;
-        $totalPayable = max(0.0, round($subtotal + $shipping - $discount, 2));
+        $netMerchandise = max(0.0, round($subtotal - $discount, 2));
+
+        $taxRate = isset($snapshot['tax']['rate_percent'])
+            ? (float) $snapshot['tax']['rate_percent']
+            : (isset($quotation->tax_rate) && $quotation->tax_rate !== null ? (float) $quotation->tax_rate : null);
+        $taxAmount = (float) ($quotation->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
+        $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
+
+        $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         if ($quotation->convertedOrder) {
             $accounting = $this->resolvePaymentAccounting($quotation->convertedOrder, $totalPayable);
@@ -593,7 +623,7 @@ class CommercialInvoiceService
             'buyerPhone' => $quotation->buyer_phone,
             'buyerAddress' => "{$quotation->destination_city}, {$quotation->destination_country}",
             'buyerCountry' => $quotation->destination_country,
-            'exporter' => DocumentHelper::getExporterProfile(),
+            'exporter' => DocumentHelper::resolveExporter($snapshot),
             'buyer' => [
                 'name' => $quotation->buyer_name,
                 'company_name' => $quotation->company_name,
@@ -611,7 +641,12 @@ class CommercialInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_fee' => $shipping,
-                'tax_amount' => 0.00,
+                'tax_rate' => $taxRate,
+                'tax_label' => $taxLabel,
+                'tax_amount' => $taxAmount,
+                'tax' => $taxAmount,
+                'net_merchandise_value' => $netMerchandise,
+                'merchandise_total' => $netMerchandise,
                 'discount_amount' => $discount,
                 'paid_amount' => $accounting['amount_paid'],
                 'balance_due' => $accounting['balance_due'],
@@ -633,7 +668,12 @@ class CommercialInvoiceService
             'subtotal' => $subtotal,
             'shipping' => $shipping,
             'shipping_fee' => $shipping,
-            'tax' => 0.00,
+            'tax' => $taxAmount,
+            'tax_amount' => $taxAmount,
+            'tax_rate' => $taxRate,
+            'tax_label' => $taxLabel,
+            'net_merchandise_value' => $netMerchandise,
+            'merchandise_total' => $netMerchandise,
             'discount' => $discount,
             'grandTotal' => $totalPayable,
             'total_payable' => $totalPayable,
@@ -644,8 +684,8 @@ class CommercialInvoiceService
             'paymentTerms' => $quotation->payment_terms ?: ($docDefaults['payment_terms'] ?? 'Paid in Full (T/T Confirmed)'),
             'shippingTerms' => $quotation->shipping_terms ?: ($docDefaults['shipping_terms'] ?? 'FOB Dhaka (Export)'),
             'incoterm' => $quotation->incoterm ?: ($docDefaults['incoterm'] ?? 'FOB'),
-            'bankDetails' => DocumentHelper::getBankDetails($currency),
-            'bank_details' => DocumentHelper::getBankDetails($currency),
+            'bankDetails' => DocumentHelper::resolveBankDetails($snapshot, $currency),
+            'bank_details' => DocumentHelper::resolveBankDetails($snapshot, $currency),
             'buyer_payment' => [
                 'payer_name' => $accounting['payer_name'],
                 'payer_bank_name' => $accounting['payer_bank_name'],
