@@ -336,7 +336,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
         $this->assertEquals($piPayload['bank_details']['account_number'], $ciPayload['bank_details']['account_number']);
         $this->assertEquals($piPayload['tax_rate'], $ciPayload['tax_rate']);
         $this->assertEquals($piPayload['tax'], $ciPayload['tax']);
-        $this->assertEquals($piPayload['total_amount'], $ciPayload['total_amount']);
+        $this->assertEquals($piPayload['total_payable'], $ciPayload['total_payable']);
     }
 
     public function test_07_tax_rate_validation_prevents_negative_and_out_of_bounds_values(): void
@@ -387,8 +387,8 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
         $this->assertNull($piPayload['tax_rate']);
         // Stored tax amount must be preserved exactly
         $this->assertEquals(45.00, (float) $piPayload['tax']);
-        // Label rendered in blade should be 'Tax:' without synthetic percentage
-        $this->assertEquals('Tax:', $piPayload['tax_label']);
+        // Label rendered in blade should be 'Tax' without synthetic percentage
+        $this->assertEquals('Tax', $piPayload['tax_label']);
 
         $html = View::make('pdf.proforma-invoice', ['doc' => $piPayload])->render();
         $this->assertStringContainsString('Tax:', $html);
