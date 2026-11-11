@@ -234,7 +234,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
         $html = View::make('pdf.proforma-invoice', ['doc' => $piPayload])->render();
 
         // Check required rows in redesigned pricing summary box
-        $this->assertStringContainsString('Goods Value (Subtotal):', $html);
+        $this->assertStringContainsString('Goods Value / Subtotal:', $html);
         $this->assertStringContainsString('$2,964.00', $html);
         $this->assertStringContainsString('Net Merchandise Value:', $html);
         $this->assertStringContainsString('$2,741.70', $html);
@@ -251,6 +251,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
         // Step 1: Global state initially has Bank Alpha and 5% tax
         SystemSetting::set('company_name', 'AYAAN CLOTHING ORIGINAL', 'string', 'exporter');
         SystemSetting::set('office_address', 'Address 1, Dhaka', 'string', 'exporter');
+        SystemSetting::set('office_address_formatted', 'Address 1, Dhaka', 'string', 'exporter');
         SystemSetting::set('bank_name', 'Bank Alpha', 'string', 'banking');
         SystemSetting::set('bank_account_number', '1111-2222-3333', 'string', 'banking');
         SystemSetting::set('tax_rate_percent', '5.00', 'float', 'financial');
@@ -291,6 +292,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
 
         // Step 2: Admin updates Exporter address and Bank details to Bank Bravo BEFORE first PI
         SystemSetting::set('office_address', 'Address 2 Updated, Dhaka', 'string', 'exporter');
+        SystemSetting::set('office_address_formatted', 'Address 2 Updated, Dhaka', 'string', 'exporter');
         SystemSetting::set('bank_name', 'Bank Bravo', 'string', 'banking');
         SystemSetting::set('bank_account_number', '4444-5555-6666', 'string', 'banking');
 
@@ -315,6 +317,7 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
         SystemSetting::set('bank_name', 'Bank Charlie', 'string', 'banking');
         SystemSetting::set('bank_account_number', '7777-8888-9999', 'string', 'banking');
         SystemSetting::set('office_address', 'Address 3 Changed, Dhaka', 'string', 'exporter');
+        SystemSetting::set('office_address_formatted', 'Address 3 Changed, Dhaka', 'string', 'exporter');
 
         // Step 5: Commercial Invoice (CI) is generated
         $ciPayload = $this->ciService->generateForOrder($order);

@@ -26,7 +26,7 @@ class DocumentHelper
         $postalCode = SystemSetting::get('office_postal_code', config('business.address.postal_code', '1230'));
         $country = SystemSetting::get('office_country', config('business.address.country', 'Bangladesh'));
         
-        $formattedAddress = SystemSetting::get('office_address_formatted', null);
+        $formattedAddress = SystemSetting::get('office_address_formatted', SystemSetting::get('office_address', null));
         if (!$formattedAddress) {
             $parts = array_filter([$line1, $line2, $area, trim("{$city}-{$postalCode}", '-'), $country]);
             $formattedAddress = !empty($parts) ? implode(', ', $parts) : config('business.address.formatted', 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh');
@@ -1092,20 +1092,31 @@ class DocumentHelper
 
         // Initialize financial snapshot if missing
         if (empty($snapshot['tax']) || empty($snapshot['financials'])) {
-            $taxRate = isset($order->tax_rate) ? (float) $order->tax_rate : ($order->tax_amount > 0 ? 5.00 : 0.00);
+            $taxRate = $order->tax_rate !== null ? (float) $order->tax_rate : null;
             $subtotal = (float) ($order->subtotal ?? 0.0);
             $discount = (float) ($order->discount_amount ?? 0.0);
-            $taxAmount = (float) ($order->tax_amount ?? round(max(0, $subtotal - $discount) * ($taxRate / 100.0), 2));
+            $taxAmount = (float) ($order->tax_amount ?? ($taxRate !== null ? round(max(0, $subtotal - $discount) * ($taxRate / 100.0), 2) : 0.0));
+            $netMerchandise = max(0.0, round($subtotal - $discount, 2));
 
-            $finSnapshot = static::captureSnapshotData(
-                taxRate: $taxRate,
-                taxAmount: $taxAmount,
-                subtotal: $subtotal,
-                discount: $discount,
-                currency: $currency ?: ($order->currency ?: 'USD'),
-                freezeIdentity: false
-            );
-            $snapshot = array_merge($finSnapshot, $snapshot);
+            $snapshot['tax'] = [
+                'rate_percent' => $taxRate,
+                'rate_multiplier' => $taxRate !== null ? round($taxRate / 100.0, 4) : null,
+                'taxable_base' => 'net_merchandise_after_discount',
+                'net_merchandise_value' => $netMerchandise,
+                'tax_amount' => $taxAmount,
+                'tax_label' => 'Tax',
+                'formatted_label' => $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax:',
+            ];
+            $snapshot['financials'] = [
+                'currency' => strtoupper($currency ?: ($order->currency ?: 'USD')),
+                'subtotal' => $subtotal,
+                'discount' => $discount,
+                'net_merchandise' => $netMerchandise,
+                'tax_rate' => $taxRate,
+                'tax_amount' => $taxAmount,
+                'shipping_treatment' => 'excluded_from_taxable_base',
+                'total_payable' => round($netMerchandise + $taxAmount, 2),
+            ];
         }
 
         // Freeze current active Exporter and Bank profile
