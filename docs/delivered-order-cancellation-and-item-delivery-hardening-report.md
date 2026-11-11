@@ -246,10 +246,30 @@ As mandated by Section 12 of the instructions:
 
 ---
 
-## 5. Conclusion & Operational Status
+## 5. Backend CI Coverage Gap Closure & Migration Upgrade Verification (Prompt 5)
 
-All verified architectural risks, migration anomalies, and deletion bypass vectors have been hardened. All local TypeScript suites, ESLint checks, and the Next.js production build pass with zero errors.
+To eliminate backend CI coverage gaps, `.github/workflows/deploy-production.yml` was upgraded to execute explicit PHPUnit test steps against the isolated PostgreSQL 16 test container for all newly introduced capabilities:
+
+### 5.1 Explicitly Executed Backend Suites
+1. **`CanonicalCustomerOrderLifecycleTest.php`**:
+   - 16 test scenarios verifying canonical 6-stage lifecycle (`ORDER_PLACED`, `PAYMENT_PENDING`, `WAITING_FOR_APPROVAL`, `ORDER_CONFIRMED`, `ON_SHIPMENT`, `DELIVERED`, `CANCELLED`).
+   - Customer isolation, payment proof upload, idempotency, and document download gating.
+2. **`OrderInventoryLifecycleAndRestorationTest.php`**:
+   - 15 test scenarios verifying unpaid cancellation non-decrement, payment approval stock deduction, cancellation stock restoration, wholesale package allocations, POS cash sale sync, and bulk cart deletion.
+3. **`DeliveredOrderCancellationAndItemDeliveryTest.php`**:
+   - 19 comprehensive test scenarios verifying Super Admin delivered-order cancellation, regular admin 403, physical receipt enforcement, wholesale package restoration to warehouse with audit adjustments, decoupled payment status, item delivery aggregation, unshipped delivery rejection, and customer view reflection.
+4. **`OrderItemDeliveryMigrationUpgradeTest.php`**:
+   - Dedicated migration test simulating the database state immediately before `2026_11_12_000001_add_delivery_fields_to_order_items_table.php`.
+   - Populates representative historical records (delivered orders with and without events, shipped orders, partially fulfilled orders, unfulfilled orders).
+   - Validates authentic backfill without date fabrication, immediate deliverability of backfilled shipped items, and rollback safety.
+
+---
+
+## 6. Conclusion & Operational Status
+
+All verified architectural risks, migration anomalies, and deletion bypass vectors have been hardened. All backend test suites and migration upgrade tests are now explicitly integrated into the GitHub Actions CI pipeline.
 
 In accordance with strict safety directives:
 - **No commits, pushes, merges to `main`, or deployments to the production VPS were executed.**
 - All changes reside cleanly on branch `feature/delivered-cancellation-item-delivery`.
+- Draft PR #29 remains in draft status for CI validation.

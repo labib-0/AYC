@@ -174,6 +174,16 @@ jobs:
           echo "▶ Running Bangladesh storefront access control audit tests..."
           npx tsx tests/admin-homepage-bangladesh-storefront-access.test.ts
 
+      - name: Delivered Order Cancellation & Item Delivery Tests
+        run: |
+          echo "▶ Running delivered order cancellation and item delivery tests..."
+          npx tsx tests/delivered-cancellation-and-item-delivery.test.ts
+
+      - name: Orders Dashboard Status & Bulk Cart Tests
+        run: |
+          echo "▶ Running orders dashboard status and bulk cart tests..."
+          npx tsx tests/orders-dashboard-status-and-bulk-cart.test.ts
+
       - name: Next.js Production Build
         run: |
           echo "▶ Compiling Next.js production build (npm run build)..."
@@ -445,6 +455,62 @@ jobs:
         run: |
           echo "▶ Running AdminStorefrontPreviewGrantTest.php, StorefrontCountryAccessTest.php, ApiRoutePolicyMatrixTest.php, and AdminPreviewE2ESeederTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Security/AdminStorefrontPreviewGrantTest.php tests/Feature/Security/StorefrontCountryAccessTest.php tests/Feature/Security/ApiRoutePolicyMatrixTest.php tests/Feature/Security/AdminPreviewE2ESeederTest.php
+
+      - name: Run Canonical Customer Order Lifecycle Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CanonicalCustomerOrderLifecycleTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/CanonicalCustomerOrderLifecycleTest.php
+
+      - name: Run Order Inventory Lifecycle & Restoration Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderInventoryLifecycleAndRestorationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderInventoryLifecycleAndRestorationTest.php
+
+      - name: Run Delivered Order Cancellation & Item Delivery Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running DeliveredOrderCancellationAndItemDeliveryTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php
+
+      - name: Run Order Item Delivery Migration Upgrade & Backfill Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderItemDeliveryMigrationUpgradeTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderItemDeliveryMigrationUpgradeTest.php
 
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:

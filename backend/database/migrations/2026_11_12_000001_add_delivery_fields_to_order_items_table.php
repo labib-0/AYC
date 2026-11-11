@@ -87,10 +87,10 @@ return new class extends Migration
     {
         if (Schema::hasTable('order_items')) {
             Schema::table('order_items', function (Blueprint $table) {
-                $sm = Schema::getConnection()->getDoctrineSchemaManager();
-                $indexes = method_exists($sm, 'listTableIndexes') ? $sm->listTableIndexes('order_items') : [];
-                if (isset($indexes['order_items_order_fulfillment_idx'])) {
+                try {
                     $table->dropIndex('order_items_order_fulfillment_idx');
+                } catch (\Throwable $e) {
+                    // Index already dropped or not present
                 }
 
                 if (Schema::hasColumn('order_items', 'delivered_by_admin_id')) {
