@@ -540,6 +540,41 @@ jobs:
           echo "▶ Running ProformaInvoiceConsistencyTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Documents/ProformaInvoiceConsistencyTest.php
 
+      - name: Proforma Invoice Blade-to-Dompdf Visual Regression
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running Proforma Invoice Blade-to-Dompdf Visual Regression..."
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          PR_NUMBER="${{ github.event.pull_request.number }}"
+          FEATURE_SHA="${{ github.sha }}"
+
+          # If BASE_SHA is empty (e.g. push event or workflow_dispatch), fallback to origin/main or merge-base
+          if [ -z "${BASE_SHA}" ]; then
+            echo "ℹ No pull_request base SHA found; attempting git merge-base with origin/main..."
+            git fetch --depth=100 origin main 2>/dev/null || true
+            BASE_SHA=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse origin/main 2>/dev/null || git rev-parse HEAD~1)
+            echo "ℹ Resolved base SHA: ${BASE_SHA}"
+          fi
+
+          cd "$GITHUB_WORKSPACE"
+          bash scripts/run-pi-visual-regression.sh "${BASE_SHA}" "${PR_NUMBER:-0}" "${FEATURE_SHA}"
+
+      - name: Upload Proforma Invoice Visual Regression Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-visual-regression-artifacts
+          path: /tmp/pi-visual-regression/
+          retention-days: 30
+
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:
     name: Full-Stack E2E Browser Verification (Real Daemons)

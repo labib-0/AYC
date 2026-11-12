@@ -8,8 +8,8 @@
   "canonical_baseline_ref": "b42119b:backend/resources/views/pdf/proforma-invoice.blade.php",
   "current_template_path": "backend/resources/views/pdf/proforma-invoice.blade.php",
   "verified_source_diff": {
-    "outside_totals_card": "100% byte identical to b42119b",
+    "outside_totals_card": "Non-card presentation markup and styling are unchanged outside .totals-card; lines 41-45 add nullable $taxRateRaw logic preparing values used inside the totals card",
     "inside_totals_card": "Restricted pricing ledger refinement (.totals-card only)"
   },
-  "timestamp": "2026-11-11T22:51:28.230Z"
+  "timestamp": "2026-11-12T10:19:17.338Z"
 }

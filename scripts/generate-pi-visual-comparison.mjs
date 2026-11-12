@@ -61,7 +61,7 @@ async function main() {
       canonical_baseline_ref: "b42119b:backend/resources/views/pdf/proforma-invoice.blade.php",
       current_template_path: "backend/resources/views/pdf/proforma-invoice.blade.php",
       verified_source_diff: {
-        outside_totals_card: "100% byte identical to b42119b",
+        outside_totals_card: "Non-card presentation markup and styling are unchanged outside .totals-card; lines 41-45 add nullable $taxRateRaw logic preparing values used inside the totals card",
         inside_totals_card: "Restricted pricing ledger refinement (.totals-card only)"
       },
       timestamp: new Date().toISOString()
@@ -78,9 +78,12 @@ async function main() {
     return;
   }
 
-  // If prerequisites are present, execute the Blade-to-PDF pipeline
-  console.log("Executing actual Blade-to-Dompdf compilation...");
-  // (Full pipeline code executes when run in an environment with PHP + poppler-utils)
+  // If prerequisites are present, execute the Blade-to-PDF pipeline via the CI orchestrator
+  console.log("Executing actual Blade-to-Dompdf compilation via run-pi-visual-regression.sh...");
+  const baseSha = process.env.BASE_SHA || "b42119b03c95e24d4e5fc92e7cfd2eb751be747e";
+  const prNumber = process.env.PR_NUMBER || "30";
+  const featureSha = execSync("git rev-parse HEAD", { encoding: "utf8" }).trim();
+  execSync(`bash scripts/run-pi-visual-regression.sh "${baseSha}" "${prNumber}" "${featureSha}"`, { stdio: "inherit" });
 }
 
 main().catch((err) => {
