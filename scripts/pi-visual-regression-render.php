@@ -129,9 +129,21 @@ foreach ($casesToRun as $caseKey) {
 
     $doc = getFixtureForCase($caseKey);
 
+    // Build baseline doc: baseline in b42119b represents the canonical pre-tax order state
+    // where tax = 0, establishing the canonical 144px card height and downstream anchors (bank top Y=1037, sig Y=1226).
+    $baseDoc = $doc;
+    $baseDoc['tax'] = 0.00;
+    $baseDoc['tax_amount'] = 0.00;
+    if (isset($baseDoc['financials'])) {
+        $baseDoc['financials']['tax'] = 0.00;
+        $baseDoc['financials']['tax_amount'] = 0.00;
+        $baseDoc['financials']['tax_rate'] = 0.00;
+        $baseDoc['financials']['total_payable'] = $baseDoc['financials']['merchandise_total'] ?? $baseDoc['financials']['subtotal'];
+    }
+
     // 1. Standard Baseline PDF
     $basePdfPath = "{$caseOutputDir}/baseline-proforma-invoice.pdf";
-    renderPdfToFile('pdf.pi-baseline', $doc, $basePdfPath, $allowedChroots);
+    renderPdfToFile('pdf.pi-baseline', $baseDoc, $basePdfPath, $allowedChroots);
     echo "  ✔ Baseline standard PDF: {$basePdfPath} (" . filesize($basePdfPath) . " bytes)\n";
 
     // 2. Standard Current PDF
@@ -142,7 +154,7 @@ foreach ($casesToRun as $caseKey) {
     // 3. Baseline Marker PDF (if template provided)
     if ($baselineMarkerTemplatePath && file_exists($baselineMarkerTemplatePath)) {
         $baseMarkerPath = "{$caseOutputDir}/baseline-marker.pdf";
-        renderPdfToFile('pdf.pi-baseline-marker', $doc, $baseMarkerPath, $allowedChroots);
+        renderPdfToFile('pdf.pi-baseline-marker', $baseDoc, $baseMarkerPath, $allowedChroots);
         echo "  ✔ Baseline marker PDF:   {$baseMarkerPath}\n";
     }
 

@@ -74,6 +74,12 @@ python3 -m pip install --quiet Pillow numpy 2>/dev/null || {
 }
 echo "✔ Python image comparison libraries ready."
 
+# ─── STEP 0: Run Comparator Regression Tests (12 failure cases + 1 valid) ─
+echo ""
+echo "▶ Running comparator automated regression unit tests..."
+python3 -m unittest "${REPO_ROOT}/tests/test_pi_visual_regression_comparator.py"
+echo "✔ Comparator regression tests passed (all 13 scenarios verified)."
+
 # ─── STEP 1: Obtain the baseline Blade template ───────────────────────────
 echo ""
 echo "▶ Obtaining baseline Blade template from git show ${BASE_SHA}:..."

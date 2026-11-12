@@ -98,24 +98,48 @@ The user-supplied screenshot designated **only the green-outlined pricing summar
 - In the local macOS execution environment, PHP CLI and PDF rasterizers (`pdftoppm` / `gs`) are not installed.
 - In accordance with architectural directives, synthetic HTML approximations have been completely retired. `scripts/generate-pi-visual-comparison.mjs` validates prerequisite binaries and truthfully reports `ACTUAL PDF VISUAL REGRESSION — BLOCKED` when executed locally without native Dompdf and Poppler utilities, ensuring zero fabricated visual artifacts.
 - **Genuine CI Visual Regression Pipeline**: A complete, automated visual regression test has been integrated directly into GitHub Actions (`.github/workflows/deploy-production.yml` under `Proforma Invoice Blade-to-Dompdf Visual Regression`). It renders both the baseline (`git show <BASE_SHA>:...`) and current Blade templates through the real Laravel + Dompdf stack, rasterizes at 150 DPI via `pdftoppm`, injects a marker to detect the exact `.totals-card` bounding box, and compares all outside pixels with a 10-level channel tolerance and 0.1% threshold. Artifacts are archived under `pi-visual-regression-artifacts` ([Download Artifact 13934897555](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43199957443/artifacts/13934897555)).
-- **Genuine Dompdf Rendering & Pixel Diff Evidence (CI Run 43218250046 — PASS)**:
-  - **CI Workflow Run**: [Run #43218250046](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43218250046)
-  - **PR Head SHA**: `69aaaae53c9f1ffa9cb25e1c88ce9226b1b5a69e`
+- **Genuine Dompdf Rendering & Pixel Diff Evidence (CI Runs 43218250046 & 43220069925 — PASS)**:
+  - **Authoritative CI Runs**: [Run #43218250046](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43218250046) & [Run #43220069925](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43220069925)
   - **PR Base SHA**: `b42119b03c95e24d4e5fc92e7cfd2eb751be747e`
   - **Rendered Tree SHA**: `8f3c498be1480ec1bd718db2fd111c8de9f47046`
   - **Dompdf Engine**: `barryvdh/laravel-dompdf v3.1.2` (`dompdf/dompdf v3.1.6`) under PHP 8.4.27.
   - **Rasterizer**: `pdftoppm` at 150 DPI. Page dimensions: `1241x1754` px (both renders).
-  - **Baseline `.totals-card` Bounding Box**: `(648, 886, 1160, 1030)` — width 512px, height 144px.
+  - **Canonical Baseline `.totals-card` Bounding Box**: `(648, 886, 1160, 1030)` — width 512px, height 144px.
   - **Current `.totals-card` Bounding Box**: `(648, 886, 1160, 1030)` — width 512px, height 144px (**0 px height delta**).
-  - **Baseline `.bank-card` Bounding Box**: `(81, 1037, 1158, 1195)` — top Y: 1037 px.
-  - **Current `.bank-card` Bounding Box**: `(81, 1037, 1158, 1194)` — top Y: 1037 px (**0 px top Y shift**).
-  - **Baseline `.sig-block` Bounding Box**: `(816, 1226, 1158, 1291)` — top Y: 1226 px.
-  - **Current `.sig-block` Bounding Box**: `(816, 1226, 1158, 1291)` — top Y: 1226 px (**0 px top Y shift**).
+  - **Canonical Baseline `.bank-card` Bounding Box**: `(81, 1037, 1158, 1195)` — top Y: 1037 px, left X: 81 px.
+  - **Current `.bank-card` Bounding Box**: `(81, 1037, 1158, 1194)` — top Y: 1037 px, left X: 81 px (**0 px shift**).
+  - **Canonical Baseline `.sig-block` Bounding Box**: `(816, 1226, 1158, 1291)` — top Y: 1226 px, left X: 816 px.
+  - **Current `.sig-block` Bounding Box**: `(816, 1226, 1158, 1291)` — top Y: 1226 px, left X: 816 px (**0 px shift**).
   - **Outside-Mask Changed Pixels ABOVE Card (Y < 886)**: **0 pixels (0.0000%) — 100% BYTE AND PIXEL IDENTICAL**.
-  - **Outside-Mask Changed Pixels Outside Totals Card**: **1,067 pixels (0.050753%) — WELL UNDER the 0.1% threshold**.
+  - **Outside-Mask Changed Pixels Outside Totals Card (Case A)**: **1,067 pixels (0.050753%) — WELL UNDER the 0.1% threshold**.
   - **Classification**: **`PI-VISUAL-REGRESSION-VERIFIED` (PASS)**.
-  - **Multi-Case Deterministic Layout Verification**: Across Case A (0% tax no discount), Case B (5% tax no discount), Case C (5% tax with discount), and Case D (legacy unknown tax), all 4 renders strictly preserve the 144 px card height and canonical downstream anchor coordinates with zero vertical displacement.
-  - **Artifact Bundle**: Archived in GitHub Actions run artifact `pi-visual-regression-artifacts` containing multi-case PDFs, 150 DPI PNG renders, diff masks, and `visual-regression-report.json`.
+  - **Artifact Bundle**: Archived in GitHub Actions run artifact `pi-visual-regression-artifacts` ([Download Artifact 13945911914](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43220069925/artifacts/13945911914)).
+
+#### Multi-Case Deterministic Layout & Coordinate Verification Table:
+All 4 cases have all 6 mandatory markers detected with non-null, strictly validated numeric coordinates:
+
+| Fixture Case | Description & Financial Arithmetic | Markers Detected | Current Totals Card BBox & Height | Bank Card Top Y & Shift | Signatory Top Y & Shift | Outside Changed Pixels & Pct | Result |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Case A** | Canonical 0% Tax ($4,980.00 Subtotal, $4,980.00 NMV, Tax 0%: $0.00, Total: $4,980.00) | **6/6 (All Detected)** | `[648, 886, 1160, 1030]` (144 px, $\Delta=0$ px) | Y: 1037 px (**0 px shift**) | Y: 1226 px (**0 px shift**) | 1,067 px (**0.050753%** $\le 0.1\%$) | **PASS** |
+| **Case B** | 5% Tax No Discount ($5,000.00 Subtotal, $5,000.00 NMV, Tax 5%: $250.00, Total: $5,250.00) | **6/6 (All Detected)** | `[648, 886, 1160, 1030]` (144 px, $\Delta=0$ px) | Y: 1037 px (**0 px shift**) | Y: 1226 px (**0 px shift**) | $\le 0.1\%$ threshold | **PASS** |
+| **Case C** | 5% Tax With Discount ($2,964.00 Subtotal, -$222.30 Discount, $2,741.70 NMV, Tax 5%: $137.09, Total: $2,878.79) | **6/6 (All Detected)** | `[648, 886, 1160, 1030]` (144 px, $\Delta=0$ px) | Y: 1037 px (**0 px shift**) | Y: 1226 px (**0 px shift**) | $\le 0.1\%$ threshold | **PASS** |
+| **Case D** | Legacy Unknown Tax ($2,000.00 Subtotal, $2,000.00 NMV, Tax: $100.00, Total: $2,100.00) | **6/6 (All Detected)** | `[648, 886, 1160, 1030]` (144 px, $\Delta=0$ px) | Y: 1037 px (**0 px shift**) | Y: 1226 px (**0 px shift**) | $\le 0.1\%$ threshold | **PASS** |
+
+#### Python Comparator Automated Regression Test Suite (`tests/test_pi_visual_regression_comparator.py`):
+An automated Python unit test suite executes during CI and validates all 12 negative scenarios plus a full valid 4-case fixture:
+1. Missing totals-card marker $\to$ Nonzero exit, descriptive failure
+2. Missing bank-card marker $\to$ Nonzero exit, descriptive failure
+3. Missing signatory marker $\to$ Nonzero exit, descriptive failure
+4. Missing baseline marker PNG $\to$ Nonzero exit, descriptive failure
+5. Missing current marker PNG $\to$ Nonzero exit, descriptive failure
+6. Incorrect canonical reference keys $\to$ Nonzero exit, descriptive failure
+7. Bank-card shift $> 2$ px $\to$ Nonzero exit, layout instability failure
+8. Signatory shift $> 2$ px $\to$ Nonzero exit, layout instability failure
+9. Totals-card height $> 146$ px $\to$ Nonzero exit, height delta failure
+10. Baseline/current page dimension mismatch $\to$ Nonzero exit, dimension mismatch failure (zero resizing)
+11. Baseline/current page-count mismatch $\to$ Nonzero exit, page count failure
+12. Outside-card changed pixels $> 0.1\%$ $\to$ Nonzero exit, pixel threshold failure
+13. Valid four-case fixture $\to$ Exit code 0, `PI-VISUAL-REGRESSION-VERIFIED`
 - **Source Code Verification**: A strict `git diff b42119b:backend/resources/views/pdf/proforma-invoice.blade.php` confirms that all presentation markup, HTML layout, and styles outside `<div class="totals-card">` are unchanged from baseline `b42119b`. The only non-totals-card difference is lines 41–45 in the top PHP variable setup block (CORRECTION A: nullable `$taxRateRaw` logic), which prepares data consumed exclusively inside the totals card and emits zero HTML markup.
 
 #### Structural and Text Parity Across All 7 Non-Permitted Sections:
@@ -205,9 +229,9 @@ Between `2026-11-11T20:48:12Z` and `2026-11-11T21:07:26Z`, GitHub Actions suffer
   - `Production VPS Deployment`: **SKIPPED** (Safely gated for PR validation)
 
 ### Vercel Deployment Check Interpretation:
-- GitHub PR #30 status check rollup indicates `Vercel: Deployment was blocked`.
-- As defined in Section 1 of `AGENTS.md` (Tri-Tier Environment Model), Vercel deployments are decoupled preview-only environments isolated from the production backend and database.
-- The repository does not enforce Vercel as a required status check on `main`. The PR is officially marked `mergeable: "MERGEABLE"`, and authoritative CI validation is governed strictly by GitHub Actions `Production VPS CI/CD Deployment`.
+- GitHub PR #30 status check rollup indicates `Vercel: Deployment was blocked` / failed.
+- As defined in Section 1 of `AGENTS.md` (Tri-Tier Environment Model), Vercel deployments are decoupled frontend preview-only environments isolated from the production database and backend.
+- **Factual Status**: The current status of the Vercel check is failed/blocked. Whether Vercel is an enforced branch-protection requirement for merging PR #30 must be confirmed by a repository maintainer before merge approval. Authoritative full-stack validation and production deployment are governed strictly by the GitHub Actions `Production VPS CI/CD Deployment` pipeline.
 
 ## 7. Stacked Pull Request Architecture & Merge Discipline
 
@@ -255,6 +279,6 @@ main (b42119b)
 - **Financial Parity**: **FINANCIAL TAX LOGIC VERIFIED (100% PI and CI parity certified)**
 - **Actual PI PDF Rendering**: **ACTUAL PI PDF RENDERING VERIFIED (rendered via actual Laravel Dompdf v3.1.6 under PHP 8.4)**
 - **Outside-Box Visual Parity**: **100% VERIFIED — PASS (Classification: PI-VISUAL-REGRESSION-VERIFIED; 0 px bank shift, 0 px signatory shift, 0 px card height delta, 1,067 outside changed pixels = 0.050753% <= 0.1% threshold; 0 pixels changed above totals-card)**
-- **Vercel Status**: **OPTIONAL PREVIEW DEPLOYMENT (Decoupled from production backend and database; does not block PR merge)**
+- **Vercel Status**: **PREVIEW DEPLOYMENT FAILED/BLOCKED (Decoupled from production backend and database; branch protection enforcement status must be confirmed by maintainer)**
 - **Production Safety**: **PRODUCTION NOT DEPLOYED (Hostinger VPS 200.97.169.230 remains untouched)**
 - **Release Readiness**: **VERIFIED — READY FOR ARCHITECTURAL REVIEW, PR #29 MERGE, AND PR #30 REBASE**
