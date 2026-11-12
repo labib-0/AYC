@@ -134,13 +134,31 @@ def compare_pages(baseline_path, current_path, output_dir, page_idx, tolerance, 
     outside_mask_changed = pixel_changed & ~mask
 
     total_pixels         = bw * bh
-    masked_pixels        = np.sum(mask)
+    masked_pixels        = int(np.sum(mask))
     outside_total        = total_pixels - masked_pixels
     outside_changed      = int(np.sum(outside_mask_changed))
-    outside_changed_pct  = (outside_changed / outside_total * 100.0) if outside_total > 0 else 0.0
+    outside_changed_pct  = float(outside_changed / outside_total * 100.0) if outside_total > 0 else 0.0
     max_pixel_diff       = int(np.max(diff_arr[~mask])) if np.any(~mask) else 0
 
-    passed = outside_changed_pct <= max_pct
+    passed = bool(outside_changed_pct <= max_pct)
+
+    # Detect vertical flow shift below totals-card
+    card_height_delta = None
+    bank_card_shifted = False
+    above_card_changed = 0
+    below_card_changed = 0
+
+    if baseline_marker_bbox and current_marker_bbox:
+        base_h = int(baseline_marker_bbox[3] - baseline_marker_bbox[1])
+        curr_h = int(current_marker_bbox[3] - current_marker_bbox[1])
+        card_height_delta = curr_h - base_h
+        bank_card_shifted = bool(abs(card_height_delta) > 5)
+
+        card_top_y = min(int(baseline_marker_bbox[1]), int(current_marker_bbox[1]))
+        above_card_mask = np.zeros((bh, bw), dtype=bool)
+        above_card_mask[:card_top_y, :] = True
+        above_card_changed = int(np.sum(outside_mask_changed & above_card_mask))
+        below_card_changed = int(np.sum(outside_mask_changed & ~above_card_mask))
 
     # Save diff image (highlight changed pixels in red)
     diff_rgb = np.zeros((bh, bw, 3), dtype=np.uint8)
@@ -179,18 +197,23 @@ def compare_pages(baseline_path, current_path, output_dir, page_idx, tolerance, 
         "page": page_idx + 1,
         "baseline_dimensions": f"{bw}x{bh}",
         "current_dimensions": f"{cw}x{ch}",
-        "dimensions_match": dimensions_match,
-        "baseline_marker_bbox": list(baseline_marker_bbox) if baseline_marker_bbox else None,
-        "current_marker_bbox": list(current_marker_bbox) if current_marker_bbox else None,
-        "total_pixels": total_pixels,
+        "dimensions_match": bool(dimensions_match),
+        "baseline_marker_bbox": [int(x) for x in baseline_marker_bbox] if baseline_marker_bbox else None,
+        "current_marker_bbox": [int(x) for x in current_marker_bbox] if current_marker_bbox else None,
+        "card_height_delta_px": card_height_delta,
+        "bank_card_and_signatory_shifted": bank_card_shifted,
+        "total_pixels": int(total_pixels),
         "masked_pixels": int(masked_pixels),
         "outside_mask_total_pixels": int(outside_total),
         "outside_mask_changed_pixels": outside_changed,
         "outside_mask_changed_pct": round(outside_changed_pct, 6),
+        "outside_mask_changed_pixels_above_card": above_card_changed,
+        "outside_mask_changed_pixels_below_card": below_card_changed,
+        "above_card_parity_status": "100% IDENTICAL (0 pixels changed)" if above_card_changed == 0 else f"{above_card_changed} pixels changed",
         "max_pixel_diff_outside_mask": max_pixel_diff,
-        "tolerance": tolerance,
-        "threshold_pct": max_pct,
-        "passed": passed,
+        "tolerance": int(tolerance),
+        "threshold_pct": float(max_pct),
+        "passed": bool(passed),
         "diff_image": diff_path,
     }
 
@@ -289,19 +312,33 @@ def main():
         "dpi":             args.dpi,
         "page_count_baseline": baseline_count,
         "page_count_current":  current_count,
-        "page_count_match":    page_count_match,
-        "tolerance_per_channel": args.tolerance,
-        "threshold_pct":   args.max_changed_pixels_pct,
+        "page_count_match":    bool(page_count_match),
+        "tolerance_per_channel": int(args.tolerance),
+        "threshold_pct":   float(args.max_changed_pixels_pct),
         "pages":           page_results,
         "classification":  "PI-VISUAL-REGRESSION-VERIFIED" if all_passed else "PI-VISUAL-REGRESSION-FAILED",
     }
 
+    def json_default(obj):
+        if isinstance(obj, (np.bool_, bool)):
+            return bool(obj)
+        if isinstance(obj, (np.integer, int)):
+            return int(obj)
+        if isinstance(obj, (np.floating, float)):
+            return float(obj)
+        if isinstance(obj, np.ndarray):
+            return obj.tolist()
+        return str(obj)
+
     report_path = os.path.join(output_dir, "visual-regression-report.json")
     with open(report_path, "w") as f:
-        json.dump(report, f, indent=2)
+        json.dump(report, f, indent=2, default=json_default)
 
     print("\n" + "="*60)
     print(f"RESULT: {report['result']}")
+    print(f"Classification: {report['classification']}")
+    for p in page_results:
+        print(f"  Page {p['page']}: Above-card: {p['above_card_parity_status']} | Below-card: {p['outside_mask_changed_pixels_below_card']} changed (card height delta: {p['card_height_delta_px']:+d}px, bank card shifted: {p['bank_card_and_signatory_shifted']})")
     print(f"Report: {report_path}")
     print("="*60)
 

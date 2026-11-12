@@ -1,15 +1,52 @@
 {
-  "status": "BLOCKED",
-  "reason": "Missing required execution environment binaries for actual Blade-to-Dompdf rendering and rasterization",
-  "missing_prerequisites": [
-    "PHP CLI with Laravel Dompdf environment",
-    "Poppler utils (pdftoppm) or Ghostscript (gs)"
-  ],
-  "canonical_baseline_ref": "b42119b:backend/resources/views/pdf/proforma-invoice.blade.php",
+  "result": "FAIL",
+  "pr_number": "30",
+  "base_sha": "b42119b",
+  "feature_sha": "0ec3724",
+  "baseline_template_path": "git show <base_sha>:backend/resources/views/pdf/proforma-invoice.blade.php",
   "current_template_path": "backend/resources/views/pdf/proforma-invoice.blade.php",
-  "verified_source_diff": {
-    "outside_totals_card": "Non-card presentation markup and styling are unchanged outside .totals-card; lines 41-45 add nullable $taxRateRaw logic preparing values used inside the totals card",
-    "inside_totals_card": "Restricted pricing ledger refinement (.totals-card only)"
-  },
-  "timestamp": "2026-11-12T10:19:17.338Z"
+  "dompdf_package": "barryvdh/laravel-dompdf v3.1.2 (dompdf/dompdf v3.1.6)",
+  "rasterizer": "pdftoppm (poppler-utils)",
+  "dpi": 150,
+  "page_count_baseline": 1,
+  "page_count_current": 1,
+  "page_count_match": true,
+  "tolerance_per_channel": 10,
+  "threshold_pct": 0.1,
+  "pages": [
+    {
+      "page": 1,
+      "baseline_dimensions": "1241x1754",
+      "current_dimensions": "1241x1754",
+      "dimensions_match": true,
+      "baseline_marker_bbox": [
+        648,
+        886,
+        1160,
+        1030
+      ],
+      "current_marker_bbox": [
+        648,
+        886,
+        1160,
+        1092
+      ],
+      "card_height_delta_px": 62,
+      "bank_card_and_signatory_shifted": true,
+      "total_pixels": 2176714,
+      "masked_pixels": 106191,
+      "outside_mask_total_pixels": 2070523,
+      "outside_mask_changed_pixels": 40340,
+      "outside_mask_changed_pct": 1.9483,
+      "outside_mask_changed_pixels_above_card": 0,
+      "outside_mask_changed_pixels_below_card": 40340,
+      "above_card_parity_status": "100% IDENTICAL (0 pixels changed)",
+      "max_pixel_diff_outside_mask": 240,
+      "tolerance": 10,
+      "threshold_pct": 0.1,
+      "passed": false,
+      "diff_image": "/tmp/pi-ci-artifacts/diff-page-01.png"
+    }
+  ],
+  "classification": "PI-VISUAL-REGRESSION-FAILED"
 }
