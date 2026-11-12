@@ -266,33 +266,44 @@
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 4px;
-            padding: 7px 10px;
+            padding: 4px 8px;
+            height: 61.5pt;
+        }
+        .totals-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
         }
         .totals-line {
-            font-size: 8.8pt;
-            padding: 2px 0;
+            font-size: 7.6pt;
+            line-height: 1.1;
+            padding: 0.6px 0;
+            white-space: nowrap;
         }
         .totals-num {
-            font-size: 9.8pt;
+            font-size: 8.4pt;
             font-family: 'Courier New', Courier, monospace;
             font-weight: bold;
+            line-height: 1.1;
             white-space: nowrap;
         }
         .totals-divider {
             border-top: 1px solid #cbd5e1;
-            margin: 4px 0;
+            margin: 2px 0;
         }
         .totals-grand {
-            font-size: 9.2pt;
+            font-size: 8.4pt;
             font-weight: bold;
-            padding-top: 3px;
+            line-height: 1.15;
+            padding-top: 1px;
             white-space: nowrap;
         }
         .totals-grand-num {
-            font-size: 11.0pt;
+            font-size: 9.8pt;
             font-weight: bold;
             font-family: 'Courier New', Courier, monospace;
             color: #1e3a8a;
+            line-height: 1.15;
             white-space: nowrap;
         }
         /* Bank Details */
@@ -494,35 +505,35 @@
             {{-- Right Side: Order Amount Summary --}}
             <td style="width: 47%; vertical-align: top;">
                 <div class="totals-card">
-                    <table style="width: 100%; border-collapse: collapse;">
+                    <table class="totals-table">
                         <tr>
-                            <td class="totals-line" style="color: #475569; width: 56%;">Goods Value / Subtotal:</td>
-                            <td class="totals-line text-right totals-num" style="color: #0f172a; width: 44%;">${{ number_format($subtotal, 2) }}</td>
+                            <td class="totals-line" style="color: #475569; width: 57%;">Goods Value / Subtotal:</td>
+                            <td class="totals-line text-right totals-num" style="color: #0f172a; width: 43%;">${{ number_format($subtotal, 2) }}</td>
                         </tr>
                         @if($discount > 0)
                             <tr>
-                                <td class="totals-line" style="color: #15803d; width: 56%;">Discount {{ $couponCode ? "({$couponCode})" : "Applied" }}:</td>
-                                <td class="totals-line text-right totals-num" style="color: #15803d; width: 44%;">-${{ number_format($discount, 2) }}</td>
+                                <td class="totals-line" style="color: #15803d; width: 57%;">Discount {{ $couponCode ? "({$couponCode})" : "Applied" }}:</td>
+                                <td class="totals-line text-right totals-num" style="color: #15803d; width: 43%;">-${{ number_format($discount, 2) }}</td>
                             </tr>
                         @endif
                         <tr>
-                            <td class="totals-line" style="color: #475569; font-weight: bold; width: 56%;">Net Merchandise Value:</td>
-                            <td class="totals-line text-right totals-num" style="color: #0f172a; font-weight: bold; width: 44%;">${{ number_format($merchandiseTotal, 2) }}</td>
+                            <td class="totals-line" style="color: #475569; font-weight: bold; width: 57%;">Net Merchandise Value:</td>
+                            <td class="totals-line text-right totals-num" style="color: #0f172a; font-weight: bold; width: 43%;">${{ number_format($merchandiseTotal, 2) }}</td>
                         </tr>
                         <tr>
-                            <td class="totals-line" style="color: #475569; width: 56%;">{{ $taxLabel }}:</td>
-                            <td class="totals-line text-right totals-num" style="color: #0f172a; width: 44%;">${{ number_format($tax, 2) }}</td>
+                            <td class="totals-line" style="color: #475569; width: 57%;">{{ $taxLabel }}:</td>
+                            <td class="totals-line text-right totals-num" style="color: #0f172a; width: 43%;">${{ number_format($tax, 2) }}</td>
                         </tr>
                         <tr>
-                            <td class="totals-line" style="color: #475569; white-space: nowrap; width: 56%;">Shipping Charge:</td>
-                            <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold; white-space: nowrap; width: 44%;">Excluded</td>
+                            <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping Charge:</td>
+                            <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold; white-space: nowrap; width: 43%;">Excluded</td>
                         </tr>
                         <tr>
                             <td colspan="2"><div class="totals-divider"></div></td>
                         </tr>
                         <tr>
-                            <td class="totals-grand" style="color: #0f172a; width: 54%;">TOTAL PAYABLE AMOUNT:</td>
-                            <td class="totals-grand text-right totals-grand-num" style="width: 46%;">${{ number_format($totalPayable, 2) }} USD</td>
+                            <td class="totals-grand" style="color: #0f172a; width: 55%;">TOTAL PAYABLE AMOUNT:</td>
+                            <td class="totals-grand text-right totals-grand-num" style="width: 45%;">${{ number_format($totalPayable, 2) }} USD</td>
                         </tr>
                     </table>
                 </div>

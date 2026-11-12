@@ -554,7 +554,13 @@ jobs:
           echo "▶ Running Proforma Invoice Blade-to-Dompdf Visual Regression..."
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
           PR_NUMBER="${{ github.event.pull_request.number }}"
-          FEATURE_SHA="${{ github.sha }}"
+          PR_HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          RENDERED_TREE_SHA="${{ github.sha }}"
+
+          # If PR_HEAD_SHA is empty (e.g. push event or workflow_dispatch), fallback to GITHUB_SHA
+          if [ -z "${PR_HEAD_SHA}" ]; then
+            PR_HEAD_SHA="${GITHUB_SHA}"
+          fi
 
           # If BASE_SHA is empty (e.g. push event or workflow_dispatch), fallback to origin/main or merge-base
           if [ -z "${BASE_SHA}" ]; then
@@ -565,7 +571,7 @@ jobs:
           fi
 
           cd "$GITHUB_WORKSPACE"
-          bash scripts/run-pi-visual-regression.sh "${BASE_SHA}" "${PR_NUMBER:-0}" "${FEATURE_SHA}"
+          bash scripts/run-pi-visual-regression.sh "${BASE_SHA}" "${PR_NUMBER:-0}" "${PR_HEAD_SHA}" "${RENDERED_TREE_SHA}"
 
       - name: Upload Proforma Invoice Visual Regression Artifacts
         if: always()

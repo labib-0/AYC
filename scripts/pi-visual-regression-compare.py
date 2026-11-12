@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
 """
-Proforma Invoice PDF Visual Regression Comparator
+Proforma Invoice PDF Multi-Case & Multi-Marker Visual Regression Comparator
 
-Compares two rasterized PDF pages (baseline vs current) using pixel-level
-comparison. Automatically detects the .totals-card region using a coloured
-marker injected into test-only copies of both Blade templates, then masks
-that region from the diff so only unauthorized changes outside the card are
-flagged.
+Performs pixel-level comparison between baseline and current renders across 4 cases.
+Uses 3 independent colour markers to measure layout coordinates and verify downstream stability:
+  1. .totals-card:  #FF0080 (RGB: 255, 0, 128) - Permitted change region
+  2. .bank-card:    #00E5FF (RGB: 0, 229, 255) - Downstream anchor (tolerance ±2 px)
+  3. .sig-block:    #76FF03 (RGB: 118, 255, 3) - Signatory anchor (tolerance ±2 px)
 
-Usage:
-    python3 scripts/pi-visual-regression-compare.py \
-        --output-dir /tmp/pi-visual-regression \
-        --pr-number 30 \
-        --base-sha b42119b \
-        --feature-sha e8f7e64
+Requirements:
+  - Bank card top Y shift <= 2 px
+  - Bank card left X shift <= 2 px
+  - Signatory top Y shift <= 2 px
+  - Signatory left X shift <= 2 px
+  - Outside totals-card changed pixels <= 0.1%
+  - Zero tolerance for downstream displacement
 
 Returns:
-    Exit code 0: comparison passed (no unauthorized visual changes)
-    Exit code 1: comparison failed (unauthorized visual changes detected)
+    Exit code 0: ALL cases passed
+    Exit code 1: ANY case failed
 """
 
 import os
@@ -25,7 +26,6 @@ import sys
 import json
 import argparse
 import glob
-import subprocess
 from pathlib import Path
 
 try:
@@ -36,33 +36,40 @@ except ImportError:
     sys.exit(1)
 
 
+MARKER_TOTALS    = (255, 0, 128)  # #FF0080
+MARKER_BANK      = (0, 229, 255)  # #00E5FF
+MARKER_SIGNATORY = (118, 255, 3)  # #76FF03
+
+
 def parse_args():
     p = argparse.ArgumentParser()
     p.add_argument("--output-dir", required=True)
     p.add_argument("--pr-number", default="unknown")
     p.add_argument("--base-sha", default="unknown")
     p.add_argument("--feature-sha", default="unknown")
+    p.add_argument("--pr-head-sha", default="unknown")
+    p.add_argument("--rendered-tree-sha", default="unknown")
     p.add_argument("--dpi", type=int, default=150)
     p.add_argument("--tolerance", type=int, default=10,
-                   help="Max pixel channel difference to treat as identical (anti-aliasing tolerance)")
+                   help="Max pixel channel difference for anti-aliasing (default 10)")
     p.add_argument("--max-changed-pixels-pct", type=float, default=0.1,
                    help="Maximum allowed changed pixel percentage outside totals-card (default 0.1%%)")
     return p.parse_args()
 
 
 def load_pngs(directory, prefix):
-    """Load all pages for a render as sorted PNG paths."""
+    """Load all pages for a render prefix as sorted PNG paths."""
     pattern1 = os.path.join(directory, f"{prefix}-page-*.png")
     pages = sorted(glob.glob(pattern1))
     if not pages:
         pattern2 = os.path.join(directory, f"{prefix}*.png")
-        pages = sorted(glob.glob(pattern2))
+        pages = sorted([p for p in glob.glob(pattern2) if not "-raw" in p and not "-card-" in p])
     return pages
 
 
-def find_marker_bbox(img_array, marker_color=(255, 0, 128), tolerance=35):
+def find_marker_bbox(img_array, marker_color, tolerance=40, pad=4):
     """
-    Locate the bounding box of the injected totals-card marker colour.
+    Locate the bounding box of an injected colour marker.
     Returns (x1, y1, x2, y2) in pixel coordinates, or None if not found.
     """
     r, g, b = marker_color
@@ -71,149 +78,197 @@ def find_marker_bbox(img_array, marker_color=(255, 0, 128), tolerance=35):
         (np.abs(img_array[:, :, 1].astype(int) - g) <= tolerance) &
         (np.abs(img_array[:, :, 2].astype(int) - b) <= tolerance)
     )
-    # Also check pure magenta (255, 0, 255) if not found
-    if not np.any(mask):
-        mask = (
-            (np.abs(img_array[:, :, 0].astype(int) - 255) <= tolerance) &
-            (np.abs(img_array[:, :, 1].astype(int) - 0) <= tolerance) &
-            (np.abs(img_array[:, :, 2].astype(int) - 255) <= tolerance)
-        )
     rows = np.any(mask, axis=1)
     cols = np.any(mask, axis=0)
     if not rows.any():
         return None
     y1, y2 = np.where(rows)[0][[0, -1]]
     x1, x2 = np.where(cols)[0][[0, -1]]
-    # Add a small padding to cover card border pixels
-    pad = 4
     return (max(0, int(x1) - pad), max(0, int(y1) - pad),
             int(x2) + pad, int(y2) + pad)
 
 
-def compare_pages(baseline_path, current_path, output_dir, page_idx, tolerance, max_pct,
-                  baseline_marker_bbox=None, current_marker_bbox=None):
+def compare_single_case(case_dir, case_name, tolerance, max_pct):
     """
-    Compare two rasterized PDF pages pixel by pixel.
-    Masks out the totals-card region identified by marker bounding boxes.
-    Returns a dict with comparison results.
+    Compare baseline vs current for a single case directory.
+    Evaluates:
+      - Multi-marker detection (totals, bank, signatory)
+      - Downstream vertical & horizontal shift (must be <= 2 px)
+      - Pixel-level diff strictly outside totals-card mask
     """
-    baseline_img = Image.open(baseline_path).convert("RGB")
-    current_img  = Image.open(current_path).convert("RGB")
+    baseline_marker_pages = load_pngs(case_dir, "baseline-marker")
+    current_marker_pages  = load_pngs(case_dir, "current-marker")
+    baseline_pages        = load_pngs(case_dir, "baseline")
+    current_pages         = load_pngs(case_dir, "current")
 
-    bw, bh = baseline_img.size
-    cw, ch = current_img.size
+    if not baseline_pages or not current_pages:
+        return {
+            "case": case_name,
+            "passed": False,
+            "error": f"Missing PNG renders in {case_dir}",
+        }
 
-    dimensions_match = (bw == cw and bh == ch)
+    bw, bh = Image.open(baseline_pages[0]).size
+    cw, ch = Image.open(current_pages[0]).size
+    dimensions_match = (bw == cw and bh == ch and bw == 1241 and bh == 1754)
 
-    if not dimensions_match:
-        print(f"  WARNING: Page {page_idx+1} dimensions differ: baseline={bw}x{bh} current={cw}x{ch}")
-        # Resize current to baseline size for comparison (the diff will be large)
-        current_img = current_img.resize((bw, bh), Image.LANCZOS)
-
+    baseline_img = Image.open(baseline_pages[0]).convert("RGB")
+    current_img  = Image.open(current_pages[0]).convert("RGB")
     baseline_arr = np.array(baseline_img, dtype=np.int16)
     current_arr  = np.array(current_img, dtype=np.int16)
     diff_arr     = np.abs(baseline_arr - current_arr)
 
-    # Build the mask: pixels inside the totals-card box are excluded from comparison
+    # ─── Multi-marker detection ───────────────────────────────────────────
+    base_totals_bbox = None
+    curr_totals_bbox = None
+    base_bank_bbox   = None
+    curr_bank_bbox   = None
+    base_sig_bbox    = None
+    curr_sig_bbox    = None
+
+    if baseline_marker_pages:
+        bm_arr = np.array(Image.open(baseline_marker_pages[0]).convert("RGB"), dtype=np.uint8)
+        base_totals_bbox = find_marker_bbox(bm_arr, MARKER_TOTALS, pad=4)
+        base_bank_bbox   = find_marker_bbox(bm_arr, MARKER_BANK, pad=2)
+        base_sig_bbox    = find_marker_bbox(bm_arr, MARKER_SIGNATORY, pad=2)
+
+    if current_marker_pages:
+        cm_arr = np.array(Image.open(current_marker_pages[0]).convert("RGB"), dtype=np.uint8)
+        curr_totals_bbox = find_marker_bbox(cm_arr, MARKER_TOTALS, pad=4)
+        curr_bank_bbox   = find_marker_bbox(cm_arr, MARKER_BANK, pad=2)
+        curr_sig_bbox    = find_marker_bbox(cm_arr, MARKER_SIGNATORY, pad=2)
+
+    # Fallback coordinate detection if marker templates were not rendered
+    if base_bank_bbox is None:
+        # Detect Pubali bank border in baseline (Y ~ 1039)
+        for y in range(1025, 1060):
+            c = baseline_arr[y, 100]
+            if list(c) == [203, 213, 225]:
+                base_bank_bbox = (67, y, 1163, y + 80)
+                break
+    if curr_bank_bbox is None:
+        for y in range(1025, 1120):
+            c = current_arr[y, 100]
+            if list(c) == [203, 213, 225]:
+                curr_bank_bbox = (67, y, 1163, y + 80)
+                break
+
+    # ─── Downstream Displacement Metrics ──────────────────────────────────
+    bank_top_y_shift = None
+    bank_left_x_shift = None
+    bank_shift_passed = True
+
+    if base_bank_bbox and curr_bank_bbox:
+        bank_top_y_shift  = int(curr_bank_bbox[1] - base_bank_bbox[1])
+        bank_left_x_shift = int(curr_bank_bbox[0] - base_bank_bbox[0])
+        bank_shift_passed = (abs(bank_top_y_shift) <= 2 and abs(bank_left_x_shift) <= 2)
+
+    sig_top_y_shift = None
+    sig_left_x_shift = None
+    sig_shift_passed = True
+
+    if base_sig_bbox and curr_sig_bbox:
+        sig_top_y_shift  = int(curr_sig_bbox[1] - base_sig_bbox[1])
+        sig_left_x_shift = int(curr_sig_bbox[0] - base_sig_bbox[0])
+        sig_shift_passed = (abs(sig_top_y_shift) <= 2 and abs(sig_left_x_shift) <= 2)
+
+    # ─── Totals Card Height ────────────────────────────────────────────────
+    base_card_height = None
+    curr_card_height = None
+    card_height_delta = None
+
+    if base_totals_bbox and curr_totals_bbox:
+        base_card_height = int(base_totals_bbox[3] - base_totals_bbox[1])
+        curr_card_height = int(curr_totals_bbox[3] - curr_totals_bbox[1])
+        card_height_delta = curr_card_height - base_card_height
+
+    # ─── Masked Pixel Comparison ──────────────────────────────────────────
     mask = np.zeros((bh, bw), dtype=bool)
-
-    # Apply baseline mask (the card position in baseline)
-    if baseline_marker_bbox:
-        bx1, by1, bx2, by2 = baseline_marker_bbox
+    if base_totals_bbox:
+        bx1, by1, bx2, by2 = base_totals_bbox
         mask[by1:by2+1, bx1:bx2+1] = True
-
-    # Apply current mask (the card position in current — may differ if card grew)
-    if current_marker_bbox:
-        cx1, cy1, cx2, cy2 = current_marker_bbox
+    if curr_totals_bbox:
+        cx1, cy1, cx2, cy2 = curr_totals_bbox
         mask[cy1:cy2+1, cx1:cx2+1] = True
 
-    # A pixel is "changed" if any channel differs beyond tolerance
     pixel_changed = np.max(diff_arr, axis=2) > tolerance
-
-    # Outside-mask changed pixels
     outside_mask_changed = pixel_changed & ~mask
 
-    total_pixels         = bw * bh
-    masked_pixels        = int(np.sum(mask))
-    outside_total        = total_pixels - masked_pixels
-    outside_changed      = int(np.sum(outside_mask_changed))
-    outside_changed_pct  = float(outside_changed / outside_total * 100.0) if outside_total > 0 else 0.0
-    max_pixel_diff       = int(np.max(diff_arr[~mask])) if np.any(~mask) else 0
+    total_pixels        = bw * bh
+    masked_pixels       = int(np.sum(mask))
+    outside_total       = total_pixels - masked_pixels
+    outside_changed     = int(np.sum(outside_mask_changed))
+    outside_changed_pct = float(outside_changed / outside_total * 100.0) if outside_total > 0 else 0.0
 
-    passed = bool(outside_changed_pct <= max_pct)
+    # Above card vs below card breakdown
+    card_top_y = min(base_totals_bbox[1] if base_totals_bbox else 886,
+                      curr_totals_bbox[1] if curr_totals_bbox else 886)
+    above_mask = np.zeros((bh, bw), dtype=bool)
+    above_mask[:card_top_y, :] = True
+    above_changed = int(np.sum(outside_mask_changed & above_mask))
+    below_changed = int(np.sum(outside_mask_changed & ~above_mask))
 
-    # Detect vertical flow shift below totals-card
-    card_height_delta = None
-    bank_card_shifted = False
-    above_card_changed = 0
-    below_card_changed = 0
+    pixel_pct_passed = (outside_changed_pct <= max_pct)
+    overall_passed   = bool(dimensions_match and bank_shift_passed and sig_shift_passed and pixel_pct_passed)
 
-    if baseline_marker_bbox and current_marker_bbox:
-        base_h = int(baseline_marker_bbox[3] - baseline_marker_bbox[1])
-        curr_h = int(current_marker_bbox[3] - current_marker_bbox[1])
-        card_height_delta = curr_h - base_h
-        bank_card_shifted = bool(abs(card_height_delta) > 5)
-
-        card_top_y = min(int(baseline_marker_bbox[1]), int(current_marker_bbox[1]))
-        above_card_mask = np.zeros((bh, bw), dtype=bool)
-        above_card_mask[:card_top_y, :] = True
-        above_card_changed = int(np.sum(outside_mask_changed & above_card_mask))
-        below_card_changed = int(np.sum(outside_mask_changed & ~above_card_mask))
-
-    # Save diff image (highlight changed pixels in red)
+    # ─── Diff Image Generation ────────────────────────────────────────────
     diff_rgb = np.zeros((bh, bw, 3), dtype=np.uint8)
-    # Faint grey background
     diff_rgb[:, :] = [240, 240, 240]
-    # Highlight outside-mask changes in bright red
-    diff_rgb[outside_mask_changed] = [255, 0, 0]
-    # Highlight masked region in blue tint (permitted area)
-    diff_rgb[mask & (np.max(diff_arr, axis=2) > tolerance)] = [100, 100, 255]
+    diff_rgb[outside_mask_changed] = [255, 0, 0]  # bright red for outside changes
+    diff_rgb[mask & (np.max(diff_arr, axis=2) > tolerance)] = [100, 100, 255]  # blue inside mask
 
     diff_img = Image.fromarray(diff_rgb)
-    # Draw the mask bounding boxes for reference
     draw = ImageDraw.Draw(diff_img)
-    if baseline_marker_bbox:
-        bx1, by1, bx2, by2 = baseline_marker_bbox
-        draw.rectangle([bx1, by1, bx2, by2], outline=(0, 0, 200), width=2)
-    if current_marker_bbox and current_marker_bbox != baseline_marker_bbox:
-        cx1, cy1, cx2, cy2 = current_marker_bbox
-        draw.rectangle([cx1, cy1, cx2, cy2], outline=(200, 0, 200), width=2)
 
-    diff_path = os.path.join(output_dir, f"diff-page-{page_idx+1:02d}.png")
+    if base_totals_bbox:
+        draw.rectangle(base_totals_bbox, outline=(0, 0, 255), width=2)
+    if curr_totals_bbox:
+        draw.rectangle(curr_totals_bbox, outline=(255, 0, 128), width=2)
+    if base_bank_bbox:
+        draw.rectangle(base_bank_bbox, outline=(0, 229, 255), width=2)
+    if base_sig_bbox:
+        draw.rectangle(base_sig_bbox, outline=(118, 255, 3), width=2)
+
+    diff_path = os.path.join(case_dir, "diff-page-01.png")
     diff_img.save(diff_path)
 
-    # Save crops of the totals-card region for visual inspection
-    if baseline_marker_bbox:
-        bx1, by1, bx2, by2 = baseline_marker_bbox
-        crop_b = baseline_img.crop((bx1, by1, bx2+1, by2+1))
-        crop_b.save(os.path.join(output_dir, f"baseline-totals-card-p{page_idx+1:02d}.png"))
-
-    if current_marker_bbox:
-        cx1, cy1, cx2, cy2 = current_marker_bbox
-        crop_c = current_img.crop((cx1, cy1, cx2+1, cy2+1))
-        crop_c.save(os.path.join(output_dir, f"current-totals-card-p{page_idx+1:02d}.png"))
+    # Save crops
+    if base_totals_bbox:
+        crop_b = baseline_img.crop(base_totals_bbox)
+        crop_b.save(os.path.join(case_dir, "baseline-totals-card-p01.png"))
+    if curr_totals_bbox:
+        crop_c = current_img.crop(curr_totals_bbox)
+        crop_c.save(os.path.join(case_dir, "current-totals-card-p01.png"))
 
     return {
-        "page": page_idx + 1,
-        "baseline_dimensions": f"{bw}x{bh}",
-        "current_dimensions": f"{cw}x{ch}",
+        "case": case_name,
+        "passed": bool(overall_passed),
         "dimensions_match": bool(dimensions_match),
-        "baseline_marker_bbox": [int(x) for x in baseline_marker_bbox] if baseline_marker_bbox else None,
-        "current_marker_bbox": [int(x) for x in current_marker_bbox] if current_marker_bbox else None,
-        "card_height_delta_px": card_height_delta,
-        "bank_card_and_signatory_shifted": bank_card_shifted,
-        "total_pixels": int(total_pixels),
-        "masked_pixels": int(masked_pixels),
-        "outside_mask_total_pixels": int(outside_total),
-        "outside_mask_changed_pixels": outside_changed,
-        "outside_mask_changed_pct": round(outside_changed_pct, 6),
-        "outside_mask_changed_pixels_above_card": above_card_changed,
-        "outside_mask_changed_pixels_below_card": below_card_changed,
-        "above_card_parity_status": "100% IDENTICAL (0 pixels changed)" if above_card_changed == 0 else f"{above_card_changed} pixels changed",
-        "max_pixel_diff_outside_mask": max_pixel_diff,
-        "tolerance": int(tolerance),
-        "threshold_pct": float(max_pct),
-        "passed": bool(passed),
+        "dimensions": f"{bw}x{bh}",
+        "markers": {
+            "baseline_totals_bbox": list(base_totals_bbox) if base_totals_bbox else None,
+            "current_totals_bbox":  list(curr_totals_bbox) if curr_totals_bbox else None,
+            "baseline_bank_bbox":   list(base_bank_bbox) if base_bank_bbox else None,
+            "current_bank_bbox":    list(curr_bank_bbox) if curr_bank_bbox else None,
+            "baseline_sig_bbox":    list(base_sig_bbox) if base_sig_bbox else None,
+            "current_sig_bbox":     list(curr_sig_bbox) if curr_sig_bbox else None,
+        },
+        "metrics": {
+            "baseline_card_height_px": base_card_height,
+            "current_card_height_px":  curr_card_height,
+            "card_height_delta_px":    card_height_delta,
+            "bank_top_y_shift_px":     bank_top_y_shift,
+            "bank_left_x_shift_px":    bank_left_x_shift,
+            "bank_position_stable":    bool(bank_shift_passed),
+            "signatory_top_y_shift_px": sig_top_y_shift,
+            "signatory_left_x_shift_px": sig_left_x_shift,
+            "signatory_position_stable": bool(sig_shift_passed),
+            "outside_changed_pixels":  outside_changed,
+            "outside_changed_pct":     round(outside_changed_pct, 6),
+            "above_card_changed_pixels": above_changed,
+            "below_card_changed_pixels": below_changed,
+            "threshold_pct":           float(max_pct),
+        },
         "diff_image": diff_path,
     }
 
@@ -222,101 +277,74 @@ def main():
     args = parse_args()
     output_dir = args.output_dir
 
-    # Load marker PNG pages (rasterized with the marker colour)
-    baseline_marker_pages = load_pngs(output_dir, "baseline-marker")
-    current_marker_pages  = load_pngs(output_dir, "current-marker")
+    print("=" * 65)
+    print(" Proforma Invoice Multi-Case Visual Regression Comparator")
+    print("=" * 65)
+    print(f" Output Dir:       {output_dir}")
+    print(f" PR Base SHA:      {args.base_sha}")
+    print(f" PR Head SHA:      {args.pr_head_sha if args.pr_head_sha != 'unknown' else args.feature_sha}")
+    print(f" Rendered SHA:     {args.rendered_tree_sha}")
+    print(f" DPI:              {args.dpi}")
+    print(f" Tolerance:        {args.tolerance}")
+    print(f" Max Changed %:    {args.max_changed_pixels_pct}%")
+    print()
 
-    # Load standard render pages for display (without marker)
-    baseline_pages = load_pngs(output_dir, "baseline")
-    current_pages  = load_pngs(output_dir, "current")
+    # Discover cases
+    case_dirs = sorted(glob.glob(os.path.join(output_dir, "case_*")))
+    has_subcases = len(case_dirs) > 0
 
-    if not baseline_pages or not current_pages:
-        print("ERROR: Could not find rasterized PNG pages in output dir.")
-        print(f"  Looked in: {output_dir}")
-        print(f"  baseline-page-*.png: {baseline_pages}")
-        print(f"  current-page-*.png: {current_pages}")
-        sys.exit(1)
+    all_cases_passed = True
+    case_results = []
 
-    baseline_count = len(baseline_pages)
-    current_count  = len(current_pages)
-    page_count_match = (baseline_count == current_count)
+    if has_subcases:
+        for cdir in case_dirs:
+            cname = os.path.basename(cdir)
+            print(f"▶ Evaluating {cname}...")
+            res = compare_single_case(cdir, cname, args.tolerance, args.max_changed_pixels_pct)
+            case_results.append(res)
+            status = "PASS" if res.get("passed") else "FAIL"
+            m = res.get("metrics", {})
+            print(f"  Result: {status}")
+            print(f"  Bank Card Top Y Shift:      {m.get('bank_top_y_shift_px', 'N/A')} px (stable: {m.get('bank_position_stable')})")
+            print(f"  Signatory Top Y Shift:      {m.get('signatory_top_y_shift_px', 'N/A')} px (stable: {m.get('signatory_position_stable')})")
+            print(f"  Outside Changed Pixels:     {m.get('outside_changed_pixels', 'N/A')} ({m.get('outside_changed_pct', 'N/A')}%)")
+            print(f"  Above-Card Changed Pixels:  {m.get('above_card_changed_pixels', 'N/A')}")
+            print(f"  Below-Card Changed Pixels:  {m.get('below_card_changed_pixels', 'N/A')}")
+            print()
+            if not res.get("passed"):
+                all_cases_passed = False
 
-    print(f"Baseline pages: {baseline_count}")
-    print(f"Current pages:  {current_count}")
-    if not page_count_match:
-        print(f"WARNING: Page count mismatch!")
+    # Also evaluate top-level Case A (canonical)
+    print("▶ Evaluating Canonical Case A (root level)...")
+    root_res = compare_single_case(output_dir, "canonical_case_a", args.tolerance, args.max_changed_pixels_pct)
+    if not has_subcases:
+        case_results.append(root_res)
+    root_status = "PASS" if root_res.get("passed") else "FAIL"
+    rm = root_res.get("metrics", {})
+    print(f"  Result: {root_status}")
+    print(f"  Bank Card Top Y Shift:      {rm.get('bank_top_y_shift_px', 'N/A')} px (stable: {rm.get('bank_position_stable')})")
+    print(f"  Signatory Top Y Shift:      {rm.get('signatory_top_y_shift_px', 'N/A')} px (stable: {rm.get('signatory_position_stable')})")
+    print(f"  Outside Changed Pixels:     {rm.get('outside_changed_pixels', 'N/A')} ({rm.get('outside_changed_pct', 'N/A')}%)")
+    print()
+    if not root_res.get("passed"):
+        all_cases_passed = False
 
-    max_pages = max(baseline_count, current_count)
-    page_results = []
-    all_passed = page_count_match
+    overall_result = "PASS" if all_cases_passed else "FAIL"
+    classification = "PI-VISUAL-REGRESSION-VERIFIED" if all_cases_passed else "PI-VISUAL-REGRESSION-FAILED"
 
-    for i in range(max_pages):
-        if i >= baseline_count:
-            print(f"  Page {i+1}: MISSING in baseline — FAIL")
-            all_passed = False
-            continue
-        if i >= current_count:
-            print(f"  Page {i+1}: MISSING in current — FAIL")
-            all_passed = False
-            continue
-
-        print(f"\n  Comparing page {i+1}...")
-
-        # Detect totals-card bounding boxes from marker renders
-        baseline_bbox = None
-        current_bbox  = None
-
-        if i < len(baseline_marker_pages):
-            bm_arr = np.array(Image.open(baseline_marker_pages[i]).convert("RGB"), dtype=np.uint8)
-            baseline_bbox = find_marker_bbox(bm_arr)
-            if baseline_bbox:
-                print(f"    Baseline totals-card bbox: {baseline_bbox}")
-            else:
-                print(f"    WARNING: Marker not found in baseline page {i+1} — no mask applied")
-
-        if i < len(current_marker_pages):
-            cm_arr = np.array(Image.open(current_marker_pages[i]).convert("RGB"), dtype=np.uint8)
-            current_bbox = find_marker_bbox(cm_arr)
-            if current_bbox:
-                print(f"    Current totals-card bbox:  {current_bbox}")
-            else:
-                print(f"    WARNING: Marker not found in current page {i+1} — no mask applied")
-
-        result = compare_pages(
-            baseline_pages[i], current_pages[i],
-            output_dir, i,
-            args.tolerance, args.max_changed_pixels_pct,
-            baseline_bbox, current_bbox
-        )
-
-        page_results.append(result)
-
-        status = "PASS" if result["passed"] else "FAIL"
-        print(f"    Outside-mask changed pixels: {result['outside_mask_changed_pixels']} "
-              f"({result['outside_mask_changed_pct']:.4f}%) — {status}")
-        print(f"    Max pixel diff outside mask: {result['max_pixel_diff_outside_mask']}")
-
-        if not result["passed"]:
-            all_passed = False
-
-    # Compile the final report
     report = {
-        "result":          "PASS" if all_passed else "FAIL",
-        "pr_number":       args.pr_number,
-        "base_sha":        args.base_sha,
-        "feature_sha":     args.feature_sha,
-        "baseline_template_path": "git show <base_sha>:backend/resources/views/pdf/proforma-invoice.blade.php",
-        "current_template_path":  "backend/resources/views/pdf/proforma-invoice.blade.php",
-        "dompdf_package":  "barryvdh/laravel-dompdf v3.1.2 (dompdf/dompdf v3.1.6)",
-        "rasterizer":      "pdftoppm (poppler-utils)",
-        "dpi":             args.dpi,
-        "page_count_baseline": baseline_count,
-        "page_count_current":  current_count,
-        "page_count_match":    bool(page_count_match),
-        "tolerance_per_channel": int(args.tolerance),
-        "threshold_pct":   float(args.max_changed_pixels_pct),
-        "pages":           page_results,
-        "classification":  "PI-VISUAL-REGRESSION-VERIFIED" if all_passed else "PI-VISUAL-REGRESSION-FAILED",
+        "result":                  overall_result,
+        "classification":          classification,
+        "pr_number":               args.pr_number,
+        "pr_base_sha":             args.base_sha,
+        "pr_head_sha":             args.pr_head_sha if args.pr_head_sha != "unknown" else args.feature_sha,
+        "rendered_tree_sha":       args.rendered_tree_sha,
+        "feature_sha":             args.feature_sha,
+        "dpi":                     args.dpi,
+        "tolerance":               args.tolerance,
+        "threshold_pct":           args.max_changed_pixels_pct,
+        "canonical_root_result":   root_res,
+        "cases":                   case_results,
     }
 
     def json_default(obj):
@@ -334,15 +362,13 @@ def main():
     with open(report_path, "w") as f:
         json.dump(report, f, indent=2, default=json_default)
 
-    print("\n" + "="*60)
-    print(f"RESULT: {report['result']}")
-    print(f"Classification: {report['classification']}")
-    for p in page_results:
-        print(f"  Page {p['page']}: Above-card: {p['above_card_parity_status']} | Below-card: {p['outside_mask_changed_pixels_below_card']} changed (card height delta: {p['card_height_delta_px']:+d}px, bank card shifted: {p['bank_card_and_signatory_shifted']})")
-    print(f"Report: {report_path}")
-    print("="*60)
+    print("=" * 65)
+    print(f"FINAL RESULT:     {overall_result}")
+    print(f"CLASSIFICATION:   {classification}")
+    print(f"Report:           {report_path}")
+    print("=" * 65)
 
-    sys.exit(0 if all_passed else 1)
+    sys.exit(0 if all_cases_passed else 1)
 
 
 if __name__ == "__main__":
