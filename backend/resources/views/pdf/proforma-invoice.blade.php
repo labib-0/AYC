@@ -267,7 +267,7 @@
             border: 1px solid #e2e8f0;
             border-radius: 4px;
             padding: 4px 8px;
-            height: 61.5pt;
+            height: 58.1pt;
         }
         .totals-table {
             width: 100%;
@@ -275,35 +275,35 @@
             table-layout: fixed;
         }
         .totals-line {
-            font-size: 7.6pt;
-            line-height: 1.1;
-            padding: 0.6px 0;
+            font-size: 7.4pt;
+            line-height: 1.08;
+            padding: 0.3px 0;
             white-space: nowrap;
         }
         .totals-num {
-            font-size: 8.4pt;
+            font-size: 8.2pt;
             font-family: 'Courier New', Courier, monospace;
             font-weight: bold;
-            line-height: 1.1;
+            line-height: 1.08;
             white-space: nowrap;
         }
         .totals-divider {
             border-top: 1px solid #cbd5e1;
-            margin: 2px 0;
+            margin: 1.5px 0;
         }
         .totals-grand {
-            font-size: 8.4pt;
+            font-size: 8.0pt;
             font-weight: bold;
-            line-height: 1.15;
+            line-height: 1.1;
             padding-top: 1px;
             white-space: nowrap;
         }
         .totals-grand-num {
-            font-size: 9.8pt;
+            font-size: 9.4pt;
             font-weight: bold;
             font-family: 'Courier New', Courier, monospace;
             color: #1e3a8a;
-            line-height: 1.15;
+            line-height: 1.1;
             white-space: nowrap;
         }
         /* Bank Details */

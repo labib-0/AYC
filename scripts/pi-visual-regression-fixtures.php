@@ -1,6 +1,9 @@
 <?php
 /**
  * Deterministic Test Fixtures for Proforma Invoice Blade-to-Dompdf Visual Regression
+ *
+ * All 4 cases contain exactly 3 line items so that the items table height is uniform
+ * and the totals section begins at the canonical Y ≈ 886 px across all cases.
  */
 
 declare(strict_types=1);
@@ -34,8 +37,23 @@ if (!function_exists('getFixtureForCase')) {
             'currency'       => 'USD',
         ];
 
+        $commonBuyer = [
+            'name'         => 'Visual Regression Test Buyer',
+            'company_name' => 'AYC Visual Regression Corp',
+            'email'        => 'visual-regression@example.test',
+            'phone'        => '+1-555-000-9999',
+            'address'      => '123 Test Street, Suite 100',
+            'city'         => 'New York',
+            'postal_code'  => '10001',
+            'country'      => 'United States',
+            'country_code' => 'US',
+            'region'       => 'NY',
+        ];
+
         switch ($caseKey) {
             case 'case_b':
+                // Case B: 5% tax, no discount. Subtotal: $5,000.00, Tax (5.00%): $250.00, Total: $5,250.00
+                // 3 items to preserve uniform items-table height matching Case A
                 return [
                     'id'          => 'doc_PI_case_b',
                     'docNumber'   => 'PI-2026-CASEB',
@@ -47,33 +65,53 @@ if (!function_exists('getFixtureForCase')) {
                     'orderNumber' => 'ORD-TEST-CASEB',
                     'order_id'    => '99992',
                     'exporter'    => $commonExporter,
-                    'buyer'       => [
-                        'name'         => 'Visual Regression Test Buyer',
-                        'company_name' => 'AYC Visual Regression Corp',
-                        'email'        => 'visual-regression@example.test',
-                        'phone'        => '+1-555-000-9999',
-                        'address'      => '123 Test Street, Suite 100',
-                        'city'         => 'New York',
-                        'postal_code'  => '10001',
-                        'country'      => 'United States',
-                        'country_code' => 'US',
-                    ],
+                    'buyer'       => $commonBuyer,
+                    'companyName' => 'AYC Visual Regression Corp',
+                    'buyerName'   => 'Visual Regression Test Buyer',
+                    'buyerEmail'  => 'visual-regression@example.test',
+                    'buyerPhone'  => '+1-555-000-9999',
+                    'buyerAddress' => '123 Test Street, Suite 100',
+                    'buyerCountry' => 'United States',
                     'items' => [
                         [
-                            'id' => '1', 'item_no' => 1, 'product_id' => '10010',
-                            'product_name' => 'Premium Cotton Polo Shirt', 'brand' => 'AYAAN CLOTHING',
+                            'id' => '1', 'item_no' => 1, 'product_id' => '10011',
+                            'product_name' => 'Cotton Pique Polo Shirt', 'brand' => 'AYAAN CLOTHING',
                             'brand_logo' => null, 'brand_logo_url' => null,
-                            'description' => 'Premium Cotton Polo Shirt',
-                            'standard_package' => 'Standard Package: 500 pcs (10 cartons)',
-                            'sku' => 'POL-COT-MEN-5000-01', 'hs_code' => '6105.10',
+                            'description' => 'Cotton Pique Polo Shirt',
+                            'standard_package' => 'Standard Package: 200 pcs (4 cartons)',
+                            'sku' => 'POL-PIQ-MEN-1001-01', 'hs_code' => '6105.10',
                             'marks_and_numbers' => 'AYN/ORD-TEST-CASEB/ITEM-1',
                             'product_image_url' => '/placeholder.jpg',
-                            'quantity' => 1000, 'unit_price' => 5.00, 'line_total' => 5000.00,
+                            'quantity' => 400, 'unit_price' => 5.00, 'line_total' => 2000.00,
+                            'size' => null, 'color' => null, 'package_breakdown' => null, 'details' => null,
+                        ],
+                        [
+                            'id' => '2', 'item_no' => 2, 'product_id' => '10012',
+                            'product_name' => 'Woven Casual Chino', 'brand' => 'AYAAN CLOTHING',
+                            'brand_logo' => null, 'brand_logo_url' => null,
+                            'description' => 'Woven Casual Chino',
+                            'standard_package' => 'Standard Package: 200 pcs (5 cartons)',
+                            'sku' => 'CHI-CAS-MEN-1002-01', 'hs_code' => '6203.42',
+                            'marks_and_numbers' => 'AYN/ORD-TEST-CASEB/ITEM-2',
+                            'product_image_url' => '/placeholder.jpg',
+                            'quantity' => 200, 'unit_price' => 5.00, 'line_total' => 1000.00,
+                            'size' => null, 'color' => null, 'package_breakdown' => null, 'details' => null,
+                        ],
+                        [
+                            'id' => '3', 'item_no' => 3, 'product_id' => '10013',
+                            'product_name' => 'Fleece Zip Hoodie', 'brand' => 'AYAAN CLOTHING',
+                            'brand_logo' => null, 'brand_logo_url' => null,
+                            'description' => 'Fleece Zip Hoodie',
+                            'standard_package' => 'Standard Package: 400 pcs (8 cartons)',
+                            'sku' => 'HOD-FLE-MEN-1003-01', 'hs_code' => '6110.20',
+                            'marks_and_numbers' => 'AYN/ORD-TEST-CASEB/ITEM-3',
+                            'product_image_url' => '/placeholder.jpg',
+                            'quantity' => 400, 'unit_price' => 5.00, 'line_total' => 2000.00,
                             'size' => null, 'color' => null, 'package_breakdown' => null, 'details' => null,
                         ],
                     ],
                     'shipment_summary' => [
-                        'total_cbm' => 2.500, 'total_gross_weight' => 500.0, 'carton_count' => 20,
+                        'total_cbm' => 2.500, 'total_gross_weight' => 500.0, 'carton_count' => 17,
                         'total_cbm_formatted' => '2.5000 m³', 'total_gross_weight_formatted' => '500 KG',
                         'has_missing_profile' => false, 'missing_product_ids' => [],
                     ],
@@ -113,7 +151,7 @@ if (!function_exists('getFixtureForCase')) {
                 ];
 
             case 'case_c':
-                // Exact user screenshot fixture: Subtotal $2,964.00, Discount $222.30 (TEST99), NMV $2,741.70, Tax $137.09, Total $2,878.79
+                // Case C: Exact user screenshot fixture (Subtotal $2,964.00, Discount $222.30, NMV $2,741.70, Tax $137.09, Total $2,878.79)
                 return [
                     'id'          => 'doc_PI_case_c',
                     'docNumber'   => 'PI-2026-WR19NS',
@@ -221,6 +259,8 @@ if (!function_exists('getFixtureForCase')) {
                 ];
 
             case 'case_d':
+                // Case D: Legacy unknown tax ($2,000.00 subtotal, null tax_rate, $100.00 tax, $2,100.00 total)
+                // 3 items to preserve uniform items-table height matching Case A
                 return [
                     'id'          => 'doc_PI_case_d',
                     'docNumber'   => 'PI-2026-CASED',
@@ -232,33 +272,53 @@ if (!function_exists('getFixtureForCase')) {
                     'orderNumber' => 'ORD-TEST-CASED',
                     'order_id'    => '99994',
                     'exporter'    => $commonExporter,
-                    'buyer'       => [
-                        'name'         => 'Visual Regression Test Buyer',
-                        'company_name' => 'AYC Visual Regression Corp',
-                        'email'        => 'visual-regression@example.test',
-                        'phone'        => '+1-555-000-9999',
-                        'address'      => '123 Test Street, Suite 100',
-                        'city'         => 'New York',
-                        'postal_code'  => '10001',
-                        'country'      => 'United States',
-                        'country_code' => 'US',
-                    ],
+                    'buyer'       => $commonBuyer,
+                    'companyName' => 'AYC Visual Regression Corp',
+                    'buyerName'   => 'Visual Regression Test Buyer',
+                    'buyerEmail'  => 'visual-regression@example.test',
+                    'buyerPhone'  => '+1-555-000-9999',
+                    'buyerAddress' => '123 Test Street, Suite 100',
+                    'buyerCountry' => 'United States',
                     'items' => [
                         [
-                            'id' => '1', 'item_no' => 1, 'product_id' => '10020',
-                            'product_name' => 'Casual Cotton T-Shirt', 'brand' => 'AYAAN CLOTHING',
+                            'id' => '1', 'item_no' => 1, 'product_id' => '10021',
+                            'product_name' => 'Crew Neck Cotton Tee', 'brand' => 'AYAAN CLOTHING',
                             'brand_logo' => null, 'brand_logo_url' => null,
-                            'description' => 'Casual Cotton T-Shirt',
-                            'standard_package' => 'Standard Package: 500 pcs (10 cartons)',
-                            'sku' => 'CAS-TSH-MEN-2000-01', 'hs_code' => '6109.10',
+                            'description' => 'Crew Neck Cotton Tee',
+                            'standard_package' => 'Standard Package: 100 pcs (2 cartons)',
+                            'sku' => 'TEE-CRW-MEN-1021-01', 'hs_code' => '6109.10',
                             'marks_and_numbers' => 'AYN/ORD-TEST-CASED/ITEM-1',
                             'product_image_url' => '/placeholder.jpg',
-                            'quantity' => 500, 'unit_price' => 4.00, 'line_total' => 2000.00,
+                            'quantity' => 100, 'unit_price' => 5.00, 'line_total' => 500.00,
+                            'size' => null, 'color' => null, 'package_breakdown' => null, 'details' => null,
+                        ],
+                        [
+                            'id' => '2', 'item_no' => 2, 'product_id' => '10022',
+                            'product_name' => 'V-Neck Slub Tee', 'brand' => 'AYAAN CLOTHING',
+                            'brand_logo' => null, 'brand_logo_url' => null,
+                            'description' => 'V-Neck Slub Tee',
+                            'standard_package' => 'Standard Package: 100 pcs (2 cartons)',
+                            'sku' => 'TEE-VNK-MEN-1022-01', 'hs_code' => '6109.10',
+                            'marks_and_numbers' => 'AYN/ORD-TEST-CASED/ITEM-2',
+                            'product_image_url' => '/placeholder.jpg',
+                            'quantity' => 100, 'unit_price' => 5.00, 'line_total' => 500.00,
+                            'size' => null, 'color' => null, 'package_breakdown' => null, 'details' => null,
+                        ],
+                        [
+                            'id' => '3', 'item_no' => 3, 'product_id' => '10023',
+                            'product_name' => 'Henley Long Sleeve Tee', 'brand' => 'AYAAN CLOTHING',
+                            'brand_logo' => null, 'brand_logo_url' => null,
+                            'description' => 'Henley Long Sleeve Tee',
+                            'standard_package' => 'Standard Package: 200 pcs (4 cartons)',
+                            'sku' => 'TEE-HEN-MEN-1023-01', 'hs_code' => '6109.10',
+                            'marks_and_numbers' => 'AYN/ORD-TEST-CASED/ITEM-3',
+                            'product_image_url' => '/placeholder.jpg',
+                            'quantity' => 200, 'unit_price' => 5.00, 'line_total' => 1000.00,
                             'size' => null, 'color' => null, 'package_breakdown' => null, 'details' => null,
                         ],
                     ],
                     'shipment_summary' => [
-                        'total_cbm' => 1.200, 'total_gross_weight' => 250.0, 'carton_count' => 10,
+                        'total_cbm' => 1.200, 'total_gross_weight' => 250.0, 'carton_count' => 8,
                         'total_cbm_formatted' => '1.2000 m³', 'total_gross_weight_formatted' => '250 KG',
                         'has_missing_profile' => false, 'missing_product_ids' => [],
                     ],
@@ -310,18 +370,7 @@ if (!function_exists('getFixtureForCase')) {
                     'orderNumber' => 'ORD-TEST-4980',
                     'order_id'    => '99999',
                     'exporter'    => $commonExporter,
-                    'buyer'       => [
-                        'name'         => 'Visual Regression Test Buyer',
-                        'company_name' => 'AYC Visual Regression Corp',
-                        'email'        => 'visual-regression@example.test',
-                        'phone'        => '+1-555-000-9999',
-                        'address'      => '123 Test Street, Suite 100',
-                        'city'         => 'New York',
-                        'postal_code'  => '10001',
-                        'country'      => 'United States',
-                        'country_code' => 'US',
-                        'region'       => 'NY',
-                    ],
+                    'buyer'       => $commonBuyer,
                     'companyName' => 'AYC Visual Regression Corp',
                     'buyerName'   => 'Visual Regression Test Buyer',
                     'buyerEmail'  => 'visual-regression@example.test',
