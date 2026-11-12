@@ -129,16 +129,22 @@ foreach ($casesToRun as $caseKey) {
 
     $doc = getFixtureForCase($caseKey);
 
-    // Build baseline doc: baseline in b42119b represents the canonical pre-tax order state
-    // where tax = 0, establishing the canonical 144px card height and downstream anchors (bank top Y=1037, sig Y=1226).
+    // Build baseline doc: baseline in b42119b represents the canonical pre-discount, pre-tax order state
+    // where discount = 0 and tax = 0, establishing the canonical 144px card height and downstream anchors (bank top Y=1037, sig Y=1226).
     $baseDoc = $doc;
     $baseDoc['tax'] = 0.00;
     $baseDoc['tax_amount'] = 0.00;
+    $baseDoc['discount'] = 0.00;
+    $baseDoc['coupon_code'] = null;
     if (isset($baseDoc['financials'])) {
         $baseDoc['financials']['tax'] = 0.00;
         $baseDoc['financials']['tax_amount'] = 0.00;
         $baseDoc['financials']['tax_rate'] = 0.00;
-        $baseDoc['financials']['total_payable'] = $baseDoc['financials']['merchandise_total'] ?? $baseDoc['financials']['subtotal'];
+        $baseDoc['financials']['discount_amount'] = 0.00;
+        $baseDoc['financials']['coupon_code'] = null;
+        $baseDoc['financials']['merchandise_total'] = $baseDoc['financials']['subtotal'];
+        $baseDoc['financials']['net_merchandise_value'] = $baseDoc['financials']['subtotal'];
+        $baseDoc['financials']['total_payable'] = $baseDoc['financials']['subtotal'];
     }
 
     // 1. Standard Baseline PDF
