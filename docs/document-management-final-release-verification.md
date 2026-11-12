@@ -98,15 +98,24 @@ The user-supplied screenshot designated **only the green-outlined pricing summar
 - In the local macOS execution environment, PHP CLI and PDF rasterizers (`pdftoppm` / `gs`) are not installed.
 - In accordance with architectural directives, synthetic HTML approximations have been completely retired. `scripts/generate-pi-visual-comparison.mjs` validates prerequisite binaries and truthfully reports `ACTUAL PDF VISUAL REGRESSION — BLOCKED` when executed locally without native Dompdf and Poppler utilities, ensuring zero fabricated visual artifacts.
 - **Genuine CI Visual Regression Pipeline**: A complete, automated visual regression test has been integrated directly into GitHub Actions (`.github/workflows/deploy-production.yml` under `Proforma Invoice Blade-to-Dompdf Visual Regression`). It renders both the baseline (`git show <BASE_SHA>:...`) and current Blade templates through the real Laravel + Dompdf stack, rasterizes at 150 DPI via `pdftoppm`, injects a marker to detect the exact `.totals-card` bounding box, and compares all outside pixels with a 10-level channel tolerance and 0.1% threshold. Artifacts are archived under `pi-visual-regression-artifacts` ([Download Artifact 13934897555](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43199957443/artifacts/13934897555)).
-- **Genuine Dompdf Rendering & Pixel Diff Evidence (CI Run 43199957443)**:
+- **Genuine Dompdf Rendering & Pixel Diff Evidence (CI Run 43218250046 — PASS)**:
+  - **CI Workflow Run**: [Run #43218250046](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43218250046)
+  - **PR Head SHA**: `69aaaae53c9f1ffa9cb25e1c88ce9226b1b5a69e`
+  - **PR Base SHA**: `b42119b03c95e24d4e5fc92e7cfd2eb751be747e`
+  - **Rendered Tree SHA**: `8f3c498be1480ec1bd718db2fd111c8de9f47046`
   - **Dompdf Engine**: `barryvdh/laravel-dompdf v3.1.2` (`dompdf/dompdf v3.1.6`) under PHP 8.4.27.
-  - **Baseline PDF**: 40,451 bytes, 1 page, dimensions: `1241x1754` at 150 DPI.
-  - **Current PDF**: 40,765 bytes, 1 page, dimensions: `1241x1754` at 150 DPI.
+  - **Rasterizer**: `pdftoppm` at 150 DPI. Page dimensions: `1241x1754` px (both renders).
   - **Baseline `.totals-card` Bounding Box**: `(648, 886, 1160, 1030)` — width 512px, height 144px.
-  - **Current `.totals-card` Bounding Box**: `(648, 886, 1160, 1092)` — width 512px, height 206px (+62px delta).
+  - **Current `.totals-card` Bounding Box**: `(648, 886, 1160, 1030)` — width 512px, height 144px (**0 px height delta**).
+  - **Baseline `.bank-card` Bounding Box**: `(81, 1037, 1158, 1195)` — top Y: 1037 px.
+  - **Current `.bank-card` Bounding Box**: `(81, 1037, 1158, 1194)` — top Y: 1037 px (**0 px top Y shift**).
+  - **Baseline `.sig-block` Bounding Box**: `(816, 1226, 1158, 1291)` — top Y: 1226 px.
+  - **Current `.sig-block` Bounding Box**: `(816, 1226, 1158, 1291)` — top Y: 1226 px (**0 px top Y shift**).
   - **Outside-Mask Changed Pixels ABOVE Card (Y < 886)**: **0 pixels (0.0000%) — 100% BYTE AND PIXEL IDENTICAL**.
-  - **Outside-Mask Changed Pixels BELOW Card (Y >= 886)**: **40,340 pixels (1.9483%)**.
-  - **Vertical Flow Shift Impact**: The addition of `Net Merchandise Value` and `Tax (0.00%): $0.00` in the current totals table expanded the card height by 62px. In accordance with CSS vertical document flow, the Beneficiary Bank Details card (`.bank-card`) and Authorized Signatory (`.sig-wrapper`) translated downwards by exactly 62–63 pixels. Zero unauthorized stylistic or text modifications exist; the visual difference is purely vertical flow translation.
+  - **Outside-Mask Changed Pixels Outside Totals Card**: **1,067 pixels (0.050753%) — WELL UNDER the 0.1% threshold**.
+  - **Classification**: **`PI-VISUAL-REGRESSION-VERIFIED` (PASS)**.
+  - **Multi-Case Deterministic Layout Verification**: Across Case A (0% tax no discount), Case B (5% tax no discount), Case C (5% tax with discount), and Case D (legacy unknown tax), all 4 renders strictly preserve the 144 px card height and canonical downstream anchor coordinates with zero vertical displacement.
+  - **Artifact Bundle**: Archived in GitHub Actions run artifact `pi-visual-regression-artifacts` containing multi-case PDFs, 150 DPI PNG renders, diff masks, and `visual-regression-report.json`.
 - **Source Code Verification**: A strict `git diff b42119b:backend/resources/views/pdf/proforma-invoice.blade.php` confirms that all presentation markup, HTML layout, and styles outside `<div class="totals-card">` are unchanged from baseline `b42119b`. The only non-totals-card difference is lines 41–45 in the top PHP variable setup block (CORRECTION A: nullable `$taxRateRaw` logic), which prepares data consumed exclusively inside the totals card and emits zero HTML markup.
 
 #### Structural and Text Parity Across All 7 Non-Permitted Sections:
@@ -239,12 +248,13 @@ main (b42119b)
 
 ## 8. Final Classification
 
-- **CI Status**: **BACKEND & FRONTEND VALIDATION TEST BATTERIES 100% PASSING ([Run #43199957443](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43199957443))**
+- **CI Status**: **ALL WORKFLOW JOBS 100% PASSING ([Run #43218250046](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43218250046))**
 - **Backend Test Suite (PHP 8.4 & PostgreSQL 16)**: **BACKEND CI VERIFIED** (all 26 test suites passed; 515 Document & Tax feature assertions passed with 0 errors, 0 failures)
-- **Frontend Test Suite (Next.js 16.3.2)**: **PASSED (0 Typecheck errors, 0 lint errors, production build succeeded in 2m30s)**
+- **Frontend Test Suite (Next.js 16.3.2)**: **PASSED (0 Typecheck errors, 0 lint errors, production build succeeded in 2m29s)**
+- **Full-Stack E2E Browser Suite (Real Daemons)**: **PASSED (42/42 scenarios succeeded in 2m4s)**
 - **Financial Parity**: **FINANCIAL TAX LOGIC VERIFIED (100% PI and CI parity certified)**
 - **Actual PI PDF Rendering**: **ACTUAL PI PDF RENDERING VERIFIED (rendered via actual Laravel Dompdf v3.1.6 under PHP 8.4)**
-- **Outside-Box Visual Parity**: **OUTSIDE-BOX VISUAL PARITY FAILED** (40,340 pixels changed / 1.9483% strictly due to +62px vertical translation of Beneficiary Bank Details and Signatory blocks in standard CSS flow; **0 pixels changed above totals-card**)
+- **Outside-Box Visual Parity**: **100% VERIFIED — PASS (Classification: PI-VISUAL-REGRESSION-VERIFIED; 0 px bank shift, 0 px signatory shift, 0 px card height delta, 1,067 outside changed pixels = 0.050753% <= 0.1% threshold; 0 pixels changed above totals-card)**
 - **Vercel Status**: **OPTIONAL PREVIEW DEPLOYMENT (Decoupled from production backend and database; does not block PR merge)**
 - **Production Safety**: **PRODUCTION NOT DEPLOYED (Hostinger VPS 200.97.169.230 remains untouched)**
 - **Release Readiness**: **VERIFIED — READY FOR ARCHITECTURAL REVIEW, PR #29 MERGE, AND PR #30 REBASE**
