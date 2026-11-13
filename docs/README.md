@@ -58,6 +58,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **22** | [`admin-security-password-management-verification.md`](./admin-security-password-management-verification.md) | Super Admin Password Management & Admin Onboarding | Requirements 01 & 02 Architecture, API & Tests | Security, Engineers, Architects |
 | **23** | [`admin-security-phase2-verification.md`](./admin-security-phase2-verification.md) | Google OAuth Trust, Logout Dialog & Dashboard Controls | Requirements 03, 22, 28 & 30 Implementation & Tests | Security, Engineers, Architects |
 | **24** | [`admin-security-requirements-gap.md`](./admin-security-requirements-gap.md) | Admin Access & Security Requirements Gap Register | Tracks 6 Implemented vs 2 Missing Client Requirements | Product, Security, Stakeholders |
+| **25** | [`final-project-integration-release-readiness.md`](./final-project-integration-release-readiness.md) | Complete System Integration, Security Audit & Release Readiness | Authoritative Integration, Audit & PR Status Report | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
