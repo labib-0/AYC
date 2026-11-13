@@ -134,7 +134,7 @@ class SuperAdminPasswordManagementTest extends TestCase
         $this->assertEquals(0, $this->customer->tokens()->count());
 
         // Verify notification mail dispatched without plaintext password
-        Mail::assertSent(UserPasswordChangedMail::class, function (UserPasswordChangedMail $mail) {
+        Mail::assertQueued(UserPasswordChangedMail::class, function (UserPasswordChangedMail $mail) {
             $rendered = $mail->render();
             return $mail->hasTo($this->customer->email) &&
                    !str_contains($rendered, 'NewClientPassword2026!');
@@ -266,7 +266,7 @@ class SuperAdminPasswordManagementTest extends TestCase
         $this->assertNotNull($tokenRecord);
 
         // Verify single-use reset email dispatched
-        Mail::assertSent(AdminInitiatedPasswordResetMail::class, function (AdminInitiatedPasswordResetMail $mail) {
+        Mail::assertQueued(AdminInitiatedPasswordResetMail::class, function (AdminInitiatedPasswordResetMail $mail) {
             return $mail->hasTo($this->customer->email);
         });
 
@@ -290,7 +290,7 @@ class SuperAdminPasswordManagementTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('success', true);
 
-        Mail::assertSent(AdminInitiatedPasswordResetMail::class, function (AdminInitiatedPasswordResetMail $mail) {
+        Mail::assertQueued(AdminInitiatedPasswordResetMail::class, function (AdminInitiatedPasswordResetMail $mail) {
             return $mail->hasTo($this->regularAdmin->email);
         });
     }
@@ -310,3 +310,4 @@ class SuperAdminPasswordManagementTest extends TestCase
         $second->assertStatus(429);
     }
 }
+

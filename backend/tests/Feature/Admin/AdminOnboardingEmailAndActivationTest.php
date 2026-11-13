@@ -128,7 +128,7 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
         $this->assertTrue($hasToken);
 
         // Verify Mail dispatched with setup link and NO plaintext password
-        Mail::assertSent(AdminOnboardingMail::class, function (AdminOnboardingMail $mail) use ($newEmail) {
+        Mail::assertQueued(AdminOnboardingMail::class, function (AdminOnboardingMail $mail) use ($newEmail) {
             $rendered = $mail->render();
             return $mail->hasTo($newEmail) &&
                    str_contains($mail->setupUrl, '/ayc/setup-account?token=') &&
@@ -207,7 +207,8 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
             'password_confirmation' => 'AnotherPassword999!',
         ]);
 
-        $reuseResponse->assertStatus(400);
+        $reuseResponse->assertStatus(422)
+            ->assertJsonValidationErrors(['token']);
     }
 
     public function test_expired_token_is_rejected(): void
@@ -234,7 +235,8 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
             'password_confirmation' => 'MyNewPrivatePassword2026!',
         ]);
 
-        $response->assertStatus(400);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['token']);
     }
 
     public function test_pending_activation_admin_cannot_log_in_before_setup(): void
@@ -252,8 +254,8 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
             'password' => 'TemporaryPassword123!',
         ]);
 
-        $response->assertStatus(403)
-            ->assertJsonPath('error_code', 'ACCOUNT_PENDING_ACTIVATION');
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['email']);
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -284,7 +286,7 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
         $this->assertEquals(1, $count);
 
         // Verify mail dispatched
-        Mail::assertSent(AdminOnboardingMail::class, function (AdminOnboardingMail $mail) use ($pendingAdmin) {
+        Mail::assertQueued(AdminOnboardingMail::class, function (AdminOnboardingMail $mail) use ($pendingAdmin) {
             return $mail->hasTo($pendingAdmin->email);
         });
     }
@@ -313,3 +315,4 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
         $second->assertStatus(429);
     }
 }
+

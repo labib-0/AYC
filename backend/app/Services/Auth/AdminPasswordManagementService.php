@@ -10,6 +10,7 @@ use App\Services\Audit\ActivityLogger;
 use App\Services\Rbac\AdminAuthorizationService;
 use App\Services\Security\AdminStorefrontPreviewGrantService;
 use Illuminate\Auth\Access\AuthorizationException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
@@ -68,16 +69,17 @@ class AdminPasswordManagementService
     ): void {
         // If target is another Super Admin, require explicit confirmation and a non-empty administrative justification
         if ($target->isSuperAdmin() && $target->id !== $actor->id) {
+            $errors = [];
             if (! $confirmSuperAdmin) {
-                throw ValidationException::withMessages([
-                    'confirm_super_admin' => ['Explicit confirmation is required when modifying credentials for a Super Administrator.'],
-                ]);
+                $errors['confirm_super_admin'] = ['Explicit confirmation is required when modifying credentials for a Super Administrator.'];
             }
 
             if (empty(trim($reason ?? ''))) {
-                throw ValidationException::withMessages([
-                    'reason' => ['An administrative justification reason is required when modifying credentials for a Super Administrator.'],
-                ]);
+                $errors['reason'] = ['An administrative justification reason is required when modifying credentials for a Super Administrator.'];
+            }
+
+            if (! empty($errors)) {
+                throw ValidationException::withMessages($errors);
             }
         }
 
@@ -195,9 +197,12 @@ class AdminPasswordManagementService
         // Rate limit: prevent spamming reset links (min 60s between triggers for same user)
         $cacheKey = "pwd_reset_cooldown:{$target->id}";
         if (cache()->has($cacheKey)) {
-            throw ValidationException::withMessages([
-                'rate_limit' => ['A password reset link was recently generated for this account. Please wait 60 seconds before initiating another request.'],
-            ]);
+            $msg = 'A password reset link was recently generated for this account. Please wait 60 seconds before initiating another request.';
+            throw new HttpResponseException(response()->json([
+                'success' => false,
+                'message' => $msg,
+                'errors'  => ['rate_limit' => [$msg]],
+            ], 429));
         }
 
         // Generate cryptographically secure, single-use token via Laravel password broker
@@ -329,9 +334,12 @@ class AdminPasswordManagementService
         // Cooldown check (60 seconds)
         if ($admin->invitation_sent_at && $admin->invitation_sent_at->gt(now()->subSeconds(60))) {
             $secondsRemaining = 60 - now()->diffInSeconds($admin->invitation_sent_at);
-            throw ValidationException::withMessages([
-                'rate_limit' => ["Please wait {$secondsRemaining} seconds before resending an onboarding invitation."],
-            ]);
+            $msg = "Please wait {$secondsRemaining} seconds before resending an onboarding invitation.";
+            throw new HttpResponseException(response()->json([
+                'success' => false,
+                'message' => $msg,
+                'errors'  => ['rate_limit' => [$msg]],
+            ], 429));
         }
 
         $success = $this->dispatchAdminOnboardingInvitation($admin, $actor);
@@ -473,3 +481,4 @@ class AdminPasswordManagementService
         }
     }
 }
+
