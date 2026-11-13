@@ -169,6 +169,17 @@ export default function AdminSidebar({
           if (isSuperAdmin) return true;
           if (can(item.permission)) return true;
           if (item.fallbackPermission && can(item.fallbackPermission)) return true;
+          if (
+            item.href === "/ayc/dashboard" &&
+            (can(ADMIN_PERMISSIONS.PRODUCT_VIEW) ||
+              can(ADMIN_PERMISSIONS.ORDER_VIEW) ||
+              can(ADMIN_PERMISSIONS.CUSTOMER_VIEW) ||
+              can(ADMIN_PERMISSIONS.INVENTORY_VIEW) ||
+              can(ADMIN_PERMISSIONS.RFQ_VIEW) ||
+              can(ADMIN_PERMISSIONS.ANALYTICS_SALES_VIEW))
+          ) {
+            return true;
+          }
           return false;
         });
         return { ...section, items: visibleItems };

@@ -34,8 +34,8 @@ class AnalyticsController extends ApiController
         $canViewProfit = $this->authorization->can($user, 'analytics.profit.view');
         $canViewCogs = $this->authorization->can($user, 'analytics.cogs.view');
 
-        if (!$canViewSales && !$canViewProfit) {
-            return $this->forbidden("Forbidden: you do not have permission to view sales or profit analytics.");
+        if (!$canViewSales && !$canViewProfit && !$canViewCogs) {
+            return $this->forbidden("Forbidden: you do not have permission to view sales, profit, or cost analytics.");
         }
 
         $request->validate([
@@ -59,20 +59,36 @@ class AnalyticsController extends ApiController
 
         $analytics = $analyticsService->calculate($period, $dateFrom, $dateTo);
 
-        // Mask COGS if user lacks analytics.cogs.view
-        if (!$canViewCogs) {
-            if (isset($analytics['summary']['total_cogs'])) {
-                $analytics['summary']['total_cogs'] = null;
+        // Mask Sales if user lacks analytics.sales.view
+        if (!$canViewSales) {
+            if (isset($analytics['summary']['total_sales'])) {
+                $analytics['summary']['total_sales'] = null;
+            }
+            if (isset($analytics['summary']['sales'])) {
+                $analytics['summary']['sales'] = null;
+            }
+            if (isset($analytics['summary']['gross_sales'])) {
+                $analytics['summary']['gross_sales'] = null;
+            }
+            if (isset($analytics['summary']['revenue'])) {
+                $analytics['summary']['revenue'] = null;
+            }
+            if (isset($analytics['summary']['units_sold'])) {
+                $analytics['summary']['units_sold'] = null;
             }
             if (isset($analytics['timeline'])) {
                 foreach ($analytics['timeline'] as &$pt) {
-                    $pt['cogs'] = null;
+                    $pt['sales'] = null;
+                    $pt['gross_sales'] = null;
+                    $pt['units_sold'] = null;
                 }
                 unset($pt);
             }
             if (isset($analytics['series'])) {
                 foreach ($analytics['series'] as &$pt) {
-                    $pt['cost'] = null;
+                    $pt['sales'] = null;
+                    $pt['gross_sales'] = null;
+                    $pt['units_sold'] = null;
                 }
                 unset($pt);
             }
@@ -89,17 +105,51 @@ class AnalyticsController extends ApiController
             if (isset($analytics['summary']['profit_margin'])) {
                 $analytics['summary']['profit_margin'] = null;
             }
+            if (isset($analytics['summary']['margin'])) {
+                $analytics['summary']['margin'] = null;
+            }
             if (isset($analytics['timeline'])) {
                 foreach ($analytics['timeline'] as &$pt) {
+                    $pt['profit'] = null;
                     $pt['gross_profit'] = null;
+                    $pt['profit_margin'] = null;
                     $pt['margin'] = null;
                 }
                 unset($pt);
             }
             if (isset($analytics['series'])) {
                 foreach ($analytics['series'] as &$pt) {
+                    $pt['profit'] = null;
                     $pt['gross_profit'] = null;
+                    $pt['profit_margin'] = null;
                     $pt['margin'] = null;
+                }
+                unset($pt);
+            }
+        }
+
+        // Mask COGS if user lacks analytics.cogs.view
+        if (!$canViewCogs) {
+            if (isset($analytics['summary']['total_cogs'])) {
+                $analytics['summary']['total_cogs'] = null;
+            }
+            if (isset($analytics['summary']['cogs'])) {
+                $analytics['summary']['cogs'] = null;
+            }
+            if (isset($analytics['summary']['cost'])) {
+                $analytics['summary']['cost'] = null;
+            }
+            if (isset($analytics['timeline'])) {
+                foreach ($analytics['timeline'] as &$pt) {
+                    $pt['cogs'] = null;
+                    $pt['cost'] = null;
+                }
+                unset($pt);
+            }
+            if (isset($analytics['series'])) {
+                foreach ($analytics['series'] as &$pt) {
+                    $pt['cogs'] = null;
+                    $pt['cost'] = null;
                 }
                 unset($pt);
             }

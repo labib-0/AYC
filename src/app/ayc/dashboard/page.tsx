@@ -54,7 +54,20 @@ export default function AdminDashboardPage() {
   }, [fetchMetrics]);
 
   return (
-    <AdminPageGate permission="analytics.dashboard.view" moduleName="Executive Dashboard">
+    <AdminPageGate
+      anyOf={[
+        "analytics.dashboard.view",
+        "product.view",
+        "order.view",
+        "customer.view",
+        "inventory.view",
+        "rfq.view",
+        "analytics.sales.view",
+        "analytics.profit.view",
+        "analytics.cogs.view",
+      ]}
+      moduleName="Executive Dashboard"
+    >
       {/* ── Loading Skeleton State ─────────────────────────────────────────────── */}
       {loading ? (
         <div className="space-y-6 w-full max-w-full">
@@ -213,7 +226,9 @@ export default function AdminDashboardPage() {
           </section>
 
           {/* 4. Sales & Profit Overview Section */}
-          {can("analytics.sales.view") && <SalesProfitOverview />}
+          {(can("analytics.sales.view") || can("analytics.profit.view") || can("analytics.cogs.view")) && (
+            <SalesProfitOverview />
+          )}
 
           {/* 5. Operational Tables Grid: Recent Orders & Recent RFQs */}
           {(can("order.view") || can("rfq.view")) && (

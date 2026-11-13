@@ -75,7 +75,7 @@ class EmailVerificationTest extends TestCase
         Notification::assertSentTo($user, CustomerVerifyEmailNotification::class);
     }
 
-    public function test_google_oauth_registration_creates_unverified_account_and_dispatches_notification(): void
+    public function test_google_oauth_registration_with_verified_email_auto_verifies_account(): void
     {
         Notification::fake();
 
@@ -91,16 +91,16 @@ class EmailVerificationTest extends TestCase
         $user = User::where('email', 'googlecustomer@example.com')->first();
         $this->assertNotNull($user);
         $this->assertEquals('google-test-id-12345', $user->google_id);
-        $this->assertNull($user->email_verified_at, 'Google OAuth registration must NOT auto-verify account.');
+        $this->assertNotNull($user->email_verified_at, 'Google OAuth registration with verified email claim must auto-verify account.');
 
-        Notification::assertSentTo($user, CustomerVerifyEmailNotification::class);
+        Notification::assertNothingSent();
     }
 
-    public function test_repeated_google_oauth_login_does_not_auto_verify_account(): void
+    public function test_google_oauth_login_auto_verifies_previously_unverified_account(): void
     {
         Notification::fake();
 
-        // Account created previously via Google OAuth, still unverified
+        // Account created previously via credentials, still unverified
         $user = User::factory()->create([
             'email' => 'repeatgoogle@example.com',
             'google_id' => 'google-test-repeat-888',
@@ -117,8 +117,8 @@ class EmailVerificationTest extends TestCase
         $response = $this->get('/api/v1/auth/google/callback');
         $response->assertStatus(302);
 
-        // Verification status must remain null
-        $this->assertNull($user->fresh()->email_verified_at, 'Repeated Google login must not bypass verification.');
+        // Verification status must now be verified
+        $this->assertNotNull($user->fresh()->email_verified_at, 'Verified Google login must verify previously unverified email.');
     }
 
     public function test_unverified_customer_can_place_order_successfully(): void

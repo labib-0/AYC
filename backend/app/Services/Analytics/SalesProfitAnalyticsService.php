@@ -134,6 +134,7 @@ class SalesProfitAnalyticsService
                 'sales' => $sales,
                 'gross_profit' => $grossProfit,
                 'units_sold' => $unitsSold,
+                'cost' => $cost,
             ];
         }
 
@@ -149,6 +150,7 @@ class SalesProfitAnalyticsService
                 'gross_profit' => $totalGrossProfit,
                 'units_sold' => $totalUnits,
                 'profit_margin' => $profitMargin,
+                'total_cogs' => $totalCost,
             ],
             'series' => $series,
         ];

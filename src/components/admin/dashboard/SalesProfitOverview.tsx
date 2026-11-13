@@ -26,6 +26,7 @@ import {
   AnalyticsPeriod,
   SalesProfitData,
 } from "@/services/admin/analytics.service";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 function formatCurrency(amount: number): string {
   const isNegative = amount < 0;
@@ -56,22 +57,24 @@ interface CustomTooltipProps {
     payload?: {
       label?: string;
       start_date?: string;
-      sales?: number;
-      gross_profit?: number;
-      units_sold?: number;
+      sales?: number | null;
+      gross_profit?: number | null;
+      units_sold?: number | null;
     };
   }>;
   label?: string;
+  canViewSales?: boolean;
+  canViewProfit?: boolean;
 }
 
-function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
+function CustomTooltip({ active, payload, label, canViewSales = true, canViewProfit = true }: CustomTooltipProps) {
   if (!active || !payload || !payload.length) return null;
 
   const dataPoint = payload[0]?.payload;
-  const sales = dataPoint?.sales ?? 0;
-  const profit = dataPoint?.gross_profit ?? 0;
-  const units = dataPoint?.units_sold ?? 0;
-  const margin = sales > 0 ? ((profit / sales) * 100).toFixed(1) : "0.0";
+  const sales = dataPoint?.sales !== null && typeof dataPoint?.sales !== "undefined" ? Number(dataPoint.sales) : null;
+  const profit = dataPoint?.gross_profit !== null && typeof dataPoint?.gross_profit !== "undefined" ? Number(dataPoint.gross_profit) : null;
+  const units = dataPoint?.units_sold !== null && typeof dataPoint?.units_sold !== "undefined" ? Number(dataPoint.units_sold) : null;
+  const margin = sales !== null && profit !== null && sales > 0 ? ((profit / sales) * 100).toFixed(1) : null;
 
   return (
     <div className="bg-popover/95 backdrop-blur-xs border border-border/80 rounded-xl p-3.5 shadow-lg text-xs space-y-2 min-w-[200px] z-50">
@@ -84,38 +87,53 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
         )}
       </div>
       <div className="space-y-1.5 font-mono">
-        <div className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5 text-blue-500 font-sans font-medium">
-            <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
-            Gross Sales:
-          </span>
-          <span className="font-bold text-foreground">{formatCurrency(sales)}</span>
-        </div>
-        <div className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5 text-emerald-500 font-sans font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-            Gross Profit:
-          </span>
-          <span className={`font-bold ${profit < 0 ? "text-destructive" : "text-emerald-500"}`}>
-            {formatCurrency(profit)}
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-4 pt-1 border-t border-border/40 text-[11px]">
-          <span className="text-muted-foreground font-sans">Profit Margin:</span>
-          <span className={`font-bold ${Number(margin) < 0 ? "text-destructive" : "text-foreground"}`}>
-            {margin}%
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-4 text-[11px]">
-          <span className="text-muted-foreground font-sans">Units Sold:</span>
-          <span className="font-semibold text-foreground">{units.toLocaleString()} pcs</span>
-        </div>
+        {canViewSales && sales !== null && (
+          <div className="flex items-center justify-between gap-4">
+            <span className="flex items-center gap-1.5 text-blue-500 font-sans font-medium">
+              <span className="w-2 h-2 rounded-full bg-blue-500 inline-block" />
+              Gross Sales:
+            </span>
+            <span className="font-bold text-foreground">{formatCurrency(sales)}</span>
+          </div>
+        )}
+        {canViewProfit && profit !== null && (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <span className="flex items-center gap-1.5 text-emerald-500 font-sans font-medium">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                Gross Profit:
+              </span>
+              <span className={`font-bold ${profit < 0 ? "text-destructive" : "text-emerald-500"}`}>
+                {formatCurrency(profit)}
+              </span>
+            </div>
+            {margin !== null && (
+              <div className="flex items-center justify-between gap-4 pt-1 border-t border-border/40 text-[11px]">
+                <span className="text-muted-foreground font-sans">Profit Margin:</span>
+                <span className={`font-bold ${Number(margin) < 0 ? "text-destructive" : "text-foreground"}`}>
+                  {margin}%
+                </span>
+              </div>
+            )}
+          </>
+        )}
+        {canViewSales && units !== null && (
+          <div className="flex items-center justify-between gap-4 text-[11px]">
+            <span className="text-muted-foreground font-sans">Units Sold:</span>
+            <span className="font-semibold text-foreground">{units.toLocaleString()} pcs</span>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
 export default function SalesProfitOverview() {
+  const { can, isSuperAdmin } = useAdminAuth();
+  const canViewSales = isSuperAdmin || can("analytics.sales.view");
+  const canViewProfit = isSuperAdmin || can("analytics.profit.view");
+  const canViewCogs = isSuperAdmin || can("analytics.cogs.view");
+
   const [period, setPeriod] = useState<AnalyticsPeriod>("daily");
   const [dateRangePreset, setDateRangePreset] = useState<string>("default");
   const [customFrom, setCustomFrom] = useState<string>("");
@@ -130,6 +148,11 @@ export default function SalesProfitOverview() {
   // Fetch analytics data
   const fetchAnalytics = useCallback(
     async (isManualRefresh: boolean = false) => {
+      if (!canViewSales && !canViewProfit && !canViewCogs) {
+        setLoading(false);
+        return;
+      }
+
       if (isManualRefresh) {
         setRefreshing(true);
       } else {
@@ -157,7 +180,7 @@ export default function SalesProfitOverview() {
         setRefreshing(false);
       }
     },
-    [period, customFrom, customTo]
+    [period, customFrom, customTo, canViewSales, canViewProfit, canViewCogs]
   );
 
   useEffect(() => {
@@ -210,8 +233,22 @@ export default function SalesProfitOverview() {
 
   const isAllZero = useMemo(() => {
     if (!data || !data.series || data.series.length === 0) return true;
-    return data.summary.total_sales === 0 && data.summary.gross_profit === 0;
-  }, [data]);
+    const salesZero = !canViewSales || data.summary.total_sales === null || data.summary.total_sales === 0;
+    const profitZero = !canViewProfit || data.summary.gross_profit === null || data.summary.gross_profit === 0;
+    return salesZero && profitZero;
+  }, [data, canViewSales, canViewProfit]);
+
+  if (!canViewSales && !canViewProfit && !canViewCogs) {
+    return null;
+  }
+
+  const visibleCards = (canViewSales ? 2 : 0) + (canViewProfit ? 2 : 0);
+  const gridColsClass =
+    visibleCards >= 4
+      ? "grid-cols-2 lg:grid-cols-4"
+      : visibleCards === 2
+      ? "grid-cols-1 sm:grid-cols-2"
+      : "grid-cols-1";
 
   return (
     <section
@@ -351,133 +388,153 @@ export default function SalesProfitOverview() {
         </div>
       )}
 
-      {/* ── Summary Metrics Strip (4 Cards) ───────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
-        {/* Total Sales */}
-        <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
-              TOTAL SALES
-            </span>
-            <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
-              <DollarSign size={14} />
+      {/* ── Summary Metrics Strip ── */}
+      <div className={`grid gap-2.5 sm:gap-4 min-w-0 ${gridColsClass}`}>
+        {/* Total Sales (Gated: requires analytics.sales.view) */}
+        {canViewSales && (
+          <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
+                TOTAL SALES
+              </span>
+              <div className="p-1.5 rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400 shrink-0">
+                <DollarSign size={14} />
+              </div>
             </div>
+            {loading ? (
+              <div className="h-7 sm:h-8 w-20 sm:w-24 bg-secondary/80 rounded-md animate-pulse my-1" />
+            ) : (
+              <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono text-foreground tracking-tight tabular-nums truncate">
+                {data?.summary.total_sales !== null && typeof data?.summary.total_sales !== "undefined"
+                  ? formatCurrency(data.summary.total_sales)
+                  : "—"}
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground mt-1 truncate">
+              Gross sales revenue in USD
+            </p>
           </div>
-          {loading ? (
-            <div className="h-7 sm:h-8 w-20 sm:w-24 bg-secondary/80 rounded-md animate-pulse my-1" />
-          ) : (
-            <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono text-foreground tracking-tight tabular-nums truncate">
-              {formatCurrency(data?.summary.total_sales ?? 0)}
-            </div>
-          )}
-          <p className="text-[10px] text-muted-foreground mt-1 truncate">
-            Gross sales revenue in USD
-          </p>
-        </div>
+        )}
 
-        {/* Gross Profit */}
-        <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
-              GROSS PROFIT
-            </span>
-            <div
-              className={`p-1.5 rounded-lg shrink-0 ${
-                (data?.summary.gross_profit ?? 0) < 0
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              <TrendingUp size={14} />
+        {/* Gross Profit (Gated: requires analytics.profit.view) */}
+        {canViewProfit && (
+          <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
+                GROSS PROFIT
+              </span>
+              <div
+                className={`p-1.5 rounded-lg shrink-0 ${
+                  (data?.summary.gross_profit ?? 0) < 0
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                <TrendingUp size={14} />
+              </div>
             </div>
+            {loading ? (
+              <div className="h-7 sm:h-8 w-20 sm:w-24 bg-secondary/80 rounded-md animate-pulse my-1" />
+            ) : (
+              <div
+                className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
+                  (data?.summary.gross_profit ?? 0) < 0
+                    ? "text-destructive"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {data?.summary.gross_profit !== null && typeof data?.summary.gross_profit !== "undefined"
+                  ? formatCurrency(data.summary.gross_profit)
+                  : "—"}
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground mt-1 truncate">
+              Revenue minus COGS &amp; discounts
+            </p>
           </div>
-          {loading ? (
-            <div className="h-7 sm:h-8 w-20 sm:w-24 bg-secondary/80 rounded-md animate-pulse my-1" />
-          ) : (
-            <div
-              className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
-                (data?.summary.gross_profit ?? 0) < 0
-                  ? "text-destructive"
-                  : "text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              {formatCurrency(data?.summary.gross_profit ?? 0)}
-            </div>
-          )}
-          <p className="text-[10px] text-muted-foreground mt-1 truncate">
-            Revenue minus COGS &amp; discounts
-          </p>
-        </div>
+        )}
 
-        {/* Units Sold */}
-        <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
-              UNITS SOLD
-            </span>
-            <div className="p-1.5 rounded-lg bg-secondary text-muted-foreground shrink-0">
-              <Package size={14} />
+        {/* Units Sold (Gated: requires analytics.sales.view) */}
+        {canViewSales && (
+          <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
+                UNITS SOLD
+              </span>
+              <div className="p-1.5 rounded-lg bg-secondary text-muted-foreground shrink-0">
+                <Package size={14} />
+              </div>
             </div>
+            {loading ? (
+              <div className="h-7 sm:h-8 w-16 bg-secondary/80 rounded-md animate-pulse my-1" />
+            ) : (
+              <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono text-foreground tracking-tight tabular-nums truncate">
+                {data?.summary.units_sold !== null && typeof data?.summary.units_sold !== "undefined"
+                  ? `${data.summary.units_sold.toLocaleString()} pcs`
+                  : "—"}
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground mt-1 truncate">
+              Total commercial pieces sold
+            </p>
           </div>
-          {loading ? (
-            <div className="h-7 sm:h-8 w-16 bg-secondary/80 rounded-md animate-pulse my-1" />
-          ) : (
-            <div className="text-lg sm:text-xl lg:text-2xl font-bold font-mono text-foreground tracking-tight tabular-nums truncate">
-              {(data?.summary.units_sold ?? 0).toLocaleString()}
-            </div>
-          )}
-          <p className="text-[10px] text-muted-foreground mt-1 truncate">
-            Total commercial pieces sold
-          </p>
-        </div>
+        )}
 
-        {/* Profit Margin */}
-        <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
-              PROFIT MARGIN
-            </span>
-            <div
-              className={`p-1.5 rounded-lg shrink-0 ${
-                (data?.summary.profit_margin ?? 0) < 0
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              <Percent size={14} />
+        {/* Profit Margin (Gated: requires analytics.profit.view) */}
+        {canViewProfit && (
+          <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
+                PROFIT MARGIN
+              </span>
+              <div
+                className={`p-1.5 rounded-lg shrink-0 ${
+                  (data?.summary.profit_margin ?? 0) < 0
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                <Percent size={14} />
+              </div>
             </div>
+            {loading ? (
+              <div className="h-7 sm:h-8 w-16 bg-secondary/80 rounded-md animate-pulse my-1" />
+            ) : (
+              <div
+                className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
+                  (data?.summary.profit_margin ?? 0) < 0
+                    ? "text-destructive"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {data?.summary.profit_margin !== null && typeof data?.summary.profit_margin !== "undefined"
+                  ? `${data.summary.profit_margin.toFixed(1)}%`
+                  : "—"}
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground mt-1 truncate">
+              Gross profit as % of revenue
+            </p>
           </div>
-          {loading ? (
-            <div className="h-7 sm:h-8 w-16 bg-secondary/80 rounded-md animate-pulse my-1" />
-          ) : (
-            <div
-              className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
-                (data?.summary.profit_margin ?? 0) < 0
-                  ? "text-destructive"
-                  : "text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              {(data?.summary.profit_margin ?? 0).toFixed(1)}%
-            </div>
-          )}
-          <p className="text-[10px] text-muted-foreground mt-1 truncate">
-            Gross profit as % of revenue
-          </p>
-        </div>
+        )}
       </div>
 
-      {/* ── Chart Container Area ────────────────────────────────────────── */}
+      {/* ── Chart Container Area ── */}
       <div className="space-y-3 min-w-0">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 min-w-0">
           <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-sans">
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#2563eb]" />
-              <span className="text-muted-foreground font-medium text-xs">Sales ($)</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />
-              <span className="text-muted-foreground font-medium text-xs">Gross Profit ($)</span>
-            </div>
+            {canViewSales && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#2563eb]" />
+                <span className="text-muted-foreground font-medium text-xs">Sales ($)</span>
+              </div>
+            )}
+            {canViewProfit && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />
+                <span className="text-muted-foreground font-medium text-xs">Gross Profit ($)</span>
+              </div>
+            )}
           </div>
 
           {data && (
@@ -500,7 +557,7 @@ export default function SalesProfitOverview() {
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-card/85 backdrop-blur-2xs z-10 rounded-xl space-y-1.5 p-4 text-center">
               <DollarSign size={24} className="text-muted-foreground/60 shrink-0" />
               <p className="text-sm font-semibold text-foreground font-sans max-w-[280px] sm:max-w-none">
-                No sales data for this period.
+                No financial data for this period.
               </p>
               <p className="text-xs text-muted-foreground font-sans max-w-[280px] sm:max-w-none">
                 Try selecting a different date range or period granularity above.
@@ -523,8 +580,12 @@ export default function SalesProfitOverview() {
                     width={42}
                     dx={-2}
                   />
-                  <Line type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={1} dot={false} />
-                  <Line type="monotone" dataKey="gross_profit" stroke="#10b981" strokeWidth={1} dot={false} />
+                  {canViewSales && (
+                    <Line type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={1} dot={false} />
+                  )}
+                  {canViewProfit && (
+                    <Line type="monotone" dataKey="gross_profit" stroke="#10b981" strokeWidth={1} dot={false} />
+                  )}
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -561,7 +622,7 @@ export default function SalesProfitOverview() {
                   tick={{ fontSize: 10 }}
                   dx={-2}
                 />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<CustomTooltip canViewSales={canViewSales} canViewProfit={canViewProfit} />} />
                 <Legend
                   verticalAlign="top"
                   align="right"
@@ -569,24 +630,28 @@ export default function SalesProfitOverview() {
                   iconType="plainline"
                   wrapperStyle={{ fontSize: "10px", paddingBottom: "8px" }}
                 />
-                <Line
-                  type="monotone"
-                  name="Sales ($)"
-                  dataKey="sales"
-                  stroke="#2563eb"
-                  strokeWidth={2}
-                  dot={{ r: 2.5, fill: "#2563eb", strokeWidth: 1 }}
-                  activeDot={{ r: 5, strokeWidth: 2 }}
-                />
-                <Line
-                  type="monotone"
-                  name="Gross Profit ($)"
-                  dataKey="gross_profit"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  dot={{ r: 2.5, fill: "#10b981", strokeWidth: 1 }}
-                  activeDot={{ r: 5, strokeWidth: 2 }}
-                />
+                {canViewSales && (
+                  <Line
+                    type="monotone"
+                    name="Sales ($)"
+                    dataKey="sales"
+                    stroke="#2563eb"
+                    strokeWidth={2}
+                    dot={{ r: 2.5, fill: "#2563eb", strokeWidth: 1 }}
+                    activeDot={{ r: 5, strokeWidth: 2 }}
+                  />
+                )}
+                {canViewProfit && (
+                  <Line
+                    type="monotone"
+                    name="Gross Profit ($)"
+                    dataKey="gross_profit"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    dot={{ r: 2.5, fill: "#10b981", strokeWidth: 1 }}
+                    activeDot={{ r: 5, strokeWidth: 2 }}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>

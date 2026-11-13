@@ -88,10 +88,16 @@ class GoogleAuthController extends ApiController
             return $this->handleError($request, 'Google account email is missing or inaccessible.');
         }
 
-        // Check raw attributes for email verification flag if present
+        // Validate verified email claim from Google OIDC provider payload
         $rawUser = is_array($googleUser->user) ? $googleUser->user : [];
-        if (isset($rawUser['email_verified']) && $rawUser['email_verified'] === false) {
-            return $this->handleError($request, 'Google account email is not verified.');
+        $isGoogleVerified = filter_var($rawUser['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN);
+
+        if (! $isGoogleVerified) {
+            return $this->handleError(
+                $request,
+                'Google account email is not verified by Google. Please verify your email with Google or sign up with email and password.',
+                403
+            );
         }
 
         $email = strtolower(trim($email));
@@ -111,12 +117,18 @@ class GoogleAuthController extends ApiController
             }
 
             // Check account status
-            if ($user->status === 'inactive') {
+            if ($user->status !== 'active') {
                 return $this->handleError(
                     $request,
-                    'This account has been deactivated. Please contact an administrator.',
+                    'This account has been deactivated or is not active. Please contact an administrator.',
                     403
                 );
+            }
+
+            // Auto-verify customer email since Google verified claim is confirmed
+            if ($user->email_verified_at === null) {
+                $user->email_verified_at = now();
+                $user->save();
             }
 
             // Update avatar if not previously set
@@ -125,7 +137,7 @@ class GoogleAuthController extends ApiController
                 $user->save();
             }
         } else {
-            // Case B: Google provider ID does not exist, but matching verified customer email exists
+            // Case B: Google provider ID does not exist, but matching customer email exists
             $user = User::where('email', $email)->first();
 
             if ($user) {
@@ -139,25 +151,26 @@ class GoogleAuthController extends ApiController
                 }
 
                 // Check account status
-                if ($user->status === 'inactive') {
+                if ($user->status !== 'active') {
                     return $this->handleError(
                         $request,
-                        'This account has been deactivated. Please contact an administrator.',
+                        'This account has been deactivated or is not active. Please contact an administrator.',
                         403
                     );
                 }
 
                 // Safely link Google identity to existing customer account
-                // CRITICAL: Do NOT modify existing password, role, or permissions!
-                // CRITICAL: Do NOT auto-verify! Verification must be completed via AYAAN CLOTHING's own verification link.
                 $user->google_id = $googleId;
+                if ($user->email_verified_at === null) {
+                    $user->email_verified_at = now();
+                }
                 if (empty($user->avatar_url) && !empty($avatar)) {
                     $user->avatar_url = $avatar;
                 }
                 $user->save();
             } else {
                 // Case C: No matching account exists — create a new CUSTOMER account
-                // Email verification is mandatory: account remains unverified until AYAAN verification link is clicked.
+                // Google provided verified email claim: set email_verified_at = now() without requiring separate email verification step
                 try {
                     $user = User::create([
                         'name' => $name,
@@ -167,11 +180,8 @@ class GoogleAuthController extends ApiController
                         'role' => User::ROLE_CUSTOMER,
                         'status' => 'active',
                         'avatar_url' => $avatar,
-                        'email_verified_at' => null,
+                        'email_verified_at' => now(),
                     ]);
-
-                    // Send branded verification email to the new Google customer
-                    app(\App\Services\Auth\EmailVerificationService::class)->sendVerificationNotification($user);
                 } catch (\Illuminate\Database\QueryException $e) {
                     Log::warning('Duplicate identity detected during Google account registration', [
                         'error' => $e->getMessage(),
@@ -279,6 +289,14 @@ class GoogleAuthController extends ApiController
             return response()->json([
                 'success' => false,
                 'message' => 'Google Sign-In is restricted to customer accounts only.',
+            ], 403)->withCookie($forgetCookie);
+        }
+
+        // Ensure user is active
+        if ($user->status !== 'active') {
+            return response()->json([
+                'success' => false,
+                'message' => 'This account has been deactivated or is not active.',
             ], 403)->withCookie($forgetCookie);
         }
 

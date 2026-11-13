@@ -88,7 +88,7 @@ console.log("\n▶ Suite 2: Summary Metrics & Financial Formulas");
   assert(typeof summary.profit_margin === "number", "profit_margin is a numeric value");
 
   // Verify Profit Margin Formula: (Gross Profit / Total Sales) * 100
-  if (summary.total_sales > 0) {
+  if (summary.total_sales !== null && summary.gross_profit !== null && summary.total_sales > 0) {
     const expectedMargin = Math.round((summary.gross_profit / summary.total_sales) * 1000) / 10;
     assertEqual(summary.profit_margin, expectedMargin, "Profit margin strictly matches (Gross Profit / Sales) * 100");
   } else {
@@ -136,7 +136,7 @@ console.log("\n▶ Suite 5: Valid Order Status Filtering");
   assert(validOrders.length > 0, "Cancelled orders are filtered from sales aggregation");
 
   const analytics = adminAnalyticsService.calculateDemoSalesProfit("daily");
-  assert(analytics.summary.total_sales >= 0, "Total sales calculated exclusively from valid orders");
+  assert(analytics.summary.total_sales !== null && analytics.summary.total_sales >= 0, "Total sales calculated exclusively from valid orders");
 }
 
 // 6. Timezone Verification

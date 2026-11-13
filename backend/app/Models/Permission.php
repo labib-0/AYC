@@ -278,7 +278,7 @@ class Permission extends Model
             'analytics.sales.view'    => ['name' => 'View Sales Analytics',  'module' => 'Analytics', 'action' => 'sales.view',     'description' => 'View sales revenue data',               'requires' => []],
             'analytics.orders.view'   => ['name' => 'View Order Analytics',  'module' => 'Analytics', 'action' => 'orders.view',    'description' => 'View order volume analytics',           'requires' => []],
             'analytics.profit.view'   => ['name' => 'View Profit Analytics', 'module' => 'Analytics', 'action' => 'profit.view',    'description' => 'View profit and margin analytics',      'requires' => []],
-            'analytics.cogs.view'     => ['name' => 'View COGS Analytics',   'module' => 'Analytics', 'action' => 'cogs.view',      'description' => 'View cost-of-goods analytics',          'requires' => ['analytics.profit.view']],
+            'analytics.cogs.view'     => ['name' => 'View COGS Analytics',   'module' => 'Analytics', 'action' => 'cogs.view',      'description' => 'View cost-of-goods analytics',          'requires' => []],
 
             // ── Audit Logs ─────────────────────────────────────────────────
             'audit.view'              => ['name' => 'View Audit Logs',       'module' => 'Audit', 'action' => 'view',               'description' => 'View system activity audit trail',      'requires' => []],
