@@ -635,10 +635,48 @@ class CartController extends ApiController
     }
 
     /**
+     * DELETE /api/v1/cart/items/bulk or POST /api/v1/cart/items/bulk-delete
+     * Atomically remove multiple selected items from the customer's active cart.
+     */
+    public function bulkRemoveItems(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'item_ids' => ['required', 'array', 'min:1'],
+            'item_ids.*' => ['required', 'integer'],
+        ], [
+            'item_ids.required' => 'Please select at least one item to delete.',
+            'item_ids.array' => 'Item IDs must be provided as an array.',
+            'item_ids.min' => 'Please select at least one item to delete.',
+            'item_ids.*.required' => 'Each selected item ID is required.',
+            'item_ids.*.integer' => 'Invalid cart item ID provided.',
+        ]);
+
+        $cart = $this->getActiveCart($request);
+        $itemIds = array_map('intval', $validated['item_ids']);
+
+        // Strictly delete ONLY items belonging to this cart (ownership isolation)
+        $deletedCount = $cart->items()->whereIn('id', $itemIds)->delete();
+
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+
+        return $this->success(
+            new CartResource($cart),
+            $deletedCount > 0
+                ? "{$deletedCount} " . ($deletedCount === 1 ? 'item' : 'items') . ' removed from cart'
+                : 'No matching items found in your cart'
+        );
+    }
+
+    /**
      * DELETE /api/v1/cart/{itemId} or DELETE /api/v1/cart/items
      */
     public function removeItem(Request $request, ?string $itemId = null): JsonResponse
     {
+        // Support array payload on DELETE /cart/items as well
+        if ($request->filled('item_ids') && is_array($request->input('item_ids'))) {
+            return $this->bulkRemoveItems($request);
+        }
+
         $cart = $this->getActiveCart($request);
 
         $cartItem = null;

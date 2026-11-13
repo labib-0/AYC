@@ -46,6 +46,7 @@ class OrderResource extends JsonResource
             'user_id' => $this->user_id ? (string) $this->user_id : null,
             'status' => $this->status ?: 'pending',
             'customer_status' => $this->customer_status,
+            'delivery_summary' => $this->delivery_summary,
             'payment_status' => $this->payment_status ?: 'pending',
             'fulfillment_status' => $this->fulfillment_status ?: 'unfulfilled',
             'currency' => $this->currency ?: 'USD',

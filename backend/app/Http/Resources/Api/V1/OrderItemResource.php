@@ -38,6 +38,9 @@ class OrderItemResource extends JsonResource
             'line_total' => $lineTotal,
             'line_total_cents' => (int) round($lineTotal * 100),
             'package_breakdown' => $this->package_breakdown,
+            'fulfillment_status' => $this->fulfillment_status ?? ($this->order?->fulfillment_status === 'delivered' ? 'delivered' : ($this->order?->fulfillment_status === 'shipped' ? 'shipped' : 'unfulfilled')),
+            'delivery_status' => ($this->fulfillment_status === 'delivered' || $this->order?->fulfillment_status === 'delivered') ? 'delivered' : (($this->fulfillment_status === 'shipped' || in_array($this->order?->fulfillment_status, ['shipped', 'partial', 'partially_shipped'])) ? 'shipped' : 'pending'),
+            'delivered_at' => $this->delivered_at?->toISOString() ?? null,
             'is_preorder' => (bool) ($this->product?->is_preorder ?? false),
             'isPreorder' => (bool) ($this->product?->is_preorder ?? false),
             'is_sold_out' => (bool) ($this->product?->is_sold_out ?? false),
@@ -49,6 +52,8 @@ class OrderItemResource extends JsonResource
         ];
 
         if ($isAdmin) {
+            $data['delivered_by_admin_id'] = $this->delivered_by_admin_id ? (string) $this->delivered_by_admin_id : null;
+            $data['delivered_by_admin_name'] = $this->deliveredByAdmin?->name;
             $data['buying_price_at_sale'] = $this->buying_price_at_sale !== null ? (float) $this->buying_price_at_sale : null;
             $data['buying_price_at_sale_cents'] = $this->buying_price_at_sale !== null ? (int) round((float) $this->buying_price_at_sale * 100) : null;
             $data['gross_profit'] = $this->buying_price_at_sale !== null ? round(($unitPrice - (float) $this->buying_price_at_sale) * (int) $this->quantity, 2) : null;

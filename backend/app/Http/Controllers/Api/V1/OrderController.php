@@ -985,35 +985,10 @@ class OrderController extends ApiController
         DB::transaction(function () use ($order, $user, $reason) {
             $order->update(['status' => 'cancelled']);
 
-            // Restore variant inventory and warehouse inventory
-            foreach ($order->items as $item) {
-                $breakdown = is_string($item->package_breakdown) ? json_decode($item->package_breakdown, true) : $item->package_breakdown;
-                if (!empty($breakdown) && is_array($breakdown)) {
-                    foreach ($breakdown as $bd) {
-                        $vId = $bd['product_variant_id'] ?? null;
-                        $qtyToRestore = (int) ($bd['quantity'] ?? 0);
-                        if ($vId && $qtyToRestore > 0) {
-                            ProductVariant::where('id', $vId)->increment('stock', $qtyToRestore);
-                            $inv = Inventory::where('product_variant_id', $vId)->lockForUpdate()->first();
-                            if ($inv) {
-                                $inv->increment('quantity', $qtyToRestore);
-                            }
-                        }
-                    }
-                } else if ($item->product_variant_id) {
-                    ProductVariant::where('id', $item->product_variant_id)->increment('stock', $item->quantity);
-                    $inv = Inventory::where('product_variant_id', $item->product_variant_id)->lockForUpdate()->first();
-                    if ($inv) {
-                        $inv->increment('quantity', $item->quantity);
-                    }
-                } else if ($item->product_id) {
-                    Product::where('id', $item->product_id)->increment('stock', $item->quantity);
-                    $inv = Inventory::where('product_id', $item->product_id)->lockForUpdate()->first();
-                    if ($inv) {
-                        $inv->increment('quantity', $item->quantity);
-                    }
-                }
-            }
+            // Authoritative, idempotent inventory restoration:
+            // Restores stock ONLY if it was previously decremented (e.g. paid/terms),
+            // safely no-ops on unpaid orders to prevent phantom stock inflation.
+            $order->restoreInventory($user->id, "Customer cancellation: {$reason}");
 
             OrderStatusEvent::create([
                 'order_id' => $order->id,
@@ -1022,6 +997,9 @@ class OrderController extends ApiController
                 'message' => "Order cancelled: {$reason}",
             ]);
         });
+
+        // Dispatch canonical lifecycle notification
+        $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_CANCELLED, "Order cancelled: {$reason}");
 
         $order->load(['items', 'statusEvents', 'payments']);
 
