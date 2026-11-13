@@ -98,11 +98,11 @@ The user-supplied screenshot designated **only the green-outlined pricing summar
 - In the local macOS execution environment, PHP CLI and PDF rasterizers (`pdftoppm` / `gs`) are not installed.
 - In accordance with architectural directives, synthetic HTML approximations have been completely retired. `scripts/generate-pi-visual-comparison.mjs` validates prerequisite binaries and truthfully reports `ACTUAL PDF VISUAL REGRESSION — BLOCKED` when executed locally without native Dompdf and Poppler utilities, ensuring zero fabricated visual artifacts.
 - **Genuine CI Visual Regression Pipeline**: A complete, automated visual regression test has been integrated directly into GitHub Actions (`.github/workflows/deploy-production.yml` under `Proforma Invoice Blade-to-Dompdf Visual Regression`). It renders both the baseline (`git show <BASE_SHA>:...`) and current Blade templates through the real Laravel + Dompdf stack, rasterizes at 150 DPI via `pdftoppm`, injects a marker to detect the exact `.totals-card` bounding box, and compares all outside pixels with a 10-level channel tolerance and 0.1% threshold. Artifacts are archived under `pi-visual-regression-artifacts` ([Download Artifact 13934897555](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43199957443/artifacts/13934897555)).
-- **Genuine Dompdf Rendering & Pixel Diff Evidence (CI Run 43391710469 — 100% PASS)**:
-  - **Authoritative CI Run**: [Run #43391710469](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43391710469)
-  - **PR Head SHA**: `b10795973e9612399a82f370ecd3df1fc6528dd4`
+- **Genuine Dompdf Rendering & Pixel Diff Evidence (CI Run 43395498480 — 100% PASS)**:
+  - **Authoritative CI Run**: [Run #43395498480](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43395498480)
+  - **PR Head SHA**: `ffca6357f6bdb853ef2315b4af74bf36a431e053`
   - **PR Base SHA**: `b42119b03c95e24d4e5fc92e7cfd2eb751be747e`
-  - **Rendered Tree SHA**: `95acde6b0f0c88446a13412efdc1ae71498ba1ff`
+  - **Rendered Tree SHA**: `85340561e0dbb4adadf5811cafc56e7e625156c6`
   - **Dompdf Engine**: `barryvdh/laravel-dompdf v3.1.2` (`dompdf/dompdf v3.1.6`) under PHP 8.4.27.
   - **Rasterizer**: `pdftoppm` at 150 DPI. Page dimensions: `1241x1754` px (both renders).
   - **Canonical Baseline `.totals-card` Bounding Box**: `(648, 886, 1160, 1030)` — width 512px, height 144px.
@@ -114,7 +114,7 @@ The user-supplied screenshot designated **only the green-outlined pricing summar
   - **Outside-Mask Changed Pixels ABOVE Card (Y < 886)**: **0 pixels (0.0000%) across ALL FOUR CASES — 100% BYTE AND PIXEL IDENTICAL**.
   - **Outside-Mask Changed Pixels Outside Totals Card**: **1,067 pixels (0.050753%) across ALL FOUR CASES — WELL UNDER the 0.1% threshold**.
   - **Classification**: **`PI-VISUAL-REGRESSION-VERIFIED` (PASS)**.
-  - **Artifact Bundle**: Archived in GitHub Actions run artifact `pi-visual-regression-artifacts` ([Download Artifact 14021800800](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43391710469/artifacts/14021800800)).
+  - **Artifact Bundle**: Archived in GitHub Actions run artifact `pi-visual-regression-artifacts` ([Download Artifact 14022298059](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43395498480/artifacts/14022298059)).
 
 #### Multi-Case Deterministic Layout & Coordinate Verification Table:
 All 4 cases have all 6 mandatory markers detected with non-null, strictly validated numeric coordinates:
@@ -270,7 +270,8 @@ main (b42119b)
         ├── e1bd6a8 fix(pi): resolve multi-case comparator validation gaps, add unit tests, and neutralize Case C tax label
         ├── 7660726 fix(pi): establish canonical baseline for Case C without discount-induced displacement
         ├── df5e12f docs(verification): record successful multi-case visual regression CI run 43303949963 metrics
-        └── b107959 fix(pi): dual fixture and canonical shift validation and resilient exit code handling in visual regression
+        ├── b107959 fix(pi): dual fixture and canonical shift validation and resilient exit code handling in visual regression
+        └── ffca635 docs(verification): record authoritative visual regression CI run 43391710469 metrics
 ```
 
 ### Mandatory Merge Order:
@@ -283,7 +284,7 @@ main (b42119b)
 
 ## 8. Final Classification
 
-- **CI Status**: **ALL WORKFLOW JOBS 100% PASSING ([Run #43391710469](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43391710469))**
+- **CI Status**: **ALL WORKFLOW JOBS 100% PASSING ([Run #43395498480](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43395498480))**
 - **Backend Test Suite (PHP 8.4 & PostgreSQL 16)**: **BACKEND CI VERIFIED** (all 26 test suites passed; 515 Document & Tax feature assertions passed with 0 errors, 0 failures)
 - **Frontend Test Suite (Next.js 16.3.2)**: **PASSED (0 Typecheck errors, 0 lint errors, production build succeeded in 2m29s)**
 - **Full-Stack E2E Browser Suite (Real Daemons)**: **PASSED (42/42 scenarios succeeded in 2m4s)**
