@@ -137,11 +137,11 @@ export default function OrderTableRow({
               <button
                 type="button"
                 onClick={() => onReviewPaymentProof(order)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 text-[11px] font-bold uppercase tracking-wider transition-colors cursor-pointer"
+                className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
                 title="Review Payment Proof"
                 id={`btn-review-proof-${order.id}`}
               >
-                <FileCheck size={12} />
+                <FileCheck size={13} />
                 <span>Verify</span>
               </button>
             )}
@@ -149,7 +149,7 @@ export default function OrderTableRow({
           {can("order.view") && (
             <Link
               href={detailHref}
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              className="h-8 inline-flex items-center gap-1 px-2.5 rounded-lg border border-border bg-card hover:bg-secondary text-foreground text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
               title="View Order Details"
             >
               <Eye size={12} className="text-muted-foreground" />

@@ -50,6 +50,7 @@ export interface TaxCalculationPreviewRequest {
   subtotal?: number;
   discount?: number;
   tax_rate?: number;
+  tax_is_enabled?: boolean;
   shipping_cost?: number;
 }
 

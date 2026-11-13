@@ -35,6 +35,10 @@ export interface OrderItemRecord {
   current_stock?: number | null;
   stock_available?: boolean | null;
   stock_shortfall?: number | null;
+  commission_type?: string | null;
+  commission_rate?: string | null;
+  commission_per_unit?: number | null;
+  commission_amount?: number | null;
 }
 
 export interface OrderStatusEvent {
@@ -125,6 +129,8 @@ export interface OrderRecord {
   shipping_cents: number;
   tax_amount: number;
   tax_cents: number;
+  tax_rate?: number;
+  document_snapshot?: any;
   other_charges?: number;
   other_charges_cents?: number;
   discount_amount: number;

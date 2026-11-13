@@ -315,6 +315,7 @@ class AdminDocumentSettingsController extends Controller
             'subtotal' => 'nullable|numeric|min:0',
             'discount' => 'nullable|numeric|min:0',
             'tax_rate' => 'nullable|numeric|min:0|max:100',
+            'tax_is_enabled' => 'nullable|boolean',
             'shipping_cost' => 'nullable|numeric|min:0',
         ], [
             'tax_rate.min' => 'Tax rate cannot be negative (-5.00% rejected). Must be between 0.00% and 100.00%.',
@@ -334,9 +335,15 @@ class AdminDocumentSettingsController extends Controller
         $taxRate = $request->has('tax_rate') && $request->input('tax_rate') !== null
             ? (float) $request->input('tax_rate')
             : null;
+        $taxIsEnabled = $request->has('tax_is_enabled')
+            ? filter_var($request->input('tax_is_enabled'), FILTER_VALIDATE_BOOLEAN)
+            : null;
+
+        // If tax is explicitly disabled in preview request, effective rate is 0.00
+        $effectiveRate = ($taxIsEnabled === false) ? 0.00 : $taxRate;
         $shippingCost = (float) $request->input('shipping_cost', 0.00);
 
-        $calc = $taxService->calculate($subtotal, $discount, $taxRate);
+        $calc = $taxService->calculate($subtotal, $discount, $effectiveRate);
         $totalPayable = round($calc['net_merchandise_value'] + $calc['tax_amount'] + $shippingCost, 2);
 
         return response()->json([

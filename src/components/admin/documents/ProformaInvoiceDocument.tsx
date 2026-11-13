@@ -10,6 +10,15 @@ export interface ProformaInvoiceDocumentProps {
 
 export default function ProformaInvoiceDocument({ doc }: ProformaInvoiceDocumentProps) {
   const snapshot = doc.shipping_snapshot;
+  const subtotal = Number(doc.goods_value ?? doc.subtotal ?? 0);
+  const discount = Number(doc.discount || (doc as any).coupon_discount || (doc as any).manual_discount || 0);
+  const netMerchandise = Math.max(0, subtotal - discount);
+  const taxAmount = Number((doc as any).tax_amount ?? (doc as any).tax ?? (doc.financials as any)?.tax_amount ?? (doc.financials as any)?.tax ?? 0);
+  const taxRate = (doc as any).tax_rate ?? (doc.financials as any)?.tax_rate ?? null;
+  const taxLabel = (doc as any).tax_label ?? (doc.financials as any)?.tax_label ?? (taxRate !== null ? `Tax (${Number(taxRate).toFixed(2)}%)` : "Tax");
+  const shipping = Number(doc.shipping ?? doc.shipping_fee ?? 0);
+  const otherCharges = Number(doc.other_charges ?? 0);
+  const totalPayable = Number(doc.total_payable ?? doc.grandTotal ?? Math.max(0, netMerchandise + taxAmount));
 
   return (
     <div className="space-y-6 text-xs font-sans">
@@ -153,15 +162,25 @@ export default function ProformaInvoiceDocument({ doc }: ProformaInvoiceDocument
         <div className="w-full sm:w-80 space-y-2 shrink-0 bg-secondary/20 p-4 rounded-2xl border border-border/60 text-xs">
           <div className="flex justify-between text-muted-foreground">
             <span>Goods Value (Subtotal):</span>
-            <span className="font-bold text-foreground">${Number(doc.goods_value ?? doc.subtotal ?? 0).toFixed(2)}</span>
+            <span className="font-bold text-foreground">${subtotal.toFixed(2)}</span>
           </div>
 
-          {Number(doc.discount || (doc as any).coupon_discount || (doc as any).manual_discount || 0) > 0 && (
+          {discount > 0 && (
             <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium">
               <span>Discounts:</span>
-              <span className="font-bold">-${Number(doc.discount || ((doc as any).coupon_discount || 0) + ((doc as any).manual_discount || 0)).toFixed(2)}</span>
+              <span className="font-bold">-${discount.toFixed(2)}</span>
             </div>
           )}
+
+          <div className="flex justify-between font-semibold text-foreground pt-1 border-t border-border/40">
+            <span>Net Merchandise Value:</span>
+            <span className="font-bold">${netMerchandise.toFixed(2)}</span>
+          </div>
+
+          <div className="flex justify-between text-muted-foreground">
+            <span>{taxLabel}:</span>
+            <span className="font-bold text-foreground">${taxAmount.toFixed(2)}</span>
+          </div>
 
           <div className="flex justify-between text-muted-foreground">
             <span className="flex items-center gap-1">
@@ -171,28 +190,24 @@ export default function ProformaInvoiceDocument({ doc }: ProformaInvoiceDocument
               )}
             </span>
             <span className="font-bold text-foreground">
-              {Number(doc.shipping || 0) > 0 ? (
-                `$${Number(doc.shipping).toFixed(2)}`
+              {shipping > 0 ? (
+                `$${shipping.toFixed(2)}`
               ) : (
                 <span className="text-muted-foreground font-semibold">Excluded</span>
               )}
             </span>
           </div>
 
-          {Number(doc.other_charges || 0) > 0 && (
+          {otherCharges > 0 && (
             <div className="flex justify-between text-muted-foreground">
               <span>Other Charges:</span>
-              <span className="font-bold text-foreground">${Number(doc.other_charges).toFixed(2)}</span>
+              <span className="font-bold text-foreground">${otherCharges.toFixed(2)}</span>
             </div>
           )}
 
           <div className="flex justify-between text-base font-bold text-foreground pt-2.5 border-t-2 border-foreground">
-            <span>
-              MERCHANDISE TOTAL:
-            </span>
-            <span>
-              ${(doc.total_payable ?? doc.grandTotal).toFixed(2)} {doc.currency}
-            </span>
+            <span>TOTAL PAYABLE:</span>
+            <span>${totalPayable.toFixed(2)} {doc.currency || "USD"}</span>
           </div>
         </div>
       </div>

@@ -61,9 +61,12 @@
     $balanceDue = (float) ($fin['balance_due'] ?? ($doc['balance_due'] ?? max(0, round($grandTotal - $paidAmount, 2))));
 
     $paymentStatus = strtoupper($doc['payment_status'] ?? ($doc['payment_details']['payment_status'] ?? ($paidAmount >= $grandTotal ? 'PAID' : 'PAYMENT PENDING')));
-    $isPaid = ($paymentStatus === 'PAID') || ($balanceDue <= 0.0001 && $paidAmount > 0);
+    $isPaid = ($balanceDue <= 0.0001) && ($paidAmount > 0 || $paymentStatus === 'PAID');
     if ($isPaid) {
         $balanceDue = 0.00;
+        $paymentStatus = 'PAID';
+    } elseif ($paidAmount > 0 && $balanceDue > 0.0001) {
+        $paymentStatus = 'PARTIAL';
     }
 
     $paymentMethod = $doc['payment_details']['payment_method'] ?? ($doc['paymentTerms'] ?? ($doc['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)'));

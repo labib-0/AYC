@@ -986,7 +986,7 @@ class DocumentHelper
         $taxService = app(\App\Services\Tax\TaxCalculationService::class);
         $effectiveTaxRate = $taxRate !== null
             ? max(0.0, min(100.0, round($taxRate, 2)))
-            : $taxService->getConfiguredTaxRate();
+            : $taxService->getEffectiveTaxRate();
 
         $cleanSubtotal = $subtotal !== null ? max(0.0, round($subtotal, 2)) : 0.0;
         $cleanDiscount = $discount !== null ? max(0.0, round($discount, 2)) : 0.0;
@@ -1056,6 +1056,7 @@ class DocumentHelper
                 'tax_amount' => $effectiveTaxAmount,
                 'tax_label' => $taxService->getTaxLabel(),
                 'formatted_label' => sprintf('%s (%.2f%%)', $taxService->getTaxLabel(), $effectiveTaxRate),
+                'is_enabled' => $taxService->isTaxEnabled(),
             ],
             'financials' => [
                 'currency' => strtoupper($currency),

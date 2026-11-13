@@ -565,10 +565,18 @@ export interface CommercialDocument {
   goods_value?: number;
   discount: number;
   shipping: number;
+  shipping_fee?: number;
   tax: number;
+  tax_amount?: number;
+  tax_rate?: number;
+  tax_label?: string;
+  net_merchandise_value?: number;
   other_charges?: number;
   grandTotal: number;
   total_payable?: number;
+  paid_amount?: number;
+  balance_due?: number;
+  financials?: Record<string, any>;
   amount_in_words?: string;
   currency: string;
   paymentTerms?: string;

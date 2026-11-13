@@ -30,15 +30,34 @@ class TaxCalculationService
 
     /**
      * Determine if tax is enabled.
-     * Always returns true if rate > 0.00 or if explicitly enabled.
+     * Strictly governed by the 'tax_is_enabled' system setting.
+     * If setting has not been configured in database yet, defaults to false if rate is 0.00,
+     * or true if a non-zero rate was previously configured without an explicit disable flag.
      */
     public function isTaxEnabled(): bool
     {
-        $rate = $this->getConfiguredTaxRate();
-        if ($rate > 0.0) {
-            return true;
+        $setting = SystemSetting::where('key', 'tax_is_enabled')->first();
+        if ($setting !== null && $setting->value !== null) {
+            return filter_var($setting->value, FILTER_VALIDATE_BOOLEAN);
         }
-        return (bool) SystemSetting::get('tax_is_enabled', true);
+        $raw = SystemSetting::get('tax_is_enabled', null);
+        if ($raw !== null) {
+            return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
+        }
+        return $this->getConfiguredTaxRate() > 0.0;
+    }
+
+    /**
+     * Retrieve effective tax rate percentage for new calculations.
+     * If tax is disabled, the effective rate is strictly 0.00% regardless
+     * of the stored configured tax rate percentage.
+     */
+    public function getEffectiveTaxRate(): float
+    {
+        if (!$this->isTaxEnabled()) {
+            return 0.00;
+        }
+        return $this->getConfiguredTaxRate();
     }
 
     /**
@@ -65,7 +84,7 @@ class TaxCalculationService
      *
      * @param float $subtotal Gross merchandise subtotal
      * @param float $discount Total applicable discounts (coupons + manual)
-     * @param float|null $explicitRate If provided, use this frozen rate (for historical orders); otherwise read live config
+     * @param float|null $explicitRate If provided, use this frozen rate (for historical orders); otherwise use effective live rate
      * @return array{
      *   rate_percent: float,
      *   rate_multiplier: float,
@@ -83,7 +102,7 @@ class TaxCalculationService
     {
         $ratePercent = $explicitRate !== null
             ? static::validateTaxRate($explicitRate)
-            : $this->getConfiguredTaxRate();
+            : $this->getEffectiveTaxRate();
 
         $cleanSubtotal = max(0.0, round($subtotal, 2));
         $cleanDiscount = min($cleanSubtotal, max(0.0, round($discount, 2)));

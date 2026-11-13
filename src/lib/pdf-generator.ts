@@ -2101,17 +2101,27 @@ export function generateCommercialInvoiceDoc(order: OrderRecord, commercialDoc?:
   const subtotal = Number(order.subtotal || 0);
   const shipping = Number(order.shipping_cost || 0);
   const discount = Number(order.discount_amount || 0);
-  const grandTotal = Math.max(0, subtotal - discount + shipping);
+  const netMerchandise = Math.max(0, subtotal - discount);
+  const taxAmount = Number(order.tax_amount ?? (order.document_snapshot as any)?.tax?.tax_amount ?? (commercialDoc?.financials as any)?.tax_amount ?? (commercialDoc as any)?.tax_amount ?? 0);
+  const taxRate = (order.document_snapshot as any)?.tax?.rate_percent ?? order.tax_rate ?? (commercialDoc?.financials as any)?.tax_rate ?? null;
+  const taxLabel = (order.document_snapshot as any)?.tax?.tax_label ?? (commercialDoc?.financials as any)?.tax_label ?? (taxRate !== null ? `Tax (${Number(taxRate).toFixed(2)}%)` : "Tax");
+  const grandTotal = Number(order.total_amount ?? Math.max(0, netMerchandise + taxAmount + shipping));
 
   const rawPaid = paymentDetails?.payment_amount !== undefined
     ? Number(paymentDetails.payment_amount)
     : order.paid_amount !== undefined && Number(order.paid_amount) > 0
     ? Number(order.paid_amount)
+    : (commercialDoc?.financials as any)?.paid_amount !== undefined
+    ? Number((commercialDoc?.financials as any)?.paid_amount)
     : isPaid
     ? grandTotal
     : 0;
   const amountPaid = Number(rawPaid);
-  const balanceDue = isPaid && amountPaid >= grandTotal - 0.01 ? 0 : Math.max(0, grandTotal - amountPaid);
+  const balanceDue = (commercialDoc?.financials as any)?.balance_due !== undefined
+    ? Number((commercialDoc?.financials as any)?.balance_due)
+    : isPaid && amountPaid >= grandTotal - 0.01
+    ? 0
+    : Math.max(0, grandTotal - amountPaid);
 
   const colWidth = (contentWidth - 4) / 2; // 89mm
   const sideBySideHeight = 30;
@@ -2241,7 +2251,8 @@ export function generateCommercialInvoiceDoc(order: OrderRecord, commercialDoc?:
   const summaryBoxWidth = colWidth;
   const summaryX = pageWidth - margin - summaryBoxWidth;
   const hasBalanceDue = balanceDue > 0.0001;
-  const summaryBoxHeight = 28 + (discount > 0 ? 4.5 : 0) + (hasBalanceDue ? 4.5 : 0);
+  const hasTax = taxAmount > 0;
+  const summaryBoxHeight = 32 + (discount > 0 ? 4.5 : 0) + (hasTax ? 4.5 : 0) + (hasBalanceDue ? 4.5 : 0);
 
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(203, 213, 225);
@@ -2263,6 +2274,24 @@ export function generateCommercialInvoiceDoc(order: OrderRecord, commercialDoc?:
     doc.text("Applicable Discount:", summaryX + 3, subY);
     doc.setFont("helvetica", "bold");
     doc.text(`-${fmtUSD(discount)}`, summaryX + summaryBoxWidth - 3, subY, { align: "right" });
+  }
+
+  subY += 4.5;
+  doc.setFont("helvetica", "normal");
+  doc.setTextColor(71, 85, 105);
+  doc.text("Net Merchandise Value:", summaryX + 3, subY);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(15, 23, 42);
+  doc.text(fmtUSD(netMerchandise), summaryX + summaryBoxWidth - 3, subY, { align: "right" });
+
+  if (hasTax) {
+    subY += 4.5;
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(71, 85, 105);
+    doc.text(`${taxLabel}:`, summaryX + 3, subY);
+    doc.setFont("helvetica", "bold");
+    doc.setTextColor(15, 23, 42);
+    doc.text(fmtUSD(taxAmount), summaryX + summaryBoxWidth - 3, subY, { align: "right" });
   }
 
   subY += 4.5;
