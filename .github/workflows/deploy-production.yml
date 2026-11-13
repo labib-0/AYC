@@ -174,6 +174,11 @@ jobs:
           echo "▶ Running Bangladesh storefront access control audit tests..."
           npx tsx tests/admin-homepage-bangladesh-storefront-access.test.ts
 
+      - name: Admin Security Phase 2 Directives & Controls Tests
+        run: |
+          echo "▶ Running admin security phase 2 controls tests..."
+          npx tsx tests/admin-security-phase2-controls.test.ts
+
       - name: Next.js Production Build
         run: |
           echo "▶ Compiling Next.js production build (npm run build)..."
@@ -459,6 +464,20 @@ jobs:
         run: |
           echo "▶ Running SuperAdminPasswordManagementTest.php and AdminOnboardingEmailAndActivationTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Admin/SuperAdminPasswordManagementTest.php tests/Feature/Admin/AdminOnboardingEmailAndActivationTest.php
+
+      - name: Run Phase 2 Google OAuth & Homepage Authorization Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running GoogleOAuthVerifiedEmailTrustTest.php and AdminHomepageAndStorefrontPreviewAuthorizationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Security/GoogleOAuthVerifiedEmailTrustTest.php tests/Feature/Security/AdminHomepageAndStorefrontPreviewAuthorizationTest.php
 
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:

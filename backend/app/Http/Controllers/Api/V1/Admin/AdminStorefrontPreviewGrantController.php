@@ -30,6 +30,10 @@ class AdminStorefrontPreviewGrantController extends ApiController
             return $this->error('Access denied. Administrator session is invalid or inactive.', Response::HTTP_FORBIDDEN);
         }
 
+        if (!$user->isSuperAdmin()) {
+            return $this->error('Access denied. Only Super Administrators can access the storefront view preview option.', Response::HTTP_FORBIDDEN);
+        }
+
         try {
             $grant = $this->grantService->issueGrant($user, $request);
             $cookie = $this->grantService->makeCookie($grant['raw_grant']);

@@ -53,7 +53,18 @@ export default function AdminDashboardPage() {
   }, [fetchMetrics]);
 
   return (
-    <AdminPageGate permission="analytics.dashboard.view" moduleName="Executive Dashboard">
+    <AdminPageGate
+      anyOf={[
+        "analytics.dashboard.view",
+        "product.view",
+        "order.view",
+        "customer.view",
+        "inventory.view",
+        "rfq.view",
+        "analytics.sales.view",
+      ]}
+      moduleName="Executive Dashboard"
+    >
       {/* ── Loading Skeleton State ─────────────────────────────────────────────── */}
       {loading ? (
         <div className="space-y-6 w-full max-w-full">

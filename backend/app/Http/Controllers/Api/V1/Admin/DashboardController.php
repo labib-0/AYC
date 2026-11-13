@@ -31,11 +31,28 @@ class DashboardController extends ApiController
     {
         $user = $request->user();
 
+        // Enforce least-privilege: user must be Super Admin or have at least one operational view permission
+        $canAccessDashboard = $user && (
+            $user->isSuperAdmin() ||
+            $this->authorization->can($user, 'analytics.dashboard.view') ||
+            $this->authorization->can($user, 'product.view') ||
+            $this->authorization->can($user, 'order.view') ||
+            $this->authorization->can($user, 'customer.view') ||
+            $this->authorization->can($user, 'inventory.view') ||
+            $this->authorization->can($user, 'rfq.view') ||
+            $this->authorization->can($user, 'analytics.sales.view')
+        );
+
+        if (! $canAccessDashboard) {
+            return $this->forbidden("Forbidden: you do not have permission to view the executive dashboard.");
+        }
+
         $canViewProducts = $this->authorization->can($user, 'product.view');
         $canViewCustomers = $this->authorization->can($user, 'customer.view');
         $canViewOrders = $this->authorization->can($user, 'order.view');
         $canViewSales = $this->authorization->can($user, 'analytics.sales.view');
         $canViewProfit = $this->authorization->can($user, 'analytics.profit.view');
+        $canViewCogs = $this->authorization->can($user, 'analytics.cogs.view');
         $canViewInventory = $this->authorization->can($user, 'inventory.view');
         $canViewRfq = $this->authorization->can($user, 'rfq.view');
 
@@ -81,6 +98,53 @@ class DashboardController extends ApiController
         $grossProfit = $canViewProfit && $salesData ? (float) ($salesData['summary']['gross_profit'] ?? 0.0) : 0.0;
         $unitsSold = $canViewSales && $salesData ? (int) ($salesData['summary']['units_sold'] ?? 0) : 0;
         $profitMargin = $canViewProfit && $salesData ? (float) ($salesData['summary']['profit_margin'] ?? 0.0) : 0.0;
+
+        // Apply financial data masking to prevent leakage of COGS, Profit, and Margin
+        if ($salesData) {
+            if (! $canViewCogs) {
+                if (isset($salesData['summary']['total_cogs'])) {
+                    $salesData['summary']['total_cogs'] = null;
+                }
+                if (isset($salesData['timeline'])) {
+                    foreach ($salesData['timeline'] as &$pt) {
+                        $pt['cogs'] = null;
+                    }
+                    unset($pt);
+                }
+                if (isset($salesData['series'])) {
+                    foreach ($salesData['series'] as &$pt) {
+                        $pt['cost'] = null;
+                    }
+                    unset($pt);
+                }
+            }
+            if (! $canViewProfit) {
+                if (isset($salesData['summary']['gross_profit'])) {
+                    $salesData['summary']['gross_profit'] = null;
+                }
+                if (isset($salesData['summary']['total_gross_profit'])) {
+                    $salesData['summary']['total_gross_profit'] = null;
+                }
+                if (isset($salesData['summary']['profit_margin'])) {
+                    $salesData['summary']['profit_margin'] = null;
+                }
+                if (isset($salesData['timeline'])) {
+                    foreach ($salesData['timeline'] as &$pt) {
+                        $pt['profit'] = null;
+                        $pt['profit_margin'] = null;
+                    }
+                    unset($pt);
+                }
+                if (isset($salesData['series'])) {
+                    foreach ($salesData['series'] as &$pt) {
+                        $pt['gross_profit'] = null;
+                        $pt['profit_margin'] = null;
+                    }
+                    unset($pt);
+                }
+            }
+        }
+
         $chart = ($canViewSales || $canViewProfit) && $salesData ? ($salesData['series'] ?? []) : [];
 
         // All-time confirmed revenue

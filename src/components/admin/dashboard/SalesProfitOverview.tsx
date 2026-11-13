@@ -26,6 +26,7 @@ import {
   AnalyticsPeriod,
   SalesProfitData,
 } from "@/services/admin/analytics.service";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 function formatCurrency(amount: number): string {
   const isNegative = amount < 0;
@@ -62,9 +63,10 @@ interface CustomTooltipProps {
     };
   }>;
   label?: string;
+  canViewProfit?: boolean;
 }
 
-function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
+function CustomTooltip({ active, payload, label, canViewProfit = true }: CustomTooltipProps) {
   if (!active || !payload || !payload.length) return null;
 
   const dataPoint = payload[0]?.payload;
@@ -91,21 +93,25 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
           </span>
           <span className="font-bold text-foreground">{formatCurrency(sales)}</span>
         </div>
-        <div className="flex items-center justify-between gap-4">
-          <span className="flex items-center gap-1.5 text-emerald-500 font-sans font-medium">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
-            Gross Profit:
-          </span>
-          <span className={`font-bold ${profit < 0 ? "text-destructive" : "text-emerald-500"}`}>
-            {formatCurrency(profit)}
-          </span>
-        </div>
-        <div className="flex items-center justify-between gap-4 pt-1 border-t border-border/40 text-[11px]">
-          <span className="text-muted-foreground font-sans">Profit Margin:</span>
-          <span className={`font-bold ${Number(margin) < 0 ? "text-destructive" : "text-foreground"}`}>
-            {margin}%
-          </span>
-        </div>
+        {canViewProfit && (
+          <>
+            <div className="flex items-center justify-between gap-4">
+              <span className="flex items-center gap-1.5 text-emerald-500 font-sans font-medium">
+                <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+                Gross Profit:
+              </span>
+              <span className={`font-bold ${profit < 0 ? "text-destructive" : "text-emerald-500"}`}>
+                {formatCurrency(profit)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-4 pt-1 border-t border-border/40 text-[11px]">
+              <span className="text-muted-foreground font-sans">Profit Margin:</span>
+              <span className={`font-bold ${Number(margin) < 0 ? "text-destructive" : "text-foreground"}`}>
+                {margin}%
+              </span>
+            </div>
+          </>
+        )}
         <div className="flex items-center justify-between gap-4 text-[11px]">
           <span className="text-muted-foreground font-sans">Units Sold:</span>
           <span className="font-semibold text-foreground">{units.toLocaleString()} pcs</span>
@@ -116,6 +122,9 @@ function CustomTooltip({ active, payload, label }: CustomTooltipProps) {
 }
 
 export default function SalesProfitOverview() {
+  const { can, isSuperAdmin } = useAdminAuth();
+  const canViewProfit = isSuperAdmin || can("analytics.profit.view");
+
   const [period, setPeriod] = useState<AnalyticsPeriod>("daily");
   const [dateRangePreset, setDateRangePreset] = useState<string>("default");
   const [customFrom, setCustomFrom] = useState<string>("");
@@ -351,8 +360,8 @@ export default function SalesProfitOverview() {
         </div>
       )}
 
-      {/* ── Summary Metrics Strip (4 Cards) ───────────────────────────── */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 min-w-0">
+      {/* ── Summary Metrics Strip (4 Cards or 2 Cards if Profit is restricted) ── */}
+      <div className={`grid gap-2.5 sm:gap-4 min-w-0 ${canViewProfit ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-2"}`}>
         {/* Total Sales */}
         <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
           <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
@@ -375,39 +384,41 @@ export default function SalesProfitOverview() {
           </p>
         </div>
 
-        {/* Gross Profit */}
-        <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
-              GROSS PROFIT
-            </span>
-            <div
-              className={`p-1.5 rounded-lg shrink-0 ${
-                (data?.summary.gross_profit ?? 0) < 0
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              <TrendingUp size={14} />
+        {/* Gross Profit (Restricted: requires analytics.profit.view) */}
+        {canViewProfit && (
+          <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
+                GROSS PROFIT
+              </span>
+              <div
+                className={`p-1.5 rounded-lg shrink-0 ${
+                  (data?.summary.gross_profit ?? 0) < 0
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                <TrendingUp size={14} />
+              </div>
             </div>
+            {loading ? (
+              <div className="h-7 sm:h-8 w-20 sm:w-24 bg-secondary/80 rounded-md animate-pulse my-1" />
+            ) : (
+              <div
+                className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
+                  (data?.summary.gross_profit ?? 0) < 0
+                    ? "text-destructive"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {formatCurrency(data?.summary.gross_profit ?? 0)}
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground mt-1 truncate">
+              Revenue minus COGS &amp; discounts
+            </p>
           </div>
-          {loading ? (
-            <div className="h-7 sm:h-8 w-20 sm:w-24 bg-secondary/80 rounded-md animate-pulse my-1" />
-          ) : (
-            <div
-              className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
-                (data?.summary.gross_profit ?? 0) < 0
-                  ? "text-destructive"
-                  : "text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              {formatCurrency(data?.summary.gross_profit ?? 0)}
-            </div>
-          )}
-          <p className="text-[10px] text-muted-foreground mt-1 truncate">
-            Revenue minus COGS &amp; discounts
-          </p>
-        </div>
+        )}
 
         {/* Units Sold */}
         <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
@@ -431,39 +442,41 @@ export default function SalesProfitOverview() {
           </p>
         </div>
 
-        {/* Profit Margin */}
-        <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
-          <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
-            <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
-              PROFIT MARGIN
-            </span>
-            <div
-              className={`p-1.5 rounded-lg shrink-0 ${
-                (data?.summary.profit_margin ?? 0) < 0
-                  ? "bg-destructive/10 text-destructive"
-                  : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              <Percent size={14} />
+        {/* Profit Margin (Restricted: requires analytics.profit.view) */}
+        {canViewProfit && (
+          <div className="p-3 sm:p-4 rounded-xl bg-card border border-border/80 shadow-2xs flex flex-col justify-between min-w-0">
+            <div className="flex items-center justify-between gap-2 mb-2 min-w-0">
+              <span className="text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-muted-foreground font-sans truncate">
+                PROFIT MARGIN
+              </span>
+              <div
+                className={`p-1.5 rounded-lg shrink-0 ${
+                  (data?.summary.profit_margin ?? 0) < 0
+                    ? "bg-destructive/10 text-destructive"
+                    : "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                <Percent size={14} />
+              </div>
             </div>
+            {loading ? (
+              <div className="h-7 sm:h-8 w-16 bg-secondary/80 rounded-md animate-pulse my-1" />
+            ) : (
+              <div
+                className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
+                  (data?.summary.profit_margin ?? 0) < 0
+                    ? "text-destructive"
+                    : "text-emerald-600 dark:text-emerald-400"
+                }`}
+              >
+                {(data?.summary.profit_margin ?? 0).toFixed(1)}%
+              </div>
+            )}
+            <p className="text-[10px] text-muted-foreground mt-1 truncate">
+              Gross profit as % of revenue
+            </p>
           </div>
-          {loading ? (
-            <div className="h-7 sm:h-8 w-16 bg-secondary/80 rounded-md animate-pulse my-1" />
-          ) : (
-            <div
-              className={`text-lg sm:text-xl lg:text-2xl font-bold font-mono tracking-tight tabular-nums truncate ${
-                (data?.summary.profit_margin ?? 0) < 0
-                  ? "text-destructive"
-                  : "text-emerald-600 dark:text-emerald-400"
-              }`}
-            >
-              {(data?.summary.profit_margin ?? 0).toFixed(1)}%
-            </div>
-          )}
-          <p className="text-[10px] text-muted-foreground mt-1 truncate">
-            Gross profit as % of revenue
-          </p>
-        </div>
+        )}
       </div>
 
       {/* ── Chart Container Area ────────────────────────────────────────── */}
@@ -474,10 +487,12 @@ export default function SalesProfitOverview() {
               <span className="w-2.5 h-2.5 rounded-sm bg-[#2563eb]" />
               <span className="text-muted-foreground font-medium text-xs">Sales ($)</span>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />
-              <span className="text-muted-foreground font-medium text-xs">Gross Profit ($)</span>
-            </div>
+            {canViewProfit && (
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />
+                <span className="text-muted-foreground font-medium text-xs">Gross Profit ($)</span>
+              </div>
+            )}
           </div>
 
           {data && (
@@ -524,7 +539,9 @@ export default function SalesProfitOverview() {
                     dx={-2}
                   />
                   <Line type="monotone" dataKey="sales" stroke="#2563eb" strokeWidth={1} dot={false} />
-                  <Line type="monotone" dataKey="gross_profit" stroke="#10b981" strokeWidth={1} dot={false} />
+                  {canViewProfit && (
+                    <Line type="monotone" dataKey="gross_profit" stroke="#10b981" strokeWidth={1} dot={false} />
+                  )}
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -561,7 +578,7 @@ export default function SalesProfitOverview() {
                   tick={{ fontSize: 10 }}
                   dx={-2}
                 />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<CustomTooltip canViewProfit={canViewProfit} />} />
                 <Legend
                   verticalAlign="top"
                   align="right"
@@ -578,15 +595,17 @@ export default function SalesProfitOverview() {
                   dot={{ r: 2.5, fill: "#2563eb", strokeWidth: 1 }}
                   activeDot={{ r: 5, strokeWidth: 2 }}
                 />
-                <Line
-                  type="monotone"
-                  name="Gross Profit ($)"
-                  dataKey="gross_profit"
-                  stroke="#10b981"
-                  strokeWidth={2}
-                  dot={{ r: 2.5, fill: "#10b981", strokeWidth: 1 }}
-                  activeDot={{ r: 5, strokeWidth: 2 }}
-                />
+                {canViewProfit && (
+                  <Line
+                    type="monotone"
+                    name="Gross Profit ($)"
+                    dataKey="gross_profit"
+                    stroke="#10b981"
+                    strokeWidth={2}
+                    dot={{ r: 2.5, fill: "#10b981", strokeWidth: 1 }}
+                    activeDot={{ r: 5, strokeWidth: 2 }}
+                  />
+                )}
               </LineChart>
             </ResponsiveContainer>
           </div>

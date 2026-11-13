@@ -19,6 +19,7 @@ import { User } from "@/types/api";
 import { getCustomerAppUrl } from "@/config/site-urls";
 import { adminNotificationService, AdminNotificationItem } from "@/services/admin";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import AdminLogoutConfirmModal from "./AdminLogoutConfirmModal";
 
 export interface AdminHeaderProps {
   user: User | null;
@@ -74,9 +75,10 @@ export default function AdminHeader({
   const popoverRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const storefrontUrl = getCustomerAppUrl();
-  const { isSalesManagerOnly, requestPreviewGrant } = useAdminAuth();
+  const { isSuperAdmin, isSalesManagerOnly, requestPreviewGrant } = useAdminAuth();
   const [isPreviewLoading, setIsPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
   const handlePreviewStorefrontClick = async (e: React.MouseEvent) => {
     e.preventDefault();
@@ -513,7 +515,7 @@ export default function AdminHeader({
             <button
               type="button"
               id="btn-admin-sign-out"
-              onClick={onSignOut}
+              onClick={() => setShowLogoutConfirm(true)}
               className="p-2 rounded-xl border border-border/80 bg-card hover:bg-red-500/10 hover:border-red-500/20 text-muted-foreground hover:text-red-600 dark:hover:text-red-400 transition-colors cursor-pointer ml-1"
               title="Sign Out of Admin Portal"
               aria-label="Sign Out"
@@ -523,8 +525,8 @@ export default function AdminHeader({
           </div>
         )}
 
-        {/* View Customer Storefront External Link (Admin Preview Active) */}
-        {!isSalesManagerOnly && (
+        {/* View Customer Storefront External Link (Restricted Strictly to Super Admin) */}
+        {isSuperAdmin && (
           <div className="relative">
             <button
               type="button"
@@ -555,6 +557,17 @@ export default function AdminHeader({
           </div>
         )}
       </div>
+
+      {/* Confirmation Modal for Admin Logout (Requirement 22) */}
+      <AdminLogoutConfirmModal
+        isOpen={showLogoutConfirm}
+        onClose={() => setShowLogoutConfirm(false)}
+        onConfirm={async () => {
+          await onSignOut();
+          setShowLogoutConfirm(false);
+        }}
+        adminName={user?.name}
+      />
     </header>
   );
 }

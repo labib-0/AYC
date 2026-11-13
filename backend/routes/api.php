@@ -401,9 +401,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Protected by Sanctum Auth and role:admin
     // ==========================================
     Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
-        // Dashboard Metrics & Analytics
-        Route::get('/dashboard', [AdminDashboardController::class, 'index'])
-            ->middleware('permission:analytics.dashboard.view');
+        // Dashboard Metrics & Analytics (Controller enforces fine-grained RBAC and least-privilege data masking)
+        Route::get('/dashboard', [AdminDashboardController::class, 'index']);
         Route::get('/analytics/sales-profit', [AdminAnalyticsController::class, 'salesProfit']);
         Route::get('/products/statistics', [ProductController::class, 'statistics'])
             ->middleware('permission:product.view');
