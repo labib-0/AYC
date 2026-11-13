@@ -33,7 +33,8 @@ export default function AdminFormModal({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [phone, setPhone] = useState("");
-  const [status, setStatus] = useState<"active" | "inactive">("active");
+  const [status, setStatus] = useState<"active" | "inactive" | "pending_activation">("active");
+  const [sendInvitation, setSendInvitation] = useState(true);
   const [selectedRoleSlugs, setSelectedRoleSlugs] = useState<string[]>([]);
   const [availableCoupons, setAvailableCoupons] = useState<CouponRecord[]>([]);
   const [selectedCouponIds, setSelectedCouponIds] = useState<number[]>([]);
@@ -78,6 +79,7 @@ export default function AdminFormModal({
       setPassword("");
       setPhone("");
       setStatus("active");
+      setSendInvitation(true);
       setSelectedRoleSlugs([]);
       setSelectedCouponIds([]);
     }
@@ -124,9 +126,15 @@ export default function AdminFormModal({
       return;
     }
 
-    if (!isEditing && (!password || password.length < 8)) {
-      setError("Password must be at least 8 characters for a new administrator.");
-      return;
+    if (!isEditing) {
+      if (password.trim() && password.length < 8) {
+        setError("Password must be at least 8 characters if provided.");
+        return;
+      }
+      if (!password.trim() && !sendInvitation) {
+        setError("You must provide an initial password or enable the onboarding email invitation.");
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -145,9 +153,10 @@ export default function AdminFormModal({
         const payload: CreateAdminUserInput = {
           name: name.trim(),
           email: email.trim().toLowerCase(),
-          password,
+          password: password.trim() ? password : undefined,
+          send_invitation: sendInvitation,
           phone: phone.trim() || undefined,
-          status,
+          status: !password.trim() ? "pending_activation" : status,
           role_slugs: selectedRoleSlugs,
           coupon_ids: isCurrentUserSuperAdmin ? selectedCouponIds : undefined,
         };
@@ -265,23 +274,49 @@ export default function AdminFormModal({
               </div>
             </div>
 
-            {/* Password (Required for create, not shown for edit) */}
+            {/* Password (Optional for create with invitation, not shown for edit) */}
             {!isEditing && (
-              <div>
-                <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground font-mono block mb-1.5">
-                  Initial Password (min 8 chars) *
+              <div className="space-y-1.5">
+                <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground font-mono block">
+                  Initial Password {sendInvitation ? "(Optional)" : "*"}
                 </label>
                 <div className="relative">
                   <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                   <input
                     type="password"
-                    required
-                    placeholder="••••••••"
+                    placeholder={sendInvitation ? "Leave blank to email setup link" : "••••••••"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="w-full pl-9 pr-3 py-2 bg-secondary/40 border border-border/80 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-foreground transition-all font-mono"
                   />
                 </div>
+                <p className="text-[10px] text-muted-foreground">
+                  {sendInvitation
+                    ? "Leave blank to send a single-use setup link via email."
+                    : "Password must be at least 8 characters long."}
+                </p>
+              </div>
+            )}
+
+            {/* Send Onboarding Invitation Toggle for New Administrator */}
+            {!isEditing && (
+              <div className="sm:col-span-2">
+                <label className="flex items-center gap-2.5 p-2.5 rounded-xl bg-secondary/30 border border-border/60 cursor-pointer hover:bg-secondary/50 transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={sendInvitation}
+                    onChange={(e) => setSendInvitation(e.target.checked)}
+                    className="rounded border-border text-primary focus:ring-primary h-4 w-4"
+                  />
+                  <div className="text-xs">
+                    <span className="font-bold text-foreground">
+                      Send account access instructions email
+                    </span>
+                    <span className="text-[11px] text-muted-foreground block">
+                      Dispatches an onboarding email with portal URL, credentials summary, and setup instructions.
+                    </span>
+                  </div>
+                </label>
               </div>
             )}
 

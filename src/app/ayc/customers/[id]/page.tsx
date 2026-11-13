@@ -15,6 +15,7 @@ import {
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AlertTriangle, ArrowLeft, Trash2, X } from "lucide-react";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
+import AdminResetPasswordModal from "@/components/admin/administrators/AdminResetPasswordModal";
 
 export default function AdminCustomerDetailPage({
   params,
@@ -34,6 +35,9 @@ export default function AdminCustomerDetailPage({
   // Delete Dialog State
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Password Management Modal State (Super Admin)
+  const [isPasswordModalOpen, setIsPasswordModalOpen] = useState(false);
 
   const addToast = (type: "success" | "error", message: string) => {
     const toastId = `toast_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -89,6 +93,33 @@ export default function AdminCustomerDetailPage({
     }
   };
 
+  const handleSetCustomerPassword = async (
+    userId: number | string,
+    payload: {
+      password: string;
+      password_confirmation: string;
+      force_password_change?: boolean;
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ) => {
+    await adminCustomerService.setPassword(userId, payload);
+    addToast("success", "Customer password updated successfully. Active sessions revoked.");
+    await loadCustomer(true);
+  };
+
+  const handleSendCustomerResetLink = async (
+    userId: number | string,
+    payload: {
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ) => {
+    await adminCustomerService.sendResetLink(userId, payload);
+    addToast("success", `Password reset link dispatched to ${customer?.email}.`);
+    await loadCustomer(true);
+  };
+
   // Loading State
   if (loading) {
     return (
@@ -134,6 +165,7 @@ export default function AdminCustomerDetailPage({
         backHref="/ayc/customers"
         onRefresh={handleRefresh}
         onDeleteCustomer={() => setIsDeleteDialogOpen(true)}
+        onManagePassword={() => setIsPasswordModalOpen(true)}
         isLoading={isRefreshing}
       />
 
@@ -235,7 +267,22 @@ export default function AdminCustomerDetailPage({
         </div>
       )}
 
-      {/* 4. Global Toast Notifications */}
+      {/* 4. Password Management Modal (Super Admin) */}
+      <AdminResetPasswordModal
+        isOpen={isPasswordModalOpen}
+        onClose={() => setIsPasswordModalOpen(false)}
+        user={{
+          id: customer.id,
+          name: customer.name,
+          email: customer.email,
+          role: "customer",
+          is_super_admin: false,
+        }}
+        onSetPassword={handleSetCustomerPassword}
+        onSendResetLink={handleSendCustomerResetLink}
+      />
+
+      {/* 5. Global Toast Notifications */}
       <ProductToast toasts={toasts} onDismiss={removeToast} />
     </div>
     </AdminPageGate>

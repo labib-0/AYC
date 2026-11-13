@@ -26,7 +26,7 @@ export default function AdminUserModal({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [status, setStatus] = useState<"active" | "inactive">("active");
+  const [status, setStatus] = useState<"active" | "inactive" | "pending_activation">("active");
   const [accessLevel, setAccessLevel] = useState<string>("super_admin");
   const [password, setPassword] = useState("");
   const [saving, setSaving] = useState(false);

@@ -361,6 +361,41 @@ export class AdminCustomerService {
     }
     return mockStore.deleteUser(id);
   }
+
+  /**
+   * Set customer password directly. Super Admin only.
+   */
+  async setPassword(
+    id: number | string,
+    payload: {
+      password: string;
+      password_confirmation: string;
+      force_password_change?: boolean;
+      reason?: string;
+    }
+  ): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/customers/${id}/set-password`, payload);
+      return res?.data || res;
+    }
+    return { success: true };
+  }
+
+  /**
+   * Send single-use expiring password reset link to customer. Super Admin only.
+   */
+  async sendResetLink(
+    id: number | string,
+    payload?: {
+      reason?: string;
+    }
+  ): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/customers/${id}/send-reset-link`, payload || {});
+      return res?.data || res;
+    }
+    return { success: true };
+  }
 }
 
 export const adminCustomerService = new AdminCustomerService();

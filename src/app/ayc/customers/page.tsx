@@ -17,6 +17,7 @@ import ProductToast, { ToastMessage } from "@/components/admin/products/ProductT
 import { Trash2, AlertTriangle, X } from "lucide-react";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
+import AdminResetPasswordModal from "@/components/admin/administrators/AdminResetPasswordModal";
 
 export default function AdminCustomersPage() {
   // Data State
@@ -39,6 +40,9 @@ export default function AdminCustomersPage() {
   // Customer Deletion State
   const [customerToDelete, setCustomerToDelete] = useState<CustomerRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  // Password Management State (Super Admin)
+  const [customerToManagePassword, setCustomerToManagePassword] = useState<CustomerRecord | null>(null);
 
   const addToast = (type: "success" | "error", message: string) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -118,6 +122,33 @@ export default function AdminCustomersPage() {
     }
   };
 
+  const handleSetCustomerPassword = async (
+    userId: number | string,
+    payload: {
+      password: string;
+      password_confirmation: string;
+      force_password_change?: boolean;
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ) => {
+    await adminCustomerService.setPassword(userId, payload);
+    addToast("success", "Customer password updated successfully. Active sessions revoked.");
+    await loadData(true);
+  };
+
+  const handleSendCustomerResetLink = async (
+    userId: number | string,
+    payload: {
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ) => {
+    await adminCustomerService.sendResetLink(userId, payload);
+    addToast("success", `Password reset link dispatched to customer email.`);
+    await loadData(true);
+  };
+
   const hasFilters = search.trim() !== "";
 
   return (
@@ -151,6 +182,7 @@ export default function AdminCustomersPage() {
         onResetFilters={handleResetFilters}
         detailBaseUrl="/ayc/customers"
         onDeleteCustomer={(c) => setCustomerToDelete(c)}
+        onManagePassword={(c) => setCustomerToManagePassword(c)}
       />
 
       {/* 5. Pagination */}
@@ -238,7 +270,26 @@ export default function AdminCustomersPage() {
         </div>
       )}
 
-      {/* 7. Toast Notifications */}
+      {/* 7. Super Admin Customer Password Management Modal */}
+      <AdminResetPasswordModal
+        isOpen={Boolean(customerToManagePassword)}
+        onClose={() => setCustomerToManagePassword(null)}
+        user={
+          customerToManagePassword
+            ? {
+                id: customerToManagePassword.id,
+                name: customerToManagePassword.name,
+                email: customerToManagePassword.email,
+                role: "customer",
+                is_super_admin: false,
+              }
+            : null
+        }
+        onSetPassword={handleSetCustomerPassword}
+        onSendResetLink={handleSendCustomerResetLink}
+      />
+
+      {/* 8. Toast Notifications */}
       <ProductToast toasts={toasts} onDismiss={removeToast} />
       </div>
     </AdminPageGate>

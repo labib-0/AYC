@@ -352,6 +352,41 @@ export class AuthService {
       email: current?.email,
     };
   }
+
+  /**
+   * Complete new administrator onboarding using single-use invitation token.
+   */
+  async setupAdminAccount(data: {
+    token: string;
+    email: string;
+    password: string;
+    password_confirmation: string;
+  }): Promise<{ message: string }> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>("/auth/admin/setup-account", data);
+      return res?.data || res || { message: "Administrator account activated successfully." };
+    }
+    return {
+      message: "Administrator account activated successfully.",
+    };
+  }
+
+  /**
+   * Authenticated user changes their password.
+   */
+  async changePassword(data: {
+    current_password: string;
+    password: string;
+    password_confirmation: string;
+  }): Promise<{ message: string }> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>("/auth/change-password", data);
+      return res?.data || res || { message: "Password updated successfully." };
+    }
+    return {
+      message: "Password updated successfully.",
+    };
+  }
 }
 
 export const authService = new AuthService();

@@ -1,21 +1,23 @@
 import React from "react";
 import Link from "next/link";
 import { CustomerRecord } from "@/services/admin";
-import { Eye, Trash2 } from "lucide-react";
+import { Eye, Trash2, KeyRound } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 export interface CustomerTableRowProps {
   customer: CustomerRecord;
   detailBaseUrl?: string;
   onDeleteCustomer?: (customer: CustomerRecord) => void;
+  onManagePassword?: (customer: CustomerRecord) => void;
 }
 
 export default function CustomerTableRow({
   customer,
   detailBaseUrl = "/ayc/customers",
   onDeleteCustomer,
+  onManagePassword,
 }: CustomerTableRowProps) {
-  const { can } = useAdminAuth();
+  const { can, isSuperAdmin } = useAdminAuth();
   const detailHref = `${detailBaseUrl}/${customer.id}`;
 
   const createdDate = customer.created_at
@@ -132,6 +134,19 @@ export default function CustomerTableRow({
               <Eye size={12} className="text-muted-foreground" />
               <span>View</span>
             </Link>
+          )}
+
+          {isSuperAdmin && onManagePassword && (
+            <button
+              type="button"
+              onClick={() => onManagePassword(customer)}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              title="Super Admin: Manage Password"
+              id={`btn-manage-password-customer-${customer.id}`}
+            >
+              <KeyRound size={12} />
+              <span className="sr-only sm:not-sr-only">Password</span>
+            </button>
           )}
 
           {can("customer.delete") && onDeleteCustomer && (

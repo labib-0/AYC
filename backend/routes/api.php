@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\Admin\ActivityController as AdminActivityController;
+use App\Http\Controllers\Api\V1\Admin\AdminPasswordManagementController;
 use App\Http\Controllers\Api\V1\Admin\AdminUserController;
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController as AdminAnalyticsController;
 use App\Http\Controllers\Api\V1\Admin\CouponController as AdminCouponController;
@@ -104,6 +105,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset');
         Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset');
 
+        // Administrator Onboarding Account Setup via Invitation Token
+        Route::post('/admin/setup-account', [AuthController::class, 'setupAdminAccount'])->middleware('throttle:password-reset');
+        Route::post('/setup-account', [AuthController::class, 'setupAdminAccount'])->middleware('throttle:password-reset');
+
         // Email Verification Endpoints
         Route::get('/email/verify/{id}/{hash}', [EmailVerificationController::class, 'verify'])
             ->name('verification.verify')
@@ -132,6 +137,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::middleware('auth:sanctum')->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
             Route::get('/me', [AuthController::class, 'me']);
+            Route::post('/change-password', [AuthController::class, 'changePassword']);
         });
     });
 
@@ -506,7 +512,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::delete('/users/{id}', [AdminUserController::class, 'destroy'])
             ->middleware('permission:admin.delete');
         Route::post('/users/{id}/reset-password', [AdminUserController::class, 'resetPassword'])
-            ->middleware('permission:admin.reset_password');
+            ->middleware('super_admin');
         Route::get('/users/{id}/permissions', [AdminUserController::class, 'permissions'])
             ->middleware('permission:admin.view');
 
@@ -523,9 +529,20 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::delete('/administrators/{id}', [AdminUserController::class, 'destroy'])
             ->middleware('permission:admin.delete');
         Route::post('/administrators/{id}/reset-password', [AdminUserController::class, 'resetPassword'])
-            ->middleware('permission:admin.reset_password');
+            ->middleware('super_admin');
         Route::get('/administrators/{id}/permissions', [AdminUserController::class, 'permissions'])
             ->middleware('permission:admin.view');
+
+        // Super Admin Exclusive Password Management & Invitation Operations
+        Route::middleware('super_admin')->group(function () {
+            Route::post('/users/{id}/set-password', [AdminPasswordManagementController::class, 'setPassword']);
+            Route::post('/users/{id}/send-reset-link', [AdminPasswordManagementController::class, 'sendResetLink']);
+            Route::post('/administrators/{id}/set-password', [AdminPasswordManagementController::class, 'setPassword']);
+            Route::post('/administrators/{id}/send-reset-link', [AdminPasswordManagementController::class, 'sendResetLink']);
+            Route::post('/administrators/{id}/resend-invitation', [AdminPasswordManagementController::class, 'resendInvitation']);
+            Route::post('/customers/{id}/set-password', [AdminPasswordManagementController::class, 'setPassword']);
+            Route::post('/customers/{id}/send-reset-link', [AdminPasswordManagementController::class, 'sendResetLink']);
+        });
 
         // Order Management & Transitions
         Route::get('/orders', [AdminOrderController::class, 'index'])

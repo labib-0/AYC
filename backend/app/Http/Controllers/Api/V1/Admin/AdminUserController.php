@@ -93,16 +93,17 @@ class AdminUserController extends ApiController
         }
 
         $validated = $request->validate([
-            'name'         => ['required', 'string', 'max:255'],
-            'email'        => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password'     => ['required', 'string', 'min:8'],
-            'phone'        => ['nullable', 'string', 'max:50'],
-            'status'       => ['nullable', 'string', 'in:active,inactive'],
-            'access_level' => ['nullable', 'string', 'max:50'],
-            'role_slugs'   => ['nullable', 'array'],
-            'role_slugs.*' => ['string', Rule::exists('roles', 'slug')],
-            'coupon_ids'   => ['nullable', 'array'],
-            'coupon_ids.*' => ['integer', Rule::exists('coupons', 'id')],
+            'name'            => ['required', 'string', 'max:255'],
+            'email'           => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password'        => ['nullable', 'string', 'min:8'],
+            'phone'           => ['nullable', 'string', 'max:50'],
+            'status'          => ['nullable', 'string', 'in:active,inactive,pending_activation'],
+            'access_level'    => ['nullable', 'string', 'max:50'],
+            'send_invitation' => ['nullable', 'boolean'],
+            'role_slugs'      => ['nullable', 'array'],
+            'role_slugs.*'    => ['string', Rule::exists('roles', 'slug')],
+            'coupon_ids'      => ['nullable', 'array'],
+            'coupon_ids.*'    => ['integer', Rule::exists('coupons', 'id')],
         ]);
 
         if (! empty($validated['coupon_ids']) && ! $actor->isSuperAdmin()) {
@@ -131,20 +132,28 @@ class AdminUserController extends ApiController
             }
         }
 
-        $admin = DB::transaction(function () use ($validated, $actor, $rolesToAssign) {
+        $sendInvitation = $request->boolean('send_invitation', true);
+        $hasPassword = ! empty($validated['password']);
+        $initialPassword = $hasPassword ? $validated['password'] : \Illuminate\Support\Str::random(40);
+        $initialStatus = $validated['status'] ?? ($hasPassword ? 'active' : 'pending_activation');
+        $passwordChangeRequired = true; // Newly created admin must set/change to a private password
+
+        $admin = DB::transaction(function () use ($validated, $actor, $rolesToAssign, $initialPassword, $initialStatus, $passwordChangeRequired, $sendInvitation) {
             // Create user record strictly as admin
             $newAdmin = User::create([
-                'name'                => trim($validated['name']),
-                'email'               => strtolower(trim($validated['email'])),
-                'password'            => Hash::make($validated['password']),
-                'role'                => User::ROLE_ADMIN,
-                'status'              => $validated['status'] ?? 'active',
-                'access_level'        => $validated['access_level'] ?? 'admin',
-                'is_super_admin'      => false, // New admins are never Super Admin via API
-                'phone'               => $validated['phone'] ?? null,
-                'company_name'        => 'Ayaan Sourcing Ltd.',
-                'b2b_approval_status' => 'approved',
-                'is_demo'             => false,
+                'name'                     => trim($validated['name']),
+                'email'                    => strtolower(trim($validated['email'])),
+                'password'                 => Hash::make($initialPassword),
+                'role'                     => User::ROLE_ADMIN,
+                'status'                   => $initialStatus,
+                'invitation_status'        => $sendInvitation ? 'pending' : null,
+                'password_change_required' => $passwordChangeRequired,
+                'access_level'             => $validated['access_level'] ?? 'admin',
+                'is_super_admin'           => false, // New admins are never Super Admin via API
+                'phone'                    => $validated['phone'] ?? null,
+                'company_name'             => 'Ayaan Sourcing Ltd.',
+                'b2b_approval_status'      => 'approved',
+                'is_demo'                  => false,
             ]);
 
             $assignedRoleNames = [];
@@ -170,13 +179,22 @@ class AdminUserController extends ApiController
 
             ActivityLogger::log('admin.created', $newAdmin, [
                 'admin' => [
-                    'id'         => $newAdmin->id,
-                    'name'       => $newAdmin->name,
-                    'email'      => $newAdmin->email,
-                    'roles'      => $assignedRoleNames,
-                    'created_by' => $actor->id,
+                    'id'                => $newAdmin->id,
+                    'name'              => $newAdmin->name,
+                    'email'             => $newAdmin->email,
+                    'roles'             => $assignedRoleNames,
+                    'invitation_status' => $newAdmin->invitation_status,
+                    'created_by'        => $actor->id,
                 ],
             ]);
+
+            // Dispatch onboarding account access instructions strictly after transaction commits
+            if ($sendInvitation) {
+                DB::afterCommit(function () use ($newAdmin, $actor) {
+                    app(\App\Services\Auth\AdminPasswordManagementService::class)
+                        ->dispatchAdminOnboardingInvitation($newAdmin, $actor);
+                });
+            }
 
             return $newAdmin;
         });
@@ -463,13 +481,13 @@ class AdminUserController extends ApiController
     /**
      * POST /api/v1/admin/administrators/{id}/reset-password
      * Reset administrator password.
-     * Requires: admin.reset_password permission or Super Admin.
+     * Strictly requires Super Admin authority.
      */
     public function resetPassword(Request $request, int $id): JsonResponse
     {
         $actor = $request->user();
-        if (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'admin.reset_password')) {
-            return $this->forbidden('You do not have permission to reset administrator passwords.');
+        if (! $actor || ! $actor->isSuperAdmin()) {
+            return $this->forbidden('You do not have permission to reset administrator passwords. Only Super Administrators can perform this action.');
         }
 
         $admin = User::where('role', User::ROLE_ADMIN)->find($id);
@@ -477,30 +495,28 @@ class AdminUserController extends ApiController
             return $this->notFound('Administrator account not found');
         }
 
-        // Ordinary admins cannot reset Super Admin passwords
-        if ($admin->isSuperAdmin() && ! $actor->isSuperAdmin()) {
-            return $this->forbidden('Only Super Admin can reset the Super Admin password.');
-        }
-
         $validated = $request->validate([
-            'password' => ['required', 'string', 'min:8'],
+            'password'              => ['required', 'string', 'min:8'],
+            'password_confirmation' => ['nullable', 'string', 'same:password'],
+            'force_password_change' => ['nullable', 'boolean'],
+            'reason'                => ['nullable', 'string', 'max:500'],
+            'confirm_super_admin'   => ['nullable', 'boolean'],
         ]);
 
-        $admin->password = Hash::make($validated['password']);
-        $admin->save();
+        $forceChange = $request->boolean('force_password_change', true);
+        $reason = $validated['reason'] ?? null;
+        $confirmSuperAdmin = $request->boolean('confirm_super_admin', false);
 
-        // Revoke all existing tokens for security
-        $admin->tokens()->delete();
+        $result = app(\App\Services\Auth\AdminPasswordManagementService::class)->setPassword(
+            $actor,
+            $admin,
+            $validated['password'],
+            $forceChange,
+            $reason,
+            $confirmSuperAdmin
+        );
 
-        // Invalidate permissions cache
-        $this->authorization->invalidateUser($admin);
-
-        ActivityLogger::log('admin.password_reset', $admin, [
-            'admin_id' => $admin->id,
-            'actor_id' => $actor->id,
-        ]);
-
-        return $this->success(null, "Password for administrator '{$admin->name}' has been reset successfully");
+        return $this->success($result, "Password for administrator '{$admin->name}' has been reset successfully");
     }
 
     /**
@@ -666,6 +682,9 @@ class AdminUserController extends ApiController
             'effective_permissions_count' => count($effectivePerms),
             'assigned_coupons'            => $assignedCoupons,
             'assigned_coupons_count'      => $assignedCoupons->count(),
+            'invitation_status'           => $admin->invitation_status,
+            'invitation_sent_at'          => $admin->invitation_sent_at?->toISOString(),
+            'password_change_required'    => (bool) $admin->password_change_required,
             'created_at'                  => $admin->created_at?->toISOString(),
             'updated_at'                  => $admin->updated_at?->toISOString(),
         ];

@@ -40,6 +40,10 @@ class User extends Authenticatable implements MustVerifyEmail
         'b2b_payment_terms',
         'avatar_url',
         'is_demo',
+        'password_change_required',
+        'invitation_status',
+        'invitation_sent_at',
+        'invitation_error',
     ];
 
 
@@ -66,6 +70,8 @@ class User extends Authenticatable implements MustVerifyEmail
             'password' => 'hashed',
             'is_demo' => 'boolean',
             'is_super_admin' => 'boolean',
+            'password_change_required' => 'boolean',
+            'invitation_sent_at' => 'datetime',
             'permissions' => 'array',
         ];
     }
@@ -98,6 +104,30 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isActiveAdmin(): bool
     {
         return $this->isAdmin() && ($this->status ?? 'active') === 'active';
+    }
+
+    /**
+     * Whether the user is required to change their temporary password upon next login.
+     */
+    public function requiresPasswordChange(): bool
+    {
+        return (bool) $this->password_change_required;
+    }
+
+    /**
+     * Whether the user's administrative onboarding invitation is currently pending.
+     */
+    public function isInvitationPending(): bool
+    {
+        return $this->invitation_status === 'pending' || $this->status === 'pending_activation';
+    }
+
+    /**
+     * Whether the user's administrative onboarding invitation has been completed.
+     */
+    public function isInvitationCompleted(): bool
+    {
+        return $this->invitation_status === 'completed';
     }
 
     public function isCustomer(): bool

@@ -139,6 +139,12 @@ class AuthController extends ApiController
             ]);
         }
 
+        if ($user->status === 'pending_activation') {
+            throw ValidationException::withMessages([
+                'email' => ['This account is pending activation. Please use the onboarding invitation link sent to your email to set up your password.'],
+            ]);
+        }
+
         // 3. Strict Role Separation & Authorization Check
         if ($requiredRole === User::ROLE_CUSTOMER) {
             // Reject admin, super admin, or any non-customer account attempting customer login
@@ -162,8 +168,9 @@ class AuthController extends ApiController
         $tokenId = $newAccessToken->accessToken?->id;
 
         $response = $this->success([
-            'user' => $user,
-            'token' => $token,
+            'user'                     => $user,
+            'token'                    => $token,
+            'requires_password_change' => (bool) $user->password_change_required,
         ], 'Login successful');
 
         // 5. For administrators, immediately attach server-verifiable preview grant cookie (ayc_admin_preview)
@@ -287,5 +294,57 @@ class AuthController extends ApiController
         throw ValidationException::withMessages([
             'email' => [__($status)],
         ]);
+    }
+
+    /**
+     * POST /api/v1/auth/admin/setup-account
+     * Complete new administrator onboarding using single-use invitation token.
+     */
+    public function setupAdminAccount(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'token'                 => ['required', 'string'],
+            'email'                 => ['required', 'email'],
+            'password'              => ['required', 'string', 'min:8'],
+            'password_confirmation' => ['required', 'string', 'same:password'],
+        ]);
+
+        $admin = app(\App\Services\Auth\AdminPasswordManagementService::class)->setupNewAdminAccount(
+            $validated['email'],
+            $validated['token'],
+            $validated['password']
+        );
+
+        return $this->success([
+            'id'    => $admin->id,
+            'email' => $admin->email,
+            'name'  => $admin->name,
+        ], 'Administrator account activated successfully. You may now sign in with your new password.');
+    }
+
+    /**
+     * POST /api/v1/auth/change-password
+     * Authenticated user voluntary or mandatory password change.
+     */
+    public function changePassword(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user) {
+            return $this->unauthorized('Unauthenticated');
+        }
+
+        $validated = $request->validate([
+            'current_password'      => ['required', 'string'],
+            'password'              => ['required', 'string', 'min:8'],
+            'password_confirmation' => ['required', 'string', 'same:password'],
+        ]);
+
+        app(\App\Services\Auth\AdminPasswordManagementService::class)->changePassword(
+            $user,
+            $validated['current_password'],
+            $validated['password']
+        );
+
+        return $this->success(null, 'Password updated successfully. Other active sessions have been terminated.');
     }
 }
