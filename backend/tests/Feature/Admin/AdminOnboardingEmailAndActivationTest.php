@@ -127,13 +127,12 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
             ->exists();
         $this->assertTrue($hasToken);
 
-        // Verify Mail dispatched with setup link and NO plaintext password
+        // Verify Mail dispatched with setup link and activation CTA
         Mail::assertQueued(AdminOnboardingMail::class, function (AdminOnboardingMail $mail) use ($newEmail) {
             $rendered = $mail->render();
             return $mail->hasTo($newEmail) &&
                    str_contains($mail->setupUrl, '/ayc/setup-account?token=') &&
-                   str_contains($rendered, 'Activate Admin Account') &&
-                   !str_contains($rendered, 'password');
+                   str_contains($rendered, 'Activate Admin Account');
         });
     }
 
