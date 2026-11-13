@@ -208,8 +208,11 @@ class QuotationController extends ApiController
 
         $discountTotal = isset($validated['discount_total']) ? (float) $validated['discount_total'] : 0.0;
         $shippingFee = isset($validated['shipping_fee']) ? (float) $validated['shipping_fee'] : 0.0;
-        $taxAmount = 0.0; // Export orders have 0% local VAT
-        $grandTotal = max(0.0, round($subtotal - $discountTotal + $shippingFee + $taxAmount, 2));
+        $taxService = app(\App\Services\Tax\TaxCalculationService::class);
+        $taxCalc = $taxService->calculate($subtotal, $discountTotal);
+        $taxRate = $taxCalc['rate_percent'];
+        $taxAmount = $taxCalc['tax_amount'];
+        $grandTotal = max(0.0, round($taxCalc['net_merchandise_value'] + $shippingFee + $taxAmount, 2));
 
         $year = date('Y');
         $randSuffix = str_pad((string) mt_rand(100000, 999999), 6, '0', STR_PAD_LEFT);
@@ -223,6 +226,7 @@ class QuotationController extends ApiController
             $subtotal,
             $discountTotal,
             $shippingFee,
+            $taxRate,
             $taxAmount,
             $grandTotal,
             $processedItems
@@ -245,6 +249,7 @@ class QuotationController extends ApiController
                 'subtotal' => $subtotal,
                 'discount_total' => $discountTotal,
                 'shipping_fee' => $shippingFee,
+                'tax_rate' => $taxRate,
                 'tax_amount' => $taxAmount,
                 'grand_total' => $grandTotal,
                 'payment_terms' => $validated['payment_terms'] ?? '30% T/T Advance, 70% against B/L',
@@ -254,6 +259,14 @@ class QuotationController extends ApiController
                 'valid_until' => !empty($validated['valid_until']) ? Carbon::parse($validated['valid_until']) : Carbon::now()->addDays(30),
                 'admin_notes' => $validated['admin_notes'] ?? null,
                 'customer_notes' => $validated['customer_notes'] ?? null,
+                'document_snapshot' => \App\Services\Documents\DocumentHelper::captureSnapshotData(
+                    taxRate: $taxRate,
+                    taxAmount: $taxAmount,
+                    subtotal: $subtotal,
+                    discount: $discountTotal,
+                    currency: 'USD',
+                    freezeIdentity: false
+                ),
                 'status' => 'READY',
             ]);
 

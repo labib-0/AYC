@@ -44,6 +44,7 @@ use App\Http\Controllers\Api\V1\PublicFormSubmissionController;
 use App\Http\Controllers\Api\V1\Admin\AdminFormSubmissionController;
 use App\Http\Controllers\Api\V1\GeolocationController;
 use App\Http\Controllers\Api\V1\Internal\InternalStorefrontAccessController;
+use App\Http\Controllers\Api\V1\Admin\AdminDocumentSettingsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -652,6 +653,14 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:settings.view');
         Route::put('/settings/business', [AdminSettingsController::class, 'updateBusinessSettings'])
             ->middleware('permission:settings.edit');
+
+        // Centralized Commercial Document Management & Dynamic Tax Engine
+        Route::get('/document-settings', [AdminDocumentSettingsController::class, 'getSettings'])
+            ->middleware('permission:documents.manage');
+        Route::put('/document-settings', [AdminDocumentSettingsController::class, 'updateSettings'])
+            ->middleware('permission:documents.manage');
+        Route::post('/document-settings/preview', [AdminDocumentSettingsController::class, 'previewCalculation'])
+            ->middleware('permission:documents.manage');
 
         // Admin Legal Pages Management
         Route::get('/legal', [AdminSettingsController::class, 'getLegalPages'])

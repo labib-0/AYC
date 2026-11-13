@@ -72,7 +72,7 @@
             </tr>
             @if((float)($order->tax_amount ?? 0) > 0)
             <tr>
-                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">Export Duties &amp; Taxes (5%):</td>
+                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">@if($order->tax_rate !== null)Tax ({{ number_format((float)$order->tax_rate, 2) }}%):@else Tax:@endif</td>
                 <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">{{ $currency }} {{ number_format($order->tax_amount, 2) }}</td>
             </tr>
             @endif

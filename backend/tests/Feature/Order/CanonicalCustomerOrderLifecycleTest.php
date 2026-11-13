@@ -401,7 +401,7 @@ class CanonicalCustomerOrderLifecycleTest extends TestCase
         $this->assertEquals(Order::CUSTOMER_STATUS_ORDER_CONFIRMED, $h2->customer_status);
 
         // Legacy 'completed' -> ON_SHIPMENT
-        $h3 = Order::factory()->create(['user_id' => $this->customerA->id, 'status' => 'completed', 'payment_status' => 'paid']);
+        $h3 = Order::factory()->create(['user_id' => $this->customerA->id, 'status' => 'completed', 'payment_status' => 'paid', 'fulfillment_status' => 'unfulfilled']);
         $this->assertEquals(Order::CUSTOMER_STATUS_ON_SHIPMENT, $h3->customer_status);
 
         // 'delivered' -> DELIVERED
