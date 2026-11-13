@@ -240,42 +240,61 @@ def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=Non
                 "error": f"Malformed marker bounds for {mname}: {mbbox} outside page (0, 0, {cw}, {ch})",
             }
 
-    # Step 2 & 4: Downstream layout stability against canonical reference
+    # Step 2 & 4: Downstream layout stability against both fixture baseline and canonical reference
     if canonical_baseline is not None:
-        ref_bank_bbox = canonical_baseline.get("bank_bbox")
-        ref_sig_bbox  = canonical_baseline.get("sig_bbox")
-        if ref_bank_bbox is None or len(ref_bank_bbox) != 4:
+        canon_bank_bbox = canonical_baseline.get("bank_bbox")
+        canon_sig_bbox  = canonical_baseline.get("sig_bbox")
+        if canon_bank_bbox is None or len(canon_bank_bbox) != 4:
             return {
                 "case": case_name,
                 "passed": False,
-                "error": f"Invalid or missing canonical reference bank_bbox: {ref_bank_bbox}",
+                "error": f"Invalid or missing canonical reference bank_bbox: {canon_bank_bbox}",
             }
-        if ref_sig_bbox is None or len(ref_sig_bbox) != 4:
+        if canon_sig_bbox is None or len(canon_sig_bbox) != 4:
             return {
                 "case": case_name,
                 "passed": False,
-                "error": f"Invalid or missing canonical reference sig_bbox: {ref_sig_bbox}",
+                "error": f"Invalid or missing canonical reference sig_bbox: {canon_sig_bbox}",
             }
     else:
         # Canonical root baseline: reference coordinates are its own baseline coordinates
-        ref_bank_bbox = base_bank_bbox
-        ref_sig_bbox  = base_sig_bbox
+        canon_bank_bbox = base_bank_bbox
+        canon_sig_bbox  = base_sig_bbox
 
     ref_card_h = CANONICAL_CARD_HEIGHT
 
-    # Strict coordinate comparison (no permissive defaults)
-    bank_top_y_shift  = int(curr_bank_bbox[1] - ref_bank_bbox[1])
-    bank_left_x_shift = int(curr_bank_bbox[0] - ref_bank_bbox[0])
-    bank_shift_passed = bool(abs(bank_top_y_shift) <= 2 and abs(bank_left_x_shift) <= 2)
+    # Measure shift against the fixture's OWN baseline (Part A1 requirement)
+    fixture_bank_top_y_shift  = int(curr_bank_bbox[1] - base_bank_bbox[1])
+    fixture_bank_left_x_shift = int(curr_bank_bbox[0] - base_bank_bbox[0])
+    fixture_sig_top_y_shift   = int(curr_sig_bbox[1] - base_sig_bbox[1])
+    fixture_sig_left_x_shift  = int(curr_sig_bbox[0] - base_sig_bbox[0])
 
-    sig_top_y_shift  = int(curr_sig_bbox[1] - ref_sig_bbox[1])
-    sig_left_x_shift = int(curr_sig_bbox[0] - ref_sig_bbox[0])
-    sig_shift_passed = bool(abs(sig_top_y_shift) <= 2 and abs(sig_left_x_shift) <= 2)
+    # Measure shift against canonical Case A baseline
+    canon_bank_top_y_shift  = int(curr_bank_bbox[1] - canon_bank_bbox[1])
+    canon_bank_left_x_shift = int(curr_bank_bbox[0] - canon_bank_bbox[0])
+    canon_sig_top_y_shift   = int(curr_sig_bbox[1] - canon_sig_bbox[1])
+    canon_sig_left_x_shift  = int(curr_sig_bbox[0] - canon_sig_bbox[0])
+
+    # Both fixture-relative and canonical-relative shifts must be within ±2 px
+    bank_shift_passed = bool(
+        abs(fixture_bank_top_y_shift) <= 2 and abs(fixture_bank_left_x_shift) <= 2 and
+        abs(canon_bank_top_y_shift) <= 2 and abs(canon_bank_left_x_shift) <= 2
+    )
+    sig_shift_passed = bool(
+        abs(fixture_sig_top_y_shift) <= 2 and abs(fixture_sig_left_x_shift) <= 2 and
+        abs(canon_sig_top_y_shift) <= 2 and abs(canon_sig_left_x_shift) <= 2
+    )
 
     # Totals card height
-    curr_card_height   = int(curr_totals_bbox[3] - curr_totals_bbox[1])
-    card_height_delta  = int(curr_card_height - ref_card_h)
-    card_height_passed = bool(abs(card_height_delta) <= 2 and 142 <= curr_card_height <= 146)
+    curr_card_height        = int(curr_totals_bbox[3] - curr_totals_bbox[1])
+    base_card_height        = int(base_totals_bbox[3] - base_totals_bbox[1])
+    card_height_delta       = int(curr_card_height - base_card_height)
+    canon_card_height_delta = int(curr_card_height - ref_card_h)
+    card_height_passed      = bool(
+        abs(card_height_delta) <= 2 and
+        abs(canon_card_height_delta) <= 2 and
+        142 <= curr_card_height <= 146
+    )
 
     # Step 6: Outside-card pixel comparison (enforced across all four cases)
     mask = np.zeros((ch, cw), dtype=bool)
@@ -313,8 +332,8 @@ def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=Non
     draw = ImageDraw.Draw(diff_img)
     draw.rectangle(base_totals_bbox, outline=(0, 0, 255), width=2)
     draw.rectangle(curr_totals_bbox, outline=(255, 0, 128), width=2)
-    draw.rectangle(ref_bank_bbox, outline=(0, 229, 255), width=2)
-    draw.rectangle(ref_sig_bbox, outline=(118, 255, 3), width=2)
+    draw.rectangle(canon_bank_bbox, outline=(0, 229, 255), width=2)
+    draw.rectangle(canon_sig_bbox, outline=(118, 255, 3), width=2)
 
     diff_path = os.path.join(case_dir, "diff-page-01.png")
     diff_img.save(diff_path)
@@ -337,22 +356,25 @@ def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=Non
             "baseline_totals_bbox": list(base_totals_bbox),
             "current_bank_bbox":    list(curr_bank_bbox),
             "baseline_bank_bbox":   list(base_bank_bbox),
-            "reference_bank_bbox":  list(ref_bank_bbox),
+            "reference_bank_bbox":  list(canon_bank_bbox),
             "current_sig_bbox":     list(curr_sig_bbox),
             "baseline_sig_bbox":    list(base_sig_bbox),
-            "reference_sig_bbox":   list(ref_sig_bbox),
+            "reference_sig_bbox":   list(canon_sig_bbox),
         },
         "metrics": {
             "current_card_height_px":   int(curr_card_height),
+            "baseline_card_height_px":  int(base_card_height),
             "reference_card_height_px": int(ref_card_h),
             "card_height_delta_px":     int(card_height_delta),
             "card_height_stable":       bool(card_height_passed),
-            "bank_top_y_shift_px":      int(bank_top_y_shift),
-            "bank_left_x_shift_px":     int(bank_left_x_shift),
+            "bank_top_y_shift_px":      int(fixture_bank_top_y_shift),
+            "bank_left_x_shift_px":     int(fixture_bank_left_x_shift),
             "bank_position_stable":     bool(bank_shift_passed),
-            "signatory_top_y_shift_px":  int(sig_top_y_shift),
-            "signatory_left_x_shift_px": int(sig_left_x_shift),
+            "signatory_top_y_shift_px":  int(fixture_sig_top_y_shift),
+            "signatory_left_x_shift_px": int(fixture_sig_left_x_shift),
             "signatory_position_stable": bool(sig_shift_passed),
+            "canonical_bank_shift_y_px": int(canon_bank_top_y_shift),
+            "canonical_sig_shift_y_px":  int(canon_sig_top_y_shift),
             "outside_changed_pixels":   int(outside_changed),
             "outside_changed_pct":      round(outside_changed_pct, 6),
             "above_card_changed_pixels": int(above_changed),

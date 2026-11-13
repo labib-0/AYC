@@ -174,6 +174,7 @@ done
 # ─── STEP 5: Run Multi-Case Pixel & Multi-Marker Comparison ──────────────
 echo ""
 echo "▶ Running pixel & multi-marker comparison across all cases..."
+COMPARE_EXIT=0
 python3 "${REPO_ROOT}/scripts/pi-visual-regression-compare.py" \
     --output-dir="${OUTPUT_DIR}" \
     --pr-number="${PR_NUMBER}" \
@@ -183,9 +184,20 @@ python3 "${REPO_ROOT}/scripts/pi-visual-regression-compare.py" \
     --rendered-tree-sha="${RENDERED_TREE_SHA}" \
     --dpi=150 \
     --tolerance=10 \
-    --max-changed-pixels-pct=0.1
+    --max-changed-pixels-pct=0.1 || COMPARE_EXIT=$?
 
-COMPARE_EXIT=$?
+if [ ${COMPARE_EXIT} -ne 0 ]; then
+  echo "✖ Visual regression comparator reported failure (exit code ${COMPARE_EXIT})."
+  if [ ! -f "${OUTPUT_DIR}/visual-regression-report.json" ]; then
+    cat <<EOF > "${OUTPUT_DIR}/visual-regression-report.json"
+{
+  "result": "FAIL",
+  "classification": "PI-VISUAL-REGRESSION-FAILED",
+  "error": "Comparator terminated with non-zero exit code ${COMPARE_EXIT} before generating full report."
+}
+EOF
+  fi
+fi
 
 echo ""
 echo "Visual regression artifacts generated:"
