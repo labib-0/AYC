@@ -600,6 +600,7 @@ jobs:
           TEST_INACTIVE_PASSWORD: ${{ env.TEST_INACTIVE_PASSWORD }}
           TEST_CUSTOMER_EMAIL: customer.e2e@ayaan-test.local
           TEST_CUSTOMER_PASSWORD: ${{ env.TEST_CUSTOMER_PASSWORD }}
+          TEST_ADMIN_IS_SUPER_ADMIN: 'true'
         run: |
           php artisan db:seed --class="Database\\Seeders\\RbacPermissionCatalogSeeder" --env=testing --force
           php artisan db:seed --class="Database\\Seeders\\AdminPreviewE2ESeeder" --env=testing --force
@@ -675,6 +676,7 @@ jobs:
           TEST_INACTIVE_PASSWORD: ${{ env.TEST_INACTIVE_PASSWORD }}
           TEST_CUSTOMER_EMAIL: customer.e2e@ayaan-test.local
           TEST_CUSTOMER_PASSWORD: ${{ env.TEST_CUSTOMER_PASSWORD }}
+          TEST_ADMIN_IS_SUPER_ADMIN: 'true'
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
         run: |
           npm run test:e2e:admin-preview

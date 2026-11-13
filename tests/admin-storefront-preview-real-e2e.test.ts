@@ -1029,6 +1029,13 @@ async function runRealApplicationE2E() {
 
     // Perform exactly one actual Puppeteer click on the sign-out button
     await signOutBtn.click();
+
+    // Confirm logout in modal dialog if confirmation is present (Admin Security Requirement 22)
+    const confirmLogoutBtn = await page.waitForSelector("#btn-confirm-admin-logout", { visible: true, timeout: 5000 }).catch(() => null);
+    if (confirmLogoutBtn) {
+      await confirmLogoutBtn.click();
+    }
+
     await page.waitForFunction(() => localStorage.getItem("ayaan_admin_token") === null, { timeout: 10000 });
 
     const postLogoutToken = await page.evaluate(() => localStorage.getItem("ayaan_admin_token"));

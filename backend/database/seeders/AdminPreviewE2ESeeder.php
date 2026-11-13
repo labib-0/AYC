@@ -78,6 +78,8 @@ class AdminPreviewE2ESeeder extends Seeder
             }
         }
 
+        $adminIsSuperAdmin = filter_var(env('TEST_ADMIN_IS_SUPER_ADMIN', false), FILTER_VALIDATE_BOOLEAN);
+
         // 1. Active Administrator for Real E2E Browser Testing
         User::updateOrCreate(
             ['email' => $adminEmail],
@@ -86,7 +88,7 @@ class AdminPreviewE2ESeeder extends Seeder
                 'password' => Hash::make($adminPassword),
                 'role' => User::ROLE_ADMIN,
                 'status' => 'active',
-                'is_super_admin' => false,
+                'is_super_admin' => $adminIsSuperAdmin,
                 'email_verified_at' => now(),
             ]
         );
