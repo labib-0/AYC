@@ -4,6 +4,7 @@ namespace Tests\Feature\Security;
 
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\Permission;
 use App\Models\Product;
 use App\Models\Role;
 use App\Models\User;
@@ -63,7 +64,15 @@ class AdminHomepageAndStorefrontPreviewAuthorizationTest extends TestCase
             'is_active'   => true,
         ]);
 
-        $role->givePermissions($permissionSlugs);
+        $permissionIds = [];
+        foreach ($permissionSlugs as $slug) {
+            $perm = Permission::firstOrCreate(
+                ['slug' => $slug],
+                ['name' => ucwords(str_replace(['.', '_'], ' ', $slug)), 'module' => explode('.', $slug)[0] ?? 'system']
+            );
+            $permissionIds[] = $perm->id;
+        }
+        $role->permissions()->sync($permissionIds);
 
         $admin = User::factory()->create([
             'email'          => 'role_admin_' . uniqid() . '@ayaan.test',
