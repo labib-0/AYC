@@ -255,6 +255,7 @@ class Permission extends Model
             'document.commercial_invoice.generate'  => ['name' => 'Generate Commercial Invoice',     'module' => 'Documents', 'action' => 'ci.generate',        'description' => 'Generate commercial invoice document',      'requires' => ['document.view', 'document.generate', 'order.view']],
             'document.delivery_challan.generate'    => ['name' => 'Generate Delivery Challan',       'module' => 'Documents', 'action' => 'challan.generate',   'description' => 'Generate delivery challan document',        'requires' => ['document.view', 'document.generate', 'order.view']],
             'document.offer_sheet.generate'         => ['name' => 'Generate Offer Sheet',            'module' => 'Documents', 'action' => 'offer.generate',     'description' => 'Generate offer sheet document',            'requires' => ['document.view', 'document.generate', 'quotation.view']],
+            'documents.manage'                      => ['name' => 'Manage Document Settings',        'module' => 'Documents', 'action' => 'manage',             'description' => 'Configure Exporter info, Beneficiary Banking, and Tax settings for commercial documents', 'requires' => ['document.view', 'settings.view']],
 
             // ── Customer Management ────────────────────────────────────────
             'customer.view'           => ['name' => 'View Customers',        'module' => 'Customers', 'action' => 'view',           'description' => 'View customer account list and profiles','requires' => []],

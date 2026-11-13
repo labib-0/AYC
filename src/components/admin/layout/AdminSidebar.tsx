@@ -27,6 +27,7 @@ import {
   Boxes,
   LayoutTemplate,
   Inbox,
+  FileCog,
 } from "lucide-react";
 
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -104,6 +105,7 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     title: "DOCUMENTS",
     items: [
       { label: "Commercial Documents", href: "/ayc/documents", icon: Files, permission: ADMIN_PERMISSIONS.DOCUMENT_VIEW },
+      { label: "Document Management", href: "/ayc/document-management", icon: FileCog, permission: ADMIN_PERMISSIONS.DOCUMENT_MANAGE },
     ],
   },
   {

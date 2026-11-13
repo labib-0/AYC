@@ -306,11 +306,13 @@ class OrderCalculationService
 
         // 6. Taxes and Final Grand Total (USD)
         $isPos = ($carrier === 'POS Direct' || $shippingMethod === 'POS In-Store Handover' || $shippingMethod === 'POS In-Store Fulfillment' || in_array(strtolower(trim((string) $shippingMethod)), ['pos in-store handover', 'pos in-store fulfillment', 'pos direct']));
-        $taxRate = $isPos ? 0.0 : 0.05;
-        $taxableAmount = max(0.0, $subtotal - $totalDiscountAmount);
-        $taxAmount = round($taxableAmount * $taxRate, 2);
+        $taxService = app(\App\Services\Tax\TaxCalculationService::class);
+        $configuredRate = $isPos ? 0.0 : $taxService->getConfiguredTaxRate();
+        $taxCalc = $taxService->calculate($subtotal, $totalDiscountAmount, $configuredRate);
+        $taxRatePercent = $taxCalc['rate_percent'];
+        $taxAmount = $taxCalc['tax_amount'];
         $cleanOtherCharges = max(0.0, round($otherCharges, 2));
-        $totalAmount = round($taxableAmount + $shippingCost + $taxAmount + $cleanOtherCharges, 2);
+        $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $cleanOtherCharges, 2);
 
         // 7. Physical Shipping Package Snapshot
         $totalCartons = 0;
@@ -375,6 +377,7 @@ class OrderCalculationService
             'coupon_discount_amount' => round($couponDiscountAmount, 2),
             'manual_discount_amount' => round($manualDiscountAmount, 2),
             'discount_amount' => round($totalDiscountAmount, 2),
+            'net_merchandise_value' => round($taxCalc['net_merchandise_value'], 2),
             'applied_coupon' => $appliedCoupon,
             'commission_snapshot' => $commissionSnapshot,
             'manual_discount' => $manualDiscountData,
@@ -382,11 +385,53 @@ class OrderCalculationService
             'shipping_method' => $shippingMethodName,
             'carrier' => $carrierName,
             'shipping_snapshot' => $immutableShippingSnapshot,
+            'tax_rate' => $taxRatePercent,
             'tax_amount' => round($taxAmount, 2),
             'other_charges' => round($cleanOtherCharges, 2),
             'total_amount' => round($totalAmount, 2),
             'total_quantity' => $totalQuantity,
             'lines' => $validatedLines,
+        ];
+    }
+
+    /**
+     * Compute simplified order totals and tax breakdown from line items or direct financial figures.
+     *
+     * @param array $itemsInput Array of items with 'quantity' and 'unit_price' (or 'price')
+     * @param array $options Optional keys: 'coupon_discount', 'discount', 'shipping_cost', 'tax_rate'
+     * @return array{
+     *   subtotal: float,
+     *   discount_amount: float,
+     *   net_merchandise_value: float,
+     *   tax_rate: float,
+     *   tax_amount: float,
+     *   shipping_cost: float,
+     *   total_amount: float
+     * }
+     */
+    public function calculateTotals(array $itemsInput, array $options = []): array
+    {
+        $subtotal = 0.0;
+        foreach ($itemsInput as $item) {
+            $qty = (int) ($item['quantity'] ?? 1);
+            $price = (float) ($item['unit_price'] ?? $item['price'] ?? 0.0);
+            $subtotal += ($qty * $price);
+        }
+
+        $discount = (float) ($options['coupon_discount'] ?? $options['discount'] ?? 0.0);
+        $shipping = (float) ($options['shipping_cost'] ?? 0.0);
+        $taxService = app(\App\Services\Tax\TaxCalculationService::class);
+        $taxRate = isset($options['tax_rate']) ? (float) $options['tax_rate'] : $taxService->getConfiguredTaxRate();
+        $taxCalc = $taxService->calculate($subtotal, $discount, $taxRate);
+
+        return [
+            'subtotal' => round($subtotal, 2),
+            'discount_amount' => round($taxCalc['discount_amount'], 2),
+            'net_merchandise_value' => round($taxCalc['net_merchandise_value'], 2),
+            'tax_rate' => round($taxCalc['rate_percent'], 2),
+            'tax_amount' => round($taxCalc['tax_amount'], 2),
+            'shipping_cost' => round($shipping, 2),
+            'total_amount' => round($taxCalc['net_merchandise_value'] + $taxCalc['tax_amount'] + $shipping, 2),
         ];
     }
 }

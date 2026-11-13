@@ -68,6 +68,7 @@ interface CartContextType {
     pricingMode?: string
   ) => Promise<void>;
   removeFromCart: (productId: string, size: string, itemId?: string) => Promise<void>;
+  bulkRemoveFromCart: (itemIds: (string | number)[]) => Promise<void>;
   updateQuantity: (productId: string, size: string, quantity: number, itemId?: string) => Promise<void>;
   clearCart: () => Promise<void>;
   isCartOpen: boolean;
@@ -333,6 +334,26 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const bulkRemoveFromCart = async (itemIds: (string | number)[]) => {
+    if (!itemIds || itemIds.length === 0) return;
+    try {
+      setLoading(true);
+      setError(null);
+      const data = await cartService.bulkRemoveItems(itemIds);
+      itemIds.forEach((id) => {
+        deselectedKeysRef.current.delete(String(id));
+      });
+      persistDeselectedKeys(deselectedKeysRef.current);
+      applyCartData(data);
+      await revalidateCart();
+    } catch (err: any) {
+      setError(err?.message || "Failed to remove selected items");
+      throw err;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const updateQuantity = async (
     productId: string,
     size: string,
@@ -371,6 +392,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         items,
         addToCart,
         removeFromCart,
+        bulkRemoveFromCart,
         updateQuantity,
         clearCart,
         isCartOpen,

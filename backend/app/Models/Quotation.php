@@ -29,6 +29,7 @@ class Quotation extends Model
         'subtotal',
         'discount_total',
         'shipping_fee',
+        'tax_rate',
         'tax_amount',
         'grand_total',
         'payment_terms',
@@ -38,6 +39,7 @@ class Quotation extends Model
         'valid_until',
         'admin_notes',
         'customer_notes',
+        'document_snapshot',
         'status',
         'rejection_reason',
         'proforma_invoice_id',
@@ -50,10 +52,12 @@ class Quotation extends Model
         'subtotal' => 'decimal:2',
         'discount_total' => 'decimal:2',
         'shipping_fee' => 'decimal:2',
+        'tax_rate' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'grand_total' => 'decimal:2',
         'valid_until' => 'datetime',
         'is_demo' => 'boolean',
+        'document_snapshot' => 'array',
     ];
 
     public function quote(): BelongsTo

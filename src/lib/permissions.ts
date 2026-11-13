@@ -107,6 +107,7 @@ export const ADMIN_PERMISSIONS = {
   DOCUMENT_GENERATE: "document.generate",
   DOCUMENT_DOWNLOAD: "document.download",
   DOCUMENT_INVOICE_GENERATE: "document.invoice.generate",
+  DOCUMENT_MANAGE: "documents.manage",
 
   // Analytics
   ANALYTICS_DASHBOARD_VIEW: "analytics.dashboard.view",

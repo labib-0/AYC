@@ -26,6 +26,9 @@ class OrderItem extends Model
         'quantity',
         'line_total',
         'package_breakdown',
+        'fulfillment_status',
+        'delivered_at',
+        'delivered_by_admin_id',
     ];
 
     protected $casts = [
@@ -34,6 +37,7 @@ class OrderItem extends Model
         'quantity' => 'integer',
         'line_total' => 'decimal:2',
         'package_breakdown' => 'array',
+        'delivered_at' => 'datetime',
     ];
 
     public function order(): BelongsTo
@@ -49,5 +53,20 @@ class OrderItem extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
+    }
+
+    public function deliveredByAdmin(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'delivered_by_admin_id');
+    }
+
+    public function isDelivered(): bool
+    {
+        return $this->fulfillment_status === 'delivered';
+    }
+
+    public function isShipped(): bool
+    {
+        return in_array($this->fulfillment_status, ['shipped', 'delivered'], true);
     }
 }

@@ -668,10 +668,12 @@ class OrderController extends ApiController
                     ? (float) $shippingCostReq
                     : ($subtotal > 150 ? 0.00 : 15.00);
                 
-                $taxableAmount = max(0.0, $subtotal - $discountAmount);
-                $taxAmount = round($taxableAmount * 0.05, 2);
+                $taxService = app(\App\Services\Tax\TaxCalculationService::class);
+                $taxCalc = $taxService->calculate($subtotal, $discountAmount);
+                $taxRatePercent = $taxCalc['rate_percent'];
+                $taxAmount = $taxCalc['tax_amount'];
                 $otherCharges = max(0.0, (float) $otherChargesReq);
-                $totalAmount = round($taxableAmount + $shippingCost + $taxAmount + $otherCharges, 2);
+                $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $otherCharges, 2);
 
                 // Build Immutable Physical Shipping Snapshot
                 $totalCartons = 0;
@@ -761,6 +763,7 @@ class OrderController extends ApiController
                     'currency' => 'USD',
                     'subtotal' => $subtotal,
                     'shipping_cost' => $shippingCost,
+                    'tax_rate' => $taxRatePercent,
                     'tax_amount' => $taxAmount,
                     'other_charges' => $otherCharges,
                     'discount_amount' => $discountAmount,
@@ -787,6 +790,14 @@ class OrderController extends ApiController
                     'carrier' => $carrierName,
                     'shipping_quote_id' => $shippingQuoteIdReq,
                     'shipping_snapshot' => $immutableShippingSnapshot,
+                    'document_snapshot' => \App\Services\Documents\DocumentHelper::captureSnapshotData(
+                        taxRate: $taxRatePercent,
+                        taxAmount: $taxAmount,
+                        subtotal: $subtotal,
+                        discount: $discountAmount,
+                        currency: 'USD',
+                        freezeIdentity: false
+                    ),
                     'payment_method' => $paymentMethod,
                     'notes' => $notes,
                     'placed_at' => now(),
@@ -985,35 +996,10 @@ class OrderController extends ApiController
         DB::transaction(function () use ($order, $user, $reason) {
             $order->update(['status' => 'cancelled']);
 
-            // Restore variant inventory and warehouse inventory
-            foreach ($order->items as $item) {
-                $breakdown = is_string($item->package_breakdown) ? json_decode($item->package_breakdown, true) : $item->package_breakdown;
-                if (!empty($breakdown) && is_array($breakdown)) {
-                    foreach ($breakdown as $bd) {
-                        $vId = $bd['product_variant_id'] ?? null;
-                        $qtyToRestore = (int) ($bd['quantity'] ?? 0);
-                        if ($vId && $qtyToRestore > 0) {
-                            ProductVariant::where('id', $vId)->increment('stock', $qtyToRestore);
-                            $inv = Inventory::where('product_variant_id', $vId)->lockForUpdate()->first();
-                            if ($inv) {
-                                $inv->increment('quantity', $qtyToRestore);
-                            }
-                        }
-                    }
-                } else if ($item->product_variant_id) {
-                    ProductVariant::where('id', $item->product_variant_id)->increment('stock', $item->quantity);
-                    $inv = Inventory::where('product_variant_id', $item->product_variant_id)->lockForUpdate()->first();
-                    if ($inv) {
-                        $inv->increment('quantity', $item->quantity);
-                    }
-                } else if ($item->product_id) {
-                    Product::where('id', $item->product_id)->increment('stock', $item->quantity);
-                    $inv = Inventory::where('product_id', $item->product_id)->lockForUpdate()->first();
-                    if ($inv) {
-                        $inv->increment('quantity', $item->quantity);
-                    }
-                }
-            }
+            // Authoritative, idempotent inventory restoration:
+            // Restores stock ONLY if it was previously decremented (e.g. paid/terms),
+            // safely no-ops on unpaid orders to prevent phantom stock inflation.
+            $order->restoreInventory($user->id, "Customer cancellation: {$reason}");
 
             OrderStatusEvent::create([
                 'order_id' => $order->id,
@@ -1022,6 +1008,9 @@ class OrderController extends ApiController
                 'message' => "Order cancelled: {$reason}",
             ]);
         });
+
+        // Dispatch canonical lifecycle notification
+        $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_CANCELLED, "Order cancelled: {$reason}");
 
         $order->load(['items', 'statusEvents', 'payments']);
 

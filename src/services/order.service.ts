@@ -27,6 +27,11 @@ export interface OrderItemRecord {
   quantity: number;
   line_total: number;
   line_total_cents: number;
+  fulfillment_status?: "unfulfilled" | "shipped" | "delivered" | string;
+  delivery_status?: "pending" | "shipped" | "delivered" | string;
+  delivered_at?: string | null;
+  delivered_by_admin_id?: string | null;
+  delivered_by_admin_name?: string | null;
   current_stock?: number | null;
   stock_available?: boolean | null;
   stock_shortfall?: number | null;
@@ -63,7 +68,20 @@ export interface OrderRecord {
     email?: string;
   } | null;
   status: "pending" | "processing" | "confirmed" | "fulfilled" | "cancelled" | "shipped" | "delivered" | string;
-  customer_status?: "ORDER_PLACED" | "PAYMENT_PENDING" | "WAITING_FOR_APPROVAL" | "ORDER_CONFIRMED" | "ON_SHIPMENT" | string;
+  customer_status?: "ORDER_PLACED" | "PAYMENT_PENDING" | "WAITING_FOR_APPROVAL" | "ORDER_CONFIRMED" | "ON_SHIPMENT" | "DELIVERED" | "CANCELLED" | string;
+  delivery_summary?: {
+    total_items: number;
+    delivered_items: number;
+    remaining_items: number;
+    total_lines?: number;
+    delivered_lines?: number;
+    remaining_lines?: number;
+    total_units?: number;
+    delivered_units?: number;
+    remaining_units?: number;
+    is_partially_delivered: boolean;
+    all_delivered: boolean;
+  };
   payment_status: "pending" | "paid" | "failed" | "refunded" | string;
   fulfillment_status: "unfulfilled" | "processing" | "shipped" | "delivered" | "returned" | string;
   currency: string;
@@ -156,6 +174,11 @@ export interface OrderRecord {
     confirmed_by_name?: string;
     inventory_decremented?: boolean;
     inventory_decremented_at?: string;
+    inventory_restored?: boolean;
+    inventory_restored_at?: string;
+    inventory_restored_by?: number | string;
+    delivered_return_confirmed?: boolean;
+    delivered_return_restored_at?: string;
     tendered_amount?: number;
     change_return?: number;
   } | null;
@@ -738,6 +761,11 @@ export class OrderService {
             quantity: Number(i.quantity) || 1,
             line_total: lineTotal,
             line_total_cents: Math.round(lineTotal * 100),
+            fulfillment_status: i.fulfillment_status,
+            delivery_status: i.delivery_status,
+            delivered_at: i.delivered_at,
+            delivered_by_admin_id: i.delivered_by_admin_id,
+            delivered_by_admin_name: i.delivered_by_admin_name,
           };
         })
       : [];
@@ -748,6 +776,7 @@ export class OrderService {
       user_id: raw.user_id,
       status: raw.status || "pending",
       customer_status: raw.customer_status,
+      delivery_summary: raw.delivery_summary,
       payment_status: raw.payment_status || "pending",
       fulfillment_status: raw.fulfillment_status || "unfulfilled",
       currency: raw.currency || "USD",

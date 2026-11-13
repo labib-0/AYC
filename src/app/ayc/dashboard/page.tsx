@@ -8,7 +8,8 @@ import {
   Clock, 
   Users, 
   AlertTriangle,
-  RotateCcw
+  RotateCcw,
+  AlertOctagon,
 } from "lucide-react";
 import { adminDashboardService, DashboardMetrics } from "@/services/admin/dashboard.service";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -87,8 +88,8 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* KPI Cards Skeleton */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-4 min-w-0">
-            {[1, 2, 3, 4, 5, 6].map((i) => (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 sm:gap-4 min-w-0">
+            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
               <div
                 key={i}
                 className="h-24 p-3 sm:p-4 rounded-xl bg-card border border-border/70 shadow-2xs space-y-2 animate-pulse min-w-0"
@@ -145,7 +146,7 @@ export default function AdminDashboardPage() {
 
           {/* 3. Primary KPI Area (Permission Gated Cards) */}
           <section aria-label="Key Performance Indicators" className="min-w-0">
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 sm:gap-4 min-w-0">
+            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5 sm:gap-4 min-w-0">
               {can("product.view") && (
                 <>
                   <DashboardMetricCard
@@ -184,6 +185,19 @@ export default function AdminDashboardPage() {
                     variant={metrics.pending_orders > 0 ? "warning" : "default"}
                     href="/ayc/orders"
                     subtext="Awaiting review"
+                  />
+
+                  <DashboardMetricCard
+                    label="CANCELLED ORDERS"
+                    value={metrics.cancelled_orders ?? 0}
+                    icon={AlertOctagon}
+                    variant={metrics.cancelled_orders > 0 ? "warning" : "default"}
+                    href="/ayc/orders?status=cancelled"
+                    subtext={
+                      metrics.cancelled_online_orders !== undefined || metrics.cancelled_pos_orders !== undefined
+                        ? `${metrics.cancelled_online_orders ?? 0} Online · ${metrics.cancelled_pos_orders ?? 0} POS`
+                        : "Voided orders"
+                    }
                   />
                 </>
               )}

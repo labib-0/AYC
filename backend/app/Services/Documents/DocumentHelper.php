@@ -2,7 +2,9 @@
 
 namespace App\Services\Documents;
 
+use App\Models\Order;
 use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\SystemSetting;
 use App\Services\Settings\WhatsAppNormalizationService;
 
@@ -24,7 +26,7 @@ class DocumentHelper
         $postalCode = SystemSetting::get('office_postal_code', config('business.address.postal_code', '1230'));
         $country = SystemSetting::get('office_country', config('business.address.country', 'Bangladesh'));
         
-        $formattedAddress = SystemSetting::get('office_address_formatted', null);
+        $formattedAddress = SystemSetting::get('office_address_formatted', SystemSetting::get('office_address', null));
         if (!$formattedAddress) {
             $parts = array_filter([$line1, $line2, $area, trim("{$city}-{$postalCode}", '-'), $country]);
             $formattedAddress = !empty($parts) ? implode(', ', $parts) : config('business.address.formatted', 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh');
@@ -960,6 +962,333 @@ class DocumentHelper
         }
 
         return trim($text);
+    }
+
+    /**
+     * Build an immutable commercial document snapshot.
+     * Freezes Exporter details, Beneficiary Bank coordinates, and Tax configuration.
+     *
+     * @param float|null $taxRate Applied tax percentage (e.g. 0.00 or 5.00)
+     * @param float|null $taxAmount Calculated tax amount in USD
+     * @param float|null $subtotal Goods subtotal
+     * @param float|null $discount Applicable discounts
+     * @param string $currency Currency code (default USD)
+     * @return array
+     */
+    public static function captureSnapshotData(
+        ?float $taxRate = null,
+        ?float $taxAmount = null,
+        ?float $subtotal = null,
+        ?float $discount = null,
+        string $currency = 'USD',
+        bool $freezeIdentity = false
+    ): array {
+        $taxService = app(\App\Services\Tax\TaxCalculationService::class);
+        $effectiveTaxRate = $taxRate !== null
+            ? max(0.0, min(100.0, round($taxRate, 2)))
+            : $taxService->getConfiguredTaxRate();
+
+        $cleanSubtotal = $subtotal !== null ? max(0.0, round($subtotal, 2)) : 0.0;
+        $cleanDiscount = $discount !== null ? max(0.0, round($discount, 2)) : 0.0;
+        $netMerchandise = max(0.0, round($cleanSubtotal - $cleanDiscount, 2));
+
+        $effectiveTaxAmount = $taxAmount !== null
+            ? max(0.0, round($taxAmount, 2))
+            : round($netMerchandise * ($effectiveTaxRate / 100.0), 2);
+
+        $exporterData = null;
+        $bankData = null;
+        $identityFrozenAt = null;
+
+        if ($freezeIdentity) {
+            $exporter = static::getExporterProfile();
+            $bank = static::getBankDetailsForCurrency($currency, true);
+
+            $exporterData = [
+                'company_name' => $exporter['company_name'] ?? 'AYAAN CLOTHING',
+                'legal_name' => $exporter['legal_name'] ?? ($exporter['company_name'] ?? 'AYAAN CLOTHING'),
+                'business_type' => $exporter['business_type'] ?? 'Ready-made Garments Manufacturer & Exporter',
+                'tagline' => $exporter['tagline'] ?? 'Ready-made Garments Manufacturer & Exporter',
+                'address' => $exporter['address'] ?? 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh',
+                'office_address' => $exporter['address'] ?? 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh',
+                'country_of_origin' => $exporter['country_of_origin'] ?? 'Bangladesh',
+                'country' => $exporter['country'] ?? 'Bangladesh',
+                'country_code' => $exporter['country_code'] ?? 'BD',
+                'contact_email' => $exporter['contact_email'] ?? ($exporter['email'] ?? 'sales@ayaanclothing.com'),
+                'email' => $exporter['contact_email'] ?? ($exporter['email'] ?? 'sales@ayaanclothing.com'),
+                'whatsapp_display' => $exporter['whatsapp_display'] ?? '+880 1620-853502',
+                'whatsapp_number' => $exporter['whatsapp_number'] ?? '8801620853502',
+                'reg_number' => $exporter['reg_number'] ?? 'TRAD/DNCC/012458/2022',
+                'tin_number' => $exporter['tin_number'] ?? null,
+                'bin_number' => $exporter['bin_number'] ?? null,
+                'erc_number' => $exporter['erc_number'] ?? null,
+            ];
+
+            $bankData = [
+                'bank_name' => $bank['bank_name'] ?? 'Pubali Bank Limited',
+                'account_title' => $bank['account_title'] ?? 'M/S AYAAN  CLOTHING',
+                'account_name' => $bank['account_title'] ?? 'M/S AYAAN  CLOTHING',
+                'beneficiary_name' => $bank['beneficiary_name'] ?? ($bank['account_title'] ?? 'M/S AYAAN  CLOTHING'),
+                'account_number' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+                'account_no' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+                'swift_code' => $bank['swift_code'] ?? 'PUBABDDH210',
+                'branch' => $bank['branch'] ?? 'Nawabpur Road Branch',
+                'branch_name' => $bank['branch'] ?? 'Nawabpur Road Branch',
+                'bank_address' => $bank['bank_address'] ?? "Nawabpur Road Branch,\n125 Nawabpur Road,\nDhaka-1100,\nBangladesh",
+                'routing_number' => isset($bank['routing_number']) ? (string) $bank['routing_number'] : '175271894',
+                'currency' => strtoupper($currency),
+            ];
+
+            $identityFrozenAt = now()->toIso8601String();
+        }
+
+        return [
+            'schema_version' => '2.0',
+            'financial_snapshot_at' => now()->toIso8601String(),
+            'document_identity_frozen_at' => $identityFrozenAt,
+            'exporter' => $exporterData,
+            'bank' => $bankData,
+            'tax' => [
+                'rate_percent' => $effectiveTaxRate,
+                'rate_multiplier' => round($effectiveTaxRate / 100.0, 4),
+                'taxable_base' => 'net_merchandise_after_discount',
+                'net_merchandise_value' => $netMerchandise,
+                'tax_amount' => $effectiveTaxAmount,
+                'tax_label' => $taxService->getTaxLabel(),
+                'formatted_label' => sprintf('%s (%.2f%%)', $taxService->getTaxLabel(), $effectiveTaxRate),
+            ],
+            'financials' => [
+                'currency' => strtoupper($currency),
+                'subtotal' => $cleanSubtotal,
+                'discount' => $cleanDiscount,
+                'net_merchandise' => $netMerchandise,
+                'tax_rate' => $effectiveTaxRate,
+                'tax_amount' => $effectiveTaxAmount,
+                'shipping_treatment' => 'excluded_from_taxable_base',
+                'total_payable' => round($netMerchandise + $effectiveTaxAmount, 2),
+            ],
+        ];
+    }
+
+    /**
+     * Authoritatively freeze the Commercial Document Identity Snapshot (Exporter & Bank)
+     * when the first commercial document (PI/CI) is generated or issued.
+     * Idempotent: If already frozen, preserves existing snapshot byte-for-byte.
+     */
+    public static function ensureCommercialIdentitySnapshot(Order $order, ?string $currency = 'USD'): array
+    {
+        $snapshot = $order->document_snapshot;
+
+        $hasExporter = is_array($snapshot) && !empty($snapshot['exporter']) && is_array($snapshot['exporter']);
+        $hasBank = is_array($snapshot) && !empty($snapshot['bank']) && is_array($snapshot['bank']);
+
+        if ($hasExporter && $hasBank) {
+            return $snapshot;
+        }
+
+        if (!is_array($snapshot)) {
+            $snapshot = [];
+        }
+
+        // Initialize financial snapshot if missing
+        if (empty($snapshot['tax']) || empty($snapshot['financials'])) {
+            $taxRate = $order->tax_rate !== null ? (float) $order->tax_rate : null;
+            $subtotal = (float) ($order->subtotal ?? 0.0);
+            $discount = (float) ($order->discount_amount ?? 0.0);
+            $taxAmount = (float) ($order->tax_amount ?? ($taxRate !== null ? round(max(0, $subtotal - $discount) * ($taxRate / 100.0), 2) : 0.0));
+            $netMerchandise = max(0.0, round($subtotal - $discount, 2));
+
+            $snapshot['tax'] = [
+                'rate_percent' => $taxRate,
+                'rate_multiplier' => $taxRate !== null ? round($taxRate / 100.0, 4) : null,
+                'taxable_base' => 'net_merchandise_after_discount',
+                'net_merchandise_value' => $netMerchandise,
+                'tax_amount' => $taxAmount,
+                'tax_label' => 'Tax',
+                'formatted_label' => $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax:',
+            ];
+            $snapshot['financials'] = [
+                'currency' => strtoupper($currency ?: ($order->currency ?: 'USD')),
+                'subtotal' => $subtotal,
+                'discount' => $discount,
+                'net_merchandise' => $netMerchandise,
+                'tax_rate' => $taxRate,
+                'tax_amount' => $taxAmount,
+                'shipping_treatment' => 'excluded_from_taxable_base',
+                'total_payable' => round($netMerchandise + $taxAmount, 2),
+            ];
+        }
+
+        // Freeze current active Exporter and Bank profile
+        $exporter = static::getExporterProfile();
+        $bank = static::getBankDetailsForCurrency($currency ?: ($order->currency ?: 'USD'), true);
+
+        $snapshot['exporter'] = [
+            'company_name' => $exporter['company_name'] ?? 'AYAAN CLOTHING',
+            'legal_name' => $exporter['legal_name'] ?? ($exporter['company_name'] ?? 'AYAAN CLOTHING'),
+            'business_type' => $exporter['business_type'] ?? 'Ready-made Garments Manufacturer & Exporter',
+            'tagline' => $exporter['tagline'] ?? 'Ready-made Garments Manufacturer & Exporter',
+            'address' => $exporter['address'] ?? 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh',
+            'office_address' => $exporter['address'] ?? 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh',
+            'country_of_origin' => $exporter['country_of_origin'] ?? 'Bangladesh',
+            'country' => $exporter['country'] ?? 'Bangladesh',
+            'country_code' => $exporter['country_code'] ?? 'BD',
+            'contact_email' => $exporter['contact_email'] ?? ($exporter['email'] ?? 'sales@ayaanclothing.com'),
+            'email' => $exporter['contact_email'] ?? ($exporter['email'] ?? 'sales@ayaanclothing.com'),
+            'whatsapp_display' => $exporter['whatsapp_display'] ?? '+880 1620-853502',
+            'whatsapp_number' => $exporter['whatsapp_number'] ?? '8801620853502',
+            'reg_number' => $exporter['reg_number'] ?? 'TRAD/DNCC/012458/2022',
+            'tin_number' => $exporter['tin_number'] ?? null,
+            'bin_number' => $exporter['bin_number'] ?? null,
+            'erc_number' => $exporter['erc_number'] ?? null,
+        ];
+
+        $snapshot['bank'] = [
+            'bank_name' => $bank['bank_name'] ?? 'Pubali Bank Limited',
+            'account_title' => $bank['account_title'] ?? 'M/S AYAAN  CLOTHING',
+            'account_name' => $bank['account_title'] ?? 'M/S AYAAN  CLOTHING',
+            'beneficiary_name' => $bank['beneficiary_name'] ?? ($bank['account_title'] ?? 'M/S AYAAN  CLOTHING'),
+            'account_number' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+            'account_no' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+            'swift_code' => $bank['swift_code'] ?? 'PUBABDDH210',
+            'branch' => $bank['branch'] ?? 'Nawabpur Road Branch',
+            'branch_name' => $bank['branch'] ?? 'Nawabpur Road Branch',
+            'bank_address' => $bank['bank_address'] ?? "Nawabpur Road Branch,\n125 Nawabpur Road,\nDhaka-1100,\nBangladesh",
+            'routing_number' => isset($bank['routing_number']) ? (string) $bank['routing_number'] : '175271894',
+            'currency' => strtoupper($currency ?: ($order->currency ?: 'USD')),
+        ];
+
+        $snapshot['document_identity_frozen_at'] = now()->toIso8601String();
+
+        $order->document_snapshot = $snapshot;
+        if ($order->exists) {
+            $order->saveQuietly();
+        }
+
+        return $snapshot;
+    }
+
+    /**
+     * Authoritatively freeze the Commercial Document Identity Snapshot for Quotations.
+     */
+    public static function ensureCommercialIdentitySnapshotForQuotation(Quotation $quotation, ?string $currency = 'USD'): array
+    {
+        $snapshot = $quotation->document_snapshot;
+
+        $hasExporter = is_array($snapshot) && !empty($snapshot['exporter']) && is_array($snapshot['exporter']);
+        $hasBank = is_array($snapshot) && !empty($snapshot['bank']) && is_array($snapshot['bank']);
+
+        if ($hasExporter && $hasBank) {
+            return $snapshot;
+        }
+
+        if (!is_array($snapshot)) {
+            $snapshot = [];
+        }
+
+        if (empty($snapshot['tax']) || empty($snapshot['financials'])) {
+            $taxRate = isset($quotation->tax_rate) ? (float) $quotation->tax_rate : 0.00;
+            $subtotal = (float) ($quotation->subtotal ?? 0.0);
+            $discount = (float) ($quotation->discount_total ?? 0.0);
+            $taxAmount = (float) ($quotation->tax_amount ?? 0.0);
+
+            $finSnapshot = static::captureSnapshotData(
+                taxRate: $taxRate,
+                taxAmount: $taxAmount,
+                subtotal: $subtotal,
+                discount: $discount,
+                currency: $currency ?: 'USD',
+                freezeIdentity: false
+            );
+            $snapshot = array_merge($finSnapshot, $snapshot);
+        }
+
+        $exporter = static::getExporterProfile();
+        $bank = static::getBankDetailsForCurrency($currency ?: 'USD', true);
+
+        $snapshot['exporter'] = [
+            'company_name' => $exporter['company_name'] ?? 'AYAAN CLOTHING',
+            'legal_name' => $exporter['legal_name'] ?? ($exporter['company_name'] ?? 'AYAAN CLOTHING'),
+            'business_type' => $exporter['business_type'] ?? 'Ready-made Garments Manufacturer & Exporter',
+            'tagline' => $exporter['tagline'] ?? 'Ready-made Garments Manufacturer & Exporter',
+            'address' => $exporter['address'] ?? 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh',
+            'office_address' => $exporter['address'] ?? 'House #33 (2nd floor), Road #12, Sector #11, Uttara, Dhaka-1230, Bangladesh',
+            'country_of_origin' => $exporter['country_of_origin'] ?? 'Bangladesh',
+            'country' => $exporter['country'] ?? 'Bangladesh',
+            'country_code' => $exporter['country_code'] ?? 'BD',
+            'contact_email' => $exporter['contact_email'] ?? ($exporter['email'] ?? 'sales@ayaanclothing.com'),
+            'email' => $exporter['contact_email'] ?? ($exporter['email'] ?? 'sales@ayaanclothing.com'),
+            'whatsapp_display' => $exporter['whatsapp_display'] ?? '+880 1620-853502',
+            'whatsapp_number' => $exporter['whatsapp_number'] ?? '8801620853502',
+            'reg_number' => $exporter['reg_number'] ?? 'TRAD/DNCC/012458/2022',
+            'tin_number' => $exporter['tin_number'] ?? null,
+            'bin_number' => $exporter['bin_number'] ?? null,
+            'erc_number' => $exporter['erc_number'] ?? null,
+        ];
+
+        $snapshot['bank'] = [
+            'bank_name' => $bank['bank_name'] ?? 'Pubali Bank Limited',
+            'account_title' => $bank['account_title'] ?? 'M/S AYAAN  CLOTHING',
+            'account_name' => $bank['account_title'] ?? 'M/S AYAAN  CLOTHING',
+            'beneficiary_name' => $bank['beneficiary_name'] ?? ($bank['account_title'] ?? 'M/S AYAAN  CLOTHING'),
+            'account_number' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+            'account_no' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+            'swift_code' => $bank['swift_code'] ?? 'PUBABDDH210',
+            'branch' => $bank['branch'] ?? 'Nawabpur Road Branch',
+            'branch_name' => $bank['branch'] ?? 'Nawabpur Road Branch',
+            'bank_address' => $bank['bank_address'] ?? "Nawabpur Road Branch,\n125 Nawabpur Road,\nDhaka-1100,\nBangladesh",
+            'routing_number' => isset($bank['routing_number']) ? (string) $bank['routing_number'] : '175271894',
+            'currency' => strtoupper($currency ?: 'USD'),
+        ];
+
+        $snapshot['document_identity_frozen_at'] = now()->toIso8601String();
+
+        $quotation->document_snapshot = $snapshot;
+        if ($quotation->exists) {
+            $quotation->saveQuietly();
+        }
+
+        return $snapshot;
+    }
+
+    /**
+     * Authoritatively resolve the Exporter profile for a document.
+     * Favors frozen document snapshot if present, otherwise reads current system settings.
+     */
+    public static function resolveExporter(?array $snapshot = null): array
+    {
+        if (is_array($snapshot) && !empty($snapshot['exporter'])) {
+            return array_merge(static::getExporterProfile(), $snapshot['exporter']);
+        }
+        return static::getExporterProfile();
+    }
+
+    /**
+     * Authoritatively resolve Beneficiary Bank details for a document.
+     * Favors frozen document snapshot if present, otherwise reads current default bank profile.
+     */
+    public static function resolveBankDetails(?array $snapshot = null, ?string $currency = 'USD'): array
+    {
+        if (is_array($snapshot) && !empty($snapshot['bank'])) {
+            $bank = $snapshot['bank'];
+            return [
+                'bank_name' => $bank['bank_name'] ?? 'Pubali Bank Limited',
+                'account_title' => $bank['account_title'] ?? 'M/S AYAAN CLOTHING',
+                'account_name' => $bank['account_title'] ?? 'M/S AYAAN CLOTHING',
+                'beneficiary_name' => $bank['beneficiary_name'] ?? ($bank['account_title'] ?? 'M/S AYAAN CLOTHING'),
+                'account_number' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+                'account_no' => (string) ($bank['account_number'] ?? '1788-901-044316'),
+                'swift_code' => $bank['swift_code'] ?? 'PUBABDDH210',
+                'branch' => $bank['branch'] ?? 'Nawabpur Road Branch',
+                'branch_name' => $bank['branch'] ?? 'Nawabpur Road Branch',
+                'bank_address' => $bank['bank_address'] ?? 'Nawabpur Road Branch, Dhaka, Bangladesh',
+                'routing_number' => isset($bank['routing_number']) ? (string) $bank['routing_number'] : null,
+                'currency' => strtoupper($bank['currency'] ?? ($currency ?: 'USD')),
+                'is_active' => true,
+                'is_default' => true,
+            ];
+        }
+        return static::getBankDetails($currency ?: 'USD');
     }
 }
 

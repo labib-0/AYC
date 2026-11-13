@@ -92,18 +92,42 @@ export default function AdminOrderDetailPage({
     }
   };
 
-  // 2. Cancellation Handler
-  const handleCancelOrder = async (reason: string) => {
+  // 2. Cancellation Handler (supports Super Admin post-delivery return confirmation)
+  const handleCancelOrder = async (reason: string, confirmPhysicalReceipt?: boolean) => {
     if (!order) return;
     setActionLoading(true);
 
     try {
-      const updated = await adminOrderService.updateOrderStatus(order.id, "cancelled", reason);
+      const updated = await adminOrderService.updateOrderStatus(order.id, "cancelled", reason, {
+        reason,
+        confirm_physical_receipt: confirmPhysicalReceipt,
+      });
       setOrder(updated);
       setIsCancelModalOpen(false);
-      addToast("success", `Order #${order.order_number} has been cancelled.`);
+      addToast(
+        "success",
+        order.status === "delivered"
+          ? `Delivered order #${order.order_number} has been cancelled and stock restored to warehouse.`
+          : `Order #${order.order_number} has been cancelled.`
+      );
     } catch (err: unknown) {
       addToast("error", (err as Error)?.message || "Unable to cancel order.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // 2.1 Item-Level Delivery Handler (Requirement B)
+  const handleDeliverItem = async (itemId: string, note?: string) => {
+    if (!order) return;
+    setActionLoading(true);
+
+    try {
+      const updated = await adminOrderService.deliverOrderItem(order.id, itemId, note);
+      setOrder(updated);
+      addToast("success", "Product marked as Delivered.");
+    } catch (err: unknown) {
+      addToast("error", (err as Error)?.message || "Unable to mark product as delivered.");
     } finally {
       setActionLoading(false);
     }
@@ -235,7 +259,12 @@ export default function AdminOrderDetailPage({
           {/* LEFT / PRIMARY COLUMN (2 cols on lg): Items, Consolidated Payment & Inventory */}
           <div className="lg:col-span-2 space-y-6">
             {/* 3. Order Items Table */}
-            <OrderItemsTable items={order.items || []} />
+            <OrderItemsTable
+              items={order.items || []}
+              orderStatus={order.status}
+              onDeliverItem={handleDeliverItem}
+              isLoading={actionLoading}
+            />
 
             {/* 4. Payment & Inventory Section (Consolidated & State-Aware) */}
             <OrderPaymentInventoryCard

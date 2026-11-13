@@ -44,6 +44,11 @@ class OrderPolicy
      */
     public function cancel(User $user, Order $order): bool
     {
+        // Strict guard: An already delivered order may ONLY be cancelled by a Super Admin
+        if ($order->status === 'delivered') {
+            return $user->isSuperAdmin();
+        }
+
         if ($user->isAdmin()) {
             return true;
         }

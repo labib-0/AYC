@@ -12,6 +12,9 @@ export interface DashboardMetrics {
   pending_orders: number;
   processing_orders: number;
   delivered_orders: number;
+  cancelled_orders: number;
+  cancelled_online_orders?: number;
+  cancelled_pos_orders?: number;
   revenue: number | null;
   low_stock_items: number;
   low_stock_products?: number;
@@ -64,6 +67,9 @@ export class AdminDashboardService {
           pending_orders: Number(data.pending_orders || 0),
           processing_orders: Number(data.processing_orders || 0),
           delivered_orders: Number(data.delivered_orders || 0),
+          cancelled_orders: Number(data.cancelled_orders || 0),
+          cancelled_online_orders: typeof data.cancelled_online_orders !== "undefined" ? Number(data.cancelled_online_orders) : undefined,
+          cancelled_pos_orders: typeof data.cancelled_pos_orders !== "undefined" ? Number(data.cancelled_pos_orders) : undefined,
           revenue: data.revenue !== null && typeof data.revenue !== "undefined" ? Number(data.revenue) : null,
           low_stock_items: lowStock,
           low_stock_products: lowStock,
@@ -92,6 +98,9 @@ export class AdminDashboardService {
         const pendingOrders = orders.filter((o: any) => o.status === "pending");
         const processingOrders = orders.filter((o: any) => o.status === "processing");
         const deliveredOrders = orders.filter((o: any) => o.status === "delivered");
+        const cancelledOrders = orders.filter((o: any) => o.status === "cancelled");
+        const cancelledOnline = cancelledOrders.filter((o: any) => o.order_source !== "pos").length;
+        const cancelledPos = cancelledOrders.filter((o: any) => o.order_source === "pos").length;
         const paidOrders = orders.filter((o: any) => o.payment_status === "paid" || o.status === "delivered");
         const revenue = paidOrders.reduce((sum: number, o: any) => sum + (Number(o.total_amount) || 0), 0);
 
@@ -111,6 +120,9 @@ export class AdminDashboardService {
           pending_orders: pendingOrders.length,
           processing_orders: processingOrders.length,
           delivered_orders: deliveredOrders.length,
+          cancelled_orders: cancelledOrders.length,
+          cancelled_online_orders: cancelledOnline,
+          cancelled_pos_orders: cancelledPos,
           revenue: Math.round(revenue * 100) / 100,
           low_stock_items: lowStock,
           low_stock_products: lowStock,

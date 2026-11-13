@@ -1,11 +1,11 @@
 @php
-    $docNumber = $doc['doc_number'] ?? ($doc['docNumber'] ?? 'OS-AYN-OFFER');
-    $issueDate = date('Y-m-d', strtotime($doc['date'] ?? now()));
+    $docNumber = $doc['doc_number'] ?? ($doc['docNumber'] ?? ($docNumber ?? ($doc_number ?? 'OS-AYN-OFFER')));
+    $issueDate = date('Y-m-d', strtotime($doc['date'] ?? ($date ?? now())));
     // Permanently fixed authoritative validity: 7 Days from date of issuance
     $validityText = \App\Services\Documents\OfferSheetService::VALIDITY_TEXT;
 
-    $generatedDate = date('Y-m-d', strtotime($doc['date'] ?? now()));
-    $items = $doc['items'] ?? [];
+    $generatedDate = date('Y-m-d', strtotime($doc['date'] ?? ($date ?? now())));
+    $items = $doc['items'] ?? ($items ?? []);
     $totalItems = count($items);
 
     $isMissingVal = function($val) {

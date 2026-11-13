@@ -41,10 +41,9 @@ import {
   Calendar,
   Building2,
   Phone,
-  ShieldCheck,
-  RefreshCw,
-  FileCheck,
-  Sparkles,
+  Ban,
+  PackageCheck,
+  Truck,
 } from "lucide-react";
 
 interface Props {
@@ -421,9 +420,11 @@ export default function CustomerOrderDetailPage({ params }: Props) {
   const StatusIcon = statusPres.icon;
   const activeStep = getCanonicalStepIndex(canonicalStatus);
   const isPendingPayment =
-    order.payment_status === "pending" ||
-    order.payment_status === "failed" ||
-    canonicalStatus === "PAYMENT_PENDING";
+    canonicalStatus !== "CANCELLED" &&
+    canonicalStatus !== "DELIVERED" &&
+    (order.payment_status === "pending" ||
+      order.payment_status === "failed" ||
+      canonicalStatus === "PAYMENT_PENDING");
 
   return (
     <div className="space-y-6 pb-14 max-w-7xl mx-auto">
@@ -501,15 +502,33 @@ export default function CustomerOrderDetailPage({ params }: Props) {
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs">
         <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5">
           <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <CircleDot size={15} />
+            <div
+              className={`w-7 h-7 rounded-lg flex items-center justify-center ${
+                canonicalStatus === "CANCELLED"
+                  ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
+                  : canonicalStatus === "DELIVERED"
+                  ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
+              }`}
+            >
+              {canonicalStatus === "CANCELLED" ? (
+                <Ban size={15} />
+              ) : canonicalStatus === "DELIVERED" ? (
+                <PackageCheck size={15} />
+              ) : (
+                <CircleDot size={15} />
+              )}
             </div>
             <div>
               <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white font-heading">
                 Canonical Order Lifecycle
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Authoritative 5-stage export milestone tracker
+                {canonicalStatus === "CANCELLED"
+                  ? "Terminal status · This order has been cancelled"
+                  : canonicalStatus === "DELIVERED"
+                  ? "Authoritative export milestone tracker · Delivery completed"
+                  : "Authoritative 6-stage export milestone tracker"}
               </p>
             </div>
           </div>
@@ -522,60 +541,120 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           </span>
         </div>
 
-        {/* 5-Stage Stepper Progression */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          {CANONICAL_TIMELINE_STAGES.map((step) => {
-            const isCompleted = activeStep > step.stepNumber;
-            const isCurrent = activeStep === step.stepNumber;
+        {canonicalStatus === "CANCELLED" ? (
+          /* Dedicated Terminal Cancelled State Banner */
+          <div className="rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 p-4 sm:p-5 text-rose-950 dark:text-rose-200">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 mt-0.5">
+                <Ban size={18} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold font-heading text-rose-900 dark:text-rose-200">
+                  Wholesale Order Cancelled
+                </h3>
+                <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed">
+                  Your order has been cancelled. This order is no longer active.
+                </p>
+                {Boolean(order.payment_details?.inventory_restored) && (
+                  <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed font-medium">
+                    Reserved inventory allocations have been restored to warehouse stock.
+                  </p>
+                )}
+                {Boolean(order.payment_details?.delivered_return_confirmed) && (
+                  <p className="text-xs text-rose-800 dark:text-rose-200 leading-relaxed font-semibold">
+                    Physical return verified: Super Admin confirmed warehouse receipt and restocked returned merchandise.
+                  </p>
+                )}
+                {order.notes && (
+                  <p className="text-[11px] text-rose-600 dark:text-rose-400 italic mt-1.5">
+                    Cancellation note: &ldquo;{order.notes}&rdquo;
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : (
+          /* Progressive Milestone Stepper */
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+            {CANONICAL_TIMELINE_STAGES.map((step) => {
+              const isDelivered = canonicalStatus === "DELIVERED";
+              const isCompleted = isDelivered || activeStep > step.stepNumber;
+              const isCurrent = !isDelivered && activeStep === step.stepNumber;
 
-            return (
-              <div
-                key={step.key}
-                className={`relative p-3.5 rounded-xl border transition-all ${
-                  isCurrent
-                    ? "bg-amber-50/80 dark:bg-amber-950/25 border-amber-400 dark:border-amber-500 ring-2 ring-amber-500/20 shadow-xs"
-                    : isCompleted
-                    ? "bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-200/80 dark:border-emerald-800/40"
-                    : "bg-slate-50/50 dark:bg-slate-800/20 border-dashed border-slate-200 dark:border-white/10 opacity-70"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500">
-                    STAGE 0{step.stepNumber}
-                  </span>
-                  {isCompleted ? (
-                    <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-2xs">
-                      <Check size={12} strokeWidth={3} />
-                    </div>
-                  ) : isCurrent ? (
-                    <div className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] flex items-center justify-center shadow-2xs ring-2 ring-amber-400/40 animate-pulse">
-                      {step.stepNumber}
-                    </div>
-                  ) : (
-                    <div className="w-5 h-5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-400 font-bold text-[10px] flex items-center justify-center">
-                      {step.stepNumber}
-                    </div>
-                  )}
-                </div>
-                <p
-                  className={`text-xs font-bold ${
+              return (
+                <div
+                  key={step.key}
+                  className={`relative p-3.5 rounded-xl border transition-all ${
                     isCurrent
-                      ? "text-amber-900 dark:text-amber-300 font-heading"
+                      ? "bg-amber-50/80 dark:bg-amber-950/25 border-amber-400 dark:border-amber-500 ring-2 ring-amber-500/20 shadow-xs"
                       : isCompleted
-                      ? "text-emerald-900 dark:text-emerald-300 font-heading"
-                      : "text-slate-500 dark:text-slate-400"
+                      ? "bg-emerald-50/40 dark:bg-emerald-950/15 border-emerald-200/80 dark:border-emerald-800/40"
+                      : "bg-slate-50/50 dark:bg-slate-800/20 border-dashed border-slate-200 dark:border-white/10 opacity-70"
                   }`}
                 >
-                  {step.label}
-                </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
-                  {step.desc}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-mono font-bold text-slate-400 dark:text-slate-500">
+                      STAGE 0{step.stepNumber}
+                    </span>
+                    {isCompleted ? (
+                      <div className="w-5 h-5 rounded-full bg-emerald-500 text-white flex items-center justify-center shadow-2xs">
+                        <Check size={12} strokeWidth={3} />
+                      </div>
+                    ) : isCurrent ? (
+                      <div className="w-5 h-5 rounded-full bg-amber-500 text-slate-950 font-black text-[10px] flex items-center justify-center shadow-2xs ring-2 ring-amber-400/40 animate-pulse">
+                        {step.stepNumber}
+                      </div>
+                    ) : (
+                      <div className="w-5 h-5 rounded-full bg-slate-200/70 dark:bg-slate-800 text-slate-400 font-bold text-[10px] flex items-center justify-center">
+                        {step.stepNumber}
+                      </div>
+                    )}
+                  </div>
+                  <p
+                    className={`text-xs font-bold ${
+                      isCurrent
+                        ? "text-amber-900 dark:text-amber-300 font-heading"
+                        : isCompleted
+                        ? "text-emerald-900 dark:text-emerald-300 font-heading"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {step.label}
+                  </p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-snug">
+                    {step.desc}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
+
+      {/* ─── 2.5 PARTIAL DELIVERY INFORMATIVE BANNER ──────────────────────── */}
+      {order.delivery_summary?.is_partially_delivered && canonicalStatus !== "CANCELLED" && (
+        <div className="rounded-2xl border border-sky-200 dark:border-sky-800/50 bg-sky-50/60 dark:bg-sky-950/25 p-5 text-sky-950 dark:text-sky-200 shadow-xs">
+          <div className="flex items-start gap-3.5">
+            <div className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 mt-0.5">
+              <Truck size={20} />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold font-heading text-sky-900 dark:text-sky-200">
+                  Partial Shipment Delivered
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-200/70 dark:bg-sky-900/60 text-sky-800 dark:text-sky-300">
+                  {order.delivery_summary.delivered_items} of {order.delivery_summary.total_items} styles delivered
+                  {order.delivery_summary.total_units ? ` (${order.delivery_summary.delivered_units} of ${order.delivery_summary.total_units} pcs)` : ""}
+                </span>
+              </div>
+              <p className="text-xs text-sky-700 dark:text-sky-300 leading-relaxed">
+                Part of your order has arrived at your consignee destination. The remaining {order.delivery_summary.remaining_items} product style(s) are actively in transit.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ─── 3. PURCHASED PRODUCTS SECTION ─────────────────────────────────── */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs">
@@ -664,6 +743,62 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                           ))}
                         </div>
                       )}
+
+                      {/* Line Item Fulfillment & Delivery Tracking Badge */}
+                      {(() => {
+                        const isDelivered =
+                          item.fulfillment_status === "delivered" ||
+                          item.delivery_status === "delivered" ||
+                          Boolean(item.delivered_at);
+                        const isShipped =
+                          !isDelivered &&
+                          (item.fulfillment_status === "shipped" ||
+                            (item.fulfillment_status !== "unfulfilled" &&
+                              (order.status === "shipped" || canonicalStatus === "ON_SHIPMENT")));
+                        const isAwaitingShipment =
+                          !isDelivered &&
+                          !isShipped &&
+                          (order.status === "shipped" ||
+                            order.fulfillment_status === "partial" ||
+                            canonicalStatus === "ON_SHIPMENT");
+
+                        if (isDelivered) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/40">
+                                <CheckCircle2 size={11} className="text-emerald-600 dark:text-emerald-400" />
+                                <span>
+                                  Delivered {item.delivered_at ? `• ${formatOrderDate(item.delivered_at)}` : ""}
+                                </span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (isShipped) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/40">
+                                <Truck size={11} className="text-sky-600 dark:text-sky-400" />
+                                <span>On Shipment</span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (isAwaitingShipment) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/80 dark:border-white/10">
+                                <Clock size={11} className="text-slate-400" />
+                                <span>Awaiting Dispatch</span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        return null;
+                      })()}
                     </div>
                   </div>
 

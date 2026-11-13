@@ -86,10 +86,11 @@ class CommercialPdfArtifactService
                 }
             }
 
-            // Render PDF via DocumentPdfService with native Dompdf stream compression enabled
+            // Render PDF via DocumentPdfService (compression disabled in testing for text assertions)
             $renderStartTime = microtime(true);
             $pdfService = app(DocumentPdfService::class);
-            $content = $pdfService->render($docPayload)->output(['compress' => 1]);
+            $compress = app()->environment('testing') ? 0 : 1;
+            $content = $pdfService->render($docPayload)->output(['compress' => $compress]);
             $renderMs = round((microtime(true) - $renderStartTime) * 1000, 2);
 
             // Persist artifact atomically to prevent partial or corrupted reads by concurrent requests
@@ -205,10 +206,11 @@ class CommercialPdfArtifactService
                 }
             }
 
-            // Render PDF via DocumentPdfService with native Dompdf stream compression enabled
+            // Render PDF via DocumentPdfService (compression disabled in testing for text assertions)
             $renderStartTime = microtime(true);
             $pdfService = app(DocumentPdfService::class);
-            $content = $pdfService->render($docPayload)->output(['compress' => 1]);
+            $compress = app()->environment('testing') ? 0 : 1;
+            $content = $pdfService->render($docPayload)->output(['compress' => $compress]);
             $renderMs = round((microtime(true) - $renderStartTime) * 1000, 2);
 
             // Persist artifact atomically to prevent partial or corrupted reads by concurrent requests
@@ -341,7 +343,14 @@ class CommercialPdfArtifactService
             ]);
         })->join('-');
 
-        $exporter = DocumentHelper::getExporterProfile();
+        $snapshot = $order->document_snapshot;
+        $exporter = (is_array($snapshot) && !empty($snapshot['exporter']))
+            ? $snapshot['exporter']
+            : DocumentHelper::getExporterProfile();
+        $bank = (is_array($snapshot) && !empty($snapshot['bank']))
+            ? $snapshot['bank']
+            : DocumentHelper::getDefaultBankProfile();
+
         $exporterFingerprint = implode('^', [
             $exporter['company_name'] ?? '',
             $exporter['address'] ?? '',
@@ -349,6 +358,10 @@ class CommercialPdfArtifactService
             $exporter['contact_email'] ?? '',
             $exporter['whatsapp_display'] ?? '',
             $exporter['reg_number'] ?? '',
+            $bank['bank_name'] ?? '',
+            (string) ($bank['account_number'] ?? ''),
+            $bank['swift_code'] ?? '',
+            (float) ($order->tax_rate ?? ($order->tax_amount > 0 ? 5.00 : 0.00)),
         ]);
 
         return hash('sha256', "order_" . self::LAYOUT_VERSION . "_{$order->id}_{$normalizedDocType}_{$rolePart}_{$orderCore}_{$itemsPart}_{$exporterFingerprint}");
@@ -439,7 +452,14 @@ class CommercialPdfArtifactService
             ]);
         })->join('-');
 
-        $exporter = DocumentHelper::getExporterProfile();
+        $snapshot = $quotation->document_snapshot;
+        $exporter = (is_array($snapshot) && !empty($snapshot['exporter']))
+            ? $snapshot['exporter']
+            : DocumentHelper::getExporterProfile();
+        $bank = (is_array($snapshot) && !empty($snapshot['bank']))
+            ? $snapshot['bank']
+            : DocumentHelper::getDefaultBankProfile();
+
         $exporterFingerprint = implode('^', [
             $exporter['company_name'] ?? '',
             $exporter['address'] ?? '',
@@ -447,6 +467,10 @@ class CommercialPdfArtifactService
             $exporter['contact_email'] ?? '',
             $exporter['whatsapp_display'] ?? '',
             $exporter['reg_number'] ?? '',
+            $bank['bank_name'] ?? '',
+            (string) ($bank['account_number'] ?? ''),
+            $bank['swift_code'] ?? '',
+            (float) ($quotation->tax_rate ?? ($quotation->tax_amount > 0 ? 5.00 : 0.00)),
         ]);
 
         return hash('sha256', "quotation_" . self::LAYOUT_VERSION . "_{$quotation->id}_{$normalizedDocType}_{$rolePart}_{$quoteCore}_{$itemsPart}_{$exporterFingerprint}");

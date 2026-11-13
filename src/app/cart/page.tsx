@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Truck,
   HelpCircle,
+  X,
 } from "lucide-react";
 import { useCart, CartItem, getCartItemKey } from "@/lib/CartContext";
 import { useRfq } from "@/lib/RfqContext";
@@ -28,6 +29,7 @@ export default function CartPage() {
     items,
     updateQuantity,
     removeFromCart,
+    bulkRemoveFromCart,
     subtotal,
     stockViolations,
     setIsCartOpen,
@@ -68,6 +70,7 @@ export default function CartPage() {
   // Loading state tracking
   const [deletingKeys, setDeletingKeys] = useState<Set<string>>(new Set());
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
   const [updatingKeys, setUpdatingKeys] = useState<Set<string>>(new Set());
 
   // Indeterminate Select All ref
@@ -89,18 +92,26 @@ export default function CartPage() {
 
   const handleDeleteSelected = async () => {
     if (selectedKeys.length === 0 || isBulkDeleting) return;
+    const count = selectedKeys.length;
+    const confirmMsg = `Are you sure you want to remove ${count} selected item${count === 1 ? "" : "s"} from your cart?`;
+    if (typeof window !== "undefined" && !window.confirm(confirmMsg)) {
+      return;
+    }
+
     setIsBulkDeleting(true);
+    setBulkDeleteError(null);
     try {
       const itemsToDelete = items.filter((item) =>
         selectedKeys.includes(getItemKey(item))
       );
-      await Promise.all(
-        itemsToDelete.map((item) =>
-          removeFromCart(item.product.id, item.size, item.id)
-        )
-      );
-    } catch (err) {
+      const itemIds: string[] = itemsToDelete
+        .map((item) => item.id)
+        .filter((id): id is string => Boolean(id));
+      await bulkRemoveFromCart(itemIds);
+      setSelectedKeys([]);
+    } catch (err: any) {
       console.error("Bulk delete failed:", err);
+      setBulkDeleteError(err?.message || "Failed to remove selected items. Please try again.");
     } finally {
       setIsBulkDeleting(false);
     }
@@ -259,6 +270,24 @@ export default function CartPage() {
                   <span className="text-xs font-medium text-foreground">
                     Cart contains items currently in factory scheduling or pre-order production.
                   </span>
+                </div>
+              )}
+
+              {/* Bulk delete error banner */}
+              {bulkDeleteError && (
+                <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive flex items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                    <span>{bulkDeleteError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBulkDeleteError(null)}
+                    className="p-1 hover:bg-destructive/20 rounded text-destructive cursor-pointer"
+                    title="Dismiss"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               )}
 

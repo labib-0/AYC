@@ -82,6 +82,11 @@ class DashboardController extends ApiController
         $pendingOrders = $canViewOrders ? Order::where('status', 'pending')->count() : 0;
         $processingOrders = $canViewOrders ? Order::where('status', 'processing')->count() : 0;
         $deliveredOrders = $canViewOrders ? Order::where('status', 'delivered')->count() : 0;
+        $cancelledOrders = $canViewOrders ? Order::where('status', 'cancelled')->count() : 0;
+        $cancelledOnlineOrders = $canViewOrders ? Order::where('status', 'cancelled')->where(function ($q) {
+            $q->whereNull('order_source')->orWhere('order_source', 'storefront');
+        })->count() : 0;
+        $cancelledPosOrders = $canViewOrders ? Order::where('status', 'cancelled')->where('order_source', 'pos')->count() : 0;
         
         // 5. Low Stock: Authoritative shared metric (available stock strictly below effective MOQ)
         $lowStockItems = $canViewInventory ? $productMetrics['low_stock_products'] : 0;
@@ -243,6 +248,9 @@ class DashboardController extends ApiController
             'pending_orders' => $pendingOrders,
             'processing_orders' => $processingOrders,
             'delivered_orders' => $deliveredOrders,
+            'cancelled_orders' => $cancelledOrders,
+            'cancelled_online_orders' => $cancelledOnlineOrders,
+            'cancelled_pos_orders' => $cancelledPosOrders,
             'revenue' => $revenue,
             'low_stock_items' => $lowStockItems,
             'low_stock_products' => $lowStockItems,
