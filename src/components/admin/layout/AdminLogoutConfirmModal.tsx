@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import { LogOut, Loader2, AlertCircle } from "lucide-react";
 
 export interface AdminLogoutConfirmModalProps {
@@ -17,13 +17,39 @@ export default function AdminLogoutConfirmModal({
   adminName,
 }: AdminLogoutConfirmModalProps) {
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLElement | null>(null);
 
-  // Focus cancel button on open for safe keyboard navigation
+  // Helper to get all interactive focusable elements within dialog
+  const getFocusableElements = useCallback((): HTMLElement[] => {
+    if (!dialogRef.current) return [];
+    const selector =
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    return Array.from(dialogRef.current.querySelectorAll<HTMLElement>(selector)).filter(
+      (el) => el.offsetParent !== null || el.offsetWidth > 0 || el.offsetHeight > 0
+    );
+  }, []);
+
+  // Safe close handler that restores focus to original trigger element
+  const handleClose = useCallback(() => {
+    if (submitting) return;
+    setError(null);
+    onClose();
+    setTimeout(() => {
+      if (triggerRef.current && typeof triggerRef.current.focus === "function") {
+        triggerRef.current?.focus();
+      }
+    }, 10);
+  }, [submitting, onClose]);
+
+  // Capture trigger element on open and place initial focus inside modal
   useEffect(() => {
     if (isOpen) {
+      triggerRef.current = (document.activeElement as HTMLElement) || null;
       setSubmitting(false);
+      setError(null);
       const timer = setTimeout(() => {
         cancelButtonRef.current?.focus();
       }, 50);
@@ -31,30 +57,62 @@ export default function AdminLogoutConfirmModal({
     }
   }, [isOpen]);
 
-  // Handle Escape key to dismiss dialog safely without logging out
+  // Handle Tab focus trap and Escape key navigation
   useEffect(() => {
     if (!isOpen) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !submitting) {
-        e.preventDefault();
-        onClose();
+      if (e.key === "Escape") {
+        if (!submitting) {
+          e.preventDefault();
+          handleClose();
+        }
+        return;
+      }
+
+      if (e.key === "Tab") {
+        const focusables = getFocusableElements();
+        if (focusables.length === 0) {
+          e.preventDefault();
+          return;
+        }
+
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+
+        if (e.shiftKey) {
+          // Shift + Tab: wrap from first to last
+          if (document.activeElement === first || !dialogRef.current?.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          // Tab: wrap from last to first
+          if (document.activeElement === last || !dialogRef.current?.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
+        }
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, submitting, onClose]);
+  }, [isOpen, submitting, handleClose, getFocusableElements]);
 
   if (!isOpen) return null;
 
   const handleConfirm = async () => {
     if (submitting) return; // Prevent duplicate submission
     setSubmitting(true);
+    setError(null);
     try {
       await onConfirm();
-    } catch {
+    } catch (err: unknown) {
       setSubmitting(false);
+      const message =
+        err instanceof Error ? err.message : "Failed to sign out. Please check connection and try again.";
+      setError(message);
     }
   };
 
@@ -98,12 +156,23 @@ export default function AdminLogoutConfirmModal({
           </div>
         </div>
 
+        {/* Failed logout error banner */}
+        {error && (
+          <div
+            role="alert"
+            className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs flex items-center gap-2"
+          >
+            <AlertCircle size={15} className="shrink-0" />
+            <span className="font-sans">{error}</span>
+          </div>
+        )}
+
         <div className="flex items-center justify-end gap-3 pt-2 border-t border-border/60">
           <button
             type="button"
             ref={cancelButtonRef}
             id="btn-cancel-admin-logout"
-            onClick={onClose}
+            onClick={handleClose}
             disabled={submitting}
             className="px-4 py-2 rounded-xl border border-border/80 bg-secondary/50 hover:bg-secondary text-xs font-semibold text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >

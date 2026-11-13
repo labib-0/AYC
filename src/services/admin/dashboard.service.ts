@@ -12,14 +12,15 @@ export interface DashboardMetrics {
   pending_orders: number;
   processing_orders: number;
   delivered_orders: number;
-  revenue: number;
+  revenue: number | null;
   low_stock_items: number;
   low_stock_products?: number;
-  sales?: number;
-  gross_profit?: number;
-  units_sold?: number;
-  profit_margin?: number;
-  chart?: any[];
+  sales?: number | null;
+  gross_profit?: number | null;
+  units_sold?: number | null;
+  profit_margin?: number | null;
+  total_cogs?: number | null;
+  chart?: any[] | null;
   sales_profit?: any;
   recent_orders: Array<{
     id: string | number;
@@ -63,14 +64,15 @@ export class AdminDashboardService {
           pending_orders: Number(data.pending_orders || 0),
           processing_orders: Number(data.processing_orders || 0),
           delivered_orders: Number(data.delivered_orders || 0),
-          revenue: Number(data.revenue || 0),
+          revenue: data.revenue !== null && typeof data.revenue !== "undefined" ? Number(data.revenue) : null,
           low_stock_items: lowStock,
           low_stock_products: lowStock,
-          sales: typeof data.sales !== "undefined" ? Number(data.sales) : undefined,
-          gross_profit: typeof data.gross_profit !== "undefined" ? Number(data.gross_profit) : undefined,
-          units_sold: typeof data.units_sold !== "undefined" ? Number(data.units_sold) : undefined,
-          profit_margin: typeof data.profit_margin !== "undefined" ? Number(data.profit_margin) : undefined,
-          chart: Array.isArray(data.chart) ? data.chart : undefined,
+          sales: data.sales !== null && typeof data.sales !== "undefined" ? Number(data.sales) : null,
+          gross_profit: data.gross_profit !== null && typeof data.gross_profit !== "undefined" ? Number(data.gross_profit) : null,
+          units_sold: data.units_sold !== null && typeof data.units_sold !== "undefined" ? Number(data.units_sold) : null,
+          profit_margin: data.profit_margin !== null && typeof data.profit_margin !== "undefined" ? Number(data.profit_margin) : null,
+          total_cogs: data.total_cogs !== null && typeof data.total_cogs !== "undefined" ? Number(data.total_cogs) : null,
+          chart: Array.isArray(data.chart) ? data.chart : null,
           sales_profit: data.sales_profit,
           recent_orders: Array.isArray(data.recent_orders) ? data.recent_orders : [],
           recent_rfqs: Array.isArray(data.recent_rfqs) ? data.recent_rfqs : [],

@@ -40,7 +40,9 @@ class DashboardController extends ApiController
             $this->authorization->can($user, 'customer.view') ||
             $this->authorization->can($user, 'inventory.view') ||
             $this->authorization->can($user, 'rfq.view') ||
-            $this->authorization->can($user, 'analytics.sales.view')
+            $this->authorization->can($user, 'analytics.sales.view') ||
+            $this->authorization->can($user, 'analytics.profit.view') ||
+            $this->authorization->can($user, 'analytics.cogs.view')
         );
 
         if (! $canAccessDashboard) {
@@ -90,34 +92,48 @@ class DashboardController extends ApiController
         $dateTo = $request->query('end_date') ?? $request->query('date_to');
 
         $salesData = null;
-        if ($canViewSales || $canViewProfit) {
+        if ($canViewSales || $canViewProfit || $canViewCogs) {
             $salesData = $this->analyticsService->calculate($period, $dateFrom, $dateTo);
         }
 
-        $sales = $canViewSales && $salesData ? (float) ($salesData['summary']['total_sales'] ?? 0.0) : 0.0;
-        $grossProfit = $canViewProfit && $salesData ? (float) ($salesData['summary']['gross_profit'] ?? 0.0) : 0.0;
-        $unitsSold = $canViewSales && $salesData ? (int) ($salesData['summary']['units_sold'] ?? 0) : 0;
-        $profitMargin = $canViewProfit && $salesData ? (float) ($salesData['summary']['profit_margin'] ?? 0.0) : 0.0;
-
-        // Apply financial data masking to prevent leakage of COGS, Profit, and Margin
+        // Apply strict independent permission filtering on salesData
         if ($salesData) {
-            if (! $canViewCogs) {
-                if (isset($salesData['summary']['total_cogs'])) {
-                    $salesData['summary']['total_cogs'] = null;
+            // Mask Sales if user lacks analytics.sales.view
+            if (! $canViewSales) {
+                if (isset($salesData['summary']['total_sales'])) {
+                    $salesData['summary']['total_sales'] = null;
+                }
+                if (isset($salesData['summary']['sales'])) {
+                    $salesData['summary']['sales'] = null;
+                }
+                if (isset($salesData['summary']['gross_sales'])) {
+                    $salesData['summary']['gross_sales'] = null;
+                }
+                if (isset($salesData['summary']['revenue'])) {
+                    $salesData['summary']['revenue'] = null;
+                }
+                if (isset($salesData['summary']['units_sold'])) {
+                    $salesData['summary']['units_sold'] = null;
                 }
                 if (isset($salesData['timeline'])) {
                     foreach ($salesData['timeline'] as &$pt) {
-                        $pt['cogs'] = null;
+                        $pt['sales'] = null;
+                        $pt['gross_sales'] = null;
+                        $pt['units_sold'] = null;
                     }
                     unset($pt);
                 }
                 if (isset($salesData['series'])) {
                     foreach ($salesData['series'] as &$pt) {
-                        $pt['cost'] = null;
+                        $pt['sales'] = null;
+                        $pt['gross_sales'] = null;
+                        $pt['units_sold'] = null;
                     }
                     unset($pt);
                 }
             }
+
+            // Mask Profit and Margin if user lacks analytics.profit.view
             if (! $canViewProfit) {
                 if (isset($salesData['summary']['gross_profit'])) {
                     $salesData['summary']['gross_profit'] = null;
@@ -128,30 +144,84 @@ class DashboardController extends ApiController
                 if (isset($salesData['summary']['profit_margin'])) {
                     $salesData['summary']['profit_margin'] = null;
                 }
+                if (isset($salesData['summary']['margin'])) {
+                    $salesData['summary']['margin'] = null;
+                }
                 if (isset($salesData['timeline'])) {
                     foreach ($salesData['timeline'] as &$pt) {
                         $pt['profit'] = null;
+                        $pt['gross_profit'] = null;
                         $pt['profit_margin'] = null;
+                        $pt['margin'] = null;
                     }
                     unset($pt);
                 }
                 if (isset($salesData['series'])) {
                     foreach ($salesData['series'] as &$pt) {
+                        $pt['profit'] = null;
                         $pt['gross_profit'] = null;
                         $pt['profit_margin'] = null;
+                        $pt['margin'] = null;
+                    }
+                    unset($pt);
+                }
+            }
+
+            // Mask COGS if user lacks analytics.cogs.view
+            if (! $canViewCogs) {
+                if (isset($salesData['summary']['total_cogs'])) {
+                    $salesData['summary']['total_cogs'] = null;
+                }
+                if (isset($salesData['summary']['cogs'])) {
+                    $salesData['summary']['cogs'] = null;
+                }
+                if (isset($salesData['summary']['cost'])) {
+                    $salesData['summary']['cost'] = null;
+                }
+                if (isset($salesData['timeline'])) {
+                    foreach ($salesData['timeline'] as &$pt) {
+                        $pt['cogs'] = null;
+                        $pt['cost'] = null;
+                    }
+                    unset($pt);
+                }
+                if (isset($salesData['series'])) {
+                    foreach ($salesData['series'] as &$pt) {
+                        $pt['cogs'] = null;
+                        $pt['cost'] = null;
                     }
                     unset($pt);
                 }
             }
         }
 
-        $chart = ($canViewSales || $canViewProfit) && $salesData ? ($salesData['series'] ?? []) : [];
+        $sales = $canViewSales && $salesData && isset($salesData['summary']['total_sales']) && $salesData['summary']['total_sales'] !== null
+            ? round((float) $salesData['summary']['total_sales'], 2)
+            : null;
+
+        $grossProfit = $canViewProfit && $salesData && isset($salesData['summary']['gross_profit']) && $salesData['summary']['gross_profit'] !== null
+            ? round((float) $salesData['summary']['gross_profit'], 2)
+            : null;
+
+        $unitsSold = $canViewSales && $salesData && isset($salesData['summary']['units_sold']) && $salesData['summary']['units_sold'] !== null
+            ? (int) $salesData['summary']['units_sold']
+            : null;
+
+        $profitMargin = $canViewProfit && $salesData && isset($salesData['summary']['profit_margin']) && $salesData['summary']['profit_margin'] !== null
+            ? (float) $salesData['summary']['profit_margin']
+            : null;
+
+        $totalCogs = $canViewCogs && $salesData && isset($salesData['summary']['total_cogs']) && $salesData['summary']['total_cogs'] !== null
+            ? round((float) $salesData['summary']['total_cogs'], 2)
+            : null;
+
+        $chart = ($canViewSales || $canViewProfit || $canViewCogs) && $salesData ? ($salesData['series'] ?? []) : null;
 
         // All-time confirmed revenue
-        $revenue = $canViewSales ? (float) Order::where(function ($q) {
+        $revenue = $canViewSales ? round((float) Order::where(function ($q) {
             $q->where('payment_status', 'paid')
               ->orWhere('status', 'delivered');
-        })->sum('total_amount') : 0.0;
+        })->sum('total_amount'), 2) : null;
 
         // 7. Recent store operations
         $recentOrders = $canViewOrders ? Order::with('user')
@@ -173,13 +243,14 @@ class DashboardController extends ApiController
             'pending_orders' => $pendingOrders,
             'processing_orders' => $processingOrders,
             'delivered_orders' => $deliveredOrders,
-            'revenue' => round($revenue, 2),
+            'revenue' => $revenue,
             'low_stock_items' => $lowStockItems,
             'low_stock_products' => $lowStockItems,
-            'sales' => round($sales, 2),
-            'gross_profit' => round($grossProfit, 2),
+            'sales' => $sales,
+            'gross_profit' => $grossProfit,
             'units_sold' => $unitsSold,
             'profit_margin' => $profitMargin,
+            'total_cogs' => $totalCogs,
             'chart' => $chart,
             'sales_profit' => $salesData,
             'recent_orders' => $recentOrders,

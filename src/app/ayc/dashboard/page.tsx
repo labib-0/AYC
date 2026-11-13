@@ -62,6 +62,8 @@ export default function AdminDashboardPage() {
         "inventory.view",
         "rfq.view",
         "analytics.sales.view",
+        "analytics.profit.view",
+        "analytics.cogs.view",
       ]}
       moduleName="Executive Dashboard"
     >
@@ -210,7 +212,9 @@ export default function AdminDashboardPage() {
           </section>
 
           {/* 4. Sales & Profit Overview Section */}
-          {can("analytics.sales.view") && <SalesProfitOverview />}
+          {(can("analytics.sales.view") || can("analytics.profit.view") || can("analytics.cogs.view")) && (
+            <SalesProfitOverview />
+          )}
 
           {/* 5. Operational Tables Grid: Recent Orders & Recent RFQs */}
           {(can("order.view") || can("rfq.view")) && (

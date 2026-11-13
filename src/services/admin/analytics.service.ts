@@ -5,18 +5,20 @@ import { isFrontendOnly } from "@/lib/frontend-mode";
 export type AnalyticsPeriod = "daily" | "weekly" | "monthly" | "quarterly" | "yearly";
 
 export interface SalesProfitSummary {
-  total_sales: number;
-  gross_profit: number;
-  units_sold: number;
-  profit_margin: number;
+  total_sales: number | null;
+  gross_profit: number | null;
+  units_sold: number | null;
+  profit_margin: number | null;
+  total_cogs?: number | null;
 }
 
 export interface SalesProfitSeriesPoint {
   label: string;
   start_date: string;
-  sales: number;
-  gross_profit: number;
-  units_sold: number;
+  sales: number | null;
+  gross_profit: number | null;
+  units_sold: number | null;
+  cost?: number | null;
 }
 
 export interface SalesProfitData {
@@ -217,6 +219,7 @@ export class AdminAnalyticsService {
         sales,
         gross_profit: profit,
         units_sold: b.units,
+        cost,
       });
 
       totalSales += sales;
@@ -239,6 +242,7 @@ export class AdminAnalyticsService {
         gross_profit: grossProfit,
         units_sold: totalUnits,
         profit_margin: profitMargin,
+        total_cogs: Math.round(totalCost * 100) / 100,
       },
       series,
     };
