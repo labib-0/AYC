@@ -132,7 +132,7 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
             $rendered = $mail->render();
             return $mail->hasTo($newEmail) &&
                    str_contains($mail->setupUrl, '/ayc/setup-account?token=') &&
-                   str_contains($rendered, 'Activate Admin Account');
+                   str_contains($rendered, 'Complete Account Setup');
         });
     }
 
