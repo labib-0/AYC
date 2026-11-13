@@ -65,3 +65,4 @@ class AdminOnboardingMail extends Mailable implements ShouldQueue
         );
     }
 }
+

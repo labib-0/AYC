@@ -56,3 +56,4 @@ class UserPasswordChangedMail extends Mailable implements ShouldQueue
         );
     }
 }
+

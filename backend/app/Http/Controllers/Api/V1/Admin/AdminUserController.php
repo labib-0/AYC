@@ -188,16 +188,14 @@ class AdminUserController extends ApiController
                 ],
             ]);
 
-            // Dispatch onboarding account access instructions strictly after transaction commits
-            if ($sendInvitation) {
-                DB::afterCommit(function () use ($newAdmin, $actor) {
-                    app(\App\Services\Auth\AdminPasswordManagementService::class)
-                        ->dispatchAdminOnboardingInvitation($newAdmin, $actor);
-                });
-            }
-
             return $newAdmin;
         });
+
+        // Dispatch onboarding account access instructions strictly after transaction commits
+        if ($sendInvitation) {
+            app(\App\Services\Auth\AdminPasswordManagementService::class)
+                ->dispatchAdminOnboardingInvitation($admin, $actor);
+        }
 
         return $this->success(
             $this->formatAdmin($admin->load(['rbacRoles', 'ownedCoupons']), detailed: true),

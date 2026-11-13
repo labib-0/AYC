@@ -50,3 +50,4 @@ class AdminInitiatedPasswordResetMail extends Mailable implements ShouldQueue
         );
     }
 }
+

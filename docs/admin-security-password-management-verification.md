@@ -172,3 +172,4 @@ Two dedicated feature test suites added under `backend/tests/Feature/Admin/`:
 1. **Scope Boundary**: This phase strictly covers Requirements 01 and 02. Requirements 03, 22, 28, and 30 are not included.
 2. **Mail Transport**: In local/testing environments, mail delivery utilizes `log` or testing array driver (`Mail::fake()`). Production delivery relies on standard SMTP/SES configuration defined in VPS `.env`.
 3. **Session Revocation**: In validation/testing runners with array session driver, Sanctum token revocation is authoritative; in production with database session driver, database session records are purged.
+

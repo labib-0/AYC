@@ -144,11 +144,11 @@ class SuperAdminPasswordManagementTest extends TestCase
         $this->assertDatabaseHas('activities', [
             'subject_id'   => $this->customer->id,
             'subject_type' => User::class,
-            'action'       => 'user.password.administratively_set',
+            'action'       => 'user.password_manually_set',
         ]);
 
         $activity = Activity::where('subject_id', $this->customer->id)
-            ->where('action', 'user.password.administratively_set')
+            ->where('action', 'user.password_manually_set')
             ->first();
         $this->assertNotNull($activity);
         $this->assertStringNotContainsString('NewClientPassword2026!', json_encode($activity->properties));
@@ -274,7 +274,7 @@ class SuperAdminPasswordManagementTest extends TestCase
         $this->assertDatabaseHas('activities', [
             'subject_id'   => $this->customer->id,
             'subject_type' => User::class,
-            'action'       => 'user.password.reset_link_dispatched',
+            'action'       => 'user.password_reset_initiated',
         ]);
     }
 

@@ -41,3 +41,4 @@ class EnsurePasswordChangeCompleted
         return $next($request);
     }
 }
+
