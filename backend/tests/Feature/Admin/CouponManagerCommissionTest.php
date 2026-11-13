@@ -2122,6 +2122,53 @@ class CouponManagerCommissionTest extends TestCase
         $this->assertEquals(2.60, (float) $managerAEarnings);
         $this->assertEquals(0.00, (float) $managerBEarnings);
     }
+
+    /**
+     * Scenario 16: Per-product commission resolution across per_piece, percentage, and flat rules,
+     * and strict privacy protection for customer accounts (Requirement 18).
+     */
+    public function test_scenario_16_per_product_commission_resolution_and_privacy_protection(): void
+    {
+        $order = $this->createOrderHelper([
+            'subtotal' => 1000.00,
+            'coupon_manager_commission_type' => 'per_piece',
+            'coupon_manager_commission_value' => 0.50,
+            'coupon_manager_commission_amount' => 50.00,
+            'coupon_manager_commission_piece_quantity' => 100,
+            'coupon_manager_user_id' => $this->managerA->id,
+        ]);
+
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_name' => 'Combed Cotton Tee',
+            'sku' => 'TEE-CBT-001',
+            'quantity' => 100,
+            'unit_price' => 10.00,
+            'line_total' => 1000.00,
+        ]);
+
+        // 1. Authorized Admin can view per-product commission
+        $adminResource = (new \App\Http\Resources\Api\V1\OrderItemResource($item))->toArray(
+            \Illuminate\Http\Request::create('/api/v1/orders/' . $order->id, 'GET')->setUserResolver(fn() => $this->superAdmin)
+        );
+
+        $this->assertArrayHasKey('commission_amount', $adminResource);
+        $this->assertEquals(50.00, $adminResource['commission_amount']);
+        $this->assertEquals(0.50, $adminResource['commission_per_unit']);
+        $this->assertEquals('$0.50 / pc', $adminResource['commission_rate']);
+        $this->assertEquals('per_piece', $adminResource['commission_type']);
+
+        // 2. Customer NEVER receives commission fields
+        $customerResource = (new \App\Http\Resources\Api\V1\OrderItemResource($item))->toArray(
+            \Illuminate\Http\Request::create('/api/v1/orders/' . $order->id, 'GET')->setUserResolver(fn() => $this->customer)
+        );
+
+        $this->assertArrayNotHasKey('commission_amount', $customerResource);
+        $this->assertArrayNotHasKey('commission_per_unit', $customerResource);
+        $this->assertArrayNotHasKey('commission_rate', $customerResource);
+        $this->assertArrayNotHasKey('commission_type', $customerResource);
+    }
 }
 
 

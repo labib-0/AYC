@@ -437,12 +437,12 @@ export default function OrderPaymentInventoryCard({
 
             {/* Quick Action Buttons for Payment Proof */}
             {canVerifyPayment && !showApprovalForm && !showRejectBox && (
-              <div className="flex items-center gap-2 pt-2 border-t border-sky-500/20">
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-sky-500/20">
                 <button
                   type="button"
                   onClick={() => setShowApprovalForm(true)}
                   disabled={isLoading || hasStockConflict}
-                  className="px-4 py-2 rounded-xl bg-primary text-primary-foreground font-bold uppercase tracking-wider text-xs hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  className="w-full sm:w-auto h-9 px-4 rounded-xl bg-primary text-primary-foreground font-bold uppercase tracking-wider text-xs hover:opacity-90 disabled:opacity-50 transition-opacity inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                   id="btn-open-payment-approval-form"
                 >
                   <CheckCircle2 size={14} />
@@ -454,7 +454,7 @@ export default function OrderPaymentInventoryCard({
                     type="button"
                     onClick={() => setShowRejectBox(true)}
                     disabled={isLoading}
-                    className="px-3.5 py-2 rounded-xl border border-destructive/30 text-destructive hover:bg-destructive/10 font-bold uppercase tracking-wider text-xs transition-colors cursor-pointer"
+                    className="w-full sm:w-auto h-9 px-4 rounded-xl border border-destructive/30 text-destructive hover:bg-destructive/10 font-bold uppercase tracking-wider text-xs transition-colors inline-flex items-center justify-center cursor-pointer"
                     id="btn-open-reject-proof"
                   >
                     Reject Receipt
@@ -465,7 +465,7 @@ export default function OrderPaymentInventoryCard({
                   type="button"
                   onClick={() => { setShowReplaceReceiptModal(true); setReplacementError(null); }}
                   disabled={isLoading}
-                  className="px-3.5 py-2 rounded-xl border border-border text-foreground hover:bg-secondary font-bold uppercase tracking-wider text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  className="w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-foreground hover:bg-secondary font-bold uppercase tracking-wider text-xs transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                   id="btn-admin-replace-receipt"
                 >
                   <Upload size={13} className="text-primary" />
@@ -717,12 +717,12 @@ export default function OrderPaymentInventoryCard({
 
             {/* Admin Manual Direct-Payment Approval */}
             {canVerifyPayment && !showApprovalForm && !showRejectBox && (
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowApprovalForm(true)}
                   disabled={isLoading || hasStockConflict}
-                  className="px-4 py-2 rounded-xl bg-primary/90 text-primary-foreground font-bold uppercase tracking-wider text-xs hover:opacity-90 disabled:opacity-50 transition-opacity flex items-center gap-1.5 shadow-xs cursor-pointer"
+                  className="w-full sm:w-auto h-9 px-4 rounded-xl bg-primary/90 text-primary-foreground font-bold uppercase tracking-wider text-xs hover:opacity-90 disabled:opacity-50 transition-opacity inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                   id="btn-admin-manual-payment-approval"
                 >
                   <CheckCircle2 size={14} />
@@ -733,7 +733,7 @@ export default function OrderPaymentInventoryCard({
                   type="button"
                   onClick={() => { setShowReplaceReceiptModal(true); setReplacementError(null); }}
                   disabled={isLoading}
-                  className="px-3.5 py-2 rounded-xl border border-border text-foreground hover:bg-secondary font-bold uppercase tracking-wider text-xs transition-colors flex items-center gap-1.5 shadow-2xs cursor-pointer"
+                  className="w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-foreground hover:bg-secondary font-bold uppercase tracking-wider text-xs transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                   id="btn-admin-attach-receipt"
                 >
                   <Upload size={13} className="text-primary" />

@@ -307,7 +307,7 @@ class OrderCalculationService
         // 6. Taxes and Final Grand Total (USD)
         $isPos = ($carrier === 'POS Direct' || $shippingMethod === 'POS In-Store Handover' || $shippingMethod === 'POS In-Store Fulfillment' || in_array(strtolower(trim((string) $shippingMethod)), ['pos in-store handover', 'pos in-store fulfillment', 'pos direct']));
         $taxService = app(\App\Services\Tax\TaxCalculationService::class);
-        $configuredRate = $isPos ? 0.0 : $taxService->getConfiguredTaxRate();
+        $configuredRate = $isPos ? 0.0 : $taxService->getEffectiveTaxRate();
         $taxCalc = $taxService->calculate($subtotal, $totalDiscountAmount, $configuredRate);
         $taxRatePercent = $taxCalc['rate_percent'];
         $taxAmount = $taxCalc['tax_amount'];
@@ -421,7 +421,7 @@ class OrderCalculationService
         $discount = (float) ($options['coupon_discount'] ?? $options['discount'] ?? 0.0);
         $shipping = (float) ($options['shipping_cost'] ?? 0.0);
         $taxService = app(\App\Services\Tax\TaxCalculationService::class);
-        $taxRate = isset($options['tax_rate']) ? (float) $options['tax_rate'] : $taxService->getConfiguredTaxRate();
+        $taxRate = isset($options['tax_rate']) ? (float) $options['tax_rate'] : $taxService->getEffectiveTaxRate();
         $taxCalc = $taxService->calculate($subtotal, $discount, $taxRate);
 
         return [

@@ -553,5 +553,66 @@ class DynamicTaxEngineAndOrderLifecycleTest extends TestCase
         $htmlPi6 = View::make('pdf.proforma-invoice', ['doc' => $piPayload6])->render();
         $this->assertStringContainsString('Tax (0.00%):', $htmlPi6);
     }
+
+    /**
+     * Requirement 04 + 21: Disabling tax engine applies 0.00% tax to new orders while preserving configured rate.
+     */
+    public function test_11_disabling_tax_engine_applies_zero_tax_to_new_orders_while_preserving_configured_rate(): void
+    {
+        // 1. Configure tax rate to 7.50% and explicitly enable it
+        SystemSetting::set('tax_rate_percent', '7.50', 'float', 'financial');
+        SystemSetting::set('tax_is_enabled', true, 'boolean', 'financial');
+
+        $this->assertTrue($this->taxService->isTaxEnabled());
+        $this->assertEquals(7.50, $this->taxService->getConfiguredTaxRate());
+        $this->assertEquals(7.50, $this->taxService->getEffectiveTaxRate());
+
+        // 2. Create historical order under active 7.50% tax
+        $calcService = app(OrderCalculationService::class);
+        $product = $this->createSampleProduct(100.00);
+        $cart = [
+            ['product_id' => $product->id, 'quantity' => 10, 'unit_price' => 100.00],
+        ];
+        $historicalCalc = $calcService->calculateTotals($cart, ['coupon_discount' => 0.00]);
+        $this->assertEquals(75.00, $historicalCalc['tax_amount']); // 1000 * 0.075 = 75.00
+
+        $historicalOrder = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'order_number' => 'ORD-TAX-HIST-75',
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_rate' => 7.50,
+            'tax_amount' => 75.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1075.00,
+            'document_snapshot' => DocumentHelper::captureSnapshotData(taxRate: 7.50, taxAmount: 75.00, subtotal: 1000.00, discount: 0.00),
+        ]);
+
+        // 3. Admin disables tax engine
+        SystemSetting::set('tax_is_enabled', false, 'boolean', 'financial');
+
+        // Configured rate is preserved!
+        $this->assertFalse($this->taxService->isTaxEnabled());
+        $this->assertEquals(7.50, $this->taxService->getConfiguredTaxRate());
+        // Effective rate drops to 0.00%
+        $this->assertEquals(0.00, $this->taxService->getEffectiveTaxRate());
+
+        // 4. New order calculation receives 0.00% tax
+        $newCalc = $calcService->calculateTotals($cart, ['coupon_discount' => 0.00]);
+        $this->assertEquals(0.00, $newCalc['tax_rate']);
+        $this->assertEquals(0.00, $newCalc['tax_amount']);
+        $this->assertEquals(1000.00, $newCalc['total_amount']);
+
+        // 5. Historical order remains untouched with 7.50% tax
+        $freshHistorical = Order::find($historicalOrder->id);
+        $this->assertEquals(7.50, (float) $freshHistorical->tax_rate);
+        $this->assertEquals(75.00, (float) $freshHistorical->tax_amount);
+        $this->assertEquals(7.50, (float) ($freshHistorical->document_snapshot['tax']['rate_percent'] ?? 0));
+
+        // 6. Admin re-enables tax: configured rate immediately restores
+        SystemSetting::set('tax_is_enabled', true, 'boolean', 'financial');
+        $this->assertTrue($this->taxService->isTaxEnabled());
+        $this->assertEquals(7.50, $this->taxService->getEffectiveTaxRate());
+    }
 }
 

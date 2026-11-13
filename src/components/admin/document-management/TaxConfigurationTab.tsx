@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Percent, Save, RotateCcw, Info, Calculator, RefreshCw, CheckCircle2 } from "lucide-react";
+import { Percent, Save, RotateCcw, Info, Calculator, RefreshCw, CheckCircle2, PowerOff } from "lucide-react";
 import { TaxSettings, documentSettingsService, TaxCalculationPreviewResponse } from "@/services/admin/document-settings.service";
 
 export interface TaxConfigurationTabProps {
@@ -44,9 +44,11 @@ export default function TaxConfigurationTab({
   const [testingBackend, setTestingBackend] = useState<boolean>(false);
 
   // Client-side dynamic preview calculation
+  const isTaxEnabled = Boolean(formData.tax_is_enabled);
   const netMerchandise = Math.max(0, Math.round((sandboxSubtotal - sandboxDiscount) * 100) / 100);
-  const activeRate = isRateInvalid ? 0 : Math.round(rateNum * 100) / 100;
-  const clientTaxAmount = Math.round(netMerchandise * (activeRate / 100) * 100) / 100;
+  const configuredRate = isRateInvalid ? 0 : Math.round(rateNum * 100) / 100;
+  const effectiveRate = isTaxEnabled ? configuredRate : 0.00;
+  const clientTaxAmount = Math.round(netMerchandise * (effectiveRate / 100) * 100) / 100;
   const clientTotalPayable = Math.round((netMerchandise + clientTaxAmount + sandboxShipping) * 100) / 100;
 
   // Baseline 5.00% comparison
@@ -61,7 +63,8 @@ export default function TaxConfigurationTab({
       const res = await documentSettingsService.previewCalculation({
         subtotal: sandboxSubtotal,
         discount: sandboxDiscount,
-        tax_rate: activeRate,
+        tax_rate: configuredRate,
+        tax_is_enabled: isTaxEnabled,
         shipping_cost: sandboxShipping,
       });
       setBackendPreview(res);
@@ -99,6 +102,7 @@ export default function TaxConfigurationTab({
     await onSave({
       ...formData,
       tax_rate_percent: rateNum,
+      tax_is_enabled: isTaxEnabled,
     });
   };
 
@@ -120,6 +124,55 @@ export default function TaxConfigurationTab({
         <div className="flex items-center gap-2 pb-4 border-b border-border/60">
           <Percent className="w-5 h-5 text-primary" />
           <h2 className="text-base sm:text-lg font-bold text-foreground">Global Export Tax Rate Configuration</h2>
+        </div>
+
+        {/* Tax Enable/Disable Switch & Status (Requirement 04 + 21) */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-secondary/30 border border-border/80">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold text-foreground">Tax Engine Status</span>
+              {isTaxEnabled ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" id="badge-tax-status-enabled">
+                  <CheckCircle2 size={13} />
+                  <span>Tax is ENABLED</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20" id="badge-tax-status-disabled">
+                  <PowerOff size={13} />
+                  <span>Tax is DISABLED</span>
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              {isTaxEnabled
+                ? "Tax is actively charged on newly created orders at the configured rate below."
+                : "When disabled, 0.00% tax applies to all new orders. Your configured percentage is preserved for when tax is re-enabled."}
+            </p>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={isTaxEnabled}
+              id="btn-toggle-tax-status"
+              onClick={() => setFormData((prev) => ({ ...prev, tax_is_enabled: !prev.tax_is_enabled }))}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-primary focus:ring-offset-2 ${
+                isTaxEnabled ? "bg-emerald-600" : "bg-slate-300 dark:bg-slate-700"
+              }`}
+            >
+              <span className="sr-only">Toggle Tax Engine</span>
+              <span
+                aria-hidden="true"
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                  isTaxEnabled ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
+            <span className="text-xs font-bold text-foreground">
+              {isTaxEnabled ? "Active (ON)" : "Disabled (OFF)"}
+            </span>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -269,10 +322,12 @@ export default function TaxConfigurationTab({
           <div className="p-4 rounded-xl border-2 border-primary/30 bg-primary/5 space-y-3">
             <div className="flex items-center justify-between pb-2 border-b border-primary/20">
               <span className="text-xs font-bold uppercase tracking-wider text-primary">
-                Configured Rate ({activeRate.toFixed(2)}%)
+                {isTaxEnabled ? `Active Rate (${effectiveRate.toFixed(2)}%)` : `Tax Disabled (0.00%)`}
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-primary text-primary-foreground">
-                Active Setting
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                isTaxEnabled ? "bg-primary text-primary-foreground" : "bg-amber-500/20 text-amber-700 dark:text-amber-400"
+              }`}>
+                {isTaxEnabled ? "Active Setting" : "Tax Disabled"}
               </span>
             </div>
 
@@ -290,7 +345,10 @@ export default function TaxConfigurationTab({
                 <span className="font-mono">${netMerchandise.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">
-                <span>{formData.tax_display_name || "Tax"} ({activeRate.toFixed(2)}%):</span>
+                <span>
+                  {formData.tax_display_name || "Tax"} ({effectiveRate.toFixed(2)}%):
+                  {!isTaxEnabled && <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400 font-bold">(OFF)</span>}
+                </span>
                 <span className="font-mono font-semibold text-foreground">${clientTaxAmount.toFixed(2)}</span>
               </div>
               <div className="flex justify-between text-muted-foreground">

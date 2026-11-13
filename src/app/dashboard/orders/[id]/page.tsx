@@ -1597,29 +1597,20 @@ export default function CustomerOrderDetailPage({ params }: Props) {
               </div>
             </div>
             {order.payment_status === "paid" ? (
-              <div className="flex items-center gap-2">
-                <Link
-                  href={`/ayc/documents/COMMERCIAL_INVOICE/order_${order.id}`}
-                  className="flex-1 inline-flex items-center justify-center gap-1 px-3 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-colors shadow-2xs"
-                >
-                  <ExternalLink size={12} />
-                  <span>View</span>
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => handleDownloadOfficialDocument("COMMERCIAL_INVOICE")}
-                  disabled={downloadingDocType === "COMMERCIAL_INVOICE"}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-60"
-                  id="btn-download-commercial-invoice-sec8"
-                >
-                  {downloadingDocType === "COMMERCIAL_INVOICE" ? (
-                    <Loader2 size={13} className="animate-spin" />
-                  ) : (
-                    <Download size={13} />
-                  )}
-                  <span>PDF</span>
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => handleDownloadOfficialDocument("COMMERCIAL_INVOICE")}
+                disabled={downloadingDocType === "COMMERCIAL_INVOICE"}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-60"
+                id="btn-download-commercial-invoice-sec8"
+              >
+                {downloadingDocType === "COMMERCIAL_INVOICE" ? (
+                  <Loader2 size={13} className="animate-spin" />
+                ) : (
+                  <Download size={13} />
+                )}
+                <span>Download Commercial Invoice (PDF)</span>
+              </button>
             ) : (
               <div className="py-1 text-center">
                 <span className="text-[11px] text-slate-400 italic">
