@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
-import { useAuth } from "@/lib/AuthContext";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { 
   adminUserService, 
   AdminUserRecord, 
@@ -25,7 +25,7 @@ import ProductToast, { ToastMessage } from "@/components/admin/products/ProductT
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 
 export default function AdministratorsPage() {
-  const { user: currentUser } = useAuth();
+  const { adminUser: currentUser, isSuperAdmin: isCurrentUserSuperAdmin } = useAdminAuth();
 
   const [admins, setAdmins] = useState<AdminUserRecord[]>([]);
   const [availableRoles, setAvailableRoles] = useState<RbacRole[]>([]);
@@ -58,11 +58,6 @@ export default function AdministratorsPage() {
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deletingAdmin, setDeletingAdmin] = useState<AdminUserRecord | null>(null);
-
-  // My RBAC state
-  const isCurrentUserSuperAdmin = Boolean(
-    currentUser && ((currentUser as any).is_super_admin || (currentUser as any).access_level === "super_admin")
-  );
 
   const showToast = useCallback((message: string, type: "success" | "error") => {
     setToasts((prev) => [...prev, { id: Date.now().toString(), message, type }]);
@@ -184,7 +179,7 @@ export default function AdministratorsPage() {
 
   const handleSaveAdmin = async (payload: CreateAdminUserInput | UpdateAdminUserInput) => {
     if (editingAdmin) {
-      await adminUserService.updateAdminUser(editingAdmin.id, payload);
+      await adminUserService.updateAdminUser(editingAdmin.id, payload as UpdateAdminUserInput);
       showToast(`Administrator '${payload.name || editingAdmin.name}' updated successfully.`, "success");
     } else {
       await adminUserService.createAdminUser(payload as CreateAdminUserInput);
@@ -213,9 +208,41 @@ export default function AdministratorsPage() {
     }
   };
 
-  const handleConfirmResetPassword = async (adminId: number | string, password: string) => {
-    await adminUserService.resetPassword(adminId, password);
-    showToast("Password reset successfully. Active sessions revoked.", "success");
+  const handleConfirmSetPassword = async (
+    adminId: number | string,
+    payload: {
+      password: string;
+      password_confirmation: string;
+      force_password_change?: boolean;
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ) => {
+    await adminUserService.setPassword(adminId, payload);
+    showToast("Password updated successfully. Active sessions revoked.", "success");
+    await loadData(true);
+  };
+
+  const handleConfirmSendResetLink = async (
+    adminId: number | string,
+    payload: {
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ) => {
+    await adminUserService.sendResetLink(adminId, payload);
+    showToast("Password reset link dispatched successfully.", "success");
+    await loadData(true);
+  };
+
+  const handleResendInvitation = async (admin: AdminUserRecord) => {
+    try {
+      await adminUserService.resendInvitation(admin.id);
+      showToast(`Onboarding invitation resent to ${admin.email}.`, "success");
+      await loadData(true);
+    } catch (err: any) {
+      showToast(err?.message || "Failed to resend onboarding invitation.", "error");
+    }
   };
 
   const handleConfirmDelete = async (adminId: number | string) => {
@@ -268,6 +295,7 @@ export default function AdministratorsPage() {
             onAssignRoles={handleOpenAssignRoles}
             onInspectPermissions={handleOpenInspectPermissions}
             onResetPassword={handleOpenResetPassword}
+            onResendInvitation={handleResendInvitation}
             onToggleStatus={handleToggleStatus}
             onDelete={handleOpenDelete}
             togglingId={togglingId}
@@ -317,7 +345,8 @@ export default function AdministratorsPage() {
         isOpen={isResetPasswordModalOpen}
         onClose={() => setIsResetPasswordModalOpen(false)}
         admin={resetPasswordAdmin}
-        onReset={handleConfirmResetPassword}
+        onSetPassword={handleConfirmSetPassword}
+        onSendResetLink={handleConfirmSendResetLink}
       />
 
       <AdminDeleteDialog

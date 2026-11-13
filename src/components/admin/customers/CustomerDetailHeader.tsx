@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { CustomerDetail } from "@/services/admin";
-import { ArrowLeft, RefreshCw, Trash2, User } from "lucide-react";
+import { ArrowLeft, RefreshCw, Trash2, User, KeyRound } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 export interface CustomerDetailHeaderProps {
@@ -9,6 +9,7 @@ export interface CustomerDetailHeaderProps {
   backHref?: string;
   onRefresh: () => void;
   onDeleteCustomer?: () => void;
+  onManagePassword?: () => void;
   isLoading?: boolean;
 }
 
@@ -17,9 +18,10 @@ export default function CustomerDetailHeader({
   backHref = "/ayc/customers",
   onRefresh,
   onDeleteCustomer,
+  onManagePassword,
   isLoading = false,
 }: CustomerDetailHeaderProps) {
-  const { can } = useAdminAuth();
+  const { can, isSuperAdmin } = useAdminAuth();
   const createdDate = customer.created_at
     ? new Date(customer.created_at).toLocaleDateString("en-US", {
         month: "short",
@@ -84,6 +86,19 @@ export default function CustomerDetailHeader({
 
       {/* Action Controls */}
       <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
+        {onManagePassword && isSuperAdmin && (
+          <button
+            type="button"
+            onClick={onManagePassword}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wider transition-colors shadow-xs cursor-pointer"
+            id="btn-manage-customer-password"
+            title="Super Admin: Manage Customer Password"
+          >
+            <KeyRound size={13} />
+            <span>Manage Password</span>
+          </button>
+        )}
+
         {onDeleteCustomer && can("customer.delete") && (
           <button
             type="button"

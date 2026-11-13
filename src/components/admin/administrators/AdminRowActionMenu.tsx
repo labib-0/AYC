@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { MoreVertical, Layers, KeyRound, Power, Trash2 } from "lucide-react";
+import { MoreVertical, Layers, KeyRound, Power, Trash2, Mail } from "lucide-react";
 import { AdminUserRecord } from "@/services/admin/admin-user.service";
 
 export interface AdminRowActionMenuProps {
@@ -16,6 +16,7 @@ export interface AdminRowActionMenuProps {
   isToggling?: boolean;
   onAssignRoles: (admin: AdminUserRecord) => void;
   onResetPassword: (admin: AdminUserRecord) => void;
+  onResendInvitation?: (admin: AdminUserRecord) => void;
   onToggleStatus: (admin: AdminUserRecord) => void;
   onDelete: (admin: AdminUserRecord) => void;
   initialOpen?: boolean;
@@ -32,6 +33,7 @@ export default function AdminRowActionMenu({
   isToggling = false,
   onAssignRoles,
   onResetPassword,
+  onResendInvitation,
   onToggleStatus,
   onDelete,
   initialOpen = false,
@@ -224,21 +226,44 @@ export default function AdminRowActionMenu({
         <span>Assign RBAC Roles</span>
       </button>
 
-      {/* Reset Password */}
-      <button
-        type="button"
-        role="menuitem"
-        data-testid={`admin-action-reset-password-${admin.id}`}
-        onClick={() => {
-          handleClose();
-          onResetPassword(admin);
-        }}
-        disabled={isSuper && !isCurrentUserSuperAdmin}
-        className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-      >
-        <KeyRound size={13} className="text-muted-foreground shrink-0" />
-        <span>Reset Password</span>
-      </button>
+      {/* Password Management (Strict Super Admin Authority) */}
+      {isCurrentUserSuperAdmin && (
+        <button
+          type="button"
+          role="menuitem"
+          data-testid={`admin-action-reset-password-${admin.id}`}
+          onClick={() => {
+            handleClose();
+            onResetPassword(admin);
+          }}
+          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer"
+        >
+          <KeyRound size={13} className="text-muted-foreground shrink-0" />
+          <span>Manage Password</span>
+        </button>
+      )}
+
+      {/* Resend Onboarding Invitation (Super Admin only, for pending or failed accounts) */}
+      {isCurrentUserSuperAdmin &&
+        (admin.status === "pending_activation" ||
+          admin.invitation_status === "pending" ||
+          admin.invitation_status === "sent" ||
+          admin.invitation_status === "failed") &&
+        onResendInvitation && (
+          <button
+            type="button"
+            role="menuitem"
+            data-testid={`admin-action-resend-invitation-${admin.id}`}
+            onClick={() => {
+              handleClose();
+              onResendInvitation(admin);
+            }}
+            className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer"
+          >
+            <Mail size={13} className="text-muted-foreground shrink-0" />
+            <span>Resend Setup Email</span>
+          </button>
+        )}
 
       {/* Toggle Status */}
       <button

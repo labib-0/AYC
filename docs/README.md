@@ -55,6 +55,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **19** | [`19_DEVELOPER_SETUP_AND_CONTRIBUTION_GUIDE.md`](./19_DEVELOPER_SETUP_AND_CONTRIBUTION_GUIDE.md) | Local Onboarding, Environment Setup & Git Standards | Dev Daemons, Seeders, PSR-12, Conventional Commits| Developers, Contributors |
 | **20** | [`20_AI_AGENT_AND_CODING_ASSISTANT_GUIDE.md`](./20_AI_AGENT_AND_CODING_ASSISTANT_GUIDE.md) | Autonomous Agent Directives & Impact Protocols | The 10 Cardinal Rules, Change Impact Workflow | AI Assistants, LLM Developers |
 | **21** | [`21_GLOSSARY_AND_ARCHITECTURAL_DECISIONS.md`](./21_GLOSSARY_AND_ARCHITECTURAL_DECISIONS.md) | Domain Glossary & Architectural Decision Records | 11 ADRs, Glossary, Unconfirmed Item Registry | Architects, Engineers, Owners |
+| **22** | [`admin-security-password-management-verification.md`](./admin-security-password-management-verification.md) | Super Admin Password Management & Admin Onboarding | Requirements 01 & 02 Architecture, API & Tests | Security, Engineers, Architects |
 
 ---
 

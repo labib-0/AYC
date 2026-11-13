@@ -15,6 +15,7 @@ export interface CustomerTableProps {
   onResetFilters: () => void;
   detailBaseUrl?: string;
   onDeleteCustomer?: (customer: CustomerRecord) => void;
+  onManagePassword?: (customer: CustomerRecord) => void;
 }
 
 export default function CustomerTable({
@@ -27,6 +28,7 @@ export default function CustomerTable({
   onResetFilters,
   detailBaseUrl = "/ayc/customers",
   onDeleteCustomer,
+  onManagePassword,
 }: CustomerTableProps) {
   const { can } = useAdminAuth();
   // Error State
@@ -139,6 +141,7 @@ export default function CustomerTable({
                   customer={customer}
                   detailBaseUrl={detailBaseUrl}
                   onDeleteCustomer={onDeleteCustomer}
+                  onManagePassword={onManagePassword}
                 />
               ))}
             </tbody>

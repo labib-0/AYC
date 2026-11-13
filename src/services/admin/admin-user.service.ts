@@ -24,13 +24,17 @@ export interface AdminUserRecord {
   name: string;
   email: string;
   role: "admin";
-  status: "active" | "inactive";
+  status: "active" | "inactive" | "pending_activation";
   is_super_admin: boolean;
   access_level?: string;
   phone?: string;
   company_name?: string;
   avatar_url?: string;
   is_demo?: boolean;
+  password_change_required?: boolean;
+  invitation_status?: "pending" | "sent" | "completed" | "failed" | null;
+  invitation_sent_at?: string;
+  invitation_error?: string;
   roles?: AdminRoleItem[];
   role_count?: number;
   effective_permissions_count?: number;
@@ -44,9 +48,10 @@ export interface AdminUserRecord {
 export interface CreateAdminUserInput {
   name: string;
   email: string;
-  password: string;
+  password?: string;
   phone?: string;
-  status?: "active" | "inactive";
+  status?: "active" | "inactive" | "pending_activation";
+  send_invitation?: boolean;
   role_slugs?: string[];
   coupon_ids?: number[];
   access_level?: string;
@@ -57,7 +62,7 @@ export interface UpdateAdminUserInput {
   email?: string;
   password?: string;
   phone?: string;
-  status?: "active" | "inactive";
+  status?: "active" | "inactive" | "pending_activation";
   role_slugs?: string[];
   coupon_ids?: number[];
   access_level?: string;
@@ -86,6 +91,10 @@ export class AdminUserService {
             company_name: a.company_name || "Ayaan Sourcing Ltd.",
             avatar_url: a.avatar_url,
             is_demo: Boolean(a.is_demo),
+            password_change_required: Boolean(a.password_change_required),
+            invitation_status: a.invitation_status || null,
+            invitation_sent_at: a.invitation_sent_at,
+            invitation_error: a.invitation_error,
             roles: Array.isArray(a.roles) ? a.roles : [],
             role_count: a.role_count ?? (Array.isArray(a.roles) ? a.roles.length : 0),
             effective_permissions_count: a.effective_permissions_count ?? (a.effective_permissions ? a.effective_permissions.length : 0),
@@ -339,11 +348,77 @@ export class AdminUserService {
   }
 
   /**
+   * POST /api/v1/admin/users/{id}/set-password
+   * Administratively set password directly. Super Admin only.
+   */
+  async setPassword(
+    id: number | string,
+    payload: {
+      password: string;
+      password_confirmation: string;
+      force_password_change?: boolean;
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/users/${id}/set-password`, payload);
+      return res?.data || res;
+    }
+    return { success: true };
+  }
+
+  /**
+   * POST /api/v1/admin/users/{id}/send-reset-link
+   * Send single-use expiring password reset link. Super Admin only.
+   */
+  async sendResetLink(
+    id: number | string,
+    payload?: {
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/users/${id}/send-reset-link`, payload || {});
+      return res?.data || res;
+    }
+    return { success: true };
+  }
+
+  /**
+   * POST /api/v1/admin/administrators/{id}/resend-invitation
+   * Resend account onboarding invitation to administrator. Super Admin only.
+   */
+  async resendInvitation(id: number | string): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/administrators/${id}/resend-invitation`);
+      return res?.data || res;
+    }
+    return { success: true };
+  }
+
+  /**
    * POST /api/v1/admin/administrators/{id}/reset-password
    */
-  async resetPassword(id: number | string, password: string): Promise<void> {
+  async resetPassword(
+    id: number | string,
+    password: string,
+    options?: {
+      password_confirmation?: string;
+      force_password_change?: boolean;
+      reason?: string;
+      confirm_super_admin?: boolean;
+    }
+  ): Promise<void> {
     if (!isFrontendOnly()) {
-      await apiClient.post<any>(`/admin/administrators/${id}/reset-password`, { password });
+      await apiClient.post<any>(`/admin/administrators/${id}/set-password`, {
+        password,
+        password_confirmation: options?.password_confirmation || password,
+        force_password_change: options?.force_password_change ?? true,
+        reason: options?.reason,
+        confirm_super_admin: options?.confirm_super_admin,
+      });
       return;
     }
   }

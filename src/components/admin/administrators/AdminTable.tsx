@@ -27,6 +27,7 @@ export interface AdminTableProps {
   onAssignRoles: (admin: AdminUserRecord) => void;
   onInspectPermissions: (admin: AdminUserRecord) => void;
   onResetPassword: (admin: AdminUserRecord) => void;
+  onResendInvitation?: (admin: AdminUserRecord) => void;
   onToggleStatus: (admin: AdminUserRecord) => void;
   onDelete: (admin: AdminUserRecord) => void;
   togglingId?: string | number | null;
@@ -40,6 +41,7 @@ export default function AdminTable({
   onAssignRoles,
   onInspectPermissions,
   onResetPassword,
+  onResendInvitation,
   onToggleStatus,
   onDelete,
   togglingId,
@@ -133,20 +135,44 @@ export default function AdminTable({
 
                     {/* Status Badge */}
                     <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider font-mono ${
-                          admin.status === "active"
-                            ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
-                            : "bg-muted text-muted-foreground border border-border"
-                        }`}
-                      >
+                      <div className="flex flex-col gap-1 items-start">
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            admin.status === "active" ? "bg-emerald-500" : "bg-muted-foreground"
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider font-mono ${
+                            admin.status === "active"
+                              ? "bg-emerald-500/10 text-emerald-500 border border-emerald-500/20"
+                              : admin.status === "pending_activation"
+                              ? "bg-amber-500/10 text-amber-500 border border-amber-500/20"
+                              : "bg-muted text-muted-foreground border border-border"
                           }`}
-                        />
-                        {admin.status}
-                      </span>
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              admin.status === "active"
+                                ? "bg-emerald-500"
+                                : admin.status === "pending_activation"
+                                ? "bg-amber-500 animate-pulse"
+                                : "bg-muted-foreground"
+                            }`}
+                          />
+                          {admin.status === "pending_activation" ? "Pending Setup" : admin.status}
+                        </span>
+
+                        {admin.invitation_status === "failed" && (
+                          <span className="text-[9px] font-mono text-destructive uppercase tracking-wider">
+                            Invite Failed
+                          </span>
+                        )}
+                        {admin.invitation_status === "sent" && admin.status === "pending_activation" && (
+                          <span className="text-[9px] font-mono text-muted-foreground uppercase tracking-wider">
+                            Invite Sent
+                          </span>
+                        )}
+                        {admin.password_change_required && (
+                          <span className="text-[9px] font-mono text-amber-600 dark:text-amber-400 uppercase tracking-wider">
+                            Must Change Pwd
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     {/* Assigned Roles */}
@@ -233,6 +259,7 @@ export default function AdminTable({
                           isToggling={isToggling}
                           onAssignRoles={onAssignRoles}
                           onResetPassword={onResetPassword}
+                          onResendInvitation={onResendInvitation}
                           onToggleStatus={onToggleStatus}
                           onDelete={onDelete}
                         />

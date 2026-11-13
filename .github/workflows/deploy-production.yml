@@ -581,6 +581,20 @@ jobs:
           path: /tmp/pi-visual-regression/
           retention-days: 30
 
+      - name: Run Super Admin Password Management & Admin Onboarding Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running SuperAdminPasswordManagementTest.php and AdminOnboardingEmailAndActivationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/SuperAdminPasswordManagementTest.php tests/Feature/Admin/AdminOnboardingEmailAndActivationTest.php
+
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:
     name: Full-Stack E2E Browser Verification (Real Daemons)
