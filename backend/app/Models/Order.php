@@ -20,9 +20,31 @@ class Order extends Model
     public const CUSTOMER_STATUS_WAITING_FOR_APPROVAL = 'WAITING_FOR_APPROVAL';
     public const CUSTOMER_STATUS_ORDER_CONFIRMED = 'ORDER_CONFIRMED';
     public const CUSTOMER_STATUS_ON_SHIPMENT = 'ON_SHIPMENT';
+    public const CUSTOMER_STATUS_DELIVERED = 'DELIVERED';
+    public const CUSTOMER_STATUS_CANCELLED = 'CANCELLED';
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Order $order) {
+            // Guard: Direct soft-delete or hard-delete of an already delivered order is strictly blocked.
+            // Delivered orders represent completed commercial export transactions and cannot disappear.
+            // Any physical return or cancellation must be executed by a Super Admin through the
+            // approved delivered-order return workflow with mandatory physical receipt certification.
+            if ($order->status === 'delivered') {
+                throw new \DomainException(
+                    "Delivered order #{$order->order_number} cannot be deleted. Delivered orders must be processed via the Super Admin return/cancellation workflow with physical receipt verification."
+                );
+            }
+
+            // Safely restore physical inventory if previously deducted and not yet restored
+            $effectiveUser = auth()->id() ?? User::where('role', 'admin')->value('id') ?? $order->user_id;
+            $order->restoreInventory($effectiveUser, "Order #{$order->order_number} deleted, stock restored");
+        });
+    }
 
     protected $appends = [
         'customer_status',
+        'delivery_summary',
     ];
 
     protected $fillable = [
@@ -36,6 +58,7 @@ class Order extends Model
         'currency',
         'subtotal',
         'shipping_cost',
+        'tax_rate',
         'tax_amount',
         'other_charges',
         'discount_amount',
@@ -75,6 +98,7 @@ class Order extends Model
         'last_shipment_error',
         'shipping_quote_id',
         'shipping_snapshot',
+        'document_snapshot',
         'billing_address',
         'payment_method',
         'payment_proof_url',
@@ -91,6 +115,7 @@ class Order extends Model
     protected $casts = [
         'subtotal' => 'decimal:2',
         'shipping_cost' => 'decimal:2',
+        'tax_rate' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'other_charges' => 'decimal:2',
         'discount_amount' => 'decimal:2',
@@ -107,6 +132,7 @@ class Order extends Model
         'balance_due' => 'decimal:2',
         'billing_address' => 'array',
         'shipping_snapshot' => 'array',
+        'document_snapshot' => 'array',
         'payment_details' => 'array',
         'payment_confirmed_at' => 'datetime',
         'last_carrier_update' => 'datetime',
@@ -643,14 +669,27 @@ class Order extends Model
 
     /**
      * Authoritative customer-facing canonical order lifecycle status.
-     * Maps all internal / historical statuses to the 5 canonical customer states:
-     * ORDER_PLACED -> PAYMENT_PENDING -> WAITING_FOR_APPROVAL -> ORDER_CONFIRMED -> ON_SHIPMENT
+     * Maps all internal / historical statuses to canonical customer states:
+     * ORDER_PLACED -> PAYMENT_PENDING -> WAITING_FOR_APPROVAL -> ORDER_CONFIRMED -> ON_SHIPMENT -> DELIVERED (or CANCELLED)
      */
     public function getCustomerStatusAttribute(): string
     {
-        // 5. ON SHIPMENT: actual shipment/fulfillment transition
-        $isShipment = in_array(strtolower((string) $this->fulfillment_status), ['shipped', 'delivered', 'fulfilled', 'partially_shipped'], true)
-            || in_array(strtolower((string) $this->status), ['shipped', 'delivered', 'completed', 'partially_shipped', 'on_shipment'], true)
+        $status = strtolower((string) $this->status);
+        $fulfillment = strtolower((string) $this->fulfillment_status);
+
+        // 1. CANCELLED: Terminal cancellation state
+        if (in_array($status, ['cancelled', 'void', 'canceled'], true)) {
+            return self::CUSTOMER_STATUS_CANCELLED;
+        }
+
+        // 2. DELIVERED: Terminal delivery confirmation state
+        if ($status === 'delivered' || $fulfillment === 'delivered') {
+            return self::CUSTOMER_STATUS_DELIVERED;
+        }
+
+        // 3. ON SHIPMENT: actual shipment/fulfillment transition in transit
+        $isShipment = in_array($fulfillment, ['shipped', 'fulfilled', 'partially_shipped', 'partial'], true)
+            || in_array($status, ['shipped', 'completed', 'partially_shipped', 'on_shipment'], true)
             || (!empty($this->tracking_number) && !empty($this->carrier_status));
 
         if ($isShipment) {
@@ -660,14 +699,14 @@ class Order extends Model
         // 4. ORDER CONFIRMED: payment approved or confirmed by admin
         $isConfirmed = strtolower((string) $this->payment_status) === 'paid'
             || $this->payment_confirmed_at !== null
-            || in_array(strtolower((string) $this->status), ['confirmed', 'in_production', 'ready_to_ship', 'order_confirmed'], true)
-            || (strtolower((string) $this->status) === 'processing' && (strtolower((string) $this->payment_status) === 'paid' || in_array(strtolower((string) $this->payment_method), ['net_30', 'net_60', 'terms'], true)));
+            || in_array($status, ['confirmed', 'in_production', 'ready_to_ship', 'order_confirmed'], true)
+            || ($status === 'processing' && (strtolower((string) $this->payment_status) === 'paid' || in_array(strtolower((string) $this->payment_method), ['net_30', 'net_60', 'terms'], true)));
 
         if ($isConfirmed) {
             return self::CUSTOMER_STATUS_ORDER_CONFIRMED;
         }
 
-        // 3. WAITING FOR APPROVAL: payment proof uploaded, awaiting admin review
+        // 5. WAITING FOR APPROVAL: payment proof uploaded, awaiting admin review
         $isWaitingApproval = strtolower((string) $this->payment_status) === 'payment_submitted'
             || (!empty($this->payment_proof_url) && !in_array(strtolower((string) $this->payment_status), ['paid', 'failed'], true))
             || ($this->relationLoaded('payments') && $this->payments->contains('status', 'submitted'));
@@ -676,13 +715,64 @@ class Order extends Model
             return self::CUSTOMER_STATUS_WAITING_FOR_APPROVAL;
         }
 
-        // 1. ORDER PLACED: initial order creation state
-        if (in_array(strtolower((string) $this->status), ['order_placed', 'placed'], true)) {
+        // 6. ORDER PLACED: initial order creation state
+        if (in_array($status, ['order_placed', 'placed'], true)) {
             return self::CUSTOMER_STATUS_ORDER_PLACED;
         }
 
-        // 2. PAYMENT PENDING: default for newly placed orders awaiting payment submission or re-submission
+        // 7. PAYMENT PENDING: default for newly placed orders awaiting payment submission or re-submission
         return self::CUSTOMER_STATUS_PAYMENT_PENDING;
+    }
+
+    /**
+     * Aggregated item-level delivery progress summary.
+     */
+    /**
+     * Computed delivery summary distinguishing distinct product lines and physical unit quantities.
+     */
+    public function getDeliverySummaryAttribute(): array
+    {
+        $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
+        $totalLines = $items->count();
+        $deliveredLines = $items->filter(fn ($item) => ($item->fulfillment_status ?? null) === 'delivered')->count();
+        $remainingLines = max(0, $totalLines - $deliveredLines);
+
+        $totalUnits = (int) $items->sum('quantity');
+        $deliveredUnits = (int) $items->filter(fn ($item) => ($item->fulfillment_status ?? null) === 'delivered')->sum('quantity');
+        $remainingUnits = max(0, $totalUnits - $deliveredUnits);
+
+        return [
+            // Backward-compatible distinct line / style counts
+            'total_items' => $totalLines,
+            'delivered_items' => $deliveredLines,
+            'remaining_items' => $remainingLines,
+            // Explicit style line counts
+            'total_lines' => $totalLines,
+            'delivered_lines' => $deliveredLines,
+            'remaining_lines' => $remainingLines,
+            // Physical piece / unit quantities
+            'total_units' => $totalUnits,
+            'delivered_units' => $deliveredUnits,
+            'remaining_units' => $remainingUnits,
+            // Lifecycle flags (guaranteed false for empty-item orders)
+            'is_partially_delivered' => $deliveredLines > 0 && $remainingLines > 0,
+            'all_delivered' => $totalLines > 0 && $deliveredLines === $totalLines,
+        ];
+    }
+
+    /**
+     * Synchronize child line items to shipped state when parent order reaches shipment.
+     */
+    public function syncItemFulfillmentStates(): void
+    {
+        $isShipped = in_array(strtolower((string) $this->status), ['shipped', 'fulfilled'], true)
+            || in_array(strtolower((string) $this->fulfillment_status), ['shipped', 'fulfilled'], true);
+
+        if ($isShipped) {
+            $this->items()->where('fulfillment_status', 'unfulfilled')->update([
+                'fulfillment_status' => 'shipped',
+            ]);
+        }
     }
 
     /**
@@ -701,6 +791,8 @@ class Order extends Model
             self::CUSTOMER_STATUS_WAITING_FOR_APPROVAL => "Your payment proof has been submitted and is waiting for approval.",
             self::CUSTOMER_STATUS_ORDER_CONFIRMED => "Your payment has been approved and your order is confirmed.",
             self::CUSTOMER_STATUS_ON_SHIPMENT => "Your order has been shipped.",
+            self::CUSTOMER_STATUS_DELIVERED => "Your order has been delivered and signed by consignee.",
+            self::CUSTOMER_STATUS_CANCELLED => "Your order has been cancelled.",
         ];
 
         $message = $customMessage ?: ($canonicalMessages[$stage] ?? "Your order status has been updated.");
@@ -1008,6 +1100,254 @@ class Order extends Model
         $details['inventory_decremented_at'] = now()->toIso8601String();
         if ($canonicalWarehouse) {
             $details['inventory_warehouse_id'] = $canonicalWarehouse->id;
+        }
+        $this->payment_details = $details;
+        $this->save();
+
+        return true;
+    }
+
+    /**
+     * Authoritative atomic inventory restoration.
+     * Restores physical stock ONLY when order actually had inventory decremented
+     * and has not already been restored.
+     * Idempotent: repeated calls safely no-op without double-restoring stock.
+     *
+     * Supports backwards-compatible polymorphic parameter passing:
+     * - restoreInventory(?int $adminUserId = null, ?string $reason = null, bool $isDeliveredReturn = false)
+     * - restoreInventory(bool $isDeliveredReturn)
+     * - restoreInventory(?int $adminUserId, bool $isDeliveredReturn)
+     *
+     * @param int|bool|null $adminUserId The ID of the administrator or customer cancelling/deleting, or boolean flag
+     * @param string|bool|null $reason Audit reason for inventory adjustment, or boolean flag
+     * @param bool $isDeliveredReturn Explicitly certified delivered-order return
+     * @return bool True if inventory was restored, false if already restored, never decremented, or uncertified delivered return
+     */
+    public function restoreInventory(
+        int|bool|null $adminUserId = null,
+        string|bool|null $reason = null,
+        bool $isDeliveredReturn = false
+    ): bool {
+        // Polymorphic parameter resolution
+        if (is_bool($adminUserId)) {
+            $isDeliveredReturn = $adminUserId;
+            $adminUserId = null;
+        } elseif (is_bool($reason)) {
+            $isDeliveredReturn = $reason;
+            $reason = null;
+        }
+
+        // Strict Invariant: Delivered orders CANNOT restore inventory via general cancellation.
+        // They strictly require an authorized Super Admin return certification ($isDeliveredReturn = true).
+        if ($this->status === 'delivered' && !$isDeliveredReturn) {
+            return false;
+        }
+
+        $details = is_array($this->payment_details) ? $this->payment_details : (json_decode($this->payment_details, true) ?: []);
+
+        // Guard: If inventory was never decremented, or if already restored, safely no-op (idempotent)
+        if (empty($details['inventory_decremented']) || !empty($details['inventory_restored'])) {
+            return false;
+        }
+
+        $this->loadMissing(['items']);
+
+        $canonicalWarehouseId = !empty($details['inventory_warehouse_id']) ? (int) $details['inventory_warehouse_id'] : null;
+        $canonicalWarehouse = ($canonicalWarehouseId ? Warehouse::find($canonicalWarehouseId) : null)
+            ?: Warehouse::where('is_active', true)->first();
+
+        $auditReason = $reason ?: "Order #{$this->order_number} cancelled, stock restored";
+
+        $effectiveAdminId = $adminUserId
+            ?: (auth()->id() ?? User::where('role', 'admin')->value('id') ?? User::where('is_super_admin', true)->value('id') ?? ($this->user_id ?? User::first()?->id));
+
+        // Atomically restore physical inventory and record audit trail with pessimistic locking
+        foreach ($this->items as $item) {
+            $qty = (int) $item->quantity;
+            if ($qty <= 0) {
+                continue;
+            }
+
+            $product = $item->product_id ? Product::find($item->product_id) : null;
+            if ($product?->is_preorder) {
+                continue;
+            }
+
+            $packageBreakdown = $item->package_breakdown;
+            if (is_string($packageBreakdown)) {
+                $packageBreakdown = json_decode($packageBreakdown, true);
+            }
+
+            if (!empty($packageBreakdown) && is_array($packageBreakdown)) {
+                foreach ($packageBreakdown as $entry) {
+                    $subQty = (int) ($entry['quantity'] ?? $entry['qty'] ?? 0);
+                    if ($subQty <= 0) continue;
+                    $vId = $entry['product_variant_id'] ?? $entry['variant_id'] ?? null;
+                    if ($vId) {
+                        $variant = ProductVariant::where('id', $vId)->lockForUpdate()->first();
+                        if ($variant) {
+                            $variant->increment('stock', $subQty);
+
+                            $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
+                            $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                            if (!$inv) {
+                                $inv = $invQuery->first();
+                            }
+                            if (!$inv && $canonicalWarehouse) {
+                                $inv = Inventory::firstOrCreate(
+                                    ['product_variant_id' => $variant->id, 'warehouse_id' => $canonicalWarehouse->id],
+                                    ['quantity' => 0]
+                                );
+                            }
+
+                            if ($inv) {
+                                $prevQty = (int) $inv->quantity;
+                                $inv->increment('quantity', $subQty);
+                                $newQty = (int) $inv->fresh()->quantity;
+
+                                if ($effectiveAdminId) {
+                                    AdminInventoryAdjustment::create([
+                                        'inventory_id' => $inv->id,
+                                        'admin_user_id' => $effectiveAdminId,
+                                        'previous_quantity' => $prevQty,
+                                        'adjustment_amount' => $subQty,
+                                        'resulting_quantity' => $newQty,
+                                        'reason' => $auditReason,
+                                    ]);
+                                }
+                            }
+                        }
+                    }
+                }
+                if ($product && $product->stock !== null) {
+                    $product->increment('stock', $qty);
+                }
+            } elseif ($item->product_variant_id) {
+                $variant = ProductVariant::where('id', $item->product_variant_id)->lockForUpdate()->first();
+                if ($variant) {
+                    $variant->increment('stock', $qty);
+
+                    $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
+                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    if (!$inv) {
+                        $inv = $invQuery->first();
+                    }
+                    if (!$inv && $canonicalWarehouse) {
+                        $inv = Inventory::firstOrCreate(
+                            ['product_variant_id' => $variant->id, 'warehouse_id' => $canonicalWarehouse->id],
+                            ['quantity' => 0]
+                        );
+                    }
+
+                    if ($inv) {
+                        $prevQty = (int) $inv->quantity;
+                        $inv->increment('quantity', $qty);
+                        $newQty = (int) $inv->fresh()->quantity;
+
+                        if ($effectiveAdminId) {
+                            AdminInventoryAdjustment::create([
+                                'inventory_id' => $inv->id,
+                                'admin_user_id' => $effectiveAdminId,
+                                'previous_quantity' => $prevQty,
+                                'adjustment_amount' => $qty,
+                                'resulting_quantity' => $newQty,
+                                'reason' => $auditReason,
+                            ]);
+                        }
+                    }
+                }
+                if ($product && $product->stock !== null) {
+                    $product->increment('stock', $qty);
+                }
+            } elseif ($item->product_id) {
+                $variants = ProductVariant::where('product_id', $item->product_id)->lockForUpdate()->get();
+                if ($variants->count() === 1) {
+                    $v = $variants->first();
+                    $v->increment('stock', $qty);
+
+                    $invQuery = Inventory::where('product_variant_id', $v->id)->lockForUpdate();
+                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    if (!$inv) {
+                        $inv = $invQuery->first();
+                    }
+                    if (!$inv && $canonicalWarehouse) {
+                        $inv = Inventory::firstOrCreate(
+                            ['product_variant_id' => $v->id, 'warehouse_id' => $canonicalWarehouse->id],
+                            ['quantity' => 0]
+                        );
+                    }
+
+                    if ($inv) {
+                        $prevQty = (int) $inv->quantity;
+                        $inv->increment('quantity', $qty);
+                        $newQty = (int) $inv->fresh()->quantity;
+
+                        if ($effectiveAdminId) {
+                            AdminInventoryAdjustment::create([
+                                'inventory_id' => $inv->id,
+                                'admin_user_id' => $effectiveAdminId,
+                                'previous_quantity' => $prevQty,
+                                'adjustment_amount' => $qty,
+                                'resulting_quantity' => $newQty,
+                                'reason' => $auditReason,
+                            ]);
+                        }
+                    }
+
+                    if ($product && $product->stock !== null) {
+                        $product->increment('stock', $qty);
+                    }
+                } else {
+                    $invQuery = Inventory::where('product_id', $item->product_id)->lockForUpdate();
+                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    if (!$inv) {
+                        $inv = $invQuery->first();
+                    }
+                    if (!$inv && $canonicalWarehouse) {
+                        $inv = Inventory::firstOrCreate(
+                            ['product_id' => $item->product_id, 'warehouse_id' => $canonicalWarehouse->id],
+                            ['quantity' => 0]
+                        );
+                    }
+
+                    if ($inv) {
+                        $prevQty = (int) $inv->quantity;
+                        $inv->increment('quantity', $qty);
+                        $newQty = (int) $inv->fresh()->quantity;
+
+                        if ($effectiveAdminId) {
+                            AdminInventoryAdjustment::create([
+                                'inventory_id' => $inv->id,
+                                'admin_user_id' => $effectiveAdminId,
+                                'previous_quantity' => $prevQty,
+                                'adjustment_amount' => $qty,
+                                'resulting_quantity' => $newQty,
+                                'reason' => $auditReason,
+                            ]);
+                        }
+                    }
+
+                    if ($product && $product->stock !== null) {
+                        $product->increment('stock', $qty);
+                    }
+                }
+            }
+
+            // If product was sold out, recheck available stock and restore purchasability
+            if ($product && $product->is_sold_out && $product->fresh()->getTotalAvailableStock() > 0) {
+                $product->update(['is_sold_out' => false]);
+            }
+        }
+
+        $details['inventory_decremented'] = false;
+        $details['inventory_restored'] = true;
+        $details['inventory_restored_at'] = now()->toIso8601String();
+        if ($isDeliveredReturn) {
+            $details['delivered_return_confirmed'] = true;
+            $details['delivered_return_restored_at'] = now()->toIso8601String();
+        }
+        if ($effectiveAdminId) {
+            $details['inventory_restored_by'] = $effectiveAdminId;
         }
         $this->payment_details = $details;
         $this->save();

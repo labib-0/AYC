@@ -79,9 +79,9 @@ Orders transition through rigorous commercial fulfillment states recorded in `or
 | **`receipt_uploaded`**| `payment_verified`, `cancelled` | Buyer has uploaded a SWIFT bank wire receipt image/PDF. Admin receives verification prompt. |
 | **`payment_verified`**| `processing`, `cancelled` | Export finance department has confirmed receipt of funds in corporate bank account. |
 | **`processing`** | `shipped`, `cancelled`, `refunded` | Factory floor is packing master export cartons, applying shipping marks, and preparing Bill of Lading. |
-| **`shipped`** | `delivered`, `cancelled` | Consignment handed to freight carrier (Aramex, Akij Ocean, or DHL). Tracking number assigned. |
-| **`delivered`** | `refunded` | Goods arrived at destination port or customer warehouse. Commercial export cycle completed. |
-| **`cancelled`** | *Terminal* | Order voided. Held warehouse stock is atomically restored. Attributed manager commission is zeroed out. |
+| **`shipped`** | `delivered`, `cancelled` | Consignment handed to freight carrier (Aramex, Akij Ocean, or DHL). Tracking number assigned. Line items can be marked Delivered individually. |
+| **`delivered`** | `cancelled` *(Super Admin Only)*, `refunded` | Goods arrived at destination port or customer warehouse. Commercial export cycle completed. Can only be cancelled by Super Admin with physical return verification. |
+| **`cancelled`** | *Terminal* | Order voided. Held or returned warehouse stock is atomically restored. Attributed manager commission is zeroed out. |
 | **`refunded`** | *Terminal* | Formal credit note issued. Commercial accounting reversals recorded. |
 
 ---
@@ -161,3 +161,71 @@ Transactional notifications are orchestrated by `App\Services\Mail\OrderEmailSer
   4. `Order Shipped`: Dispatches freight carrier tracking links and Commercial Invoice.
   5. `Order Cancelled`: Confirms cancellation and stock release.
 - **Audit Logging**: Every email dispatch records `order_id`, `recipient_email`, `email_type`, `sent_at`, and `status` (`'sent'`, `'failed'`) to guarantee zero duplicate transactional emails.
+
+---
+
+## 7. Super Admin Delivered-Order Cancellation & Warehouse Restocking
+
+> [!CRITICAL]
+> **Super Admin Exclusivity & Physical Return Invariant**:
+> In standard B2B commerce, delivered orders represent completed legal title transfers and off-premise physical inventory. To prevent unauthorized inventory manipulation or premature stock inflation, **ONLY a Super Administrator (`users.is_super_admin === true`)** may cancel an order that is in the `'delivered'` state.
+
+### 7.1 Cancellation Authorization Matrix
+- **Regular Admins & Operations Staff**: Strictly barred from cancelling delivered orders (`HTTP 403 Forbidden`). Cancellation action is hidden from UI.
+- **Customers & Buyers**: Strictly barred from cancelling delivered orders (`HTTP 403 Forbidden`).
+- **Super Administrators**: Permitted to cancel delivered orders ONLY when providing:
+  1. A mandatory descriptive cancellation audit reason (`reason: string`).
+  2. An explicit physical receipt certification flag (`confirm_physical_receipt: true`).
+
+### 7.2 Physical Restocking & Audit Trail
+When a Super Admin confirms cancellation:
+1. `Order::restoreInventory(isDeliveredReturn: true)` atomically increments `warehouses` stock and `product_variants.stock` using historical line item breakdowns.
+2. An audit adjustment is recorded in `admin_inventory_adjustments` attributed to the Super Admin.
+3. Order metadata is updated with:
+   - `payment_details.inventory_restored = true`
+   - `payment_details.delivered_return_confirmed = true`
+   - `payment_details.delivered_return_restored_at = <timestamp>`
+4. **Financial Decoupling**: Order cancellation physical restock does NOT automatically issue cash or wire refund; financial accounting reversals remain independently managed via the formal Refund / Credit Note lifecycle.
+
+---
+
+## 8. Product Line-Item Delivery Tracking & Parent Order Aggregation
+
+Global wholesale orders frequently ship in staggered consignments or multi-carton air/ocean batches. Authorized admins can deliver individual product lines within an order:
+
+- **Endpoint**: `PATCH /api/v1/admin/orders/{id}/items/{itemId}/delivery`
+- **Permissions**: Requires `order.update_status`, `order.update_fulfillment`, `order.mark_delivered`, or Super Admin status.
+
+### 8.1 Parent Fulfillment Aggregation Logic
+1. **0 Items Delivered**: Parent order remains `status: 'shipped'`, `fulfillment_status: 'shipped'`. Canonical customer status is `ON_SHIPMENT`.
+2. **Partial Delivery (1 to $N-1$ of $N$ items delivered)**:
+   - Target item updated to `fulfillment_status: 'delivered'`, `delivered_at: now()`, `delivered_by_admin_id: $admin->id`.
+   - Parent order `fulfillment_status` transitions to `'partial'`.
+   - Parent order `status` strictly remains `'shipped'`.
+   - Customer canonical lifecycle status strictly remains `'ON_SHIPMENT'`.
+   - Computed `delivery_summary` exposes:
+     - `total_items`: Total distinct style lines.
+     - `delivered_items`: Count of delivered lines.
+     - `remaining_items`: Count of styles still in transit.
+     - `is_partially_delivered: true`.
+     - `all_delivered: false`.
+3. **Full Delivery ($N$ of $N$ items delivered)**:
+   - Final line item marked delivered.
+   - Parent order status automatically transitions to `status: 'delivered'`.
+   - Parent order fulfillment status automatically transitions to `fulfillment_status: 'delivered'`.
+   - Customer canonical status automatically transitions to `'DELIVERED'`.
+   - Customer delivery notification dispatched.
+   - `delivery_summary.all_delivered: true`, `is_partially_delivered: false`.
+
+---
+
+## 9. Customer Canonical Lifecycle & Presentation
+
+The customer dashboard presents an authoritative, simplified 6-stage lifecycle (`CANONICAL_TIMELINE_STAGES`):
+1. **`ORDER_PLACED`**: Order recorded; awaiting payment selection.
+2. **`PAYMENT_PENDING`**: Proforma Invoice generated; awaiting SWIFT wire or payment slip.
+3. **`WAITING_FOR_APPROVAL`**: Payment slip submitted; under review by export finance.
+4. **`ORDER_CONFIRMED`**: Payment confirmed or trade terms active; in factory production.
+5. **`ON_SHIPMENT`**: Master cartons dispatched; tracking active. Displays `"Partially Delivered (X/Y styles)"` when partial items have arrived.
+6. **`DELIVERED`**: All product styles delivered and accepted.
+- **`CANCELLED`**: Terminal cancellation state. If inventory was restocked post-delivery, explicitly indicates *"Physical return verified: Super Admin confirmed warehouse receipt and restocked returned merchandise."*

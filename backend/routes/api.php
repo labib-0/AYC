@@ -45,6 +45,7 @@ use App\Http\Controllers\Api\V1\PublicFormSubmissionController;
 use App\Http\Controllers\Api\V1\Admin\AdminFormSubmissionController;
 use App\Http\Controllers\Api\V1\GeolocationController;
 use App\Http\Controllers\Api\V1\Internal\InternalStorefrontAccessController;
+use App\Http\Controllers\Api\V1\Admin\AdminDocumentSettingsController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -285,6 +286,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/merge', [CartController::class, 'merge']);
         Route::put('/items', [CartController::class, 'updateItem']);
         Route::put('/{id}', [CartController::class, 'updateItem']);
+        Route::delete('/items/bulk', [CartController::class, 'bulkRemoveItems']);
+        Route::post('/items/bulk-delete', [CartController::class, 'bulkRemoveItems']);
         Route::delete('/items', [CartController::class, 'removeItem']);
         Route::delete('/{id}', [CartController::class, 'removeItem']);
         Route::delete('/', [CartController::class, 'clear']);
@@ -557,6 +560,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:order.update_status');
         Route::patch('/orders/{id}/fulfillment', [AdminOrderController::class, 'updateFulfillment'])
             ->middleware('permission:order.update_fulfillment');
+        Route::patch('/orders/{id}/items/{itemId}/delivery', [AdminOrderController::class, 'deliverItem'])
+            ->middleware('permission:order.update_status');
         Route::patch('/orders/{id}/shipping-quote', [AdminOrderController::class, 'updateShippingQuote'])
             ->middleware('permission:order.shipping.update');
         Route::post('/orders/{id}/payment-proof', [OrderController::class, 'uploadPaymentProof']);
@@ -665,6 +670,14 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:settings.view');
         Route::put('/settings/business', [AdminSettingsController::class, 'updateBusinessSettings'])
             ->middleware('permission:settings.edit');
+
+        // Centralized Commercial Document Management & Dynamic Tax Engine
+        Route::get('/document-settings', [AdminDocumentSettingsController::class, 'getSettings'])
+            ->middleware('permission:documents.manage');
+        Route::put('/document-settings', [AdminDocumentSettingsController::class, 'updateSettings'])
+            ->middleware('permission:documents.manage');
+        Route::post('/document-settings/preview', [AdminDocumentSettingsController::class, 'previewCalculation'])
+            ->middleware('permission:documents.manage');
 
         // Admin Legal Pages Management
         Route::get('/legal', [AdminSettingsController::class, 'getLegalPages'])

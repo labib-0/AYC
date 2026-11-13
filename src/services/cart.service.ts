@@ -493,6 +493,53 @@ export class CartService {
   }
 
   /**
+   * Authoritatively remove multiple items from active cart via single bulk API call:
+   * DELETE /api/v1/cart/items/bulk with { "item_ids": [101, 102] }
+   */
+  async bulkRemoveItems(itemIds: (string | number)[]): Promise<CartData> {
+    if (!itemIds || itemIds.length === 0) {
+      return this.getCart();
+    }
+
+    const numericIds = itemIds
+      .map((id) => (typeof id === "number" ? id : parseInt(String(id), 10)))
+      .filter((id) => !isNaN(id) && id > 0);
+
+    const stringIds = new Set(itemIds.map(String));
+
+    if (!isFrontendOnly() && numericIds.length > 0) {
+      try {
+        const res = await apiClient.delete<any>("/cart/items/bulk", {
+          body: { item_ids: numericIds },
+        });
+        const cartData = res?.data || res;
+        if (cartData && Array.isArray(cartData.items)) {
+          const normalizedItems = cartData.items.map((i: any) => this.normalizeCartItem(i));
+          this.saveLocal(normalizedItems);
+          const total_items = normalizedItems.length;
+          const total_units = normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
+          const subtotal = normalizedItems.reduce((sum: number, item: any) => sum + (((item.unit_price ?? item.product?.price) || 0) * item.quantity), 0);
+          return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
+        }
+      } catch (err) {
+        console.error("Bulk remove items API request failed:", err);
+        throw err;
+      }
+    }
+
+    // Local / fallback removal
+    const current = await this.getCart();
+    const remainingItems = current.items.filter(
+      (item) => !stringIds.has(String(item.id)) && !stringIds.has(String(item.product_id))
+    );
+    this.saveLocal(remainingItems);
+    const total_items = remainingItems.length;
+    const total_units = remainingItems.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+    const subtotal = remainingItems.reduce((sum, item) => sum + (((item.unit_price ?? item.product?.price) || 0) * item.quantity), 0);
+    return { items: remainingItems, total_items, total_units, subtotal, currency: "USD" };
+  }
+
+  /**
    * Merge guest cart upon user login
    */
   async mergeGuestCart(): Promise<CartData | null> {

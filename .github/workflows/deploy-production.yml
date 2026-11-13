@@ -174,6 +174,16 @@ jobs:
           echo "▶ Running Bangladesh storefront access control audit tests..."
           npx tsx tests/admin-homepage-bangladesh-storefront-access.test.ts
 
+      - name: Delivered Order Cancellation & Item Delivery Tests
+        run: |
+          echo "▶ Running delivered order cancellation and item delivery tests..."
+          npx tsx tests/delivered-cancellation-and-item-delivery.test.ts
+
+      - name: Orders Dashboard Status & Bulk Cart Tests
+        run: |
+          echo "▶ Running orders dashboard status and bulk cart tests..."
+          npx tsx tests/orders-dashboard-status-and-bulk-cart.test.ts
+
       - name: Next.js Production Build
         run: |
           echo "▶ Compiling Next.js production build (npm run build)..."
@@ -445,6 +455,131 @@ jobs:
         run: |
           echo "▶ Running AdminStorefrontPreviewGrantTest.php, StorefrontCountryAccessTest.php, ApiRoutePolicyMatrixTest.php, and AdminPreviewE2ESeederTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Security/AdminStorefrontPreviewGrantTest.php tests/Feature/Security/StorefrontCountryAccessTest.php tests/Feature/Security/ApiRoutePolicyMatrixTest.php tests/Feature/Security/AdminPreviewE2ESeederTest.php
+
+      - name: Run Canonical Customer Order Lifecycle Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CanonicalCustomerOrderLifecycleTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/CanonicalCustomerOrderLifecycleTest.php
+
+      - name: Run Order Inventory Lifecycle & Restoration Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderInventoryLifecycleAndRestorationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderInventoryLifecycleAndRestorationTest.php
+
+      - name: Run Delivered Order Cancellation & Item Delivery Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running DeliveredOrderCancellationAndItemDeliveryTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php
+
+      - name: Run Order Item Delivery Migration Upgrade & Backfill Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderItemDeliveryMigrationUpgradeTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderItemDeliveryMigrationUpgradeTest.php
+
+      - name: Run Commercial Document Management & Dynamic Tax Engine Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running Commercial Document & Dynamic Tax Engine tests in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Documents/DocumentSettingsApiTest.php tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php tests/Feature/Documents/DocumentMigrationUpgradeTest.php tests/Feature/Documents/CommercialInvoiceConsistencyTest.php tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
+
+      - name: Run Proforma Invoice Consistency Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running ProformaInvoiceConsistencyTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Documents/ProformaInvoiceConsistencyTest.php
+
+      - name: Proforma Invoice Blade-to-Dompdf Visual Regression
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running Proforma Invoice Blade-to-Dompdf Visual Regression..."
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          PR_NUMBER="${{ github.event.pull_request.number }}"
+          PR_HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          RENDERED_TREE_SHA="${{ github.sha }}"
+
+          # If PR_HEAD_SHA is empty (e.g. push event or workflow_dispatch), fallback to GITHUB_SHA
+          if [ -z "${PR_HEAD_SHA}" ]; then
+            PR_HEAD_SHA="${GITHUB_SHA}"
+          fi
+
+          # If BASE_SHA is empty (e.g. push event or workflow_dispatch), fallback to origin/main or merge-base
+          if [ -z "${BASE_SHA}" ]; then
+            echo "ℹ No pull_request base SHA found; attempting git merge-base with origin/main..."
+            git fetch --depth=100 origin main 2>/dev/null || true
+            BASE_SHA=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse origin/main 2>/dev/null || git rev-parse HEAD~1)
+            echo "ℹ Resolved base SHA: ${BASE_SHA}"
+          fi
+
+          cd "$GITHUB_WORKSPACE"
+          bash scripts/run-pi-visual-regression.sh "${BASE_SHA}" "${PR_NUMBER:-0}" "${PR_HEAD_SHA}" "${RENDERED_TREE_SHA}"
+
+      - name: Upload Proforma Invoice Visual Regression Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-visual-regression-artifacts
+          path: /tmp/pi-visual-regression/
+          retention-days: 30
 
       - name: Run Super Admin Password Management & Admin Onboarding Backend Tests
         working-directory: backend

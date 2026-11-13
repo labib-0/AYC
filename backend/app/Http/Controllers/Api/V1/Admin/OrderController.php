@@ -66,17 +66,40 @@ class OrderController extends ApiController
             $query->where('payment_method', $request->input('payment_method'));
         }
 
+        // Filter by order source (online storefront vs POS counter)
+        if ($request->filled('order_source') && $request->input('order_source') !== 'all') {
+            $orderSource = strtolower(trim((string) $request->input('order_source')));
+            if ($orderSource === 'pos') {
+                $query->where('order_source', 'pos');
+            } elseif (in_array($orderSource, ['storefront', 'online', 'web'], true)) {
+                $query->where(function ($q) {
+                    $q->whereNull('order_source')
+                      ->orWhere('order_source', 'storefront')
+                      ->orWhere('order_source', 'online');
+                });
+            } else {
+                $query->where('order_source', $orderSource);
+            }
+        }
+
         // Filter by canonical customer lifecycle status
         if ($request->filled('customer_status') && $request->input('customer_status') !== 'all') {
             $cStatus = strtoupper($request->input('customer_status'));
             match ($cStatus) {
+                'DELIVERED' => $query->where(function ($q) {
+                    $q->where('status', 'delivered')
+                      ->orWhere('fulfillment_status', 'delivered');
+                }),
                 'ON_SHIPMENT' => $query->where(function ($q) {
-                    $q->whereIn('fulfillment_status', ['shipped', 'delivered', 'fulfilled', 'partially_shipped'])
-                      ->orWhereIn('status', ['shipped', 'delivered', 'completed', 'partially_shipped', 'on_shipment'])
-                      ->orWhere(function ($q2) {
-                          $q2->whereNotNull('tracking_number')->where('tracking_number', '!=', '')
-                             ->whereNotNull('carrier_status')->where('carrier_status', '!=', '');
-                      });
+                    $q->where(function ($sub) {
+                        $sub->whereIn('fulfillment_status', ['shipped', 'fulfilled', 'partially_shipped'])
+                            ->orWhereIn('status', ['shipped', 'completed', 'partially_shipped', 'on_shipment'])
+                            ->orWhere(function ($q2) {
+                                $q2->whereNotNull('tracking_number')->where('tracking_number', '!=', '')
+                                   ->whereNotNull('carrier_status')->where('carrier_status', '!=', '');
+                            });
+                    })->where('status', '!=', 'delivered')
+                      ->where('fulfillment_status', '!=', 'delivered');
                 }),
                 'ORDER_CONFIRMED' => $query->where(function ($q) {
                     $q->where(function ($q2) {
@@ -84,7 +107,7 @@ class OrderController extends ApiController
                            ->orWhereNotNull('payment_confirmed_at')
                            ->orWhereIn('status', ['confirmed', 'in_production', 'ready_to_ship', 'order_confirmed']);
                     })->whereNotIn('fulfillment_status', ['shipped', 'delivered', 'fulfilled', 'partially_shipped'])
-                      ->whereNotIn('status', ['shipped', 'delivered', 'completed', 'partially_shipped', 'on_shipment']);
+                      ->whereNotIn('status', ['shipped', 'delivered', 'completed', 'partially_shipped', 'on_shipment', 'cancelled']);
                 }),
                 'WAITING_FOR_APPROVAL' => $query->where(function ($q) {
                     $q->where(function ($q2) {
@@ -98,17 +121,19 @@ class OrderController extends ApiController
                                $qp->where('status', 'submitted');
                            });
                     })->whereNotIn('payment_status', ['paid'])
-                      ->whereNull('payment_confirmed_at');
+                      ->whereNull('payment_confirmed_at')
+                      ->where('status', '!=', 'cancelled');
                 }),
                 'ORDER_PLACED' => $query->whereIn('status', ['order_placed', 'placed']),
                 'PAYMENT_PENDING' => $query->where(function ($q) {
-                    $q->whereNotIn('status', ['order_placed', 'placed'])
+                    $q->whereNotIn('status', ['order_placed', 'placed', 'cancelled'])
                       ->whereNotIn('payment_status', ['paid', 'payment_submitted'])
                       ->whereNull('payment_confirmed_at')
                       ->where(function ($q2) {
                           $q2->whereNull('payment_proof_url')->orWhere('payment_proof_url', '');
                       });
                 }),
+                'CANCELLED' => $query->where('status', 'cancelled'),
                 default => null,
             };
         }
@@ -253,6 +278,8 @@ class OrderController extends ApiController
         $validated = $request->validate([
             'status' => ['required', 'string', 'in:pending,processing,confirmed,shipped,delivered,cancelled,refunded'],
             'note' => ['nullable', 'string', 'max:500'],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'confirm_physical_receipt' => ['nullable', 'boolean'],
             'shipping_fee' => ['nullable', 'numeric', 'min:0'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0'],
         ]);
@@ -260,20 +287,37 @@ class OrderController extends ApiController
         $newStatus = $validated['status'];
         $oldStatus = $order->status;
         $admin = $request->user();
-        $note = $validated['note'] ?? "Status updated from {$oldStatus} to {$newStatus} by admin.";
+        $cancellationReason = trim((string) ($request->input('reason') ?? $validated['note'] ?? ''));
+        $note = $validated['note'] ?? ($cancellationReason ?: "Status updated from {$oldStatus} to {$newStatus} by admin.");
 
-        // Validate state transitions
+        // Validate state transitions (Super Admin exclusively permitted to transition delivered -> cancelled)
         $validTransitions = [
             'pending' => ['processing', 'shipped', 'cancelled'],
             'processing' => ['shipped', 'delivered', 'cancelled'],
             'shipped' => ['delivered', 'cancelled', 'refunded'],
-            'delivered' => ['refunded'],
+            'delivered' => $admin->isSuperAdmin() ? ['cancelled', 'refunded'] : ['refunded'],
             'cancelled' => [], // terminal
             'refunded' => [],
         ];
 
         if ($oldStatus === $newStatus) {
             return $this->success(new OrderResource($order->load(['items', 'payments', 'statusEvents'])), 'Order status unchanged');
+        }
+
+        // Strict Super Admin and Physical Receipt Gate for Delivered Order Cancellation (Requirement A)
+        if ($oldStatus === 'delivered' && $newStatus === 'cancelled') {
+            if (!$admin->isSuperAdmin()) {
+                return $this->forbidden("Forbidden: Only Super Administrators have authority to cancel delivered orders.");
+            }
+
+            if ($cancellationReason === '') {
+                return $this->error("A non-empty cancellation reason is required to cancel a delivered order.", 422);
+            }
+
+            $confirmPhysicalReceipt = filter_var($request->input('confirm_physical_receipt'), FILTER_VALIDATE_BOOLEAN);
+            if (!$confirmPhysicalReceipt) {
+                return $this->error("Delivered orders require explicit confirmation that returned goods have been physically received (confirm_physical_receipt: true).", 422);
+            }
         }
 
         // Enforce state transition permissions
@@ -308,7 +352,12 @@ class OrderController extends ApiController
             return $this->error("Invalid status transition from '{$oldStatus}' to '{$newStatus}'.", 422);
         }
 
-        DB::transaction(function () use ($order, $oldStatus, $newStatus, $admin, $note, $request) {
+        DB::transaction(function () use ($order, $oldStatus, $newStatus, $admin, $note, $cancellationReason, $request) {
+            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+            if ($lockedOrder->status !== $oldStatus) {
+                throw new \DomainException("Order status was concurrently modified by another process (current status: {$lockedOrder->status}).");
+            }
+
             $updateData = ['status' => $newStatus];
 
             if ($request->has('shipping_fee') || $request->has('shipping_cost')) {
@@ -316,73 +365,62 @@ class OrderController extends ApiController
                 if ($feeVal !== null && $feeVal !== '') {
                     $fee = max(0.0, round((float) $feeVal, 2));
                     $updateData['shipping_cost'] = $fee;
-                    $newTotal = max(0.0, round((float) $order->subtotal - (float) $order->discount_amount + $fee, 2));
+                    $newTotal = max(0.0, round((float) $lockedOrder->subtotal - (float) $lockedOrder->discount_amount + $fee, 2));
                     $updateData['total_amount'] = $newTotal;
-                    if (strtolower((string) $order->payment_status) === 'paid') {
+                    if (strtolower((string) $lockedOrder->payment_status) === 'paid') {
                         $updateData['paid_amount'] = $newTotal;
                         $updateData['balance_due'] = 0.00;
                     } else {
-                        $updateData['balance_due'] = max(0.0, round($newTotal - (float) ($order->paid_amount ?? 0), 2));
+                        $updateData['balance_due'] = max(0.0, round($newTotal - (float) ($lockedOrder->paid_amount ?? 0), 2));
                     }
                 }
             }
-
-            $order->update($updateData);
 
             // If moving to cancelled from an active status, restore stock ONLY if it was previously decremented
             if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
-                $details = is_array($order->payment_details) ? $order->payment_details : (json_decode($order->payment_details, true) ?: []);
-                if (!empty($details['inventory_decremented'])) {
-                    foreach ($order->items as $item) {
-                        if ($item->product_variant_id) {
-                            ProductVariant::where('id', $item->product_variant_id)->increment('stock', $item->quantity);
-                            $inv = \App\Models\Inventory::where('product_variant_id', $item->product_variant_id)->first();
-                            if ($inv) {
-                                $prev = (int) $inv->quantity;
-                                $inv->increment('quantity', $item->quantity);
-                                $newQ = (int) $inv->fresh()->quantity;
-                                \App\Models\AdminInventoryAdjustment::create([
-                                    'inventory_id' => $inv->id,
-                                    'admin_user_id' => $admin->id,
-                                    'previous_quantity' => $prev,
-                                    'adjustment_amount' => (int) $item->quantity,
-                                    'resulting_quantity' => $newQ,
-                                    'reason' => "Order #{$order->order_number} cancelled, stock restored",
-                                ]);
-                            }
-                        } elseif ($item->product_id) {
-                            \App\Models\Product::where('id', $item->product_id)->increment('stock', $item->quantity);
-                            $inv = \App\Models\Inventory::where('product_id', $item->product_id)->first();
-                            if ($inv) {
-                                $prev = (int) $inv->quantity;
-                                $inv->increment('quantity', $item->quantity);
-                                $newQ = (int) $inv->fresh()->quantity;
-                                \App\Models\AdminInventoryAdjustment::create([
-                                    'inventory_id' => $inv->id,
-                                    'admin_user_id' => $admin->id,
-                                    'previous_quantity' => $prev,
-                                    'adjustment_amount' => (int) $item->quantity,
-                                    'resulting_quantity' => $newQ,
-                                    'reason' => "Order #{$order->order_number} cancelled, stock restored",
-                                ]);
-                            }
-                        }
-                    }
-                    $details['inventory_decremented'] = false;
-                    $order->payment_details = $details;
-                    $order->save();
+                if ($oldStatus === 'delivered') {
+                    $updateData['fulfillment_status'] = 'returned';
+                    $lockedOrder->restoreInventory($admin->id, "Post-delivery return: Order #{$lockedOrder->order_number} cancelled by Super Admin ({$cancellationReason})", true);
+                } else {
+                    $lockedOrder->restoreInventory($admin->id, "Order #{$lockedOrder->order_number} cancelled by admin, stock restored");
                 }
             }
 
-            OrderStatusEvent::create([
-                'order_id' => $order->id,
-                'user_id' => $admin->id,
-                'event_type' => "status_changed_to_{$newStatus}",
-                'message' => $note,
-            ]);
+            // Synchronize child item fulfillment states
+            if ($newStatus === 'shipped') {
+                $updateData['fulfillment_status'] = 'shipped';
+                $lockedOrder->items()->where('fulfillment_status', 'unfulfilled')->update([
+                    'fulfillment_status' => 'shipped',
+                ]);
+            } elseif ($newStatus === 'delivered') {
+                $updateData['fulfillment_status'] = 'delivered';
+                $lockedOrder->items()->where('fulfillment_status', '!=', 'delivered')->update([
+                    'fulfillment_status' => 'delivered',
+                    'delivered_at' => now(),
+                    'delivered_by_admin_id' => $admin->id,
+                ]);
+            }
 
-            ActivityLogger::log('order.status_changed', $order, [
-                'order_number' => $order->order_number,
+            $lockedOrder->update($updateData);
+
+            if ($oldStatus === 'delivered' && $newStatus === 'cancelled') {
+                OrderStatusEvent::create([
+                    'order_id' => $lockedOrder->id,
+                    'user_id' => $admin->id,
+                    'event_type' => 'delivered_order_cancelled_and_returned',
+                    'message' => "Delivered order cancelled and returned by Super Admin. Physical return confirmed. Reason: {$cancellationReason}",
+                ]);
+            } else {
+                OrderStatusEvent::create([
+                    'order_id' => $lockedOrder->id,
+                    'user_id' => $admin->id,
+                    'event_type' => "status_changed_to_{$newStatus}",
+                    'message' => $note,
+                ]);
+            }
+
+            ActivityLogger::log('order.status_changed', $lockedOrder, [
+                'order_number' => $lockedOrder->order_number,
                 'old_status' => $oldStatus,
                 'new_status' => $newStatus,
                 'note' => $note,
@@ -403,7 +441,9 @@ class OrderController extends ApiController
         }
 
         // Dispatch canonical lifecycle notification
-        if (in_array($newStatus, ['shipped', 'delivered'], true)) {
+        if ($newStatus === 'delivered') {
+            $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_DELIVERED);
+        } elseif ($newStatus === 'shipped') {
             $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_ON_SHIPMENT);
         } elseif ($newStatus === 'confirmed') {
             $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_ORDER_CONFIRMED);
@@ -414,6 +454,11 @@ class OrderController extends ApiController
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::error("Failed to queue order confirmed email for Order #{$order->order_number}: " . $e->getMessage());
             }
+        } elseif ($newStatus === 'cancelled') {
+            $msg = $oldStatus === 'delivered'
+                ? "Your delivered order has been returned and cancelled. Reason: {$cancellationReason}"
+                : $note;
+            $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_CANCELLED, $msg);
         }
 
         return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])), 'Order status updated successfully');
@@ -434,18 +479,18 @@ class OrderController extends ApiController
         })->firstOrFail();
 
         $validated = $request->validate([
-            'fulfillment_status' => ['required', 'string', 'in:unfulfilled,partial,fulfilled,shipped'],
+            'fulfillment_status' => ['required', 'string', 'in:unfulfilled,partial,fulfilled,shipped,delivered'],
             'tracking_number' => ['nullable', 'string', 'max:100'],
             'carrier' => ['nullable', 'string', 'max:100'],
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
-        // Section 2 & 3: Cannot fulfill or ship order before payment approval or before confirmation
-        if (in_array($validated['fulfillment_status'], ['shipped', 'fulfilled'], true)) {
+        // Section 2 & 3: Cannot fulfill, ship, or deliver order before payment approval or before confirmation
+        if (in_array($validated['fulfillment_status'], ['shipped', 'fulfilled', 'delivered'], true)) {
             if (strtolower((string) $order->payment_status) !== 'paid' && !in_array(strtolower((string) $order->payment_method), ['net_30', 'net_60', 'terms'], true)) {
-                return $this->error("Cannot fulfill or ship order before payment approval. Payment must be approved first.", 422);
+                return $this->error("Cannot fulfill, ship, or deliver order before payment approval. Payment must be approved first.", 422);
             }
-            if ($order->customer_status !== Order::CUSTOMER_STATUS_ORDER_CONFIRMED && $order->customer_status !== Order::CUSTOMER_STATUS_ON_SHIPMENT) {
+            if (!in_array($order->customer_status, [Order::CUSTOMER_STATUS_ORDER_CONFIRMED, Order::CUSTOMER_STATUS_ON_SHIPMENT, Order::CUSTOMER_STATUS_DELIVERED], true)) {
                 return $this->error("Cannot fulfill or ship order before it is confirmed.", 422);
             }
         }
@@ -464,6 +509,19 @@ class OrderController extends ApiController
 
         $order->update($updateData);
 
+        // Synchronize child order item fulfillment statuses
+        if (in_array($validated['fulfillment_status'], ['shipped', 'fulfilled'], true)) {
+            $order->items()->where('fulfillment_status', 'unfulfilled')->update([
+                'fulfillment_status' => 'shipped',
+            ]);
+        } elseif ($validated['fulfillment_status'] === 'delivered') {
+            $order->items()->where('fulfillment_status', '!=', 'delivered')->update([
+                'fulfillment_status' => 'delivered',
+                'delivered_at' => now(),
+                'delivered_by_admin_id' => $admin->id,
+            ]);
+        }
+
         $msg = "Fulfillment status updated to {$validated['fulfillment_status']}.";
         if (!empty($validated['tracking_number'])) {
             $msg .= " Tracking: {$validated['tracking_number']} ({$validated['carrier']}).";
@@ -477,11 +535,129 @@ class OrderController extends ApiController
         ]);
 
         // Dispatch canonical lifecycle notification
-        if (in_array($validated['fulfillment_status'], ['shipped', 'fulfilled'], true)) {
+        if ($validated['fulfillment_status'] === 'delivered') {
+            $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_DELIVERED);
+        } elseif (in_array($validated['fulfillment_status'], ['shipped', 'fulfilled'], true)) {
             $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_ON_SHIPMENT);
         }
 
         return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])), 'Fulfillment updated successfully');
+    }
+
+    /**
+     * PATCH /api/v1/admin/orders/{id}/items/{itemId}/delivery
+     * Mark an individual shipped line item as Delivered (Requirement B).
+     * Automatically updates parent order fulfillment state upon full delivery.
+     */
+    public function deliverItem(Request $request, int|string $id, int|string $itemId): JsonResponse
+    {
+        $admin = $request->user();
+        if (!$admin || !$admin->isAdmin()) {
+            return $this->unauthorized();
+        }
+
+        if (!$admin->isSuperAdmin() && !$this->authorization->can($admin, 'order.update_status') && !$this->authorization->can($admin, 'order.update_fulfillment') && !$this->authorization->can($admin, 'order.mark_delivered')) {
+            return $this->forbidden("Forbidden: you do not have permission to update item delivery status.");
+        }
+
+        $order = Order::with('items')->where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->lockForUpdate()->firstOrFail();
+
+        // Target item must belong to this order
+        $item = $order->items->firstWhere('id', (int) $itemId);
+        if (!$item) {
+            return $this->error("Order item #{$itemId} not found on Order #{$order->order_number}.", 404);
+        }
+
+        // Cannot modify cancelled or refunded orders
+        if (in_array(strtolower((string) $order->status), ['cancelled', 'refunded'], true)) {
+            return $this->error("Cannot update delivery status on a cancelled or refunded order.", 422);
+        }
+
+        // Parent order must have reached shipped / on_shipment state
+        $parentEligible = in_array(strtolower((string) $order->status), ['shipped', 'delivered'], true)
+            || in_array(strtolower((string) $order->fulfillment_status), ['shipped', 'partial', 'partially_shipped', 'delivered'], true)
+            || in_array($order->customer_status, [Order::CUSTOMER_STATUS_ON_SHIPMENT, Order::CUSTOMER_STATUS_DELIVERED], true);
+
+        if (!$parentEligible) {
+            return $this->error("Cannot mark item as delivered before order has been placed on shipment.", 422);
+        }
+
+        // Idempotency: if already delivered, safe return
+        if ($item->fulfillment_status === 'delivered') {
+            return $this->success(
+                new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])),
+                "Item '{$item->product_name}' was already marked as delivered."
+            );
+        }
+
+        // Section 7 Invariant: Only shipped line items can be marked Delivered
+        if ($item->fulfillment_status !== 'shipped') {
+            return $this->error("Cannot mark item as delivered because it has not been marked as shipped (current item fulfillment: '{$item->fulfillment_status}').", 422);
+        }
+
+        $note = $request->input('note', "Line item '{$item->product_name}' confirmed delivered by admin.");
+
+        DB::transaction(function () use ($order, $item, $admin, $note) {
+            $item->update([
+                'fulfillment_status' => 'delivered',
+                'delivered_at' => now(),
+                'delivered_by_admin_id' => $admin->id,
+            ]);
+
+            OrderStatusEvent::create([
+                'order_id' => $order->id,
+                'user_id' => $admin->id,
+                'event_type' => 'item_delivered',
+                'message' => "Item '{$item->product_name}' (Qty: {$item->quantity}) marked Delivered by {$admin->name}.",
+            ]);
+
+            // Parent status aggregation:
+            // Check if all items belonging to this order are now delivered (prevent vacuous truth if 0 items)
+            $totalItems = $order->items()->count();
+            $remainingUndelivered = $order->items()->where('fulfillment_status', '!=', 'delivered')->count();
+
+            if ($totalItems > 0 && $remainingUndelivered === 0) {
+                // All items delivered -> parent order transitions to delivered
+                $order->update([
+                    'status' => 'delivered',
+                    'fulfillment_status' => 'delivered',
+                ]);
+
+                OrderStatusEvent::create([
+                    'order_id' => $order->id,
+                    'user_id' => $admin->id,
+                    'event_type' => 'fulfillment_delivered',
+                    'message' => "All line items delivered. Order #{$order->order_number} marked as Delivered.",
+                ]);
+
+                $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_DELIVERED);
+            } else {
+                // Some items delivered, some remaining -> parent fulfillment is partial, status remains shipped
+                if ($order->fulfillment_status !== 'partial') {
+                    $order->update([
+                        'fulfillment_status' => 'partial',
+                    ]);
+                }
+            }
+
+            ActivityLogger::log('order.item_delivered', $order, [
+                'order_number' => $order->order_number,
+                'item_id' => $item->id,
+                'product_name' => $item->product_name,
+                'note' => $note,
+            ], $admin);
+        });
+
+        return $this->success(
+            new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])),
+            "Item '{$item->product_name}' marked as Delivered successfully."
+        );
     }
 
     /**

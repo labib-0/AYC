@@ -9,6 +9,7 @@ export interface AdminOrderQueryParams {
   search?: string;
   status?: string;
   customer_status?: string;
+  order_source?: string;
   payment_status?: string;
   fulfillment_status?: string;
   payment_method?: string;
@@ -39,7 +40,7 @@ export const ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
   confirmed: ["processing", "cancelled"],
   processing: ["shipped", "cancelled"],
   shipped: ["delivered"],
-  delivered: ["refunded"],
+  delivered: ["cancelled", "refunded"],
   cancelled: [],
   refunded: [],
 };
@@ -153,6 +154,12 @@ export class AdminOrderService {
     if (params?.customer_status && params.customer_status !== "all") {
       const cStatus = params.customer_status.toUpperCase();
       allOrders = allOrders.filter((o) => {
+        if (cStatus === "DELIVERED") {
+          return o.status === "delivered" || o.fulfillment_status === "delivered";
+        }
+        if (cStatus === "CANCELLED" || cStatus === "CANCELED") {
+          return ["cancelled", "canceled", "void"].includes(o.status);
+        }
         if (cStatus === "ON_SHIPMENT") {
           return ["shipped", "delivered", "fulfilled", "partially_shipped"].includes(o.fulfillment_status || "") ||
             ["shipped", "delivered", "completed", "partially_shipped", "on_shipment"].includes(o.status);
@@ -183,6 +190,19 @@ export class AdminOrderService {
       const to = new Date(params.date_to || params.end_date!).getTime() + 86400000;
       allOrders = allOrders.filter((o) => new Date(o.created_at).getTime() <= to);
     }
+    // 6. Order Source / Channel filter
+    if (params?.order_source && params.order_source !== "all") {
+      const src = params.order_source.toLowerCase();
+      allOrders = allOrders.filter((o) => {
+        if (src === "pos") {
+          return o.order_source === "pos";
+        }
+        if (src === "storefront") {
+          return !o.order_source || o.order_source === "storefront";
+        }
+        return true;
+      });
+    }
 
     const total = allOrders.length;
     const isAll = params?.per_page === "all";
@@ -212,23 +232,159 @@ export class AdminOrderService {
     return order;
   }
 
-  async updateOrderStatus(id: number | string, status: string, note?: string): Promise<OrderRecord> {
+  async updateOrderStatus(
+    id: number | string,
+    status: string,
+    note?: string | { confirm_physical_receipt?: boolean; reason?: string },
+    options?: { confirm_physical_receipt?: boolean; reason?: string }
+  ): Promise<OrderRecord> {
+    let resolvedNote: string | undefined;
+    let resolvedOptions = options;
+
+    if (typeof note === "object" && note !== null) {
+      resolvedOptions = note;
+      resolvedNote = note.reason;
+    } else {
+      resolvedNote = note;
+    }
+
     if (!isFrontendOnly()) {
-      const res = await apiClient.patch<any>(`/admin/orders/${id}/status`, { status, note });
+      const payload: Record<string, any> = { status, note: resolvedNote };
+      if (resolvedOptions?.confirm_physical_receipt !== undefined) {
+        payload.confirm_physical_receipt = resolvedOptions.confirm_physical_receipt;
+      }
+      if (resolvedOptions?.reason) {
+        payload.reason = resolvedOptions.reason;
+      }
+      const res = await apiClient.patch<any>(`/admin/orders/${id}/status`, payload);
       return (res?.data || res) as OrderRecord;
     }
 
     const order = mockStore.getOrderById(String(id));
     if (!order) throw new Error("Order not found");
 
+    const previousStatus = order.status;
     order.status = status as any;
     order.updated_at = new Date().toISOString();
+
+    if (status === "shipped" && order.items) {
+      order.fulfillment_status = "shipped";
+      order.items.forEach((item) => {
+        if (item.fulfillment_status === "unfulfilled" || !item.fulfillment_status) {
+          item.fulfillment_status = "shipped";
+        }
+      });
+    } else if (status === "delivered" && order.items) {
+      order.fulfillment_status = "delivered";
+      order.items.forEach((item) => {
+        if (item.fulfillment_status !== "delivered") {
+          item.fulfillment_status = "delivered";
+          item.delivery_status = "delivered";
+          item.delivered_at = new Date().toISOString();
+        }
+      });
+    } else if (status === "cancelled") {
+      if (!order.payment_details) {
+        order.payment_details = {};
+      }
+      order.payment_details.inventory_restored = true;
+      order.payment_details.inventory_restored_at = new Date().toISOString();
+      if (previousStatus === "delivered" || resolvedOptions?.confirm_physical_receipt) {
+        order.payment_details.delivered_return_confirmed = true;
+        order.payment_details.delivered_return_restored_at = new Date().toISOString();
+      }
+    }
+
     if (!order.status_events) order.status_events = [];
     order.status_events.push({
       id: `ev_${Date.now()}`,
       order_id: order.id,
       event_type: `status_${status}`,
-      message: note || `Order status updated to ${status} by admin.`,
+      message: resolvedNote || `Order status updated to ${status} by admin.`,
+      created_at: new Date().toISOString(),
+    });
+
+    mockStore.saveOrder(order);
+    return order;
+  }
+
+  /**
+   * Mark an individual line item as Delivered (Requirement B).
+   */
+  async deliverOrderItem(
+    orderId: number | string,
+    itemId: number | string,
+    note?: string
+  ): Promise<OrderRecord> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.patch<any>(
+        `/admin/orders/${orderId}/items/${itemId}/delivery`,
+        { note }
+      );
+      return (res?.data || res?.order || res) as OrderRecord;
+    }
+
+    const order = mockStore.getOrderById(String(orderId));
+    if (!order) throw new Error("Order not found");
+
+    const item = (order.items || []).find((i) => String(i.id) === String(itemId));
+    if (!item) throw new Error(`Item #${itemId} not found on order #${orderId}`);
+
+    // If item was already delivered, idempotent return
+    if (item.fulfillment_status === "delivered") {
+      return order;
+    }
+
+    // Invariant: Only shipped items can be marked Delivered
+    if (item.fulfillment_status !== "shipped") {
+      throw new Error(`Cannot mark item as delivered because it has not been marked as shipped (current status: ${item.fulfillment_status || "unfulfilled"}).`);
+    }
+
+    item.fulfillment_status = "delivered";
+    item.delivery_status = "delivered";
+    item.delivered_at = new Date().toISOString();
+
+    const items = order.items || [];
+    const totalLines = items.length;
+    const deliveredLines = items.filter((i) => i.fulfillment_status === "delivered").length;
+    const remainingLines = totalLines - deliveredLines;
+    const allDelivered = totalLines > 0 && deliveredLines === totalLines;
+    const isPartiallyDelivered = deliveredLines > 0 && deliveredLines < totalLines;
+
+    const totalUnits = items.reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
+    const deliveredUnits = items
+      .filter((i) => i.fulfillment_status === "delivered")
+      .reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
+    const remainingUnits = Math.max(0, totalUnits - deliveredUnits);
+
+    order.delivery_summary = {
+      total_items: totalLines,
+      delivered_items: deliveredLines,
+      remaining_items: remainingLines,
+      total_lines: totalLines,
+      delivered_lines: deliveredLines,
+      remaining_lines: remainingLines,
+      total_units: totalUnits,
+      delivered_units: deliveredUnits,
+      remaining_units: remainingUnits,
+      is_partially_delivered: isPartiallyDelivered,
+      all_delivered: allDelivered,
+    };
+
+    if (allDelivered) {
+      order.status = "delivered";
+      order.fulfillment_status = "delivered";
+    } else {
+      order.fulfillment_status = "partial";
+    }
+
+    order.updated_at = new Date().toISOString();
+    if (!order.status_events) order.status_events = [];
+    order.status_events.push({
+      id: `ev_${Date.now()}`,
+      order_id: order.id,
+      event_type: "item_delivered",
+      message: note || `Item '${item?.product_name || itemId}' marked Delivered.`,
       created_at: new Date().toISOString(),
     });
 

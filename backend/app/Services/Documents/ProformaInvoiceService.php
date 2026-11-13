@@ -327,12 +327,20 @@ class ProformaInvoiceService
         $netWeight = isset($snapshot['net_weight']) ? (float) $snapshot['net_weight'] : round($grossWeight * 0.9, 2);
         $cbm = $shipmentTotals['total_cbm'] !== null ? $shipmentTotals['total_cbm'] : (float) ($snapshot['cbm'] ?? $snapshot['total_cbm'] ?? 0.072);
 
+        $currency = $order->currency ?: ($docDefaults['currency'] ?? 'USD');
+        $snapshot = DocumentHelper::ensureCommercialIdentitySnapshot($order, $currency);
         $subtotal = (float) $order->subtotal;
         $discount = (float) $order->discount_amount;
         $shipping = 0.00; // Confirmed business rule: Shipping is excluded from PI total
         $merchandisePayable = max(0, round($subtotal - $discount, 2));
-        $taxAmount = (float) ($order->tax_amount ?? 0.0);
-        $totalPayable = (float) ($order->total_amount ?: round($merchandisePayable + $taxAmount, 2));
+
+        $taxRate = isset($snapshot['tax']['rate_percent'])
+            ? (float) $snapshot['tax']['rate_percent']
+            : (isset($order->tax_rate) && $order->tax_rate !== null ? (float) $order->tax_rate : null);
+        $taxAmount = (float) ($order->tax_amount ?? ($taxRate !== null ? round($merchandisePayable * ($taxRate / 100.0), 2) : 0.0));
+        $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
+
+        $totalPayable = round($merchandisePayable + $taxAmount, 2);
         $grandTotal = $totalPayable;
 
         $rawCountry = $order->shipping_country_code ?: null;
@@ -354,7 +362,7 @@ class ProformaInvoiceService
             'buyerPhone' => $order->shipping_phone,
             'buyerAddress' => $order->shipping_address1 . ($order->shipping_address2 ? ', ' . $order->shipping_address2 : ''),
             'buyerCountry' => $buyerCountryName,
-            'exporter' => DocumentHelper::getExporterProfile(),
+            'exporter' => DocumentHelper::resolveExporter($snapshot),
             'buyer' => [
                 'name' => $order->shipping_name,
                 'company_name' => $order->user?->company_name ?? $order->shipping_name,
@@ -382,6 +390,8 @@ class ProformaInvoiceService
                 'shipping_charge_text' => 'Excluded',
                 'tax_amount' => $taxAmount,
                 'tax' => $taxAmount,
+                'tax_rate' => $taxRate,
+                'tax_label' => $taxLabel,
                 'discount_amount' => $discount,
                 'coupon_code' => $order->coupon_code,
                 'coupon_discount_amount' => (float) ($order->coupon_discount_amount ?? max(0, $discount - (float) ($order->manual_discount_amount ?? 0))),
@@ -391,6 +401,7 @@ class ProformaInvoiceService
                 'grand_total' => $grandTotal,
                 'total_payable' => $totalPayable,
                 'merchandise_total' => $merchandisePayable,
+                'net_merchandise_value' => $merchandisePayable,
                 'amount_in_words' => DocumentHelper::numberToWords($grandTotal, $order->currency ?: 'USD'),
             ],
             'estimated_shipping_data' => [
@@ -410,18 +421,21 @@ class ProformaInvoiceService
             'shipping' => 0.00, // Confirmed rule: Shipping excluded from PI calculation
             'tax' => $taxAmount,
             'tax_amount' => $taxAmount,
+            'tax_rate' => $taxRate,
+            'tax_label' => $taxLabel,
             'discount' => $discount,
             'coupon_discount' => (float) ($order->coupon_discount_amount ?? 0),
             'manual_discount' => (float) ($order->manual_discount_amount ?? 0),
             'grandTotal' => $grandTotal,
             'total_payable' => $totalPayable,
             'merchandise_total' => $merchandisePayable,
+            'net_merchandise_value' => $merchandisePayable,
             'currency' => $order->currency ?: ($docDefaults['currency'] ?? 'USD'),
             'paymentTerms' => $order->payment_method === 'net_30' ? 'Commercial Credit Net 30' : ($order->payment_method === 'card' ? 'Prepaid Credit Card (Full in Advance)' : ($docDefaults['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)')),
             'shippingTerms' => $docDefaults['shipping_terms'] ?? 'Express Air Freight (DAP / DDP)',
             'incoterm' => $docDefaults['incoterm'] ?? 'DAP',
-            'bankDetails' => DocumentHelper::getBankDetails($order->currency ?: ($docDefaults['currency'] ?? 'USD')),
-            'bank_details' => DocumentHelper::getBankDetails($order->currency ?: ($docDefaults['currency'] ?? 'USD')),
+            'bankDetails' => DocumentHelper::resolveBankDetails($snapshot, $order->currency ?: ($docDefaults['currency'] ?? 'USD')),
+            'bank_details' => DocumentHelper::resolveBankDetails($snapshot, $order->currency ?: ($docDefaults['currency'] ?? 'USD')),
             'notes' => $docDefaults['pi_notes'] ?? 'Commercial Proforma Invoice. Please remit payment against provided Beneficiary Bank Details.',
             'document_defaults' => $docDefaults,
             'signatory_name' => $docDefaults['signatory_name'] ?? 'Authorized Representative',
@@ -520,9 +534,17 @@ class ProformaInvoiceService
 
         $shipmentTotals = $this->calculateShipmentTotalsForQuotation($quotation);
 
+        $snapshot = DocumentHelper::ensureCommercialIdentitySnapshotForQuotation($quotation, 'USD');
         $subtotal = (float) $quotation->subtotal;
         $discount = (float) $quotation->discount_total;
         $merchandiseTotal = max(0, round($subtotal - $discount, 2));
+
+        $taxRate = isset($snapshot['tax']['rate_percent'])
+            ? (float) $snapshot['tax']['rate_percent']
+            : (isset($quotation->tax_rate) && $quotation->tax_rate !== null ? (float) $quotation->tax_rate : null);
+        $taxAmount = (float) ($quotation->tax_amount ?? ($taxRate !== null ? round($merchandiseTotal * ($taxRate / 100.0), 2) : 0.0));
+        $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
+        $totalPayable = round($merchandiseTotal + $taxAmount, 2);
 
         return [
             'id' => "doc_PROFORMA_INVOICE_QT_{$quotation->id}",
@@ -539,7 +561,7 @@ class ProformaInvoiceService
             'buyerPhone' => $quotation->buyer_phone,
             'buyerAddress' => "{$quotation->destination_city}, {$quotation->destination_country}",
             'buyerCountry' => DocumentHelper::resolveCountryName($quotation->destination_country),
-            'exporter' => DocumentHelper::getExporterProfile(),
+            'exporter' => DocumentHelper::resolveExporter($snapshot),
             'buyer' => [
                 'name' => $quotation->buyer_name,
                 'company_name' => $quotation->company_name,
@@ -562,12 +584,16 @@ class ProformaInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => 0.00, // Confirmed rule: Shipping excluded from PI total
                 'shipping_charge_text' => 'Excluded',
-                'tax_amount' => 0.00, // Mandatory B2B Export zero-rated tax
+                'tax_amount' => $taxAmount,
+                'tax' => $taxAmount,
+                'tax_rate' => $taxRate,
+                'tax_label' => $taxLabel,
                 'discount_amount' => $discount,
-                'grand_total' => $merchandiseTotal,
-                'total_payable' => $merchandiseTotal,
+                'grand_total' => $totalPayable,
+                'total_payable' => $totalPayable,
                 'merchandise_total' => $merchandiseTotal,
-                'amount_in_words' => DocumentHelper::numberToWords($merchandiseTotal, $quotation->currency ?: 'USD'),
+                'net_merchandise_value' => $merchandiseTotal,
+                'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $quotation->currency ?: 'USD'),
             ],
             'estimated_shipping_data' => [
                 'carrier' => 'Aramex Priority Air Express',
@@ -584,16 +610,21 @@ class ProformaInvoiceService
             ],
             'subtotal' => $subtotal,
             'shipping' => 0.00, // Confirmed rule: Shipping excluded from PI calculation
-            'tax' => 0.00, // Mandatory B2B Export zero-rated tax
+            'tax' => $taxAmount,
+            'tax_amount' => $taxAmount,
+            'tax_rate' => $taxRate,
+            'tax_label' => $taxLabel,
             'discount' => $discount,
-            'grandTotal' => $merchandiseTotal,
+            'grandTotal' => $totalPayable,
+            'total_payable' => $totalPayable,
             'merchandise_total' => $merchandiseTotal,
+            'net_merchandise_value' => $merchandiseTotal,
             'currency' => $quotation->currency ?: ($docDefaults['currency'] ?? 'USD'),
             'paymentTerms' => $quotation->payment_terms ?: ($docDefaults['payment_terms'] ?? '30% T/T Advance, 70% against B/L'),
             'shippingTerms' => 'Discuss Directly on WhatsApp or Email',
             'incoterm' => $quotation->incoterm ?: ($docDefaults['incoterm'] ?? 'FOB'),
-            'bankDetails' => DocumentHelper::getBankDetails($quotation->currency ?: ($docDefaults['currency'] ?? 'USD')),
-            'bank_details' => DocumentHelper::getBankDetails($quotation->currency ?: ($docDefaults['currency'] ?? 'USD')),
+            'bankDetails' => DocumentHelper::resolveBankDetails($snapshot, $quotation->currency ?: ($docDefaults['currency'] ?? 'USD')),
+            'bank_details' => DocumentHelper::resolveBankDetails($snapshot, $quotation->currency ?: ($docDefaults['currency'] ?? 'USD')),
             'notes' => $quotation->admin_notes ?: ($docDefaults['pi_notes'] ?? 'Commercial Proforma Invoice. Please remit payment against provided Beneficiary Bank Details.'),
             'document_defaults' => $docDefaults,
             'signatory_name' => $docDefaults['signatory_name'] ?? 'Authorized Representative',
