@@ -527,13 +527,13 @@ class AdminPaymentApprovalInventoryShipmentWorkflowTest extends TestCase
         ]);
         $this->assertEquals(Order::CUSTOMER_STATUS_ORDER_CONFIRMED, $h1->customer_status);
 
-        // Legacy delivered order
+        // Legacy delivered order maps to Stage 06 DELIVERED
         $h2 = Order::factory()->create([
             'user_id' => $this->customer->id,
             'status' => 'delivered',
             'payment_status' => 'paid',
         ]);
-        $this->assertEquals(Order::CUSTOMER_STATUS_ON_SHIPMENT, $h2->customer_status);
+        $this->assertEquals(Order::CUSTOMER_STATUS_DELIVERED, $h2->customer_status);
 
         // Customer API endpoint returns valid resources for legacy orders
         $res = $this->actingAs($this->customer, 'sanctum')->getJson("/api/v1/orders/{$h1->id}");

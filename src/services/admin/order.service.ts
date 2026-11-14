@@ -267,22 +267,41 @@ export class AdminOrderService {
     order.status = status as any;
     order.updated_at = new Date().toISOString();
 
-    if (status === "shipped" && order.items) {
-      order.fulfillment_status = "shipped";
-      order.items.forEach((item) => {
-        if (item.fulfillment_status === "unfulfilled" || !item.fulfillment_status) {
-          item.fulfillment_status = "shipped";
-        }
-      });
-    } else if (status === "delivered" && order.items) {
+    if (status === "delivered") {
+      const isOnShipment =
+        previousStatus === "shipped" ||
+        order.fulfillment_status === "shipped" ||
+        order.fulfillment_status === "partial" ||
+        order.fulfillment_status === "partially_shipped" ||
+        order.customer_status === "ON_SHIPMENT";
+
+      if (!isOnShipment && order.customer_status !== "DELIVERED") {
+        throw new Error(
+          `Cannot transition order directly from '${previousStatus}' to 'delivered'. Order must be dispatched on shipment (Stage 05) before delivery can be confirmed.`
+        );
+      }
+
       order.fulfillment_status = "delivered";
-      order.items.forEach((item) => {
-        if (item.fulfillment_status !== "delivered") {
-          item.fulfillment_status = "delivered";
-          item.delivery_status = "delivered";
-          item.delivered_at = new Date().toISOString();
-        }
-      });
+      order.customer_status = "DELIVERED";
+      if (order.items) {
+        order.items.forEach((item) => {
+          if (item.fulfillment_status !== "delivered") {
+            item.fulfillment_status = "delivered";
+            item.delivery_status = "delivered";
+            item.delivered_at = new Date().toISOString();
+          }
+        });
+      }
+    } else if (status === "shipped") {
+      order.fulfillment_status = "shipped";
+      order.customer_status = "ON_SHIPMENT";
+      if (order.items) {
+        order.items.forEach((item) => {
+          if (item.fulfillment_status === "unfulfilled" || !item.fulfillment_status) {
+            item.fulfillment_status = "shipped";
+          }
+        });
+      }
     } else if (status === "cancelled") {
       if (!order.payment_details) {
         order.payment_details = {};
@@ -589,6 +608,19 @@ export class AdminOrderService {
     is_duplicate_prevented?: boolean;
     message?: string;
   }> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/orders/${id}/shipment/aramex`);
+      const payload = res?.data || res;
+      return {
+        order: (payload.order || payload) as OrderRecord,
+        tracking_number: payload.tracking_number,
+        shipment_id: payload.shipment_id,
+        label_url: payload.label_url,
+        is_duplicate_prevented: payload.is_duplicate_prevented,
+        message: payload.message,
+      };
+    }
+
     const order = mockStore.getOrderById(String(id));
     if (!order) throw new Error("Order not found");
 
@@ -598,9 +630,19 @@ export class AdminOrderService {
     order.tracking_number = tracking_number;
     order.shipment_id = shipment_id;
     order.fulfillment_status = "shipped";
+    order.customer_status = "ON_SHIPMENT";
     order.carrier = "Aramex Express Air";
     order.carrier_status = "Shipment created at Dhaka (DAC) Hub";
     order.last_carrier_update = "Label generated, pickup dispatched.";
+
+    // Sync child items to shipped (never delivered!)
+    if (order.items) {
+      order.items.forEach((item) => {
+        if (item.fulfillment_status === "unfulfilled" || !item.fulfillment_status) {
+          item.fulfillment_status = "shipped";
+        }
+      });
+    }
 
     if (!order.status_events) order.status_events = [];
     order.status_events.push({
@@ -626,6 +668,15 @@ export class AdminOrderService {
     order: OrderRecord;
     tracking: any;
   }> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/orders/${id}/tracking/refresh`);
+      const payload = res?.data || res;
+      return {
+        order: (payload.order || payload) as OrderRecord,
+        tracking: payload.tracking,
+      };
+    }
+
     const order = mockStore.getOrderById(String(id));
     if (!order) throw new Error("Order not found");
 

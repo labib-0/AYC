@@ -11,6 +11,7 @@ import {
   FileCheck,
   PackageCheck
 } from "lucide-react";
+import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
 
 export interface OrderStatusTransitionCardProps {
   order: OrderRecord;
@@ -26,9 +27,11 @@ export default function OrderStatusTransitionCard({
   const { can, isSuperAdmin } = useAdminAuth();
   const canUpdateStatus = isSuperAdmin || can("order.update_status");
   const canCancel = isSuperAdmin || can("order.cancel");
+  const canDeliver = isSuperAdmin || can("order.mark_delivered");
 
   const [cancelNote, setCancelNote] = useState("");
   const [showCancelForm, setShowCancelForm] = useState(false);
+  const [showDeliveryConfirmModal, setShowDeliveryConfirmModal] = useState(false);
 
   const isPaid = order.payment_status === "paid";
   const canonical = order.customer_status || (
@@ -207,16 +210,16 @@ export default function OrderStatusTransitionCard({
             )}
           </div>
 
-          {order.status !== "delivered" && (
+          {canDeliver && order.status !== "delivered" && (
             <button
               type="button"
-              onClick={handleAdvanceToDelivered}
+              onClick={() => setShowDeliveryConfirmModal(true)}
               disabled={isLoading}
               className="w-full py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider disabled:opacity-40 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs text-xs"
               id="btn-advance-to-delivered"
             >
               <PackageCheck size={14} />
-              <span>Confirm Consignee Delivery</span>
+              <span>Mark Order as Delivered</span>
             </button>
           )}
         </div>
@@ -269,6 +272,18 @@ export default function OrderStatusTransitionCard({
           </div>
         </form>
       )}
+
+      {/* Stage 06 Delivery Confirmation Dialog */}
+      <OrderDeliveryConfirmModal
+        isOpen={showDeliveryConfirmModal}
+        order={order}
+        onClose={() => setShowDeliveryConfirmModal(false)}
+        onConfirm={async () => {
+          setShowDeliveryConfirmModal(false);
+          await onUpdateStatus("delivered", "Delivery confirmed by consignee.");
+        }}
+        isLoading={isLoading}
+      />
     </div>
   );
 }

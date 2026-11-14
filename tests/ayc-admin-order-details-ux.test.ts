@@ -177,11 +177,34 @@ async function runTests() {
     const needsProofReview = proofOrder.payment_status !== "paid" && Boolean(proofOrder.payment_proof_url);
     assert.ok(needsProofReview, "Unpaid order with receipt requires proof review");
 
-    // C. Paid order -> "Confirm Consignee Delivery" (No Aramex Shipment)
+    // C. Paid confirmed order (Stage 04) -> "Mark as Dispatched (ON SHIPMENT)"
     const paidAirOrder = mockOrder({ payment_status: "paid", status: "processing", transport_method: "air" });
-    const isPaid = paidAirOrder.payment_status === "paid";
-    const canDeliver = isPaid && paidAirOrder.status !== "delivered";
-    assert.ok(canDeliver, "Paid order allows consignee delivery confirmation directly without carrier shipment creation");
+    const isOnShipment =
+      paidAirOrder.status === "shipped" ||
+      ["shipped", "partial", "partially_shipped"].includes(paidAirOrder.fulfillment_status) ||
+      paidAirOrder.customer_status === "ON_SHIPMENT";
+    assert.strictEqual(isOnShipment, false, "Confirmed order has not yet been placed on shipment");
+
+    // Delivery confirmation is strictly unavailable before shipment
+    const canDeliverBeforeShipment = isOnShipment && paidAirOrder.status !== "delivered";
+    assert.strictEqual(canDeliverBeforeShipment, false, "Delivery confirmation must NOT be offered before shipment");
+
+    // D. On shipment order (Stage 05) -> "Mark Order as Delivered"
+    const shippedOrder = mockOrder({
+      payment_status: "paid",
+      status: "shipped",
+      fulfillment_status: "shipped",
+      customer_status: "ON_SHIPMENT",
+      transport_method: "air",
+      tracking_number: "ARM-99887766",
+    });
+    const isShippedOnShipment =
+      shippedOrder.status === "shipped" ||
+      ["shipped", "partial", "partially_shipped"].includes(shippedOrder.fulfillment_status) ||
+      shippedOrder.customer_status === "ON_SHIPMENT";
+    assert.strictEqual(isShippedOnShipment, true);
+    const canDeliverAfterShipment = isShippedOnShipment && shippedOrder.status !== "delivered";
+    assert.strictEqual(canDeliverAfterShipment, true, "Delivery confirmation becomes available only after shipment dispatch");
   });
 
   // 3. Compact Order Summary Metrics

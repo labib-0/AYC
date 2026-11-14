@@ -59,6 +59,7 @@ import {
   CanonicalCustomerStatus,
   getCanonicalCustomerStatus,
   getOrderStatusPresentation,
+  getCanonicalStepIndex,
 } from "../src/lib/order-status";
 import { setFrontendOnly } from "../src/lib/frontend-mode";
 import { mockStore } from "../src/lib/mock-data/mock-store";
@@ -584,6 +585,128 @@ async function runTests() {
     "Cancelled",
     "Cancelled order presentation label is 'Cancelled'"
   );
+
+  // ---------------------------------------------------------------------------
+  // SECTION 5: ORDER SHIPMENT & DELIVERY STAGE SEPARATION (MANDATORY SUITE)
+  // ---------------------------------------------------------------------------
+  console.log("\n--- Section 5: Order Shipment & Delivery Stage Separation ---");
+
+  // Test 1: Payment Approval -> ORDER_CONFIRMED (Stage 04 only)
+  const confirmedOrder: OrderRecord = {
+    ...testDeliveredOrder,
+    id: "ord-stage-001",
+    order_number: "AYN-STAGE-001",
+    status: "processing",
+    payment_status: "paid",
+    fulfillment_status: "unfulfilled",
+    customer_status: "ORDER_CONFIRMED",
+    payment_confirmed_at: new Date().toISOString(),
+    items: [
+      {
+        id: "item-stg-1",
+        order_id: "ord-stage-001",
+        product_name: "Chino Pants",
+        quantity: 50,
+        unit_price: 30,
+        unit_price_cents: 3000,
+        line_total: 1500,
+        line_total_cents: 150000,
+        fulfillment_status: "unfulfilled",
+      },
+    ],
+  };
+  mockStore.saveOrder(confirmedOrder);
+
+  const canonStage4 = getCanonicalCustomerStatus(confirmedOrder);
+  assertEqual(canonStage4, "ORDER_CONFIRMED", "Test 1: Payment approval produces ORDER_CONFIRMED");
+  assertEqual(getCanonicalStepIndex(canonStage4), 4, "Test 1: Stage 04 is active, stages 5 and 6 incomplete");
+
+  // Test 2: Consignment Creation -> ON_SHIPMENT (Stage 05 only, never Stage 06)
+  const shipmentRes = await adminOrderService.createAramexShipment("ord-stage-001");
+  assertEqual(shipmentRes.order.fulfillment_status, "shipped", "Test 2: Consignment creation sets fulfillment_status to 'shipped'");
+  assert(Boolean(shipmentRes.tracking_number), "Test 2: Tracking number is saved upon consignment creation");
+  assertEqual(shipmentRes.order.status !== "delivered", true, "Test 2: Consignment creation must NOT set order status to delivered");
+  assertEqual(shipmentRes.order.items?.[0]?.fulfillment_status, "shipped", "Test 2: Items synced to shipped, NOT delivered");
+  assert(!shipmentRes.order.items?.[0]?.delivered_at, "Test 2: No delivery timestamp created during consignment creation");
+  const canonStage5 = getCanonicalCustomerStatus(shipmentRes.order);
+  assertEqual(canonStage5, "ON_SHIPMENT", "Test 2: Order becomes ON_SHIPMENT (Stage 05 completes, Stage 06 incomplete)");
+  assertEqual(getCanonicalStepIndex(canonStage5), 5, "Test 2: Step index is 5");
+
+  // Test 3: Carrier reports Delivered -> Canonical customer status strictly REMAINS ON_SHIPMENT
+  const carrierDeliveredOrder: OrderRecord = {
+    ...shipmentRes.order,
+    carrier_status: "Delivered - Signed by Consignee at Destination",
+    last_carrier_update: "Shipment delivered at 14:30",
+  };
+  mockStore.saveOrder(carrierDeliveredOrder);
+  const canonCarrierDelivered = getCanonicalCustomerStatus(carrierDeliveredOrder);
+  assertEqual(
+    canonCarrierDelivered,
+    "ON_SHIPMENT",
+    "Test 3: Carrier reporting Delivered leaves canonical customer status as ON_SHIPMENT (Stage 06 remains incomplete)"
+  );
+  assertEqual(carrierDeliveredOrder.status !== "delivered", true, "Test 3: Carrier reporting delivered does not change order status");
+
+  // Test 4: Manual Delivery Confirmation -> DELIVERED (Stage 06 completes)
+  const deliveredOrderRes = await adminOrderService.updateOrderStatus(
+    "ord-stage-001",
+    "delivered",
+    "Admin manually confirmed physical receipt with consignee"
+  );
+  assertEqual(deliveredOrderRes.status, "delivered", "Test 4: Order status updated to 'delivered'");
+  assertEqual(deliveredOrderRes.fulfillment_status, "delivered", "Test 4: Fulfillment status updated to 'delivered'");
+  assertEqual(deliveredOrderRes.items?.[0]?.fulfillment_status, "delivered", "Test 4: Eligible remaining items marked delivered");
+  assert(Boolean(deliveredOrderRes.items?.[0]?.delivered_at), "Test 4: Delivered timestamp recorded");
+  const canonStage6 = getCanonicalCustomerStatus(deliveredOrderRes);
+  assertEqual(canonStage6, "DELIVERED", "Test 4: Canonical customer status becomes DELIVERED (Stage 06 completes)");
+  assertEqual(getCanonicalStepIndex(canonStage6), 6, "Test 4: Step index is 6");
+
+  // Test 5: Invalid Direct Transition (ORDER_CONFIRMED directly to delivered blocked)
+  const unShippedOrder: OrderRecord = {
+    ...testDeliveredOrder,
+    id: "ord-invalid-direct-001",
+    order_number: "AYN-INVALID-001",
+    status: "processing",
+    payment_status: "paid",
+    fulfillment_status: "unfulfilled",
+    customer_status: "ORDER_CONFIRMED",
+    items: [
+      {
+        id: "item-inv-1",
+        order_id: "ord-invalid-direct-001",
+        product_name: "Twill Cargo Shorts",
+        quantity: 20,
+        unit_price: 25,
+        unit_price_cents: 2500,
+        line_total: 500,
+        line_total_cents: 50000,
+        fulfillment_status: "unfulfilled",
+      },
+    ],
+  };
+  mockStore.saveOrder(unShippedOrder);
+
+  let directDeliveryBlocked = false;
+  try {
+    await adminOrderService.updateOrderStatus("ord-invalid-direct-001", "delivered");
+  } catch (err: any) {
+    directDeliveryBlocked = true;
+    assert(
+      err.message.includes("Cannot transition order directly") ||
+      err.message.includes("must be dispatched on shipment"),
+      `Expected shipment requirement error message, got: ${err.message}`
+    );
+  }
+  assertEqual(directDeliveryBlocked, true, "Test 5: Direct transition from confirmed to delivered is blocked");
+
+  // Test 6: Duplicate delivery confirmation idempotency
+  const repeatDeliveryRes = await adminOrderService.updateOrderStatus(
+    "ord-stage-001",
+    "delivered",
+    "Duplicate click"
+  );
+  assertEqual(repeatDeliveryRes.status, "delivered", "Test 6: Repeated delivery confirmation preserves delivered status");
+  assertEqual(repeatDeliveryRes.fulfillment_status, "delivered", "Test 6: Fulfillment status remains delivered");
 
   console.log("\n================================================================================");
   console.log(`  ADVERSARIAL HARDENING TEST RESULTS`);
