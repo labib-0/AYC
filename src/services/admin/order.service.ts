@@ -281,11 +281,25 @@ export class AdminOrderService {
         );
       }
 
+      const items = order.items || [];
+      if (items.length === 0) {
+        throw new Error("Cannot mark order as delivered because the order has no items.");
+      }
+
+      const unshippedItems = items.filter(
+        (it) => it.fulfillment_status !== "shipped" && it.fulfillment_status !== "delivered"
+      );
+      if (unshippedItems.length > 0) {
+        throw new Error(
+          "Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually."
+        );
+      }
+
       order.fulfillment_status = "delivered";
       order.customer_status = "DELIVERED";
       if (order.items) {
         order.items.forEach((item) => {
-          if (item.fulfillment_status !== "delivered") {
+          if (item.fulfillment_status === "shipped") {
             item.fulfillment_status = "delivered";
             item.delivery_status = "delivered";
             item.delivered_at = new Date().toISOString();
@@ -376,18 +390,25 @@ export class AdminOrderService {
       .reduce((sum, i) => sum + (Number(i.quantity) || 1), 0);
     const remainingUnits = Math.max(0, totalUnits - deliveredUnits);
 
+    const shippedLines = items.filter((i) => i.fulfillment_status === "shipped").length;
+    const unshippedLines = items.filter((i) => i.fulfillment_status !== "shipped" && i.fulfillment_status !== "delivered").length;
+
     order.delivery_summary = {
       total_items: totalLines,
       delivered_items: deliveredLines,
       remaining_items: remainingLines,
       total_lines: totalLines,
       delivered_lines: deliveredLines,
+      shipped_lines: shippedLines,
+      unshipped_lines: unshippedLines,
       remaining_lines: remainingLines,
       total_units: totalUnits,
       delivered_units: deliveredUnits,
       remaining_units: remainingUnits,
       is_partially_delivered: isPartiallyDelivered,
       all_delivered: allDelivered,
+      has_unshipped_items: unshippedLines > 0,
+      can_mark_all_delivered: totalLines > 0 && unshippedLines === 0 && remainingLines > 0,
     };
 
     if (allDelivered) {
@@ -431,7 +452,36 @@ export class AdminOrderService {
     const order = mockStore.getOrderById(String(id));
     if (!order) throw new Error("Order not found");
 
-    order.fulfillment_status = fulfillment_status as any;
+    if (fulfillment_status === "delivered") {
+      const items = order.items || [];
+      if (items.length === 0) {
+        throw new Error("Cannot mark order fulfillment as delivered because the order has no items.");
+      }
+
+      const unshippedItems = items.filter(
+        (it) => it.fulfillment_status !== "shipped" && it.fulfillment_status !== "delivered"
+      );
+      if (unshippedItems.length > 0) {
+        throw new Error(
+          "Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually."
+        );
+      }
+
+      order.status = "delivered";
+      order.fulfillment_status = "delivered";
+      order.customer_status = "DELIVERED";
+      if (order.items) {
+        order.items.forEach((item) => {
+          if (item.fulfillment_status === "shipped") {
+            item.fulfillment_status = "delivered";
+            item.delivery_status = "delivered";
+            item.delivered_at = new Date().toISOString();
+          }
+        });
+      }
+    } else {
+      order.fulfillment_status = fulfillment_status as any;
+    }
     if (tracking_number) order.tracking_number = tracking_number;
     if (carrier) order.carrier = carrier;
     order.updated_at = new Date().toISOString();

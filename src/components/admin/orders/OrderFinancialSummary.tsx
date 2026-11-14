@@ -12,6 +12,7 @@ export default function OrderFinancialSummary({ order }: OrderFinancialSummaryPr
   const otherCharges = Number(order.other_charges || 0);
   const taxAmount = Number(order.tax_amount || 0);
   const discountAmount = Number(order.discount_amount || 0);
+  const netMerchandise = Math.max(0, subtotal - discountAmount);
   const totalAmount = Number(order.total_amount || 0);
   const currency = order.currency || "USD";
 
@@ -40,10 +41,28 @@ export default function OrderFinancialSummary({ order }: OrderFinancialSummaryPr
           </span>
         </div>
 
+        {discountAmount > 0 && (
+          <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
+            <span>Discount Applied</span>
+            <span className="font-mono font-bold">
+              -${discountAmount.toFixed(2)}
+            </span>
+          </div>
+        )}
+
+        {discountAmount > 0 && (
+          <div className="flex justify-between text-muted-foreground">
+            <span>Net Merchandise Value</span>
+            <span className="font-mono font-bold text-foreground">
+              ${netMerchandise.toFixed(2)}
+            </span>
+          </div>
+        )}
+
         <div className="flex justify-between text-muted-foreground">
-          <span>Shipping / Freight</span>
+          <span>Shipping Fee</span>
           <span className="font-mono font-bold text-foreground">
-            {shippingCost === 0 ? "FREE" : `$${shippingCost.toFixed(2)}`}
+            {shippingCost <= 0 ? "Excluded" : `$${shippingCost.toFixed(2)}`}
           </span>
         </div>
 
@@ -61,15 +80,6 @@ export default function OrderFinancialSummary({ order }: OrderFinancialSummaryPr
             <span>Taxes &amp; Duties</span>
             <span className="font-mono font-bold text-foreground">
               ${taxAmount.toFixed(2)}
-            </span>
-          </div>
-        )}
-
-        {discountAmount > 0 && (
-          <div className="flex justify-between text-emerald-600 dark:text-emerald-400">
-            <span>Discount Applied</span>
-            <span className="font-mono font-bold">
-              -${discountAmount.toFixed(2)}
             </span>
           </div>
         )}

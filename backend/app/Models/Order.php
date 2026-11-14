@@ -725,8 +725,42 @@ class Order extends Model
     }
 
     /**
-     * Aggregated item-level delivery progress summary.
+     * Authoritative calculation of order financial totals.
+     * netMerchandise = max(0, subtotal - discount)
+     * totalPayable = max(0, round(netMerchandise + tax + shipping_cost, 2))
+     *
+     * @param float|null $shippingFee If provided, overrides/confirms the shipping fee.
+     * @return array{
+     *     subtotal: float,
+     *     discount_amount: float,
+     *     net_merchandise: float,
+     *     tax_amount: float,
+     *     shipping_cost: float,
+     *     total_amount: float
+     * }
      */
+    public function calculateAuthoritativeTotal(?float $shippingFee = null): array
+    {
+        $subtotal = (float) $this->subtotal;
+        $discount = (float) $this->discount_amount;
+        $netMerchandise = max(0.0, round($subtotal - $discount, 2));
+
+        $taxRate = isset($this->tax_rate) && $this->tax_rate !== null ? (float) $this->tax_rate : null;
+        $taxAmount = (float) ($this->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
+
+        $shipping = $shippingFee !== null ? max(0.0, round($shippingFee, 2)) : (float) ($this->shipping_cost ?? 0.0);
+        $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
+
+        return [
+            'subtotal' => $subtotal,
+            'discount_amount' => $discount,
+            'net_merchandise' => $netMerchandise,
+            'tax_amount' => $taxAmount,
+            'shipping_cost' => $shipping,
+            'total_amount' => $totalPayable,
+        ];
+    }
+
     /**
      * Computed delivery summary distinguishing distinct product lines and physical unit quantities.
      */
@@ -735,11 +769,15 @@ class Order extends Model
         $items = $this->relationLoaded('items') ? $this->items : $this->items()->get();
         $totalLines = $items->count();
         $deliveredLines = $items->filter(fn ($item) => ($item->fulfillment_status ?? null) === 'delivered')->count();
+        $shippedLines = $items->filter(fn ($item) => ($item->fulfillment_status ?? null) === 'shipped')->count();
+        $unshippedLines = $items->filter(fn ($item) => !in_array($item->fulfillment_status ?? null, ['shipped', 'delivered'], true))->count();
         $remainingLines = max(0, $totalLines - $deliveredLines);
 
         $totalUnits = (int) $items->sum('quantity');
         $deliveredUnits = (int) $items->filter(fn ($item) => ($item->fulfillment_status ?? null) === 'delivered')->sum('quantity');
         $remainingUnits = max(0, $totalUnits - $deliveredUnits);
+
+        $canMarkAllDelivered = $totalLines > 0 && $unshippedLines === 0 && $remainingLines > 0;
 
         return [
             // Backward-compatible distinct line / style counts
@@ -749,6 +787,8 @@ class Order extends Model
             // Explicit style line counts
             'total_lines' => $totalLines,
             'delivered_lines' => $deliveredLines,
+            'shipped_lines' => $shippedLines,
+            'unshipped_lines' => $unshippedLines,
             'remaining_lines' => $remainingLines,
             // Physical piece / unit quantities
             'total_units' => $totalUnits,
@@ -757,6 +797,8 @@ class Order extends Model
             // Lifecycle flags (guaranteed false for empty-item orders)
             'is_partially_delivered' => $deliveredLines > 0 && $remainingLines > 0,
             'all_delivered' => $totalLines > 0 && $deliveredLines === $totalLines,
+            'has_unshipped_items' => $unshippedLines > 0,
+            'can_mark_all_delivered' => $canMarkAllDelivered,
         ];
     }
 

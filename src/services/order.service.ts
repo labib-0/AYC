@@ -80,12 +80,16 @@ export interface OrderRecord {
     remaining_items: number;
     total_lines?: number;
     delivered_lines?: number;
+    shipped_lines?: number;
+    unshipped_lines?: number;
     remaining_lines?: number;
     total_units?: number;
     delivered_units?: number;
     remaining_units?: number;
     is_partially_delivered: boolean;
     all_delivered: boolean;
+    has_unshipped_items?: boolean;
+    can_mark_all_delivered?: boolean;
   };
   payment_status: "pending" | "paid" | "failed" | "refunded" | string;
   fulfillment_status: "unfulfilled" | "processing" | "shipped" | "delivered" | "returned" | string;

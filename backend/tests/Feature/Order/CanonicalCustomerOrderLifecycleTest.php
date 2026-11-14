@@ -663,6 +663,18 @@ class CanonicalCustomerOrderLifecycleTest extends TestCase
             'fulfillment_status' => 'shipped',
         ]);
 
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'sku' => $this->variant->sku,
+            'quantity' => 10,
+            'unit_price' => 20.00,
+            'line_total' => 200.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
         // First delivery confirmation
         $res1 = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
             'status' => 'delivered',

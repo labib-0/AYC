@@ -104,6 +104,13 @@ export default function OrderDetailHeader({
     order.fulfillment_status === "delivered" ||
     order.customer_status === "DELIVERED";
 
+  const hasUnshippedItems =
+    Boolean(order.items && order.items.length > 0 && order.items.some(
+      (it) => it.fulfillment_status !== "shipped" && it.fulfillment_status !== "delivered"
+    )) ||
+    Boolean(order.delivery_summary?.has_unshipped_items) ||
+    Boolean(order.items && order.items.length === 0);
+
   // Determine Primary Next Action
   let primaryAction: {
     label: string;
@@ -149,7 +156,7 @@ export default function OrderDetailHeader({
           variant: "primary",
         };
       }
-    } else if (isOnShipment && !isDelivered && canDeliver) {
+    } else if (isOnShipment && !isDelivered && canDeliver && !hasUnshippedItems) {
       // Stage 05 On Shipment -> Stage 06 Delivered (Requires Explicit Admin Confirmation Dialog!)
       primaryAction = {
         label: "Mark Order as Delivered",
@@ -342,18 +349,29 @@ export default function OrderDetailHeader({
 
                 {/* Mark Order as Delivered */}
                 {canDeliver && isOnShipment && !isDelivered && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActionsDropdownOpen(false);
-                      setShowDeliveryConfirmModal(true);
-                    }}
-                    className="w-full text-left px-3 py-2 text-xs hover:bg-secondary transition-colors flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer"
-                    id="btn-actions-mark-delivered"
-                  >
-                    <PackageCheck size={14} />
-                    <span>Mark Order as Delivered</span>
-                  </button>
+                  hasUnshippedItems ? (
+                    <div
+                      className="w-full text-left px-3 py-2 text-xs opacity-50 flex items-center gap-2 font-medium text-muted-foreground cursor-not-allowed"
+                      title="Some products have not yet been shipped. Confirm delivery for shipped items in the table below."
+                      id="btn-actions-mark-delivered-disabled"
+                    >
+                      <PackageCheck size={14} />
+                      <span>Mark Order as Delivered (Partial Shipment)</span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsDropdownOpen(false);
+                        setShowDeliveryConfirmModal(true);
+                      }}
+                      className="w-full text-left px-3 py-2 text-xs hover:bg-secondary transition-colors flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                      id="btn-actions-mark-delivered"
+                    >
+                      <PackageCheck size={14} />
+                      <span>Mark Order as Delivered</span>
+                    </button>
+                  )
                 )}
 
                 {/* Destructive Action: Cancel Order / Delivered Order Return */}

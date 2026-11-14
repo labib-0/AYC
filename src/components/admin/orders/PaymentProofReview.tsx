@@ -35,6 +35,7 @@ export interface PaymentVerificationDetails {
   shipping_fee?: number;
   payment_date: string;
   note: string;
+  receipt?: File;
 }
 
 export interface PaymentProofReviewProps {
@@ -103,6 +104,7 @@ export default function PaymentProofReview({
       : 0
   );
   const [shippingFeeError, setShippingFeeError] = useState<string | null>(null);
+  const [adminReceiptFile, setAdminReceiptFile] = useState<File | null>(null);
 
   // Rejection modal / inline state
   const [showRejectBox, setShowRejectBox] = useState(false);
@@ -120,7 +122,12 @@ export default function PaymentProofReview({
 
   const handleApproveSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const feeNum = Number(shippingFee);
+    const feeStr = String(shippingFee).trim();
+    if (feeStr !== "" && !/^\d+(\.\d{1,2})?$/.test(feeStr)) {
+      setShippingFeeError("Shipping fee must be a valid, non-negative number with at most 2 decimal places.");
+      return;
+    }
+    const feeNum = feeStr === "" ? 0 : Number(feeStr);
     if (isNaN(feeNum) || feeNum < 0 || !isFinite(feeNum)) {
       setShippingFeeError("Shipping fee must be a valid, non-negative number.");
       return;
@@ -137,6 +144,7 @@ export default function PaymentProofReview({
       shipping_fee: Number(feeNum.toFixed(2)),
       payment_date: paymentDate,
       note: note.trim(),
+      receipt: adminReceiptFile ?? undefined,
     });
   };
 
@@ -636,6 +644,9 @@ export default function PaymentProofReview({
                 {shippingFeeError && (
                   <p className="text-[10px] text-destructive mt-0.5">{shippingFeeError}</p>
                 )}
+                <p className="text-[10px] text-muted-foreground mt-0.5">
+                  Enter a confirmed shipping fee. Leave as 0 when shipping is excluded from the Commercial Invoice.
+                </p>
               </div>
 
               {/* Payment Date */}
@@ -652,6 +663,32 @@ export default function PaymentProofReview({
                   className="w-full px-3 py-2 rounded-xl border border-border bg-secondary/30 text-foreground font-medium outline-none focus:ring-1 focus:ring-primary"
                   id="input-verify-payment-date"
                 />
+              </div>
+
+              {/* Optional Admin Receipt Upload */}
+              <div className="space-y-1 sm:col-span-2">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+                  Admin Receipt Attachment (Optional) — <span className="font-normal text-muted-foreground">JPG, PNG, WebP, PDF &le; 10MB</span>
+                </label>
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    if (file && file.size > 10 * 1024 * 1024) {
+                      alert("File size exceeds 10MB limit.");
+                      return;
+                    }
+                    setAdminReceiptFile(file);
+                  }}
+                  className="w-full text-xs text-muted-foreground file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border file:border-border file:bg-secondary/40 file:text-[11px] file:font-semibold file:text-foreground hover:file:bg-secondary cursor-pointer"
+                  id="input-verify-receipt-upload"
+                />
+                {adminReceiptFile && (
+                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1 font-mono">
+                    <span>Attached: {adminReceiptFile.name} ({(adminReceiptFile.size / 1024).toFixed(0)} KB)</span>
+                  </p>
+                )}
               </div>
 
               {/* Verification Notes */}

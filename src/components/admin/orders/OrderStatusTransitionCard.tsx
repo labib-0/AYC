@@ -9,7 +9,8 @@ import {
   Truck, 
   ShieldAlert, 
   FileCheck,
-  PackageCheck
+  PackageCheck,
+  AlertCircle
 } from "lucide-react";
 import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
 
@@ -41,6 +42,13 @@ export default function OrderStatusTransitionCard({
   );
 
   const isTerminal = ["cancelled", "refunded", "delivered"].includes(order.status);
+
+  const hasUnshippedItems =
+    Boolean(order.items && order.items.length > 0 && order.items.some(
+      (it) => it.fulfillment_status !== "shipped" && it.fulfillment_status !== "delivered"
+    )) ||
+    Boolean(order.delivery_summary?.has_unshipped_items) ||
+    Boolean(order.items && order.items.length === 0);
 
   const handleCancelSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -211,16 +219,28 @@ export default function OrderStatusTransitionCard({
           </div>
 
           {canDeliver && order.status !== "delivered" && (
-            <button
-              type="button"
-              onClick={() => setShowDeliveryConfirmModal(true)}
-              disabled={isLoading}
-              className="w-full py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider disabled:opacity-40 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs text-xs"
-              id="btn-advance-to-delivered"
-            >
-              <PackageCheck size={14} />
-              <span>Mark Order as Delivered</span>
-            </button>
+            hasUnshippedItems ? (
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-700 dark:text-amber-400 flex items-start gap-2.5">
+                <AlertCircle size={15} className="shrink-0 mt-0.5" />
+                <div className="space-y-1">
+                  <span className="font-bold uppercase tracking-wider block">Partial Shipment Detected</span>
+                  <p className="text-muted-foreground leading-relaxed">
+                    Some products have not yet been shipped. Confirm delivery for shipped items individually in the order items table.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowDeliveryConfirmModal(true)}
+                disabled={isLoading}
+                className="w-full py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider disabled:opacity-40 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs text-xs"
+                id="btn-advance-to-delivered"
+              >
+                <PackageCheck size={14} />
+                <span>Mark Order as Delivered</span>
+              </button>
+            )
           )}
         </div>
       )}
