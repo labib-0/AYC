@@ -175,6 +175,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
     // Products (Public + Admin)
     Route::prefix('products')->group(function () {
+        Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
+            Route::get('/trashed', [ProductController::class, 'trashed'])
+                ->middleware('permission:product.view');
+            Route::post('/{id}/restore', [ProductController::class, 'restore'])
+                ->middleware('permission:product.view');
+        });
+
         // Public Catalog Endpoints (Enforce Storefront Country Access)
         Route::middleware('storefront.country.access')->group(function () {
             Route::get('/featured', [ProductController::class, 'featured']);
@@ -191,10 +198,6 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         });
 
         Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
-            Route::get('/trashed', [ProductController::class, 'trashed'])
-                ->middleware('permission:product.view');
-            Route::post('/{id}/restore', [ProductController::class, 'restore'])
-                ->middleware('permission:product.view');
             Route::put('/reorder', [ProductController::class, 'reorder'])
                 ->middleware('permission:product.edit');
             Route::post('/reorder', [ProductController::class, 'reorder'])
