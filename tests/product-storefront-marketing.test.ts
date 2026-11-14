@@ -269,7 +269,7 @@ describe("AYAAN CLOTHING — Product, Storefront & Marketing Test Suite", () => 
       assert.ok(content.includes("marketingService.updateSeoSettings"), "Page must save SEO settings");
     });
 
-    it("Backend MarketingController and routes are configured under /admin/marketing", () => {
+    it("Backend MarketingController and routes are configured under /admin/marketing with granular RBAC", () => {
       const controllerPath = path.join(ROOT_DIR, "backend/app/Http/Controllers/Api/V1/Admin/MarketingController.php");
       assert.ok(fs.existsSync(controllerPath), "MarketingController.php must exist");
 
@@ -277,10 +277,48 @@ describe("AYAAN CLOTHING — Product, Storefront & Marketing Test Suite", () => 
       assert.ok(content.includes("public function overview"), "Must implement overview method");
       assert.ok(content.includes("public function getSeoSettings"), "Must implement getSeoSettings method");
       assert.ok(content.includes("public function updateSeoSettings"), "Must implement updateSeoSettings method");
+      assert.ok(content.includes("marketing.view"), "Must check marketing.view permission");
+      assert.ok(content.includes("marketing.manage"), "Must check marketing.manage permission");
+      assert.ok(!content.includes("isAdmin()"), "Must NOT use broad isAdmin() bypasses in MarketingController");
 
       const routesPath = path.join(ROOT_DIR, "backend/routes/api.php");
       const routesContent = fs.readFileSync(routesPath, "utf-8");
       assert.ok(routesContent.includes("Route::prefix('marketing')"), "Routes must define /admin/marketing prefix");
+      assert.ok(routesContent.includes("permission:marketing.view"), "Routes must enforce marketing.view");
+      assert.ok(routesContent.includes("permission:marketing.manage"), "Routes must enforce marketing.manage");
+    });
+
+    it("Frontend AdminSidebar and Marketing page strictly use marketing permissions without fallbacks", () => {
+      const sidebarPath = path.join(ROOT_DIR, "src/components/admin/layout/AdminSidebar.tsx");
+      const sidebarContent = fs.readFileSync(sidebarPath, "utf-8");
+      assert.ok(sidebarContent.includes('label: "Marketing & SEO"'), "AdminSidebar must contain Marketing & SEO nav item");
+      assert.ok(sidebarContent.includes("permission: ADMIN_PERMISSIONS.MARKETING_VIEW"), "AdminSidebar must require MARKETING_VIEW");
+      
+      const marketingBlock = sidebarContent.slice(
+        sidebarContent.indexOf('label: "Marketing & SEO"'),
+        sidebarContent.indexOf('label: "Coupons"')
+      );
+      assert.ok(!marketingBlock.includes("fallbackPermission"), "Marketing nav item must not have fallbackPermission");
+
+      const pagePath = path.join(ROOT_DIR, "src/app/ayc/marketing/page.tsx");
+      const pageContent = fs.readFileSync(pagePath, "utf-8");
+      assert.ok(pageContent.includes("permission={ADMIN_PERMISSIONS.MARKETING_VIEW}"), "Marketing page gate must require MARKETING_VIEW");
+      assert.ok(pageContent.includes("permission={ADMIN_PERMISSIONS.MARKETING_MANAGE}"), "Marketing save action must require MARKETING_MANAGE");
+    });
+
+    it("SEO Migration down() safely preserves pre-existing settings via tracking key", () => {
+      const migrationPath = path.join(ROOT_DIR, "backend/database/migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php");
+      const migrationContent = fs.readFileSync(migrationPath, "utf-8");
+      assert.ok(migrationContent.includes("_migration_2026_11_14_000001_created_keys"), "Migration must track created keys");
+      assert.ok(migrationContent.includes("whereIn('key', $createdKeys)"), "Rollback must only delete migration-created keys");
+    });
+
+    it("Dynamic production certification script supports configurable URL, commit and release flags", () => {
+      const scriptPath = path.join(ROOT_DIR, "scripts/certify-product-storefront-marketing-production-live.mjs");
+      const scriptContent = fs.readFileSync(scriptPath, "utf-8");
+      assert.ok(scriptContent.includes("--commit") || scriptContent.includes("EXPECTED_COMMIT_SHA"), "Script must support dynamic commit");
+      assert.ok(scriptContent.includes("--url") || scriptContent.includes("BASE_URL"), "Script must support dynamic base URL");
+      assert.ok(scriptContent.includes("--release-id") || scriptContent.includes("EXPECTED_RELEASE_ID"), "Script must support dynamic release ID");
     });
   });
 });

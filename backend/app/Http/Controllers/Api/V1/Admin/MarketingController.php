@@ -27,7 +27,7 @@ class MarketingController extends Controller
     public function overview(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'settings.view') && !$this->authorization->can($user, 'marketing.view') && !$user->isAdmin()) {
+        if (!$this->authorization->can($user, 'marketing.view')) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Forbidden: you do not have permission to view marketing overview.',
@@ -93,7 +93,7 @@ class MarketingController extends Controller
     public function getSeoSettings(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'settings.view') && !$this->authorization->can($user, 'marketing.view') && !$user->isAdmin()) {
+        if (!$this->authorization->can($user, 'marketing.view')) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Forbidden: you do not have permission to view SEO settings.',
@@ -125,7 +125,7 @@ class MarketingController extends Controller
     public function updateSeoSettings(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'settings.edit') && !$this->authorization->can($user, 'marketing.manage') && !$user->isAdmin()) {
+        if (!$this->authorization->can($user, 'marketing.manage')) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Forbidden: you do not have permission to modify SEO settings.',
@@ -145,10 +145,15 @@ class MarketingController extends Controller
             'google_tag_body_code' => ['nullable', 'string', 'max:5000'],
         ]);
 
-        // Clean domain (ensure no trailing slash)
+        // Clean domain and ensure safe scheme
         $cleanCanonical = rtrim(trim($validated['seo_canonical_domain']), '/');
-        if (!str_starts_with($cleanCanonical, 'http://') && !str_starts_with($cleanCanonical, 'https://')) {
-            $cleanCanonical = 'https://' . $cleanCanonical;
+        $parsed = parse_url($cleanCanonical);
+        if (!isset($parsed['scheme']) || !in_array(strtolower($parsed['scheme']), ['http', 'https'], true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The canonical domain must be an HTTP or HTTPS URL.',
+                'errors' => ['seo_canonical_domain' => ['The canonical domain must use http or https scheme.']],
+            ], 422);
         }
 
         SystemSetting::set('seo_meta_title', trim($validated['seo_meta_title']), 'string', 'seo');

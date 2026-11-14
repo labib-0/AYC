@@ -179,6 +179,7 @@ return new class extends Migration
                 ],
             ];
 
+            $insertedKeys = [];
             foreach ($defaultSeoSettings as $key => $data) {
                 $exists = DB::table('system_settings')->where('key', $key)->exists();
                 if (!$exists) {
@@ -190,7 +191,26 @@ return new class extends Migration
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
+                    $insertedKeys[] = $key;
                 }
+            }
+
+            // Record migration-owned keys to guarantee safe, non-destructive rollback
+            if (!empty($insertedKeys)) {
+                $trackingKey = '_migration_2026_11_14_000001_created_keys';
+                $existingRecord = DB::table('system_settings')->where('key', $trackingKey)->first();
+                $allCreatedKeys = $existingRecord ? array_values(array_unique(array_merge(json_decode($existingRecord->value, true) ?: [], $insertedKeys))) : $insertedKeys;
+
+                DB::table('system_settings')->updateOrInsert(
+                    ['key' => $trackingKey],
+                    [
+                        'value' => json_encode($allCreatedKeys),
+                        'type' => 'json',
+                        'group' => 'system',
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]
+                );
             }
         }
     }
@@ -218,17 +238,21 @@ return new class extends Migration
         }
 
         if (Schema::hasTable('system_settings')) {
-            DB::table('system_settings')
-                ->whereIn('key', [
-                    'seo_meta_title',
-                    'seo_meta_description',
-                    'seo_og_title',
-                    'seo_og_description',
-                    'seo_og_image',
-                    'seo_canonical_domain',
-                    'seo_robots_index',
-                ])
-                ->delete();
+            $trackingRecord = DB::table('system_settings')
+                ->where('key', '_migration_2026_11_14_000001_created_keys')
+                ->first();
+
+            if ($trackingRecord && !empty($trackingRecord->value)) {
+                $createdKeys = json_decode($trackingRecord->value, true) ?: [];
+                if (!empty($createdKeys)) {
+                    DB::table('system_settings')
+                        ->whereIn('key', $createdKeys)
+                        ->delete();
+                }
+                DB::table('system_settings')
+                    ->where('key', '_migration_2026_11_14_000001_created_keys')
+                    ->delete();
+            }
         }
     }
 };

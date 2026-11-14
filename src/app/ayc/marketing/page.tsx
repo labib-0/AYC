@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import { PermissionGate } from "@/components/admin/auth/PermissionGate";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { ADMIN_PERMISSIONS } from "@/lib/permissions";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import {
   marketingService,
@@ -30,6 +32,9 @@ import {
 } from "@/services/marketing.service";
 
 export default function AdminMarketingPage() {
+  const { can, isSuperAdmin } = useAdminAuth();
+  const canManage = isSuperAdmin || can(ADMIN_PERMISSIONS.MARKETING_MANAGE);
+
   const [activeTab, setActiveTab] = useState<"overview" | "seo" | "indexing">("overview");
   const [overview, setOverview] = useState<MarketingOverviewData | null>(null);
   const [seoSettings, setSeoSettings] = useState<GlobalSeoData | null>(null);
@@ -122,7 +127,7 @@ export default function AdminMarketingPage() {
   };
 
   return (
-    <AdminPageGate>
+    <AdminPageGate permission={ADMIN_PERMISSIONS.MARKETING_VIEW} moduleName="Marketing & SEO">
       <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-border">
@@ -363,14 +368,29 @@ export default function AdminMarketingPage() {
         {/* TAB 2: GLOBAL SEO SETTINGS */}
         {activeTab === "seo" && (
           <form onSubmit={handleSaveSeo} className="p-6 rounded-2xl bg-card border border-border space-y-6">
-            <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-foreground mb-1">
-                Storefront Global SEO Configuration
-              </h2>
-              <p className="text-xs text-muted-foreground">
-                Authoritative meta title, description, and Open Graph sharing data for search engines and social platforms.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-bold uppercase tracking-wider text-foreground mb-1">
+                  Storefront Global SEO Configuration
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Authoritative meta title, description, and Open Graph sharing data for search engines and social platforms.
+                </p>
+              </div>
+              {!canManage && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-500 text-xs font-medium">
+                  <AlertCircle size={14} className="shrink-0" />
+                  <span>Read-Only Mode</span>
+                </div>
+              )}
             </div>
+
+            {!canManage && (
+              <div className="flex items-center gap-2.5 p-3.5 rounded-xl bg-muted/60 border border-border text-muted-foreground text-xs">
+                <ShieldCheck size={16} className="text-amber-500 shrink-0" />
+                <span>You have read-only access to marketing configurations. Modifying global SEO parameters requires administrative <code className="font-mono text-foreground font-semibold">marketing.manage</code> permission.</span>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Meta Title */}
@@ -387,10 +407,11 @@ export default function AdminMarketingPage() {
                   id="seo-meta-title"
                   type="text"
                   value={metaTitle}
+                  disabled={!canManage || saving}
                   onChange={(e) => setMetaTitle(e.target.value)}
                   required
                   placeholder="e.g. Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -408,10 +429,11 @@ export default function AdminMarketingPage() {
                   id="seo-meta-description"
                   rows={3}
                   value={metaDescription}
+                  disabled={!canManage || saving}
                   onChange={(e) => setMetaDescription(e.target.value)}
                   required
                   placeholder="Provide a compelling 140-160 character description of Ayaan Clothing for Google search snippets."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -424,9 +446,10 @@ export default function AdminMarketingPage() {
                   id="seo-og-title"
                   type="text"
                   value={ogTitle}
+                  disabled={!canManage || saving}
                   onChange={(e) => setOgTitle(e.target.value)}
                   placeholder="Leave empty to fallback to Meta Title"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -439,9 +462,10 @@ export default function AdminMarketingPage() {
                   id="seo-og-image"
                   type="text"
                   value={ogImage}
+                  disabled={!canManage || saving}
                   onChange={(e) => setOgImage(e.target.value)}
                   placeholder="/og-image.jpg or https://..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -454,9 +478,10 @@ export default function AdminMarketingPage() {
                   id="seo-og-description"
                   rows={2}
                   value={ogDescription}
+                  disabled={!canManage || saving}
                   onChange={(e) => setOgDescription(e.target.value)}
                   placeholder="Leave empty to fallback to Meta Description"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -469,10 +494,11 @@ export default function AdminMarketingPage() {
                   id="seo-canonical-domain"
                   type="url"
                   value={canonicalDomain}
+                  disabled={!canManage || saving}
                   onChange={(e) => setCanonicalDomain(e.target.value)}
                   required
                   placeholder="https://ayaanclothing.com"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
 
@@ -486,8 +512,9 @@ export default function AdminMarketingPage() {
                     id="robots-index-toggle"
                     type="checkbox"
                     checked={robotsIndex}
+                    disabled={!canManage || saving}
                     onChange={(e) => setRobotsIndex(e.target.checked)}
-                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-border"
+                    className="w-4 h-4 rounded text-amber-500 focus:ring-amber-500 border-border disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                   <label htmlFor="robots-index-toggle" className="text-xs text-foreground font-medium cursor-pointer">
                     Allow search engines to index storefront pages (index, follow)
@@ -504,23 +531,26 @@ export default function AdminMarketingPage() {
                   id="google-verification"
                   type="text"
                   value={googleVerification}
+                  disabled={!canManage || saving}
                   onChange={(e) => setGoogleVerification(e.target.value)}
                   placeholder="e.g. google-site-verification token or code"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs font-mono focus:ring-2 focus:ring-amber-500 outline-none"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs font-mono focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
                 />
               </div>
             </div>
 
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
-              <button
-                type="submit"
-                disabled={saving}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
-              >
-                <Save size={15} />
-                <span>{saving ? "Saving Changes..." : "Save SEO Settings"}</span>
-              </button>
+              <PermissionGate permission={ADMIN_PERMISSIONS.MARKETING_MANAGE}>
+                <button
+                  type="submit"
+                  disabled={saving || !canManage}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Save size={15} />
+                  <span>{saving ? "Saving Changes..." : "Save SEO Settings"}</span>
+                </button>
+              </PermissionGate>
             </div>
           </form>
         )}

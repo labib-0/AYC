@@ -614,6 +614,20 @@ jobs:
           echo "▶ Running GoogleOAuthVerifiedEmailTrustTest.php and AdminHomepageAndStorefrontPreviewAuthorizationTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Security/GoogleOAuthVerifiedEmailTrustTest.php tests/Feature/Security/AdminHomepageAndStorefrontPreviewAuthorizationTest.php
 
+      - name: Run Marketing RBAC, Product Restoration & Catalog Uniqueness Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running MarketingRbacAndSeoTest, ProductRestorationAndConflictTest, HotSaleAndDateSortingTest, and CatalogUniquenessAndRollbackTest in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/MarketingRbacAndSeoTest.php tests/Feature/Catalog/ProductRestorationAndConflictTest.php tests/Feature/Catalog/HotSaleAndDateSortingTest.php tests/Feature/Catalog/CatalogUniquenessAndRollbackTest.php
+
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:
     name: Full-Stack E2E Browser Verification (Real Daemons)

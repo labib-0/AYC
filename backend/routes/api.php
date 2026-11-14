@@ -750,11 +750,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         // Centralized Marketing & SEO Management
         Route::prefix('marketing')->group(function () {
             Route::get('/overview', [MarketingController::class, 'overview'])
-                ->middleware('permission:settings.view');
+                ->middleware('permission:marketing.view');
             Route::get('/seo', [MarketingController::class, 'getSeoSettings'])
-                ->middleware('permission:settings.view');
+                ->middleware('permission:marketing.view');
             Route::put('/seo', [MarketingController::class, 'updateSeoSettings'])
-                ->middleware('permission:settings.edit');
+                ->middleware('permission:marketing.manage');
         });
 
         // Admin Storefront CMS Pages Management
