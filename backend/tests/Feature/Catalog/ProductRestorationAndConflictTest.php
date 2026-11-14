@@ -70,7 +70,7 @@ class ProductRestorationAndConflictTest extends TestCase
             'slug' => 'original-poplin-shirt',
             'sku' => 'SKU-POPLIN-01',
             'status' => 'published',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
             'brand_id' => $this->brand->id,
         ]);
         $product->categories()->attach($this->category->id);

@@ -47,7 +47,7 @@ class HotSaleAndDateSortingTest extends TestCase
                 'slug' => "hot-sale-product-{$i}",
                 'sku' => "SKU-HOT-{$i}",
                 'status' => 'published',
-                'is_storefront_visible' => true,
+                'is_hidden_from_storefront' => false,
                 'brand_id' => $this->brand->id,
             ]);
             $p->categories()->attach($this->category->id);
@@ -57,7 +57,7 @@ class HotSaleAndDateSortingTest extends TestCase
         $deleted = Product::factory()->create([
             'name' => 'Deleted Ineligible Product',
             'status' => 'published',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
         ]);
         $deleted->delete();
 
@@ -65,14 +65,14 @@ class HotSaleAndDateSortingTest extends TestCase
         Product::factory()->create([
             'name' => 'Draft Ineligible Product',
             'status' => 'draft',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
         ]);
 
         // Create 1 hidden product
         Product::factory()->create([
             'name' => 'Hidden Ineligible Product',
             'status' => 'published',
-            'is_storefront_visible' => false,
+            'is_hidden_from_storefront' => true,
         ]);
 
         $res = $this->getJson('/api/v1/homepage/hot-sale-products');
@@ -92,7 +92,7 @@ class HotSaleAndDateSortingTest extends TestCase
 
         foreach ($items as $item) {
             $this->assertEquals('published', $item['status']);
-            $this->assertTrue($item['is_storefront_visible'] !== false);
+            $this->assertFalse($item['is_hidden_from_storefront']);
         }
     }
 
@@ -103,21 +103,21 @@ class HotSaleAndDateSortingTest extends TestCase
         $p1 = Product::factory()->create([
             'name' => 'Oldest Product',
             'status' => 'published',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
             'created_at' => $baseTime,
         ]);
 
         $p2 = Product::factory()->create([
             'name' => 'Middle Product',
             'status' => 'published',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
             'created_at' => $baseTime->copy()->addDays(2),
         ]);
 
         $p3 = Product::factory()->create([
             'name' => 'Newest Product',
             'status' => 'published',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
             'created_at' => $baseTime->copy()->addDays(5),
         ]);
 
@@ -147,14 +147,14 @@ class HotSaleAndDateSortingTest extends TestCase
         $p1 = Product::factory()->create([
             'name' => 'Early Alpha Product',
             'status' => 'published',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
             'created_at' => $baseTime,
         ]);
 
         $p2 = Product::factory()->create([
             'name' => 'Later Beta Product',
             'status' => 'published',
-            'is_storefront_visible' => true,
+            'is_hidden_from_storefront' => false,
             'created_at' => $baseTime->copy()->addDays(4),
         ]);
 

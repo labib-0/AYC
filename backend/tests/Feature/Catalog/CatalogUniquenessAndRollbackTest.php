@@ -139,12 +139,21 @@ class CatalogUniquenessAndRollbackTest extends TestCase
             'is_active' => true,
         ]);
         $res->assertStatus(201);
-        $this->assertNull($res->json('data.image_url') ?? $res->json('data.image'));
+        $this->assertDatabaseHas('categories', [
+            'id' => $res->json('data.id'),
+            'image_url' => null,
+        ]);
     }
 
     public function test_seo_migration_rollback_preserves_pre_existing_configuration(): void
     {
         $migration = require database_path('migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php');
+
+        // Roll down first to clean state and test pre-existing behavior
+        $migration->down();
+
+        // Ensure pre-existing setting is clean
+        DB::table('system_settings')->where('group', 'seo')->delete();
 
         // Scenario: Pre-seed a custom SEO setting before migration runs
         DB::table('system_settings')->insert([
@@ -179,5 +188,8 @@ class CatalogUniquenessAndRollbackTest extends TestCase
 
         // Verify migration-owned keys were cleanly removed
         $this->assertNull(SystemSetting::get('seo_canonical_domain'));
+
+        // Re-run up to leave schema and data in clean migrated state
+        $migration->up();
     }
 }
