@@ -88,8 +88,7 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
         label: "Marketing & SEO",
         href: "/ayc/marketing",
         icon: Megaphone,
-        permission: ADMIN_PERMISSIONS.SETTINGS_VIEW,
-        fallbackPermission: ADMIN_PERMISSIONS.COUPON_VIEW,
+        permission: ADMIN_PERMISSIONS.MARKETING_VIEW,
       },
       { label: "Coupons", href: "/ayc/coupons", icon: Percent, permission: ADMIN_PERMISSIONS.COUPON_VIEW },
       {
