@@ -145,17 +145,17 @@ class CatalogUniquenessAndRollbackTest extends TestCase
         ]);
     }
 
-    public function test_seo_migration_rollback_preserves_pre_existing_configuration(): void
+    /**
+     * Test A — Pre-existing SEO value remains unchanged on up() and survives down()
+     */
+    public function test_seo_migration_rollback_preserves_pre_existing_value(): void
     {
         $migration = require database_path('migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php');
 
-        // Roll down first to clean state and test pre-existing behavior
         $migration->down();
-
-        // Ensure pre-existing setting is clean
         DB::table('system_settings')->where('group', 'seo')->delete();
 
-        // Scenario: Pre-seed a custom SEO setting before migration runs
+        // Pre-seed a custom SEO setting before migration runs
         DB::table('system_settings')->insert([
             'key' => 'seo_meta_title',
             'value' => 'Pre-Existing Custom SEO Meta Title That Must Not Be Deleted',
@@ -165,10 +165,9 @@ class CatalogUniquenessAndRollbackTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        // Run migration up
         $migration->up();
 
-        // Verify pre-existing title was preserved and not overwritten
+        // Verify pre-existing title was preserved and not overwritten by defaults
         $this->assertEquals(
             'Pre-Existing Custom SEO Meta Title That Must Not Be Deleted',
             SystemSetting::get('seo_meta_title')
@@ -177,7 +176,6 @@ class CatalogUniquenessAndRollbackTest extends TestCase
         // Verify other keys were seeded
         $this->assertNotNull(SystemSetting::get('seo_canonical_domain'));
 
-        // Run migration down (rollback)
         $migration->down();
 
         // Verify pre-existing title STILL EXISTS and was NOT deleted by rollback!
@@ -189,7 +187,151 @@ class CatalogUniquenessAndRollbackTest extends TestCase
         // Verify migration-owned keys were cleanly removed
         $this->assertNull(SystemSetting::get('seo_canonical_domain'));
 
-        // Re-run up to leave schema and data in clean migrated state
+        $migration->up();
+    }
+
+    /**
+     * Test B — Unchanged migration-created default is removed on down()
+     */
+    public function test_seo_migration_rollback_removes_unmodified_defaults(): void
+    {
+        $migration = require database_path('migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php');
+
+        $migration->down();
+        DB::table('system_settings')->where('group', 'seo')->delete();
+
+        $migration->up();
+
+        // Verify default value is present
+        $this->assertEquals(
+            'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh',
+            SystemSetting::get('seo_meta_title')
+        );
+
+        $migration->down();
+
+        // Since it was never edited, rollback removes it cleanly
+        $this->assertNull(SystemSetting::get('seo_meta_title'));
+        $this->assertNull(SystemSetting::get('seo_canonical_domain'));
+
+        $migration->up();
+    }
+
+    /**
+     * Test C — Migration-created SEO value modified later by administrator survives down()
+     */
+    public function test_seo_migration_rollback_preserves_admin_modified_settings(): void
+    {
+        $migration = require database_path('migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php');
+
+        $migration->down();
+        DB::table('system_settings')->where('group', 'seo')->delete();
+
+        $migration->up();
+
+        // Administrator edits setting after migration
+        SystemSetting::set('seo_meta_title', 'Admin Custom Brand Title 2026', 'string', 'seo');
+
+        $migration->down();
+
+        // Administrator modified value MUST SURVIVE rollback
+        $this->assertEquals(
+            'Admin Custom Brand Title 2026',
+            SystemSetting::get('seo_meta_title')
+        );
+
+        // Unmodified migration default must be removed
+        $this->assertNull(SystemSetting::get('seo_canonical_domain'));
+
+        $migration->up();
+    }
+
+    /**
+     * Test D — Partially pre-existing settings: pre-existing and modified survive, unmodified defaults removed
+     */
+    public function test_seo_migration_rollback_handles_partially_pre_existing_settings(): void
+    {
+        $migration = require database_path('migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php');
+
+        $migration->down();
+        DB::table('system_settings')->where('group', 'seo')->delete();
+
+        // Pre-seed only seo_og_title
+        DB::table('system_settings')->insert([
+            'key' => 'seo_og_title',
+            'value' => 'Pre-Existing OG Title',
+            'type' => 'string',
+            'group' => 'seo',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration->up();
+
+        // Modify one of the newly created keys
+        SystemSetting::set('seo_meta_title', 'Modified Meta Title', 'string', 'seo');
+
+        $migration->down();
+
+        // Pre-existing survives
+        $this->assertEquals('Pre-Existing OG Title', SystemSetting::get('seo_og_title'));
+        // Modified migration key survives
+        $this->assertEquals('Modified Meta Title', SystemSetting::get('seo_meta_title'));
+        // Unmodified migration default was removed
+        $this->assertNull(SystemSetting::get('seo_canonical_domain'));
+
+        $migration->up();
+    }
+
+    /**
+     * Test E — Tracking integrity and non-interference with unrelated settings
+     */
+    public function test_seo_migration_tracking_integrity_and_isolation(): void
+    {
+        $migration = require database_path('migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php');
+
+        // Unrelated setting
+        DB::table('system_settings')->updateOrInsert(
+            ['key' => 'site_unrelated_custom_key'],
+            ['value' => 'KeepMeForever', 'type' => 'string', 'group' => 'general', 'created_at' => now(), 'updated_at' => now()]
+        );
+
+        $migration->up();
+        $this->assertTrue(DB::table('system_settings')->where('key', '_migration_2026_11_14_000001_created_keys')->exists());
+
+        $migration->down();
+
+        // Tracking record removed
+        $this->assertFalse(DB::table('system_settings')->where('key', '_migration_2026_11_14_000001_created_keys')->exists());
+        // Unrelated setting intact
+        $this->assertEquals('KeepMeForever', SystemSetting::get('site_unrelated_custom_key'));
+
+        DB::table('system_settings')->where('key', 'site_unrelated_custom_key')->delete();
+        $migration->up();
+    }
+
+    /**
+     * Test F — Idempotent retries and safety on malformed/absent tracking data
+     */
+    public function test_seo_migration_idempotent_retries_and_malformed_tracking_safety(): void
+    {
+        $migration = require database_path('migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php');
+
+        // Repeated up() calls without error
+        $migration->up();
+        $migration->up();
+
+        // Corrupt tracking record to simulate corrupted JSON or partial write
+        DB::table('system_settings')->updateOrInsert(
+            ['key' => '_migration_2026_11_14_000001_created_keys'],
+            ['value' => 'CORRUPTED_{{{NOT_JSON', 'type' => 'json', 'group' => 'system', 'created_at' => now(), 'updated_at' => now()]
+        );
+
+        // Down must not crash and must delete tracking record safely
+        $migration->down();
+        $this->assertFalse(DB::table('system_settings')->where('key', '_migration_2026_11_14_000001_created_keys')->exists());
+
+        // Restore clean up state
         $migration->up();
     }
 }

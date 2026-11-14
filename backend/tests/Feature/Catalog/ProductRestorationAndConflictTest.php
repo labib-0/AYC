@@ -4,9 +4,12 @@ namespace Tests\Feature\Catalog;
 
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\Permission;
 use App\Models\Product;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -200,5 +203,86 @@ class ProductRestorationAndConflictTest extends TestCase
         Sanctum::actingAs($this->customer);
         $this->getJson('/api/v1/products/trashed')->assertStatus(403);
         $this->postJson("/api/v1/products/{$product->id}/restore")->assertStatus(403);
+    }
+
+    public function test_user_with_product_view_only_can_view_trashed_but_cannot_restore(): void
+    {
+        $product = Product::factory()->create();
+        $product->delete();
+
+        $viewOnlyAdmin = $this->createAdminWithPermissions(['product.view'], 'Product Viewer');
+
+        Sanctum::actingAs($viewOnlyAdmin);
+        // Can view trashed products
+        $this->getJson('/api/v1/products/trashed')->assertStatus(200);
+
+        // Cannot restore - must be 403 Forbidden
+        $res = $this->postJson("/api/v1/products/{$product->id}/restore");
+        $res->assertStatus(403);
+    }
+
+    public function test_user_with_product_restore_permission_can_restore(): void
+    {
+        $product = Product::factory()->create();
+        $product->delete();
+
+        $restoreAdmin = $this->createAdminWithPermissions(['product.view', 'product.restore'], 'Product Restorer');
+
+        Sanctum::actingAs($restoreAdmin);
+        $res = $this->postJson("/api/v1/products/{$product->id}/restore");
+        $res->assertStatus(200);
+        $this->assertNull($product->fresh()->deleted_at);
+    }
+
+    public function test_user_with_product_delete_permission_can_restore(): void
+    {
+        $product = Product::factory()->create();
+        $product->delete();
+
+        $deleteAdmin = $this->createAdminWithPermissions(['product.view', 'product.delete'], 'Product Deleter');
+
+        Sanctum::actingAs($deleteAdmin);
+        $res = $this->postJson("/api/v1/products/{$product->id}/restore");
+        $res->assertStatus(200);
+        $this->assertNull($product->fresh()->deleted_at);
+    }
+
+    public function test_unauthenticated_request_to_trashed_and_restore_is_rejected_with_401(): void
+    {
+        $product = Product::factory()->create();
+        $product->delete();
+
+        $this->getJson('/api/v1/products/trashed')->assertStatus(401);
+        $this->postJson("/api/v1/products/{$product->id}/restore")->assertStatus(401);
+    }
+
+    private function createAdminWithPermissions(array $permissionSlugs, string $roleName = 'Custom Test Role'): User
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_super_admin' => false,
+            'status' => 'active',
+            'email' => 'admin_' . uniqid() . '@ayaan-demo.local',
+        ]);
+
+        $role = Role::create([
+            'name' => $roleName . ' ' . uniqid(),
+            'slug' => 'role_' . uniqid(),
+            'description' => 'Test role for product restoration RBAC',
+            'is_system' => false,
+            'is_active' => true,
+        ]);
+
+        $permissionIds = Permission::whereIn('slug', $permissionSlugs)->pluck('id')->all();
+        $role->permissions()->sync($permissionIds);
+
+        $admin->rbacRoles()->attach($role->id, [
+            'assigned_by' => $this->admin->id,
+            'assigned_at' => now(),
+        ]);
+
+        Cache::flush();
+
+        return $admin;
     }
 }

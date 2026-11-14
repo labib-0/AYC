@@ -310,7 +310,7 @@ describe("AYAAN CLOTHING — Product, Storefront & Marketing Test Suite", () => 
       const migrationPath = path.join(ROOT_DIR, "backend/database/migrations/2026_11_14_000001_harden_catalog_uniqueness_and_seo.php");
       const migrationContent = fs.readFileSync(migrationPath, "utf-8");
       assert.ok(migrationContent.includes("_migration_2026_11_14_000001_created_keys"), "Migration must track created keys");
-      assert.ok(migrationContent.includes("whereIn('key', $createdKeys)"), "Rollback must only delete migration-created keys");
+      assert.ok(migrationContent.includes("original_value") || migrationContent.includes("where('key', $settingKey)"), "Rollback must inspect original value to preserve admin changes");
     });
 
     it("Dynamic production certification script supports configurable URL, commit and release flags", () => {

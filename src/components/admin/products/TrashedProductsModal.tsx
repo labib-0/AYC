@@ -15,6 +15,8 @@ import {
   Calendar,
 } from "lucide-react";
 import { productService } from "@/services/product.service";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { ADMIN_PERMISSIONS } from "@/lib/permissions";
 
 interface TrashedProductItem {
   id: string;
@@ -58,6 +60,9 @@ export default function TrashedProductsModal({
   const [confirmTarget, setConfirmTarget] = useState<TrashedProductItem | null>(null);
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
+
+  const { canAny, isSuperAdmin } = useAdminAuth();
+  const canRestore = isSuperAdmin || canAny([ADMIN_PERMISSIONS.PRODUCT_RESTORE, ADMIN_PERMISSIONS.PRODUCT_DELETE]);
 
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -132,9 +137,16 @@ export default function TrashedProductsModal({
               <Trash2 size={18} />
             </div>
             <div>
-              <h2 className="text-sm font-bold uppercase tracking-wider text-foreground font-display">
-                Deleted Products (Trash)
-              </h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-bold uppercase tracking-wider text-foreground font-display">
+                  Deleted Products (Trash)
+                </h2>
+                {!canRestore && (
+                  <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-md bg-secondary text-muted-foreground border border-border">
+                    Read-only
+                  </span>
+                )}
+              </div>
               <p className="text-[11px] text-muted-foreground">
                 View soft-deleted products and safely restore them to the active catalog without data loss.
               </p>
@@ -265,14 +277,20 @@ export default function TrashedProductsModal({
                           {formattedDate}
                         </td>
                         <td className="py-3 px-4 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmTarget(p)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
-                          >
-                            <RotateCcw size={12} />
-                            <span>Restore</span>
-                          </button>
+                          {canRestore ? (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmTarget(p)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary font-bold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+                            >
+                              <RotateCcw size={12} />
+                              <span>Restore</span>
+                            </button>
+                          ) : (
+                            <span className="text-[11px] text-muted-foreground italic font-medium px-2 py-1">
+                              Read-only
+                            </span>
+                          )}
                         </td>
                       </tr>
                     );

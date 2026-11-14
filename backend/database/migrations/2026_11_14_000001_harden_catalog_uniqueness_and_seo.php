@@ -179,7 +179,7 @@ return new class extends Migration
                 ],
             ];
 
-            $insertedKeys = [];
+            $insertedDefaults = [];
             foreach ($defaultSeoSettings as $key => $data) {
                 $exists = DB::table('system_settings')->where('key', $key)->exists();
                 if (!$exists) {
@@ -191,20 +191,43 @@ return new class extends Migration
                         'created_at' => now(),
                         'updated_at' => now(),
                     ]);
-                    $insertedKeys[] = $key;
+                    $insertedDefaults[$key] = [
+                        'original_value' => (string) $data['value'],
+                        'type' => $data['type'],
+                        'group' => $data['group'],
+                    ];
                 }
             }
 
-            // Record migration-owned keys to guarantee safe, non-destructive rollback
-            if (!empty($insertedKeys)) {
+            // Record migration-owned keys and original default values to guarantee safe, non-destructive rollback
+            if (!empty($insertedDefaults)) {
                 $trackingKey = '_migration_2026_11_14_000001_created_keys';
                 $existingRecord = DB::table('system_settings')->where('key', $trackingKey)->first();
-                $allCreatedKeys = $existingRecord ? array_values(array_unique(array_merge(json_decode($existingRecord->value, true) ?: [], $insertedKeys))) : $insertedKeys;
+                $existingDefaults = [];
+                if ($existingRecord && !empty($existingRecord->value)) {
+                    $decoded = json_decode($existingRecord->value, true);
+                    if (is_array($decoded)) {
+                        if (array_is_list($decoded)) {
+                            foreach ($decoded as $k) {
+                                if (is_string($k) && isset($defaultSeoSettings[$k])) {
+                                    $existingDefaults[$k] = [
+                                        'original_value' => (string) $defaultSeoSettings[$k]['value'],
+                                        'type' => $defaultSeoSettings[$k]['type'],
+                                        'group' => $defaultSeoSettings[$k]['group'],
+                                    ];
+                                }
+                            }
+                        } else {
+                            $existingDefaults = $decoded;
+                        }
+                    }
+                }
+                $mergedDefaults = array_merge($existingDefaults, $insertedDefaults);
 
                 DB::table('system_settings')->updateOrInsert(
                     ['key' => $trackingKey],
                     [
-                        'value' => json_encode($allCreatedKeys),
+                        'value' => json_encode($mergedDefaults),
                         'type' => 'json',
                         'group' => 'system',
                         'created_at' => now(),
@@ -243,11 +266,28 @@ return new class extends Migration
                 ->first();
 
             if ($trackingRecord && !empty($trackingRecord->value)) {
-                $createdKeys = json_decode($trackingRecord->value, true) ?: [];
-                if (!empty($createdKeys)) {
-                    DB::table('system_settings')
-                        ->whereIn('key', $createdKeys)
-                        ->delete();
+                $trackedData = json_decode($trackingRecord->value, true);
+                if (is_array($trackedData)) {
+                    $isList = array_is_list($trackedData);
+                    foreach ($trackedData as $key => $meta) {
+                        $settingKey = $isList ? $meta : $key;
+                        $originalValue = $isList 
+                            ? null 
+                            : (isset($meta['original_value']) ? (string) $meta['original_value'] : null);
+
+                        $currentSetting = DB::table('system_settings')->where('key', $settingKey)->first();
+                        if ($currentSetting) {
+                            // Only delete if current value is still identical to the migration's original default!
+                            // If modified by an administrator, preserve it!
+                            if ($originalValue !== null) {
+                                if ((string) $currentSetting->value === (string) $originalValue) {
+                                    DB::table('system_settings')->where('key', $settingKey)->delete();
+                                }
+                            } else {
+                                DB::table('system_settings')->where('key', $settingKey)->delete();
+                            }
+                        }
+                    }
                 }
                 DB::table('system_settings')
                     ->where('key', '_migration_2026_11_14_000001_created_keys')

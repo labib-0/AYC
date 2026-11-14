@@ -179,7 +179,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/trashed', [ProductController::class, 'trashed'])
                 ->middleware('permission:product.view');
             Route::post('/{id}/restore', [ProductController::class, 'restore'])
-                ->middleware('permission:product.view');
+                ->middleware('permission:product.restore|product.delete');
         });
 
         // Public Catalog Endpoints (Enforce Storefront Country Access)

@@ -62,14 +62,14 @@ class HotSaleAndDateSortingTest extends TestCase
         $deleted->delete();
 
         // Create 1 draft product
-        Product::factory()->create([
+        $draft = Product::factory()->create([
             'name' => 'Draft Ineligible Product',
             'status' => 'draft',
             'is_hidden_from_storefront' => false,
         ]);
 
         // Create 1 hidden product
-        Product::factory()->create([
+        $hidden = Product::factory()->create([
             'name' => 'Hidden Ineligible Product',
             'status' => 'published',
             'is_hidden_from_storefront' => true,
@@ -88,12 +88,33 @@ class HotSaleAndDateSortingTest extends TestCase
 
         $ids = collect($items)->pluck('id');
         $this->assertEquals($ids->unique()->count(), 12, 'Hot sale must contain no duplicate products');
-        $this->assertFalse($ids->contains($deleted->id), 'Soft deleted product must not appear');
+        $this->assertFalse($ids->contains($deleted->id), 'Soft deleted product must not appear in Hot Sale');
+        $this->assertFalse($ids->contains($draft->id), 'Draft product must not appear in Hot Sale');
+        $this->assertFalse($ids->contains($hidden->id), 'Hidden product must not appear in Hot Sale');
 
+        $eligibleIds = Product::query()->storefrontVisible()->pluck('id');
         foreach ($items as $item) {
             $this->assertEquals('published', $item['status']);
             $this->assertNotEmpty($item['id']);
+            $this->assertTrue($eligibleIds->contains($item['id']), "Product #{$item['id']} must belong to eligible catalog set");
         }
+    }
+
+    public function test_hot_sale_query_applies_postgresql_random_ordering_and_limit(): void
+    {
+        $query = Product::query()
+            ->storefrontVisible()
+            ->whereNull('deleted_at')
+            ->inRandomOrder()
+            ->limit(12);
+
+        $sql = strtolower($query->toSql());
+        
+        // In PostgreSQL and SQLite, inRandomOrder() compiles to "random()"
+        $this->assertTrue(str_contains($sql, 'random()'), 'Query must contain random() ordering clause');
+        $this->assertTrue(str_contains($sql, 'is_hidden_from_storefront'), 'Query must enforce is_hidden_from_storefront exclusion');
+        $this->assertTrue(str_contains($sql, 'status'), 'Query must filter by status');
+        $this->assertTrue(str_contains($sql, 'limit 12') || str_contains($sql, 'limit ?'), 'Query must enforce limit of 12 items');
     }
 
     public function test_date_sorting_newest_returns_reverse_chronological_order(): void

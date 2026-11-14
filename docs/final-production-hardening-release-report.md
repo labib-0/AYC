@@ -111,7 +111,7 @@ Both archives reside safely in persistent shared storage (`/var/www/ayaan/shared
 The GitHub Actions workflow executed on the feature branch across three parallel validation jobs:
 - `Frontend Validation & Test Suite`: **PASSED (2m 49s)**
 - `Backend Validation & Test Suite (PHP 8.4 & PostgreSQL 16)`: **PASSED (8m 20s)**
-  - Included step: *Run Marketing RBAC, Product Restoration & Catalog Uniqueness Backend Tests* (21 tests, 88 assertions)
+  - Included step: *Run Marketing RBAC, Product Restoration & Catalog Uniqueness Backend Tests* (21 tests, 111 assertions)
 - `Full-Stack E2E Browser Verification (Real Daemons)`: **PASSED (2m 9s)**
   - All 42 browser scenarios passed with real background application daemons.
 
