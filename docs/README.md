@@ -64,6 +64,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **28** | [`final-production-hardening-release-report.md`](./final-production-hardening-release-report.md) | Marketing RBAC, Real Integration Testing, Catalog Integrity, SEO Rollback Safety & Release Certification | PR #36 Hardening, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
 | **29** | [`post-pr36-final-hardening-report.md`](./post-pr36-final-hardening-report.md) | Post-PR #36 Final Hardening & Production Release Certification Report | Migration Rollback Data Preservation, Exact Release Identity, Mobile E2E, Product Restoration RBAC & Backup Certification | All Stakeholders, Tech Leads, Maintainers |
 | **30** | [`commercial-invoice-receipt-and-proforma-summary-release-report.md`](./commercial-invoice-receipt-and-proforma-summary-release-report.md) | Commercial Documents UI & PDF Consistency Release Report | Receipt Access in CI Tile, Zero Shipping Display "Excluded" & Proforma Invoice Financial Summary Redesign | All Stakeholders, Tech Leads, Maintainers |
+| **31** | [`order-consignment-and-delivery-stage-separation-report.md`](./order-consignment-and-delivery-stage-separation-report.md) | Order Shipment & Delivery Stage Separation Release Report | Separate Consignment Dispatch from Manual Delivery Confirmation, Prerequisite Gates & Confirmation Dialog | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 

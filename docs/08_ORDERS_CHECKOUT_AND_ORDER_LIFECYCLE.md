@@ -229,3 +229,23 @@ The customer dashboard presents an authoritative, simplified 6-stage lifecycle (
 5. **`ON_SHIPMENT`**: Master cartons dispatched; tracking active. Displays `"Partially Delivered (X/Y styles)"` when partial items have arrived.
 6. **`DELIVERED`**: All product styles delivered and accepted.
 - **`CANCELLED`**: Terminal cancellation state. If inventory was restocked post-delivery, explicitly indicates *"Physical return verified: Super Admin confirmed warehouse receipt and restocked returned merchandise."*
+
+---
+
+## 10. Strict Separation of Consignment Dispatch from Delivery Confirmation
+
+Under the wholesale export commerce model, creating a consignment or booking with a carrier means the goods have been packed and dispatched from the export facility—**not** that the consignee has received them.
+
+### 10.1 Key Operational Directives
+1. **Consignment Creation Advances Strictly to Stage 05**:
+   - Generating carrier consignments (e.g. Aramex AWB) records tracking details and transitions order fulfillment to `shipped` and canonical customer status to `ON_SHIPMENT`.
+   - Consignment creation **must never** set order or fulfillment status to `delivered`, must never set `delivered_at`, and must never complete Stage 06.
+2. **Carrier Tracking Does Not Automatically Advance Canonical Status**:
+   - When Aramex Tracking API reports `Delivered`, the service updates `carrier_status = 'Delivered'` and `last_carrier_update = now()`, but strictly retains canonical `status = 'shipped'`, `fulfillment_status = 'shipped'`, and customer canonical status `ON_SHIPMENT`.
+   - Carrier status and administrator-confirmed delivery status remain separate concepts.
+3. **Manual Delivery Confirmation Gate**:
+   - Transitioning an order to `DELIVERED` requires explicit administrative action via `Mark Order as Delivered`.
+   - Requires `order.mark_delivered` permission or Super Admin authority.
+   - Must pass through confirmation modal with prompt: *"Are you sure this order has actually been delivered to the consignee? Confirming this action will complete the order delivery stage."*
+   - Server-side transition validation strictly rejects direct transitions from `pending`, `confirmed`, or `processing` to `delivered` (HTTP 422: *"Order must be dispatched on shipment (Stage 05) before delivery can be confirmed."*).
+   - Audit events record the confirming administrator's identity and timestamp.
