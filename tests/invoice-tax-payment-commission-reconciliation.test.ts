@@ -108,10 +108,14 @@ describe("AYAAN CLOTHING — Invoice, Tax, Payment Reconciliation & Product Comm
     // Admin gate & commission permissions
     assert.match(code, /if\s*\(\$isAdmin\)\s*\{/, "Must gate admin-only data behind isAdmin");
     assert.match(code, /Per-Product Commission Resolution/, "Must contain per-product commission resolution logic");
-    assert.match(code, /\$commType\s*===\s*'per_piece'/, "Must support per_piece commission rule");
-    assert.match(code, /\$commType\s*===\s*'percentage'/, "Must support percentage commission rule");
-    assert.match(code, /\$commType\s*===\s*'flat'/, "Must support flat commission rule");
+    assert.match(code, /calculateLineItemCommissionsForOrder/, "Must delegate to authoritative CouponManagerCommissionService");
     assert.match(code, /\$data\['commission_amount'\]/, "Must expose commission_amount for authorized admins");
+
+    const commServicePath = path.join(rootDir, "backend/app/Services/Coupon/CouponManagerCommissionService.php");
+    const commCode = fs.readFileSync(commServicePath, "utf-8");
+    assert.match(commCode, /COMMISSION_TYPE_PER_PIECE/, "Must support per_piece commission rule");
+    assert.match(commCode, /COMMISSION_TYPE_PERCENTAGE/, "Must support percentage commission rule");
+    assert.match(commCode, /COMMISSION_TYPE_FLAT/, "Must support flat commission rule");
   });
 
   test("Requirement 18: OrderItemsTable UI renders commission badge for authorized admin users", () => {

@@ -80,42 +80,15 @@ class OrderItemResource extends JsonResource
             $hasCommissionPermission = $authorization->can($user, 'coupon.sales.view') || $authorization->can($user, 'coupon.view');
 
             if ($isSuperAdmin || $isCommissionOwner || $hasCommissionPermission) {
-                $commType = $order?->coupon_manager_commission_type;
-                $commVal = $order?->coupon_manager_commission_value !== null ? (float) $order->coupon_manager_commission_value : null;
-                $orderCommAmount = $order?->coupon_manager_commission_amount !== null ? (float) $order->coupon_manager_commission_amount : null;
+                $commissionService = app(\App\Services\Coupon\CouponManagerCommissionService::class);
+                $allocations = $order ? $commissionService->calculateLineItemCommissionsForOrder($order) : [];
+                $itemAlloc = $allocations[(string) $this->id] ?? null;
 
-                if ($commType && $commVal !== null && $orderCommAmount !== null && $orderCommAmount > 0) {
-                    $itemQty = (int) $this->quantity;
-                    $itemCommission = 0.00;
-                    $itemCommissionPerUnit = 0.00;
-                    $itemCommissionRate = null;
-
-                    if ($commType === 'per_piece') {
-                        $itemCommission = round($commVal * $itemQty, 2);
-                        $itemCommissionPerUnit = $commVal;
-                        $itemCommissionRate = '$' . number_format($commVal, 2) . ' / pc';
-                    } elseif ($commType === 'percentage') {
-                        $itemCommission = round($lineTotal * ($commVal / 100.0), 2);
-                        $itemCommissionPerUnit = $itemQty > 0 ? round($itemCommission / $itemQty, 2) : 0.00;
-                        $itemCommissionRate = number_format($commVal, 2) . '%';
-                    } elseif ($commType === 'flat') {
-                        $orderSubtotal = (float) ($order->subtotal ?: 0);
-                        $share = $orderSubtotal > 0 ? ($lineTotal / $orderSubtotal) : 0;
-                        $itemCommission = round($orderCommAmount * $share, 2);
-                        $itemCommissionPerUnit = $itemQty > 0 ? round($itemCommission / $itemQty, 2) : 0.00;
-                        $itemCommissionRate = 'Proportional Flat';
-                    }
-
-                    $data['commission_type'] = $commType;
-                    $data['commission_rate'] = $itemCommissionRate;
-                    $data['commission_per_unit'] = $itemCommissionPerUnit;
-                    $data['commission_amount'] = $itemCommission;
-                } else {
-                    $data['commission_type'] = null;
-                    $data['commission_rate'] = null;
-                    $data['commission_per_unit'] = null;
-                    $data['commission_amount'] = null;
-                }
+                $data['commission_type'] = $itemAlloc['commission_type'] ?? null;
+                $data['commission_rate'] = $itemAlloc['commission_rate'] ?? null;
+                $data['commission_per_unit'] = $itemAlloc['commission_per_unit'] ?? null;
+                $data['commission_amount'] = $itemAlloc['commission_amount'] ?? null;
+                $data['commission_allocation_type'] = $itemAlloc['commission_allocation_type'] ?? null;
             }
         }
 

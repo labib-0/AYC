@@ -48,14 +48,22 @@ class CommercialInvoiceService
 
         $verifiedSum = round((float) $dedupedVerified->sum('amount'), 2);
         $orderPaymentDetails = is_array($order->payment_details) ? $order->payment_details : (json_decode($order->payment_details, true) ?: []);
+        $hasPaymentLedger = $order->payments && $order->payments->isNotEmpty();
 
         // Authoritative Amount Paid Resolution:
-        // 1. If verified transactions exist, use the exact deduplicated verified sum
-        // 2. Otherwise check order payment_details snapshot confirmed by admin
-        // 3. Otherwise check order.paid_amount column
-        // 4. Otherwise if order is officially marked PAID, default to totalPayable (fully settled)
+        // Priority 1: Verified transactions ledger (status IN confirmed, succeeded, paid, settled)
+        // Priority 2: Admin-audited order payment_details snapshot confirmed by admin
+        // Priority 3: Explicit order.paid_amount column
+        // Priority 4: Status-only compatibility: ONLY when NO ledger payments exist, NO snapshot, and NO paid_amount,
+        //             and order.payment_status is 'paid' (legacy offline order compatibility).
+        // If transaction records exist in the payments ledger, the ledger is authoritative and unverified
+        // transactions or conflicting status strings cannot fabricate payment.
         if ($verifiedSum > 0) {
             $paidAmount = $verifiedSum;
+        } elseif ($hasPaymentLedger) {
+            // Payment records exist in ledger, but NONE are verified (e.g. pending, failed, or awaiting review).
+            // Ledger is authoritative: paid amount is strictly 0.00.
+            $paidAmount = 0.00;
         } elseif (!empty($orderPaymentDetails['payment_amount']) && (float) $orderPaymentDetails['payment_amount'] > 0 && in_array(strtolower((string) $order->payment_status), ['paid', 'confirmed', 'settled'], true)) {
             $paidAmount = (float) $orderPaymentDetails['payment_amount'];
         } elseif ((float) ($order->paid_amount ?? 0) > 0) {
@@ -68,16 +76,18 @@ class CommercialInvoiceService
 
         $balanceDue = max(0.00, round($totalPayable - $paidAmount, 2));
 
-        if ($balanceDue <= 0.0001 && ($paidAmount > 0 || strtolower((string) $order->payment_status) === 'paid')) {
+        // Strict Financial Invariant: If there is an outstanding balance ($balanceDue > 0.0001),
+        // the status CAN NEVER be PAID, regardless of any order status strings!
+        if ($balanceDue <= 0.0001 && $totalPayable > 0 && ($paidAmount > 0 || strtolower((string) $order->payment_status) === 'paid')) {
             $paymentStatus = 'PAID';
             $isPaid = true;
             $balanceDue = 0.00;
-        } elseif ($paidAmount > 0 && $balanceDue > 0) {
+        } elseif ($paidAmount > 0 && $balanceDue > 0.0001) {
             $paymentStatus = 'PARTIAL';
             $isPaid = false;
         } else {
             $rawStatus = strtoupper(trim((string) ($order->payment_status ?: 'PAYMENT_PENDING')));
-            if (in_array($rawStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING'], true)) {
+            if (in_array($rawStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING', 'PAID'], true)) {
                 $paymentStatus = 'PAYMENT PENDING';
             } else {
                 $paymentStatus = str_replace('_', ' ', $rawStatus);
