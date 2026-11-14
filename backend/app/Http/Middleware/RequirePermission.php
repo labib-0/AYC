@@ -59,12 +59,21 @@ class RequirePermission
             ], Response::HTTP_FORBIDDEN);
         }
 
-        // Check all required permissions (ALL must be present)
-        foreach ($permissions as $permission) {
-            if (! $this->authorization->can($user, $permission)) {
+        // Check all required permissions (supports pipe-separated alternatives like 'product.restore|product.delete')
+        foreach ($permissions as $permissionGroup) {
+            $alternatives = explode('|', $permissionGroup);
+            $hasAny = false;
+            foreach ($alternatives as $perm) {
+                if ($this->authorization->can($user, trim($perm))) {
+                    $hasAny = true;
+                    break;
+                }
+            }
+
+            if (! $hasAny) {
                 return response()->json([
                     'success' => false,
-                    'message' => "Forbidden: you do not have the '{$permission}' permission.",
+                    'message' => "Forbidden: you do not have permission to perform this action.",
                 ], Response::HTTP_FORBIDDEN);
             }
         }

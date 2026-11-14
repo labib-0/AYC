@@ -2763,7 +2763,7 @@ class ProductController extends ApiController
     public function restore(Request $request, string $id): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'product.restore') && !$this->authorization->can($user, 'product.delete') && !$this->authorization->can($user, 'product.edit')) {
+        if ($user && !$this->authorization->can($user, 'product.restore') && !$this->authorization->can($user, 'product.delete')) {
             return $this->forbidden("Forbidden: you do not have permission to restore products.");
         }
 
