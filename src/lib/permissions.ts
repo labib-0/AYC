@@ -12,6 +12,7 @@ export const ADMIN_PERMISSIONS = {
   PRODUCT_PUBLISH: "product.publish",
   PRODUCT_ARCHIVE: "product.archive",
   PRODUCT_DELETE: "product.delete",
+  PRODUCT_RESTORE: "product.restore",
   PRODUCT_IMAGE_VIEW: "product.image.view",
   PRODUCT_IMAGE_UPLOAD: "product.image.upload",
   PRODUCT_IMAGE_DELETE: "product.image.delete",
@@ -82,7 +83,9 @@ export const ADMIN_PERMISSIONS = {
   CUSTOMER_EDIT: "customer.edit",
   CUSTOMER_DELETE: "customer.delete",
 
-  // Coupons
+  // Marketing & Coupons
+  MARKETING_VIEW: "marketing.view",
+  MARKETING_MANAGE: "marketing.manage",
   COUPON_VIEW: "coupon.view",
   COUPON_CREATE: "coupon.create",
   COUPON_EDIT: "coupon.edit",

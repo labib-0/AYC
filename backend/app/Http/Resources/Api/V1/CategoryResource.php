@@ -27,6 +27,8 @@ class CategoryResource extends JsonResource
             'is_active' => (bool) ($this->is_active ?? true),
             'is_featured_on_landing' => (bool) ($this->is_featured_on_landing ?? false),
             'landing_sort_order' => (int) ($this->landing_sort_order ?? 0),
+            'seo_title' => $this->seo_title,
+            'seo_description' => $this->seo_description,
             'products_count' => $this->whenCounted('products'),
             'children' => CategoryResource::collection($this->whenLoaded('children')),
             'created_at' => $this->created_at?->toISOString(),

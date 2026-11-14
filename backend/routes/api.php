@@ -46,6 +46,7 @@ use App\Http\Controllers\Api\V1\Admin\AdminFormSubmissionController;
 use App\Http\Controllers\Api\V1\GeolocationController;
 use App\Http\Controllers\Api\V1\Internal\InternalStorefrontAccessController;
 use App\Http\Controllers\Api\V1\Admin\AdminDocumentSettingsController;
+use App\Http\Controllers\Api\V1\Admin\MarketingController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -169,12 +170,15 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Homepage / Landing Page Configuration (Public Storefront)
     Route::get('/homepage', [HomepageController::class, 'index'])
         ->middleware('storefront.country.access');
+    Route::get('/homepage/hot-sale-products', [HomepageController::class, 'hotSaleProducts'])
+        ->middleware('storefront.country.access');
 
     // Products (Public + Admin)
     Route::prefix('products')->group(function () {
         // Public Catalog Endpoints (Enforce Storefront Country Access)
         Route::middleware('storefront.country.access')->group(function () {
             Route::get('/featured', [ProductController::class, 'featured']);
+            Route::get('/hot-sale', [ProductController::class, 'hotSale']);
             Route::get('/statistics', [ProductController::class, 'statistics']);
             Route::get('/check-uniqueness', [ProductController::class, 'checkUniqueness']);
             Route::post('/bulk-offer-sheet', [ProductController::class, 'bulkOfferSheet']);
@@ -187,6 +191,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         });
 
         Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
+            Route::get('/trashed', [ProductController::class, 'trashed'])
+                ->middleware('permission:product.view');
+            Route::post('/{id}/restore', [ProductController::class, 'restore'])
+                ->middleware('permission:product.view');
             Route::put('/reorder', [ProductController::class, 'reorder'])
                 ->middleware('permission:product.edit');
             Route::post('/reorder', [ProductController::class, 'reorder'])
@@ -733,6 +741,16 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/google-tags', [AdminHomepageManagementController::class, 'getGoogleTags'])
                 ->middleware('permission:homepage.view');
             Route::post('/google-tags', [AdminHomepageManagementController::class, 'updateGoogleTags'])
+                ->middleware('permission:settings.edit');
+        });
+
+        // Centralized Marketing & SEO Management
+        Route::prefix('marketing')->group(function () {
+            Route::get('/overview', [MarketingController::class, 'overview'])
+                ->middleware('permission:settings.view');
+            Route::get('/seo', [MarketingController::class, 'getSeoSettings'])
+                ->middleware('permission:settings.view');
+            Route::put('/seo', [MarketingController::class, 'updateSeoSettings'])
                 ->middleware('permission:settings.edit');
         });
 

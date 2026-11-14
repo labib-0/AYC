@@ -227,7 +227,7 @@ export default function Footer() {
                     href="/search"
                     className="hover:text-white text-amber-400 font-semibold transition-colors flex items-center gap-1 text-[13px]"
                   >
-                    <span>All Categories</span>
+                    <span className="font-bold uppercase tracking-wider text-xs">ALL CATEGORIES</span>
                     <span>→</span>
                   </Link>
                 </li>

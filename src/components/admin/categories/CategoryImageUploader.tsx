@@ -115,7 +115,7 @@ export default function CategoryImageUploader({
     <div className="space-y-2">
       <div className="flex items-center justify-between">
         <label className="text-xs font-bold uppercase tracking-wider text-foreground block">
-          Category Image <span className="text-muted-foreground text-[11px] font-normal normal-case">(SVG, PNG, JPG, WebP)</span>
+          Category Image <span className="text-muted-foreground text-[11px] font-normal normal-case">(Optional — SVG, PNG, JPG, WebP)</span>
         </label>
         {imageUrl && !disabled && (
           <button
