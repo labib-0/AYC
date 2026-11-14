@@ -93,8 +93,9 @@ class ProductRestorationAndConflictTest extends TestCase
         // Verify present in admin trashed endpoint
         $resTrashed = $this->getJson('/api/v1/products/trashed');
         $resTrashed->assertStatus(200);
-        $trashedIds = collect($resTrashed->json('data'))->pluck('id');
-        $this->assertTrue($trashedIds->contains($product->id));
+        $trashedItems = $resTrashed->json('data.data') ?? $resTrashed->json('data');
+        $trashedIds = collect($trashedItems)->pluck('id')->map(fn($id) => (string) $id);
+        $this->assertTrue($trashedIds->contains((string) $product->id));
     }
 
     public function test_admin_can_safely_restore_product_with_preserved_identity(): void
