@@ -216,7 +216,7 @@ describe("AYAAN CLOTHING — Financial Commission Reconciliation & CI Payment Ha
 
       // Balance Due row in table
       assert.match(bladeCode, /@if\(\(\$balanceDue\s*\?\?\s*0\.0\)\s*>\s*0\.0001\)/, "Balance Due row must only render when balanceDue is positive");
-      assert.match(bladeCode, /color:\s*#b91c1c;.*Balance Due:/s, "Balance Due row must render with red warning styling");
+      assert.match(bladeCode, /color:\s*#b91c1c;[\s\S]*Balance Due:/, "Balance Due row must render with red warning styling");
     });
   });
 
