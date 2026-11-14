@@ -71,7 +71,7 @@ class CategoryController extends ApiController
             $categories = $query->orderBy($isLandingOnly ? 'landing_sort_order' : 'sort_order', 'asc')
                 ->orderBy('name', 'asc')
                 ->get();
-        } elseif ($request->input('sort') === 'desc' || $request->input('sort') === 'newest' || $request->input('sort') === 'created_at_desc' || ($isAdmin && !$isLandingOnly)) {
+        } elseif ($request->input('sort') === 'desc' || $request->input('sort') === 'newest' || $request->input('sort') === 'created_at_desc' || ($isAdmin && !$isLandingOnly && !$request->boolean('all'))) {
             // Default deterministic descending order for admin lists (newest first)
             $categories = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->get();
         } else {
