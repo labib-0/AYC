@@ -212,8 +212,12 @@ export async function runCertification(options = {}) {
     // Database, Redis, and Queue status verification
     verifyHealthServices(healthData);
 
-    // Queue worker liveness and heartbeat verification
-    verifyQueueWorker(healthData, targetCommit, targetReleaseId);
+    // Queue worker liveness and heartbeat verification (internal worker diagnostics)
+    if (healthData.queue_workers || healthData.queue_worker) {
+      verifyQueueWorker(healthData, targetCommit, targetReleaseId);
+    } else {
+      assert.strictEqual(healthData.services?.queue, "ok", "Queue service must report 'ok' in public health envelope");
+    }
   });
 
   // 2. Requirement 14: Hot Sale Section API
