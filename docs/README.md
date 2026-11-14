@@ -2,9 +2,9 @@
 
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
-**Active Production Release (verified 2026-11-14):** `release_20261114_120808_b35be90`  
-**Verified Production Commit SHA:** `b35be903c9d5f5d0ad1600dca3ed09bead19fa5f`  
-**Production Deployment Workflow:** [Run #43592296668](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43592296668) — successful  
+**Active Production Release (verified 2026-11-14):** `release_20261114_144801_7ec32f2`  
+**Verified Production Commit SHA:** `7ec32f29522bbb93f6c2412adf2423eafb6bca19`  
+**Production Deployment Workflow:** [Run #43605935940](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43605935940) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
 **Last Reconstructed & Verified:** November 14, 2026  
 
@@ -63,6 +63,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **27** | [`product-storefront-marketing-release-report.md`](./product-storefront-marketing-release-report.md) | Product Restoration, Hot Sale, Mobile Categories, Optional Images, Uniqueness, Date Sorting & Marketing | Requirements 09, 14, 15, 16, 24, 26, 27 & 29 Implementation, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
 | **28** | [`final-production-hardening-release-report.md`](./final-production-hardening-release-report.md) | Marketing RBAC, Real Integration Testing, Catalog Integrity, SEO Rollback Safety & Release Certification | PR #36 Hardening, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
 | **29** | [`post-pr36-final-hardening-report.md`](./post-pr36-final-hardening-report.md) | Post-PR #36 Final Hardening & Production Release Certification Report | Migration Rollback Data Preservation, Exact Release Identity, Mobile E2E, Product Restoration RBAC & Backup Certification | All Stakeholders, Tech Leads, Maintainers |
+| **30** | [`commercial-invoice-receipt-and-proforma-summary-release-report.md`](./commercial-invoice-receipt-and-proforma-summary-release-report.md) | Commercial Documents UI & PDF Consistency Release Report | Receipt Access in CI Tile, Zero Shipping Display "Excluded" & Proforma Invoice Financial Summary Redesign | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
