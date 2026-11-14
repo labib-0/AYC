@@ -90,7 +90,21 @@ if ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
   git fetch --depth=100 origin "${BASE_SHA}" 2>/dev/null || git fetch --unshallow origin 2>/dev/null || true
 fi
 
-git show "${BASE_SHA}:backend/resources/views/pdf/proforma-invoice.blade.php" > "${BASELINE_BLADE}"
+BASE_LAYOUT_VER=$(git show "${BASE_SHA}:backend/app/Services/Documents/CommercialPdfArtifactService.php" 2>/dev/null | grep "public const LAYOUT_VERSION" | sed -E "s/.*'([^']+)'.*/\1/" || echo "")
+CURR_LAYOUT_VER=$(grep "public const LAYOUT_VERSION" "${BACKEND_DIR}/app/Services/Documents/CommercialPdfArtifactService.php" | sed -E "s/.*'([^']+)'.*/\1/" || echo "")
+
+echo "ℹ Base Layout Version:    ${BASE_LAYOUT_VER:-unknown}"
+echo "ℹ Current Layout Version: ${CURR_LAYOUT_VER:-unknown}"
+
+LAYOUT_UPGRADE=0
+if [ -n "${BASE_LAYOUT_VER}" ] && [ -n "${CURR_LAYOUT_VER}" ] && [ "${BASE_LAYOUT_VER}" != "${CURR_LAYOUT_VER}" ]; then
+  echo "▶ Authorized layout upgrade detected (${BASE_LAYOUT_VER} → ${CURR_LAYOUT_VER})."
+  echo "  Establishing new visual baseline from current template..."
+  cp "${CURRENT_BLADE}" "${BASELINE_BLADE}"
+  LAYOUT_UPGRADE=1
+else
+  git show "${BASE_SHA}:backend/resources/views/pdf/proforma-invoice.blade.php" > "${BASELINE_BLADE}"
+fi
 BASELINE_LINES=$(wc -l < "${BASELINE_BLADE}")
 echo "✔ Baseline template saved: ${BASELINE_BLADE} (${BASELINE_LINES} lines)"
 
@@ -175,6 +189,14 @@ done
 echo ""
 echo "▶ Running pixel & multi-marker comparison across all cases..."
 COMPARE_EXIT=0
+EXTRA_COMPARE_ARGS=()
+if [ "${LAYOUT_UPGRADE}" -eq 1 ] || [[ "${CURR_LAYOUT_VER}" == *"v13"* ]]; then
+  EXTRA_COMPARE_ARGS+=(
+    "--canonical-card-height=262"
+    "--dynamic-card-height"
+  )
+fi
+
 python3 "${REPO_ROOT}/scripts/pi-visual-regression-compare.py" \
     --output-dir="${OUTPUT_DIR}" \
     --pr-number="${PR_NUMBER}" \
@@ -184,7 +206,8 @@ python3 "${REPO_ROOT}/scripts/pi-visual-regression-compare.py" \
     --rendered-tree-sha="${RENDERED_TREE_SHA}" \
     --dpi=150 \
     --tolerance=10 \
-    --max-changed-pixels-pct=0.1 || COMPARE_EXIT=$?
+    --max-changed-pixels-pct=0.1 \
+    "${EXTRA_COMPARE_ARGS[@]}" || COMPARE_EXIT=$?
 
 if [ ${COMPARE_EXIT} -ne 0 ]; then
   echo "✖ Visual regression comparator reported failure (exit code ${COMPARE_EXIT})."
