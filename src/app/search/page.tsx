@@ -43,6 +43,7 @@ import {
   Check,
   AlertCircle,
   RotateCcw,
+  Loader2,
   ChevronDown,
 } from "lucide-react";
 
@@ -55,6 +56,7 @@ const PER_PAGE = 24;
 
 const SORT_OPTIONS = [
   { value: "newest",     label: "Newest First" },
+  { value: "oldest",     label: "Oldest First" },
   { value: "price_asc",  label: "Price: Low → High" },
   { value: "price_desc", label: "Price: High → Low" },
   { value: "popular",    label: "Most Popular" },
@@ -121,9 +123,16 @@ function SearchResultsContent() {
       ? initialAudienceParam.toUpperCase().split(",").map((s) => s.trim()).filter(Boolean)
       : []
   );
-  const [selectedCategories, setSelectedCategories] = useState<string[]>(() =>
-    initialCategoryParam ? initialCategoryParam.split(",").map((s) => s.trim()).filter(Boolean) : []
-  );
+  const [selectedCategories, setSelectedCategories] = useState<string[]>(() => {
+    const cats: string[] = [];
+    if (initialCategoryParam) {
+      cats.push(...initialCategoryParam.split(",").map((s) => s.trim()).filter(Boolean));
+    }
+    if (initialSubcategoryParam) {
+      cats.push(...initialSubcategoryParam.split(",").map((s) => s.trim()).filter(Boolean));
+    }
+    return Array.from(new Set(cats));
+  });
   const [sort, setSort] = useState<SortValue>(initialSortParam);
   const [isFilterOpen, setIsFilterOpen] = useState(initialFilterOpen);
   const [isSortOpen, setIsSortOpen] = useState(false);
@@ -483,9 +492,10 @@ function SearchResultsContent() {
         ? initialAudienceParam.toUpperCase().split(",").map((s) => s.trim()).filter(Boolean)
         : [];
 
-      const parsedCategories = initialCategoryParam
-        ? initialCategoryParam.split(",").map((s) => s.trim()).filter(Boolean)
-        : [];
+      const parsedCategories = Array.from(new Set([
+        ...(initialCategoryParam ? initialCategoryParam.split(",").map((s) => s.trim()).filter(Boolean) : []),
+        ...(initialSubcategoryParam ? initialSubcategoryParam.split(",").map((s) => s.trim()).filter(Boolean) : []),
+      ]));
 
       const parsedSort = (searchParams.get("sort") || "newest") as SortValue;
 
@@ -581,6 +591,13 @@ function SearchResultsContent() {
       observer.disconnect();
     };
   }, [loading, isUpdating, loadingMore, error, currentPage, lastPage, query, selectedBrands, selectedDesignTypes, selectedAudiences, selectedCategories, sort, updateUrl]);
+
+  // ── Explicit Load More (prevents infinite scroll stalls on mobile) ───────
+  const handleLoadMore = useCallback(() => {
+    if (loadingMore || loading || isUpdating || currentPage >= lastPage) return;
+    const nextPage = currentPage + 1;
+    fetchPage(nextPage, genRef.current);
+  }, [loadingMore, loading, isUpdating, currentPage, lastPage, fetchPage]);
 
   // ── Retry failed page ─────────────────────────────────────────────────────
   const handleRetry = useCallback(() => {
@@ -1054,15 +1071,23 @@ function SearchResultsContent() {
               />
             )}
 
-            {/* Fallback button when filter is closed (auto pagination OFF) */}
-            {!isFilterOpen && hasMore && !error && !loading && (
-               <div className="flex justify-center py-8">
+            {/* Explicit Load More Button for Mobile & Desktop Fallback */}
+            {hasMore && !error && !loading && !isUpdating && (
+               <div className="flex justify-center py-6 sm:py-8">
                   <button
                     type="button"
-                    onClick={handleRetry} // triggers next page
-                    className="px-8 py-3 rounded-full text-xs font-sans font-bold uppercase tracking-widest bg-foreground text-background hover:opacity-90 active:scale-[0.98] cursor-pointer shadow-sm"
+                    onClick={handleLoadMore}
+                    disabled={loadingMore}
+                    className="inline-flex items-center gap-2 px-8 py-3 rounded-full text-xs font-sans font-bold uppercase tracking-widest bg-foreground text-background hover:opacity-90 active:scale-[0.98] cursor-pointer shadow-sm disabled:opacity-50"
                   >
-                    LOAD MORE
+                    {loadingMore ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        <span>Loading More Products...</span>
+                      </>
+                    ) : (
+                      <span>Load More Products ({Math.max(0, total - products.length)} Remaining)</span>
+                    )}
                   </button>
                </div>
             )}

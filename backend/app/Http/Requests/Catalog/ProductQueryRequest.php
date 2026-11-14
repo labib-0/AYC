@@ -46,6 +46,7 @@ class ProductQueryRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:255'],
             'q' => ['nullable', 'string', 'max:255'],
             'category' => ['nullable', 'string', 'max:255'],
+            'subcategory' => ['nullable', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
             'audience' => ['nullable', 'string', 'max:50'],
             'design_type' => ['nullable', 'string', 'max:100'],
@@ -66,8 +67,8 @@ class ProductQueryRequest extends FormRequest
             'availability' => ['nullable', 'string', 'in:ready_stock,preorder,sold_out,low_stock,out_of_stock,all'],
             'purchase_price_status' => ['nullable', 'string', 'in:all,pending,updated'],
             'in_stock' => ['nullable', 'boolean'],
-            'sort' => ['nullable', 'string', 'in:price_asc,price_desc,newest,popular,hot,featured,name_asc,name_desc,manual,sort_order'],
-            'sort_by' => ['nullable', 'string', 'in:price_asc,price_desc,newest,popular,hot,featured,name_asc,name_desc,manual,sort_order'],
+            'sort' => ['nullable', 'string', 'in:price_asc,price_desc,newest,oldest,created_at_desc,created_at_asc,popular,hot,featured,name_asc,name_desc,manual,sort_order'],
+            'sort_by' => ['nullable', 'string', 'in:price_asc,price_desc,newest,oldest,created_at_desc,created_at_asc,popular,hot,featured,name_asc,name_desc,manual,sort_order'],
             'isAdmin' => ['nullable', 'boolean'],
             'exclude' => ['nullable', 'string', 'max:255'],
         ];

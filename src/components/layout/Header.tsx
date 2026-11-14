@@ -15,6 +15,7 @@ import {
   MessageCircle,
   ChevronDown,
   FileText,
+  LayoutGrid,
 } from "lucide-react";
 import LocationModal from "./LocationModal";
 import AuthModal from "../auth/AuthModal";
@@ -758,6 +759,26 @@ function HeaderContent() {
             </div>
             <span className="text-xs text-amber-400 font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-amber-400/10 border border-amber-400/20">Change</span>
           </button>
+
+          {/* 1.5. All Categories (Consistent Storefront Header & Drawer) */}
+          <Link
+            href="/search?filterOpen=true"
+            id="mobile-nav-all-categories"
+            className="flex items-center justify-between p-3.5 rounded-2xl bg-white/[0.06] hover:bg-white/[0.1] active:bg-white/[0.15] transition-all text-white/90 min-h-[52px]"
+            onClick={closeMobileMenu}
+            aria-label="Browse all categories"
+          >
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-full bg-white/10 flex items-center justify-center shrink-0">
+                <LayoutGrid size={18} strokeWidth={1.75} className="text-white" />
+              </div>
+              <div className="flex flex-col text-left">
+                <span className="text-[11px] text-white/50 uppercase tracking-wider font-semibold">Catalog Explorer</span>
+                <span className="font-bold text-sm tracking-wide text-white uppercase font-display">ALL CATEGORIES</span>
+              </div>
+            </div>
+            <span className="text-xs text-white/50 font-bold uppercase tracking-wider px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">Browse &rarr;</span>
+          </Link>
 
           {/* 2. Wishlist */}
           <Link

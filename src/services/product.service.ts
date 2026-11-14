@@ -1350,6 +1350,69 @@ export class ProductService {
   }
 
   /**
+   * Fetch paginated list of soft-deleted products for Admin
+   */
+  async getTrashedProducts(params?: { search?: string; page?: number; per_page?: number }): Promise<{
+    data: Array<{
+      id: string;
+      name: string;
+      sku: string;
+      original_sku: string;
+      slug: string;
+      original_slug: string;
+      product_id?: string;
+      original_product_id?: string;
+      brand?: { id: string; name: string } | null;
+      categories: Array<{ id: string; name: string }>;
+      image_url: string;
+      status: string;
+      deleted_at: string;
+      has_conflict: boolean;
+      conflict_reason?: string | null;
+    }>;
+    meta: {
+      current_page: number;
+      last_page: number;
+      per_page: number;
+      total: number;
+    };
+  }> {
+    const query = new URLSearchParams();
+    if (params?.search) query.set("search", params.search);
+    if (params?.page) query.set("page", String(params.page));
+    if (params?.per_page) query.set("per_page", String(params.per_page));
+
+    const res = await apiClient.get<any>(`/products/trashed?${query.toString()}`);
+    return res?.data || res;
+  }
+
+  /**
+   * Safely restore a soft-deleted product
+   */
+  async restoreProduct(id: string): Promise<B2BProductInput> {
+    const res = await apiClient.post<any>(`/products/${id}/restore`);
+    const item = res?.data || res;
+    return normalizeToB2BProduct(item);
+  }
+
+  /**
+   * Fetch 12 randomized Hot Sale products
+   */
+  async getHotSaleProducts(): Promise<B2BProductInput[]> {
+    try {
+      const res = await apiClient.get<any>(`/homepage/hot-sale-products?_t=${Date.now()}`);
+      const items = res?.data || res;
+      if (Array.isArray(items)) {
+        return items.map(normalizeToB2BProduct);
+      }
+      return [];
+    } catch (err) {
+      console.error("Failed to load hot sale products:", err);
+      return [];
+    }
+  }
+
+  /**
    * Mark a product as sold out immediately through authoritative backend inventory
    */
   async markProductSoldOut(id: string, reason?: string): Promise<B2BProductInput | null> {

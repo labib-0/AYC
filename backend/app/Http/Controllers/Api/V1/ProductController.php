@@ -142,17 +142,47 @@ class ProductController extends ApiController
             }
         }
 
-        // Category filter (slug, id, or comma-separated list - case-insensitive)
+        // Category filter (slug, id, or comma-separated list - case-insensitive) including subcategories
+        $categoryInputs = [];
         if ($request->filled('category') && $request->input('category') !== 'all') {
-            $categories = array_values(array_unique(array_filter(array_map('trim', explode(',', (string) $request->input('category'))))));
+            $categoryInputs[] = (string) $request->input('category');
+        }
+        if ($request->filled('subcategory') && $request->input('subcategory') !== 'all') {
+            $categoryInputs[] = (string) $request->input('subcategory');
+        }
+
+        if (!empty($categoryInputs)) {
+            $categories = array_values(array_unique(array_filter(array_map('trim', explode(',', implode(',', $categoryInputs))))));
             if (!empty($categories)) {
                 $lowerCats = array_map('mb_strtolower', $categories);
-                $query->whereHas('categories', function ($q) use ($categories, $lowerCats) {
-                    $q->whereIn('slug', $categories)
-                      ->orWhereIn('name', $categories)
-                      ->orWhereIn(\DB::raw('LOWER(slug)'), $lowerCats)
-                      ->orWhereIn(\DB::raw('LOWER(name)'), $lowerCats)
-                      ->orWhereIn('id', array_filter($categories, 'is_numeric'));
+
+                // Find directly matched category IDs plus all descendant child categories
+                $matchedCatIds = \App\Models\Category::where(function ($cq) use ($categories, $lowerCats) {
+                    $cq->whereIn('slug', $categories)
+                       ->orWhereIn('name', $categories)
+                       ->orWhereIn(\DB::raw('LOWER(slug)'), $lowerCats)
+                       ->orWhereIn(\DB::raw('LOWER(name)'), $lowerCats)
+                       ->orWhereIn('id', array_filter($categories, 'is_numeric'));
+                })->pluck('id')->toArray();
+
+                $allCatIds = $matchedCatIds;
+                if (!empty($matchedCatIds)) {
+                    $childCatIds = \App\Models\Category::whereIn('parent_id', $matchedCatIds)->pluck('id')->toArray();
+                    if (!empty($childCatIds)) {
+                        $allCatIds = array_unique(array_merge($allCatIds, $childCatIds));
+                    }
+                }
+
+                $query->whereHas('categories', function ($q) use ($allCatIds, $categories, $lowerCats) {
+                    if (!empty($allCatIds)) {
+                        $q->whereIn('categories.id', $allCatIds);
+                    } else {
+                        $q->whereIn('slug', $categories)
+                          ->orWhereIn('name', $categories)
+                          ->orWhereIn(\DB::raw('LOWER(slug)'), $lowerCats)
+                          ->orWhereIn(\DB::raw('LOWER(name)'), $lowerCats)
+                          ->orWhereIn('id', array_filter($categories, 'is_numeric'));
+                    }
                 });
             }
         }
@@ -386,6 +416,11 @@ class ProductController extends ApiController
                           ->orderBy('sort_order', 'asc')
                           ->orderBy('id', 'asc');
                     break;
+                case 'oldest':
+                    $query->orderBy('is_sold_out', 'asc')
+                          ->orderBy('created_at', 'asc')
+                          ->orderBy('id', 'asc');
+                    break;
                 case 'newest':
                 default:
                     $query->orderBy('is_sold_out', 'asc')
@@ -429,13 +464,17 @@ class ProductController extends ApiController
                 case 'name_desc':
                     $query->orderByRaw('LOWER(TRIM(name)) DESC')->orderBy('id', 'desc');
                     break;
+                case 'newest':
                 case 'created_at_desc':
                     $query->orderBy('created_at', 'desc')->orderBy('id', 'desc');
+                    break;
+                case 'oldest':
+                case 'created_at_asc':
+                    $query->orderBy('created_at', 'asc')->orderBy('id', 'asc');
                     break;
                 case 'manual':
                 case 'sort_order':
                 case 'featured':
-                case 'newest':
                 default:
                     $query->orderBy('sort_order', 'asc')->orderBy('id', 'asc');
                     break;
@@ -2647,6 +2686,166 @@ class ProductController extends ApiController
             ]);
             return $this->error('Failed to delete product due to a server error. Please try again.', 500);
         }
+    }
+
+    /**
+     * GET /api/v1/products/trashed (Admin)
+     * Lists soft-deleted products for administrative inspection and restoration.
+     */
+    public function trashed(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user && !$this->authorization->can($user, 'product.view')) {
+            return $this->forbidden("Forbidden: you do not have permission to view deleted products.");
+        }
+
+        $query = Product::onlyTrashed()
+            ->with(['brand', 'categories', 'images', 'variants']);
+
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $query->where(function ($sq) use ($search) {
+                $sq->where('name', 'ilike', "%{$search}%")
+                   ->orWhere('sku', 'ilike', "%{$search}%")
+                   ->orWhere('slug', 'ilike', "%{$search}%")
+                   ->orWhere('product_id', 'ilike', "%{$search}%");
+            });
+        }
+
+        $perPage = max(1, min(100, (int) $request->input('per_page', 25)));
+        $paginator = $query->orderBy('deleted_at', 'desc')->paginate($perPage);
+
+        $items = collect($paginator->items())->map(function ($product) {
+            $cleanedSlug = preg_replace('/-deleted-\d+-\d+$/', '', $product->slug);
+            $cleanedSku = preg_replace('/-del-\d+-\d+$/', '', $product->sku);
+            $cleanedProductId = $product->product_id ? preg_replace('/-del-\d+-\d+$/', '', $product->product_id) : null;
+
+            $hasSlugConflict = Product::whereNull('deleted_at')->where('slug', $cleanedSlug)->exists();
+            $hasSkuConflict = Product::whereNull('deleted_at')->where('sku', $cleanedSku)->exists();
+            $hasConflict = $hasSlugConflict || $hasSkuConflict;
+
+            return [
+                'id' => (string) $product->id,
+                'name' => $product->name,
+                'sku' => $product->sku,
+                'original_sku' => $cleanedSku,
+                'slug' => $product->slug,
+                'original_slug' => $cleanedSlug,
+                'product_id' => $product->product_id,
+                'original_product_id' => $cleanedProductId,
+                'brand' => $product->brand ? ['id' => (string) $product->brand->id, 'name' => $product->brand->name] : null,
+                'categories' => $product->categories->map(fn($c) => ['id' => (string) $c->id, 'name' => $c->name]),
+                'image_url' => $product->images->first()?->image_url ?? '/placeholder.jpg',
+                'status' => 'deleted',
+                'deleted_at' => $product->deleted_at?->toISOString(),
+                'has_conflict' => $hasConflict,
+                'conflict_reason' => $hasSlugConflict && $hasSkuConflict
+                    ? 'Both original SKU and slug are currently in use by active products'
+                    : ($hasSkuConflict ? 'Original SKU is currently in use by an active product' : ($hasSlugConflict ? 'Original slug is currently in use by an active product' : null)),
+            ];
+        });
+
+        return $this->success([
+            'data' => $items,
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ], 'Trashed products retrieved');
+    }
+
+    /**
+     * POST /api/v1/products/{id}/restore (Admin)
+     * Safely restores a soft-deleted product, checking for slug/SKU conflicts.
+     */
+    public function restore(Request $request, string $id): JsonResponse
+    {
+        $user = $request->user();
+        if ($user && !$this->authorization->can($user, 'product.restore') && !$this->authorization->can($user, 'product.delete') && !$this->authorization->can($user, 'product.edit')) {
+            return $this->forbidden("Forbidden: you do not have permission to restore products.");
+        }
+
+        $product = is_numeric($id)
+            ? Product::onlyTrashed()->find((int) $id)
+            : Product::onlyTrashed()->where('slug', $id)->orWhere('sku', $id)->first();
+
+        if (!$product) {
+            return $this->notFound('Deleted product not found or already restored.');
+        }
+
+        $restoredSlug = preg_replace('/-deleted-\d+-\d+$/', '', $product->slug);
+        $restoredSku = preg_replace('/-del-\d+-\d+$/', '', $product->sku);
+        $restoredProductId = $product->product_id ? preg_replace('/-del-\d+-\d+$/', '', $product->product_id) : null;
+
+        $slugConflict = Product::whereNull('deleted_at')->where('slug', $restoredSlug)->first();
+        if ($slugConflict) {
+            return $this->error("Cannot restore product. The slug '{$restoredSlug}' is currently in use by active product ID {$slugConflict->id} ('{$slugConflict->name}'). Please resolve the slug conflict first.", 409);
+        }
+
+        $skuConflict = Product::whereNull('deleted_at')->where('sku', $restoredSku)->first();
+        if ($skuConflict) {
+            return $this->error("Cannot restore product. The SKU '{$restoredSku}' is currently in use by active product ID {$skuConflict->id} ('{$skuConflict->name}'). Please resolve the SKU conflict first.", 409);
+        }
+
+        if ($restoredProductId) {
+            $idConflict = Product::whereNull('deleted_at')->where('product_id', $restoredProductId)->first();
+            if ($idConflict) {
+                return $this->error("Cannot restore product. The product ID '{$restoredProductId}' is currently in use by active product ID {$idConflict->id} ('{$idConflict->name}').", 409);
+            }
+        }
+
+        try {
+            DB::transaction(function () use ($product, $restoredSlug, $restoredSku, $restoredProductId) {
+                $product->slug = $restoredSlug;
+                $product->sku = $restoredSku;
+                if ($restoredProductId) {
+                    $product->product_id = $restoredProductId;
+                }
+                $product->saveQuietly();
+                $product->restore();
+
+                CatalogCacheService::invalidateProduct($product);
+                ActivityLogger::log('product.restored', $product, [
+                    'name' => $product->name,
+                    'sku' => $product->sku,
+                    'slug' => $product->slug,
+                ]);
+            });
+
+            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants'])), 'Product restored successfully');
+        } catch (\Exception $e) {
+            Log::error('Product restoration error: ' . $e->getMessage(), [
+                'product_id' => $product->id,
+                'trace' => $e->getTraceAsString(),
+            ]);
+            return $this->error('Failed to restore product due to a server error. Please try again.', 500);
+        }
+    }
+
+    /**
+     * GET /api/v1/homepage/hot-sale-products or GET /api/v1/products/hot-sale (Public)
+     * Returns exactly 12 randomized, storefront-eligible products for the homepage Hot Sale section.
+     * Response is randomized on every request and carries no-store cache headers.
+     */
+    public function hotSale(Request $request): JsonResponse
+    {
+        $products = Product::query()
+            ->storefrontVisible()
+            ->whereNull('deleted_at')
+            ->with(['brand', 'categories', 'images', 'variants'])
+            ->inRandomOrder()
+            ->limit(12)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Hot Sale products retrieved',
+            'data' => ProductResource::collection($products)->resolve(),
+        ])->header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+          ->header('Pragma', 'no-cache')
+          ->header('Expires', '0');
     }
 
     /**

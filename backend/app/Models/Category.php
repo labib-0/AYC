@@ -23,6 +23,8 @@ class Category extends Model
         'is_active',
         'is_featured_on_landing',
         'landing_sort_order',
+        'seo_title',
+        'seo_description',
     ];
 
     protected $casts = [

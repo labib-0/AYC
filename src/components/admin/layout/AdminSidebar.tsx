@@ -28,6 +28,7 @@ import {
   LayoutTemplate,
   Inbox,
   FileCog,
+  Megaphone,
 } from "lucide-react";
 
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -83,6 +84,13 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
   {
     title: "MARKETING",
     items: [
+      {
+        label: "Marketing & SEO",
+        href: "/ayc/marketing",
+        icon: Megaphone,
+        permission: ADMIN_PERMISSIONS.SETTINGS_VIEW,
+        fallbackPermission: ADMIN_PERMISSIONS.COUPON_VIEW,
+      },
       { label: "Coupons", href: "/ayc/coupons", icon: Percent, permission: ADMIN_PERMISSIONS.COUPON_VIEW },
       {
         label: "Coupon Sales",

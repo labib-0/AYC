@@ -67,9 +67,18 @@ class CategoryController extends ApiController
             });
         }
 
-        $categories = $query->orderBy($isLandingOnly ? 'landing_sort_order' : 'sort_order', 'asc')
-            ->orderBy('name', 'asc')
-            ->get();
+        if ($request->input('sort') === 'manual' || $request->input('sort') === 'sort_order') {
+            $categories = $query->orderBy($isLandingOnly ? 'landing_sort_order' : 'sort_order', 'asc')
+                ->orderBy('name', 'asc')
+                ->get();
+        } elseif ($request->input('sort') === 'desc' || $request->input('sort') === 'newest' || $request->input('sort') === 'created_at_desc' || ($isAdmin && !$isLandingOnly && !$request->boolean('all'))) {
+            // Default deterministic descending order for admin lists (newest first)
+            $categories = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->get();
+        } else {
+            $categories = $query->orderBy($isLandingOnly ? 'landing_sort_order' : 'sort_order', 'asc')
+                ->orderBy('name', 'asc')
+                ->get();
+        }
 
         return $this->success(CategoryResource::collection($categories), 'Categories retrieved');
     }
@@ -144,7 +153,21 @@ class CategoryController extends ApiController
             'is_active' => ['nullable', 'boolean'],
             'is_featured_on_landing' => ['nullable', 'boolean'],
             'landing_sort_order' => ['nullable', 'integer'],
+            'seo_title' => ['nullable', 'string', 'max:255'],
+            'seo_description' => ['nullable', 'string'],
         ]);
+
+        $validated['name'] = trim($validated['name']);
+        $parentId = $validated['parent_id'] ?? null;
+        $dupQuery = Category::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($validated['name'])]);
+        if ($parentId === null) {
+            $dupQuery->whereNull('parent_id');
+        } else {
+            $dupQuery->where('parent_id', $parentId);
+        }
+        if ($dupQuery->exists()) {
+            return $this->error("A category with the name '{$validated['name']}' already exists in this hierarchy.", 422);
+        }
 
         if (array_key_exists('image_url', $validated)) {
             $validated['image_url'] = $this->normalizeAndPersistImage($validated['image_url']);
@@ -214,7 +237,24 @@ class CategoryController extends ApiController
             'is_active' => ['sometimes', 'boolean'],
             'is_featured_on_landing' => ['sometimes', 'boolean'],
             'landing_sort_order' => ['nullable', 'integer'],
+            'seo_title' => ['nullable', 'string', 'max:255'],
+            'seo_description' => ['nullable', 'string'],
         ]);
+
+        if (isset($validated['name'])) {
+            $validated['name'] = trim($validated['name']);
+            $parentId = array_key_exists('parent_id', $validated) ? $validated['parent_id'] : $category->parent_id;
+            $dupQuery = Category::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($validated['name'])])
+                ->where('id', '!=', $id);
+            if ($parentId === null) {
+                $dupQuery->whereNull('parent_id');
+            } else {
+                $dupQuery->where('parent_id', $parentId);
+            }
+            if ($dupQuery->exists()) {
+                return $this->error("A category with the name '{$validated['name']}' already exists in this hierarchy.", 422);
+            }
+        }
 
         if (array_key_exists('image_url', $validated)) {
             $validated['image_url'] = $this->normalizeAndPersistImage($validated['image_url']);

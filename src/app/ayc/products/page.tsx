@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
-import { Plus, SlidersHorizontal, CheckCircle2, AlertTriangle, X } from "lucide-react";
+import { Plus, SlidersHorizontal, CheckCircle2, AlertTriangle, X, Trash2 } from "lucide-react";
 import { B2BProductInput } from "@/types/b2b";
 import {
   getProducts,
@@ -43,6 +43,7 @@ import {
   ProductPagination,
   ProductBulkActions,
   DeleteProductModal,
+  TrashedProductsModal,
   MarkSoldOutModal,
   ProductOfferSheetModal,
   ProductToast,
@@ -152,6 +153,7 @@ function AdminProductsContent() {
     designType: "all",
     purchasePriceStatus: "all",
     availability: initialAvailability,
+    sort: "manual",
   });
 
   // ── Sync URL with Status & Availability Filter ──
@@ -196,6 +198,7 @@ function AdminProductsContent() {
   // ── Modals ──
   const [deleteTarget, setDeleteTarget] = useState<B2BProductInput | null>(null);
   const [soldOutTarget, setSoldOutTarget] = useState<B2BProductInput | null>(null);
+  const [isTrashModalOpen, setIsTrashModalOpen] = useState(false);
   const [modalLoading, setModalLoading] = useState(false);
 
   // ── Inventory Integration Modals ──
@@ -321,7 +324,7 @@ function AdminProductsContent() {
       const data = await getProducts({
         isAdmin: true,
         all: true,
-        sort: "manual",
+        sort: filters.sort || "manual",
         search: filters.search || undefined,
         brand: filters.brand !== "all" ? filters.brand : undefined,
         audience: filters.audience !== "all" ? filters.audience : undefined,
@@ -1133,6 +1136,17 @@ function AdminProductsContent() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsTrashModalOpen(true)}
+            id="btn-view-trashed-products"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer shadow-2xs"
+            title="View soft-deleted products and restore them"
+          >
+            <Trash2 size={13} className="text-destructive/80" />
+            <span>Trash</span>
+          </button>
+
           <PermissionGate permission="product.create">
             <Link
               href={addProductHref}
@@ -1284,6 +1298,18 @@ function AdminProductsContent() {
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
         loading={modalLoading}
+      />
+
+      {/* Trashed Products Modal (Restore Soft-Deleted Products) */}
+      <TrashedProductsModal
+        open={isTrashModalOpen}
+        onClose={() => setIsTrashModalOpen(false)}
+        onProductRestored={(prodName) => {
+          addToast("success", `Product "${prodName}" restored successfully.`);
+          loadProducts();
+          loadGlobalMetrics();
+        }}
+        onError={(msg) => addToast("error", msg)}
       />
 
       {/* Mark as Sold Out Modal */}

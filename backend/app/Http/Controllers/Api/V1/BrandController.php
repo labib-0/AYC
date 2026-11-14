@@ -68,6 +68,13 @@ class BrandController extends ApiController
 
         if ($request->input('sort') === 'name' || $request->input('sort') === 'alphabetical' || $request->input('sort') === 'alpha') {
             $brands = $query->orderByRaw('LOWER(name) ASC')->orderBy('id', 'asc')->get();
+        } elseif ($request->input('sort') === 'manual' || $request->input('sort') === 'sort_order') {
+            $brands = $query->orderBy($isLandingOnly ? 'landing_sort_order' : 'sort_order', 'asc')
+                ->orderBy('name', 'asc')
+                ->get();
+        } elseif ($request->input('sort') === 'desc' || $request->input('sort') === 'newest' || $request->input('sort') === 'created_at_desc' || ($isAdmin && !$isLandingOnly && !$request->boolean('all'))) {
+            // Default deterministic descending order for admin lists (newest first)
+            $brands = $query->orderBy('created_at', 'desc')->orderBy('id', 'desc')->get();
         } else {
             $brands = $query->orderBy($isLandingOnly ? 'landing_sort_order' : 'sort_order', 'asc')
                 ->orderBy('name', 'asc')
@@ -143,6 +150,11 @@ class BrandController extends ApiController
             'landing_sort_order' => ['nullable', 'integer'],
         ]);
 
+        $validated['name'] = trim($validated['name']);
+        if (Brand::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($validated['name'])])->exists()) {
+            return $this->error("A brand with the name '{$validated['name']}' already exists.", 422);
+        }
+
         if (empty($validated['logo_url']) && !empty($validated['logo'])) {
             $validated['logo_url'] = $validated['logo'];
         }
@@ -208,6 +220,13 @@ class BrandController extends ApiController
             'is_featured_on_landing' => ['sometimes', 'boolean'],
             'landing_sort_order' => ['nullable', 'integer'],
         ]);
+
+        if (isset($validated['name'])) {
+            $validated['name'] = trim($validated['name']);
+            if (Brand::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower($validated['name'])])->where('id', '!=', $id)->exists()) {
+                return $this->error("A brand with the name '{$validated['name']}' already exists.", 422);
+            }
+        }
 
         if (empty($validated['logo_url']) && !empty($validated['logo'])) {
             $validated['logo_url'] = $validated['logo'];

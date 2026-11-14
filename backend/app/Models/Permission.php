@@ -111,6 +111,7 @@ class Permission extends Model
             'product.publish'       => ['name' => 'Publish Product',         'module' => 'Catalog', 'action' => 'publish',          'description' => 'Publish a product to the storefront',   'requires' => ['product.view', 'product.save_draft']],
             'product.archive'       => ['name' => 'Archive Product',         'module' => 'Catalog', 'action' => 'archive',          'description' => 'Archive (hide) a published product',    'requires' => ['product.view']],
             'product.delete'        => ['name' => 'Delete Product',          'module' => 'Catalog', 'action' => 'delete',           'description' => 'Permanently delete a product',          'requires' => ['product.view']],
+            'product.restore'       => ['name' => 'Restore Product',         'module' => 'Catalog', 'action' => 'restore',          'description' => 'Restore a soft-deleted product',         'requires' => ['product.view']],
 
             // ── Catalog: Product Images ────────────────────────────────────
             'product.image.view'    => ['name' => 'View Product Images',     'module' => 'Catalog', 'action' => 'image.view',       'description' => 'View product image gallery',            'requires' => ['product.view']],
@@ -272,6 +273,8 @@ class Permission extends Model
             'coupon.delete'           => ['name' => 'Delete Coupon',         'module' => 'Marketing', 'action' => 'delete',         'description' => 'Delete coupons',                        'requires' => ['coupon.view']],
             'coupon.activate'         => ['name' => 'Activate Coupon',       'module' => 'Marketing', 'action' => 'activate',       'description' => 'Activate a coupon code',                'requires' => ['coupon.view']],
             'coupon.deactivate'       => ['name' => 'Deactivate Coupon',     'module' => 'Marketing', 'action' => 'deactivate',     'description' => 'Deactivate a coupon code',              'requires' => ['coupon.view']],
+            'marketing.view'          => ['name' => 'View Marketing & SEO',   'module' => 'Marketing', 'action' => 'marketing.view', 'description' => 'View marketing overview and SEO configurations', 'requires' => []],
+            'marketing.manage'        => ['name' => 'Manage Marketing & SEO', 'module' => 'Marketing', 'action' => 'marketing.manage', 'description' => 'Manage global SEO settings and marketing controls', 'requires' => ['marketing.view']],
 
             // ── Analytics ──────────────────────────────────────────────────
             'analytics.dashboard.view'=> ['name' => 'View Dashboard Analytics','module' => 'Analytics', 'action' => 'dashboard.view', 'description' => 'View dashboard summary metrics',    'requires' => []],

@@ -13,6 +13,7 @@ export interface ProductFilters {
   designType: string;
   purchasePriceStatus: string;
   availability: string;
+  sort?: string;
 }
 
 interface ProductSearchFiltersProps {
@@ -57,6 +58,12 @@ const DESIGN_TYPES = [
   { value: "all", label: "All Design Types" },
   { value: "original", label: "Original" },
   { value: "master_copy", label: "Master Copy" },
+];
+
+const DATE_SORTS = [
+  { value: "manual", label: "Catalog Order" },
+  { value: "newest", label: "Newest First" },
+  { value: "oldest", label: "Oldest First" },
 ];
 
 export default function ProductSearchFilters({
@@ -254,6 +261,19 @@ export default function ProductSearchFilters({
             {AVAILABILITIES.map((av) => (
               <option key={av.value} value={av.value}>
                 {av.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filters.sort || "manual"}
+            onChange={(e) => update("sort", e.target.value)}
+            className={`${selectClasses} min-w-[125px] ${filters.sort && filters.sort !== "manual" ? "border-primary text-primary font-bold" : ""}`}
+            aria-label="Sort products by date or manual sequence"
+          >
+            {DATE_SORTS.map((ds) => (
+              <option key={ds.value} value={ds.value}>
+                {ds.label}
               </option>
             ))}
           </select>

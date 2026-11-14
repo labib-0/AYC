@@ -288,4 +288,27 @@ class HomepageController extends ApiController
             ],
         ], 'Homepage configuration retrieved successfully');
     }
+
+    /**
+     * GET /api/v1/homepage/hot-sale-products (Public)
+     * Returns 12 randomized, storefront-eligible products for the homepage Hot Sale section.
+     */
+    public function hotSaleProducts(): JsonResponse
+    {
+        $products = \App\Models\Product::query()
+            ->storefrontVisible()
+            ->whereNull('deleted_at')
+            ->with(['brand', 'categories', 'images', 'variants'])
+            ->inRandomOrder()
+            ->limit(12)
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Hot Sale products retrieved',
+            'data' => ProductResource::collection($products)->resolve(),
+        ])->header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+          ->header('Pragma', 'no-cache')
+          ->header('Expires', '0');
+    }
 }
