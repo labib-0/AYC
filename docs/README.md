@@ -60,6 +60,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **24** | [`admin-security-requirements-gap.md`](./admin-security-requirements-gap.md) | Admin Access & Security Requirements Gap Register | Tracks 6 Implemented vs 2 Missing Client Requirements | Product, Security, Stakeholders |
 | **25** | [`final-project-integration-release-readiness.md`](./final-project-integration-release-readiness.md) | Complete System Integration, Security Audit & Release Readiness | Authoritative Integration, Audit & PR Status Report | All Stakeholders, Tech Leads, Maintainers |
 | **26** | [`financial-commission-payment-reconciliation-final-report.md`](./financial-commission-payment-reconciliation-final-report.md) | Financial Correction, Commission Reconciliation & CI Payment Hardening | PR #34 Implementation, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
+| **27** | [`product-storefront-marketing-release-report.md`](./product-storefront-marketing-release-report.md) | Product Restoration, Hot Sale, Mobile Categories, Optional Images, Uniqueness, Date Sorting & Marketing | Requirements 09, 14, 15, 16, 24, 26, 27 & 29 Implementation, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
