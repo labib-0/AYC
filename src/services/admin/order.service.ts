@@ -2,6 +2,7 @@ import { OrderRecord } from "@/services/order.service";
 import { mockStore } from "@/lib/mock-data/mock-store";
 import { apiClient } from "@/services/api-client";
 import { isFrontendOnly } from "@/lib/frontend-mode";
+import { calculateOrderAuthoritativeTotal, resolvePaymentStatus } from "@/lib/financials/order-financials";
 
 export interface AdminOrderQueryParams {
   page?: number;
@@ -235,8 +236,8 @@ export class AdminOrderService {
   async updateOrderStatus(
     id: number | string,
     status: string,
-    note?: string | { confirm_physical_receipt?: boolean; reason?: string },
-    options?: { confirm_physical_receipt?: boolean; reason?: string }
+    note?: string | { confirm_physical_receipt?: boolean; reason?: string; shipping_fee?: number; shipping_cost?: number; receipt?: File },
+    options?: { confirm_physical_receipt?: boolean; reason?: string; shipping_fee?: number; shipping_cost?: number; receipt?: File }
   ): Promise<OrderRecord> {
     let resolvedNote: string | undefined;
     let resolvedOptions = options;
@@ -249,12 +250,38 @@ export class AdminOrderService {
     }
 
     if (!isFrontendOnly()) {
+      if (resolvedOptions?.receipt) {
+        const formData = new FormData();
+        formData.append("status", status);
+        formData.append("_method", "PATCH");
+        if (resolvedNote) formData.append("note", resolvedNote);
+        if (resolvedOptions.confirm_physical_receipt !== undefined) {
+          formData.append("confirm_physical_receipt", String(resolvedOptions.confirm_physical_receipt));
+        }
+        if (resolvedOptions.reason) {
+          formData.append("reason", resolvedOptions.reason);
+        }
+        const shippingFee = resolvedOptions.shipping_fee ?? resolvedOptions.shipping_cost;
+        if (shippingFee !== undefined) {
+          formData.append("shipping_fee", String(shippingFee));
+          formData.append("shipping_cost", String(shippingFee));
+        }
+        formData.append("receipt", resolvedOptions.receipt);
+        const res = await apiClient.post<any>(`/admin/orders/${id}/status`, formData);
+        return (res?.data || res) as OrderRecord;
+      }
+
       const payload: Record<string, any> = { status, note: resolvedNote };
       if (resolvedOptions?.confirm_physical_receipt !== undefined) {
         payload.confirm_physical_receipt = resolvedOptions.confirm_physical_receipt;
       }
       if (resolvedOptions?.reason) {
         payload.reason = resolvedOptions.reason;
+      }
+      const shippingFee = resolvedOptions?.shipping_fee ?? resolvedOptions?.shipping_cost;
+      if (shippingFee !== undefined) {
+        payload.shipping_fee = shippingFee;
+        payload.shipping_cost = shippingFee;
       }
       const res = await apiClient.patch<any>(`/admin/orders/${id}/status`, payload);
       return (res?.data || res) as OrderRecord;
@@ -266,6 +293,28 @@ export class AdminOrderService {
     const previousStatus = order.status;
     order.status = status as any;
     order.updated_at = new Date().toISOString();
+
+    if (resolvedOptions?.shipping_fee !== undefined || resolvedOptions?.shipping_cost !== undefined) {
+      const fee = resolvedOptions.shipping_fee ?? resolvedOptions.shipping_cost;
+      const totals = calculateOrderAuthoritativeTotal(order, fee);
+      order.shipping_cost = totals.shipping_cost;
+      order.total_amount = totals.total_amount;
+      const currentPaid = Number(order.paid_amount || 0);
+      const paymentRes = resolvePaymentStatus(totals.total_amount, currentPaid);
+      order.balance_due = paymentRes.balance_due;
+      order.payment_status = paymentRes.payment_status;
+    }
+
+    if (resolvedOptions?.receipt) {
+      const receiptUrl = typeof window !== "undefined" && window.URL
+        ? URL.createObjectURL(resolvedOptions.receipt)
+        : `[mock-receipt: ${resolvedOptions.receipt.name}]`;
+      order.payment_proof_url = receiptUrl;
+      const paymentDetailsObj: Record<string, any> = (order.payment_details as any) || {};
+      paymentDetailsObj.receipt_url = receiptUrl;
+      paymentDetailsObj.receipt_original_name = resolvedOptions.receipt.name;
+      order.payment_details = paymentDetailsObj as any;
+    }
 
     if (status === "delivered") {
       const isOnShipment =
@@ -540,32 +589,58 @@ export class AdminOrderService {
     if (!order) throw new Error("Order not found");
 
     if (action === "approve") {
-      order.payment_status = "paid";
       order.status = "processing";
       order.payment_confirmed_at = new Date().toISOString();
-      if (paymentDetails?.shipping_fee !== undefined) {
-        const fee = Math.max(0, Number(paymentDetails.shipping_fee));
-        order.shipping_cost = fee;
-        const subtotal = Number(order.subtotal || 0);
-        const discount = Number(order.discount_amount || 0);
-        order.total_amount = Math.max(0, subtotal - discount + fee);
+
+      const overrideShipping = paymentDetails?.shipping_fee !== undefined ? paymentDetails.shipping_fee : order.shipping_cost;
+      const totals = calculateOrderAuthoritativeTotal(order, overrideShipping);
+      order.shipping_cost = totals.shipping_cost;
+      order.total_amount = totals.total_amount;
+
+      // Determine verified paid amount:
+      // 1. Explicit admin verified amount in paymentDetails
+      // 2. Or customer submitted amount in payment_details.payment_amount
+      // 3. Or previously recorded order.paid_amount
+      // 4. Direct approval without prior payment proof: full total
+      let verifiedPaid: number;
+      if (paymentDetails?.payment_amount !== undefined && paymentDetails.payment_amount !== null && !Number.isNaN(Number(paymentDetails.payment_amount))) {
+        verifiedPaid = Math.max(0, Number(paymentDetails.payment_amount));
+      } else if (order.payment_details?.payment_amount !== undefined && order.payment_details.payment_amount !== null) {
+        verifiedPaid = Math.max(0, Number(order.payment_details.payment_amount));
+      } else if (order.paid_amount !== undefined && Number(order.paid_amount) > 0) {
+        verifiedPaid = Number(order.paid_amount);
+      } else {
+        verifiedPaid = totals.total_amount;
       }
-      const verifiedPaid = paymentDetails?.payment_amount !== undefined ? Number(paymentDetails.payment_amount) : Number(order.total_amount);
-      order.paid_amount = verifiedPaid;
-      order.balance_due = Math.max(0, (Number(order.total_amount) || 0) - verifiedPaid);
+
+      const paymentRes = resolvePaymentStatus(totals.total_amount, verifiedPaid);
+      order.paid_amount = paymentRes.paid_amount;
+      order.balance_due = paymentRes.balance_due;
+      order.payment_status = paymentRes.payment_status;
+
+      const receiptUrl = paymentDetails?.receipt
+        ? (typeof window !== "undefined" && window.URL ? URL.createObjectURL(paymentDetails.receipt) : `[mock-receipt: ${paymentDetails.receipt.name}]`)
+        : (order.payment_proof_url || order.payment_details?.receipt_url);
+
+      const receiptName = paymentDetails?.receipt?.name || order.payment_details?.receipt_original_name;
+
       order.payment_details = {
-        payment_status: "PAID",
+        payment_status: paymentRes.payment_status.toUpperCase(),
         payment_method: paymentDetails?.payment_method || order.payment_method || "Bank Transfer",
         transaction_id: paymentDetails?.transaction_id || `TXN_${Date.now()}`,
         payer_name: paymentDetails?.payer_name || order.shipping_name || "Customer",
         bank_name: paymentDetails?.bank_name || "Pubali Bank Limited",
         account_number: paymentDetails?.account_number || "M/S AYAAN CLOTHING",
-        payment_amount: verifiedPaid,
-        shipping_fee: paymentDetails?.shipping_fee !== undefined ? Number(paymentDetails.shipping_fee) : Number(order.shipping_cost || 0),
+        payment_amount: paymentRes.paid_amount,
+        paid_amount: paymentRes.paid_amount,
+        balance_due: paymentRes.balance_due,
+        shipping_fee: totals.shipping_cost,
+        shipping_cost: totals.shipping_cost,
         currency: order.currency || "USD",
         payment_date: paymentDetails?.payment_date || new Date().toISOString().split("T")[0],
         notes: note || "Payment verified by accounts team.",
-        receipt_url: order.payment_proof_url,
+        receipt_url: receiptUrl,
+        receipt_original_name: receiptName,
         confirmed_at: new Date().toISOString(),
         confirmed_by_name: "Admin",
       };

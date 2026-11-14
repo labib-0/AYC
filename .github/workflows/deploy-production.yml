@@ -184,6 +184,11 @@ jobs:
           echo "▶ Running delivered order cancellation and item delivery tests..."
           npx tsx tests/delivered-cancellation-and-item-delivery.test.ts
 
+      - name: Partial Shipment Delivery Safety & Admin Shipping Frontend Tests
+        run: |
+          echo "▶ Running partial shipment delivery safety and admin shipping tests..."
+          npx tsx tests/partial-shipment-delivery-safety-and-admin-shipping.test.ts
+
       - name: Orders Dashboard Status & Bulk Cart Tests
         run: |
           echo "▶ Running orders dashboard status and bulk cart tests..."
@@ -502,6 +507,20 @@ jobs:
         run: |
           echo "▶ Running DeliveredOrderCancellationAndItemDeliveryTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php
+
+      - name: Run Partial Shipment Delivery Safety & Admin Shipping Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running PartialShipmentDeliverySafetyAndAdminShippingTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/PartialShipmentDeliverySafetyAndAdminShippingTest.php
 
       - name: Run Order Item Delivery Migration Upgrade & Backfill Backend Tests
         working-directory: backend

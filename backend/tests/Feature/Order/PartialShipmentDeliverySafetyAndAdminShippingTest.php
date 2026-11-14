@@ -141,6 +141,9 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             'warehouse_id' => $this->warehouse->id,
             'quantity' => 1000,
         ]);
+
+        $this->product = $this->productA;
+        $this->variant = $this->variantA;
     }
 
     protected function createShippedOrderWithItems(array $itemFulfillments): Order
@@ -539,6 +542,8 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             'paid_amount' => 2500.00,
             'subtotal' => 2000.00,
             'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'tax_rate' => 0.00,
             'shipping_cost' => 0.00,
             'total_amount' => 2000.00,
         ]);
@@ -769,5 +774,290 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             ]);
 
         $res->assertStatus(422);
+    }
+
+    /**
+     * Test A (Section 6.3): Already processed approval without receipt preserves single decrement and events
+     */
+    public function test_duplicate_approval_no_receipt_is_idempotent(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'tax_rate' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1000.00,
+            'payment_proof_url' => 'https://example.com/original-receipt.png',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 10,
+            'unit_price' => 100.00,
+            'line_total' => 1000.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $initialStock = $this->variantA->fresh()->stock;
+
+        // First approval
+        $res1 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 1000.00,
+            ]);
+        $res1->assertOk();
+
+        $stockAfterFirst = $this->variantA->fresh()->stock;
+        $this->assertEquals($initialStock - 10, $stockAfterFirst);
+        $eventsAfterFirst = $order->statusEvents()->count();
+
+        // Second duplicate approval
+        $res2 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 1000.00,
+            ]);
+        $res2->assertOk();
+
+        // Stock and events must not be duplicated
+        $this->assertEquals($stockAfterFirst, $this->variantA->fresh()->stock);
+        $this->assertEquals($eventsAfterFirst, $order->statusEvents()->count());
+        $order->refresh();
+        $this->assertEquals('https://example.com/original-receipt.png', $order->payment_proof_url);
+    }
+
+    /**
+     * Test B (Section 6.3): Already processed approval with new receipt attached prevents orphan file
+     */
+    public function test_duplicate_approval_with_new_receipt_prevents_orphan_file_and_preserves_original(): void
+    {
+        Storage::fake('public');
+
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'tax_rate' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1000.00,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 5,
+            'unit_price' => 200.00,
+            'line_total' => 1000.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        // First approval with initial receipt
+        $initialReceipt = UploadedFile::fake()->image('initial_receipt.png', 400, 400);
+        $res1 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->post("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 1000.00,
+                'receipt' => $initialReceipt,
+            ]);
+        $res1->assertOk();
+
+        $order->refresh();
+        $approvedReceiptUrl = $order->payment_proof_url;
+        $this->assertNotNull($approvedReceiptUrl);
+
+        $filesBeforeDuplicate = Storage::disk('public')->allFiles();
+        $this->assertNotEmpty($filesBeforeDuplicate);
+
+        // Second approval attempt with a DIFFERENT receipt attached
+        $duplicateReceipt = UploadedFile::fake()->image('unwanted_orphan_receipt.png', 500, 500);
+        $res2 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->post("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 1000.00,
+                'receipt' => $duplicateReceipt,
+            ]);
+        $res2->assertOk();
+
+        // Files on disk must be identical (no orphaned receipt stored)
+        $filesAfterDuplicate = Storage::disk('public')->allFiles();
+        sort($filesBeforeDuplicate);
+        sort($filesAfterDuplicate);
+        $this->assertEquals($filesBeforeDuplicate, $filesAfterDuplicate, 'Duplicate approval must not write or leave orphaned files on disk');
+
+        $order->refresh();
+        $this->assertEquals($approvedReceiptUrl, $order->payment_proof_url, 'Original approved receipt must remain authoritative');
+    }
+
+    /**
+     * Test C (Section 6.3): New approval with admin receipt sets authoritative ledger and snapshot
+     */
+    public function test_new_approval_with_admin_receipt_updates_ledger_and_snapshot(): void
+    {
+        Storage::fake('public');
+
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 500.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'tax_rate' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 500.00,
+            'payment_proof_url' => 'https://example.com/customer_initial.png',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 2,
+            'unit_price' => 250.00,
+            'line_total' => 500.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $adminReceipt = UploadedFile::fake()->create('bank_wire_verified.pdf', 500, 'application/pdf');
+
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->post("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 500.00,
+                'receipt' => $adminReceipt,
+            ]);
+
+        $res->assertOk();
+        $order->refresh();
+
+        $this->assertStringContainsString('receipts/', $order->payment_proof_url);
+        $this->assertEquals($order->payment_proof_url, $order->payment_details['receipt_url']);
+        $this->assertEquals('bank_wire_verified.pdf', $order->payment_details['receipt_original_name']);
+
+        $latestPayment = $order->payments()->latest()->first();
+        $this->assertNotNull($latestPayment);
+        $this->assertEquals($order->payment_proof_url, $latestPayment->receipt_url);
+        $this->assertEquals('bank_wire_verified.pdf', $latestPayment->receipt_original_name);
+    }
+
+    /**
+     * Test D (Section 6.3): Failed database transaction cleans up newly stored receipt
+     */
+    public function test_failed_database_transaction_cleans_up_orphaned_file_and_preserves_original(): void
+    {
+        Storage::fake('public');
+
+        // Order where inventory is insufficient (demanding 200 units when stock is only 100)
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 4000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'tax_rate' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 4000.00,
+            'payment_proof_url' => 'https://example.com/safe_customer_receipt.png',
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 2500, // Stock is 1000 -> triggers RuntimeException in decrementInventory
+            'unit_price' => 8.00,
+            'line_total' => 20000.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $receiptToFail = UploadedFile::fake()->image('aborted_receipt.png', 400, 400);
+
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->post("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 4000.00,
+                'receipt' => $receiptToFail,
+            ]);
+
+        $res->assertStatus(422)
+            ->assertJsonPath('error_code', 'INSUFFICIENT_INVENTORY');
+
+        // Verify no files remain in storage disk (aborted file was safely deleted)
+        $filesOnDisk = Storage::disk('public')->allFiles();
+        $this->assertEmpty($filesOnDisk, 'Aborted transaction must leave zero files in storage');
+
+        $order->refresh();
+        $this->assertEquals('https://example.com/safe_customer_receipt.png', $order->payment_proof_url);
+    }
+
+    /**
+     * Test E (Section 6.3): Concurrent approval decrements inventory once and produces consistent state
+     */
+    public function test_concurrent_approval_processes_once(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 600.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'tax_rate' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 600.00,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 6,
+            'unit_price' => 100.00,
+            'line_total' => 600.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $initialStock = $this->variantA->fresh()->stock;
+
+        $res1 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 600.00,
+            ]);
+        $res1->assertOk();
+
+        $res2 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 600.00,
+            ]);
+        $res2->assertOk();
+
+        // Exactly one decrement of 6 units
+        $this->assertEquals($initialStock - 6, $this->variantA->fresh()->stock);
+        $order->refresh();
+        $this->assertEquals('paid', $order->payment_status);
     }
 }

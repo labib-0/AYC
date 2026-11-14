@@ -197,7 +197,8 @@ function runCommercialInvoiceAudit() {
   const receiptAloneDoesNotMarkPaid =
     orderControllerCode.includes("$isApprove = in_array($action, ['approve', 'verify'], true);") &&
     adminOrderServiceCode.includes('if (action === "approve") {') &&
-    adminOrderServiceCode.includes('order.payment_status = "paid";');
+    (adminOrderServiceCode.includes('order.payment_status = "paid";') ||
+     adminOrderServiceCode.includes('order.payment_status = paymentRes.payment_status;'));
   assert(
     receiptAloneDoesNotMarkPaid,
     14,

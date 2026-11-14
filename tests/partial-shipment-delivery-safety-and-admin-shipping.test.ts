@@ -251,8 +251,169 @@ async function runTests() {
   );
   console.log("  ✅ [PASS] 2.5: OrderFinancialSummary displays Excluded for zero shipping and reconciles net merchandise");
 
+  // Test 2.6: Helper text appears exactly twice in OrderPaymentInventoryCard (once per form, no duplicates)
+  const helperOccurrences = (
+    orderPaymentCardSource.match(/Enter a confirmed shipping fee\. Leave as 0 when shipping is excluded from the Commercial Invoice\./g) || []
+  ).length;
+  assert.strictEqual(
+    helperOccurrences,
+    2,
+    `Helper text must appear exactly twice in OrderPaymentInventoryCard (once per form, no duplicates), found ${helperOccurrences}`
+  );
+  console.log("  ✅ [PASS] 2.6: Helper text rendered exactly once per form in OrderPaymentInventoryCard (no duplicates)");
+
+  // -----------------------------------------------------------------------------
+  // TEST GROUP 3: MOCK-MODE FINANCIAL & PAYMENT PARITY (SECTION 4.4)
+  // -----------------------------------------------------------------------------
+  console.log("\n--- Test Group 3: Mock-Mode Financial & Payment Parity ---");
+
+  // Case A: No fee supplied preserves existing shipping ($125)
+  {
+    const order = mockOrder("ORD-CASE-A", {
+      subtotal: 1000,
+      discount_amount: 100,
+      tax_amount: 0,
+      shipping_cost: 125,
+      total_amount: 1025,
+      payment_status: "pending",
+      payment_details: { payment_amount: 1025 } as any,
+    });
+    mockStore.saveOrder(order);
+
+    const approved = await adminOrderService.reviewPaymentProof("ORD-CASE-A", "approve", "Approved", {});
+    assert.strictEqual(approved.shipping_cost, 125, "Case A: Existing shipping fee must be preserved");
+    assert.strictEqual(approved.total_amount, 1025, "Case A: Total must include existing shipping fee (900 net + 125 shipping)");
+    console.log("  ✅ [PASS] 3.1: Case A — No fee supplied preserves existing confirmed shipping fee");
+  }
+
+  // Case B: Explicit zero fee
+  {
+    const order = mockOrder("ORD-CASE-B", {
+      subtotal: 1000,
+      discount_amount: 100,
+      tax_amount: 0,
+      shipping_cost: 125,
+      total_amount: 1025,
+      payment_status: "pending",
+      payment_details: { payment_amount: 900 } as any,
+    });
+    mockStore.saveOrder(order);
+
+    const approved = await adminOrderService.reviewPaymentProof("ORD-CASE-B", "approve", "Approved", {
+      shipping_fee: 0,
+    });
+    assert.strictEqual(approved.shipping_cost, 0, "Case B: Shipping fee must become zero");
+    assert.strictEqual(approved.total_amount, 900, "Case B: Total must be reduced to net merchandise ($900)");
+    console.log("  ✅ [PASS] 3.2: Case B — Explicit zero fee resets shipping to 0 and recalculates total");
+  }
+
+  // Case C: Positive fee replaces fee and includes it once
+  {
+    const order = mockOrder("ORD-CASE-C", {
+      subtotal: 1000,
+      discount_amount: 0,
+      tax_amount: 0,
+      shipping_cost: 50,
+      total_amount: 1050,
+      payment_status: "pending",
+      payment_details: { payment_amount: 1200 } as any,
+    });
+    mockStore.saveOrder(order);
+
+    const approved = await adminOrderService.reviewPaymentProof("ORD-CASE-C", "approve", "Approved", {
+      shipping_fee: 200,
+    });
+    assert.strictEqual(approved.shipping_cost, 200, "Case C: Shipping fee must be updated to $200");
+    assert.strictEqual(approved.total_amount, 1200, "Case C: Total must include new fee exactly once ($1000 + $200)");
+    console.log("  ✅ [PASS] 3.3: Case C — Positive fee replaces existing fee and is included in total once");
+  }
+
+  // Case D: Tax included with net merchandise
+  {
+    const order = mockOrder("ORD-CASE-D", {
+      subtotal: 1000,
+      discount_amount: 200, // Net merchandise = 800
+      tax_rate: 10,         // 10% of 800 = 80
+      shipping_cost: 50,    // Total = 800 + 80 + 50 = 930
+      total_amount: 930,
+      payment_status: "pending",
+      payment_details: { payment_amount: 930 } as any,
+    });
+    mockStore.saveOrder(order);
+
+    const approved = await adminOrderService.reviewPaymentProof("ORD-CASE-D", "approve", "Approved", {});
+    assert.strictEqual(approved.total_amount, 930, "Case D: Total must include tax calculated on net merchandise");
+    console.log("  ✅ [PASS] 3.4: Case D — Tax is correctly calculated on net merchandise and included in total");
+  }
+
+  // Case E: Payment shortfall -> status partial
+  {
+    const order = mockOrder("ORD-CASE-E", {
+      subtotal: 1000,
+      discount_amount: 0,
+      tax_amount: 0,
+      shipping_cost: 100, // Total = 1100
+      total_amount: 1100,
+      payment_status: "pending",
+    });
+    mockStore.saveOrder(order);
+
+    const approved = await adminOrderService.reviewPaymentProof("ORD-CASE-E", "approve", "Approved", {
+      payment_amount: 500,
+    });
+    assert.strictEqual(approved.total_amount, 1100, "Case E: Total is $1,100");
+    assert.strictEqual(approved.paid_amount, 500, "Case E: Paid amount is $500");
+    assert.strictEqual(approved.balance_due, 600, "Case E: Balance due is $600");
+    assert.strictEqual(approved.payment_status, "partial", "Case E: Shortfall must result in payment_status 'partial'");
+    console.log("  ✅ [PASS] 3.5: Case E — Payment shortfall results in payment_status 'partial' and accurate balance due");
+  }
+
+  // Case F: Fully paid -> status paid
+  {
+    const order = mockOrder("ORD-CASE-F", {
+      subtotal: 1000,
+      discount_amount: 0,
+      tax_amount: 0,
+      shipping_cost: 100, // Total = 1100
+      total_amount: 1100,
+      payment_status: "pending",
+    });
+    mockStore.saveOrder(order);
+
+    const approved = await adminOrderService.reviewPaymentProof("ORD-CASE-F", "approve", "Approved", {
+      payment_amount: 1100,
+    });
+    assert.strictEqual(approved.paid_amount, 1100, "Case F: Paid amount is $1,100");
+    assert.strictEqual(approved.balance_due, 0, "Case F: Balance due is $0");
+    assert.strictEqual(approved.payment_status, "paid", "Case F: Full payment must result in payment_status 'paid'");
+    console.log("  ✅ [PASS] 3.6: Case F — Fully paid order results in payment_status 'paid' and $0 balance due");
+  }
+
+  // Case G: Status update with shipping fee updates totals and balance
+  {
+    const order = mockOrder("ORD-CASE-G", {
+      subtotal: 800,
+      discount_amount: 0,
+      tax_amount: 0,
+      shipping_cost: 0,
+      total_amount: 800,
+      paid_amount: 800,
+      payment_status: "paid",
+    });
+    mockStore.saveOrder(order);
+
+    const updated = await adminOrderService.updateOrderStatus("ORD-CASE-G", "confirmed", undefined, {
+      shipping_fee: 100,
+    });
+    assert.strictEqual(updated.shipping_cost, 100, "Case G: Shipping cost updated to $100");
+    assert.strictEqual(updated.total_amount, 900, "Case G: Total updated to $900");
+    assert.strictEqual(updated.balance_due, 100, "Case G: Balance due is $100 (900 total - 800 paid)");
+    assert.strictEqual(updated.payment_status, "partial", "Case G: New unpaid shipping fee transitions payment_status to 'partial'");
+    console.log("  ✅ [PASS] 3.7: Case G — Status update with added shipping fee reconciles total and transitions status to partial");
+  }
+
   console.log("\n================================================================================");
-  console.log("  PARTIAL-SHIPMENT DELIVERY SAFETY & REQUIREMENT 31 SUITE: ALL PASSED (10/10)");
+  console.log("  PARTIAL-SHIPMENT DELIVERY SAFETY & REQUIREMENT 31 SUITE: ALL PASSED (18/18)");
   console.log("================================================================================\n");
 }
 

@@ -566,7 +566,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:document.view');
         Route::get('/orders/{id}/documents/{docType}/pdf', [OrderController::class, 'downloadDocumentPdf'])
             ->middleware('permission:document.download');
-        Route::patch('/orders/{id}/status', [AdminOrderController::class, 'updateStatus'])
+        Route::match(['patch', 'post'], '/orders/{id}/status', [AdminOrderController::class, 'updateStatus'])
             ->middleware('permission:order.update_status');
         Route::patch('/orders/{id}/fulfillment', [AdminOrderController::class, 'updateFulfillment'])
             ->middleware('permission:order.update_fulfillment');

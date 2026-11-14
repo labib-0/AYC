@@ -619,9 +619,6 @@ export default function OrderPaymentInventoryCard({
                     <p className="text-[10px] text-muted-foreground mt-0.5">
                       Enter a confirmed shipping fee. Leave as 0 when shipping is excluded from the Commercial Invoice.
                     </p>
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      Enter a confirmed shipping fee. Leave as 0 when shipping is excluded from the Commercial Invoice.
-                    </p>
                   </div>
                 </div>
 

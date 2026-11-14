@@ -303,8 +303,8 @@ class OrderController extends ApiController
         // Note: Direct transition from pending/confirmed/processing directly to delivered is strictly forbidden.
         // Orders must be dispatched on shipment (Stage 05) before delivery can be confirmed.
         $validTransitions = [
-            'pending' => ['processing', 'shipped', 'cancelled'],
-            'processing' => ['shipped', 'cancelled'],
+            'pending' => ['confirmed', 'processing', 'shipped', 'cancelled'],
+            'processing' => ['confirmed', 'shipped', 'cancelled'],
             'confirmed' => ['processing', 'shipped', 'cancelled'],
             'shipped' => ['delivered', 'cancelled', 'refunded'],
             'delivered' => $admin->isSuperAdmin() ? ['cancelled', 'refunded'] : ['refunded'],
@@ -401,20 +401,9 @@ class OrderController extends ApiController
 
         // Optional Admin Receipt Attachment during order confirmation / status update
         $adminReceiptPath = null;
-        $adminReceiptUrl  = null;
-        $adminReceiptName = null;
-        if ($request->hasFile('receipt')) {
-            $adminFile        = $request->file('receipt');
-            $receiptService   = app(\App\Services\ReceiptImageService::class);
-            $orderIdentifier  = is_numeric($id) ? "order_{$id}" : (string) $id;
-            $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier);
-            $adminReceiptPath = $receiptData['path'];
-            $adminReceiptUrl  = $receiptData['url'];
-            $adminReceiptName = $receiptData['original_name'];
-        }
 
         try {
-            DB::transaction(function () use ($order, $oldStatus, $newStatus, $admin, $note, $cancellationReason, $request, $adminReceiptUrl, $adminReceiptName) {
+            DB::transaction(function () use ($order, $oldStatus, $newStatus, $admin, $note, $cancellationReason, $request, $id, &$adminReceiptPath) {
                 $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
                 if ($lockedOrder->status !== $oldStatus) {
                     throw new \DomainException("Order status was concurrently modified by another process (current status: {$lockedOrder->status}).");
@@ -428,6 +417,18 @@ class OrderController extends ApiController
                     if ($unshippedCount > 0) {
                         throw new \DomainException("Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually.");
                     }
+                }
+
+                $adminReceiptUrl  = null;
+                $adminReceiptName = null;
+                if ($request->hasFile('receipt')) {
+                    $adminFile        = $request->file('receipt');
+                    $receiptService   = app(\App\Services\ReceiptImageService::class);
+                    $orderIdentifier  = is_numeric($id) ? "order_{$id}" : (string) $id;
+                    $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier);
+                    $adminReceiptPath = $receiptData['path'];
+                    $adminReceiptUrl  = $receiptData['url'];
+                    $adminReceiptName = $receiptData['original_name'];
                 }
 
                 $updateData = ['status' => $newStatus];
@@ -534,14 +535,18 @@ class OrderController extends ApiController
             if ($adminReceiptPath) {
                 try {
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
-                } catch (\Throwable $delEx) {}
+                } catch (\Throwable $delEx) {
+                    \Illuminate\Support\Facades\Log::warning("Failed to clean up receipt after aborted status update: " . $delEx->getMessage());
+                }
             }
             return $this->error($e->getMessage(), 422);
         } catch (\Throwable $e) {
             if ($adminReceiptPath) {
                 try {
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
-                } catch (\Throwable $delEx) {}
+                } catch (\Throwable $delEx) {
+                    \Illuminate\Support\Facades\Log::warning("Failed to clean up receipt after aborted status update: " . $delEx->getMessage());
+                }
             }
             throw $e;
         }
@@ -918,23 +923,11 @@ class OrderController extends ApiController
         $note = $validated['note'] ?? ($isApprove ? 'Payment verified and approved by accounts team.' : 'Payment proof rejected.');
         $alreadyProcessed = false;
 
-        // ─── Admin receipt file upload (for WhatsApp / direct payment arrangements) ───
+        // ─── Admin receipt file tracking ───
         $adminReceiptPath = null;
-        $adminReceiptUrl  = null;
-        $adminReceiptName = null;
-        $receiptData      = null;
-        if ($isApprove && $request->hasFile('receipt')) {
-            $adminFile        = $request->file('receipt');
-            $receiptService   = app(\App\Services\ReceiptImageService::class);
-            $orderIdentifier  = is_numeric($id) ? "order_{$id}" : (string) $id;
-            $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier);
-            $adminReceiptPath = $receiptData['path'];
-            $adminReceiptUrl  = $receiptData['url'];
-            $adminReceiptName = $receiptData['original_name'];
-        }
 
         try {
-            DB::transaction(function () use ($id, $action, $isApprove, $admin, $note, $request, $adminReceiptUrl, $adminReceiptName, $receiptData, &$order, &$alreadyProcessed) {
+            DB::transaction(function () use ($id, $action, $isApprove, $admin, $note, $request, &$adminReceiptPath, &$order, &$alreadyProcessed) {
                 // Pessimistic lock on the order row to prevent concurrent race conditions
                 $order = Order::with('payments')->where(function ($q) use ($id) {
                     if (is_numeric($id)) {
@@ -950,9 +943,9 @@ class OrderController extends ApiController
                         throw new \RuntimeException("Order #{$order->order_number} is {$order->status} and cannot be approved.");
                     }
 
-                    // Idempotency: if already paid and inventory decremented, safe no-op
+                    // Idempotency: if payment was already approved and inventory decremented, safe no-op
                     $details = is_array($order->payment_details) ? $order->payment_details : (json_decode($order->payment_details, true) ?: []);
-                    if (strtolower((string) $order->payment_status) === 'paid' && !empty($details['inventory_decremented'])) {
+                    if (!empty($details['inventory_decremented'])) {
                         $alreadyProcessed = true;
                         return;
                     }
@@ -960,6 +953,20 @@ class OrderController extends ApiController
                     // Authoritative atomic inventory decrement upon Admin payment approval.
                     // If stock is insufficient, throws RuntimeException with exact conflict to cleanly abort transaction.
                     $order->decrementInventory($admin->id, "Payment approved for order #{$order->order_number}");
+
+                    // Store new admin receipt if provided (only when approval genuinely proceeds)
+                    $adminReceiptUrl  = null;
+                    $adminReceiptName = null;
+                    $receiptData      = null;
+                    if ($request->hasFile('receipt')) {
+                        $adminFile        = $request->file('receipt');
+                        $receiptService   = app(\App\Services\ReceiptImageService::class);
+                        $orderIdentifier  = is_numeric($id) ? "order_{$id}" : (string) $id;
+                        $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier);
+                        $adminReceiptPath = $receiptData['path'];
+                        $adminReceiptUrl  = $receiptData['url'];
+                        $adminReceiptName = $receiptData['original_name'];
+                    }
 
                     $latestPayment = $order->payments()->where('status', 'submitted')->latest()->first()
                         ?? $order->payments()->latest()->first();
@@ -1155,7 +1162,9 @@ class OrderController extends ApiController
             if ($adminReceiptPath) {
                 try {
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
-                } catch (\Throwable $delEx) {}
+                } catch (\Throwable $delEx) {
+                    \Illuminate\Support\Facades\Log::warning("Failed to clean up uploaded receipt after aborted payment approval: " . $delEx->getMessage());
+                }
             }
             return response()->json([
                 'success' => false,
@@ -1166,13 +1175,18 @@ class OrderController extends ApiController
             if ($adminReceiptPath) {
                 try {
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
-                } catch (\Throwable $delEx) {}
+                } catch (\Throwable $delEx) {
+                    \Illuminate\Support\Facades\Log::warning("Failed to clean up uploaded receipt after aborted payment approval: " . $delEx->getMessage());
+                }
             }
             throw $e;
         }
 
         if ($alreadyProcessed) {
-            return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])), 'Payment has already been approved and confirmed.');
+            return $this->success(
+                new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])),
+                "Payment proof for order #{$order->order_number} has already been approved and processed."
+            );
         }
 
         // Invalidate Coupon Sales cache when payment approval changes qualifying status

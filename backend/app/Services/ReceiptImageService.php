@@ -79,6 +79,35 @@ class ReceiptImageService
             ]);
         }
 
+        // 2.5 Support PDF receipts directly without image re-encoding
+        if ($realMime === 'application/pdf' || strtolower($file->getClientOriginalExtension()) === 'pdf') {
+            $cleanOrder = Str::slug($orderNumber, '_') ?: 'order';
+            $uniqueToken = bin2hex(random_bytes(6));
+            $timestamp = time();
+            $filename = "receipt_{$cleanOrder}_{$uniqueToken}_{$timestamp}.pdf";
+            $storagePath = "receipts/{$filename}";
+
+            Storage::disk('public')->putFileAs('receipts', $file, $filename);
+            if (!Storage::disk('public')->exists($storagePath)) {
+                throw new \RuntimeException('Failed to store PDF receipt to storage disk.');
+            }
+
+            $storedSize = Storage::disk('public')->size($storagePath);
+            $origName = $file->getClientOriginalName() ?: "receipt_{$cleanOrder}.pdf";
+
+            return [
+                'path' => $storagePath,
+                'url' => asset('storage/' . $storagePath),
+                'filename' => $filename,
+                'mime_type' => 'application/pdf',
+                'size' => $storedSize,
+                'original_name' => $origName,
+                'original_path' => $storagePath,
+                'original_url' => asset('storage/' . $storagePath),
+                'original_mime_type' => 'application/pdf',
+            ];
+        }
+
         // 3. Check for formats requiring external decoders (e.g. HEIC / TIFF without Imagick)
         if (isset(self::EXTERNAL_DECODER_MIMES[$realMime])) {
             $formatName = self::EXTERNAL_DECODER_MIMES[$realMime];
@@ -92,7 +121,7 @@ class ReceiptImageService
         // 4. Validate real file contents and MIME type
         if (!in_array($realMime, self::SUPPORTED_MIMES, true) && !isset(self::EXTERNAL_DECODER_MIMES[$realMime])) {
             throw ValidationException::withMessages([
-                'receipt' => ['Invalid file format. Supported receipt formats: JPG, PNG, WebP, AVIF, GIF, and BMP (up to 10 MB).'],
+                'receipt' => ['Invalid file format. Supported receipt formats: JPG, PNG, WebP, AVIF, GIF, BMP, and PDF (up to 10 MB).'],
             ]);
         }
 
