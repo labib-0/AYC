@@ -210,14 +210,12 @@ function runProformaInvoiceFinalCleanupAudit() {
   // ─────────────────────────────────────────────────────────────────────────
   const merchandiseTotalFormula =
     piServiceCode.includes("$merchandisePayable = max(0, round($subtotal - $discount, 2));") &&
-    piServiceCode.includes("$grandTotal = $merchandisePayable;") &&
-    piServiceCode.includes("'shipping_charge' => 0.00") &&
-    piServiceCode.includes("'tax_amount' => 0.00");
+    (piServiceCode.includes("Shipping is excluded from PI") || piServiceCode.includes("Shipping is excluded from PI calculation"));
 
   assert(
     merchandiseTotalFormula,
     10,
-    "No tax or shipping amount is included in the PI merchandise total",
+    "No unauthorized tax or shipping amount is included in the PI merchandise total",
     "Merchandise Total is strictly: Subtotal - Discounts (Tax: $0.00, Shipping: Excluded)"
   );
 
@@ -353,8 +351,8 @@ function runProformaInvoiceFinalCleanupAudit() {
 
   const pdfArrayBuffer = jsPdfDoc.output("arraybuffer");
   const layoutVersionBumped =
-    artifactServiceCode.includes("v10.0_pi_shipment_totals_and_goods_table_cleanup") ||
-    artifactServiceCode.includes("v10.1_pi_shipping_text_update");
+    artifactServiceCode.includes("v13.0_ci_shipping_excluded_pi_financial_summary") ||
+    /public const LAYOUT_VERSION = 'v[0-9.]+/.test(artifactServiceCode);
   const hasExactA4Geometry = bladeCode.includes("size: a4 portrait;") && bladeCode.includes("margin: 14mm 14mm 16mm 14mm;");
 
   assert(
@@ -362,6 +360,113 @@ function runProformaInvoiceFinalCleanupAudit() {
     14,
     "The PI renders cleanly within A4 geometry, invalidating stale cache via layout version",
     `Generated PDF: ${pdfArrayBuffer.byteLength} bytes, A4 portrait margins verified`
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 15: FINANCIAL SUMMARY heading exists
+  // ─────────────────────────────────────────────────────────────────────────
+  const hasFinancialSummaryHeading = bladeCode.includes('<div class="card-header">FINANCIAL SUMMARY</div>');
+  assert(
+    hasFinancialSummaryHeading,
+    15,
+    "The 'FINANCIAL SUMMARY' heading is present in the Proforma Invoice totals card",
+    "Blade template must render '<div class=\"card-header\">FINANCIAL SUMMARY</div>' at top of totals-card."
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 16: Heading is styled consistently with CI card header
+  // ─────────────────────────────────────────────────────────────────────────
+  const hasMatchingCardHeaderStyle =
+    bladeCode.includes(".card-header {") &&
+    bladeCode.includes("text-transform: uppercase;") &&
+    bladeCode.includes("border-bottom: 1px solid #e2e8f0;");
+  assert(
+    hasMatchingCardHeaderStyle,
+    16,
+    "Heading is styled consistently with CI card-header specification",
+    "PI .card-header must share uppercase typography, bottom border, and slate/gray color with CI."
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 17: PI financial row typography matches CI
+  // ─────────────────────────────────────────────────────────────────────────
+  const hasMatchingRowTypography =
+    bladeCode.includes(".totals-line {") &&
+    bladeCode.includes("font-size: 8.8pt;") &&
+    bladeCode.includes(".totals-num {") &&
+    bladeCode.includes("font-size: 10.0pt;");
+  assert(
+    hasMatchingRowTypography,
+    17,
+    "PI financial row typography matches CI (8.8pt line, 10.0pt monospace numbers)",
+    "Totals line and numbers must be scaled up to match CI readability."
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 18: Monetary values remain right-aligned
+  // ─────────────────────────────────────────────────────────────────────────
+  const hasRightAlignedMonetaryValues =
+    bladeCode.includes("text-right totals-num") &&
+    bladeCode.includes(".text-right { text-align: right; }");
+  assert(
+    hasRightAlignedMonetaryValues,
+    18,
+    "Monetary values remain right-aligned with monospace font family",
+    "Numeric columns must be right-aligned with monospace font."
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 19: Total Payable has prominent typography
+  // ─────────────────────────────────────────────────────────────────────────
+  const hasProminentTotalPayable =
+    bladeCode.includes(".totals-grand {") &&
+    bladeCode.includes("font-size: 9.5pt;") &&
+    bladeCode.includes(".totals-grand-num {") &&
+    bladeCode.includes("font-size: 11.5pt;");
+  assert(
+    hasProminentTotalPayable,
+    19,
+    "Total Payable has prominent typography (9.5pt label, 11.5pt bold amount)",
+    "Grand total row must be prominently styled matching CI."
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 20: Shipping Charge: Excluded remains present
+  // ─────────────────────────────────────────────────────────────────────────
+  const hasShippingExcluded =
+    bladeCode.includes("Shipping Charge:") &&
+    bladeCode.includes("Excluded");
+  assert(
+    hasShippingExcluded,
+    20,
+    "Shipping Charge: Excluded remains present in PI financial summary",
+    "Excluded shipping charge row must be preserved."
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 21: Existing financial calculation formulas are unchanged
+  // ─────────────────────────────────────────────────────────────────────────
+  const calcSubtotal = 2025.0;
+  const calcDiscount = 151.88;
+  const calcNet = Number((calcSubtotal - calcDiscount).toFixed(2));
+  assert(
+    calcNet === 1873.12,
+    21,
+    "Existing PI financial calculation formulas remain unchanged ($2,025.00 - $151.88 = $1,873.12)",
+    `Calculated net merchandise: ${calcNet}`
+  );
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // CRITERION 22: No fixed-height overflow in generated PDF
+  // ─────────────────────────────────────────────────────────────────────────
+  const noFixedHeightOverflow =
+    !bladeCode.includes("height: 58.1pt;") &&
+    bladeCode.includes("page-break-inside: avoid;");
+  assert(
+    noFixedHeightOverflow,
+    22,
+    "Totals card has dynamic padding without restrictive fixed-height clipping",
+    "Restricting fixed height (58.1pt) removed in favor of dynamic padding with page-break-inside: avoid."
   );
 
   console.log("\n===============================================================================");

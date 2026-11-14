@@ -293,6 +293,36 @@ export function runTests() {
     "Redundant large free-text payment description textarea is removed from primary submission flow"
   );
 
+  // ─── 17. COMMERCIAL INVOICE TILE RECEIPT ACCESS & RESPONSIVE ACTIONS ──────
+  console.log("▶ Scenario 17: Commercial Invoice Tile Receipt Access & Responsive Actions");
+  assert(
+    orderDetailsPage.includes('id="btn-view-receipt-ci-tile"') &&
+      orderDetailsPage.includes('View Receipt'),
+    "View Receipt action is rendered inside the Commercial Invoice tile with dedicated ID"
+  );
+  assert(
+    orderDetailsPage.includes('href={receiptUrl}') &&
+      orderDetailsPage.includes('const receiptUrl =') &&
+      orderDetailsPage.includes('target="_blank"') &&
+      orderDetailsPage.includes('rel="noopener noreferrer"'),
+    "View Receipt securely targets the authoritative receiptUrl with rel='noopener noreferrer'"
+  );
+  assert(
+    orderDetailsPage.includes('{receiptUrl && (') &&
+      !orderDetailsPage.includes('href=""') &&
+      !orderDetailsPage.includes('href="#"'),
+    "View Receipt action is conditionally rendered only when a valid receipt exists"
+  );
+  assert(
+    orderDetailsPage.includes('id="btn-download-commercial-invoice-sec8"') &&
+      orderDetailsPage.includes('Download Commercial Invoice (PDF)'),
+    "Download Commercial Invoice button is preserved with proper handler and label"
+  );
+  assert(
+    orderDetailsPage.includes('flex flex-col sm:flex-col xl:flex-row items-stretch gap-2'),
+    "Responsive button container adapts cleanly across mobile, tablet, and desktop viewports"
+  );
+
   console.log("\n================================================================================");
   console.log(`TOTAL CHECKS: ${passed + failed} | PASSED: ${passed} | FAILED: ${failed}`);
   console.log("================================================================================");

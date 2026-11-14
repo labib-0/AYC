@@ -43,7 +43,6 @@ import {
   Phone,
   Ban,
   PackageCheck,
-  Truck,
 } from "lucide-react";
 
 interface Props {
@@ -426,6 +425,12 @@ export default function CustomerOrderDetailPage({ params }: Props) {
       order.payment_status === "failed" ||
       canonicalStatus === "PAYMENT_PENDING");
 
+  // Single authoritative resolved payment receipt URL
+  const receiptUrl =
+    order.payment_proof_url ||
+    order.payment_details?.receipt_url ||
+    null;
+
   return (
     <div className="space-y-6 pb-14 max-w-7xl mx-auto">
       {/* ─── 1. REFINED ORDER HEADER ────────────────────────────────────────── */}
@@ -636,7 +641,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
         <div className="rounded-2xl border border-sky-200 dark:border-sky-800/50 bg-sky-50/60 dark:bg-sky-950/25 p-5 text-sky-950 dark:text-sky-200 shadow-xs">
           <div className="flex items-start gap-3.5">
             <div className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 mt-0.5">
-              <Truck size={20} />
+              <PackageCheck size={20} />
             </div>
             <div className="space-y-1">
               <div className="flex items-center gap-2">
@@ -779,7 +784,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                           return (
                             <div className="pt-1">
                               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/40">
-                                <Truck size={11} className="text-sky-600 dark:text-sky-400" />
+                                <PackageCheck size={11} className="text-sky-600 dark:text-sky-400" />
                                 <span>On Shipment</span>
                               </span>
                             </div>
@@ -1087,31 +1092,10 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {order.payment_proof_url && (
-                    <a
-                      href={order.payment_proof_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition-colors"
-                    >
-                      <ExternalLink size={13} />
-                      <span>View Receipt</span>
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    disabled={downloadingDocType === "COMMERCIAL_INVOICE"}
-                    onClick={() => handleDownloadOfficialDocument("COMMERCIAL_INVOICE")}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs uppercase tracking-wider transition-colors shadow-xs cursor-pointer disabled:opacity-60"
-                    id="btn-generate-commercial-invoice-hero"
-                  >
-                    {downloadingDocType === "COMMERCIAL_INVOICE" ? (
-                      <Loader2 size={14} className="animate-spin" />
-                    ) : (
-                      <Download size={14} />
-                    )}
-                    <span>Generate Commercial Invoice</span>
-                  </button>
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/40 text-emerald-700 dark:text-emerald-400 text-xs font-semibold">
+                    <CheckCircle2 size={13} />
+                    <span>Payment Verified &amp; Confirmed</span>
+                  </span>
                 </div>
               </div>
             </div>
@@ -1596,28 +1580,43 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 </p>
               </div>
             </div>
-            {order.payment_status === "paid" ? (
-              <button
-                type="button"
-                onClick={() => handleDownloadOfficialDocument("COMMERCIAL_INVOICE")}
-                disabled={downloadingDocType === "COMMERCIAL_INVOICE"}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-60"
-                id="btn-download-commercial-invoice-sec8"
-              >
-                {downloadingDocType === "COMMERCIAL_INVOICE" ? (
-                  <Loader2 size={13} className="animate-spin" />
-                ) : (
-                  <Download size={13} />
-                )}
-                <span>Download Commercial Invoice (PDF)</span>
-              </button>
-            ) : (
-              <div className="py-1 text-center">
-                <span className="text-[11px] text-slate-400 italic">
-                  Available upon payment verification
-                </span>
-              </div>
-            )}
+            {/* Actions: View Receipt + Download Commercial Invoice */}
+            <div className="flex flex-col sm:flex-col xl:flex-row items-stretch gap-2 pt-1">
+              {receiptUrl && (
+                <a
+                  href={receiptUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors shadow-2xs cursor-pointer text-center whitespace-nowrap"
+                  id="btn-view-receipt-ci-tile"
+                >
+                  <ExternalLink size={13} />
+                  <span>View Receipt</span>
+                </a>
+              )}
+              {order.payment_status === "paid" ? (
+                <button
+                  type="button"
+                  onClick={() => handleDownloadOfficialDocument("COMMERCIAL_INVOICE")}
+                  disabled={downloadingDocType === "COMMERCIAL_INVOICE"}
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors cursor-pointer shadow-xs disabled:opacity-60 text-center"
+                  id="btn-download-commercial-invoice-sec8"
+                >
+                  {downloadingDocType === "COMMERCIAL_INVOICE" ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <Download size={13} />
+                  )}
+                  <span>Download Commercial Invoice (PDF)</span>
+                </button>
+              ) : (
+                <div className="flex-1 py-1 text-center">
+                  <span className="text-[11px] text-slate-400 italic">
+                    Available upon payment verification
+                  </span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>

@@ -62,6 +62,10 @@ def parse_args(args_list=None):
                    help="Max pixel channel difference for anti-aliasing (default 10)")
     p.add_argument("--max-changed-pixels-pct", type=float, default=0.1,
                    help="Maximum allowed changed pixel percentage outside totals-card (default 0.1%%)")
+    p.add_argument("--canonical-card-height", type=int, default=None,
+                   help="Canonical totals-card height in pixels (e.g. 262 for v13.0)")
+    p.add_argument("--dynamic-card-height", action="store_true", default=False,
+                   help="Allow dynamic card height across sub-cases without fixed 144px constraint")
     if args_list is not None:
         return p.parse_args(args_list)
     return p.parse_args()
@@ -98,7 +102,8 @@ def find_marker_bbox(img_array, marker_color, tolerance=40, pad=4):
             int(x2) + pad, int(y2) + pad)
 
 
-def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=None):
+def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=None,
+                 canonical_card_height=None, dynamic_card_height=False):
     """
     Evaluate a case directory with strict multi-marker, dimension, and pixel-difference validation.
     If canonical_baseline is provided, compares layout against canonical baseline coordinates.
@@ -261,7 +266,7 @@ def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=Non
         canon_bank_bbox = base_bank_bbox
         canon_sig_bbox  = base_sig_bbox
 
-    ref_card_h = CANONICAL_CARD_HEIGHT
+    ref_card_h = canonical_card_height if canonical_card_height is not None else CANONICAL_CARD_HEIGHT
 
     # Measure shift against the fixture's OWN baseline (Part A1 requirement)
     fixture_bank_top_y_shift  = int(curr_bank_bbox[1] - base_bank_bbox[1])
@@ -275,26 +280,41 @@ def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=Non
     canon_sig_top_y_shift   = int(curr_sig_bbox[1] - canon_sig_bbox[1])
     canon_sig_left_x_shift  = int(curr_sig_bbox[0] - canon_sig_bbox[0])
 
-    # Both fixture-relative and canonical-relative shifts must be within ±2 px
-    bank_shift_passed = bool(
-        abs(fixture_bank_top_y_shift) <= 2 and abs(fixture_bank_left_x_shift) <= 2 and
-        abs(canon_bank_top_y_shift) <= 2 and abs(canon_bank_left_x_shift) <= 2
-    )
-    sig_shift_passed = bool(
-        abs(fixture_sig_top_y_shift) <= 2 and abs(fixture_sig_left_x_shift) <= 2 and
-        abs(canon_sig_top_y_shift) <= 2 and abs(canon_sig_left_x_shift) <= 2
-    )
+    curr_card_height  = int(curr_totals_bbox[3] - curr_totals_bbox[1])
+    base_card_height  = int(base_totals_bbox[3] - base_totals_bbox[1])
+    card_height_delta = int(curr_card_height - base_card_height)
 
-    # Totals card height
-    curr_card_height        = int(curr_totals_bbox[3] - curr_totals_bbox[1])
-    base_card_height        = int(base_totals_bbox[3] - base_totals_bbox[1])
-    card_height_delta       = int(curr_card_height - base_card_height)
-    canon_card_height_delta = int(curr_card_height - ref_card_h)
-    card_height_passed      = bool(
-        abs(card_height_delta) <= 2 and
-        abs(canon_card_height_delta) <= 2 and
-        142 <= curr_card_height <= 146
-    )
+    if dynamic_card_height:
+        # In dynamic card height mode (v13+ without fixed 58.1pt):
+        # 1. Shifts against fixture's OWN baseline must be <= 2 px
+        bank_shift_passed = bool(abs(fixture_bank_top_y_shift) <= 2 and abs(fixture_bank_left_x_shift) <= 2)
+        sig_shift_passed  = bool(abs(fixture_sig_top_y_shift) <= 2 and abs(fixture_sig_left_x_shift) <= 2)
+        # 2. Card height must match its own baseline
+        if canonical_baseline is None:
+            canon_card_height_delta = int(curr_card_height - ref_card_h)
+            card_height_passed = bool(abs(card_height_delta) <= 2 and abs(canon_card_height_delta) <= 4)
+        else:
+            canon_card_height_delta = 0
+            card_height_passed = bool(abs(card_height_delta) <= 2)
+        # 3. Ensure signatory block does not push onto page 2
+        page_overflow_passed = bool(curr_sig_bbox[3] < ch - 30)
+    else:
+        # Both fixture-relative and canonical-relative shifts must be within ±2 px
+        bank_shift_passed = bool(
+            abs(fixture_bank_top_y_shift) <= 2 and abs(fixture_bank_left_x_shift) <= 2 and
+            abs(canon_bank_top_y_shift) <= 2 and abs(canon_bank_left_x_shift) <= 2
+        )
+        sig_shift_passed = bool(
+            abs(fixture_sig_top_y_shift) <= 2 and abs(fixture_sig_left_x_shift) <= 2 and
+            abs(canon_sig_top_y_shift) <= 2 and abs(canon_sig_left_x_shift) <= 2
+        )
+        canon_card_height_delta = int(curr_card_height - ref_card_h)
+        card_height_passed      = bool(
+            abs(card_height_delta) <= 2 and
+            abs(canon_card_height_delta) <= 2 and
+            (ref_card_h - 2) <= curr_card_height <= (ref_card_h + 2)
+        )
+        page_overflow_passed = True
 
     # Step 6: Outside-card pixel comparison (enforced across all four cases)
     mask = np.zeros((ch, cw), dtype=bool)
@@ -344,7 +364,7 @@ def compare_case(case_dir, case_name, tolerance, max_pct, canonical_baseline=Non
     crop_b = baseline_img.crop(base_totals_bbox)
     crop_b.save(os.path.join(case_dir, "baseline-totals-card-p01.png"))
 
-    overall_passed = bool(bank_shift_passed and sig_shift_passed and card_height_passed and pixel_pct_passed)
+    overall_passed = bool(bank_shift_passed and sig_shift_passed and card_height_passed and pixel_pct_passed and page_overflow_passed)
 
     return {
         "case": case_name,
@@ -403,7 +423,11 @@ def main():
 
     # First, evaluate Canonical Case A (root level) to establish reference baseline coordinates
     print("▶ Evaluating Canonical Case A (root level)...")
-    root_res = compare_case(output_dir, "canonical_case_a", args.tolerance, args.max_changed_pixels_pct)
+    root_res = compare_case(
+        output_dir, "canonical_case_a", args.tolerance, args.max_changed_pixels_pct,
+        canonical_card_height=args.canonical_card_height,
+        dynamic_card_height=args.dynamic_card_height,
+    )
     root_status = "PASS" if root_res.get("passed") else "FAIL"
     rm = root_res.get("metrics", {})
     print(f"  Result: {root_status}")
@@ -439,7 +463,12 @@ def main():
     for cdir in case_dirs:
         cname = os.path.basename(cdir)
         print(f"▶ Evaluating {cname}...")
-        res = compare_case(cdir, cname, args.tolerance, args.max_changed_pixels_pct, canonical_baseline=canonical_ref)
+        res = compare_case(
+            cdir, cname, args.tolerance, args.max_changed_pixels_pct,
+            canonical_baseline=canonical_ref,
+            canonical_card_height=args.canonical_card_height,
+            dynamic_card_height=args.dynamic_card_height,
+        )
         case_results.append(res)
         status = "PASS" if res.get("passed") else "FAIL"
         m = res.get("metrics", {})

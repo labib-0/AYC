@@ -262,12 +262,22 @@
         .shipping-alert {
             color: #c2410c;
         }
+        /* Summary & Settlement Layout */
+        .card-header {
+            font-size: 8.5pt;
+            font-weight: bold;
+            color: #64748b;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+            border-bottom: 1px solid #e2e8f0;
+            padding-bottom: 4px;
+        }
         .totals-card {
             background: #f8fafc;
             border: 1px solid #e2e8f0;
             border-radius: 4px;
-            padding: 4px 8px;
-            height: 58.1pt;
+            padding: 8px 12px;
+            page-break-inside: avoid;
         }
         .totals-table {
             width: 100%;
@@ -275,35 +285,32 @@
             table-layout: fixed;
         }
         .totals-line {
-            font-size: 7.4pt;
-            line-height: 1.08;
-            padding: 0.3px 0;
+            font-size: 8.8pt;
+            padding: 2.5px 0;
+            color: #475569;
             white-space: nowrap;
         }
         .totals-num {
-            font-size: 8.2pt;
+            font-size: 10.0pt;
             font-family: 'Courier New', Courier, monospace;
             font-weight: bold;
-            line-height: 1.08;
             white-space: nowrap;
         }
         .totals-divider {
             border-top: 1px solid #cbd5e1;
-            margin: 1.5px 0;
+            margin: 5px 0;
         }
         .totals-grand {
-            font-size: 8.0pt;
+            font-size: 9.5pt;
             font-weight: bold;
-            line-height: 1.1;
-            padding-top: 1px;
+            padding-top: 3px;
             white-space: nowrap;
         }
         .totals-grand-num {
-            font-size: 9.4pt;
+            font-size: 11.5pt;
             font-weight: bold;
             font-family: 'Courier New', Courier, monospace;
             color: #1e3a8a;
-            line-height: 1.1;
             white-space: nowrap;
         }
         /* Bank Details */
@@ -496,15 +503,16 @@
     <table class="summary-wrapper">
         <tr>
             {{-- Left Side: Shipping Information --}}
-            <td style="width: 53%; vertical-align: top; padding-right: 12px;">
+            <td style="width: 50%; vertical-align: top; padding-right: 12px;">
                 <div class="shipping-block">
                     <strong class="shipping-lead">Shipping &amp; Delivery:</strong> Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
                 </div>
             </td>
 
             {{-- Right Side: Order Amount Summary --}}
-            <td style="width: 47%; vertical-align: top;">
+            <td style="width: 50%; vertical-align: top;">
                 <div class="totals-card">
+                    <div class="card-header">FINANCIAL SUMMARY</div>
                     <table class="totals-table">
                         <tr>
                             <td class="totals-line" style="color: #475569; width: 57%;">Goods Value / Subtotal:</td>

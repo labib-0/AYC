@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 
 class CommercialPdfArtifactService
 {
-    public const LAYOUT_VERSION = 'v12.0_pi_7_day_validity_totals_reconciled';
+    public const LAYOUT_VERSION = 'v13.0_ci_shipping_excluded_pi_financial_summary';
 
     /**
      * Retrieve a cached commercial PDF artifact or render and persist it atomically.
