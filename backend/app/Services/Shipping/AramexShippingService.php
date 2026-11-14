@@ -345,22 +345,14 @@ class AramexShippingService implements ShippingProviderInterface
         }
 
         // Update associated order if provided
+        // Important: Carrier status updates must NEVER automatically advance canonical
+        // order delivery or fulfillment to 'delivered'. Delivery confirmation strictly
+        // requires explicit, authorized administrative confirmation.
         if ($order) {
             $order->update([
                 'carrier_status' => $latestStatus,
                 'last_carrier_update' => now(),
             ]);
-
-            // If carrier confirms delivered, update fulfillment_status
-            if (stripos($latestStatus, 'delivered') !== false && $order->fulfillment_status !== 'delivered') {
-                $order->update(['fulfillment_status' => 'delivered']);
-                OrderStatusEvent::create([
-                    'order_id' => $order->id,
-                    'user_id' => null,
-                    'event_type' => 'fulfillment_delivered',
-                    'message' => "Aramex confirmed shipment delivery. AWB: {$cleanAwb}.",
-                ]);
-            }
         }
 
         return [

@@ -291,9 +291,12 @@ class OrderController extends ApiController
         $note = $validated['note'] ?? ($cancellationReason ?: "Status updated from {$oldStatus} to {$newStatus} by admin.");
 
         // Validate state transitions (Super Admin exclusively permitted to transition delivered -> cancelled)
+        // Note: Direct transition from pending/confirmed/processing directly to delivered is strictly forbidden.
+        // Orders must be dispatched on shipment (Stage 05) before delivery can be confirmed.
         $validTransitions = [
             'pending' => ['processing', 'shipped', 'cancelled'],
-            'processing' => ['shipped', 'delivered', 'cancelled'],
+            'processing' => ['shipped', 'cancelled'],
+            'confirmed' => ['processing', 'shipped', 'cancelled'],
             'shipped' => ['delivered', 'cancelled', 'refunded'],
             'delivered' => $admin->isSuperAdmin() ? ['cancelled', 'refunded'] : ['refunded'],
             'cancelled' => [], // terminal
@@ -348,7 +351,20 @@ class OrderController extends ApiController
             return $this->error("Cannot transition directly from '{$oldStatus}' to '{$newStatus}'. Order must be confirmed first.", 422);
         }
 
-        if (isset($validTransitions[$oldStatus]) && !in_array($newStatus, $validTransitions[$oldStatus])) {
+        // Section 3: Delivery Confirmation Prerequisite Gate
+        // An order can ONLY transition to 'delivered' if it has already been dispatched on shipment (Stage 05).
+        // Transition directly from pending, placed, processing, or confirmed without prior shipment is strictly blocked.
+        $isOnShipment = strtolower((string) $oldStatus) === 'shipped'
+            || in_array(strtolower((string) $order->fulfillment_status), ['shipped', 'partial', 'partially_shipped'], true)
+            || $order->customer_status === Order::CUSTOMER_STATUS_ON_SHIPMENT;
+
+        if ($newStatus === 'delivered' && !$isOnShipment && $order->customer_status !== Order::CUSTOMER_STATUS_DELIVERED) {
+            return $this->error("Cannot transition order directly from '{$oldStatus}' to 'delivered'. Order must be dispatched on shipment (Stage 05) before delivery can be confirmed.", 422);
+        }
+
+        if ($newStatus === 'delivered' && $isOnShipment) {
+            // Permitted: order has reached Stage 05 (On Shipment) and delivery transition is authorized
+        } elseif (isset($validTransitions[$oldStatus]) && !in_array($newStatus, $validTransitions[$oldStatus])) {
             return $this->error("Invalid status transition from '{$oldStatus}' to '{$newStatus}'.", 422);
         }
 
@@ -485,6 +501,8 @@ class OrderController extends ApiController
             'note' => ['nullable', 'string', 'max:500'],
         ]);
 
+        $admin = $request->user();
+
         // Section 2 & 3: Cannot fulfill, ship, or deliver order before payment approval or before confirmation
         if (in_array($validated['fulfillment_status'], ['shipped', 'fulfilled', 'delivered'], true)) {
             if (strtolower((string) $order->payment_status) !== 'paid' && !in_array(strtolower((string) $order->payment_method), ['net_30', 'net_60', 'terms'], true)) {
@@ -495,11 +513,31 @@ class OrderController extends ApiController
             }
         }
 
-        $admin = $request->user();
+        // Section 3: Delivery Confirmation Prerequisite Gate & Permission Check
+        if ($validated['fulfillment_status'] === 'delivered') {
+            if (!$admin->isSuperAdmin() && !$this->authorization->can($admin, 'order.mark_delivered')) {
+                return $this->forbidden("Forbidden: you do not have the 'order.mark_delivered' permission to mark orders delivered.");
+            }
+
+            $isOnShipment = strtolower((string) $order->status) === 'shipped'
+                || in_array(strtolower((string) $order->fulfillment_status), ['shipped', 'partial', 'partially_shipped'], true)
+                || $order->customer_status === Order::CUSTOMER_STATUS_ON_SHIPMENT;
+
+            if (!$isOnShipment && $order->customer_status !== Order::CUSTOMER_STATUS_DELIVERED) {
+                return $this->error("Cannot transition fulfillment directly to 'delivered'. Order must be dispatched on shipment (Stage 05) before delivery can be confirmed.", 422);
+            }
+        }
+
+        if ($order->fulfillment_status === $validated['fulfillment_status'] && ($validated['fulfillment_status'] !== 'delivered' || $order->status === 'delivered')) {
+            return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])), 'Fulfillment status unchanged');
+        }
 
         $updateData = [
             'fulfillment_status' => $validated['fulfillment_status'],
         ];
+        if ($validated['fulfillment_status'] === 'delivered') {
+            $updateData['status'] = 'delivered';
+        }
         if (!empty($validated['tracking_number'])) {
             $updateData['tracking_number'] = $validated['tracking_number'];
         }
@@ -530,7 +568,7 @@ class OrderController extends ApiController
         OrderStatusEvent::create([
             'order_id' => $order->id,
             'user_id' => $admin->id,
-            'event_type' => 'fulfillment_updated',
+            'event_type' => $validated['fulfillment_status'] === 'delivered' ? 'fulfillment_delivered' : 'fulfillment_updated',
             'message' => $msg,
         ]);
 
@@ -552,8 +590,11 @@ class OrderController extends ApiController
     public function deliverItem(Request $request, int|string $id, int|string $itemId): JsonResponse
     {
         $admin = $request->user();
-        if (!$admin || !$admin->isAdmin()) {
+        if (!$admin) {
             return $this->unauthorized();
+        }
+        if (!$admin->isAdmin()) {
+            return $this->forbidden("Forbidden: Customer accounts cannot perform admin delivery operations.");
         }
 
         if (!$admin->isSuperAdmin() && !$this->authorization->can($admin, 'order.update_status') && !$this->authorization->can($admin, 'order.update_fulfillment') && !$this->authorization->can($admin, 'order.mark_delivered')) {

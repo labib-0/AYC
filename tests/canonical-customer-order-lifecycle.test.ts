@@ -201,17 +201,18 @@ test("8. Shipment transition produces ON_SHIPMENT at step 5", () => {
   assert.strictEqual(getCanonicalStepIndex("ON_SHIPMENT"), 5);
 });
 
-test("9. Canonical five-stage timeline definition is strictly preserved", () => {
-  assert.strictEqual(CANONICAL_TIMELINE_STAGES.length, 5);
+test("9. Canonical six-stage timeline definition is strictly preserved", () => {
+  assert.strictEqual(CANONICAL_TIMELINE_STAGES.length, 6);
   const expectedKeys: CanonicalCustomerStatus[] = [
     "ORDER_PLACED",
     "PAYMENT_PENDING",
     "WAITING_FOR_APPROVAL",
     "ORDER_CONFIRMED",
     "ON_SHIPMENT",
+    "DELIVERED",
   ];
   assert.deepStrictEqual(CANONICAL_TIMELINE_STAGES.map((s) => s.key), expectedKeys);
-  assert.deepStrictEqual(CANONICAL_TIMELINE_STAGES.map((s) => s.stepNumber), [1, 2, 3, 4, 5]);
+  assert.deepStrictEqual(CANONICAL_TIMELINE_STAGES.map((s) => s.stepNumber), [1, 2, 3, 4, 5, 6]);
 });
 
 test("10. No obsolete customer statuses appear as customer-facing primary statuses", () => {
@@ -225,8 +226,6 @@ test("10. No obsolete customer statuses appear as customer-facing primary status
     "quality_hold",
     "ready_to_ship",
     "partially_shipped",
-    "shipped",
-    "delivered",
     "completed",
     "on_hold",
   ];
@@ -237,6 +236,7 @@ test("10. No obsolete customer statuses appear as customer-facing primary status
     "WAITING_FOR_APPROVAL",
     "ORDER_CONFIRMED",
     "ON_SHIPMENT",
+    "DELIVERED",
   ];
 
   for (const rawStatus of obsoleteRawStatuses) {

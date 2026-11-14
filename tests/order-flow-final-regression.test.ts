@@ -403,6 +403,8 @@ async function runSuite() {
       "WAITING_FOR_APPROVAL",
       "ORDER_CONFIRMED",
       "ON_SHIPMENT",
+      "DELIVERED",
+      "CANCELLED",
     ]);
 
     const testCases: { input: OrderRecord; expected: CanonicalCustomerStatus }[] = [
@@ -522,9 +524,9 @@ async function runSuite() {
   // ---------------------------------------------------------------------------
   test("15. Historical status compatibility: Safely maps legacy internal states to the 5 canonical statuses", () => {
     const historicalCases: { legacyOrder: OrderRecord; expected: CanonicalCustomerStatus }[] = [
-      // Legacy shipping states -> ON_SHIPMENT
+      // Legacy shipping states -> ON_SHIPMENT & DELIVERED
       { legacyOrder: mockOrder({ status: "shipped", fulfillment_status: "shipped" }), expected: "ON_SHIPMENT" },
-      { legacyOrder: mockOrder({ status: "delivered", fulfillment_status: "delivered" }), expected: "ON_SHIPMENT" },
+      { legacyOrder: mockOrder({ status: "delivered", fulfillment_status: "delivered" }), expected: "DELIVERED" },
       { legacyOrder: mockOrder({ status: "completed", fulfillment_status: "fulfilled" }), expected: "ON_SHIPMENT" },
       { legacyOrder: mockOrder({ status: "partially_shipped", fulfillment_status: "partially_shipped" }), expected: "ON_SHIPMENT" },
       { legacyOrder: mockOrder({ tracking_number: "DHL-12345", carrier_status: "in_transit" } as any), expected: "ON_SHIPMENT" },
@@ -543,9 +545,9 @@ async function runSuite() {
       { legacyOrder: mockOrder({ status: "order_placed", payment_status: "pending" }), expected: "ORDER_PLACED" },
       { legacyOrder: mockOrder({ status: "placed", payment_status: "pending" }), expected: "ORDER_PLACED" },
 
-      // Legacy unfulfilled/unpaid/cancelled historical records -> PAYMENT_PENDING
+      // Legacy unfulfilled/unpaid records -> PAYMENT_PENDING, cancelled -> CANCELLED
       { legacyOrder: mockOrder({ status: "pending", payment_status: "pending" }), expected: "PAYMENT_PENDING" },
-      { legacyOrder: mockOrder({ status: "cancelled", payment_status: "pending" }), expected: "PAYMENT_PENDING" },
+      { legacyOrder: mockOrder({ status: "cancelled", payment_status: "pending" }), expected: "CANCELLED" },
     ];
 
     for (const hc of historicalCases) {

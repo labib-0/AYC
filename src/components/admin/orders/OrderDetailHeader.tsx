@@ -16,8 +16,10 @@ import {
   DollarSign,
   Ban,
   FileCheck,
+  Truck,
 } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
 
 export interface OrderDetailHeaderProps {
   order: OrderRecord;
@@ -43,12 +45,14 @@ export default function OrderDetailHeader({
   const { can, isSuperAdmin } = useAdminAuth();
   const [docDropdownOpen, setDocDropdownOpen] = useState(false);
   const [actionsDropdownOpen, setActionsDropdownOpen] = useState(false);
+  const [showDeliveryConfirmModal, setShowDeliveryConfirmModal] = useState(false);
   const docRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
 
   const canViewDocs = can("document.view");
   const canUpdateStatus = isSuperAdmin || can("order.update_status");
   const canCancel = isSuperAdmin || can("order.cancel");
+  const canDeliver = isSuperAdmin || can("order.mark_delivered");
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -90,6 +94,16 @@ export default function OrderDetailHeader({
     order.shipping_method?.toLowerCase().includes("sea") ||
     order.shipping_snapshot?.mode === "sea";
 
+  const isOnShipment =
+    order.status === "shipped" ||
+    ["shipped", "partial", "partially_shipped"].includes(order.fulfillment_status) ||
+    order.customer_status === "ON_SHIPMENT";
+
+  const isDelivered =
+    order.status === "delivered" ||
+    order.fulfillment_status === "delivered" ||
+    order.customer_status === "DELIVERED";
+
   // Determine Primary Next Action
   let primaryAction: {
     label: string;
@@ -124,11 +138,23 @@ export default function OrderDetailHeader({
         id: "btn-primary-sea-quote",
         variant: "primary",
       };
-    } else if (order.status !== "delivered") {
+    } else if (!isOnShipment && !isDelivered) {
+      // Stage 04 Order Confirmed -> Advance to Stage 05 On Shipment
+      if (canUpdateStatus) {
+        primaryAction = {
+          label: "Mark as Dispatched (ON SHIPMENT)",
+          icon: <Truck size={14} />,
+          onClick: () => onUpdateStatus?.("shipped", "Order dispatched with export carrier."),
+          id: "btn-primary-dispatch-shipment",
+          variant: "primary",
+        };
+      }
+    } else if (isOnShipment && !isDelivered && canDeliver) {
+      // Stage 05 On Shipment -> Stage 06 Delivered (Requires Explicit Admin Confirmation Dialog!)
       primaryAction = {
-        label: "Confirm Consignee Delivery",
+        label: "Mark Order as Delivered",
         icon: <PackageCheck size={14} />,
-        onClick: () => onUpdateStatus?.("delivered", "Delivery confirmed by consignee."),
+        onClick: () => setShowDeliveryConfirmModal(true),
         id: "btn-primary-confirm-delivery",
         variant: "emerald",
       };
@@ -314,18 +340,19 @@ export default function OrderDetailHeader({
                   </button>
                 )}
 
-                {/* Mark as Delivered */}
-                {canUpdateStatus && isPaid && order.status !== "delivered" && (
+                {/* Mark Order as Delivered */}
+                {canDeliver && isOnShipment && !isDelivered && (
                   <button
                     type="button"
                     onClick={() => {
                       setActionsDropdownOpen(false);
-                      onUpdateStatus?.("delivered", "Delivery confirmed by administrator.");
+                      setShowDeliveryConfirmModal(true);
                     }}
                     className="w-full text-left px-3 py-2 text-xs hover:bg-secondary transition-colors flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400 cursor-pointer"
+                    id="btn-actions-mark-delivered"
                   >
-                    <CheckCircle2 size={14} />
-                    <span>Mark as Delivered</span>
+                    <PackageCheck size={14} />
+                    <span>Mark Order as Delivered</span>
                   </button>
                 )}
 
@@ -352,6 +379,18 @@ export default function OrderDetailHeader({
           </div>
         </div>
       </div>
+
+      {/* Stage 06 Delivery Confirmation Dialog */}
+      <OrderDeliveryConfirmModal
+        isOpen={showDeliveryConfirmModal}
+        order={order}
+        onClose={() => setShowDeliveryConfirmModal(false)}
+        onConfirm={async () => {
+          setShowDeliveryConfirmModal(false);
+          await onUpdateStatus?.("delivered", "Delivery confirmed by administrator.");
+        }}
+        isLoading={isLoading}
+      />
     </div>
   );
 }

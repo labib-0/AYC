@@ -469,4 +469,215 @@ class CanonicalCustomerOrderLifecycleTest extends TestCase
         $res2 = $this->actingAs($this->customerA, 'sanctum')->getJson("/api/v1/orders/{$order->id}");
         $res2->assertOk()->assertJsonPath('data.customer_status', Order::CUSTOMER_STATUS_ORDER_CONFIRMED);
     }
+
+    /**
+     * Test 2 (Stage Separation): Consignment creation sets Stage 05 (ON_SHIPMENT) and keeps Stage 06 incomplete
+     */
+    public function test_17_consignment_creation_sets_stage_05_and_keeps_stage_06_incomplete(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customerA->id,
+            'status' => 'confirmed',
+            'payment_status' => 'paid',
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'sku' => $this->variant->sku,
+            'quantity' => 20,
+            'unit_price' => 20.00,
+            'line_total' => 400.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        // Admin fulfills / dispatches shipment
+        $res = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/fulfillment", [
+            'fulfillment_status' => 'shipped',
+            'tracking_number' => 'AWB-STAGE05-TEST',
+            'carrier' => 'Aramex',
+        ]);
+
+        $res->assertOk();
+        $order->refresh();
+        $item->refresh();
+
+        $this->assertEquals('shipped', $order->fulfillment_status);
+        $this->assertEquals(Order::CUSTOMER_STATUS_ON_SHIPMENT, $order->customer_status);
+        $this->assertNotEquals('delivered', $order->status);
+        $this->assertNotEquals('delivered', $order->fulfillment_status);
+        $this->assertEquals('shipped', $item->fulfillment_status);
+        $this->assertNull($item->delivered_at);
+        $this->assertNull($item->delivered_by_admin_id);
+    }
+
+    /**
+     * Test 3 (Stage Separation): Carrier tracking reporting 'Delivered' does NOT advance canonical status to DELIVERED
+     */
+    public function test_18_carrier_tracking_delivered_preserves_on_shipment_canonical_status(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customerA->id,
+            'status' => 'confirmed',
+            'payment_status' => 'paid',
+            'fulfillment_status' => 'shipped',
+            'tracking_number' => 'AWB-ARX-8888',
+            'carrier' => 'Aramex',
+            'carrier_status' => 'Delivered - Consignee Signed',
+            'last_carrier_update' => now(),
+        ]);
+
+        $order->refresh();
+        $this->assertEquals(Order::CUSTOMER_STATUS_ON_SHIPMENT, $order->customer_status);
+        $this->assertNotEquals('delivered', $order->status);
+        $this->assertNotEquals('delivered', $order->fulfillment_status);
+
+        $res = $this->actingAs($this->customerA, 'sanctum')->getJson("/api/v1/orders/{$order->id}");
+        $res->assertOk()->assertJsonPath('data.customer_status', Order::CUSTOMER_STATUS_ON_SHIPMENT);
+    }
+
+    /**
+     * Test 4 (Stage Separation): Manual delivery confirmation advances order to Stage 06 (DELIVERED)
+     */
+    public function test_19_admin_manual_delivery_confirmation_advances_stage_06(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customerA->id,
+            'status' => 'shipped',
+            'payment_status' => 'paid',
+            'fulfillment_status' => 'shipped',
+            'tracking_number' => 'AWB-CONFIRM-99',
+            'carrier' => 'Aramex',
+        ]);
+
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'sku' => $this->variant->sku,
+            'quantity' => 10,
+            'unit_price' => 20.00,
+            'line_total' => 200.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        $res = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+            'status' => 'delivered',
+            'note' => 'Delivery confirmed manually with consignee.',
+        ]);
+
+        $res->assertOk();
+        $order->refresh();
+        $item->refresh();
+
+        $this->assertEquals('delivered', $order->status);
+        $this->assertEquals('delivered', $order->fulfillment_status);
+        $this->assertEquals(Order::CUSTOMER_STATUS_DELIVERED, $order->customer_status);
+        $this->assertEquals('delivered', $item->fulfillment_status);
+        $this->assertNotNull($item->delivered_at);
+        $this->assertEquals($this->admin->id, $item->delivered_by_admin_id);
+    }
+
+    /**
+     * Test 5 (Stage Separation): Invalid direct transition from ORDER_CONFIRMED to delivered returns 422
+     */
+    public function test_20_invalid_direct_transition_from_confirmed_to_delivered_returns_422(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customerA->id,
+            'status' => 'confirmed',
+            'payment_status' => 'paid',
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $res = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+            'status' => 'delivered',
+        ]);
+
+        $res->assertStatus(422);
+        $order->refresh();
+        $this->assertEquals('confirmed', $order->status);
+        $this->assertNotEquals('delivered', $order->status);
+    }
+
+    /**
+     * Test 6 (Stage Separation): Unauthorized delivery attempts return 401 or 403
+     */
+    public function test_21_unauthorized_user_cannot_mark_order_delivered(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customerA->id,
+            'status' => 'shipped',
+            'payment_status' => 'paid',
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        // 1. Unauthenticated -> 401
+        $resUnauth = $this->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+            'status' => 'delivered',
+        ]);
+        $resUnauth->assertStatus(401);
+
+        // 2. Customer -> 403
+        $resCust = $this->actingAs($this->customerA, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+            'status' => 'delivered',
+        ]);
+        $resCust->assertStatus(403);
+
+        // 3. Admin without delivery permission -> 403
+        $viewerAdmin = User::factory()->create([
+            'role' => 'admin',
+            'is_super_admin' => false,
+            'status' => 'active',
+        ]);
+        $viewPermission = \App\Models\Permission::firstOrCreate(
+            ['slug' => 'order.view'],
+            ['name' => 'View Orders', 'module' => 'Orders', 'action' => 'view', 'is_system' => true]
+        );
+        $viewerRole = \App\Models\Role::firstOrCreate(
+            ['slug' => 'viewer_only'],
+            ['name' => 'Viewer Only', 'description' => 'Viewer Only Role', 'is_system' => false]
+        );
+        $viewerRole->permissions()->sync([$viewPermission->id]);
+        $viewerAdmin->rbacRoles()->attach($viewerRole->id);
+
+        $resViewer = $this->actingAs($viewerAdmin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+            'status' => 'delivered',
+        ]);
+        $resViewer->assertStatus(403);
+    }
+
+    /**
+     * Test 8 (Stage Separation): Repeated delivery confirmation is idempotent and does not duplicate events
+     */
+    public function test_22_repeated_delivery_confirmation_is_idempotent_no_duplicate_events(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customerA->id,
+            'status' => 'shipped',
+            'payment_status' => 'paid',
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        // First delivery confirmation
+        $res1 = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+            'status' => 'delivered',
+        ]);
+        $res1->assertOk();
+
+        $eventCountAfterFirst = $order->statusEvents()->count();
+
+        // Second delivery confirmation (idempotent repeat)
+        $res2 = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+            'status' => 'delivered',
+        ]);
+        $res2->assertOk();
+
+        $eventCountAfterSecond = $order->statusEvents()->count();
+        $this->assertEquals($eventCountAfterFirst, $eventCountAfterSecond, 'Repeated delivery confirmation must not create duplicate events');
+    }
 }

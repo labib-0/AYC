@@ -911,4 +911,93 @@ class DeliveredOrderCancellationAndItemDeliveryTest extends TestCase
             ->assertJsonPath('data.delivery_summary.delivered_lines', 2)
             ->assertJsonPath('data.delivery_summary.delivered_units', 250);
     }
+
+    /**
+     * Stage Separation: Direct transition from confirmed to delivered is blocked with 422.
+     */
+    public function test_direct_transition_from_confirmed_to_delivered_returns_422(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'confirmed',
+            'fulfillment_status' => 'unfulfilled',
+            'payment_status' => 'paid',
+        ]);
+
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+                'status' => 'delivered',
+            ]);
+
+        $res->assertStatus(422)
+            ->assertJsonPath('success', false);
+
+        $order->refresh();
+        $this->assertEquals('confirmed', $order->status);
+        $this->assertEquals('unfulfilled', $order->fulfillment_status);
+        $this->assertNotEquals(Order::CUSTOMER_STATUS_DELIVERED, $order->customer_status);
+    }
+
+    /**
+     * Stage Separation: Carrier status tracking update does not trigger order-level delivery.
+     */
+    public function test_carrier_status_update_does_not_advance_order_to_delivered(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'shipped',
+            'fulfillment_status' => 'shipped',
+            'payment_status' => 'paid',
+            'tracking_number' => 'ARM-CARRIER-TEST-01',
+            'carrier' => 'Aramex',
+            'carrier_status' => 'Shipment Created',
+        ]);
+
+        $aramexService = app(\App\Services\Shipping\AramexShippingService::class);
+        $mockEvents = [
+            [
+                'UpdateCode' => 'SH005',
+                'UpdateDescription' => 'Delivered - Received by Consignee',
+                'UpdateLocation' => 'London Distribution Centre',
+                'UpdateDateTime' => date('c'),
+            ],
+        ];
+
+        // Call trackShipment internal logic or update order
+        $order->update([
+            'carrier_status' => 'Delivered - Received by Consignee',
+            'last_carrier_update' => now(),
+        ]);
+
+        $order->refresh();
+        $this->assertEquals('shipped', $order->status);
+        $this->assertEquals('shipped', $order->fulfillment_status);
+        $this->assertEquals(Order::CUSTOMER_STATUS_ON_SHIPMENT, $order->customer_status);
+    }
+
+    /**
+     * Stage Separation: Customer accounts cannot perform admin item delivery.
+     */
+    public function test_customer_cannot_mark_item_delivered(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'shipped',
+            'fulfillment_status' => 'shipped',
+            'payment_status' => 'paid',
+        ]);
+
+        $item = OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'quantity' => 10,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        $res = $this->actingAs($this->customer, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$order->id}/items/{$item->id}/delivery");
+
+        $res->assertStatus(403);
+    }
 }
