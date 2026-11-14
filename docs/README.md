@@ -2,11 +2,11 @@
 
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
-**Active Production Release (verified 2026-11-10):** `release_20261110_112607_5a36e45`  
-**Verified Production Commit SHA:** `5a36e4559a1f162039433dc4d55872250605b818`  
-**Production Deployment Workflow:** [Run #42806529047](https://github.com/ayaanclproject26-max/ayaan/actions/runs/42806529047) — successful  
+**Active Production Release (verified 2026-11-14):** `release_20261114_120808_b35be90`  
+**Verified Production Commit SHA:** `b35be903c9d5f5d0ad1600dca3ed09bead19fa5f`  
+**Production Deployment Workflow:** [Run #43592296668](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43592296668) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
-**Last Reconstructed & Verified:** November 10, 2026  
+**Last Reconstructed & Verified:** November 14, 2026  
 
 ---
 
@@ -61,6 +61,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **25** | [`final-project-integration-release-readiness.md`](./final-project-integration-release-readiness.md) | Complete System Integration, Security Audit & Release Readiness | Authoritative Integration, Audit & PR Status Report | All Stakeholders, Tech Leads, Maintainers |
 | **26** | [`financial-commission-payment-reconciliation-final-report.md`](./financial-commission-payment-reconciliation-final-report.md) | Financial Correction, Commission Reconciliation & CI Payment Hardening | PR #34 Implementation, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
 | **27** | [`product-storefront-marketing-release-report.md`](./product-storefront-marketing-release-report.md) | Product Restoration, Hot Sale, Mobile Categories, Optional Images, Uniqueness, Date Sorting & Marketing | Requirements 09, 14, 15, 16, 24, 26, 27 & 29 Implementation, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
+| **28** | [`final-production-hardening-release-report.md`](./final-production-hardening-release-report.md) | Marketing RBAC, Real Integration Testing, Catalog Integrity, SEO Rollback Safety & Release Certification | PR #36 Hardening, Tests, VPS Deployment & Live Certification | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
