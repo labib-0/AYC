@@ -2,9 +2,9 @@
 
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
-**Active Production Release (verified 2026-11-14):** `release_20261114_144801_7ec32f2`  
-**Verified Production Commit SHA:** `7ec32f29522bbb93f6c2412adf2423eafb6bca19`  
-**Production Deployment Workflow:** [Run #43605935940](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43605935940) — successful  
+**Active Production Release (verified 2026-11-14):** `release_20261114_173819_b1408e4`  
+**Verified Production Commit SHA:** `b1408e4d801627be531ea17fa3924af804db3978`  
+**Production Deployment Workflow:** [PR #40 / Run #43621213261](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43621213261) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
 **Last Reconstructed & Verified:** November 14, 2026  
 
@@ -65,6 +65,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **29** | [`post-pr36-final-hardening-report.md`](./post-pr36-final-hardening-report.md) | Post-PR #36 Final Hardening & Production Release Certification Report | Migration Rollback Data Preservation, Exact Release Identity, Mobile E2E, Product Restoration RBAC & Backup Certification | All Stakeholders, Tech Leads, Maintainers |
 | **30** | [`commercial-invoice-receipt-and-proforma-summary-release-report.md`](./commercial-invoice-receipt-and-proforma-summary-release-report.md) | Commercial Documents UI & PDF Consistency Release Report | Receipt Access in CI Tile, Zero Shipping Display "Excluded" & Proforma Invoice Financial Summary Redesign | All Stakeholders, Tech Leads, Maintainers |
 | **31** | [`order-consignment-and-delivery-stage-separation-report.md`](./order-consignment-and-delivery-stage-separation-report.md) | Order Shipment & Delivery Stage Separation Release Report | Separate Consignment Dispatch from Manual Delivery Confirmation, Prerequisite Gates & Confirmation Dialog | All Stakeholders, Tech Leads, Maintainers |
+| **32** | [`order-delivery-safety-and-admin-shipping-fee-release-report.md`](./order-delivery-safety-and-admin-shipping-fee-release-report.md) | Order Delivery Safety & Requirement 31 Release Report | Partial Shipment Delivery Safety, Admin Shipping Fee, Receipt Attachment & Commercial Invoice Reconciliation | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
