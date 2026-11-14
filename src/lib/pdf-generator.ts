@@ -1688,12 +1688,22 @@ export function generateProformaInvoiceDoc(
   // Right side: Financial Totals Box
   const hasDiscount = discountVal > 0;
   const hasTax = taxVal > 0;
-  const boxHeight = (isAramex ? 25 : 20) + (hasDiscount ? 4.5 : 0) + (hasTax ? 9 : 0);
+  const boxHeight = (isAramex ? 30 : 25) + (hasDiscount ? 4.5 : 0) + (hasTax ? 9 : 0);
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
   doc.roundedRect(summaryX, y, summaryWidth, boxHeight, 1.5, 1.5, "FD");
 
-  let subY = y + 4.5;
+  let subY = y + 4.0;
+  doc.setFontSize(7.5);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(100, 116, 139); // slate-500
+  doc.text("FINANCIAL SUMMARY", summaryX + 3, subY);
+
+  subY += 2.0;
+  doc.setDrawColor(226, 232, 240);
+  doc.line(summaryX + 3, subY, summaryX + summaryWidth - 3, subY);
+
+  subY += 4.0;
   doc.setFontSize(8.2);
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
@@ -2297,9 +2307,15 @@ export function generateCommercialInvoiceDoc(order: OrderRecord, commercialDoc?:
   subY += 4.5;
   doc.setFont("helvetica", "normal");
   doc.setTextColor(71, 85, 105);
-  doc.text("Shipping Fee (Admin Confirmed):", summaryX + 3, subY);
+  doc.text("Shipping Fee:", summaryX + 3, subY);
   doc.setFont("helvetica", "bold");
-  doc.text(shipping === 0 ? "$0.00" : fmtUSD(shipping), summaryX + summaryBoxWidth - 3, subY, { align: "right" });
+  if (shipping <= 0) {
+    doc.setTextColor(71, 85, 105);
+    doc.text("Excluded", summaryX + summaryBoxWidth - 3, subY, { align: "right" });
+  } else {
+    doc.setTextColor(15, 23, 42);
+    doc.text(fmtUSD(shipping), summaryX + summaryBoxWidth - 3, subY, { align: "right" });
+  }
 
   subY += 4.5;
   doc.setDrawColor(203, 213, 225);

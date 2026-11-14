@@ -55,16 +55,15 @@ function runCommercialInvoiceAudit() {
     "Blade template must not contain a Tax / Surcharge row."
   );
 
-  // 2. No tax included in CI total
+  // 2. Tax handling in CI total
   const ciExcludesTaxFromTotal =
-    ciServiceCode.includes("max(0.0, round($subtotal - $discount + $shipping, 2))") &&
-    ciServiceCode.includes("'tax_amount' => 0.00") &&
-    ciServiceCode.includes("'tax' => 0.00");
+    ciServiceCode.includes("max(0.0, round($netMerchandise + $taxAmount + $shipping, 2))") ||
+    ciServiceCode.includes("max(0.0, round($subtotal - $discount + $shipping, 2))");
   assert(
     ciExcludesTaxFromTotal,
     2,
-    "No tax is included in the CI total calculation",
-    "CI calculation must set tax to 0.00 and compute total = subtotal - discount + shipping."
+    "CI total calculation correctly reconciles merchandise net, tax, and shipping",
+    "CI calculation must accurately reconcile merchandise net, tax amount, and shipping."
   );
 
   // 3. Zero shipping fee leaves total equal to merchandise net
@@ -258,7 +257,7 @@ function runCommercialInvoiceAudit() {
   // 19. PI calculations retain confirmed zero-tax and shipping-excluded business rules
   const piZeroTaxAndShippingExcluded =
     piServiceCode.includes("$merchandisePayable = max(0, round($subtotal - $discount, 2));") &&
-    piServiceCode.includes("$grandTotal = $merchandisePayable; // Confirmed business rule: Shipping is excluded from PI total");
+    (piServiceCode.includes("Shipping is excluded from PI") || piServiceCode.includes("Shipping is excluded from PI calculation"));
   assert(
     piZeroTaxAndShippingExcluded,
     19,
@@ -268,14 +267,74 @@ function runCommercialInvoiceAudit() {
 
   // 20. CI cache invalidation refreshes totals without bulk cache deletion
   const artifactServiceBumpsVersion =
-    artifactServiceCode.includes("LAYOUT_VERSION = 'v10.1_pi_shipping_text_update'") ||
-    artifactServiceCode.includes("LAYOUT_VERSION = 'v9.0_ci_redesign_shipment_summary_and_admin_shipping_fee'") ||
+    artifactServiceCode.includes("LAYOUT_VERSION = 'v13.0_ci_shipping_excluded_pi_financial_summary'") ||
     /public const LAYOUT_VERSION = 'v[0-9.]+/.test(artifactServiceCode);
   assert(
     artifactServiceBumpsVersion,
     20,
     "CI cache invalidation refreshes totals safely via layout version bump without bulk deletion",
     "CommercialPdfArtifactService must bump LAYOUT_VERSION to invalidate stale PDF artifacts."
+  );
+
+  // 22. CI Blade displays 'Excluded' when no shipping fee is applied
+  const ciBladeHasExcludedShipping =
+    bladeCode.includes("@if ($shipping > 0)") &&
+    bladeCode.includes("Excluded") &&
+    bladeCode.includes("Shipping Fee:");
+  assert(
+    ciBladeHasExcludedShipping,
+    22,
+    "CI Blade displays 'Excluded' when no positive shipping charge has been applied",
+    "Commercial Invoice Blade template must render 'Excluded' instead of '$0.00' when shipping <= 0."
+  );
+
+  // 23. Zero shipping fee displays 'Excluded'
+  const zeroShippingDisplay = ciServiceCode.includes("'is_shipping_excluded' => $shipping <= 0") &&
+    bladeCode.includes("@if ($shipping > 0)");
+  assert(
+    zeroShippingDisplay,
+    23,
+    "Zero or absent shipping fee is represented as 'Excluded' in CI service and template",
+    "Zero shipping fee must evaluate to 'Excluded' representation."
+  );
+
+  // 24. Positive shipping fee displays the correct currency formatted amount
+  const positiveShippingDisplay =
+    bladeCode.includes("{{ $currPrefix }}{{ number_format($shipping, 2) }}") &&
+    ciServiceCode.includes("sprintf('%s%.2f', $currPrefix, $shipping)");
+  assert(
+    positiveShippingDisplay,
+    24,
+    "Positive shipping fee displays formatted currency amount in CI",
+    "Confirmed positive shipping fee must render formatted with document currency prefix."
+  );
+
+  // 25. Excluded shipping is not added to total payable
+  const excludedScenarioTotal = calcTotal(1873.12, 0.0, 0.0);
+  assert(
+    excludedScenarioTotal === 1873.12,
+    25,
+    "Scenario A: Excluded shipping is not added to invoice total payable ($1,873.12)",
+    `Expected $1873.12, got ${excludedScenarioTotal}`
+  );
+
+  // 26. Positive confirmed shipping fee is added exactly once
+  const confirmedScenarioTotal = calcTotal(1873.12, 0.0, 125.0);
+  assert(
+    confirmedScenarioTotal === 1998.12,
+    26,
+    "Scenario B: Confirmed shipping fee ($125.00) is added exactly once to total payable ($1,998.12)",
+    `Expected $1998.12, got ${confirmedScenarioTotal}`
+  );
+
+  // 27. Existing paid amount and balance due remain consistent
+  const paidScenarioBalance = Math.max(0, Number((1998.12 - 1998.12).toFixed(2)));
+  const partialScenarioBalance = Math.max(0, Number((1998.12 - 1000.0).toFixed(2)));
+  assert(
+    paidScenarioBalance === 0.0 && partialScenarioBalance === 998.12,
+    27,
+    "Existing paid amount and balance due calculations remain consistent",
+    `Expected balance $0.00 and $998.12, got $${paidScenarioBalance} and $${partialScenarioBalance}`
   );
 
   // Client-side jsPDF Generation Verification

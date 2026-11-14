@@ -347,6 +347,7 @@ class CommercialInvoiceService
         $discount = (float) $order->discount_amount;
         $netMerchandise = max(0.0, round($subtotal - $discount, 2));
         $shipping = (float) ($order->shipping_cost ?? 0.0);
+        $currPrefix = ($currency === 'EUR') ? '€' : (($currency === 'GBP') ? '£' : '$');
 
         $taxRate = isset($snapshot['tax']['rate_percent'])
             ? (float) $snapshot['tax']['rate_percent']
@@ -398,6 +399,9 @@ class CommercialInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_fee' => $shipping,
+                'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+                'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+                'is_shipping_excluded' => $shipping <= 0,
                 'tax_rate' => $taxRate,
                 'tax_label' => $taxLabel,
                 'tax_amount' => $taxAmount,
@@ -428,6 +432,9 @@ class CommercialInvoiceService
             'subtotal' => $subtotal,
             'shipping' => $shipping,
             'shipping_fee' => $shipping,
+            'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+            'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+            'is_shipping_excluded' => $shipping <= 0,
             'tax' => $taxAmount,
             'tax_amount' => $taxAmount,
             'tax_rate' => $taxRate,
@@ -651,6 +658,9 @@ class CommercialInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_fee' => $shipping,
+                'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+                'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+                'is_shipping_excluded' => $shipping <= 0,
                 'tax_rate' => $taxRate,
                 'tax_label' => $taxLabel,
                 'tax_amount' => $taxAmount,
@@ -678,6 +688,9 @@ class CommercialInvoiceService
             'subtotal' => $subtotal,
             'shipping' => $shipping,
             'shipping_fee' => $shipping,
+            'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+            'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+            'is_shipping_excluded' => $shipping <= 0,
             'tax' => $taxAmount,
             'tax_amount' => $taxAmount,
             'tax_rate' => $taxRate,

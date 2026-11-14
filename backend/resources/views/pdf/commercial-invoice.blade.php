@@ -571,7 +571,11 @@
                         {{-- EXPLICIT ADMIN-CONFIRMED SHIPPING FEE ROW --}}
                         <tr>
                             <td class="totals-line" style="color: #475569;">Shipping Fee:</td>
-                            <td class="totals-line text-right totals-num" style="color: #0f172a;">{{ $currPrefix }}{{ number_format($shipping, 2) }}</td>
+                            @if ($shipping > 0)
+                                <td class="totals-line text-right totals-num" style="color: #0f172a;">{{ $currPrefix }}{{ number_format($shipping, 2) }}</td>
+                            @else
+                                <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold;">Excluded</td>
+                            @endif
                         </tr>
                         <tr>
                             <td colspan="2"><div class="totals-divider"></div></td>
