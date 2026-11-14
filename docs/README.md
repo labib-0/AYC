@@ -2,9 +2,9 @@
 
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
-**Active Production Release (verified 2026-11-14):** `release_20261114_190810_c484552`  
-**Verified Production Commit SHA:** `c484552756d77562047b22ac6b891e28112ccde2`  
-**Production Deployment Workflow:** [PR #41 / Run #43629280193](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43629280193) — successful  
+**Active Production Release (verified 2026-11-14):** `release_20261114_195659_758bc56`  
+**Verified Production Commit SHA:** `758bc56bb30a37bb22a63ff1756d08d7362a4f2d`  
+**Production Deployment Workflow:** [PR #42 / Run #43633663584](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43633663584) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
 **Last Reconstructed & Verified:** November 14, 2026  
 
@@ -67,6 +67,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **31** | [`order-consignment-and-delivery-stage-separation-report.md`](./order-consignment-and-delivery-stage-separation-report.md) | Order Shipment & Delivery Stage Separation Release Report | Separate Consignment Dispatch from Manual Delivery Confirmation, Prerequisite Gates & Confirmation Dialog | All Stakeholders, Tech Leads, Maintainers |
 | **32** | [`order-delivery-safety-and-admin-shipping-fee-release-report.md`](./order-delivery-safety-and-admin-shipping-fee-release-report.md) | Order Delivery Safety & Requirement 31 Release Report | Partial Shipment Delivery Safety, Admin Shipping Fee, Receipt Attachment & Commercial Invoice Reconciliation | All Stakeholders, Tech Leads, Maintainers |
 | **33** | [`post-pr40-ci-payment-and-receipt-hardening-report.md`](./post-pr40-ci-payment-and-receipt-hardening-report.md) | Post-PR #40 Final Hardening Release Report | CI Test Integration, Mock Payment Parity, Receipt Idempotency & Admin UI Cleanup | All Stakeholders, Tech Leads, Maintainers |
+| **34** | [`hot-sale-payment-approval-and-shipping-accounting-release-report.md`](./hot-sale-payment-approval-and-shipping-accounting-release-report.md) | Payment Approval, Shipping Fee & Hot Sale UI Correction | Storefront Hot Sale UI Pill Removal, Idempotent Payment Review & CI Shipping Separation from Customer Due | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
