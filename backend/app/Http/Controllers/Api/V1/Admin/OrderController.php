@@ -455,6 +455,8 @@ class OrderController extends ApiController
                         $details['shipping_fee'] = $totals['shipping_cost'];
                         $details['shipping_cost'] = $totals['shipping_cost'];
                         $details['total_amount'] = $totals['total_amount'];
+                        $details['customer_collectible_total'] = $totals['customer_collectible_total'];
+                        $details['commercial_invoice_total'] = $totals['commercial_invoice_total'];
                         $details['balance_due'] = $balanceDue;
                         if (isset($updateData['payment_status'])) {
                             $details['payment_status'] = strtoupper($updateData['payment_status']);
@@ -945,14 +947,22 @@ class OrderController extends ApiController
 
                     // Idempotency: if payment was already approved and inventory decremented, safe no-op
                     $details = is_array($order->payment_details) ? $order->payment_details : (json_decode($order->payment_details, true) ?: []);
-                    if (!empty($details['inventory_decremented'])) {
+                    $pendingPayment = $order->payments()->where('status', 'submitted')->latest()->first();
+
+                    $alreadyApproved = !empty($details['inventory_decremented'])
+                        || ($details['proof_status'] ?? null) === 'approved'
+                        || (strtolower((string) $order->payment_status) === 'paid' && !empty($order->payment_confirmed_at));
+
+                    if (!$pendingPayment && $alreadyApproved) {
                         $alreadyProcessed = true;
                         return;
                     }
 
                     // Authoritative atomic inventory decrement upon Admin payment approval.
-                    // If stock is insufficient, throws RuntimeException with exact conflict to cleanly abort transaction.
-                    $order->decrementInventory($admin->id, "Payment approved for order #{$order->order_number}");
+                    // If inventory was already decremented, do not decrement again.
+                    if (empty($details['inventory_decremented'])) {
+                        $order->decrementInventory($admin->id, "Payment approved for order #{$order->order_number}");
+                    }
 
                     // Store new admin receipt if provided (only when approval genuinely proceeds)
                     $adminReceiptUrl  = null;
@@ -968,8 +978,8 @@ class OrderController extends ApiController
                         $adminReceiptName = $receiptData['original_name'];
                     }
 
-                    $latestPayment = $order->payments()->where('status', 'submitted')->latest()->first()
-                        ?? $order->payments()->latest()->first();
+                    $latestPayment = $pendingPayment
+                        ?? ($order->payments()->latest()->first());
 
                     $paymentMethod = $request->input('payment_method')
                         ?: ($latestPayment?->payment_method ?: ($order->payment_method ?: 'Bank Transfer'));
@@ -996,14 +1006,19 @@ class OrderController extends ApiController
 
                     // Authoritative financial calculation reconciling net merchandise, tax, and admin-confirmed shipping fee
                     $totals = $order->calculateAuthoritativeTotal($confirmedShippingFee);
-                    $newTotalAmount = $totals['total_amount'];
+                    $newTotalAmount = $totals['customer_collectible_total'];
                     $currentShippingCost = $totals['shipping_cost'];
+
+                    $existingPaid = (float) $order->payments()
+                        ->where('status', 'succeeded')
+                        ->when($latestPayment, fn($q) => $q->where('id', '!=', $latestPayment->id))
+                        ->sum('amount');
 
                     $paymentAmount = $request->filled('payment_amount')
                         ? (float) $request->input('payment_amount')
-                        : (float) ($latestPayment?->amount ?: $newTotalAmount);
+                        : (float) ($latestPayment?->amount ?: ($existingPaid > 0 ? max(0.0, $newTotalAmount - $existingPaid) : $newTotalAmount));
 
-                    $paidAmount = round($paymentAmount, 2);
+                    $paidAmount = round($existingPaid + $paymentAmount, 2);
                     $balanceDue = max(0.0, round($newTotalAmount - $paidAmount, 2));
 
                     // Payment status integrity: do not fabricate paid status if shortfall remains
@@ -1023,6 +1038,7 @@ class OrderController extends ApiController
                     $resolvedReceiptName = $adminReceiptName ?? $latestPayment?->receipt_original_name ?? ($adminReceiptUrl ? basename($adminReceiptUrl) : null);
 
                     $confirmedSnapshot = array_merge(is_array($order->payment_details) ? $order->payment_details : [], [
+                        'proof_status' => 'approved',
                         'payment_status' => strtoupper($resolvedPaymentStatus),
                         'payment_method' => $paymentMethod,
                         'transaction_id' => $transactionId,
@@ -1034,6 +1050,9 @@ class OrderController extends ApiController
                         'balance_due' => $balanceDue,
                         'shipping_fee' => $currentShippingCost,
                         'shipping_cost' => $currentShippingCost,
+                        'customer_collectible_total' => $totals['customer_collectible_total'],
+                        'commercial_invoice_total' => $totals['commercial_invoice_total'],
+                        'total_amount' => $newTotalAmount,
                         'currency' => $order->currency ?? 'USD',
                         'payment_date' => $paymentDate,
                         'notes' => $note,
@@ -1043,7 +1062,7 @@ class OrderController extends ApiController
                         'confirmed_by_id' => $admin->id,
                         'confirmed_by_name' => $admin->name,
                         'inventory_decremented' => true,
-                        'inventory_decremented_at' => now()->toIso8601String(),
+                        'inventory_decremented_at' => $details['inventory_decremented_at'] ?? now()->toIso8601String(),
                     ]);
 
                     $orderUpdateData = [
@@ -1135,8 +1154,13 @@ class OrderController extends ApiController
                     $latestPayment = $order->payments()->where('status', 'submitted')->latest()->first()
                         ?? $order->payments()->latest()->first();
 
+                    $details = is_array($order->payment_details) ? $order->payment_details : (json_decode($order->payment_details, true) ?: []);
+                    $details['proof_status'] = 'rejected';
+                    $details['rejection_reason'] = $note;
+
                     $order->update([
                         'payment_status' => 'failed',
+                        'payment_details' => $details,
                     ]);
 
                     if ($latestPayment) {
@@ -1185,7 +1209,7 @@ class OrderController extends ApiController
         if ($alreadyProcessed) {
             return $this->success(
                 new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])),
-                "Payment proof for order #{$order->order_number} has already been approved and processed."
+                "This payment proof has already been reviewed and approved."
             );
         }
 

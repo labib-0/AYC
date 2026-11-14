@@ -25,7 +25,7 @@ class CommercialInvoiceService
      *     payment_date: ?string
      * }
      */
-    public function resolvePaymentAccounting(Order $order, float $totalPayable): array
+    public function resolvePaymentAccounting(Order $order, float $totalPayable, ?float $collectibleTotal = null): array
     {
         $order->loadMissing(['payments', 'user']);
 
@@ -50,6 +50,8 @@ class CommercialInvoiceService
         $orderPaymentDetails = is_array($order->payment_details) ? $order->payment_details : (json_decode($order->payment_details, true) ?: []);
         $hasPaymentLedger = $order->payments && $order->payments->isNotEmpty();
 
+        $collectibleTarget = $collectibleTotal ?? $totalPayable;
+
         // Authoritative Amount Paid Resolution:
         // Priority 1: Verified transactions ledger (status IN confirmed, succeeded, paid, settled)
         // Priority 2: Admin-audited order payment_details snapshot confirmed by admin
@@ -69,23 +71,26 @@ class CommercialInvoiceService
         } elseif ((float) ($order->paid_amount ?? 0) > 0) {
             $paidAmount = (float) $order->paid_amount;
         } elseif (in_array(strtolower((string) $order->payment_status), ['paid'], true)) {
-            $paidAmount = $totalPayable;
+            $paidAmount = $collectibleTarget;
         } else {
             $paidAmount = 0.00;
         }
 
-        $balanceDue = max(0.00, round($totalPayable - $paidAmount, 2));
+        // Check if customer has settled their collectible merchandise & tax obligation
+        $isCustomerSettled = ($collectibleTarget > 0 && $paidAmount >= ($collectibleTarget - 0.0001))
+            || strtolower((string) $order->payment_status) === 'paid'
+            || strtolower((string) ($orderPaymentDetails['payment_status'] ?? '')) === 'paid';
 
-        // Strict Financial Invariant: If there is an outstanding balance ($balanceDue > 0.0001),
-        // the status CAN NEVER be PAID, regardless of any order status strings!
-        if ($balanceDue <= 0.0001 && $totalPayable > 0 && ($paidAmount > 0 || strtolower((string) $order->payment_status) === 'paid')) {
+        if ($isCustomerSettled && ($paidAmount > 0 || strtolower((string) $order->payment_status) === 'paid')) {
             $paymentStatus = 'PAID';
             $isPaid = true;
             $balanceDue = 0.00;
-        } elseif ($paidAmount > 0 && $balanceDue > 0.0001) {
+        } elseif ($paidAmount > 0) {
+            $balanceDue = max(0.00, round($totalPayable - $paidAmount, 2));
             $paymentStatus = 'PARTIAL';
             $isPaid = false;
         } else {
+            $balanceDue = max(0.00, round($totalPayable - $paidAmount, 2));
             $rawStatus = strtoupper(trim((string) ($order->payment_status ?: 'PAYMENT_PENDING')));
             if (in_array($rawStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING', 'PAID'], true)) {
                 $paymentStatus = 'PAYMENT PENDING';
@@ -355,9 +360,10 @@ class CommercialInvoiceService
         $taxAmount = (float) ($order->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
         $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
 
+        $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
-        $accounting = $this->resolvePaymentAccounting($order, $totalPayable);
+        $accounting = $this->resolvePaymentAccounting($order, $totalPayable, $collectibleTotal);
 
         $currency = $order->currency ?: ($docDefaults['currency'] ?? 'USD');
 
@@ -374,6 +380,7 @@ class CommercialInvoiceService
             'is_payment_verified' => $accounting['is_paid'],
             'is_gated' => !$accounting['is_paid'],
             'payment_status' => $accounting['payment_status'],
+            'customer_collectible_total' => $collectibleTotal,
             'companyName' => $order->user?->company_name ?? $order->shipping_name,
             'buyerName' => $order->shipping_name,
             'buyerEmail' => $order->email,
@@ -412,6 +419,7 @@ class CommercialInvoiceService
                 'coupon_code' => $order->coupon_code,
                 'coupon_discount_amount' => (float) ($order->coupon_discount_amount ?? max(0, $discount - (float) ($order->manual_discount_amount ?? 0))),
                 'manual_discount_amount' => (float) ($order->manual_discount_amount ?? 0),
+                'customer_collectible_total' => $collectibleTotal,
                 'paid_amount' => $accounting['amount_paid'],
                 'balance_due' => $accounting['balance_due'],
                 'grand_total' => $totalPayable,
@@ -596,10 +604,11 @@ class CommercialInvoiceService
         $taxAmount = (float) ($quotation->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
         $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
 
+        $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         if ($quotation->convertedOrder) {
-            $accounting = $this->resolvePaymentAccounting($quotation->convertedOrder, $totalPayable);
+            $accounting = $this->resolvePaymentAccounting($quotation->convertedOrder, $totalPayable, $collectibleTotal);
         } else {
             $isPaid = in_array(strtoupper((string) $quotation->status), ['PAID', 'CONFIRMED'], true)
                 || (string) $quotation->payment_status === 'paid';

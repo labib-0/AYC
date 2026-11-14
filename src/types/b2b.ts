@@ -443,6 +443,8 @@ export interface CommercialDocument {
   is_gated?: boolean;
   payment_status?: string;
   payment_details?: {
+    proof_status?: string;
+    rejection_reason?: string;
     payment_status?: string;
     payment_method?: string;
     transaction_id?: string;

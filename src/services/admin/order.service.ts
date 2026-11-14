@@ -298,9 +298,9 @@ export class AdminOrderService {
       const fee = resolvedOptions.shipping_fee ?? resolvedOptions.shipping_cost;
       const totals = calculateOrderAuthoritativeTotal(order, fee);
       order.shipping_cost = totals.shipping_cost;
-      order.total_amount = totals.total_amount;
+      order.total_amount = totals.customer_collectible_total;
       const currentPaid = Number(order.paid_amount || 0);
-      const paymentRes = resolvePaymentStatus(totals.total_amount, currentPaid);
+      const paymentRes = resolvePaymentStatus(totals.customer_collectible_total, currentPaid);
       order.balance_due = paymentRes.balance_due;
       order.payment_status = paymentRes.payment_status;
     }
@@ -595,7 +595,7 @@ export class AdminOrderService {
       const overrideShipping = paymentDetails?.shipping_fee !== undefined ? paymentDetails.shipping_fee : order.shipping_cost;
       const totals = calculateOrderAuthoritativeTotal(order, overrideShipping);
       order.shipping_cost = totals.shipping_cost;
-      order.total_amount = totals.total_amount;
+      order.total_amount = totals.customer_collectible_total;
 
       // Determine verified paid amount:
       // 1. Explicit admin verified amount in paymentDetails
@@ -610,10 +610,10 @@ export class AdminOrderService {
       } else if (order.paid_amount !== undefined && Number(order.paid_amount) > 0) {
         verifiedPaid = Number(order.paid_amount);
       } else {
-        verifiedPaid = totals.total_amount;
+        verifiedPaid = totals.customer_collectible_total;
       }
 
-      const paymentRes = resolvePaymentStatus(totals.total_amount, verifiedPaid);
+      const paymentRes = resolvePaymentStatus(totals.customer_collectible_total, verifiedPaid);
       order.paid_amount = paymentRes.paid_amount;
       order.balance_due = paymentRes.balance_due;
       order.payment_status = paymentRes.payment_status;
@@ -625,6 +625,9 @@ export class AdminOrderService {
       const receiptName = paymentDetails?.receipt?.name || order.payment_details?.receipt_original_name;
 
       order.payment_details = {
+        proof_status: "approved",
+        inventory_decremented: true,
+        inventory_decremented_at: new Date().toISOString(),
         payment_status: paymentRes.payment_status.toUpperCase(),
         payment_method: paymentDetails?.payment_method || order.payment_method || "Bank Transfer",
         transaction_id: paymentDetails?.transaction_id || `TXN_${Date.now()}`,
@@ -636,6 +639,8 @@ export class AdminOrderService {
         balance_due: paymentRes.balance_due,
         shipping_fee: totals.shipping_cost,
         shipping_cost: totals.shipping_cost,
+        customer_collectible_total: totals.customer_collectible_total,
+        commercial_invoice_total: totals.commercial_invoice_total,
         currency: order.currency || "USD",
         payment_date: paymentDetails?.payment_date || new Date().toISOString().split("T")[0],
         notes: note || "Payment verified by accounts team.",

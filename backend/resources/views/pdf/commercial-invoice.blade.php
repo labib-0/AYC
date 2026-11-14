@@ -56,23 +56,26 @@
     // Authoritative CI Total Payable reconciles with order snapshot and PI:
     // CI Total Payable = Net Merchandise Value + Tax Amount + Admin-Confirmed Shipping Fee
     $grandTotal = (float) ($fin['grand_total'] ?? ($fin['total_payable'] ?? max(0, round($netMerchandise + $tax + $shipping, 2))));
+    $collectibleTotal = (float) ($fin['customer_collectible_total'] ?? ($doc['customer_collectible_total'] ?? max(0, round($netMerchandise + $tax, 2))));
 
     $paidAmount = (float) ($fin['paid_amount'] ?? ($doc['amount_paid'] ?? ($doc['paid_amount'] ?? 0)));
-    $balanceDue = (float) ($fin['balance_due'] ?? ($doc['balance_due'] ?? max(0, round($grandTotal - $paidAmount, 2))));
+    $rawDocStatus = strtoupper(trim((string) ($doc['payment_status'] ?? ($doc['payment_details']['payment_status'] ?? ($paidAmount >= $collectibleTotal ? 'PAID' : 'PAYMENT PENDING')))));
 
-    $rawDocStatus = strtoupper(trim((string) ($doc['payment_status'] ?? ($doc['payment_details']['payment_status'] ?? ($paidAmount >= $grandTotal ? 'PAID' : 'PAYMENT PENDING')))));
+    $isCustomerSettled = ($collectibleTotal > 0 && $paidAmount >= ($collectibleTotal - 0.0001))
+        || $rawDocStatus === 'PAID';
 
-    // Strict Financial Invariant: If balance is outstanding ($balanceDue > 0.0001), status can never be PAID
-    if ($balanceDue <= 0.0001 && $grandTotal > 0 && ($paidAmount > 0 || $rawDocStatus === 'PAID')) {
+    if ($isCustomerSettled && ($paidAmount > 0 || $rawDocStatus === 'PAID')) {
         $isPaid = true;
         $balanceDue = 0.00;
         $paymentStatus = 'PAID';
-    } elseif ($paidAmount > 0 && $balanceDue > 0.0001) {
+    } elseif ($paidAmount > 0) {
         $isPaid = false;
+        $balanceDue = (float) ($fin['balance_due'] ?? ($doc['balance_due'] ?? max(0, round($grandTotal - $paidAmount, 2))));
         $paymentStatus = 'PARTIAL';
     } else {
         $isPaid = false;
-        $paymentStatus = ($rawDocStatus === 'PAID') ? 'PAYMENT PENDING' : (in_array($rawDocStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING'], true) ? 'PAYMENT PENDING' : str_replace('_', ' ', $rawDocStatus));
+        $balanceDue = (float) ($fin['balance_due'] ?? ($doc['balance_due'] ?? max(0, round($grandTotal - $paidAmount, 2))));
+        $paymentStatus = in_array($rawDocStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING'], true) ? 'PAYMENT PENDING' : str_replace('_', ' ', $rawDocStatus);
     }
 
     $paymentMethod = $doc['payment_details']['payment_method'] ?? ($doc['paymentTerms'] ?? ($doc['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)'));

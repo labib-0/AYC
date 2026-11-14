@@ -23,7 +23,9 @@ export interface AuthoritativeTotals {
   net_merchandise: number;
   tax_amount: number;
   shipping_cost: number;
+  customer_collectible_total: number;
   total_amount: number;
+  commercial_invoice_total: number;
 }
 
 export function calculateOrderAuthoritativeTotal(
@@ -51,7 +53,8 @@ export function calculateOrderAuthoritativeTotal(
     shipping = Math.max(0, Math.round(Number(order.shipping_cost) * 100) / 100);
   }
 
-  const totalPayable = Math.max(0, Math.round((netMerchandise + taxAmount + shipping) * 100) / 100);
+  const customerCollectibleTotal = Math.max(0, Math.round((netMerchandise + taxAmount) * 100) / 100);
+  const commercialInvoiceTotal = Math.max(0, Math.round((netMerchandise + taxAmount + shipping) * 100) / 100);
 
   return {
     subtotal: Math.round(subtotal * 100) / 100,
@@ -59,7 +62,9 @@ export function calculateOrderAuthoritativeTotal(
     net_merchandise: netMerchandise,
     tax_amount: taxAmount,
     shipping_cost: shipping,
-    total_amount: totalPayable,
+    customer_collectible_total: customerCollectibleTotal,
+    total_amount: customerCollectibleTotal,
+    commercial_invoice_total: commercialInvoiceTotal,
   };
 }
 

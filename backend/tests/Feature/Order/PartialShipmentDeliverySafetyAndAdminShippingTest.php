@@ -433,20 +433,20 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             'line_total' => 2025.00,
         ]);
 
-        // Admin enters shipping fee: 125.00, and verifies payment of 1998.12
+        // Admin enters shipping fee: 125.00, and verifies payment of 1873.12 (net merchandise)
         $res = $this->actingAs($this->superAdmin, 'sanctum')
             ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
                 'action' => 'approve',
                 'shipping_fee' => 125.00,
-                'payment_amount' => 1998.12,
+                'payment_amount' => 1873.12,
             ]);
 
         $res->assertOk();
         $order->refresh();
 
         $this->assertEquals(125.00, (float) $order->shipping_cost);
-        $this->assertEquals(1998.12, (float) $order->total_amount);
-        $this->assertEquals(1998.12, (float) $order->paid_amount);
+        $this->assertEquals(1873.12, (float) $order->total_amount);
+        $this->assertEquals(1873.12, (float) $order->paid_amount);
         $this->assertEquals(0.00, (float) $order->balance_due);
         $this->assertEquals('paid', $order->payment_status);
 
@@ -455,6 +455,8 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $ci = $ciService->generateForOrder($order);
         $this->assertEquals('$125.00', $ci['financials']['shipping_fee_formatted']);
         $this->assertEquals(1998.12, (float) $ci['financials']['total_payable']);
+        $this->assertEquals(0.00, (float) $ci['financials']['balance_due']);
+        $this->assertEquals('PAID', $ci['payment_status']);
     }
 
     public function test_scenario_3_explicit_zero_shipping_fee(): void
@@ -523,14 +525,17 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $res = $this->actingAs($this->superAdmin, 'sanctum')
             ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
                 'action' => 'approve',
-                'payment_amount' => 2023.12,
+                'payment_amount' => 1873.12,
             ]);
 
         $res->assertOk();
         $order->refresh();
 
         $this->assertEquals(150.00, (float) $order->shipping_cost);
-        $this->assertEquals(2023.12, (float) $order->total_amount);
+        $this->assertEquals(1873.12, (float) $order->total_amount);
+        $this->assertEquals(1873.12, (float) $order->paid_amount);
+        $this->assertEquals(0.00, (float) $order->balance_due);
+        $this->assertEquals('paid', $order->payment_status);
     }
 
     public function test_scenario_5_shipping_fee_at_order_confirmation(): void
@@ -539,7 +544,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             'user_id' => $this->customer->id,
             'status' => 'pending',
             'payment_status' => 'paid',
-            'paid_amount' => 2500.00,
+            'paid_amount' => 2000.00,
             'subtotal' => 2000.00,
             'discount_amount' => 0.00,
             'tax_amount' => 0.00,
@@ -558,7 +563,9 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $order->refresh();
 
         $this->assertEquals(150.00, (float) $order->shipping_cost);
-        $this->assertEquals(2150.00, (float) $order->total_amount);
+        $this->assertEquals(2000.00, (float) $order->total_amount);
+        $this->assertEquals(0.00, (float) $order->balance_due);
+        $this->assertEquals('paid', $order->payment_status);
     }
 
     public function test_scenario_6_invalid_shipping_fee_rejected(): void
@@ -613,12 +620,12 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             'line_total' => 2000.00,
         ]);
 
-        // Admin adds shipping fee 110.00 -> New total = 1800 + 90 + 110 = 2000.00
+        // Admin adds shipping fee 110.00 -> CI total = 1800 + 90 + 110 = 2000.00; Customer collectible total = 1890.00
         $res = $this->actingAs($this->superAdmin, 'sanctum')
             ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
                 'action' => 'approve',
                 'shipping_fee' => 110.00,
-                'payment_amount' => 2000.00,
+                'payment_amount' => 1890.00,
             ]);
 
         $res->assertOk();
@@ -626,7 +633,14 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
 
         $this->assertEquals(110.00, (float) $order->shipping_cost);
         $this->assertEquals(90.00, (float) $order->tax_amount);
-        $this->assertEquals(2000.00, (float) $order->total_amount);
+        $this->assertEquals(1890.00, (float) $order->total_amount);
+        $this->assertEquals(0.00, (float) $order->balance_due);
+        $this->assertEquals('paid', $order->payment_status);
+
+        $ciService = app(CommercialInvoiceService::class);
+        $ci = $ciService->generateForOrder($order);
+        $this->assertEquals(2000.00, (float) $ci['financials']['total_payable']);
+        $this->assertEquals(0.00, (float) $ci['financials']['balance_due']);
     }
 
     public function test_scenario_8_payment_shortfall_does_not_fabricate_paid_status(): void
@@ -651,7 +665,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             'line_total' => 1000.00,
         ]);
 
-        // Customer submitted proof for $500, admin adds shipping $100 -> Total $1100, verified payment $500
+        // Customer submitted proof for $500, admin adds shipping $100 -> Customer Collectible Total = 1000, verified payment $500
         $res = $this->actingAs($this->superAdmin, 'sanctum')
             ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
                 'action' => 'approve',
@@ -662,9 +676,9 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $res->assertOk();
         $order->refresh();
 
-        $this->assertEquals(1100.00, (float) $order->total_amount);
+        $this->assertEquals(1000.00, (float) $order->total_amount);
         $this->assertEquals(500.00, (float) $order->paid_amount);
-        $this->assertEquals(600.00, (float) $order->balance_due);
+        $this->assertEquals(500.00, (float) $order->balance_due);
         $this->assertEquals('partial', $order->payment_status); // Strict Payment Integrity: NOT paid!
     }
 
@@ -827,6 +841,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
                 'payment_amount' => 1000.00,
             ]);
         $res2->assertOk();
+        $this->assertStringContainsString("This payment proof has already been reviewed and approved.", $res2->json('message'));
 
         // Stock and events must not be duplicated
         $this->assertEquals($stockAfterFirst, $this->variantA->fresh()->stock);
@@ -892,6 +907,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
                 'receipt' => $duplicateReceipt,
             ]);
         $res2->assertOk();
+        $this->assertStringContainsString("This payment proof has already been reviewed and approved.", $res2->json('message'));
 
         // Files on disk must be identical (no orphaned receipt stored)
         $filesAfterDuplicate = Storage::disk('public')->allFiles();
@@ -1054,10 +1070,139 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
                 'payment_amount' => 600.00,
             ]);
         $res2->assertOk();
+        $this->assertStringContainsString("This payment proof has already been reviewed and approved.", $res2->json('message'));
 
         // Exactly one decrement of 6 units
         $this->assertEquals($initialStock - 6, $this->variantA->fresh()->stock);
         $order->refresh();
+        $this->assertEquals('paid', $order->payment_status);
+    }
+
+    public function test_acceptance_scenario_shipping_fee_separated_from_customer_due(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 5072.00,
+            'discount_amount' => 380.40, // Net merchandise: 4691.60
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 4691.60,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 20,
+            'unit_price' => 253.60,
+            'line_total' => 5072.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        // Customer verified payment of $4,691.60 with admin shipping fee $250.00
+        $res = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'shipping_fee' => 250.00,
+                'payment_amount' => 4691.60,
+            ]);
+
+        $res->assertOk();
+        $order->refresh();
+
+        // Customer collectible total must remain $4,691.60, balance $0.00, status PAID
+        $this->assertEquals(250.00, (float) $order->shipping_cost);
+        $this->assertEquals(4691.60, (float) $order->total_amount);
+        $this->assertEquals(4691.60, (float) $order->paid_amount);
+        $this->assertEquals(0.00, (float) $order->balance_due);
+        $this->assertEquals('paid', $order->payment_status);
+
+        // Commercial Invoice: total payable $4,941.60, shipping fee $250.00, balance due $0.00, payment status PAID
+        $ciService = app(CommercialInvoiceService::class);
+        $ci = $ciService->generateForOrder($order);
+        $this->assertEquals('$250.00', $ci['financials']['shipping_fee_formatted']);
+        $this->assertEquals(4941.60, (float) $ci['financials']['total_payable']);
+        $this->assertEquals(4691.60, (float) $ci['financials']['paid_amount']);
+        $this->assertEquals(0.00, (float) $ci['financials']['balance_due']);
+        $this->assertEquals('PAID', $ci['payment_status']);
+
+        // Proforma Invoice: shipping fee excluded
+        $piService = app(\App\Services\Documents\ProformaInvoiceService::class);
+        $pi = $piService->generateForOrder($order);
+        $this->assertEquals('Excluded', $pi['shipping_charge_text']);
+        $this->assertEquals(4691.60, (float) $pi['financials']['total_payable']);
+    }
+
+    public function test_subsequent_submitted_payment_approval_does_not_double_decrement_inventory(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 2000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 2000.00,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 10,
+            'unit_price' => 200.00,
+            'line_total' => 2000.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $initialStock = $this->variantA->fresh()->stock;
+
+        // Payment 1: Partial payment of $1000
+        $res1 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 1000.00,
+            ]);
+        $res1->assertOk();
+        $order->refresh();
+        $this->assertEquals('partial', $order->payment_status);
+        $this->assertEquals(1000.00, (float) $order->paid_amount);
+        $this->assertEquals(1000.00, (float) $order->balance_due);
+        $this->assertEquals($initialStock - 10, $this->variantA->fresh()->stock);
+
+        // Customer submits a second payment of $1000
+        Payment::create([
+            'order_id' => $order->id,
+            'customer_id' => $this->customer->id,
+            'transaction_id' => 'TXN_SECOND_1000',
+            'provider' => 'bank_transfer',
+            'payment_method' => 'bank_transfer',
+            'amount' => 1000.00,
+            'currency' => 'USD',
+            'status' => 'submitted',
+        ]);
+
+        // Admin approves second submitted payment
+        $res2 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 1000.00,
+            ]);
+        $res2->assertOk();
+        $order->refresh();
+
+        // Must NOT double decrement inventory
+        $this->assertEquals($initialStock - 10, $this->variantA->fresh()->stock);
+        // Balance due is now $0.00, payment status is 'paid'
+        $this->assertEquals(2000.00, (float) $order->paid_amount);
+        $this->assertEquals(0.00, (float) $order->balance_due);
         $this->assertEquals('paid', $order->payment_status);
     }
 }

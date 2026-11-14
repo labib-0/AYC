@@ -749,7 +749,8 @@ class Order extends Model
         $taxAmount = (float) ($this->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
 
         $shipping = $shippingFee !== null ? max(0.0, round($shippingFee, 2)) : (float) ($this->shipping_cost ?? 0.0);
-        $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
+        $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
+        $commercialInvoiceTotal = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         return [
             'subtotal' => $subtotal,
@@ -757,7 +758,9 @@ class Order extends Model
             'net_merchandise' => $netMerchandise,
             'tax_amount' => $taxAmount,
             'shipping_cost' => $shipping,
-            'total_amount' => $totalPayable,
+            'customer_collectible_total' => $collectibleTotal,
+            'total_amount' => $collectibleTotal,
+            'commercial_invoice_total' => $commercialInvoiceTotal,
         ];
     }
 

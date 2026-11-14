@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Flame } from "lucide-react";
 import ProductCard from "../product/ProductCard";
 import { ProductCardSkeleton } from "../product/ProductCardSkeleton";
 import { Product } from "@/types";
@@ -50,14 +49,9 @@ export default function HotSaleProducts() {
     >
       {/* Section Heading */}
       <div className="mb-2 sm:mb-2.5 text-left flex flex-col sm:flex-row sm:items-end justify-between gap-1">
-        <div className="flex items-center gap-2">
-          <h2 className="text-fluid-h2 font-display font-bold uppercase tracking-tight text-foreground leading-none">
-            HOT SALE
-          </h2>
-          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black uppercase tracking-wider bg-rose-500 text-white shadow-xs">
-            <Flame size={12} className="animate-pulse" /> RANDOM SELECTION
-          </span>
-        </div>
+        <h2 className="text-fluid-h2 font-display font-bold uppercase tracking-tight text-foreground leading-none">
+          HOT SALE
+        </h2>
       </div>
 
       {/* 2-Row x 6-Column Desktop Grid (12 Products Total) */}

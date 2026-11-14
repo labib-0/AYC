@@ -172,7 +172,20 @@ export default function OrderPaymentInventoryCard({
     Boolean(order.payment_details?.payment_details) ||
     order.payment_status === "payment_submitted";
   const isTerminal = ["cancelled", "refunded"].includes(order.status);
-  const isUnderReview = !isPaid && hasProof && !isTerminal;
+
+  const hasSubmittedPayment = Boolean(
+    (order.payments || []).some(
+      (p) => String(p.status).toLowerCase() === "submitted"
+    )
+  );
+
+  const isProofApproved = Boolean(
+    order.payment_details?.proof_status === "approved" ||
+    (order.payment_details?.inventory_decremented && !hasSubmittedPayment) ||
+    (order.payment_confirmed_at && !hasSubmittedPayment)
+  );
+
+  const isUnderReview = !isPaid && !isProofApproved && hasProof && !isTerminal;
 
   // Form Fields Prefill
   const [paymentMethod, setPaymentMethod] = useState(
@@ -354,21 +367,30 @@ export default function OrderPaymentInventoryCard({
             <FileCheck size={15} className="text-primary" />
             <span>Customer Proof &amp; Verification Status</span>
           </span>
-          {isPaid && (
+          {isPaid ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
               <Check size={12} />
               <span>Verified &amp; Paid</span>
             </span>
-          )}
+          ) : isProofApproved ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
+              <Check size={12} />
+              <span>Proof Approved</span>
+            </span>
+          ) : null}
         </div>
 
-        {/* State A: Payment Already Verified */}
-        {isPaid ? (
+        {/* State A: Payment or Proof Already Verified */}
+        {isPaid || isProofApproved ? (
           <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-foreground space-y-2">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <div className="flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400 uppercase">
                 <CheckCircle2 size={16} />
-                <span>Payment Verified and Approved</span>
+                <span>
+                  {isPaid
+                    ? "Payment Verified and Approved"
+                    : "PAYMENT PROOF VERIFIED & APPROVED"}
+                </span>
               </div>
               {order.payment_details?.confirmed_at && (
                 <span className="text-[11px] font-mono text-muted-foreground flex items-center gap-1">
@@ -379,15 +401,35 @@ export default function OrderPaymentInventoryCard({
             </div>
 
             <p className="text-muted-foreground leading-relaxed text-[11px]">
-              This order has been verified. Grand total of{" "}
-              <strong className="text-foreground">
-                ${totalAmount.toFixed(2)} {order.currency || "USD"}
-              </strong>{" "}
-              was marked as settled
-              {order.payment_details?.confirmed_by_name
-                ? ` by ${order.payment_details.confirmed_by_name}`
-                : ""}
-              .
+              {isPaid ? (
+                <>
+                  This order has been verified. Grand total of{" "}
+                  <strong className="text-foreground">
+                    ${totalAmount.toFixed(2)} {order.currency || "USD"}
+                  </strong>{" "}
+                  was marked as settled
+                  {order.payment_details?.confirmed_by_name
+                    ? ` by ${order.payment_details.confirmed_by_name}`
+                    : ""}
+                  .
+                </>
+              ) : (
+                <>
+                  Payment proof approved — partial payment recorded.
+                  {balanceDue > 0 && (
+                    <span>
+                      {" "}Remaining balance due:{" "}
+                      <strong className="text-foreground">
+                        ${balanceDue.toFixed(2)} {order.currency || "USD"}
+                      </strong>
+                      .
+                    </span>
+                  )}
+                  {order.payment_details?.confirmed_by_name
+                    ? ` Confirmed by ${order.payment_details.confirmed_by_name}.`
+                    : ""}
+                </>
+              )}
             </p>
 
             {receiptUrl && (
@@ -616,9 +658,6 @@ export default function OrderPaymentInventoryCard({
                     {shippingFeeError && (
                       <p className="text-[10px] text-destructive mt-0.5">{shippingFeeError}</p>
                     )}
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      Enter a confirmed shipping fee. Leave as 0 when shipping is excluded from the Commercial Invoice.
-                    </p>
                   </div>
                 </div>
 
@@ -905,9 +944,6 @@ export default function OrderPaymentInventoryCard({
                     {shippingFeeError && (
                       <p className="text-[10px] text-destructive mt-0.5">{shippingFeeError}</p>
                     )}
-                    <p className="text-[10px] text-muted-foreground mt-0.5">
-                      Enter a confirmed shipping fee. Leave as 0 when shipping is excluded from the Commercial Invoice.
-                    </p>
                   </div>
                 </div>
 

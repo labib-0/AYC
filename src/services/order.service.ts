@@ -163,6 +163,8 @@ export interface OrderRecord {
     company_name?: string;
   };
   payment_details?: {
+    proof_status?: string;
+    rejection_reason?: string;
     payment_status?: string;
     payment_method?: string;
     transaction_id?: string;
@@ -172,6 +174,8 @@ export interface OrderRecord {
     payment_amount?: number;
     shipping_fee?: number;
     shipping_cost?: number;
+    customer_collectible_total?: number;
+    commercial_invoice_total?: number;
     paid_amount?: number;
     balance_due?: number;
     currency?: string;
