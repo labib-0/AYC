@@ -39,6 +39,7 @@ export interface OrderItemRecord {
   commission_rate?: string | null;
   commission_per_unit?: number | null;
   commission_amount?: number | null;
+  commission_allocation_type?: "calculated" | "allocated_flat" | string | null;
 }
 
 export interface OrderStatusEvent {

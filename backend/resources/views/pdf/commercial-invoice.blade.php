@@ -60,13 +60,19 @@
     $paidAmount = (float) ($fin['paid_amount'] ?? ($doc['amount_paid'] ?? ($doc['paid_amount'] ?? 0)));
     $balanceDue = (float) ($fin['balance_due'] ?? ($doc['balance_due'] ?? max(0, round($grandTotal - $paidAmount, 2))));
 
-    $paymentStatus = strtoupper($doc['payment_status'] ?? ($doc['payment_details']['payment_status'] ?? ($paidAmount >= $grandTotal ? 'PAID' : 'PAYMENT PENDING')));
-    $isPaid = ($balanceDue <= 0.0001) && ($paidAmount > 0 || $paymentStatus === 'PAID');
-    if ($isPaid) {
+    $rawDocStatus = strtoupper(trim((string) ($doc['payment_status'] ?? ($doc['payment_details']['payment_status'] ?? ($paidAmount >= $grandTotal ? 'PAID' : 'PAYMENT PENDING')))));
+
+    // Strict Financial Invariant: If balance is outstanding ($balanceDue > 0.0001), status can never be PAID
+    if ($balanceDue <= 0.0001 && $grandTotal > 0 && ($paidAmount > 0 || $rawDocStatus === 'PAID')) {
+        $isPaid = true;
         $balanceDue = 0.00;
         $paymentStatus = 'PAID';
     } elseif ($paidAmount > 0 && $balanceDue > 0.0001) {
+        $isPaid = false;
         $paymentStatus = 'PARTIAL';
+    } else {
+        $isPaid = false;
+        $paymentStatus = ($rawDocStatus === 'PAID') ? 'PAYMENT PENDING' : (in_array($rawDocStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING'], true) ? 'PAYMENT PENDING' : str_replace('_', ' ', $rawDocStatus));
     }
 
     $paymentMethod = $doc['payment_details']['payment_method'] ?? ($doc['paymentTerms'] ?? ($doc['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)'));

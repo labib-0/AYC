@@ -153,13 +153,24 @@ export default function OrderItemsTable({
                   </span>
                 </div>
 
-                {/* Per-Product Commission Badge (Requirement 18) */}
+                {/* Per-Product Commission Badge (Requirement 18 & Commission Reconciliation) */}
                 {item.commission_amount !== undefined && item.commission_amount !== null && item.commission_amount > 0 && (
-                  <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] font-semibold" id={`commission-badge-item-${item.id}`}>
-                    <span>Comm:</span>
+                  <div
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-[10px] font-semibold"
+                    id={`commission-badge-item-${item.id}`}
+                  >
+                    <span>
+                      {item.commission_allocation_type === 'allocated_flat' || item.commission_type === 'flat'
+                        ? 'Allocated Flat Comm:'
+                        : 'Comm:'}
+                    </span>
                     <strong className="font-mono">${Number(item.commission_amount).toFixed(2)}</strong>
                     {item.commission_rate && (
-                      <span className="text-muted-foreground font-normal">({item.commission_rate})</span>
+                      <span className="text-muted-foreground font-normal">
+                        ({item.commission_allocation_type === 'allocated_flat' || item.commission_type === 'flat'
+                          ? 'Allocated Flat Commission'
+                          : item.commission_rate})
+                      </span>
                     )}
                   </div>
                 )}
