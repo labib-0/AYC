@@ -133,13 +133,19 @@ echo "✔ Current marker template created."
 # ─── STEP 3: Render all PDFs via multi-case PHP harness ───────────────────
 echo ""
 echo "▶ Rendering all cases (standard and marker PDFs) via Laravel Blade + Dompdf..."
+RENDER_EXTRA_ARGS=()
+if [ "${LAYOUT_UPGRADE}" -eq 1 ] || [[ "${CURR_LAYOUT_VER}" == *"v13"* ]]; then
+  RENDER_EXTRA_ARGS+=("--preserve-case-financials")
+fi
+
 php "${REPO_ROOT}/scripts/pi-visual-regression-render.php" \
     --baseline-template="${BASELINE_BLADE}" \
     --current-template="${CURRENT_BLADE}" \
     --baseline-marker-template="${BASELINE_MARKER_BLADE}" \
     --current-marker-template="${CURRENT_MARKER_BLADE}" \
     --output-dir="${OUTPUT_DIR}" \
-    --case=all
+    --case=all \
+    "${RENDER_EXTRA_ARGS[@]}"
 
 # ─── STEP 4: Rasterize all PDFs at 150 DPI ───────────────────────────────
 echo ""
