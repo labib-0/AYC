@@ -29,10 +29,11 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_FINAL_ENGINEERING_HANDOVER.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_FINAL_ENGINEERING_HANDOVER.md): Authoritative Engineering Handover and Development Baseline document unlocking continuous website feature development.
 - [AYC_PHASE8_RUNTIME_EVIDENCE_AND_RELEASE_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE8_RUNTIME_EVIDENCE_AND_RELEASE_CLOSURE_REPORT.md): Phase 8 Final Runtime Evidence, Test Integrity & Release-Risk Closure Report.
 - [AYC_PHASE7_FINAL_RELEASE_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE7_FINAL_RELEASE_CLOSURE_REPORT.md): Phase 7 Final Release Closure, PI Policy Enforcement & Independent Verification Report.
 - [schema.sql](file:///Users/labibhasan/Documents/AYC/docs/schema.sql): Authoritative PostgreSQL 16 DDL snapshot for all 61 active tables, 72 foreign keys, and 91 indexes.
-- [openapi.yaml](file:///Users/labibhasan/Documents/AYC/docs/openapi.yaml): Authoritative OpenAPI 3.1.0 specification declaring 328 unique HTTP operations across 251 paths with 100% unique operation IDs, reusable component schemas, and valid syntax.
+- [openapi.yaml](file:///Users/labibhasan/Documents/AYC/docs/openapi.yaml): Authoritative OpenAPI 3.1.0 specification declaring 328 unique HTTP operations across 248 canonical paths with 100% unique operation IDs, reusable component schemas, and valid syntax (0 Redocly errors).
 - [AYC_PHASE6_FINAL_ENGINEERING_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE6_FINAL_ENGINEERING_CLOSURE_REPORT.md): Phase 6 Approved Business Rule Implementation, CI Execution, Runtime Verification & Final Release Gate Report.
 - [AYC_PHASE5_CI_RUNTIME_AND_SECURITY_VERIFICATION_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE5_CI_RUNTIME_AND_SECURITY_VERIFICATION_REPORT.md): Phase 5 GitHub Actions Execution, PostgreSQL/Laravel Runtime Certification & Security Remediation Report.
 - [AYC_PHASE4_RUNTIME_VERIFICATION_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE4_RUNTIME_VERIFICATION_REPORT.md): Phase 4 Final Runtime Verification, Test Integrity Audit & Release Approval Report.

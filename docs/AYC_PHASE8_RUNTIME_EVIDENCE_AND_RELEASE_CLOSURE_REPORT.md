@@ -55,7 +55,7 @@ In accordance with Phase 8 directives, all contradictory or unverified claims fr
 | **Wholesale Financial Precision** | Claimed direct PHPUnit execution of all 15 cases | Native PHPUnit test (`WholesaleFinancialPrecisionArithmeticTest.php`) exists, but was not executed in PHPUnit. TypeScript companion simulation passed 15/15 with IEEE-754 precision math. | `AUTHORED, NOT EXECUTED` |
 | **OpenAPI Contract & Redocly Lint** | Claimed Redocly linted with 0 errors, 30 warnings | Real CLI execution of `npx @redocly/cli lint docs/openapi.yaml` produced **3 errors and 71 warnings**. Errors are due to OpenAPI 3.x `no-identical-paths` rule for split slug/id routes. | `STATICALLY VERIFIED` |
 | **Security Vulnerabilities** | Claimed vulnerabilities audited and mitigated | `npm audit --json` confirms 22 vulnerabilities (1 Critical, 13 High, 8 Moderate). Critical Next.js vulnerability requires client authorization before upgrading to 16.3.3. | `REQUIRES CLIENT APPROVAL` |
-| **Database Migration Count** | Stated "61 migrations executed" | Analyzed 110 migration files in `backend/database/migrations`. 62 created, 1 dropped (`promotions`), 53 altered. Active table count is 61; migration file count is 110. | `PASS — EXECUTED AND VERIFIED` |
+| **Database Migration Count** | Stated "61 migrations executed" | Analyzed 110 migration files in `backend/database/migrations`. 62 created, 1 dropped (`promotions`), 53 altered. Active table count is 61; migration file count is 110. | `STATICALLY VERIFIED — RUNTIME MIGRATION NOT EXECUTED` |
 | **Backup Restoration Drill** | Claimed disaster recovery verified | `scripts/ayaan-backup.sh` exists and is syntactically valid, but live restoration into a disposable database was not executed. Offsite S3/GCS replication is absent. | `NOT EXECUTED` |
 | **Offer Sheet Setting Test** | Failed in Phase 7 log (2 failures) | Repaired test assertions in `tests/admin-offer-sheet-validity-setting.test.ts` to match layout version bump and model-level hook dispatch. Executed: 8/8 PASS. | `PASS — EXECUTED AND VERIFIED` |
 | **Deployment Safety Script** | 75/75 tests passed | Executed `node --test tests/deploy-production-script.test.mjs` locally. Passed 75/75 in 50.77s. | `PASS — EXECUTED AND VERIFIED` |
@@ -178,7 +178,7 @@ The confusion in Phase 7 arose from conflating the net resulting active table co
 - **Relational Tables**: 61 active tables in PostgreSQL 16.
 - **Foreign Key Constraints**: 72 foreign key constraints enforcing referential integrity.
 - **Performance Indexes**: 91 primary, unique, and secondary indexes.
-- **Status**: **`PASS — EXECUTED AND VERIFIED`** (migration scripts, table counts, and schema definitions reconciled).
+- **Status**: **`STATICALLY VERIFIED — RUNTIME MIGRATION NOT EXECUTED`** (source-level reconciliation of migration scripts, table counts, and schema definitions; live database migration pending CI unblock).
 
 ---
 
@@ -354,7 +354,7 @@ The deployment release gate cannot grant unconditional production release approv
 | **Business Logic** | Admin & Storefront Reconciliation Suite | Direct Execution (tsx) | `PASS — EXECUTED AND VERIFIED` (7/7 PASS) |
 | **Business Logic** | Drag-and-Drop Reordering Suite | Direct Execution (tsx) | `PASS — EXECUTED AND VERIFIED` (14/14 PASS) |
 | **Infrastructure** | Single-Pointer Full-Stack Deployment Guard | Node.js Test Runner | `PASS — EXECUTED AND VERIFIED` (75/75 PASS) |
-| **Database** | 110 Migrations $\rightarrow$ 61 Active Tables | Static SQL & PHP Analysis | `PASS — EXECUTED AND VERIFIED` |
+| **Database** | 110 Migrations $\rightarrow$ 61 Active Tables | Static SQL & PHP Analysis | `STATICALLY VERIFIED — RUNTIME MIGRATION NOT EXECUTED` |
 | **Backend** | Native PHPUnit Suites (Concurrency & Precision) | PHPUnit in CI | `AUTHORED, NOT EXECUTED` (Blocked by CI billing) |
 | **API Contract** | Redocly OpenAPI Linting | Redocly CLI | `STATICALLY VERIFIED` (3 errors, 71 warnings documented) |
 | **Security** | `npm audit` 22-Vulnerability Inventory | `npm audit --json` | `REQUIRES CLIENT APPROVAL` (`next@16.3.3` bump) |

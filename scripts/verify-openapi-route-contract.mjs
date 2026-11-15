@@ -57,7 +57,7 @@ for (const p of pathKeys) {
   }
 }
 
-console.log(`  Total Unique Paths:      ${pathKeys.length} (Expected: 251)`);
+console.log(`  Total Unique Paths:      ${pathKeys.length} (Expected: 248 canonical paths)`);
 console.log(`  Total HTTP Operations:   ${totalOperations} (Expected: 328)`);
 console.log(`  Reusable Schemas:        ${Object.keys(doc.components?.schemas || {}).length} (Expected: 9+)`);
 console.log(`  Security Schemes:        ${Object.keys(doc.components?.securitySchemes || {}).length} (Expected: 5)`);

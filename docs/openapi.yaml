@@ -7493,7 +7493,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /brands/{id}:
+  /brands/{identifier}:
+    get:
+      summary: show in BrandController
+      operationId: get_brands_slug
+      tags:
+        - Brand
+      parameters:
+        - name: identifier
+          in: path
+          required: true
+          description: Brand slug or ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security: []
     put:
       summary: update in BrandController
       operationId: put_brands_id
@@ -7502,9 +7535,10 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: identifier
           in: path
           required: true
+          description: Brand ID
           schema:
             type: string
       requestBody:
@@ -7551,9 +7585,10 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: identifier
           in: path
           required: true
+          description: Brand ID
           schema:
             type: string
       responses:
@@ -7782,39 +7817,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /brands/{slug}:
-    get:
-      summary: show in BrandController
-      operationId: get_brands_slug
-      tags:
-        - Brand
-      parameters:
-        - name: slug
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Successful operation
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  message:
-                    type: string
-                  data:
-                    type: object
-        '404':
-          description: Resource not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      security: []
   /cart:
     get:
       summary: index in CartController
@@ -8373,7 +8375,40 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /categories/{id}:
+  /categories/{identifier}:
+    get:
+      summary: show in CategoryController
+      operationId: get_categories_slug
+      tags:
+        - Category
+      parameters:
+        - name: identifier
+          in: path
+          required: true
+          description: Category slug or ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security: []
     put:
       summary: update in CategoryController
       operationId: put_categories_id
@@ -8382,9 +8417,10 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: identifier
           in: path
           required: true
+          description: Category ID
           schema:
             type: string
       requestBody:
@@ -8431,9 +8467,10 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: identifier
           in: path
           required: true
+          description: Category ID
           schema:
             type: string
       responses:
@@ -8662,39 +8699,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /categories/{slug}:
-    get:
-      summary: show in CategoryController
-      operationId: get_categories_slug
-      tags:
-        - Category
-      parameters:
-        - name: slug
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Successful operation
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  message:
-                    type: string
-                  data:
-                    type: object
-        '404':
-          description: Resource not found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      security: []
   /checkout/validate:
     post:
       summary: validateCheckout in OrderController
@@ -9740,7 +9744,40 @@ paths:
           description: Unauthenticated
         '403':
           description: 'Forbidden: requires permission product.view'
-  /products/{id}:
+  /products/{identifier}:
+    get:
+      summary: show in ProductController
+      operationId: get_products_slugOrId
+      tags:
+        - Product
+      parameters:
+        - name: identifier
+          in: path
+          required: true
+          description: Product slug or numeric ID
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+        '404':
+          description: Resource not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security: []
     put:
       summary: update in ProductController
       operationId: put_products_id
@@ -9749,9 +9786,10 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: identifier
           in: path
           required: true
+          description: Product ID
           schema:
             type: string
       requestBody:
@@ -9798,9 +9836,10 @@ paths:
       security:
         - BearerAuth: []
       parameters:
-        - name: id
+        - name: identifier
           in: path
           required: true
+          description: Product ID
           schema:
             type: string
       responses:
@@ -10571,33 +10610,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
-  /products/{slugOrId}:
-    get:
-      summary: show in ProductController
-      operationId: get_products_slugOrId
-      tags:
-        - Product
-      parameters:
-        - name: slugOrId
-          in: path
-          required: true
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Successful operation
-          content:
-            application/json:
-              schema:
-                type: object
-                properties:
-                  success:
-                    type: boolean
-                  message:
-                    type: string
-                  data:
-                    type: object
-      security: []
   /products/{slugOrId}/offer-sheet:
     get:
       summary: offerSheet in ProductController
