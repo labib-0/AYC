@@ -1158,8 +1158,15 @@ class OrderController extends ApiController
                     $details['proof_status'] = 'rejected';
                     $details['rejection_reason'] = $note;
 
+                    $existingVerifiedCount = $order->payments()
+                        ->whereIn('status', ['confirmed', 'succeeded', 'paid', 'settled'])
+                        ->when($latestPayment, fn($q) => $q->where('id', '!=', $latestPayment->id))
+                        ->count();
+
+                    $resolvedPaymentStatus = $existingVerifiedCount > 0 ? 'partial' : 'failed';
+
                     $order->update([
-                        'payment_status' => 'failed',
+                        'payment_status' => $resolvedPaymentStatus,
                         'payment_details' => $details,
                     ]);
 

@@ -61,6 +61,30 @@ export interface OrderStatusEvent {
   created_at: string;
 }
 
+export interface PaymentRecord {
+  id: string | number;
+  order_id: string | number;
+  customer_id?: string | number | null;
+  transaction_id?: string | null;
+  provider?: string | null;
+  payment_method?: string | null;
+  amount: number;
+  currency?: string;
+  status: string;
+  payer_name?: string | null;
+  bank_name?: string | null;
+  account_number?: string | null;
+  payment_date?: string | null;
+  notes?: string | null;
+  receipt_url?: string | null;
+  receipt_original_name?: string | null;
+  receipt_mime_type?: string | null;
+  submitted_at?: string | null;
+  confirmed_at?: string | null;
+  created_at?: string | null;
+  admin_notes?: string | null;
+}
+
 export interface OrderRecord {
   id: string;
   order_number: string;
@@ -198,7 +222,7 @@ export interface OrderRecord {
     change_return?: number;
   } | null;
   payment_confirmed_at?: string;
-  payments?: any[];
+  payments?: PaymentRecord[];
 }
 
 export interface CreateOrderInput {

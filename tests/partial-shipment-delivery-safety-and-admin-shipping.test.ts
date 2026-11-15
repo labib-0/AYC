@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { setFrontendOnly } from "@/lib/frontend-mode";
 import { mockStore } from "@/lib/mock-data/mock-store";
 import { adminOrderService } from "@/services/admin";
-import type { OrderRecord } from "@/services/order.service";
+import type { OrderRecord, PaymentRecord } from "@/services/order.service";
+import { resolveOrderPaymentState } from "@/components/admin/orders/OrderPaymentInventoryCard";
 
 setFrontendOnly(true);
 
@@ -467,8 +468,226 @@ async function runTests() {
     console.log("  ✅ [PASS] 4.3: OrderPaymentInventoryCard distinguishes review state from settlement state");
   }
 
+  // -----------------------------------------------------------------------------
+  // TEST GROUP 5: MULTI-PAYMENT REVIEW & PAYMENT STATE RESOLUTION
+  // -----------------------------------------------------------------------------
+  console.log("\n--- Test Group 5: Multi-Payment Review & Payment State Resolution ---");
+
+  // Case 5.1: Initial submission -> awaiting_review
+  {
+    const order = mockOrder("ORD-MULTI-1", {
+      total_amount: 1000,
+      payment_status: "payment_submitted",
+      payments: [
+        {
+          id: 101,
+          order_id: 1,
+          customer_id: 1,
+          amount: 500,
+          status: "submitted",
+          receipt_url: "/receipts/sub1.jpg",
+          submitted_at: "2026-11-15T08:00:00Z",
+        },
+      ],
+    });
+    const res = resolveOrderPaymentState(order);
+    assert.strictEqual(res.state, "awaiting_review", "Case 5.1: Initial submission must resolve to awaiting_review");
+    assert.strictEqual(res.verifiedPaymentsTotal, 0, "Case 5.1: No verified payments yet");
+    assert.strictEqual(res.remainingCollectibleBalance, 1000, "Case 5.1: Full balance remains due");
+    assert.strictEqual(res.latestSubmittedPayment?.id, 101, "Case 5.1: Latest submitted payment matches #101");
+    console.log("  ✅ [PASS] 5.1: Initial submission resolves to awaiting_review with 0 verified paid");
+  }
+
+  // Case 5.2: First payment approved (partial payment)
+  {
+    const order = mockOrder("ORD-MULTI-2", {
+      total_amount: 1000,
+      paid_amount: 400,
+      balance_due: 600,
+      payment_status: "partial",
+      payments: [
+        {
+          id: 101,
+          order_id: 2,
+          customer_id: 1,
+          amount: 400,
+          status: "succeeded",
+          receipt_url: "/receipts/sub1.jpg",
+          confirmed_at: "2026-11-15T09:00:00Z",
+        },
+      ],
+      payment_details: {
+        proof_status: "approved",
+        inventory_decremented: true,
+      },
+    });
+    const res = resolveOrderPaymentState(order);
+    assert.strictEqual(res.state, "approved", "Case 5.2: First approved payment resolves to approved state");
+    assert.strictEqual(res.verifiedPaymentsTotal, 400, "Case 5.2: Verified paid is $400");
+    assert.strictEqual(res.remainingCollectibleBalance, 600, "Case 5.2: Remaining balance is $600");
+    console.log("  ✅ [PASS] 5.2: First payment approval reflects approved state with correct remaining balance");
+  }
+
+  // Case 5.3: Customer submits subsequent payment for remaining balance
+  {
+    const order = mockOrder("ORD-MULTI-3", {
+      total_amount: 1000,
+      paid_amount: 400,
+      balance_due: 600,
+      payment_status: "partial",
+      payments: [
+        {
+          id: 101,
+          order_id: 3,
+          customer_id: 1,
+          amount: 400,
+          status: "succeeded",
+          receipt_url: "/receipts/sub1.jpg",
+          confirmed_at: "2026-11-15T09:00:00Z",
+        },
+        {
+          id: 102,
+          order_id: 3,
+          customer_id: 1,
+          amount: 600,
+          status: "submitted",
+          receipt_url: "/receipts/sub2.jpg",
+          submitted_at: "2026-11-15T10:00:00Z",
+        },
+      ],
+      payment_details: {
+        proof_status: "approved", // Note: older snapshot proof_status was 'approved'
+        inventory_decremented: true,
+      },
+    });
+    const res = resolveOrderPaymentState(order);
+    assert.strictEqual(res.state, "awaiting_review", "Case 5.3: Subsequent submitted payment MUST take precedence over old approved snapshot");
+    assert.strictEqual(res.verifiedPaymentsTotal, 400, "Case 5.3: Verified paid from ledger is $400");
+    assert.strictEqual(res.remainingCollectibleBalance, 600, "Case 5.3: Remaining balance is $600");
+    assert.strictEqual(res.latestSubmittedPayment?.id, 102, "Case 5.3: Latest submitted payment points to #102");
+    console.log("  ✅ [PASS] 5.3: Subsequent submitted payment takes precedence over old approved snapshot");
+  }
+
+  // Case 5.4: Second payment approved -> fully settled
+  {
+    const order = mockOrder("ORD-MULTI-4", {
+      total_amount: 1000,
+      paid_amount: 1000,
+      balance_due: 0,
+      payment_status: "paid",
+      payments: [
+        {
+          id: 101,
+          order_id: 4,
+          customer_id: 1,
+          amount: 400,
+          status: "succeeded",
+          receipt_url: "/receipts/sub1.jpg",
+          confirmed_at: "2026-11-15T09:00:00Z",
+        },
+        {
+          id: 102,
+          order_id: 4,
+          customer_id: 1,
+          amount: 600,
+          status: "succeeded",
+          receipt_url: "/receipts/sub2.jpg",
+          confirmed_at: "2026-11-15T11:00:00Z",
+        },
+      ],
+    });
+    const res = resolveOrderPaymentState(order);
+    assert.strictEqual(res.state, "approved", "Case 5.4: Succeeded payments resolve to approved");
+    assert.strictEqual(res.verifiedPaymentsTotal, 1000, "Case 5.4: Verified payments sum to $1,000");
+    assert.strictEqual(res.remainingCollectibleBalance, 0, "Case 5.4: Remaining balance is $0");
+    console.log("  ✅ [PASS] 5.4: Second payment approved aggregates ledger total to $1,000 and settles balance to $0");
+  }
+
+  // Case 5.5: Subsequent payment rejected preserves earlier verified payment
+  {
+    const order = mockOrder("ORD-MULTI-5", {
+      total_amount: 1000,
+      paid_amount: 400,
+      balance_due: 600,
+      payment_status: "partial",
+      payments: [
+        {
+          id: 101,
+          order_id: 5,
+          customer_id: 1,
+          amount: 400,
+          status: "succeeded",
+          receipt_url: "/receipts/sub1.jpg",
+          confirmed_at: "2026-11-15T09:00:00Z",
+        },
+        {
+          id: 102,
+          order_id: 5,
+          customer_id: 1,
+          amount: 600,
+          status: "failed",
+          receipt_url: "/receipts/sub2.jpg",
+          created_at: "2026-11-15T10:00:00Z",
+        },
+      ],
+    });
+    mockStore.saveOrder(order);
+
+    const res = resolveOrderPaymentState(order);
+    assert.strictEqual(res.state, "rejected", "Case 5.5: Rejected latest payment resolves to rejected state");
+    assert.strictEqual(res.verifiedPaymentsTotal, 400, "Case 5.5: Earlier verified payment of $400 is strictly preserved");
+    assert.strictEqual(res.remainingCollectibleBalance, 600, "Case 5.5: Remaining balance of $600 is preserved");
+    console.log("  ✅ [PASS] 5.5: Second payment rejection preserves earlier verified payment and partial balance");
+  }
+
+  // Case 5.6: Legacy offline paid order without payments ledger preserves settled status
+  {
+    const order = mockOrder("ORD-LEGACY-PAID", {
+      total_amount: 1500,
+      paid_amount: 1500,
+      balance_due: 0,
+      payment_status: "paid",
+      payments: [],
+      payment_details: {
+        proof_status: "approved",
+        receipt_url: "/receipts/legacy.pdf",
+      },
+    });
+    const res = resolveOrderPaymentState(order);
+    assert.strictEqual(res.state, "approved", "Case 5.6: Legacy paid order resolves to approved");
+    assert.strictEqual(res.verifiedPaymentsTotal, 1500, "Case 5.6: Verified total is $1,500");
+    assert.strictEqual(res.remainingCollectibleBalance, 0, "Case 5.6: Remaining balance is $0");
+    console.log("  ✅ [PASS] 5.6: Legacy offline paid order without ledger preserves settled status");
+  }
+
+  // Case 5.7: Stale order-level paid status does NOT override unverified payments ledger
+  {
+    const order = mockOrder("ORD-STALE-PAID", {
+      total_amount: 1000,
+      paid_amount: 1000, // stale field
+      balance_due: 0,    // stale field
+      payment_status: "paid", // stale field
+      payments: [
+        {
+          id: 201,
+          order_id: 7,
+          customer_id: 1,
+          amount: 1000,
+          status: "submitted", // unverified!
+          receipt_url: "/receipts/unverified.png",
+          submitted_at: "2026-11-15T11:00:00Z",
+        },
+      ],
+    });
+    const res = resolveOrderPaymentState(order);
+    assert.strictEqual(res.state, "awaiting_review", "Case 5.7: Unverified ledger record takes strict priority over stale order paid status");
+    assert.strictEqual(res.verifiedPaymentsTotal, 0, "Case 5.7: Verified total is strictly $0");
+    assert.strictEqual(res.remainingCollectibleBalance, 1000, "Case 5.7: Collectible balance is full $1,000");
+    console.log("  ✅ [PASS] 5.7: Stale order-level paid status does NOT override unverified payments ledger");
+  }
+
   console.log("\n================================================================================");
-  console.log("  PARTIAL-SHIPMENT DELIVERY SAFETY & REQUIREMENT 31 SUITE: ALL PASSED (18/18)");
+  console.log("  PARTIAL-SHIPMENT DELIVERY SAFETY & REQUIREMENT 31 SUITE: ALL PASSED (25/25)");
   console.log("================================================================================\n");
 }
 

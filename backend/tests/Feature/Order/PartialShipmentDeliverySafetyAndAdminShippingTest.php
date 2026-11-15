@@ -680,6 +680,14 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $this->assertEquals(500.00, (float) $order->paid_amount);
         $this->assertEquals(500.00, (float) $order->balance_due);
         $this->assertEquals('partial', $order->payment_status); // Strict Payment Integrity: NOT paid!
+
+        // Commercial Invoice must strictly exclude shipping fee from balance due
+        $ciService = app(CommercialInvoiceService::class);
+        $ci = $ciService->generateForOrder($order);
+        $this->assertEquals(1100.00, (float) $ci['financials']['total_payable']);
+        $this->assertEquals(500.00, (float) $ci['financials']['paid_amount']);
+        $this->assertEquals(500.00, (float) $ci['financials']['balance_due']);
+        $this->assertEquals('PARTIAL', $ci['payment_status']);
     }
 
     // =========================================================================
@@ -1204,5 +1212,72 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $this->assertEquals(2000.00, (float) $order->paid_amount);
         $this->assertEquals(0.00, (float) $order->balance_due);
         $this->assertEquals('paid', $order->payment_status);
+    }
+
+    public function test_subsequent_submitted_payment_rejection_preserves_earlier_approved_payment(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'subtotal' => 2000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 2000.00,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->productA->id,
+            'product_variant_id' => $this->variantA->id,
+            'product_name' => $this->productA->name,
+            'sku' => $this->variantA->sku,
+            'quantity' => 10,
+            'unit_price' => 200.00,
+            'line_total' => 2000.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $initialStock = $this->variantA->fresh()->stock;
+
+        // Payment 1: Partial payment of $1000 approved
+        $res1 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'approve',
+                'payment_amount' => 1000.00,
+            ]);
+        $res1->assertOk();
+        $order->refresh();
+        $this->assertEquals('partial', $order->payment_status);
+        $this->assertEquals(1000.00, (float) $order->paid_amount);
+        $this->assertEquals($initialStock - 10, $this->variantA->fresh()->stock);
+
+        // Customer submits a second payment of $1000
+        Payment::create([
+            'order_id' => $order->id,
+            'customer_id' => $this->customer->id,
+            'transaction_id' => 'TXN_SECOND_BAD_RECEIPT',
+            'provider' => 'bank_transfer',
+            'payment_method' => 'bank_transfer',
+            'amount' => 1000.00,
+            'currency' => 'USD',
+            'status' => 'submitted',
+        ]);
+
+        // Admin rejects second submitted payment
+        $res2 = $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/payment-proof/review", [
+                'action' => 'reject',
+                'note' => 'Illegible wire transfer slip',
+            ]);
+        $res2->assertOk();
+        $order->refresh();
+
+        // Must preserve earlier payment: status remains partial, paid remains 1000, inventory untouched
+        $this->assertEquals('partial', $order->payment_status);
+        $this->assertEquals(1000.00, (float) $order->paid_amount);
+        $this->assertEquals(1000.00, (float) $order->balance_due);
+        $this->assertEquals($initialStock - 10, $this->variantA->fresh()->stock);
     }
 }

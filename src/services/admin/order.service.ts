@@ -597,46 +597,96 @@ export class AdminOrderService {
       order.shipping_cost = totals.shipping_cost;
       order.total_amount = totals.customer_collectible_total;
 
-      // Determine verified paid amount:
-      // 1. Explicit admin verified amount in paymentDetails
-      // 2. Or customer submitted amount in payment_details.payment_amount
-      // 3. Or previously recorded order.paid_amount
-      // 4. Direct approval without prior payment proof: full total
-      let verifiedPaid: number;
-      if (paymentDetails?.payment_amount !== undefined && paymentDetails.payment_amount !== null && !Number.isNaN(Number(paymentDetails.payment_amount))) {
-        verifiedPaid = Math.max(0, Number(paymentDetails.payment_amount));
-      } else if (order.payment_details?.payment_amount !== undefined && order.payment_details.payment_amount !== null) {
-        verifiedPaid = Math.max(0, Number(order.payment_details.payment_amount));
-      } else if (order.paid_amount !== undefined && Number(order.paid_amount) > 0) {
-        verifiedPaid = Number(order.paid_amount);
-      } else {
-        verifiedPaid = totals.customer_collectible_total;
-      }
+      // Resolve pending payment in payments ledger if present
+      const payments = Array.isArray(order.payments) ? [...order.payments] : [];
+      const pendingPayment = payments.find((p) => p.status === "submitted") || payments[0] || null;
 
-      const paymentRes = resolvePaymentStatus(totals.customer_collectible_total, verifiedPaid);
-      order.paid_amount = paymentRes.paid_amount;
-      order.balance_due = paymentRes.balance_due;
-      order.payment_status = paymentRes.payment_status;
+      // Determine verified paid amount for this approval transaction:
+      let paymentAmount: number;
+      if (paymentDetails?.payment_amount !== undefined && paymentDetails.payment_amount !== null && !Number.isNaN(Number(paymentDetails.payment_amount))) {
+        paymentAmount = Math.max(0, Number(paymentDetails.payment_amount));
+      } else if (pendingPayment?.amount !== undefined && pendingPayment.amount !== null) {
+        paymentAmount = Math.max(0, Number(pendingPayment.amount));
+      } else if (order.payment_details?.payment_amount !== undefined && order.payment_details.payment_amount !== null) {
+        paymentAmount = Math.max(0, Number(order.payment_details.payment_amount));
+      } else {
+        paymentAmount = totals.customer_collectible_total;
+      }
 
       const receiptUrl = paymentDetails?.receipt
         ? (typeof window !== "undefined" && window.URL ? URL.createObjectURL(paymentDetails.receipt) : `[mock-receipt: ${paymentDetails.receipt.name}]`)
-        : (order.payment_proof_url || order.payment_details?.receipt_url);
+        : (pendingPayment?.receipt_url || order.payment_proof_url || order.payment_details?.receipt_url);
 
-      const receiptName = paymentDetails?.receipt?.name || order.payment_details?.receipt_original_name;
+      const receiptName = paymentDetails?.receipt?.name || pendingPayment?.receipt_original_name || order.payment_details?.receipt_original_name;
+
+      // Update or create payment record in payments array
+      if (pendingPayment) {
+        pendingPayment.status = "succeeded";
+        pendingPayment.amount = paymentAmount;
+        pendingPayment.payment_method = paymentDetails?.payment_method || pendingPayment.payment_method || order.payment_method || "Bank Transfer";
+        pendingPayment.transaction_id = paymentDetails?.transaction_id || pendingPayment.transaction_id || `TXN_${Date.now()}`;
+        pendingPayment.payer_name = paymentDetails?.payer_name || pendingPayment.payer_name || order.shipping_name || "Customer";
+        pendingPayment.bank_name = paymentDetails?.bank_name || pendingPayment.bank_name || "Pubali Bank Limited";
+        pendingPayment.account_number = paymentDetails?.account_number || pendingPayment.account_number || "M/S AYAAN CLOTHING";
+        pendingPayment.receipt_url = receiptUrl;
+        pendingPayment.receipt_original_name = receiptName;
+        pendingPayment.confirmed_at = new Date().toISOString();
+        pendingPayment.admin_notes = note || "Payment verified by accounts team.";
+      } else if (payments.length > 0 || order.payments) {
+        payments.push({
+          id: Date.now(),
+          order_id: Number(order.id),
+          customer_id: Number(order.user_id || 1),
+          transaction_id: paymentDetails?.transaction_id || `TXN_${Date.now()}`,
+          provider: paymentDetails?.payment_method || order.payment_method || "Bank Transfer",
+          payment_method: paymentDetails?.payment_method || order.payment_method || "Bank Transfer",
+          amount: paymentAmount,
+          currency: order.currency || "USD",
+          status: "succeeded",
+          payer_name: paymentDetails?.payer_name || order.shipping_name || "Customer",
+          bank_name: paymentDetails?.bank_name || "Pubali Bank Limited",
+          account_number: paymentDetails?.account_number || "M/S AYAAN CLOTHING",
+          receipt_url: receiptUrl,
+          receipt_original_name: receiptName,
+          confirmed_at: new Date().toISOString(),
+          admin_notes: note || "Payment verified by accounts team.",
+        });
+        order.payments = payments;
+      }
+
+      // Aggregate all verified payments
+      const verifiedStatuses = ["confirmed", "succeeded", "paid", "settled"];
+      let aggregatedPaid = 0;
+      if (order.payments && order.payments.length > 0) {
+        aggregatedPaid = order.payments
+          .filter((p) => verifiedStatuses.includes(String(p.status).toLowerCase()))
+          .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      } else {
+        aggregatedPaid = paymentAmount;
+      }
+
+      const balanceDue = Math.max(0, Math.round((totals.customer_collectible_total - aggregatedPaid) * 100) / 100);
+      const isSettled = balanceDue <= 0.0001 && totals.customer_collectible_total > 0 && aggregatedPaid > 0;
+      const resolvedPaymentStatus = isSettled ? "paid" : (aggregatedPaid > 0 ? "partial" : "pending");
+
+      order.paid_amount = aggregatedPaid;
+      order.balance_due = balanceDue;
+      order.payment_status = resolvedPaymentStatus;
 
       order.payment_details = {
+        ...(order.payment_details || {}),
         proof_status: "approved",
         inventory_decremented: true,
-        inventory_decremented_at: new Date().toISOString(),
-        payment_status: paymentRes.payment_status.toUpperCase(),
+        inventory_decremented_at: order.payment_details?.inventory_decremented_at || new Date().toISOString(),
+        payment_status: resolvedPaymentStatus.toUpperCase(),
         payment_method: paymentDetails?.payment_method || order.payment_method || "Bank Transfer",
-        transaction_id: paymentDetails?.transaction_id || `TXN_${Date.now()}`,
-        payer_name: paymentDetails?.payer_name || order.shipping_name || "Customer",
-        bank_name: paymentDetails?.bank_name || "Pubali Bank Limited",
-        account_number: paymentDetails?.account_number || "M/S AYAAN CLOTHING",
-        payment_amount: paymentRes.paid_amount,
-        paid_amount: paymentRes.paid_amount,
-        balance_due: paymentRes.balance_due,
+        transaction_id: paymentDetails?.transaction_id || pendingPayment?.transaction_id || `TXN_${Date.now()}`,
+        payer_name: paymentDetails?.payer_name || pendingPayment?.payer_name || order.shipping_name || "Customer",
+        bank_name: paymentDetails?.bank_name || pendingPayment?.bank_name || "Pubali Bank Limited",
+        account_number: paymentDetails?.account_number || pendingPayment?.account_number || "M/S AYAAN CLOTHING",
+        payment_amount: paymentAmount,
+        paid_amount: aggregatedPaid,
+        balance_due: balanceDue,
         shipping_fee: totals.shipping_cost,
         shipping_cost: totals.shipping_cost,
         customer_collectible_total: totals.customer_collectible_total,
@@ -650,7 +700,28 @@ export class AdminOrderService {
         confirmed_by_name: "Admin",
       };
     } else {
-      order.payment_status = "failed";
+      // action === "reject"
+      const payments = Array.isArray(order.payments) ? order.payments : [];
+      const pendingPayment = payments.find((p) => p.status === "submitted") || payments[0] || null;
+
+      if (pendingPayment) {
+        pendingPayment.status = "failed";
+        pendingPayment.admin_notes = note || "Payment proof rejected.";
+      }
+
+      const verifiedStatuses = ["confirmed", "succeeded", "paid", "settled"];
+      const existingVerifiedCount = payments.filter((p) =>
+        verifiedStatuses.includes(String(p.status).toLowerCase()) && p !== pendingPayment
+      ).length;
+
+      const resolvedPaymentStatus = existingVerifiedCount > 0 ? "partial" : "failed";
+      order.payment_status = resolvedPaymentStatus;
+
+      order.payment_details = {
+        ...(order.payment_details || {}),
+        proof_status: "rejected",
+        rejection_reason: note || "Payment proof rejected.",
+      };
     }
     order.updated_at = new Date().toISOString();
 

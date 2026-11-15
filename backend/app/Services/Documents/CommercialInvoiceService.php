@@ -54,18 +54,14 @@ class CommercialInvoiceService
 
         // Authoritative Amount Paid Resolution:
         // Priority 1: Verified transactions ledger (status IN confirmed, succeeded, paid, settled)
-        // Priority 2: Admin-audited order payment_details snapshot confirmed by admin
-        // Priority 3: Explicit order.paid_amount column
+        // Priority 2: Admin-audited order payment_details snapshot confirmed by admin (ONLY when NO ledger records exist)
+        // Priority 3: Explicit order.paid_amount column (ONLY when NO ledger records exist)
         // Priority 4: Status-only compatibility: ONLY when NO ledger payments exist, NO snapshot, and NO paid_amount,
         //             and order.payment_status is 'paid' (legacy offline order compatibility).
-        // If transaction records exist in the payments ledger, the ledger is authoritative and unverified
-        // transactions or conflicting status strings cannot fabricate payment.
-        if ($verifiedSum > 0) {
-            $paidAmount = $verifiedSum;
-        } elseif ($hasPaymentLedger) {
-            // Payment records exist in ledger, but NONE are verified (e.g. pending, failed, or awaiting review).
-            // Ledger is authoritative: paid amount is strictly 0.00.
-            $paidAmount = 0.00;
+        // Strict Rule: If transaction records exist in the payments ledger, the ledger is authoritative and unverified
+        // transactions or conflicting status strings CANNOT fabricate payment.
+        if ($hasPaymentLedger) {
+            $paidAmount = $verifiedSum > 0 ? $verifiedSum : 0.00;
         } elseif (!empty($orderPaymentDetails['payment_amount']) && (float) $orderPaymentDetails['payment_amount'] > 0 && in_array(strtolower((string) $order->payment_status), ['paid', 'confirmed', 'settled'], true)) {
             $paidAmount = (float) $orderPaymentDetails['payment_amount'];
         } elseif ((float) ($order->paid_amount ?? 0) > 0) {
@@ -76,21 +72,24 @@ class CommercialInvoiceService
             $paidAmount = 0.00;
         }
 
-        // Check if customer has settled their collectible merchandise & tax obligation
-        $isCustomerSettled = ($collectibleTarget > 0 && $paidAmount >= ($collectibleTarget - 0.0001))
-            || strtolower((string) $order->payment_status) === 'paid'
-            || strtolower((string) ($orderPaymentDetails['payment_status'] ?? '')) === 'paid';
+        // Authoritative Settlement Status:
+        // An order is settled if and only if verified paid amount satisfies the customer collectible total.
+        // A stale order-level status string MUST NOT override the ledger.
+        $isCustomerSettled = ($collectibleTarget > 0 && $paidAmount >= ($collectibleTarget - 0.0001));
 
-        if ($isCustomerSettled && ($paidAmount > 0 || strtolower((string) $order->payment_status) === 'paid')) {
+        // Strict Balance Due Contract:
+        // balance_due = max(0, round(customer_collectible_total - verified_paid_amount, 2))
+        // Shipping fee is EXCLUDED from balance due in every branch.
+        if ($isCustomerSettled) {
             $paymentStatus = 'PAID';
             $isPaid = true;
             $balanceDue = 0.00;
         } elseif ($paidAmount > 0) {
-            $balanceDue = max(0.00, round($totalPayable - $paidAmount, 2));
+            $balanceDue = max(0.00, round($collectibleTarget - $paidAmount, 2));
             $paymentStatus = 'PARTIAL';
             $isPaid = false;
         } else {
-            $balanceDue = max(0.00, round($totalPayable - $paidAmount, 2));
+            $balanceDue = max(0.00, round($collectibleTarget, 2));
             $rawStatus = strtoupper(trim((string) ($order->payment_status ?: 'PAYMENT_PENDING')));
             if (in_array($rawStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING', 'PAID'], true)) {
                 $paymentStatus = 'PAYMENT PENDING';
@@ -128,6 +127,7 @@ class CommercialInvoiceService
         return [
             'amount_paid' => $paidAmount,
             'balance_due' => $balanceDue,
+            'customer_collectible_total' => $collectibleTarget,
             'payment_status' => $paymentStatus,
             'is_paid' => $isPaid,
             'payer_name' => $payerName,
@@ -422,6 +422,7 @@ class CommercialInvoiceService
                 'customer_collectible_total' => $collectibleTotal,
                 'paid_amount' => $accounting['amount_paid'],
                 'balance_due' => $accounting['balance_due'],
+                'payment_status' => $accounting['payment_status'],
                 'grand_total' => $totalPayable,
                 'total_payable' => $totalPayable,
             ],

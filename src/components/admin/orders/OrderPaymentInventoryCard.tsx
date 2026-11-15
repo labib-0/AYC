@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { OrderRecord } from "@/services/order.service";
+import { OrderRecord, PaymentRecord } from "@/services/order.service";
 import PaymentStatusBadge from "./PaymentStatusBadge";
 import {
   Building2,
@@ -21,6 +21,105 @@ import {
 } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { adminOrderService } from "@/services/admin";
+
+export interface PaymentProofStateResolution {
+  state: "awaiting_review" | "approved" | "rejected" | "no_pending_proof";
+  latestPayment: PaymentRecord | null;
+  latestSubmittedPayment: PaymentRecord | null;
+  latestVerifiedPayment: PaymentRecord | null;
+  verifiedPaymentsTotal: number;
+  remainingCollectibleBalance: number;
+}
+
+export function getPaymentSortKey(p: PaymentRecord): number {
+  const dateStr = p.submitted_at || p.created_at || p.confirmed_at || "";
+  const time = dateStr ? new Date(dateStr).getTime() : 0;
+  const numId = Number(p.id) || 0;
+  return time > 0 ? time * 1000000 + numId : numId;
+}
+
+export function resolveOrderPaymentState(order: OrderRecord): PaymentProofStateResolution {
+  const paymentsList = Array.isArray(order.payments) ? [...order.payments] : [];
+  paymentsList.sort((a, b) => getPaymentSortKey(b) - getPaymentSortKey(a));
+
+  const latestPayment = paymentsList[0] || null;
+
+  const verifiedStatuses = ["confirmed", "succeeded", "paid", "settled"];
+  const verifiedPayments = paymentsList.filter((p) =>
+    verifiedStatuses.includes(String(p.status).toLowerCase())
+  );
+
+  const seenTxn = new Set<string>();
+  let verifiedSum = 0;
+  for (const vp of verifiedPayments) {
+    const key = vp.transaction_id ? String(vp.transaction_id).trim() : `id_${vp.id}`;
+    if (!seenTxn.has(key)) {
+      seenTxn.add(key);
+      verifiedSum += Number(vp.amount || 0);
+    }
+  }
+
+  const collectibleTotal = Number(
+    order.payment_details?.customer_collectible_total ??
+    (order.total_amount || 0)
+  );
+
+  const rawPaid = order.paid_amount !== undefined && order.paid_amount !== null ? Number(order.paid_amount) : NaN;
+  const isPaid = String(order.payment_status).toLowerCase() === "paid";
+
+  const authoritativePaid = paymentsList.length > 0
+    ? verifiedSum
+    : !isNaN(rawPaid) && rawPaid > 0
+    ? rawPaid
+    : isPaid
+    ? collectibleTotal
+    : 0;
+
+  const remainingBalance = isPaid && authoritativePaid >= collectibleTotal
+    ? 0
+    : Math.max(0, Math.round((collectibleTotal - authoritativePaid) * 100) / 100);
+
+  const latestSubmitted = paymentsList.find((p) => String(p.status).toLowerCase() === "submitted") || null;
+  const latestVerified = verifiedPayments[0] || null;
+
+  // State resolution
+  let state: "awaiting_review" | "approved" | "rejected" | "no_pending_proof";
+
+  // Strict Rule: If the latest actual payment in the ledger is 'submitted', it takes precedence!
+  if (latestPayment && String(latestPayment.status).toLowerCase() === "submitted") {
+    state = "awaiting_review";
+  } else if (latestPayment && verifiedStatuses.includes(String(latestPayment.status).toLowerCase())) {
+    state = "approved";
+  } else if (latestPayment && ["failed", "rejected"].includes(String(latestPayment.status).toLowerCase())) {
+    state = "rejected";
+  } else {
+    // Check order-level snapshot fallback (when no payments in ledger or pending)
+    const hasProofSnapshot = Boolean(
+      order.payment_proof_url ||
+      order.payment_details?.receipt_url ||
+      order.payment_details?.payment_details
+    );
+
+    if (order.payment_details?.proof_status === "approved" || (isPaid && hasProofSnapshot)) {
+      state = "approved";
+    } else if (order.payment_details?.proof_status === "rejected") {
+      state = "rejected";
+    } else if (hasProofSnapshot || order.payment_status === "payment_submitted") {
+      state = "awaiting_review";
+    } else {
+      state = "no_pending_proof";
+    }
+  }
+
+  return {
+    state,
+    latestPayment,
+    latestSubmittedPayment: latestSubmitted,
+    latestVerifiedPayment: latestVerified,
+    verifiedPaymentsTotal: authoritativePaid,
+    remainingCollectibleBalance: remainingBalance,
+  };
+}
 
 export interface PaymentVerificationDetails {
   payment_method?: string;
@@ -144,70 +243,65 @@ export default function OrderPaymentInventoryCard({
     }
   };
 
-  const isPaid =
-    order.payment_status === "paid" ||
-    order.payment_details?.payment_status === "PAID";
+  const resolvedPayment = resolveOrderPaymentState(order);
 
-  const totalAmount = Number(order.total_amount || 0);
-  const rawPaid =
-    order.paid_amount !== undefined && order.paid_amount !== null
-      ? Number(order.paid_amount)
-      : NaN;
-  const paidAmount =
-    !isNaN(rawPaid) && rawPaid > 0 ? rawPaid : isPaid ? totalAmount : 0;
-  const rawBalance =
-    order.balance_due !== undefined && order.balance_due !== null
-      ? Number(order.balance_due)
-      : NaN;
-  const balanceDue = isPaid
-    ? 0
-    : !isNaN(rawBalance)
-    ? rawBalance
-    : Math.max(0, totalAmount - paidAmount);
-
-  const receiptUrl = order.payment_proof_url || order.payment_details?.receipt_url;
-  const hasProof =
-    Boolean(receiptUrl) ||
-    Boolean(order.payment_details?.notes) ||
-    Boolean(order.payment_details?.payment_details) ||
-    order.payment_status === "payment_submitted";
   const isTerminal = ["cancelled", "refunded"].includes(order.status);
+  const isUnderReview = resolvedPayment.state === "awaiting_review" && !isTerminal;
+  const isProofApproved = resolvedPayment.state === "approved";
+  const isProofRejected = resolvedPayment.state === "rejected";
 
-  const hasSubmittedPayment = Boolean(
-    (order.payments || []).some(
-      (p) => String(p.status).toLowerCase() === "submitted"
-    )
+  const totalAmount = Number(
+    order.payment_details?.customer_collectible_total ??
+    (order.total_amount || 0)
   );
 
-  const isProofApproved = Boolean(
-    order.payment_details?.proof_status === "approved" ||
-    (order.payment_details?.inventory_decremented && !hasSubmittedPayment) ||
-    (order.payment_confirmed_at && !hasSubmittedPayment)
-  );
+  const isPaid = order.payment_status === "paid" && resolvedPayment.state !== "awaiting_review";
+  const paidAmount = resolvedPayment.verifiedPaymentsTotal;
+  const balanceDue = resolvedPayment.remainingCollectibleBalance;
 
-  const isUnderReview = !isPaid && !isProofApproved && hasProof && !isTerminal;
+  const latestPayment = resolvedPayment.latestPayment;
+  const receiptUrl =
+    (resolvedPayment.state === "awaiting_review" ? resolvedPayment.latestSubmittedPayment?.receipt_url : null) ||
+    latestPayment?.receipt_url ||
+    order.payment_proof_url ||
+    order.payment_details?.receipt_url;
 
   // Form Fields Prefill
   const [paymentMethod, setPaymentMethod] = useState(
-    order.payment_method || "bank_transfer"
+    (isUnderReview ? latestPayment?.payment_method : null) ||
+    order.payment_method ||
+    "bank_transfer"
   );
   const [transactionId, setTransactionId] = useState(
-    order.payment_details?.transaction_id || ""
+    (isUnderReview ? latestPayment?.transaction_id : null) ||
+    order.payment_details?.transaction_id ||
+    ""
   );
   const [payerName, setPayerName] = useState(
-    order.payment_details?.payer_name || order.shipping_name || order.user?.name || ""
+    (isUnderReview ? latestPayment?.payer_name : null) ||
+    order.payment_details?.payer_name ||
+    order.shipping_name ||
+    order.user?.name ||
+    ""
   );
   const [bankName, setBankName] = useState(
-    order.payment_details?.bank_name || "Pubali Bank Limited"
+    (isUnderReview ? latestPayment?.bank_name : null) ||
+    order.payment_details?.bank_name ||
+    "Pubali Bank Limited"
   );
   const [accountNumber, setAccountNumber] = useState(
-    order.payment_details?.account_number || "0123456789"
+    (isUnderReview ? latestPayment?.account_number : null) ||
+    order.payment_details?.account_number ||
+    "0123456789"
   );
   const [paymentAmount, setPaymentAmount] = useState<number | string>(
-    order.payment_details?.payment_amount || totalAmount
+    (isUnderReview && latestPayment?.amount !== undefined ? latestPayment.amount : null) ??
+    (balanceDue > 0 ? balanceDue : totalAmount)
   );
   const [paymentDate, setPaymentDate] = useState(
-    order.payment_details?.payment_date || new Date().toISOString().split("T")[0]
+    (isUnderReview && latestPayment?.payment_date ? latestPayment.payment_date : null) ||
+    order.payment_details?.payment_date ||
+    new Date().toISOString().split("T")[0]
   );
   const [note, setNote] = useState(
     order.payment_details?.notes || "Payment verified and order confirmed by accounts team."
@@ -367,7 +461,12 @@ export default function OrderPaymentInventoryCard({
             <FileCheck size={15} className="text-primary" />
             <span>Customer Proof &amp; Verification Status</span>
           </span>
-          {isPaid ? (
+          {isUnderReview ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-600 dark:text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded-full border border-sky-500/20">
+              <Clock size={12} />
+              <span>Action Required</span>
+            </span>
+          ) : isPaid ? (
             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
               <Check size={12} />
               <span>Verified &amp; Paid</span>
@@ -377,86 +476,16 @@ export default function OrderPaymentInventoryCard({
               <Check size={12} />
               <span>Proof Approved</span>
             </span>
+          ) : isProofRejected ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-destructive bg-destructive/10 px-2 py-0.5 rounded-full border border-destructive/20">
+              <AlertTriangle size={12} />
+              <span>Proof Rejected</span>
+            </span>
           ) : null}
         </div>
 
-        {/* State A: Payment or Proof Already Verified */}
-        {isPaid || isProofApproved ? (
-          <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-foreground space-y-2">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div className="flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400 uppercase">
-                <CheckCircle2 size={16} />
-                <span>
-                  {isPaid
-                    ? "Payment Verified and Approved"
-                    : "PAYMENT PROOF VERIFIED & APPROVED"}
-                </span>
-              </div>
-              {order.payment_details?.confirmed_at && (
-                <span className="text-[11px] font-mono text-muted-foreground flex items-center gap-1">
-                  <Calendar size={12} />
-                  {new Date(order.payment_details.confirmed_at).toLocaleString()}
-                </span>
-              )}
-            </div>
-
-            <p className="text-muted-foreground leading-relaxed text-[11px]">
-              {isPaid ? (
-                <>
-                  This order has been verified. Grand total of{" "}
-                  <strong className="text-foreground">
-                    ${totalAmount.toFixed(2)} {order.currency || "USD"}
-                  </strong>{" "}
-                  was marked as settled
-                  {order.payment_details?.confirmed_by_name
-                    ? ` by ${order.payment_details.confirmed_by_name}`
-                    : ""}
-                  .
-                </>
-              ) : (
-                <>
-                  Payment proof approved — partial payment recorded.
-                  {balanceDue > 0 && (
-                    <span>
-                      {" "}Remaining balance due:{" "}
-                      <strong className="text-foreground">
-                        ${balanceDue.toFixed(2)} {order.currency || "USD"}
-                      </strong>
-                      .
-                    </span>
-                  )}
-                  {order.payment_details?.confirmed_by_name
-                    ? ` Confirmed by ${order.payment_details.confirmed_by_name}.`
-                    : ""}
-                </>
-              )}
-            </p>
-
-            {receiptUrl && (
-              <div className="pt-2 flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setIsLightboxOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-card hover:bg-secondary text-xs font-bold text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer"
-                  id="btn-view-verified-receipt"
-                >
-                  <FileCheck size={13} />
-                  <span>Inspect Verified Receipt Proof</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowReplaceReceiptModal(true); setReplacementError(null); }}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold text-foreground transition-colors cursor-pointer"
-                  id="btn-admin-replace-paid-receipt"
-                >
-                  <Upload size={12} className="text-primary" />
-                  <span>Update Receipt</span>
-                </button>
-              </div>
-            )}
-          </div>
-        ) : isUnderReview ? (
-          /* State B: Proof Uploaded, Awaiting Admin Approval */
+        {/* State B: Proof Uploaded, Awaiting Admin Approval (Rendered FIRST so subsequent payments are immediately visible) */}
+        {isUnderReview ? (
           <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-xs space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="space-y-1">
@@ -465,7 +494,17 @@ export default function OrderPaymentInventoryCard({
                   <span>Customer Uploaded Payment Receipt — Action Required</span>
                 </div>
                 <p className="text-muted-foreground leading-relaxed text-[11px]">
-                  The customer submitted proof of bank transfer. Review the attached document against bank accounts and confirm order to decrement warehouse stock.
+                  {paidAmount > 0 ? (
+                    <>
+                      Customer submitted receipt proof for a subsequent payment. Previously verified paid:{" "}
+                      <strong className="text-foreground">${paidAmount.toFixed(2)}</strong>.
+                      Remaining collectible balance:{" "}
+                      <strong className="text-foreground">${balanceDue.toFixed(2)}</strong>.
+                      Review the attached receipt against bank transactions.
+                    </>
+                  ) : (
+                    "The customer submitted proof of bank transfer. Review the attached document against bank accounts and confirm order to decrement warehouse stock."
+                  )}
                 </p>
               </div>
 
@@ -772,6 +811,143 @@ export default function OrderPaymentInventoryCard({
                   </button>
                 </div>
               </form>
+            )}
+          </div>
+        ) : (isPaid || isProofApproved) ? (
+          /* State A: Payment or Proof Already Verified */
+          <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-foreground space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2 font-bold text-emerald-600 dark:text-emerald-400 uppercase">
+                <CheckCircle2 size={16} />
+                <span>
+                  {isPaid
+                    ? "Payment Verified and Approved"
+                    : "PAYMENT PROOF VERIFIED & APPROVED"}
+                </span>
+              </div>
+              {order.payment_details?.confirmed_at && (
+                <span className="text-[11px] font-mono text-muted-foreground flex items-center gap-1">
+                  <Calendar size={12} />
+                  {new Date(order.payment_details.confirmed_at).toLocaleString()}
+                </span>
+              )}
+            </div>
+
+            <p className="text-muted-foreground leading-relaxed text-[11px]">
+              {isPaid ? (
+                <>
+                  This order has been verified. Grand total of{" "}
+                  <strong className="text-foreground">
+                    ${totalAmount.toFixed(2)} {order.currency || "USD"}
+                  </strong>{" "}
+                  was marked as settled
+                  {order.payment_details?.confirmed_by_name
+                    ? ` by ${order.payment_details.confirmed_by_name}`
+                    : ""}
+                  .
+                </>
+              ) : (
+                <>
+                  Payment proof approved — partial payment recorded.
+                  {balanceDue > 0 && (
+                    <span>
+                      {" "}Remaining balance due:{" "}
+                      <strong className="text-foreground">
+                        ${balanceDue.toFixed(2)} {order.currency || "USD"}
+                      </strong>
+                      .
+                    </span>
+                  )}
+                  {order.payment_details?.confirmed_by_name
+                    ? ` Confirmed by ${order.payment_details.confirmed_by_name}.`
+                    : ""}
+                </>
+              )}
+            </p>
+
+            <div className="pt-2 flex flex-wrap items-center gap-2">
+              {receiptUrl && (
+                <button
+                  type="button"
+                  onClick={() => setIsLightboxOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/30 bg-card hover:bg-secondary text-xs font-bold text-emerald-600 dark:text-emerald-400 transition-colors cursor-pointer"
+                  id="btn-view-verified-receipt"
+                >
+                  <FileCheck size={13} />
+                  <span>Inspect Verified Receipt Proof</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => { setShowReplaceReceiptModal(true); setReplacementError(null); }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold text-foreground transition-colors cursor-pointer"
+                id="btn-admin-replace-paid-receipt"
+              >
+                <Upload size={12} className="text-primary" />
+                <span>Update Receipt</span>
+              </button>
+
+              {/* For partially paid orders, allow recording subsequent direct payment */}
+              {!isPaid && balanceDue > 0 && canVerifyPayment && !showApprovalForm && (
+                <button
+                  type="button"
+                  onClick={() => setShowApprovalForm(true)}
+                  disabled={isLoading}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-opacity shadow-xs cursor-pointer"
+                  id="btn-record-subsequent-payment"
+                >
+                  <CheckCircle2 size={13} />
+                  <span>Record Subsequent Direct Payment</span>
+                </button>
+              )}
+            </div>
+          </div>
+        ) : isProofRejected ? (
+          /* State C: Payment Proof Rejected */
+          <div className="p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-xs space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2 font-bold uppercase text-destructive">
+                  <AlertTriangle size={16} />
+                  <span>Payment Proof Rejected</span>
+                </div>
+                <p className="text-muted-foreground leading-relaxed text-[11px]">
+                  {order.payment_details?.rejection_reason ||
+                    resolvedPayment.latestPayment?.admin_notes ||
+                    "Submitted payment receipt was inspected and rejected by accounts administration."}
+                </p>
+                {paidAmount > 0 && (
+                  <p className="text-xs text-foreground font-semibold pt-1">
+                    Prior verified payment: ${paidAmount.toFixed(2)}. Remaining balance due: ${balanceDue.toFixed(2)}.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {canVerifyPayment && !showApprovalForm && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-destructive/20">
+                <button
+                  type="button"
+                  onClick={() => setShowApprovalForm(true)}
+                  disabled={isLoading || hasStockConflict}
+                  className="w-full sm:w-auto h-9 px-4 rounded-xl bg-primary text-primary-foreground font-bold uppercase tracking-wider text-xs hover:opacity-90 disabled:opacity-50 transition-opacity inline-flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                  id="btn-admin-record-payment-after-rejection"
+                >
+                  <CheckCircle2 size={14} />
+                  <span>Record Direct Payment &amp; Settle</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => { setShowReplaceReceiptModal(true); setReplacementError(null); }}
+                  disabled={isLoading}
+                  className="w-full sm:w-auto h-9 px-4 rounded-xl border border-border text-foreground hover:bg-secondary font-bold uppercase tracking-wider text-xs transition-colors inline-flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
+                  id="btn-admin-replace-rejected-receipt"
+                >
+                  <Upload size={13} className="text-primary" />
+                  <span>Attach Replacement Receipt</span>
+                </button>
+              </div>
             )}
           </div>
         ) : (
