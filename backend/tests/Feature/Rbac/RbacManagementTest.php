@@ -210,8 +210,8 @@ class RbacManagementTest extends TestCase
         $response->assertStatus(200)
             ->assertJsonPath('success', true);
 
-        // User is soft deleted
-        $this->assertSoftDeleted('users', ['id' => $target->id]);
+        // User is permanently hard deleted and email is freed for immediate reuse
+        $this->assertDatabaseMissing('users', ['id' => $target->id]);
     }
 
     // ──────────────────────────────────────────────────────────────────────────

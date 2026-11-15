@@ -587,20 +587,14 @@ class AdminUserController extends ApiController
             return $this->error('You cannot delete your own administrative account.', 422);
         }
 
-        // Ordinary admins cannot delete Super Admin
-        if ($admin->isSuperAdmin() && ! $actor->isSuperAdmin()) {
-            return $this->forbidden('Only Super Admin can delete Super Admin accounts.');
+        // Super administrator accounts are strictly protected and undeletable
+        if ($admin->isSuperAdmin()) {
+            return $this->forbidden('Super Administrator accounts are protected and cannot be deleted.');
         }
 
-        // Cannot delete the only remaining active Super Admin
-        if ($admin->isSuperAdmin()) {
-            $otherSuperAdmins = User::where('role', User::ROLE_ADMIN)
-                ->where('is_super_admin', true)
-                ->where('id', '!=', $admin->id)
-                ->count();
-            if ($otherSuperAdmins === 0) {
-                return $this->error('Cannot delete the only Super Admin account in the system.', 422);
-            }
+        // Ordinary admins cannot delete administrator accounts
+        if (! $actor->isSuperAdmin()) {
+            return $this->forbidden('Only Super Admin can delete administrator accounts.');
         }
 
         // Cannot delete if this is the only remaining admin in the system
@@ -610,6 +604,12 @@ class AdminUserController extends ApiController
         }
 
         DB::transaction(function () use ($admin, $actor) {
+            $deletedAdminInfo = [
+                'id'    => $admin->id,
+                'name'  => $admin->name,
+                'email' => $admin->email,
+            ];
+
             // Detach roles
             $admin->rbacRoles()->detach();
 
@@ -622,17 +622,21 @@ class AdminUserController extends ApiController
             \App\Models\CouponAdminBinding::where('admin_user_id', $admin->id)->delete();
             \App\Services\Cache\CouponSalesCacheService::invalidateForBinding($admin->id);
 
-            // Soft delete user record to maintain foreign key integrity on orders, activities, etc.
-            $admin->delete();
+            // Reassign any inventory adjustments made by this admin to the actor to preserve audit history
+            \App\Models\AdminInventoryAdjustment::where('admin_user_id', $admin->id)
+                ->update(['admin_user_id' => $actor->id]);
 
-            ActivityLogger::log('admin.deleted', $admin, [
-                'deleted_admin' => [
-                    'id'    => $admin->id,
-                    'name'  => $admin->name,
-                    'email' => $admin->email,
-                ],
+            // Clear any pending password reset / invitation tokens
+            DB::table('password_reset_tokens')->where('email', $admin->email)->delete();
+
+            // Log activity before force deletion
+            ActivityLogger::log('admin.deleted', null, [
+                'deleted_admin' => $deletedAdminInfo,
                 'deleted_by'    => $actor->id,
             ]);
+
+            // True permanent hard delete: removes user record completely and frees email for immediate reuse
+            $admin->forceDelete();
         });
 
         return $this->success(null, 'Administrator account removed successfully');

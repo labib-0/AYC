@@ -67,6 +67,12 @@ export async function proxy(request: NextRequest) {
   const isPathAyc = url.pathname === '/ayc' || url.pathname.startsWith('/ayc/');
   const isPathAdmin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
 
+  // Allow public account setup and password setting routes through
+  if (url.pathname === '/admin/set-password' || url.pathname === '/admin/setup-account') {
+    url.pathname = '/ayc/setup-account';
+    return NextResponse.rewrite(url);
+  }
+
   // Retired legacy /admin: explicitly return 404 Not Found (Do NOT redirect to /ayc)
   if (isPathAdmin) {
     url.pathname = '/_not-found';

@@ -66,14 +66,31 @@ function AdminLayoutInner({
     pathname === "/admin/login" ||
     pathname === "/login";
 
+  const isSetupAccountPage =
+    pathname === "/ayc/setup-account" ||
+    pathname === "/admin/set-password" ||
+    pathname === "/admin/setup-account";
+
   const isCouponSalesPath = pathname === "/ayc/coupon-sales";
 
   // Route Protection: If user is Sales Manager (Coupon) only, redirect any restricted admin route to /ayc/coupon-sales
   useEffect(() => {
-    if (!loading && isAdmin && isSalesManagerOnly && !isCouponSalesPath && !isLoginPage) {
+    if (!loading && isAdmin && isSalesManagerOnly && !isCouponSalesPath && !isLoginPage && !isSetupAccountPage) {
       router.replace("/ayc/coupon-sales");
     }
-  }, [loading, isAdmin, isSalesManagerOnly, isCouponSalesPath, isLoginPage, router]);
+  }, [loading, isAdmin, isSalesManagerOnly, isCouponSalesPath, isLoginPage, isSetupAccountPage, router]);
+
+  // 0. Public Admin Setup / Set-Password Guard:
+  // Invited administrators must be able to establish their credentials without
+  // requiring a pre-existing authenticated admin session.
+  if (isSetupAccountPage) {
+    return (
+      <div className="min-h-screen bg-secondary/30 text-foreground flex flex-col justify-center items-center p-4 sm:p-6">
+        {children}
+        <GlobalToast />
+      </div>
+    );
+  }
 
   // 1. Initial Admin Session Loading Skeleton
   if (loading) {
