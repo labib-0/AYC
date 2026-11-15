@@ -185,9 +185,9 @@ All test suites passed locally and in GitHub Actions CI, PR #34 was merged into 
 ## 7. Authoritative Documentation Master Index Cross-Reference
 
 This release report is permanently linked in:
-- [`docs/README.md`](file:///Users/labibhasan/Documents/AYC/docs/README.md)
-- [`docs/architecture/documentation-inventory.md`](file:///Users/labibhasan/Documents/AYC/docs/architecture/documentation-inventory.md)
-- Permanent report file: [`docs/financial-commission-payment-reconciliation-final-report.md`](file:///Users/labibhasan/Documents/AYC/docs/financial-commission-payment-reconciliation-final-report.md)
+- [`docs/README.md`](./README.md)
+- [`docs/architecture/documentation-inventory.md`](./architecture/documentation-inventory.md)
+- Permanent report file: [`docs/financial-commission-payment-reconciliation-final-report.md`](./financial-commission-payment-reconciliation-final-report.md)
 
 ---
 

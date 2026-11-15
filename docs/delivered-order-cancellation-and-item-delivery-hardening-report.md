@@ -28,7 +28,7 @@ In Prompt 3, an adversarial code audit was conducted against the initial Prompt 
 ## 2. In-Depth Analysis of Critical Checks
 
 ### 2.1 Critical Check 1: `restoreInventory()` Compatibility & Call Site Audit
-The method signature in [`backend/app/Models/Order.php`](file:///Users/labibhasan/Documents/AYC/backend/app/Models/Order.php) has been hardened with polymorphic argument resolution:
+The method signature in [`backend/app/Models/Order.php`](../backend/app/Models/Order.php) has been hardened with polymorphic argument resolution:
 ```php
 public function restoreInventory(
     int|bool|null $adminUserId = null,
@@ -70,7 +70,7 @@ public function restoreInventory(
 ---
 
 ### 2.2 Critical Check 2: Historical Order-Item Migration Correctness
-The migration in [`backend/database/migrations/2026_11_12_000001_add_delivery_fields_to_order_items_table.php`](file:///Users/labibhasan/Documents/AYC/backend/database/migrations/2026_11_12_000001_add_delivery_fields_to_order_items_table.php) was rewritten to ensure **zero fabrication of historical delivery timestamps or administrative identities**:
+The migration in [`backend/database/migrations/2026_11_12_000001_add_delivery_fields_to_order_items_table.php`](../backend/database/migrations/2026_11_12_000001_add_delivery_fields_to_order_items_table.php) was rewritten to ensure **zero fabrication of historical delivery timestamps or administrative identities**:
 
 ```php
 // 1. Existing delivered orders: Align line items with parent delivered status.
@@ -148,7 +148,7 @@ All parent shipment pathways now reliably synchronize child line items:
 ---
 
 ### 2.4 Critical Check 4: Deletion Bypass Prevention
-- In [`backend/app/Models/Order.php`](file:///Users/labibhasan/Documents/AYC/backend/app/Models/Order.php), the Eloquent `deleting` hook now throws a `\DomainException`:
+- In [`backend/app/Models/Order.php`](../backend/app/Models/Order.php), the Eloquent `deleting` hook now throws a `\DomainException`:
   ```php
   static::deleting(function (Order $order) {
       if ($order->status === 'delivered') {
@@ -183,9 +183,9 @@ To eliminate any ambiguity between style lines and physical garment pieces:
     "all_delivered": false
   }
   ```
-- Customer Dashboard ([`src/app/dashboard/orders/[id]/page.tsx`](file:///Users/labibhasan/Documents/AYC/src/app/dashboard/orders/[id]/page.tsx)) clearly renders:
+- Customer Dashboard ([`src/app/dashboard/orders/[id]/page.tsx`](../src/app/dashboard/orders/[id]/page.tsx)) clearly renders:
   `"1 of 3 styles delivered (100 of 300 pcs)"`.
-- Customer Order List ([`src/app/dashboard/orders/page.tsx`](file:///Users/labibhasan/Documents/AYC/src/app/dashboard/orders/page.tsx)) renders:
+- Customer Order List ([`src/app/dashboard/orders/page.tsx`](../src/app/dashboard/orders/page.tsx)) renders:
   `"1/3 styles delivered"`.
 
 ---
@@ -222,7 +222,7 @@ As mandated by Section 12 of the instructions:
    - Command: `npm run build`
    - Result: **Compiled successfully in 1067ms, 62 static & dynamic routes generated in 278ms**.
 7. **Backend PHPUnit Feature Suite (Prepared for CI)**:
-   - File: [`backend/tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php`](file:///Users/labibhasan/Documents/AYC/backend/tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php)
+   - File: [`backend/tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php`](../backend/tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php)
    - Contains 8 integration test scenarios covering Super Admin cancellation, regular admin 403, physical receipt 422, direct deletion block, unshipped item 422 rejection, shipment item synchronization, and line-item delivery aggregation.
 
 ---

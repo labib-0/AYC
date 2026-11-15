@@ -3,8 +3,10 @@
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
 **Active Production Release (verified 2026-11-15):** `release_20261115_080647_38afbff`  
-**Verified Production Commit SHA:** `38afbff0ca45f468b0f4fff685dc8175936d09cc`  
-**Production Deployment Workflow:** [PR #45 / Commit 38afbff](https://github.com/ayaanclproject26-max/ayaan/pull/45) — successful  
+**Deployed Application Commit SHA:** `38afbff0ca45f468b0f4fff685dc8175936d09cc`  
+**Command Patch Commit SHA:** `caabe1667b93bbfbf5632d431c15f013e839e53a`  
+**Documentation Commit SHA:** `9e1a5e669aa7991316b23b4e7232252a06ee5cb2`  
+**Production Deployment Workflows:** [PR #44 / Commit b7a659f](https://github.com/ayaanclproject26-max/ayaan/pull/44), [PR #45 / Commit 38afbff](https://github.com/ayaanclproject26-max/ayaan/pull/45) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
 **Last Reconstructed & Verified:** November 15, 2026  
 

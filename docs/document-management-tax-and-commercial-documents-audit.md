@@ -75,22 +75,22 @@ flowchart TD
 ```
 
 ### 1. Payload Generation Layer
-When a document is requested, `OrderController::document` ([OrderController.php](file:///Users/labibhasan/Documents/AYC/backend/app/Http/Controllers/Api/V1/OrderController.php#L1271-L1352)) dispatches the order to specialized service classes:
-- `PROFORMA_INVOICE` or `PI`: [ProformaInvoiceService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/ProformaInvoiceService.php#L268)
-- `COMMERCIAL_INVOICE`: [CommercialInvoiceService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/CommercialInvoiceService.php#L268)
-- `OFFER_SHEET` or `ORDER_SHEET`: [OfferSheetService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/OfferSheetService.php)
-- `INVOICE` or `SALES_INVOICE`: [InvoiceService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/InvoiceService.php)
+When a document is requested, `OrderController::document` ([OrderController.php](../backend/app/Http/Controllers/Api/V1/OrderController.php#L1271-L1352)) dispatches the order to specialized service classes:
+- `PROFORMA_INVOICE` or `PI`: [ProformaInvoiceService.php](../backend/app/Services/Documents/ProformaInvoiceService.php#L268)
+- `COMMERCIAL_INVOICE`: [CommercialInvoiceService.php](../backend/app/Services/Documents/CommercialInvoiceService.php#L268)
+- `OFFER_SHEET` or `ORDER_SHEET`: [OfferSheetService.php](../backend/app/Services/Documents/OfferSheetService.php)
+- `INVOICE` or `SALES_INVOICE`: [InvoiceService.php](../backend/app/Services/Documents/InvoiceService.php)
 
 Each service maps the Eloquent model (`Order` or `Quotation`) into a standardized array payload (DTO) containing `exporter`, `buyer`, `items`, `financials`, `estimated_shipping_data`, and `bank_details`.
 
 ### 2. PDF Artifact & Caching Engine
-To ensure high throughput and identical byte parity between the preview window and the download action, [CommercialPdfArtifactService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/CommercialPdfArtifactService.php#L22-L140) manages an atomic filesystem cache:
+To ensure high throughput and identical byte parity between the preview window and the download action, [CommercialPdfArtifactService.php](../backend/app/Services/Documents/CommercialPdfArtifactService.php#L22-L140) manages an atomic filesystem cache:
 - **Cache Location**: `storage/app/documents_cache/order_{order_id}/{normalizedDocType}_{fingerprint}.pdf`
 - **Cache Key Fingerprint**: SHA-256 hash incorporating layout version `v12.0_pi_7_day_validity_totals_reconciled`, order core financial fields, line item attributes, gallery images mtime, and exporter profile.
 - **Concurrency Control**: Protected by an atomic Redis/file lock (`Cache::lock("pdf_lock_order_{$order->id}_{$normalizedDocType}", 30)`).
 
 ### 3. Rendering Engine & Templates
-Rendering is executed by [DocumentPdfService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/DocumentPdfService.php#L48-L86) wrapping `barryvdh/laravel-dompdf`:
+Rendering is executed by [DocumentPdfService.php](../backend/app/Services/Documents/DocumentPdfService.php#L48-L86) wrapping `barryvdh/laravel-dompdf`:
 - **Paper & Orientation**: Standard A4 portrait (`@page { size: a4 portrait; margin: 14mm 14mm 16mm 14mm; }`).
 - **Font System**: Default sans-serif (`Helvetica`, `Helvetica-Bold`).
 - **Stream Normalization**: Post-processes Dompdf binary streams to ensure strict `%PDF-1.4` header conformity and optional uncompressed stream support for inspection.
@@ -109,7 +109,7 @@ Rendering is executed by [DocumentPdfService.php](file:///Users/labibhasan/Docum
 The Proforma Invoice (PI) serves as the pre-payment commercial settlement contract against which international wire transfers are executed.
 
 ### 1. Calculation Pipeline
-In [ProformaInvoiceService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/ProformaInvoiceService.php#L330-L337):
+In [ProformaInvoiceService.php](../backend/app/Services/Documents/ProformaInvoiceService.php#L330-L337):
 ```php
 $subtotal = (float) $order->subtotal;
 $discount = (float) $order->discount_amount;
@@ -129,7 +129,7 @@ $grandTotal = $totalPayable;
 - **Total Payable Amount**: Equal to `$merchandisePayable + $taxAmount` (which equals `$order->total_amount` when shipping is excluded).
 
 ### 3. Template Presentation
-In [proforma-invoice.blade.php](file:///Users/labibhasan/Documents/AYC/backend/resources/views/pdf/proforma-invoice.blade.php#L490-L529):
+In [proforma-invoice.blade.php](../backend/resources/views/pdf/proforma-invoice.blade.php#L490-L529):
 - Displays `Goods Value / Subtotal: $X,XXX.XX`
 - Displays `Discount Applied: -$XXX.XX` (when `$discount > 0`)
 - Displays `Shipping Charge: Excluded` (static text)
@@ -144,7 +144,7 @@ In [proforma-invoice.blade.php](file:///Users/labibhasan/Documents/AYC/backend/r
 The Commercial Invoice (CI) is the official shipping and customs declaration document issued for customs clearance, carrier manifests, and import duties in the destination country.
 
 ### 1. Calculation Pipeline
-In [CommercialInvoiceService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/CommercialInvoiceService.php#L332-L338):
+In [CommercialInvoiceService.php](../backend/app/Services/Documents/CommercialInvoiceService.php#L332-L338):
 ```php
 // Financial Calculation: B2B Export CI strictly excludes tax:
 // CI Total Payable = Merchandise Subtotal - Applicable Discounts + Admin-Confirmed Shipping Fee
@@ -171,7 +171,7 @@ And in lines 381 and 405:
 - **Total Payable**: Computed as `Subtotal - Discount + Shipping`. Tax is 100% ignored.
 
 ### 3. Template Presentation
-In [commercial-invoice.blade.php](file:///Users/labibhasan/Documents/AYC/backend/resources/views/pdf/commercial-invoice.blade.php#L518-L565):
+In [commercial-invoice.blade.php](../backend/resources/views/pdf/commercial-invoice.blade.php#L518-L565):
 - Displays `Goods Value / Subtotal: $X,XXX.XX`
 - Displays `Coupon Discount:` / `Admin Discount:` (when applicable)
 - Displays `Shipping Fee: $X,XXX.XX`
@@ -227,7 +227,7 @@ sequenceDiagram
     Note over Customer,CI: Accounting Violation: Paid $2,878.79 against Invoice of $2,741.70!
 ```
 
-1. **Order Creation Layer** ([OrderController.php](file:///Users/labibhasan/Documents/AYC/backend/app/Http/Controllers/Api/V1/OrderController.php#L671-L674) & [OrderCalculationService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Order/OrderCalculationService.php#L309-L313)):
+1. **Order Creation Layer** ([OrderController.php](../backend/app/Http/Controllers/Api/V1/OrderController.php#L671-L674) & [OrderCalculationService.php](../backend/app/Services/Order/OrderCalculationService.php#L309-L313)):
    ```php
    $taxRate = $isPos ? 0.0 : 0.05;
    $taxableAmount = max(0.0, $subtotal - $totalDiscountAmount);
@@ -235,13 +235,13 @@ sequenceDiagram
    $totalAmount = round($taxableAmount + $shippingCost + $taxAmount + $cleanOtherCharges, 2);
    ```
    The backend unilaterally imposes a 5% tax surcharge without checking system settings.
-2. **Commercial Invoice Service Layer** ([CommercialInvoiceService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/CommercialInvoiceService.php#L332-L338)):
+2. **Commercial Invoice Service Layer** ([CommercialInvoiceService.php](../backend/app/Services/Documents/CommercialInvoiceService.php#L332-L338)):
    A past developer assumed export customs invoices must never include taxes and hardcoded `'tax_amount' => 0.00`, decoupling the CI from the order's actual ledger.
-3. **Template Layer** ([commercial-invoice.blade.php](file:///Users/labibhasan/Documents/AYC/backend/resources/views/pdf/commercial-invoice.blade.php)):
+3. **Template Layer** ([commercial-invoice.blade.php](../backend/resources/views/pdf/commercial-invoice.blade.php)):
    The CI template has no markup to render tax rows, making it impossible to display tax even if passed.
-4. **Email Layer** ([order-confirmation.blade.php](file:///Users/labibhasan/Documents/AYC/backend/resources/views/emails/orders/order-confirmation.blade.php#L75)):
+4. **Email Layer** ([order-confirmation.blade.php](../backend/resources/views/emails/orders/order-confirmation.blade.php#L75)):
    Hardcodes `Export Duties & Taxes (5%):` in the email body.
-5. **Orphaned Test Layer** ([CommercialInvoiceConsistencyTest.php](file:///Users/labibhasan/Documents/AYC/backend/tests/Feature/Documents/CommercialInvoiceConsistencyTest.php#L571)):
+5. **Orphaned Test Layer** ([CommercialInvoiceConsistencyTest.php](../backend/tests/Feature/Documents/CommercialInvoiceConsistencyTest.php#L571)):
    Line 571 asserted `$this->assertEquals(180.00, $payload['tax']);`, but this test file was excluded from `.github/workflows/deploy-production.yml`, preventing CI from alerting the team to the regression.
 
 ---
@@ -301,7 +301,7 @@ Commercial wire instructions must support international banking formats:
 
 ### 1. Storage Architecture: `SystemSetting` vs Dedicated Table
 - **Recommendation**: **Reuse `SystemSetting`** with typed keys.
-- **Rationale**: The project already utilizes [SystemSetting.php](file:///Users/labibhasan/Documents/AYC/backend/app/Models/SystemSetting.php) for company, banking, and contact details with typed casting (`string`, `boolean`, `integer`, `json`). Introducing a redundant `document_settings` table would fracture configuration management and create synchronization hazards.
+- **Rationale**: The project already utilizes [SystemSetting.php](../backend/app/Models/SystemSetting.php) for company, banking, and contact details with typed casting (`string`, `boolean`, `integer`, `json`). Introducing a redundant `document_settings` table would fracture configuration management and create synchronization hazards.
 - **Setting Keys to Register**:
   - `tax_rate_percent` (`decimal:2`, default: `'0.00'`, group: `'document_management'`)
   - `tax_display_name` (`string`, default: `'Export Duties & Taxes'`, group: `'document_management'`)
@@ -483,7 +483,7 @@ In `backend/app/Models/Permission.php` under the `Documents` module:
 ## Section I: Historical Document Snapshot Strategy
 
 ### 1. The Historical Mutation Flaw
-In the current implementation, [CommercialPdfArtifactService.php](file:///Users/labibhasan/Documents/AYC/backend/app/Services/Documents/CommercialPdfArtifactService.php#L344) hashes the live `DocumentHelper::getExporterProfile()` into the cache fingerprint. If an administrator edits the company address or bank account today:
+In the current implementation, [CommercialPdfArtifactService.php](../backend/app/Services/Documents/CommercialPdfArtifactService.php#L344) hashes the live `DocumentHelper::getExporterProfile()` into the cache fingerprint. If an administrator edits the company address or bank account today:
 1. Historical orders suffer a cache miss due to fingerprint divergence.
 2. The system renders a new PDF using the **latest** company and bank details.
 3. This silently mutates legally issued financial documents, violating accounting auditability.

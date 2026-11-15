@@ -70,13 +70,21 @@ function HeaderContent() {
   const { totalRfqCount } = useRfq();
   const { settings, getWhatsAppUrl } = useSiteSettings();
 
-  // Reset header state to expanded and scroll to top on route or search parameter transitions
+  // Reset header state to expanded and scroll to top only on cross-page pathname navigation
+  // Preserves user scroll position when filtering, sorting, or paginating on the same page
+  const prevPathnameRef = useRef<string | null>(null);
   useEffect(() => {
-    setHeaderState("expanded");
-    if (typeof window !== "undefined") {
-      window.scrollTo(0, 0);
+    if (prevPathnameRef.current !== null && prevPathnameRef.current !== pathname) {
+      setHeaderState("expanded");
+      if (typeof window !== "undefined") {
+        window.scrollTo(0, 0);
+      }
+    } else if (prevPathnameRef.current === null) {
+      // Initial mount
+      setHeaderState("expanded");
     }
-  }, [pathname, searchParams]);
+    prevPathnameRef.current = pathname;
+  }, [pathname]);
 
   // Optimized single-listener scroll detection with hysteresis and requestAnimationFrame
   useEffect(() => {

@@ -75,6 +75,18 @@ The storefront Featured Products section must strictly follow the admin catalog 
 - The admin products table displays an explicit `Serial No.` column (`1, 2, 3...`) reflecting `sort_order + 1`.
 - Drag-and-drop reordering (`POST /api/v1/admin/products/reorder`) and the three-dot Sort modal recalculate sequential ranks atomically using `ProductCatalogOrderingService`, preventing duplicate ranks or gaps.
 
+### 3.4 Hot Sale Merchandising Invariant
+> [!IMPORTANT]
+> **AYAAN Hot Sale = 12 randomly selected eligible products**, completely independent of categories.
+> - Eligibility criteria: `status = 'published'`, `is_hidden_from_storefront = false`, `is_sold_out = false`, `stock > 0` (or untracked null), valid commercial pricing, and zero duplicate items.
+> - Controlled by `settings.homepage_hot_sale_visible` in Homepage Management (`/ayc/homepage`).
+> - When enabled, returns 12 dynamically randomized products in two desktop rows of six. When disabled, returns empty array and unmounts completely from the DOM.
+
+### 3.5 Text-Only Category Architecture
+- Category management operates on a streamlined text-only organizational model (`id`, `name`, `slug`, `parent_id`, `sort_order`, `is_active`).
+- Category image uploads, thumbnails, and table columns have been permanently removed from administrative interfaces.
+- Safe database migration and artisan cleanup backed up legacy category image URLs to `categories_image_url_backup` and moved 9 category-exclusive WebP files to private backup storage without touching any product media (1,577 product images verified intact).
+
 ---
 
 ## 4. Wholesale Pricing Tiers & Volume Breaks

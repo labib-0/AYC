@@ -111,13 +111,48 @@ SELECT count(*) FROM product_images;
 -- Result: 1577 rows completely intact
 ```
 
-### Collateral Asset Protection Audit
-During the cleanup audit, 3 category records (`Blouses #29`, `T-Shirts #1`, `Hoodies #2`) were discovered to have previously referenced product media in `/storage/products/`:
-- `Category #29`: `/storage/products/93aoGiUsCL0pjMxnj5lTc2Lo.webp`
-- `Category #1`: `/storage/products/VFFAzhvcv2VAIusoIsuH4b8FmJUeUsjnS75LzZ5t.webp`
-- `Category #2`: `/storage/products/EcwHoHJ8nKejBKymgYWlNImJSQt4XvFr4SCI4a6i.webp`
+### Collateral Asset Protection & Exact File Reconciliation Audit
+During the cleanup audit and subsequent forensic reconciliation, the exact relationship between database records and storage files was established:
 
-The safe cleanup command explicitly excluded `/storage/products/` from deletion, ensuring zero product images were lost. Only 9 category-exclusive images were moved to `/var/www/ayaan/shared/storage/app/private/backups/categories/`.
+1. **Database Records in `categories_image_url_backup` (Total: 9 rows)**:
+   - **5 category storage paths**:
+     - Category #3: `YrLugg9z2oA8uCVqpSF0N7axTonSPFus49FNJOyq.webp` (in `/storage/categories/`)
+     - Category #4: `1GuqbnYQwarYdMZSMYo3iJvzJccf3DpcGvlPJWcI.webp` (in `/storage/categories/`)
+     - Category #7: `fwEF9u6hF5USS0KFYRZQtftIdwCpCfm7Q4yrN4u6.webp` (in `/storage/categories/`)
+     - Category #8: `lj8GQX7umKjcDz6YsYf3OTUVjchCKfcNiYH1hkvH.webp` (in `/storage/categories/`)
+     - Category #9: `Xk6RiHB1mfqT9RmG55vtfHKpIbB3zXIlPqHIakXP.webp` (in `/storage/categories/`)
+   - **3 shared product image paths** (strictly preserved, untouched):
+     - Category #1: `VFFAzhvcv2VAIusoIsuH4b8FmJUeUsjnS75LzZ5t.webp` (in `/storage/products/`, owned by Product #6 and Product #1)
+     - Category #2: `EcwHoHJ8nKejBKymgYWlNImJSQt4XvFr4SCI4a6i.webp` (in `/storage/products/`, owned by Product #1 and Product #6)
+     - Category #29: `93aoGiUsCL0pjMxnj5lTc2Lo.webp` (in `/storage/products/`, owned by Product #71)
+   - **1 external CDN URL**:
+     - Category #6: `https://images.pexels.com/photos/15694151/pexels-photo-15694151.jpeg...` (never stored on local disk)
+
+2. **Files in Public Storage (`storage/app/public/categories/`) Moved to Backup (Total: 9 files)**:
+   - **5 active files** corresponding to Categories #3, #4, #7, #8, #9 above.
+   - **4 orphaned files** from historical uploads no longer linked to active categories:
+     - `1b0BztfAS0imUwa7fTbPJ9Fp.webp`
+     - `UaZIriXYGPCYtsYAEHelwO0Y.webp`
+     - `W2RpC8ZkXvZnsVggEf7kKrUA.webp`
+     - `lDbeeB7lJj5XDKACO16EsL2Q.webp`
+   - **Destination**: `/var/www/ayaan/shared/storage/app/private/backups/categories/` (9 WebP files safely archived).
+   - **Public storage**: `/var/www/ayaan/shared/storage/app/public/categories/` is now cleanly empty (0 files).
+   - **Product media integrity**: 1,585 product files in `/storage/app/public/products/` and 1,577 records in `product_images` remain 100% intact.
+
+### Asset & Database Restoration Procedure
+If category image restoration is ever formally requested, the complete process is:
+1. **File Restoration**:
+   ```bash
+   cp -p /var/www/ayaan/shared/storage/app/private/backups/categories/*.webp /var/www/ayaan/shared/storage/app/public/categories/
+   chown -R ayaan:ayaan /var/www/ayaan/shared/storage/app/public/categories/
+   ```
+2. **Database Restoration**:
+   ```sql
+   UPDATE categories c
+   SET image_url = b.image_url
+   FROM categories_image_url_backup b
+   WHERE c.id = b.id;
+   ```
 
 ---
 

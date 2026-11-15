@@ -140,6 +140,12 @@ test("CategoriesSection ALL CATEGORIES pill is preserved in index 0", () => {
   expect(categoriesSectionSrc).toContain('href="/search?filterOpen=true"');
 });
 
+test("CategoriesSection handles webfont loading and accessibility attributes", () => {
+  expect(categoriesSectionSrc).toContain("document.fonts.ready");
+  expect(categoriesSectionSrc).toContain('id="storefront-category-list"');
+  expect(categoriesSectionSrc).toContain('aria-controls="storefront-category-list"');
+});
+
 // ▶ Suite 4: Storefront Random Hot Sale Architecture
 console.log("\n▶ Suite 4: Storefront Random Hot Sale Architecture");
 
@@ -158,6 +164,11 @@ test("HomepageController hotSaleProducts respects SystemSetting::isHotSaleVisibl
   expect(homepageControllerSrc).toContain("'data' => []");
 });
 
+test("HomepageController hotSaleProducts excludes sold-out and out-of-stock products", () => {
+  expect(homepageControllerSrc).toContain("->where('is_sold_out', false)");
+  expect(homepageControllerSrc).toContain("->whereNull('stock')->orWhere('stock', '>', 0)");
+});
+
 // ▶ Suite 5: Storefront Header Dynamic Spacer & Gap Normalization
 console.log("\n▶ Suite 5: Storefront Header Dynamic Spacer & Gap Normalization");
 
@@ -173,6 +184,11 @@ test("Header scroll listener uses stable hysteresis threshold (collapse > 80, ex
 test("Header resets to expanded state and scrolls to top on navigation", () => {
   expect(headerSrc).toContain('setHeaderState("expanded")');
   expect(headerSrc).toContain("window.scrollTo(0, 0)");
+});
+
+test("Header preserves scroll position on query parameter changes on the same page", () => {
+  expect(headerSrc).toContain("prevPathnameRef.current !== null && prevPathnameRef.current !== pathname");
+  expect(headerSrc).toContain("prevPathnameRef.current = pathname;");
 });
 
 test("Search page padding has been normalized to pt-2 sm:pt-3", () => {

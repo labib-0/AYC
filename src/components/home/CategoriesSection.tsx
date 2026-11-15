@@ -180,6 +180,14 @@ export default function CategoriesSection() {
     };
 
     window.addEventListener("resize", handleResize);
+    window.addEventListener("orientationchange", handleResize);
+
+    // Ensure recalculation after custom webfonts finish loading
+    if (typeof document !== "undefined" && document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(() => {
+        updateRowCutoff();
+      });
+    }
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined" && measureRef.current) {
@@ -191,6 +199,7 @@ export default function CategoriesSection() {
 
     return () => {
       window.removeEventListener("resize", handleResize);
+      window.removeEventListener("orientationchange", handleResize);
       if (resizeObserver) resizeObserver.disconnect();
     };
   }, [isLoading, productCategories, updateRowCutoff]);
@@ -245,7 +254,7 @@ export default function CategoriesSection() {
             </div>
 
             {/* Visible Category Chips */}
-            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-0.5" role="list">
+            <div id="storefront-category-list" className="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-0.5" role="list">
               {/* ALL CATEGORIES Pill - Elevated Primary Hierarchy (Index 0, always in Row 1) */}
               <Link
                 href="/search?filterOpen=true"
@@ -293,9 +302,10 @@ export default function CategoriesSection() {
                   onClick={() => setIsExpanded((prev) => !prev)}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border/80 bg-secondary/50 hover:bg-secondary text-foreground text-xs font-semibold tracking-wide transition-all cursor-pointer select-none active:scale-[0.98]"
                   aria-expanded={isExpanded}
+                  aria-controls="storefront-category-list"
                 >
                   <span>{isExpanded ? "Show fewer" : "Show all categories"}</span>
-                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  {isExpanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
                 </button>
               </div>
             )}

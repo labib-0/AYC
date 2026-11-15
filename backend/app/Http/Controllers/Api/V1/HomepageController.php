@@ -269,6 +269,10 @@ class HomepageController extends ApiController
         $products = \App\Models\Product::query()
             ->storefrontVisible()
             ->whereNull('deleted_at')
+            ->where('is_sold_out', false)
+            ->where(function ($sq) {
+                $sq->whereNull('stock')->orWhere('stock', '>', 0);
+            })
             ->with(['brand', 'categories', 'images', 'variants'])
             ->inRandomOrder()
             ->limit(12)
