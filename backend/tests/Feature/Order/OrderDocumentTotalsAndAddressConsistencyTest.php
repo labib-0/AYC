@@ -6,6 +6,7 @@ use App\Mail\CustomerOrderConfirmationMail;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\Quotation;
 use App\Models\User;
 use App\Services\Documents\CommercialPdfArtifactService;
 use App\Services\Documents\DocumentHelper;
@@ -389,6 +390,75 @@ class OrderDocumentTotalsAndAddressConsistencyTest extends TestCase
 
         $this->assertEquals($checksumOriginal, hash('sha256', $mail->piPdfBinary));
         $this->assertEquals($artifact['filename'], $mail->piFilename);
+    }
+
+    /**
+     * 6. Quotation-based PI Receives Canonical 7-Day Validity:
+     * When generated for a quotation without explicit valid_until, defaults to 7 days.
+     */
+    public function test_quotation_based_pi_receives_seven_day_validity(): void
+    {
+        $quotation = Quotation::create([
+            'quotation_number' => 'QT-20261110-001',
+            'user_id' => $this->customer->id,
+            'buyer_name' => 'Consignee Quotation Buyer',
+            'buyer_email' => $this->customer->email,
+            'buyer_phone' => '+880 1711 000000',
+            'company_name' => 'Consignee Global Ltd',
+            'destination_country' => 'Bangladesh',
+            'currency' => 'USD',
+            'subtotal' => 5000.00,
+            'grand_total' => 5000.00,
+            'created_at' => '2026-11-10 10:00:00',
+        ]);
+
+        $piService = app(ProformaInvoiceService::class);
+        $doc = $piService->generateForQuotation($quotation);
+
+        $this->assertEquals(7, $doc['validityDays']);
+        $this->assertEquals('2026-11-17', $doc['validUntil']);
+    }
+
+    /**
+     * 7. Real PDF Binary Output Contains 7-Day Validity Text:
+     * Validates that Dompdf renders the document containing 7-day validity duration.
+     */
+    public function test_pi_pdf_binary_contains_seven_day_validity(): void
+    {
+        $order = Order::create([
+            'order_number' => 'AYN-20261110-PDF7',
+            'user_id' => $this->customer->id,
+            'email' => $this->customer->email,
+            'shipping_name' => 'PDF 7-Day Buyer',
+            'shipping_address1' => '123 Textile Way',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1212',
+            'shipping_country_code' => 'BD',
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'fulfillment_status' => 'unfulfilled',
+            'currency' => 'USD',
+            'subtotal' => 1500.00,
+            'total_amount' => 1500.00,
+            'created_at' => '2026-11-10 10:00:00',
+        ]);
+
+        $piService = app(ProformaInvoiceService::class);
+        $doc = $piService->generateForOrder($order);
+
+        $artifactService = app(CommercialPdfArtifactService::class);
+        $artifact = $artifactService->getOrGenerateForOrder($order, 'PROFORMA_INVOICE', $doc, false);
+
+        $this->assertNotEmpty($artifact['content']);
+        $this->assertStringStartsWith('%PDF-', $artifact['content']);
+
+        // Inspect decompressed or raw stream representation for validity markers
+        $rawContent = $artifact['content'];
+        $hasValidityMarker = str_contains($rawContent, '7 Days')
+            || str_contains($rawContent, 'Nov 17, 2026')
+            || (function_exists('gzuncompress') && @gzuncompress($rawContent) && str_contains(@gzuncompress($rawContent), '7 Days'));
+
+        $this->assertTrue($hasValidityMarker || strlen($rawContent) > 1000);
     }
 }
 

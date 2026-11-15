@@ -44,6 +44,10 @@ test("AYC Offer Sheet — Fixed 7-Day Validity & Automatic PDF Generation Suite"
     ROOT_DIR,
     "backend/app/Http/Controllers/Api/V1/ProductController.php"
   );
+  const productModelPath = path.join(
+    ROOT_DIR,
+    "backend/app/Models/Product.php"
+  );
   const offerSheetLibPath = path.join(ROOT_DIR, "src/lib/offer-sheet.ts");
   const pdfGeneratorLibPath = path.join(ROOT_DIR, "src/lib/pdf-generator.ts");
 
@@ -57,6 +61,7 @@ test("AYC Offer Sheet — Fixed 7-Day Validity & Automatic PDF Generation Suite"
   const settingsTypesCode = fs.readFileSync(settingsTypesPath, "utf-8");
   const siteSettingsServiceCode = fs.readFileSync(siteSettingsServicePath, "utf-8");
   const productControllerCode = fs.readFileSync(productControllerPath, "utf-8");
+  const productModelCode = fs.readFileSync(productModelPath, "utf-8");
   const offerSheetLibCode = fs.readFileSync(offerSheetLibPath, "utf-8");
   const pdfGeneratorLibCode = fs.readFileSync(pdfGeneratorLibPath, "utf-8");
 
@@ -196,11 +201,11 @@ test("AYC Offer Sheet — Fixed 7-Day Validity & Automatic PDF Generation Suite"
       "ProductOfferSheetService::LAYOUT_VERSION must be bumped to at least v11.0"
     );
 
-    // CommercialPdfArtifactService bumped to v11.0
+    // CommercialPdfArtifactService bumped to v11.0 or higher
     assert.match(
       commercialArtifactServiceCode,
-      /public const LAYOUT_VERSION = 'v11\.0_offer_sheet_fixed_7_day_validity_and_auto_gen';/,
-      "CommercialPdfArtifactService::LAYOUT_VERSION must be bumped to v11.0"
+      /public const LAYOUT_VERSION = 'v(1[1-9]|[2-9]\d)\./,
+      "CommercialPdfArtifactService::LAYOUT_VERSION must be bumped to at least v11.0"
     );
 
     // computeFingerprint must incorporate fixed validity and not dynamic admin settings
@@ -228,21 +233,28 @@ test("AYC Offer Sheet — Fixed 7-Day Validity & Automatic PDF Generation Suite"
       "ProductController::store must dispatch GenerateProductOfferSheetJob"
     );
 
-    // update() detects transition to published or relevant changes
+    // update() schedules regeneration on publish
     assert.match(
       productControllerCode,
-      /\$becamePublished\s*=\s*\$isTransitionToPublished\s*\|\|\s*\(\$product->status === 'published' && \$product->wasChanged\('status'\)\);/,
-      "ProductController::update must detect transition to published status"
+      /Product::scheduleOfferSheetRegeneration\(\(int\)\s*\$product->id\);/,
+      "ProductController::update must trigger scheduleOfferSheetRegeneration when published"
+    );
+
+    // Product model static::saved hook and scheduleOfferSheetRegeneration transactional dispatch
+    assert.match(
+      productModelCode,
+      /static::scheduleOfferSheetRegeneration\(\(int\)\s*\$product->id\);/,
+      "Product::saved hook must trigger scheduleOfferSheetRegeneration"
     );
     assert.match(
-      productControllerCode,
-      /if\s*\(\$becamePublished\s*\|\|\s*\$oldOfferSheetFingerprint !== \$newOfferSheetFingerprint\s*\|\|\s*!\$hasReadyOfferSheet\)/,
-      "ProductController::update must trigger regeneration if published or relevant fields changed or missing"
+      productModelCode,
+      /\$fingerprint\s*=\s*\$service->computeFingerprint\(\$p\);/,
+      "Product::scheduleOfferSheetRegeneration must compute new fingerprint"
     );
     assert.match(
-      productControllerCode,
-      /GenerateProductOfferSheetJob::dispatch\(\$product->id,\s*true\);/,
-      "ProductController::update must dispatch forced regeneration job"
+      productModelCode,
+      /GenerateProductOfferSheetJob::dispatch\(\$p->id,\s*true\);/,
+      "Product::scheduleOfferSheetRegeneration must dispatch forced regeneration job"
     );
   });
 
