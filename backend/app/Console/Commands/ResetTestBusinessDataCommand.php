@@ -26,7 +26,7 @@ use App\Models\RfqMessage;
 use App\Models\User;
 use App\Models\Wishlist;
 use App\Models\WishlistItem;
-use App\Services\Auth\AuthorizationService;
+use App\Services\Rbac\AdminAuthorizationService;
 use App\Services\Cache\CouponSalesCacheService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
@@ -305,7 +305,7 @@ class ResetTestBusinessDataCommand extends Command
                 ->where('is_super_admin', false)
                 ->get();
 
-            $authService = app(AuthorizationService::class);
+            $authService = app(AdminAuthorizationService::class);
 
             foreach ($nonSuperAdmins as $admin) {
                 // Detach RBAC roles
