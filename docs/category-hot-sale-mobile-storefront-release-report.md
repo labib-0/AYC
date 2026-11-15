@@ -142,8 +142,28 @@ During the cleanup audit and subsequent forensic reconciliation, the exact relat
    - **Product media integrity**: 1,585 product files in `/storage/app/public/products/` and 1,577 records in `product_images` remain 100% intact.
 
 ### Selective Asset & Database Restoration Procedure
-If category image restoration is ever formally requested, the selective, non-destructive process is:
-1. **Selective File Restoration (Exact 5 Category-Owned Files Only)**:
+If category image restoration is ever formally requested, the selective, non-destructive process can be executed via the hardened Artisan command `backend/app/Console/Commands/RestoreCategoryImagesCommand.php` with built-in transactional safety and compensating rollback:
+
+1. **Automated Artisan Command (Recommended)**:
+   ```bash
+   # Dry-run simulation (default, zero filesystem or database mutations):
+   php artisan ayaan:restore-category-images
+
+   # Live authorized execution (requires explicit execution flag):
+   php artisan ayaan:restore-category-images --execute --force
+   ```
+   **Enforced Safety Controls**:
+   - **Dry-run by default**: Command defaults to simulation when `--execute` is omitted.
+   - **Explicit execution flag**: Live mutations require `--execute` and interactive confirmation or `--force`.
+   - **Exact 5-file allowlist**: Restricts operations to categories `[3, 4, 7, 8, 9]`.
+   - **Asset isolation**: Isolates the 3 shared product images in `/storage/products/` and 4 orphaned uploads in backup storage.
+   - **Path traversal & symlink prevention**: Validates `basename($file) === $file` and rejects symbolic links.
+   - **WebP header validation**: Enforces RIFF/WEBP magic bytes on all source files.
+   - **No silent overwrites**: Aborts immediately if a destination file exists with a conflicting checksum.
+   - **Atomic database transaction**: Encapsulates DB updates within `DB::transaction()`.
+   - **Compensating filesystem rollback**: If database operations fail, deletes only the newly created files without touching pre-existing assets.
+
+2. **Manual Shell & SQL Procedure (Alternative)**:
    Do NOT wildcard-copy all files. Only copy the 5 verified category-owned WebP files, isolating the 4 orphaned historical uploads and leaving all `/storage/products/` assets completely untouched:
    ```bash
    BACKUP_DIR="/var/www/ayaan/shared/storage/app/private/backups/categories"

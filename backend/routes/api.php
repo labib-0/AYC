@@ -722,7 +722,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/ticker', [AdminHomepageManagementController::class, 'syncTickerItems'])
                 ->middleware('permission:homepage.banner.edit');
             Route::post('/hot-sale-visibility', [AdminHomepageManagementController::class, 'updateHotSaleVisibility'])
-                ->middleware('permission:homepage.category.manage');
+                ->middleware('permission:homepage.banner.edit|homepage.product.manage|homepage.category.manage');
             Route::post('/settings', [AdminHomepageManagementController::class, 'updateSettings'])
                 ->middleware('permission:homepage.banner.edit');
             Route::post('/beneficiary', [AdminHomepageManagementController::class, 'updateBeneficiarySettings'])
