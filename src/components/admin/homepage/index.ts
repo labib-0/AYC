@@ -24,6 +24,8 @@ export { default as FeaturedProductManager } from "./FeaturedProductManager";
 export { default as ShopByBrandManager } from "./ShopByBrandManager";
 export { default as BangladeshStorefrontAccessCard } from "./BangladeshStorefrontAccessCard";
 export type { BangladeshStorefrontAccessCardProps } from "./BangladeshStorefrontAccessCard";
+export { default as HomepageHotSaleVisibilityCard } from "./HomepageHotSaleVisibilityCard";
+export type { HomepageHotSaleVisibilityCardProps } from "./HomepageHotSaleVisibilityCard";
 export { HomepageSeoManager } from "./HomepageSeoManager";
 export { GoogleTagsManager } from "./GoogleTagsManager";
 export { default as HomepageFooterManager } from "./HomepageFooterManager";

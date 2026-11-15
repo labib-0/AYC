@@ -49,7 +49,6 @@ export default function CategoryRow({
   rowVisualClass = "",
 }: CategoryRowProps) {
   const { can } = useAdminAuth();
-  const [imgError, setImgError] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -57,9 +56,6 @@ export default function CategoryRow({
   const [menuStyle, setMenuStyle] = useState<React.CSSProperties>({});
 
   const canReorder = can("category.edit") || can("category.manage") || can("category.reorder");
-  const rawImage = category.image_url || category.image;
-  const hasImage = Boolean(rawImage && !imgError);
-
   const isActive = category.is_active !== false;
   const productCount = category.products_count ?? 0;
 
@@ -217,41 +213,13 @@ export default function CategoryRow({
         </span>
       </td>
 
-      {/* 2. Image Column */}
-      <td className="py-3 px-4 w-24">
-        <div className="w-16 h-12 rounded-xl bg-card border border-border/80 flex items-center justify-center p-1 overflow-hidden shadow-2xs group-hover:border-foreground/20 transition-colors">
-          {hasImage ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={rawImage}
-              alt={`${category.name} category`}
-              className="w-full h-full object-cover rounded-lg"
-              loading="lazy"
-              onError={() => setImgError(true)}
-            />
-          ) : (
-            <div className="flex items-center justify-center text-muted-foreground/40">
-              <Layers size={16} strokeWidth={1.5} />
-            </div>
-          )}
-        </div>
-      </td>
-
-      {/* 3. Category Column */}
+      {/* 2. Category Column */}
       <td className="py-3 px-4 min-w-[160px]">
         <div>
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-xs font-bold text-foreground">
               {category.name}
             </span>
-            {Boolean(category.is_featured_on_landing) && (
-              <span
-                className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.2 rounded bg-orange-100 text-orange-700 dark:bg-orange-950/50 dark:text-orange-300 border border-orange-200 dark:border-orange-900/40 shrink-0"
-                title="Featured in storefront Hot Sale section"
-              >
-                Hot Sale
-              </span>
-            )}
           </div>
           {category.description && (
             <span className="text-[11px] text-muted-foreground line-clamp-1 max-w-[280px]">

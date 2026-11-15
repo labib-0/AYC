@@ -80,48 +80,8 @@ class HomepageController extends ApiController
             }
         }
 
-        // 3. Fetch active hot sale categories (in admin sort order)
-        $hotSaleCategories = HomepageHotSaleCategory::query()
-            ->where('is_active', true)
-            ->whereHas('category', function ($query) {
-                $query->where('is_active', true);
-            })
-            ->with(['category' => function ($q) {
-                $q->select('id', 'name', 'slug', 'description', 'image_url', 'accent_color', 'sort_order', 'is_active', 'is_featured_on_landing', 'landing_sort_order');
-            }])
-            ->orderBy('sort_order', 'asc')
-            ->get()
-            ->map(function ($item) {
-                return [
-                    'id' => $item->id,
-                    'category_id' => $item->category_id,
-                    'sort_order' => $item->sort_order,
-                    'is_active' => $item->is_active,
-                    'category' => $item->category,
-                ];
-            });
-
-        // If no records in homepage_hot_sale_categories, also check categories with is_featured_on_landing = true
-        if ($hotSaleCategories->isEmpty()) {
-            $landingCatsDirect = Category::query()
-                ->where('is_active', true)
-                ->where('is_featured_on_landing', true)
-                ->orderBy('landing_sort_order', 'asc')
-                ->orderBy('name', 'asc')
-                ->get();
-
-            if ($landingCatsDirect->isNotEmpty()) {
-                $hotSaleCategories = $landingCatsDirect->map(function ($c, $idx) {
-                    return [
-                        'id' => $c->id,
-                        'category_id' => $c->id,
-                        'sort_order' => $c->landing_sort_order ?? $idx,
-                        'is_active' => true,
-                        'category' => $c,
-                    ];
-                });
-            }
-        }
+        // 3. Hot Sale is strictly product-based; category mappings are retired
+        $hotSaleCategories = [];
 
         // 4. Fetch active featured products ordered correctly:
         //    RULE A: Admin-selected (pinned) products appear FIRST in their exact sort_order (Admin-curated sequence).
@@ -292,9 +252,20 @@ class HomepageController extends ApiController
     /**
      * GET /api/v1/homepage/hot-sale-products (Public)
      * Returns 12 randomized, storefront-eligible products for the homepage Hot Sale section.
+     * When Hot Sale is turned OFF, returns an empty array immediately without running queries.
      */
     public function hotSaleProducts(): JsonResponse
     {
+        if (!SystemSetting::isHotSaleVisible()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Hot Sale section is disabled',
+                'data' => [],
+            ])->header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+              ->header('Pragma', 'no-cache')
+              ->header('Expires', '0');
+        }
+
         $products = \App\Models\Product::query()
             ->storefrontVisible()
             ->whereNull('deleted_at')

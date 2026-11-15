@@ -44,25 +44,17 @@ export default function CategoryModal({
         result = await categoryService.updateCategory(category.id, {
           name: formData.name,
           slug: formData.slug,
-          image: formData.image,
-          image_url: formData.image,
           description: formData.description,
           sort_order: formData.sortOrder,
           is_active: formData.isActive,
-          is_featured_on_landing: formData.isFeaturedOnLanding,
-          landing_sort_order: formData.landingSortOrder,
         });
       } else {
         result = await categoryService.createCategory({
           name: formData.name,
           slug: formData.slug,
-          image: formData.image,
-          image_url: formData.image,
           description: formData.description,
           sort_order: formData.sortOrder,
           is_active: formData.isActive,
-          is_featured_on_landing: formData.isFeaturedOnLanding,
-          landing_sort_order: formData.landingSortOrder,
         });
       }
 

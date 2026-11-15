@@ -73,7 +73,6 @@ export default function CategoryTable({
               <tr className="border-b border-border/80 bg-secondary/40 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 <th className="py-3 px-3 w-10 text-center"><span className="sr-only">Reorder</span></th>
                 <th className="py-3 px-2 w-[70px] text-center align-middle">Serial No.</th>
-                <th className="py-3 px-4 w-24">Image</th>
                 <th className="py-3 px-4">Category</th>
                 <th className="py-3 px-4">Slug</th>
                 <th className="py-3 px-4">Products</th>
@@ -89,9 +88,6 @@ export default function CategoryTable({
                   </td>
                   <td className="py-3 px-2 w-[70px] text-center">
                     <div className="w-8 h-4 bg-secondary animate-pulse rounded mx-auto" />
-                  </td>
-                  <td className="py-3 px-4">
-                    <div className="w-16 h-12 bg-secondary animate-pulse rounded-xl" />
                   </td>
                   <td className="py-3 px-4">
                     <div className="h-4 w-32 bg-secondary animate-pulse rounded" />
@@ -145,7 +141,6 @@ export default function CategoryTable({
               <th scope="col" className="py-3 px-2 w-[70px] text-center align-middle" title="Position in Catalog Order">
                 Serial No.
               </th>
-              <th scope="col" className="py-3 px-4 w-24">Image</th>
               <th scope="col" className="py-3 px-4">Category</th>
               <th scope="col" className="py-3 px-4">Slug</th>
               <th scope="col" className="py-3 px-4">Products</th>

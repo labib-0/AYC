@@ -41,8 +41,11 @@ const adminCategoriesSrc = fs.readFileSync(adminCategoriesPath, "utf-8");
 const adminHomepagePath = path.resolve(__dirname, "../src/app/ayc/homepage/page.tsx");
 const adminHomepageSrc = fs.readFileSync(adminHomepagePath, "utf-8");
 
-const hotSalesPath = path.resolve(__dirname, "../src/components/home/HotSales.tsx");
-const hotSalesSrc = fs.readFileSync(hotSalesPath, "utf-8");
+const hotSaleCardPath = path.resolve(__dirname, "../src/components/admin/homepage/HomepageHotSaleVisibilityCard.tsx");
+const hotSaleCardSrc = fs.readFileSync(hotSaleCardPath, "utf-8");
+
+const hotSaleProductsPath = path.resolve(__dirname, "../src/components/home/HotSaleProducts.tsx");
+const hotSaleProductsSrc = fs.readFileSync(hotSaleProductsPath, "utf-8");
 
 const homepageServicePath = path.resolve(__dirname, "../src/services/homepage.service.ts");
 const homepageServiceSrc = fs.readFileSync(homepageServicePath, "utf-8");
@@ -56,34 +59,39 @@ const publicControllerSrc = fs.readFileSync(publicControllerPath, "utf-8");
 const systemSettingPath = path.resolve(__dirname, "../backend/app/Models/SystemSetting.php");
 const systemSettingSrc = fs.readFileSync(systemSettingPath, "utf-8");
 
-// ▶ Suite 1: Admin Hot Sale Visibility Control UI
-console.log("\n▶ Suite 1: Admin Hot Sale Visibility Control UI");
+// ▶ Suite 1: Clean Separation — No Hot Sale Controls in Categories Management
+console.log("\n▶ Suite 1: Clean Separation — No Hot Sale Controls in Categories Management");
 
-test("Admin Categories page contains 'Hot Sale' section visibility control", () => {
-  expect(adminCategoriesSrc).toContain("Homepage Hot Sale Promotional Section");
-  expect(adminCategoriesSrc).toContain("Toggle whether the curated Hot Sale section is published on the customer storefront homepage.");
+test("Admin Categories page does NOT contain Hot Sale section visibility toggle", () => {
+  expect(adminCategoriesSrc).notToContain("Homepage Hot Sale Promotional Section");
+  expect(adminCategoriesSrc).notToContain('id="btn-hot-sale-visible-on"');
+  expect(adminCategoriesSrc).notToContain('id="btn-hot-sale-visible-off"');
 });
 
-test("Admin toggle uses [ ON / OFF ] buttons with distinct IDs", () => {
-  expect(adminCategoriesSrc).toContain('id="btn-hot-sale-visible-on"');
-  expect(adminCategoriesSrc).toContain('id="btn-hot-sale-visible-off"');
-  expect(adminCategoriesSrc).toContain("ON");
-  expect(adminCategoriesSrc).toContain("OFF");
+test("Admin Categories page does NOT contain HOT_SALE category filter button", () => {
+  expect(adminCategoriesSrc).notToContain("HOT_SALE");
+  expect(adminCategoriesSrc).notToContain("hotSaleCount");
 });
 
-test("Admin toggle updates hotSaleVisible state without separate publish workflow", () => {
-  expect(adminCategoriesSrc).toContain("handleToggleHotSale(true)");
-  expect(adminCategoriesSrc).toContain("handleToggleHotSale(false)");
-  expect(adminCategoriesSrc).notToContain("Publish Hot Sale");
-  expect(adminCategoriesSrc).notToContain("Activate Hot Sale");
+// ▶ Suite 2: Dedicated Hot Sale Visibility Card on Homepage Management
+console.log("\n▶ Suite 2: Dedicated Hot Sale Visibility Card on Homepage Management");
+
+test("Admin Homepage page imports and displays HomepageHotSaleVisibilityCard", () => {
+  expect(adminHomepageSrc).toContain("HomepageHotSaleVisibilityCard");
+  expect(adminHomepageSrc).toContain("initialVisible={hotSaleVisible}");
+  expect(adminHomepageSrc).toContain("onVisibilityChange={setHotSaleVisible}");
 });
 
-// ▶ Suite 2: Save Changes Persistence & Dirty State
-console.log("\n▶ Suite 2: Save Changes Persistence & Direct Sync");
+test("HomepageHotSaleVisibilityCard has HOT SALE title and segmented ON / OFF buttons", () => {
+  expect(hotSaleCardSrc).toContain("HOT SALE");
+  expect(hotSaleCardSrc).toContain('id="btn-hot-sale-on"');
+  expect(hotSaleCardSrc).toContain('id="btn-hot-sale-off"');
+  expect(hotSaleCardSrc).toContain("ON");
+  expect(hotSaleCardSrc).toContain("OFF");
+});
 
-test("Hot Sale visibility changes update backend via homepageService", () => {
-  expect(adminCategoriesSrc).toContain("await homepageService.updateHotSaleVisibility(val);");
-  expect(adminCategoriesSrc).toContain("setHotSaleVisible(updated);");
+test("HomepageHotSaleVisibilityCard wires to homepageService.updateHotSaleVisibility", () => {
+  expect(hotSaleCardSrc).toContain("await homepageService.updateHotSaleVisibility(targetState)");
 });
 
 // ▶ Suite 3: Default State & Backend Persistence
@@ -111,15 +119,19 @@ test("Admin controller has updateHotSaleVisibility and updateSettings methods", 
 // ▶ Suite 4: Customer Storefront Hot Sale Behavior
 console.log("\n▶ Suite 4: Customer Storefront Hot Sale Behavior");
 
-test("Storefront HotSales component syncs visibility from homepageService", () => {
-  expect(hotSalesSrc).toContain("const [isVisible, setIsVisible] = useState<boolean>(true);");
-  expect(hotSalesSrc).toContain("if (data.hot_sale_visible !== undefined) {");
-  expect(hotSalesSrc).toContain("setIsVisible(Boolean(data.hot_sale_visible));");
+test("Storefront HotSaleProducts component accepts initialVisible and tracks state", () => {
+  expect(hotSaleProductsSrc).toContain("initialVisible?: boolean");
+  expect(hotSaleProductsSrc).toContain("const [visible, setVisible] = useState<boolean>(initialVisible);");
 });
 
-test("Storefront HotSales returns null when isVisible is false (no empty container or blank space)", () => {
-  expect(hotSalesSrc).toContain("if (!isVisible) {");
-  expect(hotSalesSrc).toContain("return null;");
+test("Storefront HotSaleProducts returns null when visible is false (no empty container or blank space)", () => {
+  expect(hotSaleProductsSrc).toContain("if (!visible || (!loading && products.length === 0)) {");
+  expect(hotSaleProductsSrc).toContain("return null;");
+});
+
+test("Storefront HotSaleProducts skips API request when visible is false", () => {
+  expect(hotSaleProductsSrc).toContain("if (!visible) {");
+  expect(hotSaleProductsSrc).toContain("setLoading(false);");
 });
 
 // ▶ Suite 5: Isolation & Non-Interference

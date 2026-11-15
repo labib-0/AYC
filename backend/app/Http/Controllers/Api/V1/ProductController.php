@@ -2831,6 +2831,16 @@ class ProductController extends ApiController
      */
     public function hotSale(Request $request): JsonResponse
     {
+        if (!\App\Models\SystemSetting::isHotSaleVisible()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Hot Sale section is disabled',
+                'data' => [],
+            ])->header('Cache-Control', 'no-cache, no-store, must-revalidate, max-age=0')
+              ->header('Pragma', 'no-cache')
+              ->header('Expires', '0');
+        }
+
         $products = Product::query()
             ->storefrontVisible()
             ->whereNull('deleted_at')

@@ -10,6 +10,7 @@ import HotSaleProducts from "@/components/home/HotSaleProducts";
 import FeaturedProducts from "@/components/home/FeaturedProducts";
 import BrandTrust from "@/components/home/BrandTrust";
 import { siteSettingsService } from "@/services/site-settings.service";
+import { homepageService } from "@/services/homepage.service";
 import { CANONICAL_DOMAIN, SITE_CONFIG } from "@/lib/seo/config";
 
 export const dynamic = "force-dynamic";
@@ -60,7 +61,17 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default function Home() {
+export default async function Home() {
+  let hotSaleVisible = true;
+  try {
+    const data = await homepageService.getStorefrontHomepageData();
+    if (data && data.hot_sale_visible !== undefined) {
+      hotSaleVisible = Boolean(data.hot_sale_visible);
+    }
+  } catch {
+    hotSaleVisible = true;
+  }
+
   return (
     <div className="flex flex-col gap-4 sm:gap-6 lg:gap-8">
       {/* 1. BANNER */}
@@ -82,9 +93,11 @@ export default function Home() {
       <CategoriesSection />
 
       {/* 5.5. HOT SALE RANDOMIZED PRODUCTS (12 products in 2 rows of 6) */}
-      <Suspense fallback={<div className="h-64 bg-background" />}>
-        <HotSaleProducts />
-      </Suspense>
+      {hotSaleVisible && (
+        <Suspense fallback={<div className="h-64 bg-background" />}>
+          <HotSaleProducts initialVisible={hotSaleVisible} />
+        </Suspense>
+      )}
 
       {/* 6. FEATURED PRODUCTS */}
       <Suspense fallback={<div className="h-64 bg-background" />}>

@@ -66,13 +66,8 @@ class HomepageManagementController extends ApiController
             ->orderBy('name', 'asc')
             ->get();
 
-        // 3. Hot sale categories in order
-        $hotSaleCategories = HomepageHotSaleCategory::query()
-            ->with(['category' => function ($q) {
-                $q->select('id', 'name', 'slug', 'description', 'image_url', 'accent_color', 'sort_order', 'is_active', 'is_featured_on_landing', 'landing_sort_order');
-            }])
-            ->orderBy('sort_order', 'asc')
-            ->get();
+        // 3. Hot sale categories (retired in favor of product-based random selection)
+        $hotSaleCategories = collect([]);
 
         // All active categories for selector
         $allCategories = Category::query()
@@ -274,25 +269,13 @@ class HomepageManagementController extends ApiController
     }
 
     /**
-     * POST /api/v1/admin/homepage/hot-sale-categories
+     * POST /api/v1/admin/homepage/hot-sale-categories (Retired)
      *
-     * Synchronize and reorder Hot Sale categories.
+     * Category-level Hot Sale curation is permanently retired.
      */
     public function syncHotSaleCategories(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'categories' => ['present', 'array'],
-            'categories.*.category_id' => ['required', 'integer', 'exists:categories,id'],
-            'categories.*.sort_order' => ['nullable', 'integer'],
-            'categories.*.is_active' => ['nullable', 'boolean'],
-        ]);
-
-        try {
-            $updated = $this->orderingService->syncHotSaleCategories($validated['categories']);
-            return $this->success($updated, 'Hot Sale categories updated successfully');
-        } catch (\Throwable $e) {
-            return $this->error('Failed to update Hot Sale categories: ' . $e->getMessage(), 500);
-        }
+        return $this->error('Hot Sale category curation is retired. Hot Sale is now an automated 12-product random selection.', 410);
     }
 
     /**
