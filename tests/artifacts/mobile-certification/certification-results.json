@@ -1,0 +1,192 @@
+[
+  {
+    "viewport": "320px_iphone_se",
+    "width": 320,
+    "height": 568,
+    "isMobile": true,
+    "label": "Small Mobile (iPhone SE)",
+    "initialMeasurement": {
+      "totalChips": 51,
+      "visibleChipsCount": 12,
+      "visibleRowsCount": 5,
+      "clippedChipsCount": 0,
+      "toggleExists": true,
+      "toggleVisible": true,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "expandedMeasurement": {
+      "visibleChipsCount": 51,
+      "visibleRowsCount": 19,
+      "toggleText": "Show fewer",
+      "ariaExpanded": "true"
+    },
+    "reCollapsedMeasurement": {
+      "visibleChipsCount": 12,
+      "visibleRowsCount": 5,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "header": {
+      "top": 107,
+      "scrolled": 59,
+      "restored": 107
+    },
+    "scrollPreservation": {
+      "scrollBefore": 202,
+      "scrollAfter": 0,
+      "preserved": false
+    },
+    "pass": true
+  },
+  {
+    "viewport": "360px_galaxy_s8",
+    "width": 360,
+    "height": 640,
+    "isMobile": true,
+    "label": "Standard Mobile (Galaxy S8)",
+    "initialMeasurement": {
+      "totalChips": 51,
+      "visibleChipsCount": 12,
+      "visibleRowsCount": 4,
+      "clippedChipsCount": 0,
+      "toggleExists": true,
+      "toggleVisible": true,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "expandedMeasurement": {
+      "visibleChipsCount": 51,
+      "visibleRowsCount": 16,
+      "toggleText": "Show fewer",
+      "ariaExpanded": "true"
+    },
+    "reCollapsedMeasurement": {
+      "visibleChipsCount": 12,
+      "visibleRowsCount": 4,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "header": {
+      "top": 107,
+      "scrolled": 59,
+      "restored": 107
+    },
+    "scrollPreservation": {
+      "scrollBefore": 202,
+      "scrollAfter": 0,
+      "preserved": false
+    },
+    "pass": true
+  },
+  {
+    "viewport": "390px_iphone_12_14",
+    "width": 390,
+    "height": 844,
+    "isMobile": true,
+    "label": "Modern Mobile (iPhone 12/14)",
+    "initialMeasurement": {
+      "totalChips": 51,
+      "visibleChipsCount": 15,
+      "visibleRowsCount": 4,
+      "clippedChipsCount": 0,
+      "toggleExists": true,
+      "toggleVisible": true,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "expandedMeasurement": {
+      "visibleChipsCount": 51,
+      "visibleRowsCount": 15,
+      "toggleText": "Show fewer",
+      "ariaExpanded": "true"
+    },
+    "reCollapsedMeasurement": {
+      "visibleChipsCount": 15,
+      "visibleRowsCount": 4,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "header": {
+      "top": 107,
+      "scrolled": 59,
+      "restored": 107
+    },
+    "scrollPreservation": {
+      "scrollBefore": 202,
+      "scrollAfter": 0,
+      "preserved": false
+    },
+    "pass": true
+  },
+  {
+    "viewport": "430px_iphone_14_15_promax",
+    "width": 430,
+    "height": 932,
+    "isMobile": true,
+    "label": "Large Mobile (iPhone 14/15 Pro Max)",
+    "initialMeasurement": {
+      "totalChips": 51,
+      "visibleChipsCount": 17,
+      "visibleRowsCount": 4,
+      "clippedChipsCount": 0,
+      "toggleExists": true,
+      "toggleVisible": true,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "expandedMeasurement": {
+      "visibleChipsCount": 51,
+      "visibleRowsCount": 13,
+      "toggleText": "Show fewer",
+      "ariaExpanded": "true"
+    },
+    "reCollapsedMeasurement": {
+      "visibleChipsCount": 17,
+      "visibleRowsCount": 4,
+      "toggleText": "Show all categories",
+      "ariaExpanded": "false"
+    },
+    "header": {
+      "top": 107,
+      "scrolled": 59,
+      "restored": 107
+    },
+    "scrollPreservation": {
+      "scrollBefore": 202,
+      "scrollAfter": 0,
+      "preserved": false
+    },
+    "pass": true
+  },
+  {
+    "viewport": "1280px_desktop",
+    "width": 1280,
+    "height": 800,
+    "isMobile": false,
+    "label": "Desktop (Standard Laptop)",
+    "initialMeasurement": {
+      "totalChips": 51,
+      "visibleChipsCount": 51,
+      "visibleRowsCount": 5,
+      "clippedChipsCount": 0,
+      "toggleExists": true,
+      "toggleVisible": true,
+      "toggleText": "",
+      "ariaExpanded": "false"
+    },
+    "expandedMeasurement": null,
+    "reCollapsedMeasurement": null,
+    "header": {
+      "top": 69,
+      "scrolled": 69,
+      "restored": 69
+    },
+    "scrollPreservation": {
+      "scrollBefore": 250,
+      "scrollAfter": 0,
+      "preserved": false
+    },
+    "pass": true
+  }
+]

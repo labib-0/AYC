@@ -6,7 +6,9 @@
 **Primary Production Branch:** `main`  
 **Pull Request:** [#45 — Decouple random hot sale and improve mobile category navigation](https://github.com/ayaanclproject26-max/ayaan/pull/45)  
 **Deployed Release Identifier:** `release_20261115_080647_38afbff`  
-**Merged Production Commit SHA:** `38afbff0ca45f468b0f4fff685dc8175936d09cc` (active) / `caabe1667b93bbfbf5632d431c15f013e839e53a` (latest main)  
+**Merged Production Commit SHA:** `38afbff0ca45f468b0f4fff685dc8175936d09cc` (active deployed release)  
+**Descendant Command Patch SHA:** `caabe16d8e7f143b0165d6b73bf5f9694331fa04` (cms_pages json column cast)  
+**Last Verified Legitimate Baseline SHA:** `9e1a5e699380b5cb64ec1313b57e2160cd2b7aba`  
 **Pre-Deployment Database Backup:** `/var/www/ayaan/shared/backups/ayaan_production_pre_pr45_20261115_080016.dump` (865 KB)  
 **Production Domain:** `https://ayaanclothing.com`  
 **Deployment Infrastructure:** Hostinger VPS `200.97.169.230` (`/var/www/ayaan/current`)  
@@ -53,9 +55,9 @@ This production release implements a comprehensive refactor across the product c
 
 ### Backend Architecture (Laravel 13.x / PHP 8.4)
 - **`backend/app/Http/Controllers/Api/V1/HomepageController.php`**:
-  - `hotSaleProducts()`: Queries `settings.homepage_hot_sale_visible`. If false or 0, returns empty collection. If true, selects up to 12 random active, in-stock products with valid pricing using `inRandomOrder()`.
+  - `hotSaleProducts()` (`GET /api/v1/homepage/hot-sale-products`): Queries `settings.homepage_hot_sale_visible`. When ON, returns 12 randomly selected published products with valid pricing and stock (`{"success": true, "message": "Hot Sale products retrieved", "data": [...]}`). When OFF, returns an empty array envelope (`{"success": true, "message": "Hot Sale section is disabled", "data": []}`).
 - **`backend/app/Http/Controllers/Api/V1/Admin/HomepageManagementController.php`**:
-  - `updateHotSaleVisibility()`: Validates boolean payload `{"visible": true|false}` and persists to `settings` key `homepage_hot_sale_visible`.
+  - `updateHotSaleVisibility()` (`POST /api/v1/admin/homepage/hot-sale-visibility`): Validates boolean payload `{"hot_sale_visible": true|false}` and persists to `settings` key `homepage_hot_sale_visible`, invalidating homepage cache tags immediately.
 - **`backend/app/Http/Controllers/Api/V1/CategoryController.php`**:
   - Removed image file validation and storage routines from `store()`, `update()`, and bulk operations. Sets `image_url` to `null`.
 - **`backend/app/Http/Resources/Api/V1/CategoryResource.php`**:

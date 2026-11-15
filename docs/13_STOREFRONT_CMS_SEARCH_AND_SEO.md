@@ -66,7 +66,7 @@ The storefront supports five canonical sorting modes evaluated via `ProductContr
 - **Dynamic Header Spacer & Zero-Gap Layout**:
   - The storefront header utilizes a dynamic height spacer in `Header.tsx` transitioning between `106px` (expanded search) and `58px` (compact) on mobile (`4.25rem` on desktop).
   - Scroll hysteresis thresholds (`y > 80` to collapse, `y <= 15` to expand) prevent rapid toggling or jitter.
-  - Navigation listeners reset the header to expanded state and scroll to top on route or search parameter changes, normalizing top spacing on `/search` and category browsing pages.
+  - Navigation listeners reset the header to expanded state and scroll to top strictly on cross-page route transitions (`pathname` changes), while preserving the customer's in-page scroll position during filter, sorting, or pagination query parameter updates on `/search`.
 
 ---
 
