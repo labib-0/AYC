@@ -124,8 +124,11 @@ class CommercialInvoiceConsistencyTest extends TestCase
 
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(0.00, $payload['financials']['paid_amount']);
+        // $300 shipping is confirmed and settled on the CI document ($4,980 total, $300 settled shipping, $4,680 merchandise balance due)
+        $this->assertEquals(300.00, $payload['financials']['paid_amount']);
         $this->assertEquals(4680.00, $payload['financials']['balance_due']);
+        $this->assertEquals(0.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(4680.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PAYMENT PENDING', $payload['financials']['payment_status'] ?? $payload['payment_status']);
         $this->assertFalse($payload['is_payment_verified']);
 
@@ -133,14 +136,14 @@ class CommercialInvoiceConsistencyTest extends TestCase
 
         $this->assertStringContainsString('COMMERCIAL INVOICE', $html);
         $this->assertStringContainsString('Amount Paid:', $html);
-        $this->assertStringContainsString('$0.00', $html);
+        $this->assertStringContainsString('$300.00', $html);
         $this->assertStringContainsString('Balance Due:', $html);
         $this->assertStringContainsString('$4,680.00', $html);
         $this->assertStringContainsString('PAYMENT PENDING', $html);
     }
 
     /**
-     * Test 2: Partial payment — Amount Paid equals verified payment sum, remaining balance accurate, not marked fully paid.
+     * Test 2: Partial payment — Amount Paid equals verified payment sum plus confirmed shipping, remaining balance accurate, not marked fully paid.
      */
     public function test_02_partial_payment_updates_amount_paid_and_balance_due(): void
     {
@@ -162,14 +165,17 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(1800.00, $payload['financials']['paid_amount']);
-        $this->assertEquals(2880.00, $payload['financials']['balance_due']); // 4680 - 1800 = 2880
+        // CI Amount Paid = $1,800 verified merchandise + $300 settled shipping = $2,100
+        $this->assertEquals(2100.00, $payload['financials']['paid_amount']);
+        $this->assertEquals(2880.00, $payload['financials']['balance_due']); // 4980 - 2100 = 2880
+        $this->assertEquals(1800.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(2880.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PARTIAL', $payload['payment_status']);
         $this->assertFalse($payload['is_payment_verified']);
 
         $html = View::make('pdf.commercial-invoice', ['doc' => $payload])->render();
 
-        $this->assertStringContainsString('$1,800.00', $html);
+        $this->assertStringContainsString('$2,100.00', $html);
         $this->assertStringContainsString('Balance Due:', $html);
         $this->assertStringContainsString('$2,880.00', $html);
         $this->assertStringContainsString('PARTIAL', $html);
@@ -239,9 +245,11 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        // Must NOT be marked as paid
-        $this->assertEquals(0.00, $payload['financials']['paid_amount']);
+        // Must NOT be marked as paid (verified customer paid is 0.00; $300 settled shipping reflected in CI document amount paid)
+        $this->assertEquals(300.00, $payload['financials']['paid_amount']);
         $this->assertEquals(4680.00, $payload['financials']['balance_due']);
+        $this->assertEquals(0.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(4680.00, $payload['financials']['customer_balance_due']);
         $this->assertFalse($payload['is_payment_verified']);
 
         $html = View::make('pdf.commercial-invoice', ['doc' => $payload])->render();
@@ -249,6 +257,8 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $this->assertStringContainsString('UNVERIFIED-BUYER-REF-999', $html);
         $this->assertStringContainsString('Pending Buyer Account', $html);
         $this->assertStringContainsString('Pending Bank Int', $html);
+        $this->assertStringContainsString('Amount Paid:', $html);
+        $this->assertStringContainsString('$300.00', $html);
         $this->assertStringContainsString('Balance Due:', $html);
         $this->assertStringContainsString('$4,680.00', $html);
         $this->assertStringNotContainsString('status-paid', $html);
@@ -284,8 +294,11 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(0.00, $payload['financials']['paid_amount']);
+        // $300 shipping settled on CI; 0.00 verified customer paid
+        $this->assertEquals(300.00, $payload['financials']['paid_amount']);
         $this->assertEquals(4680.00, $payload['financials']['balance_due']);
+        $this->assertEquals(0.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(4680.00, $payload['financials']['customer_balance_due']);
         $this->assertFalse($payload['is_payment_verified']);
     }
 
@@ -325,8 +338,11 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(3500.00, $payload['financials']['paid_amount']); // 1500 + 2000 = 3500
-        $this->assertEquals(1180.00, $payload['financials']['balance_due']); // 4680 - 3500 = 1180
+        // Verified customer paid = 3500; CI Amount Paid = 3500 + 300 = 3800
+        $this->assertEquals(3800.00, $payload['financials']['paid_amount']);
+        $this->assertEquals(1180.00, $payload['financials']['balance_due']); // 4980 - 3800 = 1180
+        $this->assertEquals(3500.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(1180.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PARTIAL', $payload['payment_status']);
     }
 
@@ -367,9 +383,11 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        // Deduplication by transaction_id ensures it counts as 2,500.00, not 5,000.00
-        $this->assertEquals(2500.00, $payload['financials']['paid_amount']);
-        $this->assertEquals(2180.00, $payload['financials']['balance_due']); // 4680 - 2500 = 2180
+        // Deduplication by transaction_id ensures it counts as 2,500.00; CI Amount Paid = 2500 + 300 = 2800
+        $this->assertEquals(2800.00, $payload['financials']['paid_amount']);
+        $this->assertEquals(2180.00, $payload['financials']['balance_due']); // 4980 - 2800 = 2180
+        $this->assertEquals(2500.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(2180.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PARTIAL', $payload['payment_status']);
     }
 
@@ -582,7 +600,7 @@ class CommercialInvoiceConsistencyTest extends TestCase
     }
 
     /**
-     * Test 14: Scenario B — Partial payment with shipping: balance due is collectible minus paid (excluding shipping).
+     * Test 14: Scenario B — Partial payment with shipping: shipping settled on CI, merchandise balance outstanding.
      */
     public function test_14_partial_payment_ci_balance_with_shipping(): void
     {
@@ -610,13 +628,15 @@ class CommercialInvoiceConsistencyTest extends TestCase
 
         $this->assertEquals(1100.00, $payload['financials']['grand_total']);
         $this->assertEquals(1000.00, $payload['financials']['customer_collectible_total']);
-        $this->assertEquals(500.00, $payload['financials']['paid_amount']);
-        $this->assertEquals(500.00, $payload['financials']['balance_due']); // 1000 - 500 = 500 (NOT 600)
+        $this->assertEquals(600.00, $payload['financials']['paid_amount']); // 500 verified + 100 shipping settled
+        $this->assertEquals(500.00, $payload['financials']['balance_due']); // 1100 - 600 = 500 (unpaid merchandise)
+        $this->assertEquals(500.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(500.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PARTIAL', $payload['payment_status']);
     }
 
     /**
-     * Test 15: Scenario C — Unpaid order with shipping: balance due equals collectible total (excluding shipping).
+     * Test 15: Scenario C — Unpaid order with shipping: shipping settled on CI, full merchandise balance outstanding.
      */
     public function test_15_pending_payment_ci_balance_with_shipping(): void
     {
@@ -633,13 +653,15 @@ class CommercialInvoiceConsistencyTest extends TestCase
 
         $this->assertEquals(1100.00, $payload['financials']['grand_total']);
         $this->assertEquals(1000.00, $payload['financials']['customer_collectible_total']);
-        $this->assertEquals(0.00, $payload['financials']['paid_amount']);
-        $this->assertEquals(1000.00, $payload['financials']['balance_due']); // 1000 - 0 = 1000 (NOT 1100)
+        $this->assertEquals(100.00, $payload['financials']['paid_amount']); // 0 verified + 100 shipping settled
+        $this->assertEquals(1000.00, $payload['financials']['balance_due']); // 1100 - 100 = 1000 (merchandise unpaid)
+        $this->assertEquals(0.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(1000.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PAYMENT PENDING', $payload['payment_status']);
     }
 
     /**
-     * Test 16: Scenario D — Tax plus shipping: balance due strictly excludes shipping fee.
+     * Test 16: Scenario D — Tax plus shipping: shipping settled on CI, merchandise balance outstanding.
      */
     public function test_16_tax_plus_shipping_ci_balance(): void
     {
@@ -667,8 +689,10 @@ class CommercialInvoiceConsistencyTest extends TestCase
 
         $this->assertEquals(1150.00, $payload['financials']['grand_total']);
         $this->assertEquals(1050.00, $payload['financials']['customer_collectible_total']);
-        $this->assertEquals(800.00, $payload['financials']['paid_amount']);
-        $this->assertEquals(250.00, $payload['financials']['balance_due']); // 1050 - 800 = 250
+        $this->assertEquals(900.00, $payload['financials']['paid_amount']); // 800 verified + 100 shipping settled
+        $this->assertEquals(250.00, $payload['financials']['balance_due']); // 1150 - 900 = 250 (unpaid merchandise)
+        $this->assertEquals(800.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(250.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PARTIAL', $payload['payment_status']);
     }
 
@@ -694,8 +718,10 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(0.00, $payload['financials']['paid_amount']);
+        $this->assertEquals(300.00, $payload['financials']['paid_amount']); // 0 verified + 300 shipping settled
+        $this->assertEquals(0.00, $payload['financials']['customer_verified_paid_amount']);
         $this->assertEquals(4680.00, $payload['financials']['balance_due']);
+        $this->assertEquals(4680.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PAYMENT PENDING', $payload['payment_status']);
         $this->assertFalse($payload['is_payment_verified']);
     }
@@ -726,8 +752,10 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(0.00, $payload['financials']['paid_amount']);
+        $this->assertEquals(300.00, $payload['financials']['paid_amount']); // 0 verified + 300 shipping settled
+        $this->assertEquals(0.00, $payload['financials']['customer_verified_paid_amount']);
         $this->assertEquals(4680.00, $payload['financials']['balance_due']);
+        $this->assertEquals(4680.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('FAILED', $payload['payment_status']);
         $this->assertFalse($payload['is_payment_verified']);
     }
@@ -769,8 +797,11 @@ class CommercialInvoiceConsistencyTest extends TestCase
         $order->load('payments');
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(400.00, $payload['financials']['paid_amount']);
-        $this->assertEquals(600.00, $payload['financials']['balance_due']); // 1000 - 400 = 600
+        // 400 verified merchandise + 100 settled shipping = 500 CI amount paid
+        $this->assertEquals(500.00, $payload['financials']['paid_amount']);
+        $this->assertEquals(600.00, $payload['financials']['balance_due']); // 1100 - 500 = 600
+        $this->assertEquals(400.00, $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(600.00, $payload['financials']['customer_balance_due']);
         $this->assertEquals('PARTIAL', $payload['payment_status']);
         $this->assertFalse($payload['is_payment_verified']);
     }
@@ -795,8 +826,187 @@ class CommercialInvoiceConsistencyTest extends TestCase
 
         $payload = $this->ciService->generateForOrder($order);
 
-        $this->assertEquals(2500.00, $payload['financials']['paid_amount']);
+        // In legacy offline paid order, collectible is 2500, shipping is 150, total payable is 2650.
+        // CI amount paid reflects full settlement including settled shipping = 2650.00.
+        $this->assertEquals(2650.00, $payload['financials']['paid_amount']);
         $this->assertEquals(0.00, $payload['financials']['balance_due']);
+        $this->assertEquals('PAID', $payload['payment_status']);
+        $this->assertTrue($payload['is_payment_verified']);
+    }
+
+    /**
+     * Test 21: Exact Screenshot Acceptance Scenario — $180 shipping fee treated as settled on CI document.
+     * Merchandise: $4,865.50 (subtotal $5,260 - $394.50 discount), Shipping: $180, CI Total: $5,045.50.
+     * Customer Verified Payment: $4,865.50.
+     * CI Amount Paid: $5,045.50, CI Balance Due: $0.00, CI Status: PAID.
+     * Order payment ledger: $4,865.50, Order total_amount: $4,865.50, Order balance_due: $0.00.
+     */
+    public function test_21_exact_screenshot_acceptance_scenario_fully_settled_with_shipping(): void
+    {
+        $order = $this->createSyntheticOrder([
+            'subtotal' => 5260.00,
+            'discount_amount' => 394.50,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 180.00,
+            'total_amount' => 4865.50, // Customer collectible total strictly excludes shipping
+            'payment_status' => 'paid',
+        ]);
+
+        Payment::create([
+            'order_id' => $order->id,
+            'customer_id' => $order->user_id,
+            'transaction_id' => 'TXN-SCREENSHOT-ACCEPTANCE',
+            'amount' => 4865.50,
+            'currency' => 'USD',
+            'status' => 'confirmed',
+            'payment_method' => 'bank_transfer',
+            'payer_name' => 'International Wholesale Buyer',
+            'bank_name' => 'Citibank N.A.',
+            'confirmed_at' => now(),
+        ]);
+
+        $order->load('payments');
+        $payload = $this->ciService->generateForOrder($order);
+
+        // Commercial Invoice Document Settlement Figures
+        $this->assertEquals(5045.50, (float) $payload['financials']['grand_total']);
+        $this->assertEquals(5045.50, (float) $payload['financials']['total_payable']);
+        $this->assertEquals(5045.50, (float) $payload['financials']['paid_amount']);
+        $this->assertEquals(5045.50, (float) $payload['financials']['commercial_invoice_amount_paid']);
+        $this->assertEquals(0.00, (float) $payload['financials']['balance_due']);
+        $this->assertEquals(0.00, (float) $payload['financials']['commercial_invoice_balance_due']);
+        $this->assertEquals(180.00, (float) $payload['financials']['commercial_invoice_shipping_settled_amount']);
+        $this->assertEquals('PAID', $payload['payment_status']);
+        $this->assertTrue($payload['is_payment_verified']);
+
+        // Actual Customer Payment Ledger & Order Figures (Strictly Unaltered)
+        $this->assertEquals(4865.50, (float) $payload['financials']['customer_collectible_total']);
+        $this->assertEquals(4865.50, (float) $payload['financials']['customer_verified_paid_amount']);
+        $this->assertEquals(0.00, (float) $payload['financials']['customer_balance_due']);
+        $this->assertEquals(4865.50, (float) $order->total_amount);
+
+        // Verify HTML Rendering in Dompdf Blade template
+        $html = View::make('pdf.commercial-invoice', ['doc' => $payload])->render();
+        $this->assertStringContainsString('TOTAL PAYABLE:', $html);
+        $this->assertStringContainsString('$5,045.50 USD', $html);
+        $this->assertStringContainsString('Amount Paid:', $html);
+        $this->assertStringContainsString('$5,045.50', $html);
+        $this->assertStringNotContainsString('Balance Due:', $html); // Balance Due row strictly omitted
+        $this->assertStringContainsString('PAID', $html);
+    }
+
+    /**
+     * Test 22: Partial Payment Acceptance Scenario — $1,000 collectible, $100 shipping, $500 paid.
+     * CI Total: $1,100, CI Amount Paid: $600 ($500 + $100), CI Balance Due: $500.
+     */
+    public function test_22_partial_payment_acceptance_scenario(): void
+    {
+        $order = $this->createSyntheticOrder([
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 100.00,
+            'total_amount' => 1000.00,
+            'payment_status' => 'partial',
+        ]);
+
+        Payment::create([
+            'order_id' => $order->id,
+            'customer_id' => $order->user_id,
+            'transaction_id' => 'TXN-PARTIAL-ACCEPTANCE',
+            'amount' => 500.00,
+            'currency' => 'USD',
+            'status' => 'confirmed',
+            'payment_method' => 'bank_transfer',
+            'confirmed_at' => now(),
+        ]);
+
+        $order->load('payments');
+        $payload = $this->ciService->generateForOrder($order);
+
+        $this->assertEquals(1100.00, (float) $payload['financials']['total_payable']);
+        $this->assertEquals(600.00, (float) $payload['financials']['paid_amount']);
+        $this->assertEquals(500.00, (float) $payload['financials']['balance_due']);
+        $this->assertEquals('PARTIAL', $payload['payment_status']);
+        $this->assertFalse($payload['is_payment_verified']);
+
+        // Check HTML renders Balance Due: $500.00
+        $html = View::make('pdf.commercial-invoice', ['doc' => $payload])->render();
+        $this->assertStringContainsString('TOTAL PAYABLE:', $html);
+        $this->assertStringContainsString('$1,100.00 USD', $html);
+        $this->assertStringContainsString('Amount Paid:', $html);
+        $this->assertStringContainsString('$600.00', $html);
+        $this->assertStringContainsString('Balance Due:', $html);
+        $this->assertStringContainsString('$500.00', $html);
+        $this->assertStringContainsString('PARTIAL', $html);
+    }
+
+    /**
+     * Test 23: Pending Payment Acceptance Scenario — $1,000 collectible, $100 shipping, $0 paid.
+     * CI Total: $1,100, CI Amount Paid: $100 ($0 + $100), CI Balance Due: $1,000, Status: PAYMENT PENDING.
+     */
+    public function test_23_pending_payment_acceptance_scenario(): void
+    {
+        $order = $this->createSyntheticOrder([
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 100.00,
+            'total_amount' => 1000.00,
+            'payment_status' => 'pending',
+        ]);
+
+        $payload = $this->ciService->generateForOrder($order);
+
+        $this->assertEquals(1100.00, (float) $payload['financials']['total_payable']);
+        $this->assertEquals(100.00, (float) $payload['financials']['paid_amount']);
+        $this->assertEquals(1000.00, (float) $payload['financials']['balance_due']);
+        $this->assertEquals('PAYMENT PENDING', $payload['payment_status']);
+        $this->assertFalse($payload['is_payment_verified']);
+
+        // HTML rendering
+        $html = View::make('pdf.commercial-invoice', ['doc' => $payload])->render();
+        $this->assertStringContainsString('TOTAL PAYABLE:', $html);
+        $this->assertStringContainsString('$1,100.00 USD', $html);
+        $this->assertStringContainsString('Amount Paid:', $html);
+        $this->assertStringContainsString('$100.00', $html);
+        $this->assertStringContainsString('Balance Due:', $html);
+        $this->assertStringContainsString('$1,000.00', $html);
+        $this->assertStringContainsString('PAYMENT PENDING', $html);
+    }
+
+    /**
+     * Test 24: Zero Shipping Fee Scenario — $1,000 collectible, $0 shipping.
+     * CI Total: $1,000, Paid: $1,000 -> CI Amount Paid: $1,000, Balance Due: $0.00, Status: PAID.
+     */
+    public function test_24_zero_shipping_fee_scenario(): void
+    {
+        $order = $this->createSyntheticOrder([
+            'subtotal' => 1000.00,
+            'discount_amount' => 0.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 1000.00,
+            'payment_status' => 'paid',
+        ]);
+
+        Payment::create([
+            'order_id' => $order->id,
+            'customer_id' => $order->user_id,
+            'transaction_id' => 'TXN-ZERO-SHIP',
+            'amount' => 1000.00,
+            'currency' => 'USD',
+            'status' => 'confirmed',
+            'payment_method' => 'bank_transfer',
+            'confirmed_at' => now(),
+        ]);
+
+        $order->load('payments');
+        $payload = $this->ciService->generateForOrder($order);
+
+        $this->assertEquals(1000.00, (float) $payload['financials']['total_payable']);
+        $this->assertEquals(1000.00, (float) $payload['financials']['paid_amount']);
+        $this->assertEquals(0.00, (float) $payload['financials']['balance_due']);
         $this->assertEquals('PAID', $payload['payment_status']);
         $this->assertTrue($payload['is_payment_verified']);
     }

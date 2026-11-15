@@ -90,6 +90,10 @@ class MarketingRbacAndSeoTest extends TestCase
         $this->getJson('/api/v1/admin/marketing/overview')->assertStatus(401);
         $this->getJson('/api/v1/admin/marketing/seo')->assertStatus(401);
         $this->putJson('/api/v1/admin/marketing/seo', [])->assertStatus(401);
+        $this->getJson('/api/v1/admin/marketing/google-verification')->assertStatus(401);
+        $this->putJson('/api/v1/admin/marketing/google-verification', [])->assertStatus(401);
+        $this->getJson('/api/v1/admin/marketing/google-tags')->assertStatus(401);
+        $this->putJson('/api/v1/admin/marketing/google-tags', [])->assertStatus(401);
     }
 
     public function test_customer_user_is_forbidden(): void
@@ -99,6 +103,10 @@ class MarketingRbacAndSeoTest extends TestCase
         $this->getJson('/api/v1/admin/marketing/overview')->assertStatus(403);
         $this->getJson('/api/v1/admin/marketing/seo')->assertStatus(403);
         $this->putJson('/api/v1/admin/marketing/seo', [])->assertStatus(403);
+        $this->getJson('/api/v1/admin/marketing/google-verification')->assertStatus(403);
+        $this->putJson('/api/v1/admin/marketing/google-verification', [])->assertStatus(403);
+        $this->getJson('/api/v1/admin/marketing/google-tags')->assertStatus(403);
+        $this->putJson('/api/v1/admin/marketing/google-tags', [])->assertStatus(403);
     }
 
     public function test_unauthorized_admin_without_marketing_permissions_is_forbidden(): void
@@ -112,6 +120,10 @@ class MarketingRbacAndSeoTest extends TestCase
             'seo_meta_description' => 'Test Description',
             'seo_canonical_domain' => 'https://ayaanclothing.com',
         ])->assertStatus(403);
+        $this->getJson('/api/v1/admin/marketing/google-verification')->assertStatus(403);
+        $this->putJson('/api/v1/admin/marketing/google-verification', ['google_search_console_verification' => 'test'])->assertStatus(403);
+        $this->getJson('/api/v1/admin/marketing/google-tags')->assertStatus(403);
+        $this->putJson('/api/v1/admin/marketing/google-tags', ['head_code' => 'test'])->assertStatus(403);
     }
 
     public function test_super_admin_has_full_read_and_write_access(): void
@@ -183,5 +195,90 @@ class MarketingRbacAndSeoTest extends TestCase
             'seo_canonical_domain' => 'javascript:alert(1)',
         ]);
         $res->assertStatus(422);
+    }
+
+    public function test_overview_returns_seo_only_without_active_coupons(): void
+    {
+        Sanctum::actingAs($this->marketingViewer);
+
+        $res = $this->getJson('/api/v1/admin/marketing/overview');
+        $res->assertStatus(200);
+
+        // Catalog SEO must NOT contain active_coupons
+        $catalogSeo = $res->json('data.catalog_seo');
+        $this->assertArrayNotHasKey('active_coupons', $catalogSeo);
+        $this->assertArrayHasKey('product_seo_percentage', $catalogSeo);
+        $this->assertArrayHasKey('category_seo_percentage', $catalogSeo);
+
+        // Indexing must contain tracking and verification indicators
+        $indexing = $res->json('data.indexing');
+        $this->assertArrayHasKey('google_tags_configured', $indexing);
+        $this->assertArrayHasKey('google_verification_configured', $indexing);
+    }
+
+    public function test_marketing_viewer_can_read_google_verification_and_tags(): void
+    {
+        SystemSetting::setGoogleSearchConsoleVerification('viewer-read-token');
+        SystemSetting::setGoogleTags('/* head */', '/* body */');
+
+        Sanctum::actingAs($this->marketingViewer);
+
+        $gscRes = $this->getJson('/api/v1/admin/marketing/google-verification');
+        $gscRes->assertStatus(200)
+            ->assertJsonPath('data.google_search_console_verification', 'viewer-read-token')
+            ->assertJsonPath('data.is_configured', true);
+
+        $tagsRes = $this->getJson('/api/v1/admin/marketing/google-tags');
+        $tagsRes->assertStatus(200)
+            ->assertJsonPath('data.head_code', '/* head */')
+            ->assertJsonPath('data.body_code', '/* body */')
+            ->assertJsonPath('data.is_head_configured', true)
+            ->assertJsonPath('data.is_body_configured', true);
+    }
+
+    public function test_marketing_manager_can_update_google_verification_without_homepage_permission(): void
+    {
+        Sanctum::actingAs($this->marketingManager);
+
+        $res = $this->putJson('/api/v1/admin/marketing/google-verification', [
+            'google_search_console_verification' => '<meta name="google-site-verification" content="dedicated-mktg-token-99" />',
+        ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('data.google_search_console_verification', 'dedicated-mktg-token-99');
+
+        $this->assertEquals('dedicated-mktg-token-99', SystemSetting::getGoogleSearchConsoleVerification());
+    }
+
+    public function test_marketing_manager_cannot_update_google_tags_without_settings_edit(): void
+    {
+        Sanctum::actingAs($this->marketingManager);
+
+        // Strict security invariant: Executable tracking snippets require settings.edit or super-admin!
+        $res = $this->putJson('/api/v1/admin/marketing/google-tags', [
+            'head_code' => '<script>alert("not-allowed")</script>',
+        ]);
+
+        $res->assertStatus(403);
+    }
+
+    public function test_super_admin_can_update_google_tags_via_marketing_endpoint(): void
+    {
+        Sanctum::actingAs($this->superAdmin);
+
+        $headSnippet = '<!-- Global site tag -->';
+        $bodySnippet = '<!-- Google Tag Manager Body -->';
+
+        $res = $this->putJson('/api/v1/admin/marketing/google-tags', [
+            'head_code' => $headSnippet,
+            'body_code' => $bodySnippet,
+        ]);
+
+        $res->assertStatus(200)
+            ->assertJsonPath('data.head_code', $headSnippet)
+            ->assertJsonPath('data.body_code', $bodySnippet);
+
+        $this->assertEquals($headSnippet, SystemSetting::getGoogleTagHeadCode());
+        $this->assertEquals($bodySnippet, SystemSetting::getGoogleTagBodyCode());
     }
 }

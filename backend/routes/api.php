@@ -755,6 +755,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
                 ->middleware('permission:marketing.view');
             Route::put('/seo', [MarketingController::class, 'updateSeoSettings'])
                 ->middleware('permission:marketing.manage');
+            Route::get('/google-verification', [MarketingController::class, 'getGoogleVerification'])
+                ->middleware('permission:marketing.view');
+            Route::match(['put', 'post'], '/google-verification', [MarketingController::class, 'updateGoogleVerification'])
+                ->middleware('permission:marketing.manage');
+            Route::get('/google-tags', [MarketingController::class, 'getGoogleTags'])
+                ->middleware('permission:marketing.view');
+            Route::match(['put', 'post'], '/google-tags', [MarketingController::class, 'updateGoogleTags']);
         });
 
         // Admin Storefront CMS Pages Management

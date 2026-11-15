@@ -14,6 +14,9 @@ import {
   Terminal,
 } from "lucide-react";
 import { homepageService } from "@/services/homepage.service";
+import { marketingService } from "@/services/marketing.service";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { ADMIN_PERMISSIONS } from "@/lib/permissions";
 import { ApiError } from "@/services/api-client";
 
 interface GoogleTagsManagerProps {
@@ -33,6 +36,10 @@ export function GoogleTagsManager({
   showToast,
   disabled = false,
 }: GoogleTagsManagerProps) {
+  const { can, isSuperAdmin } = useAdminAuth();
+  const canEditTags = isSuperAdmin || can(ADMIN_PERMISSIONS.SETTINGS_EDIT);
+  const effectiveDisabled = disabled || !canEditTags;
+
   // Saved server state
   const [savedHeadCode, setSavedHeadCode] = useState<string>(initialHeadCode || "");
   const [savedBodyCode, setSavedBodyCode] = useState<string>(initialBodyCode || "");
@@ -51,7 +58,12 @@ export function GoogleTagsManager({
     const fetchTags = async () => {
       try {
         setIsLoading(true);
-        const res = await homepageService.getGoogleTags();
+        let res: { head_code: string | null; body_code: string | null };
+        try {
+          res = await marketingService.getGoogleTags();
+        } catch {
+          res = await homepageService.getGoogleTags();
+        }
         if (!mounted) return;
         const loadedHead = res.head_code || "";
         const loadedBody = res.body_code || "";
@@ -137,7 +149,12 @@ export function GoogleTagsManager({
     setIsSaving(true);
     try {
       const payload = scope === "head" ? { head_code: null } : { body_code: null };
-      const res = await homepageService.updateGoogleTags(payload);
+      let res: { head_code: string | null; body_code: string | null };
+      try {
+        res = await marketingService.updateGoogleTags(payload);
+      } catch {
+        res = await homepageService.updateGoogleTags(payload);
+      }
       if (scope === "head") {
         const newHead = res.head_code || "";
         setSavedHeadCode(newHead);
@@ -167,7 +184,11 @@ export function GoogleTagsManager({
 
     setIsSaving(true);
     try {
-      await homepageService.updateGoogleTags({ head_code: null, body_code: null });
+      try {
+        await marketingService.updateGoogleTags({ head_code: null, body_code: null });
+      } catch {
+        await homepageService.updateGoogleTags({ head_code: null, body_code: null });
+      }
       setSavedHeadCode("");
       setSavedBodyCode("");
       setHeadCode("");
@@ -220,7 +241,12 @@ export function GoogleTagsManager({
         }
       }
 
-      const res = await homepageService.updateGoogleTags(payload);
+      let res: { head_code: string | null; body_code: string | null };
+      try {
+        res = await marketingService.updateGoogleTags(payload);
+      } catch {
+        res = await homepageService.updateGoogleTags(payload);
+      }
       const newHead = res.head_code || "";
       const newBody = res.body_code || "";
 
@@ -254,10 +280,8 @@ export function GoogleTagsManager({
                 <h2 className="text-sm sm:text-base font-semibold tracking-tight text-foreground truncate">
                   Google Tags &amp; Tracking
                 </h2>
-                <div
-                  data-testid="google-tags-badges"
-                  className="flex flex-col sm:flex-row sm:items-center items-start gap-1 sm:gap-1.5"
-                >
+                <div data-testid="google-tags-badges">
+                  <div className="flex flex-col sm:flex-row sm:items-center items-start gap-1 sm:gap-1.5">
                   {isHeadConfigured ? (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 w-fit shrink-0">
                       <CheckCircle2 size={10} />
@@ -280,6 +304,7 @@ export function GoogleTagsManager({
                   )}
                 </div>
               </div>
+            </div>
               <p className="text-xs text-muted-foreground mt-1 sm:mt-0.5">
                 Configure Google tag (gtag.js), Google Analytics 4, and Google Tag Manager snippets without editing source code.
               </p>
@@ -296,7 +321,7 @@ export function GoogleTagsManager({
                 type="button"
                 data-testid="btn-reset-tags"
                 onClick={() => handleReset("all")}
-                disabled={isSaving || disabled}
+                disabled={isSaving || effectiveDisabled}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 w-full sm:w-auto"
                 title="Cancel and revert unsaved changes"
               >
@@ -310,7 +335,7 @@ export function GoogleTagsManager({
                 type="button"
                 data-testid="btn-clear-tags"
                 onClick={handleClearAll}
-                disabled={isSaving || disabled}
+                disabled={isSaving || effectiveDisabled}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-border bg-card text-muted-foreground hover:text-red-600 hover:border-red-500/30 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50 w-full sm:w-auto"
                 title="Clear both tracking snippets"
               >
@@ -323,9 +348,9 @@ export function GoogleTagsManager({
               type="button"
               data-testid="btn-save-tags"
               onClick={() => handleSave("all")}
-              disabled={isSaving || !isDirty || hasOversizedField || disabled}
+              disabled={isSaving || !isDirty || hasOversizedField || effectiveDisabled}
               className={`inline-flex items-center justify-center gap-1.5 px-4 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer w-full sm:w-auto ${
-                isDirty && !hasOversizedField
+                isDirty && !hasOversizedField && !effectiveDisabled
                   ? "bg-primary text-primary-foreground shadow-xs hover:opacity-95"
                   : "bg-secondary text-muted-foreground opacity-60 cursor-not-allowed"
               }`}
@@ -357,8 +382,13 @@ export function GoogleTagsManager({
             <p className="text-muted-foreground leading-relaxed">
               Tracking snippets configured here are injected directly into the public storefront HTML document.
               To preserve administrative security, scripts are strictly isolated and <strong>never executed</strong> inside the admin control panel.
-              Only authorized super-administrators can edit these settings.
+              Only authorized super-administrators and administrators with settings.edit permission can modify tracking scripts.
             </p>
+            {!canEditTags && (
+              <p className="text-amber-700 dark:text-amber-400 font-semibold pt-1">
+                You are currently in View-Only mode because your account does not hold the settings.edit permission.
+              </p>
+            )}
           </div>
         </div>
 
@@ -438,7 +468,7 @@ export function GoogleTagsManager({
                 rows={9}
                 value={headCode}
                 onChange={(e) => setHeadCode(e.target.value)}
-                disabled={isLoading || isSaving || disabled}
+                disabled={isLoading || isSaving || effectiveDisabled}
                 placeholder={`<!-- Google tag (gtag.js) -->\n<script async src="https://www.googletagmanager.com/gtag/js?id=G-XXXXXXXXXX"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}\n  gtag('js', new Date());\n  gtag('config', 'G-XXXXXXXXXX');\n</script>`}
                 className="w-full p-3 bg-transparent text-emerald-400 dark:text-emerald-400 font-mono text-xs leading-relaxed focus:outline-none resize-y selection:bg-emerald-500/30 selection:text-white"
                 spellCheck={false}
@@ -457,9 +487,9 @@ export function GoogleTagsManager({
                 <button
                   type="button"
                   onClick={() => handleSave("head")}
-                  disabled={isSaving || !isHeadDirty || isHeadOversized || disabled}
+                  disabled={isSaving || !isHeadDirty || isHeadOversized || effectiveDisabled}
                   className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer w-full sm:w-auto ${
-                    isHeadDirty && !isHeadOversized
+                    isHeadDirty && !isHeadOversized && !effectiveDisabled
                       ? "bg-primary text-primary-foreground shadow-xs hover:opacity-95"
                       : "bg-secondary text-muted-foreground opacity-60 cursor-not-allowed"
                   }`}
@@ -471,7 +501,7 @@ export function GoogleTagsManager({
                   <button
                     type="button"
                     onClick={() => handleReset("head")}
-                    disabled={isSaving || disabled}
+                    disabled={isSaving || effectiveDisabled}
                     className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground text-xs font-medium transition-all cursor-pointer w-full sm:w-auto"
                   >
                     <RotateCcw size={12} />
@@ -483,7 +513,7 @@ export function GoogleTagsManager({
                 <button
                   type="button"
                   onClick={() => handleClearSnippet("head")}
-                  disabled={isSaving || disabled}
+                  disabled={isSaving || effectiveDisabled}
                   className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-xs text-muted-foreground hover:text-red-600 hover:bg-red-500/10 transition-all cursor-pointer w-full sm:w-auto self-stretch sm:self-auto"
                 >
                   <Trash2 size={12} />
@@ -531,7 +561,7 @@ export function GoogleTagsManager({
                 rows={7}
                 value={bodyCode}
                 onChange={(e) => setBodyCode(e.target.value)}
-                disabled={isLoading || isSaving || disabled}
+                disabled={isLoading || isSaving || effectiveDisabled}
                 placeholder={`<!-- Google Tag Manager (noscript) -->\n<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-XXXXXXX"\nheight="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>\n<!-- End Google Tag Manager (noscript) -->`}
                 className="w-full p-3 bg-transparent text-emerald-400 dark:text-emerald-400 font-mono text-xs leading-relaxed focus:outline-none resize-y selection:bg-emerald-500/30 selection:text-white"
                 spellCheck={false}
@@ -550,9 +580,9 @@ export function GoogleTagsManager({
                 <button
                   type="button"
                   onClick={() => handleSave("body")}
-                  disabled={isSaving || !isBodyDirty || isBodyOversized || disabled}
+                  disabled={isSaving || !isBodyDirty || isBodyOversized || effectiveDisabled}
                   className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer w-full sm:w-auto ${
-                    isBodyDirty && !isBodyOversized
+                    isBodyDirty && !isBodyOversized && !effectiveDisabled
                       ? "bg-primary text-primary-foreground shadow-xs hover:opacity-95"
                       : "bg-secondary text-muted-foreground opacity-60 cursor-not-allowed"
                   }`}
@@ -564,7 +594,7 @@ export function GoogleTagsManager({
                   <button
                     type="button"
                     onClick={() => handleReset("body")}
-                    disabled={isSaving || disabled}
+                    disabled={isSaving || effectiveDisabled}
                     className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground text-xs font-medium transition-all cursor-pointer w-full sm:w-auto"
                   >
                     <RotateCcw size={12} />
@@ -576,7 +606,7 @@ export function GoogleTagsManager({
                 <button
                   type="button"
                   onClick={() => handleClearSnippet("body")}
-                  disabled={isSaving || disabled}
+                  disabled={isSaving || effectiveDisabled}
                   className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-xs text-muted-foreground hover:text-red-600 hover:bg-red-500/10 transition-all cursor-pointer w-full sm:w-auto self-stretch sm:self-auto"
                 >
                   <Trash2 size={12} />

@@ -58,32 +58,10 @@
     $grandTotal = (float) ($fin['grand_total'] ?? ($fin['total_payable'] ?? max(0, round($netMerchandise + $tax + $shipping, 2))));
     $collectibleTotal = (float) ($fin['customer_collectible_total'] ?? ($doc['customer_collectible_total'] ?? max(0, round($netMerchandise + $tax, 2))));
 
-    $paidAmount = (float) ($fin['paid_amount'] ?? ($doc['amount_paid'] ?? ($doc['paid_amount'] ?? 0)));
-    $rawDocStatus = strtoupper(trim((string) ($doc['payment_status'] ?? ($doc['payment_details']['payment_status'] ?? ($paidAmount >= $collectibleTotal ? 'PAID' : 'PAYMENT PENDING')))));
-
-    // Settlement and balance contract:
-    // Prioritize authoritative values prepared by CommercialInvoiceService.
-    // Shipping fee is strictly EXCLUDED from balance due; collectible total is the reference for settlement.
-    if (isset($fin['is_paid'])) {
-        $isPaid = (bool) $fin['is_paid'];
-        $balanceDue = (float) ($fin['balance_due'] ?? ($isPaid ? 0.00 : max(0.0, round($collectibleTotal - $paidAmount, 2))));
-        $paymentStatus = (string) ($fin['payment_status'] ?? ($isPaid ? 'PAID' : ($paidAmount > 0 ? 'PARTIAL' : 'PAYMENT PENDING')));
-    } else {
-        $isCustomerSettled = ($collectibleTotal > 0 && $paidAmount >= ($collectibleTotal - 0.0001));
-        if ($isCustomerSettled) {
-            $isPaid = true;
-            $balanceDue = 0.00;
-            $paymentStatus = 'PAID';
-        } elseif ($paidAmount > 0) {
-            $isPaid = false;
-            $balanceDue = (float) ($doc['balance_due'] ?? max(0.0, round($collectibleTotal - $paidAmount, 2)));
-            $paymentStatus = 'PARTIAL';
-        } else {
-            $isPaid = false;
-            $balanceDue = (float) ($doc['balance_due'] ?? max(0.0, round($collectibleTotal, 2)));
-            $paymentStatus = in_array($rawDocStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING'], true) ? 'PAYMENT PENDING' : str_replace('_', ' ', $rawDocStatus);
-        }
-    }
+    $paidAmount = (float) ($fin['commercial_invoice_amount_paid'] ?? ($fin['paid_amount'] ?? ($doc['amount_paid'] ?? ($doc['paid_amount'] ?? 0))));
+    $balanceDue = (float) ($fin['commercial_invoice_balance_due'] ?? ($fin['balance_due'] ?? max(0.0, round($grandTotal - $paidAmount, 2))));
+    $isPaid = (bool) ($fin['is_paid'] ?? ($balanceDue <= 0.0001));
+    $paymentStatus = (string) ($fin['commercial_invoice_payment_status'] ?? ($fin['payment_status'] ?? ($isPaid ? 'PAID' : ($paidAmount > 0 ? 'PARTIAL' : 'PAYMENT PENDING'))));
 
     $paymentMethod = $doc['payment_details']['payment_method'] ?? ($doc['paymentTerms'] ?? ($doc['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)'));
     $paymentTerms = $doc['paymentTerms'] ?? ($doc['payment_terms'] ?? ($isPaid ? '100% Confirmed Settlement' : 'Bank Wire Transfer (T/T Advance)'));

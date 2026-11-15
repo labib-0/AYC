@@ -681,11 +681,13 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $this->assertEquals(500.00, (float) $order->balance_due);
         $this->assertEquals('partial', $order->payment_status); // Strict Payment Integrity: NOT paid!
 
-        // Commercial Invoice must strictly exclude shipping fee from balance due
+        // Commercial Invoice must reflect shipping settlement in paid_amount ($500 + $100 = $600)
         $ciService = app(CommercialInvoiceService::class);
         $ci = $ciService->generateForOrder($order);
         $this->assertEquals(1100.00, (float) $ci['financials']['total_payable']);
-        $this->assertEquals(500.00, (float) $ci['financials']['paid_amount']);
+        $this->assertEquals(600.00, (float) $ci['financials']['paid_amount']);
+        $this->assertEquals(600.00, (float) $ci['financials']['commercial_invoice_amount_paid']);
+        $this->assertEquals(500.00, (float) $ci['financials']['customer_verified_paid_amount']);
         $this->assertEquals(500.00, (float) $ci['financials']['balance_due']);
         $this->assertEquals('PARTIAL', $ci['payment_status']);
     }
@@ -1129,12 +1131,14 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $this->assertEquals(0.00, (float) $order->balance_due);
         $this->assertEquals('paid', $order->payment_status);
 
-        // Commercial Invoice: total payable $4,941.60, shipping fee $250.00, balance due $0.00, payment status PAID
+        // Commercial Invoice: total payable $4,941.60, shipping fee $250.00, CI amount paid $4,941.60, balance due $0.00, payment status PAID
         $ciService = app(CommercialInvoiceService::class);
         $ci = $ciService->generateForOrder($order);
         $this->assertEquals('$250.00', $ci['financials']['shipping_fee_formatted']);
         $this->assertEquals(4941.60, (float) $ci['financials']['total_payable']);
-        $this->assertEquals(4691.60, (float) $ci['financials']['paid_amount']);
+        $this->assertEquals(4941.60, (float) $ci['financials']['paid_amount']); // Confirmed shipping settled on CI
+        $this->assertEquals(4941.60, (float) $ci['financials']['commercial_invoice_amount_paid']);
+        $this->assertEquals(4691.60, (float) $ci['financials']['customer_verified_paid_amount']);
         $this->assertEquals(0.00, (float) $ci['financials']['balance_due']);
         $this->assertEquals('PAID', $ci['payment_status']);
 

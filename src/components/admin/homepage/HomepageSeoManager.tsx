@@ -14,6 +14,7 @@ import {
   Code2,
 } from "lucide-react";
 import { homepageService } from "@/services/homepage.service";
+import { marketingService } from "@/services/marketing.service";
 import { CANONICAL_DOMAIN } from "@/lib/seo/config";
 
 interface HomepageSeoManagerProps {
@@ -179,7 +180,12 @@ export function HomepageSeoManager({
     setIsSaving(true);
     try {
       const cleanToken = parseResult.token.trim() || null;
-      const result = await homepageService.updateGoogleSearchConsoleVerification(cleanToken);
+      let result: string | null = null;
+      try {
+        result = await marketingService.updateGoogleVerification(cleanToken);
+      } catch {
+        result = await homepageService.updateGoogleSearchConsoleVerification(cleanToken);
+      }
       setSavedToken(result);
       setTokenInput(result || "");
       if (onSaveSuccess) {
@@ -187,8 +193,8 @@ export function HomepageSeoManager({
       }
       showToast(
         result
-          ? "Google Search Console verification code saved. Added to homepage <head>."
-          : "Google Search Console verification code removed from homepage.",
+          ? "Google Search Console verification code saved. Added to storefront <head>."
+          : "Google Search Console verification code removed from storefront.",
         "success"
       );
     } catch (err: unknown) {
@@ -203,7 +209,11 @@ export function HomepageSeoManager({
     if (!savedToken && !tokenInput) return;
     setIsSaving(true);
     try {
-      await homepageService.updateGoogleSearchConsoleVerification(null);
+      try {
+        await marketingService.updateGoogleVerification(null);
+      } catch {
+        await homepageService.updateGoogleSearchConsoleVerification(null);
+      }
       setSavedToken(null);
       setTokenInput("");
       if (onSaveSuccess) {
@@ -429,6 +439,17 @@ export function HomepageSeoManager({
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
+              <a
+                href={sitemapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-card border border-border text-foreground hover:bg-secondary/70 text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+                title="Open sitemap.xml in a new tab"
+              >
+                <ExternalLink size={13} />
+                <span>Open</span>
+              </a>
+
               <button
                 type="button"
                 onClick={handleCopySitemap}
@@ -476,7 +497,7 @@ export function HomepageSeoManager({
               <span>Google Search Console Submission Guidance</span>
             </div>
             <p className="text-muted-foreground leading-relaxed">
-              In Google Search Console under <strong>Sitemaps &rarr; Add a new sitemap</strong>, the origin prefix <code className="bg-secondary px-1 py-0.5 rounded text-foreground font-mono">{`${CANONICAL_DOMAIN}/`}</code> is already fixed by Google. Enter only <strong className="text-foreground font-mono">sitemap.xml</strong> (do <em>not</em> type a leading slash <code className="bg-secondary px-1 py-0.5 rounded text-foreground font-mono">/</code> or the full domain, as entering a leading slash produces a double-slash URL like <code className="bg-secondary px-1 py-0.5 rounded text-foreground font-mono">{"//sitemap.xml"}</code> resulting in a fetch redirect error).
+              In Google Search Console under <strong>Sitemaps &rarr; Add a new sitemap</strong>, enter only <strong className="text-foreground font-mono">sitemap.xml</strong> without a leading slash. The domain prefix is already provided by Google.
             </p>
           </div>
         </div>

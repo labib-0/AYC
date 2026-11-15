@@ -16,8 +16,6 @@ import {
   BannerContentForm,
   HomepageTickerManager,
   BangladeshStorefrontAccessCard,
-  HomepageSeoManager,
-  GoogleTagsManager,
   HomepageFooterManager,
   HomepageBeneficiaryManager,
   HomepageFaqManager,
@@ -44,9 +42,6 @@ export default function AdminHomepageManagement() {
   const [activeBanner, setActiveBanner] = useState<HomepageBannerModel | null>(null);
   const [tickerItems, setTickerItems] = useState<HomepageTickerItem[]>([]);
   const [savedTickerItems, setSavedTickerItems] = useState<HomepageTickerItem[]>([]);
-  const [googleVerificationCode, setGoogleVerificationCode] = useState<string | null>(null);
-  const [googleTagHeadCode, setGoogleTagHeadCode] = useState<string | null>(null);
-  const [googleTagBodyCode, setGoogleTagBodyCode] = useState<string | null>(null);
 
   // Footer & Content Management State
   const [footerDescription, setFooterDescription] = useState<string>("");
@@ -114,9 +109,6 @@ export default function AdminHomepageManagement() {
       setActiveBanner(data.banner);
       setTickerItems(data.ticker_items || []);
       setSavedTickerItems(data.ticker_items || []);
-      setGoogleVerificationCode(data.google_search_console_verification || null);
-      setGoogleTagHeadCode(data.google_tag_head_code || null);
-      setGoogleTagBodyCode(data.google_tag_body_code || null);
 
       if (data.footer_description) setFooterDescription(data.footer_description);
       if (data.office_address) {
@@ -410,26 +402,6 @@ export default function AdminHomepageManagement() {
 
         {/* Storefront Access Control */}
         <BangladeshStorefrontAccessCard
-          showToast={showToast}
-          disabled={saving}
-        />
-
-        {/* SEO & Google Search Console */}
-        <HomepageSeoManager
-          initialVerificationCode={googleVerificationCode}
-          onSaveSuccess={(token) => setGoogleVerificationCode(token)}
-          showToast={showToast}
-          disabled={saving}
-        />
-
-        {/* Google Tags & Tracking (Head Code & Body Code) */}
-        <GoogleTagsManager
-          initialHeadCode={googleTagHeadCode}
-          initialBodyCode={googleTagBodyCode}
-          onSaveSuccess={(head, body) => {
-            setGoogleTagHeadCode(head);
-            setGoogleTagBodyCode(body);
-          }}
           showToast={showToast}
           disabled={saving}
         />

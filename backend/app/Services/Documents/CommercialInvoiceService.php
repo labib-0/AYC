@@ -25,7 +25,7 @@ class CommercialInvoiceService
      *     payment_date: ?string
      * }
      */
-    public function resolvePaymentAccounting(Order $order, float $totalPayable, ?float $collectibleTotal = null): array
+    public function resolvePaymentAccounting(Order $order, float $totalPayable, ?float $collectibleTotal = null, float $shippingFee = 0.0): array
     {
         $order->loadMissing(['payments', 'user']);
 
@@ -51,8 +51,16 @@ class CommercialInvoiceService
         $hasPaymentLedger = $order->payments && $order->payments->isNotEmpty();
 
         $collectibleTarget = $collectibleTotal ?? $totalPayable;
+        $shippingSettled = max(0.00, round(
+            $shippingFee > 0.0
+                ? $shippingFee
+                : (($totalPayable > $collectibleTarget)
+                    ? ($totalPayable - $collectibleTarget)
+                    : (float) ($order->shipping_cost ?? 0.0)),
+            2
+        ));
 
-        // Authoritative Amount Paid Resolution:
+        // Authoritative Actual Customer Amount Paid Resolution:
         // Priority 1: Verified transactions ledger (status IN confirmed, succeeded, paid, settled)
         // Priority 2: Admin-audited order payment_details snapshot confirmed by admin (ONLY when NO ledger records exist)
         // Priority 3: Explicit order.paid_amount column (ONLY when NO ledger records exist)
@@ -72,29 +80,36 @@ class CommercialInvoiceService
             $paidAmount = 0.00;
         }
 
-        // Authoritative Settlement Status:
-        // An order is settled if and only if verified paid amount satisfies the customer collectible total.
-        // A stale order-level status string MUST NOT override the ledger.
-        $isCustomerSettled = ($collectibleTarget > 0 && $paidAmount >= ($collectibleTarget - 0.0001));
+        $actualVerifiedPaid = round($paidAmount, 2);
 
-        // Strict Balance Due Contract:
-        // balance_due = max(0, round(customer_collectible_total - verified_paid_amount, 2))
-        // Shipping fee is EXCLUDED from balance due in every branch.
-        if ($isCustomerSettled) {
-            $paymentStatus = 'PAID';
+        // Actual Customer Collectible Accounting (AYAAN Ledger Balance):
+        // Governs: orders.total_amount, customer balance due, admin order payment status, customer checkout.
+        // Rule: Shipping fee is strictly EXCLUDED from customer collectible balance due in all branches.
+        $customerBalanceDue = max(0.00, round($collectibleTarget - $actualVerifiedPaid, 2));
+        $isCustomerSettled = ($collectibleTarget > 0 && $actualVerifiedPaid >= ($collectibleTarget - 0.0001));
+
+        // Commercial Invoice Document Settlement Accounting (Document-Level Presentation):
+        // Rule: An admin-entered positive shipping fee is treated as confirmed and settled for the CI document.
+        // commercial_invoice_amount_paid = min(commercial_invoice_total, actual_verified_paid_amount + confirmed_shipping_fee)
+        // commercial_invoice_balance_due = max(0, commercial_invoice_total - commercial_invoice_amount_paid)
+        $ciTotal = max(0.00, round($totalPayable, 2));
+        $ciAmountPaid = min($ciTotal, round($actualVerifiedPaid + $shippingSettled, 2));
+        $ciBalanceDue = max(0.00, round($ciTotal - $ciAmountPaid, 2));
+
+        $isCiSettled = ($ciBalanceDue <= 0.0001) && ($collectibleTarget <= 0 || $actualVerifiedPaid >= ($collectibleTarget - 0.0001));
+
+        if ($isCiSettled) {
+            $ciPaymentStatus = 'PAID';
             $isPaid = true;
-            $balanceDue = 0.00;
-        } elseif ($paidAmount > 0) {
-            $balanceDue = max(0.00, round($collectibleTarget - $paidAmount, 2));
-            $paymentStatus = 'PARTIAL';
+        } elseif ($actualVerifiedPaid > 0) {
+            $ciPaymentStatus = 'PARTIAL';
             $isPaid = false;
         } else {
-            $balanceDue = max(0.00, round($collectibleTarget, 2));
             $rawStatus = strtoupper(trim((string) ($order->payment_status ?: 'PAYMENT_PENDING')));
             if (in_array($rawStatus, ['PENDING', 'UNPAID', 'PAYMENT_PENDING', 'PAID'], true)) {
-                $paymentStatus = 'PAYMENT PENDING';
+                $ciPaymentStatus = 'PAYMENT PENDING';
             } else {
-                $paymentStatus = str_replace('_', ' ', $rawStatus);
+                $ciPaymentStatus = str_replace('_', ' ', $rawStatus);
             }
             $isPaid = false;
         }
@@ -125,11 +140,24 @@ class CommercialInvoiceService
             ?: ($orderPaymentDetails['payment_method'] ?? 'Bank Wire Transfer (T/T Advance)'));
 
         return [
-            'amount_paid' => $paidAmount,
-            'balance_due' => $balanceDue,
-            'customer_collectible_total' => $collectibleTarget,
-            'payment_status' => $paymentStatus,
+            // Commercial Invoice Document Settlement Figures (Authoritative for CI Document & Presentation)
+            'amount_paid' => $ciAmountPaid,
+            'paid_amount' => $ciAmountPaid,
+            'balance_due' => $ciBalanceDue,
+            'payment_status' => $ciPaymentStatus,
             'is_paid' => $isPaid,
+            'commercial_invoice_amount_paid' => $ciAmountPaid,
+            'commercial_invoice_balance_due' => $ciBalanceDue,
+            'commercial_invoice_total' => $ciTotal,
+            'commercial_invoice_shipping_settled_amount' => $shippingSettled,
+            'commercial_invoice_payment_status' => $ciPaymentStatus,
+
+            // Actual Customer Payment Ledger Figures (Strictly Unaltered for AYAAN & Orders)
+            'customer_verified_paid_amount' => $actualVerifiedPaid,
+            'customer_collectible_total' => $collectibleTarget,
+            'customer_balance_due' => $customerBalanceDue,
+
+            // Buyer & Reference Metadata
             'payer_name' => $payerName,
             'payer_bank_name' => $payerBankName,
             'transaction_id' => $transactionId,
@@ -363,7 +391,7 @@ class CommercialInvoiceService
         $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
-        $accounting = $this->resolvePaymentAccounting($order, $totalPayable, $collectibleTotal);
+        $accounting = $this->resolvePaymentAccounting($order, $totalPayable, $collectibleTotal, $shipping);
 
         $currency = $order->currency ?: ($docDefaults['currency'] ?? 'USD');
 
@@ -420,9 +448,17 @@ class CommercialInvoiceService
                 'coupon_discount_amount' => (float) ($order->coupon_discount_amount ?? max(0, $discount - (float) ($order->manual_discount_amount ?? 0))),
                 'manual_discount_amount' => (float) ($order->manual_discount_amount ?? 0),
                 'customer_collectible_total' => $collectibleTotal,
-                'paid_amount' => $accounting['amount_paid'],
-                'balance_due' => $accounting['balance_due'],
-                'payment_status' => $accounting['payment_status'],
+                'customer_verified_paid_amount' => $accounting['customer_verified_paid_amount'],
+                'customer_balance_due' => $accounting['customer_balance_due'],
+                'commercial_invoice_shipping_settled_amount' => $accounting['commercial_invoice_shipping_settled_amount'],
+                'commercial_invoice_amount_paid' => $accounting['commercial_invoice_amount_paid'],
+                'commercial_invoice_balance_due' => $accounting['commercial_invoice_balance_due'],
+                'commercial_invoice_total' => $accounting['commercial_invoice_total'],
+                'commercial_invoice_payment_status' => $accounting['commercial_invoice_payment_status'],
+                'paid_amount' => $accounting['commercial_invoice_amount_paid'],
+                'amount_paid' => $accounting['commercial_invoice_amount_paid'],
+                'balance_due' => $accounting['commercial_invoice_balance_due'],
+                'payment_status' => $accounting['commercial_invoice_payment_status'],
                 'grand_total' => $totalPayable,
                 'total_payable' => $totalPayable,
             ],
@@ -609,7 +645,7 @@ class CommercialInvoiceService
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         if ($quotation->convertedOrder) {
-            $accounting = $this->resolvePaymentAccounting($quotation->convertedOrder, $totalPayable, $collectibleTotal);
+            $accounting = $this->resolvePaymentAccounting($quotation->convertedOrder, $totalPayable, $collectibleTotal, $shipping);
         } else {
             $isPaid = in_array(strtoupper((string) $quotation->status), ['PAID', 'CONFIRMED'], true)
                 || (string) $quotation->payment_status === 'paid';
