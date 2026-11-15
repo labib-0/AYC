@@ -139,12 +139,28 @@ During the cleanup audit and subsequent forensic reconciliation, the exact relat
    - **Public storage**: `/var/www/ayaan/shared/storage/app/public/categories/` is now cleanly empty (0 files).
    - **Product media integrity**: 1,585 product files in `/storage/app/public/products/` and 1,577 records in `product_images` remain 100% intact.
 
-### Asset & Database Restoration Procedure
-If category image restoration is ever formally requested, the complete process is:
-1. **File Restoration**:
+### Selective Asset & Database Restoration Procedure
+If category image restoration is ever formally requested, the selective, non-destructive process is:
+1. **Selective File Restoration (Exact 5 Category-Owned Files Only)**:
+   Do NOT wildcard-copy all files. Only copy the 5 verified category-owned WebP files, isolating the 4 orphaned historical uploads and leaving all `/storage/products/` assets completely untouched:
    ```bash
-   cp -p /var/www/ayaan/shared/storage/app/private/backups/categories/*.webp /var/www/ayaan/shared/storage/app/public/categories/
-   chown -R ayaan:ayaan /var/www/ayaan/shared/storage/app/public/categories/
+   BACKUP_DIR="/var/www/ayaan/shared/storage/app/private/backups/categories"
+   TARGET_DIR="/var/www/ayaan/shared/storage/app/public/categories"
+
+   # Restore strictly the 5 active category files:
+   cp -p "$BACKUP_DIR/YrLugg9z2oA8uCVqpSF0N7axTonSPFus49FNJOyq.webp" "$TARGET_DIR/" # Category #3
+   cp -p "$BACKUP_DIR/1GuqbnYQwarYdMZSMYo3iJvzJccf3DpcGvlPJWcI.webp" "$TARGET_DIR/" # Category #4
+   cp -p "$BACKUP_DIR/fwEF9u6hF5USS0KFYRZQtftIdwCpCfm7Q4yrN4u6.webp" "$TARGET_DIR/" # Category #7
+   cp -p "$BACKUP_DIR/lj8GQX7umKjcDz6YsYf3OTUVjchCKfcNiYH1hkvH.webp" "$TARGET_DIR/" # Category #8
+   cp -p "$BACKUP_DIR/Xk6RiHB1mfqT9RmG55vtfHKpIbB3zXIlPqHIakXP.webp" "$TARGET_DIR/" # Category #9
+
+   # Set ownership
+   chown -R ayaan:ayaan "$TARGET_DIR"
+
+   # IMPORTANT SAFEGUARDS:
+   # - Do NOT copy the 4 orphaned historical uploads (1b0Bzt..., UaZIri..., W2RpC..., lDbeeB...).
+   # - Do NOT touch the 3 shared product image files in /storage/products/ (VFFAzh..., EcwHoH..., 93aoGi...), which belong to Products #1, #6, #71.
+   # - Category #6 uses an external Pexels CDN URL and requires zero local disk files.
    ```
 2. **Database Restoration**:
    ```sql
@@ -162,13 +178,15 @@ All automated test suites were executed and verified passing prior to deployment
 
 | Test Suite | Execution Command | Result |
 |---|---|---|
+| **Commercial Invoice Settlement & Hot Sale Audit** | `npx tsx tests/commercial-invoice-settlement-and-hot-sale-audit.test.ts` | **23 / 23 Passed** (100%) |
+| **Category Cleanup & Mobile UX** | `npx tsx tests/category-cleanup-and-hot-sale-mobile-ux.test.ts` | **19 / 19 Passed** (100%) |
 | **Hot Sale Visibility Control** | `npx tsx tests/admin-hot-sale-visibility-control.test.ts` | **14 / 14 Passed** (100%) |
-| **Category Cleanup & Mobile UX** | `npx tsx tests/category-cleanup-and-hot-sale-mobile-ux.test.ts` | **16 / 16 Passed** (100%) |
 | **Product Position & Serial Numbers** | `npx tsx tests/product-serial-number-and-position-sorting.test.ts` | **20 / 20 Passed** (100%) |
 | **Featured Products Reconciliation** | `npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts` | **7 / 7 Passed** (100%) |
 | **Storefront Featured Ordering** | `npx tsx tests/storefront-featured-products-ordering-cases.test.ts` | **10 / 10 Passed** (100%) |
 | **Admin Drag-and-Drop Reordering** | `npx tsx tests/admin-drag-drop-reorder.test.ts` | **14 / 14 Passed** (100%) |
 | **Production Deployment Guard** | `node --test tests/deploy-production-script.test.mjs` | **75 / 75 Passed** (100%) |
+| **Total Automated Unit / Integration Tests** | *Across all 8 authoritative suites above* | **182 / 182 Passed** (100%) |
 | **TypeScript Typecheck** | `npx tsc --noEmit` | **0 Errors** |
 | **Next.js Production Build** | `npm run build` | **65 / 65 Routes Compiled** |
 | **GitHub Actions CI (PR #45)** | Run `43691784905` | **All Checks Succeeded** |
