@@ -426,7 +426,7 @@ class ResetTestBusinessDataCommand extends Command
             'non_super_admins_total'   => User::withTrashed()->where('role', User::ROLE_ADMIN)->where('is_super_admin', false)->count(),
             'super_admins_total'       => User::withTrashed()->where('role', User::ROLE_ADMIN)->where('is_super_admin', true)->count(),
             'users_total'              => User::withTrashed()->count(),
-            'products'                 => Schema::hasTable('products') ? DB::table('products')->count() : 0,
+            'products'                 => Schema::hasTable('products') ? DB::table('products')->whereNull('deleted_at')->count() : 0,
             'variants'                 => Schema::hasTable('product_variants') ? DB::table('product_variants')->count() : 0,
             'categories'               => Schema::hasTable('categories') ? DB::table('categories')->count() : 0,
             'brands'                   => Schema::hasTable('brands') ? DB::table('brands')->count() : 0,
