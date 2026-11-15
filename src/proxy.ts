@@ -70,7 +70,7 @@ export async function proxy(request: NextRequest) {
   // Allow public account setup and password setting routes through
   if (url.pathname === '/admin/set-password' || url.pathname === '/admin/setup-account') {
     url.pathname = '/ayc/setup-account';
-    return NextResponse.rewrite(url);
+    return NextResponse.redirect(url);
   }
 
   // Retired legacy /admin: explicitly return 404 Not Found (Do NOT redirect to /ayc)
