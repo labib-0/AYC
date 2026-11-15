@@ -74,6 +74,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **35** | [`post-pr42-financial-and-payment-state-hardening-report.md`](./post-pr42-financial-and-payment-state-hardening-report.md) | Post-PR #42 Financial & Payment State Hardening | Commercial Invoice Balance Reconciliation, Subsequent Payment Review, Ledger Priority & Cache Verification | All Stakeholders, Tech Leads, Maintainers |
 | **36** | [`marketing-seo-workspace-and-ci-settlement-release-report.md`](./marketing-seo-workspace-and-ci-settlement-release-report.md) | Commercial Invoice Settlement & Marketing SEO Workspace Reorganization | Settled CI Shipping Presentation, Balance Due Row Suppression, SEO-Only Marketing Workspace & GSC/Tags Centralization | All Stakeholders, Tech Leads, Maintainers |
 | **37** | [`category-hot-sale-mobile-storefront-release-report.md`](./category-hot-sale-mobile-storefront-release-report.md) | Product Catalog, Hot Sale Architecture & Mobile Storefront UX Refactor | Random Hot Sale Decoupling, Category Text-Only Refactor, Mobile 4-Row Wrap & Header Spacer | All Stakeholders, Tech Leads, Maintainers |
+| **38** | [`authoritative-forensic-accuracy-and-release-certification-report.md`](./authoritative-forensic-accuracy-and-release-certification-report.md) | Authoritative Forensic Accuracy, Security Recovery & Release Certification | Forensic Payload Manifest, Offline Bundle Verification, APP_KEY Analysis & Multi-Tier Certification | All Stakeholders, Tech Leads, Security Engineers |
 
 ---
 
