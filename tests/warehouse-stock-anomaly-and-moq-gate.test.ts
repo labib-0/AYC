@@ -214,7 +214,7 @@ function runSuite() {
   // Test 7: Reservations / decrements are not deducted twice (idempotency guard)
   {
     let stock = 421;
-    let paymentDetails: { inventory_decremented: boolean; decremented_at?: string } = { inventory_decremented: false };
+    const paymentDetails: { inventory_decremented: boolean; decremented_at?: string } = { inventory_decremented: false };
 
     function approveOrderPayment(orderQty: number): boolean {
       if (paymentDetails.inventory_decremented) {

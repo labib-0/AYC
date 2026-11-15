@@ -31,7 +31,7 @@ interface PreviewGrantRecord {
 
 const activeGrants = new Map<string, PreviewGrantRecord>();
 const validSanctumTokens = new Set<string>(["token-superadmin-123"]);
-let bangladeshBlockEnabled = true;
+const bangladeshBlockEnabled = true;
 
 // Helper to hash grants
 function hashGrant(raw: string): string {

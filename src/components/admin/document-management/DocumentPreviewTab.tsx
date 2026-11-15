@@ -12,7 +12,7 @@ export interface DocumentPreviewTabProps {
 }
 
 export const CANONICAL_PRESENTATION_DEFAULTS: PresentationSettings = {
-  pi_validity_days: 15,
+  pi_validity_days: 7,
   pi_shipping_terms: "FOB",
   pi_payment_terms: "100% Advance T/T / Wire Transfer",
   ci_customs_declaration: "We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.",
@@ -82,7 +82,7 @@ export default function DocumentPreviewTab({
               min="1"
               max="365"
               value={formData.pi_validity_days}
-              onChange={(e) => handleChange("pi_validity_days", parseInt(e.target.value) || 15)}
+              onChange={(e) => handleChange("pi_validity_days", parseInt(e.target.value) || 7)}
               required
               className="w-full px-3.5 py-2.5 rounded-xl border border-border/80 bg-background text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-mono"
             />

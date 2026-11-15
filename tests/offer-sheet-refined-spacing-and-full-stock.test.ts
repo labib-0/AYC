@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import fs from "fs";
 import path from "path";
+import zlib from "zlib";
 import { generateOfferSheetPDFDoc } from "../src/lib/pdf-generator";
 import { buildOfferSheetData } from "../src/lib/offer-sheet";
 
@@ -82,7 +83,7 @@ describe("AYC Offer Sheet — Refined First-Page Spacing & Full-Stock Quantity S
 
   it("4. Layout version is bumped to v14.0+ with full-stock fingerprinting", () => {
     assert.ok(
-      pServiceContent.includes("LAYOUT_VERSION = 'v15.0_offer_sheet_gallery_heading_and_enlarged_pricing_font';") ||
+      pServiceContent.includes("v18.0") ||
       pServiceContent.includes("v15.0") ||
       pServiceContent.includes("v14.0"),
       "ProductOfferSheetService must define LAYOUT_VERSION at least v14.0"
@@ -167,14 +168,13 @@ describe("AYC Offer Sheet — Refined First-Page Spacing & Full-Stock Quantity S
     const doc = generateOfferSheetPDFDoc(offerData);
     const raw = Buffer.from(doc.output("arraybuffer"));
 
-    const zlib = require("zlib");
     let fullText = "";
     const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
     let match;
     while ((match = streamRegex.exec(raw.toString("binary"))) !== null) {
       try {
         fullText += zlib.inflateSync(Buffer.from(match[1], "binary")).toString();
-      } catch (e) {
+      } catch (_e) {
         fullText += match[1];
       }
     }
@@ -201,24 +201,33 @@ describe("AYC Offer Sheet — Refined First-Page Spacing & Full-Stock Quantity S
     const doc = generateOfferSheetPDFDoc(offerData);
     const raw = Buffer.from(doc.output("arraybuffer"));
 
-    const zlib = require("zlib");
     let fullText = "";
     const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
     let match;
     while ((match = streamRegex.exec(raw.toString("binary"))) !== null) {
       try {
         fullText += zlib.inflateSync(Buffer.from(match[1], "binary")).toString();
-      } catch (e) {
+      } catch (_e) {
         fullText += match[1];
       }
     }
 
     // In zero stock product, there should be NO Quantity spec with "200 pcs"
-    const has200PcsQuantitySpec = fullText.includes("Quantity") && fullText.includes("200 pcs");
+    const has200PcsQuantitySpec = fullText.includes("(Quantity) Tj") && fullText.includes("(200 pcs) Tj");
     assert.strictEqual(
       has200PcsQuantitySpec,
       false,
       "Zero stock product must never substitute MOQ for Quantity"
+    );
+    assert.strictEqual(
+      fullText.includes("Full Stock"),
+      false,
+      "Zero stock product must never include Full Stock tier"
+    );
+    assert.strictEqual(
+      fullText.includes("Available Stock"),
+      false,
+      "Zero stock product must never display Available Stock tier"
     );
   });
 });

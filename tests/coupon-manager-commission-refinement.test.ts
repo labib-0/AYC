@@ -400,7 +400,7 @@ async function runCouponManagerCommissionRefinementTests() {
   } {
     // Frontend UI state simulation:
     let isLegacy = initialType === "percentage";
-    let readOnlyOldPercentage: number | null = isLegacy ? initialValue : null;
+    const readOnlyOldPercentage: number | null = isLegacy ? initialValue : null;
     let amountInput = isLegacy ? "" : String(initialValue); // Cleared on open
 
     // User switches to targetType

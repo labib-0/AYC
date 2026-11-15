@@ -124,7 +124,7 @@ describe("Requirement 5: Mobile Category Pagination & Responsive Geometry", () =
       // Simulate state
       let currentPage = 1;
       const seenIds = new Set<string>();
-      let renderedProducts: Array<{ id: string; name: string }> = [];
+      const renderedProducts: Array<{ id: string; name: string }> = [];
 
       // Page 1 response
       const page1Response = Array.from({ length: 12 }, (_, i) => ({

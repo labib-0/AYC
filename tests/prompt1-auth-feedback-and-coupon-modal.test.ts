@@ -23,14 +23,14 @@ import {
 // Mock minimal browser environment for node testing
 if (typeof globalThis.window === "undefined") {
   const store: Record<string, string> = {};
-  const listeners: Record<string, Function[]> = {};
+  const listeners: Record<string, ((...args: any[]) => void)[]> = {};
 
   (globalThis as any).window = {
-    addEventListener: (event: string, fn: Function) => {
+    addEventListener: (event: string, fn: (...args: any[]) => void) => {
       listeners[event] = listeners[event] || [];
       listeners[event].push(fn);
     },
-    removeEventListener: (event: string, fn: Function) => {
+    removeEventListener: (event: string, fn: (...args: any[]) => void) => {
       if (listeners[event]) {
         listeners[event] = listeners[event].filter((cb) => cb !== fn);
       }

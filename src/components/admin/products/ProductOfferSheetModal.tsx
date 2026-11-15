@@ -36,6 +36,7 @@ export default function ProductOfferSheetModal({
   const [isCacheHit, setIsCacheHit] = useState<boolean>(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const fetchOfferSheetRef = useRef<((force?: boolean) => Promise<void>) | null>(null);
 
   // Clear timers on unmount or close
   useEffect(() => {
@@ -123,7 +124,7 @@ export default function ProductOfferSheetModal({
       setLoading(false);
       setIsProcessing(false);
     },
-    [product?.id, product?.sku, product?.name, pdfUrl]
+    [product, pdfUrl]
   );
 
   // Coordinated fetch checking status first to handle processing and error states gracefully
@@ -168,7 +169,7 @@ export default function ProductOfferSheetModal({
             setStatusMessage("Generating latest Offer Sheet in background...");
             // Poll after 1.5 seconds
             pollTimerRef.current = setTimeout(() => {
-              fetchOfferSheet(false);
+              fetchOfferSheetRef.current?.(false);
             }, 1500);
             return;
           }
@@ -191,8 +192,12 @@ export default function ProductOfferSheetModal({
         setIsProcessing(false);
       }
     },
-    [product?.id, fetchPdfBinary]
+    [product, fetchPdfBinary]
   );
+
+  useEffect(() => {
+    fetchOfferSheetRef.current = fetchOfferSheet;
+  }, [fetchOfferSheet]);
 
   useEffect(() => {
     setIsCacheHit(false);
@@ -215,6 +220,7 @@ export default function ProductOfferSheetModal({
         URL.revokeObjectURL(pdfUrl);
       }
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- Avoid infinite re-fetch loop on internal pdfUrl/callback state mutation
   }, [isOpen, product?.id]);
 
   if (!isOpen || !product) return null;

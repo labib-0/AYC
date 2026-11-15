@@ -217,6 +217,10 @@ function createDefaultSectionData(type: CmsSectionType): any {
   }
 }
 
+function generateSectionId(): string {
+  return `sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+}
+
 export function SectionListEditor({ sections, onChange }: SectionListEditorProps) {
   const [expandedSectionId, setExpandedSectionId] = useState<string | null>(
     sections[0]?.id || null
@@ -234,7 +238,7 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
 
   const handleAddSection = (type: CmsSectionType) => {
     const newSection: CmsSection = {
-      id: `sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      id: generateSectionId(),
       type,
       is_visible: true,
       data: createDefaultSectionData(type),

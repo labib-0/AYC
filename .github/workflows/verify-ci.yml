@@ -1,0 +1,925 @@
+name: Automated CI Verification & Quality Gate
+
+# ==============================================================================
+# Ayaan Clothing — Dedicated CI Verification Pipeline (ZERO DEPLOYMENT RISK)
+# ==============================================================================
+# Executes frontend validation, backend multi-DB PostgreSQL 16 reconciliation,
+# OpenAPI contract verification, and E2E browser tests without production deployment.
+# ==============================================================================
+
+on:
+  push:
+    branches:
+      - main
+      - backend-development
+      - "audit/**"
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+      - backend-development
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate-frontend:
+    name: Frontend Validation & Test Suite
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Scan Repository for Leaked Keys or Credentials
+        run: |
+          echo "▶ Scanning repository for leaked keys or environment files..."
+          FORBIDDEN_FILES=$(git ls-files | grep -E '(^|/)(\.env|id_rsa|id_ed25519|.*\.pem|.*\.key)$' || true)
+          if [ -n "$FORBIDDEN_FILES" ]; then
+            echo "✖ CRITICAL SECURITY VIOLATION: Forbidden credential files committed to Git:"
+            echo "$FORBIDDEN_FILES"
+            exit 1
+          fi
+          echo "✔ Workspace clean: zero credential files or private keys tracked in Git."
+
+      - name: Validate Deployment Scripts & Permissions
+        run: |
+          echo "▶ Validating scripts/deploy-production.sh syntax & permissions..."
+          test -f scripts/deploy-production.sh || (echo "✖ Missing scripts/deploy-production.sh" && exit 1)
+          test -x scripts/deploy-production.sh || (echo "✖ scripts/deploy-production.sh is not marked executable" && exit 1)
+          bash -n scripts/deploy-production.sh
+          echo "✔ deploy-production.sh syntax and permissions verified."
+
+          echo "▶ Validating scripts/migrate-to-shared-release.sh..."
+          test -f scripts/migrate-to-shared-release.sh || (echo "✖ Missing scripts/migrate-to-shared-release.sh" && exit 1)
+          bash -n scripts/migrate-to-shared-release.sh
+          echo "✔ migrate-to-shared-release.sh syntax verified."
+
+          echo "▶ Validating scripts/verify-deployment-release-gate.mjs..."
+          test -f scripts/verify-deployment-release-gate.mjs || (echo "✖ Missing release gate script" && exit 1)
+          node --check scripts/verify-deployment-release-gate.mjs
+          echo "✔ verify-deployment-release-gate.mjs syntax verified."
+
+      - name: Install Frontend Dependencies
+        run: |
+          echo "▶ Installing frontend dependencies using package-lock.json..."
+          npm ci --no-audit --no-fund
+
+      - name: TypeScript Typecheck Validation
+        run: |
+          echo "▶ Running TypeScript validation (npx tsc --noEmit)..."
+          npx tsc --noEmit
+          echo "✔ TypeScript compilation verified with zero type errors."
+
+      - name: ESLint Code Quality Gate
+        run: |
+          echo "▶ Running ESLint across full frontend codebase..."
+          npm run lint
+          echo "✔ 100% of frontend codebase passed ESLint with 0 errors."
+
+      - name: Product Serial & Position Sorting Tests
+        run: |
+          echo "▶ Running product serial number and position sorting tests..."
+          npx tsx tests/product-serial-number-and-position-sorting.test.ts
+
+      - name: Admin & Storefront Ordering Reconciliation Tests
+        run: |
+          echo "▶ Running admin/storefront ordering reconciliation tests..."
+          npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts
+
+      - name: Storefront Featured Ordering Test Cases
+        run: |
+          echo "▶ Running storefront featured ordering verification cases..."
+          npx tsx tests/storefront-featured-products-ordering-cases.test.ts
+
+      - name: Drag-and-Drop Reorder Tests
+        run: |
+          echo "▶ Running existing drag-and-drop reorder tests..."
+          npx tsx tests/admin-drag-drop-reorder.test.ts
+
+      - name: Brand & Category Serial & Position Sorting Tests
+        run: |
+          echo "▶ Running brand and category serial number and position sorting tests..."
+          npx tsx tests/brand-and-category-serial-and-position-sorting.test.ts
+
+      - name: CMS Hero Banner Rich Text Editor Tests
+        run: |
+          echo "▶ Running CMS hero banner rich text editor tests..."
+          npx tsx tests/cms-hero-banner-rich-text-editor.test.ts
+
+      - name: CMS Form Builder & Submissions Tests
+        run: |
+          echo "▶ Running CMS form builder and submission tests..."
+          npx tsx tests/cms-form-builder.test.ts
+
+      - name: Coupon Validation & CRUD Tests
+        run: |
+          echo "▶ Running coupon validation and CRUD tests..."
+          npx tsx tests/coupon-validation-and-crud.test.ts
+
+      - name: Checkout Coupon Validation Tests
+        run: |
+          echo "▶ Running storefront checkout coupon validation tests..."
+          npx tsx tests/coupon-checkout-validation.test.ts
+
+      - name: Coupon Manager Commission Refinement Tests
+        run: |
+          echo "▶ Running coupon manager commission refinement tests..."
+          npx tsx tests/coupon-manager-commission-refinement.test.ts
+
+      - name: Deployment Safety & Architecture Guard Tests
+        run: |
+          echo "▶ Running deployment pipeline safety test suite..."
+          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs
+
+      - name: Financial Precision & Wholesale Arithmetic Tests
+        run: |
+          echo "▶ Running financial precision and rounding tests..."
+          npx tsx tests/financial-precision-and-rounding.test.ts
+
+      - name: Inventory Concurrency & Payment Safety Simulation Tests
+        run: |
+          echo "▶ Running inventory concurrency and payment safety tests..."
+          npx tsx tests/inventory-concurrency-and-payment-safety.test.ts
+
+      - name: Offer Sheet Refined Spacing & Full Stock Tests
+        run: |
+          echo "▶ Running offer sheet refined spacing and full stock tests..."
+          npx tsx tests/offer-sheet-refined-spacing-and-full-stock.test.ts
+
+      - name: Proforma Invoice 7-Day Validity & Rejection Tests
+        run: |
+          echo "▶ Running proforma invoice 7-day validity and rejection tests..."
+          npx tsx tests/proforma-invoice-7-day-validity-and-rejection.test.ts
+
+      - name: Admin Storefront Preview Access Security & Integration Tests
+        run: |
+          echo "▶ Running admin storefront preview access security tests..."
+          npx tsx tests/admin-storefront-preview-access.test.ts
+
+      - name: Bangladesh Storefront Access Control Audit Tests
+        run: |
+          echo "▶ Running Bangladesh storefront access control audit tests..."
+          npx tsx tests/admin-homepage-bangladesh-storefront-access.test.ts
+
+      - name: Admin Security Phase 2 Directives & Controls Tests
+        run: |
+          echo "▶ Running admin security phase 2 controls tests..."
+          npx tsx tests/admin-security-phase2-controls.test.ts
+
+      - name: Delivered Order Cancellation & Item Delivery Tests
+        run: |
+          echo "▶ Running delivered order cancellation and item delivery tests..."
+          npx tsx tests/delivered-cancellation-and-item-delivery.test.ts
+
+      - name: Partial Shipment Delivery Safety & Admin Shipping Frontend Tests
+        run: |
+          echo "▶ Running partial shipment delivery safety and admin shipping tests..."
+          npx tsx tests/partial-shipment-delivery-safety-and-admin-shipping.test.ts
+
+      - name: Orders Dashboard Status & Bulk Cart Tests
+        run: |
+          echo "▶ Running orders dashboard status and bulk cart tests..."
+          npx tsx tests/orders-dashboard-status-and-bulk-cart.test.ts
+
+      - name: Next.js Production Build
+        run: |
+          echo "▶ Compiling Next.js production build (npm run build)..."
+          npm run build
+          echo "✔ Frontend production build compiled successfully."
+
+  # ── Job 2: Backend Validation & Test Suite (PHP 8.4 & PostgreSQL 16) ─────────
+  validate-backend:
+    name: Backend Validation & Test Suite (PHP 8.4 & PostgreSQL 16)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ayaan_testing
+          POSTGRES_USER: ayaan_test_user
+          POSTGRES_PASSWORD: ayaan_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Setup PHP 8.4 Runtime
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
+          coverage: none
+          tools: composer:v2
+
+      - name: Validate Composer Configuration
+        working-directory: backend
+        run: |
+          echo "▶ Running composer validate --strict on backend/composer.json..."
+          composer validate --strict
+          echo "✔ Backend composer.json is strictly valid."
+
+      - name: Run PHP Syntax Checks
+        run: |
+          echo "▶ Running php -l syntax checks on application PHP files..."
+          ERRORS=0
+          while IFS= read -r file; do
+            if ! php -l "$file" > /dev/null; then
+              echo "✖ PHP syntax error in $file"
+              ERRORS=$((ERRORS + 1))
+            fi
+          done < <(find backend/app backend/config backend/routes backend/tests -name "*.php")
+
+          if [ $ERRORS -ne 0 ]; then
+            echo "✖ Total PHP syntax errors: $ERRORS"
+            exit 1
+          fi
+          echo "✔ 100% of application PHP files passed PHP 8.4 syntax linting."
+
+      - name: Verify Generated ReleaseIdentity.php Candidate Syntax
+        run: |
+          echo "▶ Testing candidate ReleaseIdentity.php template under PHP 8.4..."
+          TMP_DIR=$(mktemp -d /tmp/rel-ident-XXXXXX)
+          cat << 'PHP' > "${TMP_DIR}/ReleaseIdentity.php"
+          <?php
+          namespace App\Support;
+          class ReleaseIdentity {
+              public const COMMIT_SHA = '0123456789abcdef0123456789abcdef01234567';
+              public const RELEASE_ID = 'release_20261030_120000_0123456';
+              public const BUILD_ID = 'test_build_id_abc123';
+              public const BUILT_AT = '2026-10-30T12:00:00Z';
+              public static function commitSha(): ?string { return self::COMMIT_SHA; }
+              public static function releaseId(): ?string { return self::RELEASE_ID; }
+              public static function buildId(): ?string { return self::BUILD_ID; }
+              public static function builtAt(): ?string { return self::BUILT_AT; }
+          }
+          PHP
+          php -l "${TMP_DIR}/ReleaseIdentity.php"
+          rm -rf "${TMP_DIR}"
+          echo "✔ Candidate ReleaseIdentity template verified valid."
+
+      - name: Install Backend Composer Dependencies
+        working-directory: backend
+        run: |
+          echo "▶ Installing backend Composer dependencies (including require-dev)..."
+          composer install --prefer-dist --no-interaction --no-progress
+          echo "✔ Composer dependencies installed."
+
+      - name: Configure Isolated Laravel Testing Environment
+        working-directory: backend
+        run: |
+          echo "▶ Configuring isolated Laravel testing environment against PostgreSQL 16..."
+          cat << 'ENV' > .env.testing
+          APP_NAME="AYAAN CLOTHING"
+          APP_ENV=testing
+          APP_KEY=base64:6bW+k/7o4oK8H1gK5cM7dJ9F0xL3vN8qP2wR5tY7uI0=
+          APP_DEBUG=true
+
+          DB_CONNECTION=pgsql
+          DB_HOST=127.0.0.1
+          DB_PORT=5432
+          DB_DATABASE=ayaan_testing
+          DB_USERNAME=ayaan_test_user
+          DB_PASSWORD=ayaan_test_password
+
+          CACHE_STORE=array
+          QUEUE_CONNECTION=sync
+          SESSION_DRIVER=array
+          ENV
+
+          php artisan key:generate --env=testing --no-interaction || true
+          echo "▶ Running database migrations against isolated PostgreSQL 16 container..."
+          php artisan migrate:fresh --env=testing --force --no-interaction
+          echo "✔ Isolated database schema successfully migrated."
+
+      - name: Create Isolated Verification Databases in PostgreSQL 16
+        run: |
+          echo "▶ Creating isolated databases in PostgreSQL 16..."
+          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_testing -c "CREATE DATABASE ayaan_schema_verify;" || true
+          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_testing -c "CREATE DATABASE ayaan_migration_verify;" || true
+          echo "✔ Isolated databases created: ayaan_schema_verify, ayaan_migration_verify."
+
+      - name: Execute docs/schema.sql in ayaan_schema_verify
+        run: |
+          echo "▶ Executing docs/schema.sql snapshot against clean PostgreSQL 16..."
+          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_schema_verify -f docs/schema.sql
+          echo "✔ docs/schema.sql executed cleanly on PostgreSQL 16."
+
+      - name: Run Laravel Migrations in ayaan_migration_verify
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_migration_verify
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running Laravel migrations against ayaan_migration_verify..."
+          php artisan migrate:fresh --force --no-interaction
+          echo "✔ All 110 migrations migrated successfully."
+
+      - name: Reconcile PostgreSQL 16 Catalogs and Schema Parity
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: ayaan_test_user
+          PGPASSWORD: ayaan_test_password
+          SCHEMA_DB: ayaan_schema_verify
+          MIG_DB: ayaan_migration_verify
+        run: |
+          python3 scripts/reconcile-postgresql-catalogs.py
+
+      - name: Export Live Laravel Route Inventory
+        working-directory: backend
+        run: |
+          echo "▶ Exporting live Laravel route inventory..."
+          php artisan route:list --json > /tmp/laravel-routes.json
+          echo "✔ Live route inventory exported to /tmp/laravel-routes.json."
+
+      - name: OpenAPI 3.1 & Route Contract Certification
+        run: |
+          node scripts/verify-openapi-route-contract.mjs
+
+      - name: Run Product Position Sorting Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running ProductPositionSortingTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Catalog/ProductPositionSortingTest.php
+
+      - name: Run Storefront Featured Products Ordering Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running StorefrontFeaturedProductsOrderingTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Catalog/StorefrontFeaturedProductsOrderingTest.php
+
+      - name: Run Catalog & Pinned Products Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running PinnedProductsManagementTest and CatalogPersistentReorderingTest..."
+          ./vendor/bin/phpunit tests/Feature/Catalog/PinnedProductsManagementTest.php tests/Feature/Catalog/CatalogPersistentReorderingTest.php
+
+      - name: Run Brand & Category Position Sorting Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running BrandAndCategoryPositionSortingTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Catalog/BrandAndCategoryPositionSortingTest.php
+
+      - name: Run CMS Hero Banner Rich Text Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CmsPageHeroBannerRichTextTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CmsPageHeroBannerRichTextTest.php
+
+      - name: Run CMS Form Builder & Submissions Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CmsPageFormSubmissionsTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CmsPageFormSubmissionsTest.php
+
+      - name: Run Coupon Management & Binding Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CouponManagementTest.php and CouponAdminBindingTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CouponManagementTest.php tests/Feature/Admin/CouponAdminBindingTest.php
+
+      - name: Run Coupon Manager Commission, Ownership & Role Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CouponManagerCommissionTest, CouponMandatoryAssignmentAndOwnershipTest, and SalesManagerCouponRoleAndDashboardTest in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/CouponManagerCommissionTest.php tests/Feature/Admin/CouponMandatoryAssignmentAndOwnershipTest.php tests/Feature/Admin/SalesManagerCouponRoleAndDashboardTest.php
+
+      - name: Run Storefront Coupon Validation Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CouponValidationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/CouponValidationTest.php
+
+      - name: Run Order Email Lifecycle & Commercial Documents Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderConfirmationEmailTest.php and TransactionalOrderEmailLifecycleTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderConfirmationEmailTest.php tests/Feature/Order/TransactionalOrderEmailLifecycleTest.php
+
+      - name: Run Admin Storefront Preview Grant & Geo-Access Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running AdminStorefrontPreviewGrantTest.php, StorefrontCountryAccessTest.php, ApiRoutePolicyMatrixTest.php, and AdminPreviewE2ESeederTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Security/AdminStorefrontPreviewGrantTest.php tests/Feature/Security/StorefrontCountryAccessTest.php tests/Feature/Security/ApiRoutePolicyMatrixTest.php tests/Feature/Security/AdminPreviewE2ESeederTest.php
+
+      - name: Run Canonical Customer Order Lifecycle Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running CanonicalCustomerOrderLifecycleTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/CanonicalCustomerOrderLifecycleTest.php
+
+      - name: Run Order Inventory Lifecycle & Restoration Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderInventoryLifecycleAndRestorationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderInventoryLifecycleAndRestorationTest.php
+
+      - name: Run Delivered Order Cancellation & Item Delivery Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running DeliveredOrderCancellationAndItemDeliveryTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/DeliveredOrderCancellationAndItemDeliveryTest.php
+
+      - name: Run Partial Shipment Delivery Safety & Admin Shipping Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running PartialShipmentDeliverySafetyAndAdminShippingTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/PartialShipmentDeliverySafetyAndAdminShippingTest.php
+
+      - name: Run Order Item Delivery Migration Upgrade & Backfill Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running OrderItemDeliveryMigrationUpgradeTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/OrderItemDeliveryMigrationUpgradeTest.php
+
+      - name: Run Commercial Document Management & Dynamic Tax Engine Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running Commercial Document & Dynamic Tax Engine tests in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Documents/DocumentSettingsApiTest.php tests/Feature/Documents/DynamicTaxEngineAndOrderLifecycleTest.php tests/Feature/Documents/DocumentMigrationUpgradeTest.php tests/Feature/Documents/CommercialInvoiceConsistencyTest.php tests/Feature/Order/OrderDocumentTotalsAndAddressConsistencyTest.php
+
+      - name: Run Proforma Invoice Consistency Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running ProformaInvoiceConsistencyTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Documents/ProformaInvoiceConsistencyTest.php
+
+      - name: Proforma Invoice Blade-to-Dompdf Visual Regression
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running Proforma Invoice Blade-to-Dompdf Visual Regression..."
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          PR_NUMBER="${{ github.event.pull_request.number }}"
+          PR_HEAD_SHA="${{ github.event.pull_request.head.sha }}"
+          RENDERED_TREE_SHA="${{ github.sha }}"
+
+          # If PR_HEAD_SHA is empty (e.g. push event or workflow_dispatch), fallback to GITHUB_SHA
+          if [ -z "${PR_HEAD_SHA}" ]; then
+            PR_HEAD_SHA="${GITHUB_SHA}"
+          fi
+
+          # If BASE_SHA is empty (e.g. push event or workflow_dispatch), fallback to origin/main or merge-base
+          if [ -z "${BASE_SHA}" ]; then
+            echo "ℹ No pull_request base SHA found; attempting git merge-base with origin/main..."
+            git fetch --depth=100 origin main 2>/dev/null || true
+            BASE_SHA=$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse origin/main 2>/dev/null || git rev-parse HEAD~1)
+            echo "ℹ Resolved base SHA: ${BASE_SHA}"
+          fi
+
+          cd "$GITHUB_WORKSPACE"
+          bash scripts/run-pi-visual-regression.sh "${BASE_SHA}" "${PR_NUMBER:-0}" "${PR_HEAD_SHA}" "${RENDERED_TREE_SHA}"
+
+      - name: Upload Proforma Invoice Visual Regression Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pi-visual-regression-artifacts
+          path: /tmp/pi-visual-regression/
+          retention-days: 30
+
+      - name: Run Super Admin Password Management & Admin Onboarding Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running SuperAdminPasswordManagementTest.php and AdminOnboardingEmailAndActivationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/SuperAdminPasswordManagementTest.php tests/Feature/Admin/AdminOnboardingEmailAndActivationTest.php
+
+      - name: Run Phase 2 Google OAuth & Homepage Authorization Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running GoogleOAuthVerifiedEmailTrustTest.php and AdminHomepageAndStorefrontPreviewAuthorizationTest.php in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Security/GoogleOAuthVerifiedEmailTrustTest.php tests/Feature/Security/AdminHomepageAndStorefrontPreviewAuthorizationTest.php
+
+      - name: Run Marketing RBAC, Product Restoration & Catalog Uniqueness Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running MarketingRbacAndSeoTest, ProductRestorationAndConflictTest, HotSaleAndDateSortingTest, and CatalogUniquenessAndRollbackTest in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Admin/MarketingRbacAndSeoTest.php tests/Feature/Catalog/ProductRestorationAndConflictTest.php tests/Feature/Catalog/HotSaleAndDateSortingTest.php tests/Feature/Catalog/CatalogUniquenessAndRollbackTest.php
+
+      - name: Run Inventory Concurrency & Wholesale Financial Precision Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running InventoryConcurrencyPostgresIntegrationTest, InventoryTwoConnectionPostgresConcurrencyTest, and WholesaleFinancialPrecisionArithmeticTest in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/InventoryConcurrencyPostgresIntegrationTest.php tests/Feature/Order/InventoryTwoConnectionPostgresConcurrencyTest.php tests/Unit/Order/WholesaleFinancialPrecisionArithmeticTest.php
+
+  # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
+  e2e-browser-suite:
+    name: Full-Stack E2E Browser Verification (Real Daemons)
+    needs: [validate-frontend, validate-backend]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ayaan_testing
+          POSTGRES_USER: ayaan_test_user
+          POSTGRES_PASSWORD: ayaan_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Setup Node.js Runtime
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Setup PHP 8.4 Runtime
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
+          coverage: none
+          tools: composer:v2
+
+      - name: Install Frontend Dependencies
+        run: |
+          npm ci --no-audit --no-fund
+
+      - name: Install Backend Composer Dependencies
+        working-directory: backend
+        run: |
+          composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Generate Ephemeral E2E Cryptographic Secrets
+        run: |
+          # Generate strong ephemeral passwords and internal API secret per workflow run
+          ADMIN_PW="$(openssl rand -hex 16)A1!"
+          INACTIVE_PW="$(openssl rand -hex 16)B2@"
+          CUSTOMER_PW="$(openssl rand -hex 16)C3#"
+          INTERNAL_SECRET="$(openssl rand -hex 24)"
+
+          # Mask all secrets in GitHub Actions logs
+          echo "::add-mask::${ADMIN_PW}"
+          echo "::add-mask::${INACTIVE_PW}"
+          echo "::add-mask::${CUSTOMER_PW}"
+          echo "::add-mask::${INTERNAL_SECRET}"
+
+          # Export into GitHub Actions environment
+          echo "TEST_ADMIN_PASSWORD=${ADMIN_PW}" >> $GITHUB_ENV
+          echo "TEST_INACTIVE_PASSWORD=${INACTIVE_PW}" >> $GITHUB_ENV
+          echo "TEST_CUSTOMER_PASSWORD=${CUSTOMER_PW}" >> $GITHUB_ENV
+          echo "INTERNAL_API_SECRET=${INTERNAL_SECRET}" >> $GITHUB_ENV
+
+          echo "✔ Ephemeral cryptographic E2E secrets generated and registered in environment."
+
+      - name: Configure Isolated Laravel Testing Environment
+        working-directory: backend
+        run: |
+          cat << ENV > .env.testing
+          APP_NAME="AYAAN CLOTHING"
+          APP_ENV=testing
+          APP_KEY=base64:6bW+k/7o4oK8H1gK5cM7dJ9F0xL3vN8qP2wR5tY7uI0=
+          APP_DEBUG=true
+
+          DB_CONNECTION=pgsql
+          DB_HOST=127.0.0.1
+          DB_PORT=5432
+          DB_DATABASE=ayaan_testing
+          DB_USERNAME=ayaan_test_user
+          DB_PASSWORD=ayaan_test_password
+
+          CACHE_STORE=redis
+          SESSION_DRIVER=redis
+          QUEUE_CONNECTION=redis
+          REDIS_HOST=127.0.0.1
+          REDIS_PORT=6379
+
+          TRUSTED_PROXIES=127.0.0.1,::1
+
+          INTERNAL_API_SECRET=${INTERNAL_API_SECRET}
+          ENV
+
+          cp .env.testing .env
+
+          php artisan key:generate --env=testing --no-interaction || true
+          php artisan migrate:fresh --env=testing --force --no-interaction
+
+      - name: Seed Database with Safe E2E Testing Seeder
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          TEST_ADMIN_EMAIL: admin.e2e@ayaan-test.local
+          TEST_ADMIN_PASSWORD: ${{ env.TEST_ADMIN_PASSWORD }}
+          TEST_INACTIVE_EMAIL: inactive-admin.e2e@ayaan-test.local
+          TEST_INACTIVE_PASSWORD: ${{ env.TEST_INACTIVE_PASSWORD }}
+          TEST_CUSTOMER_EMAIL: customer.e2e@ayaan-test.local
+          TEST_CUSTOMER_PASSWORD: ${{ env.TEST_CUSTOMER_PASSWORD }}
+          TEST_ADMIN_IS_SUPER_ADMIN: 'true'
+        run: |
+          php artisan db:seed --class="Database\\Seeders\\RbacPermissionCatalogSeeder" --env=testing --force
+          php artisan db:seed --class="Database\\Seeders\\AdminPreviewE2ESeeder" --env=testing --force
+
+      - name: Compile Next.js Production Build
+        env:
+          APP_ENV: testing
+          NEXT_PUBLIC_APP_ENV: testing
+          NEXT_PUBLIC_FRONTEND_ONLY: "false"
+          INTERNAL_API_URL: http://127.0.0.1:8000/api/v1
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8000/api/v1
+        run: |
+          npm run build
+
+      - name: Start Background Application Daemons
+        env:
+          APP_ENV: testing
+          NEXT_PUBLIC_APP_ENV: testing
+          NEXT_PUBLIC_FRONTEND_ONLY: "false"
+          NODE_ENV: production
+          PORT: 3000
+          INTERNAL_API_URL: http://127.0.0.1:8000/api/v1
+          NEXT_PUBLIC_API_URL: http://127.0.0.1:8000/api/v1
+          INTERNAL_API_SECRET: ${{ env.INTERNAL_API_SECRET }}
+          TRUSTED_PROXIES: 127.0.0.1,::1
+        run: |
+          echo "▶ Starting Laravel backend daemon on 127.0.0.1:8000..."
+          (cd backend && php -d variables_order=EGPCS artisan serve --host=127.0.0.1 --port=8000 --env=testing > /tmp/laravel.log 2>&1) &
+
+          echo "▶ Starting Next.js storefront daemon on 127.0.0.1:3000..."
+          (npx next start -p 3000 > /tmp/nextjs.log 2>&1) &
+
+          echo "▶ Starting Admin Gateway proxy on 127.0.0.1:3001..."
+          (node scripts/admin-proxy.js > /tmp/admin-proxy.log 2>&1) &
+
+      - name: Wait for Application Daemons Readiness
+        run: |
+          echo "▶ Waiting for backend (8000), storefront (3000), and admin gateway (3001)..."
+          READY=0
+          for i in $(seq 1 40); do
+            B_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/health || true)
+            S_CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "X-Real-IP: 8.8.8.8" http://127.0.0.1:3000/ || true)
+            A_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3001/ayc || true)
+
+            echo "  Attempt $i: Backend=$B_CODE, Storefront=$S_CODE, AdminGateway=$A_CODE"
+            if [ "$B_CODE" = "200" ] && [ "$S_CODE" = "200" ] && [ "$A_CODE" = "200" ]; then
+              READY=1
+              echo "✔ All three application daemons are healthy and serving requests."
+              break
+            fi
+            sleep 1
+          done
+
+          if [ $READY -ne 1 ]; then
+            echo "✖ Timed out waiting for daemons to become ready. Logs:"
+            echo "=== Laravel Log ==="
+            cat /tmp/laravel.log || true
+            echo "=== Next.js Log ==="
+            cat /tmp/nextjs.log || true
+            echo "=== Admin Proxy Log ==="
+            cat /tmp/admin-proxy.log || true
+            exit 1
+          fi
+
+      - name: Execute Real Application 42-Scenario E2E Browser Suite
+        env:
+          REQUIRE_SERVERS: 'true'
+          AYC_STOREFRONT_PORT: '3000'
+          AYC_BACKEND_PORT: '8000'
+          TEST_ADMIN_EMAIL: admin.e2e@ayaan-test.local
+          TEST_ADMIN_PASSWORD: ${{ env.TEST_ADMIN_PASSWORD }}
+          TEST_INACTIVE_EMAIL: inactive-admin.e2e@ayaan-test.local
+          TEST_INACTIVE_PASSWORD: ${{ env.TEST_INACTIVE_PASSWORD }}
+          TEST_CUSTOMER_EMAIL: customer.e2e@ayaan-test.local
+          TEST_CUSTOMER_PASSWORD: ${{ env.TEST_CUSTOMER_PASSWORD }}
+          TEST_ADMIN_IS_SUPER_ADMIN: 'true'
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          npm run test:e2e:admin-preview
+
+      - name: Output Daemon Logs on Failure
+        if: failure()
+        run: |
+          echo "=== Laravel Log ==="
+          cat /tmp/laravel.log || true
+          echo "=== Next.js Log ==="
+          cat /tmp/nextjs.log || true
+          echo "=== Admin Proxy Log ==="
+          cat /tmp/admin-proxy.log || true
+

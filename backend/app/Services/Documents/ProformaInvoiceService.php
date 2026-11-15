@@ -5,10 +5,24 @@ namespace App\Services\Documents;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\Quotation;
+use App\Models\SystemSetting;
 use App\Services\Shipping\PackageCalculatorService;
 
 class ProformaInvoiceService
 {
+    /**
+     * Authoritative canonical validity duration in calendar days for newly issued Proforma Invoices.
+     * Confirmed by authoritative client decision: 7 calendar days.
+     */
+    public const DEFAULT_VALIDITY_DAYS = 7;
+
+    /**
+     * Resolve the authoritative PI validity duration in days.
+     */
+    public static function getValidityDays(): int
+    {
+        return (int) SystemSetting::get('pi_validity_days', self::DEFAULT_VALIDITY_DAYS);
+    }
     /**
      * Calculate authoritative shipment totals across all ordered products.
      * Aggregates carton volume and gross weight from applicable ProductShippingPackageProfile records.
@@ -347,13 +361,18 @@ class ProformaInvoiceService
         $buyerCountryCode = $rawCountry ? DocumentHelper::resolveCountryCode($rawCountry) : null;
         $buyerCountryName = DocumentHelper::resolveCountryName($rawCountry);
 
+        $validityDays = self::getValidityDays();
+        $issueTimestamp = strtotime($order->created_at ?: now());
+        $validUntil = date('Y-m-d', strtotime("+{$validityDays} days", $issueTimestamp));
+
         return [
             'id' => "doc_PROFORMA_INVOICE_{$order->id}",
             'docNumber' => $piNumber,
             'docType' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
-            'date' => date('Y-m-d', strtotime($order->created_at ?: now())),
-            'validUntil' => date('Y-m-d', strtotime('+7 days', strtotime($order->created_at ?: now()))),
+            'date' => date('Y-m-d', $issueTimestamp),
+            'validityDays' => $validityDays,
+            'validUntil' => $validUntil,
             'orderNumber' => $order->order_number,
             'order_id' => (string) $order->id,
             'companyName' => $order->user?->company_name ?? $order->shipping_name,
@@ -546,13 +565,18 @@ class ProformaInvoiceService
         $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
         $totalPayable = round($merchandiseTotal + $taxAmount, 2);
 
+        $validityDays = self::getValidityDays();
+        $issueTimestamp = strtotime($quotation->created_at ?: now());
+        $validUntil = $quotation->valid_until ? $quotation->valid_until->format('Y-m-d') : date('Y-m-d', strtotime("+{$validityDays} days", $issueTimestamp));
+
         return [
             'id' => "doc_PROFORMA_INVOICE_QT_{$quotation->id}",
             'docNumber' => $piNumber,
             'docType' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
-            'date' => date('Y-m-d', strtotime($quotation->created_at ?: now())),
-            'validUntil' => $quotation->valid_until ? $quotation->valid_until->format('Y-m-d') : date('Y-m-d', strtotime('+7 days', strtotime($quotation->created_at ?: now()))),
+            'date' => date('Y-m-d', $issueTimestamp),
+            'validityDays' => $validityDays,
+            'validUntil' => $validUntil,
             'quotationNumber' => $quotation->quotation_number,
             'rfqNumber' => $quotation->quote?->rfq_number,
             'companyName' => $quotation->company_name,

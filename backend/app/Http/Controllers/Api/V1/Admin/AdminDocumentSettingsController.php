@@ -58,7 +58,7 @@ class AdminDocumentSettingsController extends Controller
                 'default_rate' => TaxCalculationService::DEFAULT_TAX_RATE,
             ],
             'presentation' => [
-                'pi_validity_days' => (int) SystemSetting::get('pi_validity_days', 15),
+                'pi_validity_days' => (int) SystemSetting::get('pi_validity_days', \App\Services\Documents\ProformaInvoiceService::DEFAULT_VALIDITY_DAYS),
                 'pi_shipping_terms' => (string) SystemSetting::get('pi_shipping_terms', 'FOB'),
                 'pi_payment_terms' => (string) SystemSetting::get('pi_payment_terms', '100% Advance T/T / Wire Transfer'),
                 'ci_customs_declaration' => (string) SystemSetting::get('ci_customs_declaration', 'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.'),

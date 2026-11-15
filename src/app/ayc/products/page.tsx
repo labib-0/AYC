@@ -307,6 +307,16 @@ function AdminProductsContent() {
     loadReferenceData();
   }, []);
 
+  const hasActiveFilters =
+    filters.search.trim() !== "" ||
+    filters.brand !== "all" ||
+    filters.audience !== "all" ||
+    filters.status !== "all" ||
+    filters.category !== "all" ||
+    filters.designType !== "all" ||
+    filters.purchasePriceStatus !== "all" ||
+    Boolean(filters.availability && filters.availability !== "all");
+
   // ── Load Products (Respects backend filtering e.g. status=draft with stale-request protection) ──
   const loadProducts = useCallback(async () => {
     const currentRequestId = ++searchRequestIdRef.current;
@@ -442,7 +452,7 @@ function AdminProductsContent() {
         setLoading(false);
       }
     }
-  }, [filters]);
+  }, [filters, hasActiveFilters]);
 
   // Load complete catalog sequence to guarantee accurate positions even when initial view is filtered
   const loadMasterCatalogPositions = useCallback(async () => {
@@ -482,16 +492,6 @@ function AdminProductsContent() {
   const safePage = isAll ? 1 : Math.min(currentPage, totalPages);
   const startIdx = isAll ? 0 : (safePage - 1) * (perPage as number);
   const pageProducts = isAll ? allProducts : allProducts.slice(startIdx, startIdx + (perPage as number));
-
-  const hasActiveFilters =
-    filters.search.trim() !== "" ||
-    filters.brand !== "all" ||
-    filters.audience !== "all" ||
-    filters.status !== "all" ||
-    filters.category !== "all" ||
-    filters.designType !== "all" ||
-    filters.purchasePriceStatus !== "all" ||
-    Boolean(filters.availability && filters.availability !== "all");
 
   // ── KPI Disambiguation ──
   // Identifies whether a KPI card is driving the primary filter AND whether

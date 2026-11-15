@@ -9,6 +9,8 @@
  * - Full lifecycle roundtrip simulation: Editor Input -> Draft Sections JSON -> Save Update -> Publish Draft -> Storefront HTML
  */
 
+import fs from "node:fs";
+import path from "node:path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import StarterKit from "@tiptap/starter-kit";
@@ -482,7 +484,7 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("40. Transitive resolution of @tiptap/extension-link and @tiptap/extension-underline succeeds via StarterKit", () => {
-    const pkg = require("../package.json");
+    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
     // Verify direct declarations are removed
     assert.equal(pkg.dependencies["@tiptap/extension-link"], undefined, "extension-link should not be a direct dependency");
     assert.equal(pkg.dependencies["@tiptap/extension-underline"], undefined, "extension-underline should not be a direct dependency");
@@ -593,8 +595,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
 
   it("47. Storefront typography classes support all H1-H6 levels in HeroBannerSection", () => {
     // Read HeroBannerSection source to assert that all h1-h6 scoped styling rules are present
-    const fs = require("node:fs");
-    const path = require("node:path");
     const heroSectionSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/cms/sections/HeroBannerSection.tsx"),
       "utf8"
@@ -868,8 +868,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("64. Selection and accessibility: Opening dropdown preserves editor selection (onMouseDown preventDefault contract)", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"
@@ -881,8 +879,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("65. Selection and accessibility: Mouse selection applies chosen heading without losing editor focus", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"
@@ -893,8 +889,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("66. Selection and accessibility: Enter key on focused option executes setHeading/setParagraph", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"
@@ -906,8 +900,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("67. Selection and accessibility: Space key on focused option executes setHeading/setParagraph", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"
@@ -917,8 +909,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("68. Selection and accessibility: Arrow navigation moves between options with circular wrapping", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"
@@ -932,8 +922,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("69. Selection and accessibility: Escape closes dropdown and restores focus to trigger button", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"
@@ -945,8 +933,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("70. Selection and accessibility: Selecting an option restores editor focus", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"
@@ -956,8 +942,6 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   });
 
   it("71. Selection and accessibility: Active heading indicator updates correctly on cursor movement", () => {
-    const fs = require("node:fs");
-    const path = require("node:path");
     const editorSource = fs.readFileSync(
       path.resolve(__dirname, "../src/components/admin/pages/editors/HeroBannerRichTextEditor.tsx"),
       "utf8"

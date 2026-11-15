@@ -180,12 +180,12 @@ export default function Footer() {
                 </li>
                 <li>
                   <Link href="/search?audience=MEN" className="hover:text-white transition-colors">
-                    Men's Collection
+                    Men&apos;s Collection
                   </Link>
                 </li>
                 <li>
                   <Link href="/search?audience=WOMEN" className="hover:text-white transition-colors">
-                    Women's Apparel
+                    Women&apos;s Apparel
                   </Link>
                 </li>
                 <li>

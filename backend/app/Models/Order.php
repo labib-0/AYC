@@ -454,7 +454,7 @@ class Order extends Model
             'title' => $docTitle,
             'date' => date('Y-m-d', strtotime($this->created_at ?: now())),
             'valid_until' => in_array($normalizedType, ['PROFORMA_INVOICE', 'PI'])
-                ? date('Y-m-d', strtotime('+7 days', strtotime($this->created_at ?: now())))
+                ? date('Y-m-d', strtotime('+' . \App\Services\Documents\ProformaInvoiceService::getValidityDays() . ' days', strtotime($this->created_at ?: now())))
                 : date('Y-m-d', strtotime('+30 days', strtotime($this->created_at ?: now()))),
             'related_invoice_number' => $invNumber,
             'pi_number' => $piNumber,

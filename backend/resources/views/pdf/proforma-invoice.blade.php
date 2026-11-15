@@ -25,7 +25,8 @@
     $piNumber = $doc['docNumber'] ?? ($doc['doc_number'] ?? 'PI-' . ($doc['orderNumber'] ?? '000000'));
     $orderNumber = $doc['orderNumber'] ?? ($doc['order_number'] ?? 'ORD-000000');
     $issueDate = date('M d, Y', strtotime($doc['date'] ?? now()));
-    $validityDate = date('M d, Y', strtotime($doc['validUntil'] ?? '+7 days'));
+    $validityDays = (int) ($doc['validityDays'] ?? \App\Services\Documents\ProformaInvoiceService::DEFAULT_VALIDITY_DAYS);
+    $validityDate = date('M d, Y', strtotime($doc['validUntil'] ?? "+{$validityDays} days"));
 
     $items = $doc['items'] ?? [];
     $totalQty = 0;
@@ -442,7 +443,7 @@
             <tr>
                 <td style="width: 33.33%; padding: 4px 4px 2px 0;">
                     <div class="meta-label">VALIDITY</div>
-                    <div class="meta-val meta-val-red">7 Days ({{ $validityDate }})</div>
+                    <div class="meta-val meta-val-red">{{ $validityDays }} Days ({{ $validityDate }})</div>
                 </td>
                 <td style="width: 33.33%; padding: 4px 4px 2px 4px; vertical-align: top;">
                     <table style="width: 100%; border-collapse: collapse;">

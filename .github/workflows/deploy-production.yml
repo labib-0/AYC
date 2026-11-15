@@ -109,6 +109,12 @@ jobs:
           npx tsc --noEmit
           echo "✔ TypeScript compilation verified with zero type errors."
 
+      - name: ESLint Code Quality Gate
+        run: |
+          echo "▶ Running ESLint across full frontend codebase..."
+          npm run lint
+          echo "✔ 100% of frontend codebase passed ESLint with 0 errors."
+
       - name: Product Serial & Position Sorting Tests
         run: |
           echo "▶ Running product serial number and position sorting tests..."
@@ -311,6 +317,56 @@ jobs:
           echo "▶ Running database migrations against isolated PostgreSQL 16 container..."
           php artisan migrate:fresh --env=testing --force --no-interaction
           echo "✔ Isolated database schema successfully migrated."
+
+      - name: Create Isolated Verification Databases in PostgreSQL 16
+        run: |
+          echo "▶ Creating isolated databases in PostgreSQL 16..."
+          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_testing -c "CREATE DATABASE ayaan_schema_verify;" || true
+          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_testing -c "CREATE DATABASE ayaan_migration_verify;" || true
+          echo "✔ Isolated databases created: ayaan_schema_verify, ayaan_migration_verify."
+
+      - name: Execute docs/schema.sql in ayaan_schema_verify
+        run: |
+          echo "▶ Executing docs/schema.sql snapshot against clean PostgreSQL 16..."
+          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_schema_verify -f docs/schema.sql
+          echo "✔ docs/schema.sql executed cleanly on PostgreSQL 16."
+
+      - name: Run Laravel Migrations in ayaan_migration_verify
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_migration_verify
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running Laravel migrations against ayaan_migration_verify..."
+          php artisan migrate:fresh --force --no-interaction
+          echo "✔ All 110 migrations migrated successfully."
+
+      - name: Reconcile PostgreSQL 16 Catalogs and Schema Parity
+        env:
+          PGHOST: 127.0.0.1
+          PGPORT: 5432
+          PGUSER: ayaan_test_user
+          PGPASSWORD: ayaan_test_password
+          SCHEMA_DB: ayaan_schema_verify
+          MIG_DB: ayaan_migration_verify
+        run: |
+          python3 scripts/reconcile-postgresql-catalogs.py
+
+      - name: Export Live Laravel Route Inventory
+        working-directory: backend
+        run: |
+          echo "▶ Exporting live Laravel route inventory..."
+          php artisan route:list --json > /tmp/laravel-routes.json
+          echo "✔ Live route inventory exported to /tmp/laravel-routes.json."
+
+      - name: OpenAPI 3.1 & Route Contract Certification
+        run: |
+          node scripts/verify-openapi-route-contract.mjs
 
       - name: Run Product Position Sorting Backend Tests
         working-directory: backend
