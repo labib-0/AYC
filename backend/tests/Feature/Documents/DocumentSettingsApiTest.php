@@ -198,12 +198,28 @@ class DocumentSettingsApiTest extends TestCase
         $this->assertIsString($data['bank']['account_number']);
         $this->assertEquals(5.00, (float) $data['tax']['tax_rate_percent']);
         $this->assertEquals('Export VAT', $data['tax']['tax_display_name']);
-        $this->assertEquals(21, $data['presentation']['pi_validity_days']);
+        // pi_validity_days is strictly clamped/enforced to canonical 7 days per approved commercial export policy
+        $this->assertEquals(\App\Services\Documents\ProformaInvoiceService::DEFAULT_VALIDITY_DAYS, $data['presentation']['pi_validity_days']);
 
         // Verify persistence in SystemSetting model
         $this->assertEquals('AYAAN CLOTHING GLOBAL LTD', SystemSetting::get('company_name'));
         $this->assertEquals('01-2345678-01', SystemSetting::get('bank_account_number'));
         $this->assertEquals(5.00, (float) SystemSetting::get('tax_rate_percent'));
+        $this->assertEquals(7, (int) SystemSetting::get('pi_validity_days'));
+    }
+
+    public function test_07_pi_validity_days_is_locked_to_seven_days(): void
+    {
+        $response = $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson('/api/v1/admin/document-settings', [
+                'presentation' => [
+                    'pi_validity_days' => 15, // Attempting to override to 15 days
+                ],
+            ]);
+
+        $response->assertStatus(200);
+        $this->assertEquals(7, $response->json('data.presentation.pi_validity_days'));
+        $this->assertEquals(7, (int) SystemSetting::get('pi_validity_days'));
     }
 
     public function test_06_validation_rejects_invalid_tax_rates(): void

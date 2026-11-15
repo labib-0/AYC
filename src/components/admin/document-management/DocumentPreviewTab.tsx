@@ -79,14 +79,14 @@ export default function DocumentPreviewTab({
             </label>
             <input
               type="number"
-              min="1"
-              max="365"
-              value={formData.pi_validity_days}
-              onChange={(e) => handleChange("pi_validity_days", parseInt(e.target.value) || 7)}
-              required
-              className="w-full px-3.5 py-2.5 rounded-xl border border-border/80 bg-background text-sm font-medium focus:outline-hidden focus:ring-2 focus:ring-primary/20 focus:border-primary transition-all font-mono"
+              min="7"
+              max="7"
+              value={7}
+              readOnly
+              disabled
+              className="w-full px-3.5 py-2.5 rounded-xl border border-border/80 bg-muted/50 text-muted-foreground text-sm font-medium cursor-not-allowed font-mono"
             />
-            <p className="text-[11px] text-muted-foreground">Default expiration window for issued PIs.</p>
+            <p className="text-[11px] text-muted-foreground">Fixed at 7 calendar days per approved commercial export policy.</p>
           </div>
 
           <div className="space-y-1.5">

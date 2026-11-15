@@ -29,6 +29,7 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_PHASE7_FINAL_RELEASE_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE7_FINAL_RELEASE_CLOSURE_REPORT.md): Phase 7 Final Release Closure, PI Policy Enforcement & Independent Verification Report.
 - [schema.sql](file:///Users/labibhasan/Documents/AYC/docs/schema.sql): Authoritative PostgreSQL 16 DDL snapshot for all 61 active tables, 72 foreign keys, and 91 indexes.
 - [openapi.yaml](file:///Users/labibhasan/Documents/AYC/docs/openapi.yaml): Authoritative OpenAPI 3.1.0 specification declaring 328 unique HTTP operations across 251 paths with 100% unique operation IDs, reusable component schemas, and valid syntax.
 - [AYC_PHASE6_FINAL_ENGINEERING_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE6_FINAL_ENGINEERING_CLOSURE_REPORT.md): Phase 6 Approved Business Rule Implementation, CI Execution, Runtime Verification & Final Release Gate Report.

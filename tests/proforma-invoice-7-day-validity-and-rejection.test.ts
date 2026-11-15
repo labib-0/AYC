@@ -41,8 +41,8 @@ test("AYC Proforma Invoice (PI) — 7-Day Validity & Expiry Rejection Verificati
     // Admin Document Settings Controller default
     assert.match(
       adminDocControllerCode,
-      /'pi_validity_days'\s*=>\s*\(int\)\s*SystemSetting::get\('pi_validity_days',\s*\\App\\Services\\Documents\\ProformaInvoiceService::DEFAULT_VALIDITY_DAYS\)/,
-      "AdminDocumentSettingsController must default pi_validity_days to ProformaInvoiceService::DEFAULT_VALIDITY_DAYS (7)"
+      /'pi_validity_days'\s*=>\s*\\App\\Services\\Documents\\ProformaInvoiceService::getValidityDays\(\)/,
+      "AdminDocumentSettingsController must bind pi_validity_days to ProformaInvoiceService::getValidityDays() (7)"
     );
 
     // Frontend canonical presentation defaults

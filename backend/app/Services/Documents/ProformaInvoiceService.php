@@ -7,21 +7,24 @@ use App\Models\Product;
 use App\Models\Quotation;
 use App\Models\SystemSetting;
 use App\Services\Shipping\PackageCalculatorService;
+use Illuminate\Support\Carbon;
 
 class ProformaInvoiceService
 {
     /**
      * Authoritative canonical validity duration in calendar days for newly issued Proforma Invoices.
-     * Confirmed by authoritative client decision: 7 calendar days.
+     * Confirmed by authoritative client decision: exactly 7 calendar days.
      */
     public const DEFAULT_VALIDITY_DAYS = 7;
 
     /**
      * Resolve the authoritative PI validity duration in days.
+     * Enforced strictly as 7 calendar days per approved commercial export policy.
+     * Stored database settings or administrative inputs cannot override this canonical business rule.
      */
     public static function getValidityDays(): int
     {
-        return (int) SystemSetting::get('pi_validity_days', self::DEFAULT_VALIDITY_DAYS);
+        return self::DEFAULT_VALIDITY_DAYS;
     }
     /**
      * Calculate authoritative shipment totals across all ordered products.
@@ -362,15 +365,17 @@ class ProformaInvoiceService
         $buyerCountryName = DocumentHelper::resolveCountryName($rawCountry);
 
         $validityDays = self::getValidityDays();
-        $issueTimestamp = strtotime($order->created_at ?: now());
-        $validUntil = date('Y-m-d', strtotime("+{$validityDays} days", $issueTimestamp));
+        $issueDate = $order->created_at ? Carbon::parse($order->created_at) : Carbon::now();
+        $validUntilDate = $issueDate->copy()->addDays($validityDays);
+        $issueTimestamp = $issueDate->timestamp;
+        $validUntil = $validUntilDate->format('Y-m-d');
 
         return [
             'id' => "doc_PROFORMA_INVOICE_{$order->id}",
             'docNumber' => $piNumber,
             'docType' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
-            'date' => date('Y-m-d', $issueTimestamp),
+            'date' => $issueDate->format('Y-m-d'),
             'validityDays' => $validityDays,
             'validUntil' => $validUntil,
             'orderNumber' => $order->order_number,
@@ -566,15 +571,17 @@ class ProformaInvoiceService
         $totalPayable = round($merchandiseTotal + $taxAmount, 2);
 
         $validityDays = self::getValidityDays();
-        $issueTimestamp = strtotime($quotation->created_at ?: now());
-        $validUntil = $quotation->valid_until ? $quotation->valid_until->format('Y-m-d') : date('Y-m-d', strtotime("+{$validityDays} days", $issueTimestamp));
+        $issueDate = $quotation->created_at ? Carbon::parse($quotation->created_at) : Carbon::now();
+        $validUntilDate = $quotation->valid_until ? Carbon::parse($quotation->valid_until) : $issueDate->copy()->addDays($validityDays);
+        $issueTimestamp = $issueDate->timestamp;
+        $validUntil = $validUntilDate->format('Y-m-d');
 
         return [
             'id' => "doc_PROFORMA_INVOICE_QT_{$quotation->id}",
             'docNumber' => $piNumber,
             'docType' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
-            'date' => date('Y-m-d', $issueTimestamp),
+            'date' => $issueDate->format('Y-m-d'),
             'validityDays' => $validityDays,
             'validUntil' => $validUntil,
             'quotationNumber' => $quotation->quotation_number,
