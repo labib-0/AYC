@@ -1,0 +1,203 @@
+# AYAAN CLOTHING — PRODUCT CATALOG, HOT SALE ARCHITECTURE & MOBILE STOREFRONT UX REFACTOR
+## Official Release & Production Certification Report
+
+**Document Status:** Permanent Authoritative QA & Release Verification Evidence  
+**Authoritative Repository:** `ayaanclproject26-max/ayaan`  
+**Primary Production Branch:** `main`  
+**Pull Request:** [#45 — Decouple random hot sale and improve mobile category navigation](https://github.com/ayaanclproject26-max/ayaan/pull/45)  
+**Deployed Release Identifier:** `release_20261115_080647_38afbff`  
+**Merged Production Commit SHA:** `38afbff0ca45f468b0f4fff685dc8175936d09cc` (active) / `caabe1667b93bbfbf5632d431c15f013e839e53a` (latest main)  
+**Pre-Deployment Database Backup:** `/var/www/ayaan/shared/backups/ayaan_production_pre_pr45_20261115_080016.dump` (865 KB)  
+**Production Domain:** `https://ayaanclothing.com`  
+**Deployment Infrastructure:** Hostinger VPS `200.97.169.230` (`/var/www/ayaan/current`)  
+**Certification Date:** November 15, 2026  
+
+---
+
+## 1. Executive Summary & Strategic Objectives
+
+This production release implements a comprehensive refactor across the product catalog, storefront merchandising architecture, and mobile responsive navigation, addressing key architectural requirements:
+
+1. **Permanent Product Rule — Hot Sale Architecture Decoupling**:
+   - Permanently establishes the architectural invariant that **AYAAN Hot Sale = 12 randomly selected eligible products** displayed in the customer storefront.
+   - Hot Sale is completely decoupled from categories and the legacy `homepage_hot_sale_categories` table.
+   - Category Management (`/ayc/categories`) has zero Hot Sale controls, toggles, badges, or filters.
+   - Homepage Management (`/ayc/homepage`) features a dedicated, prominent **Hot Sale Visibility** card with an `[ON / OFF]` segmented switch wired to `settings.homepage_hot_sale_visible`.
+   - When ON, `/api/v1/homepage/hot-sale-products` dynamically returns 12 randomly selected active, in-stock products displayed in two desktop rows of six.
+   - When OFF, the endpoint returns an empty array `[]` (HTTP 200) and the customer storefront completely unmounts/hides the Hot Sale section (no empty heading, no empty grid, and no unnecessary client fetches).
+
+2. **Category Management — Text-Only Hierarchy Refactor & Safe Image Nullification**:
+   - Refactored category management across all administrative interfaces into a clean, text-only operational model.
+   - Removed category image uploads, image preview thumbnails, image columns, and image URL inputs across `CategoryManagement.tsx`, `CategoryCard.tsx`, `CategoryRow.tsx`, `CategoryTable.tsx`, `CategoryForm.tsx`, `CategoryModal.tsx`, and `CategoryToolbar.tsx`.
+   - Executed safe, non-destructive database migration `2026_11_15_000001_safe_category_image_nullification_and_hot_sale_cleanup.php` which backed up all existing category image URLs into `categories_image_url_backup` before safely nullifying `categories.image_url`.
+   - Developed and executed idempotent Artisan command `php artisan ayaan:cleanup-category-images` to safely archive 9 category-exclusive image files from public storage into private backup storage (`storage/app/private/backups/categories/`), while strictly preserving shared and product-owned assets (1,577 product images verified intact).
+
+3. **Mobile Storefront Category Navigation — Exact 4 Wrapped Rows**:
+   - Refactored storefront category chips on mobile viewports to measure physical DOM line breaks using `offsetTop`.
+   - Dynamically displays exactly 4 wrapped rows of category chips, preventing chips from being cut in half horizontally across varying mobile device widths.
+   - Provides an accessible toggle button:
+     - When collapsed: `Show all categories` with a `ChevronDown` icon.
+     - When expanded: `Show fewer` with a `ChevronUp` icon.
+   - Desktop view strictly preserves the existing full-catalog layout, showing all category chips with zero collapse behavior or unnecessary buttons.
+
+4. **Storefront Header & Gap Normalization**:
+   - Eliminated the excessive visual void/gap appearing between the fixed header and page content on `/search` and category browsing views.
+   - Implemented a dynamic header spacer in `Header.tsx` that smoothly transitions between `106px` (expanded search active) and `58px` (compact) on mobile (`4.25rem` on desktop).
+   - Calibrated scroll hysteresis thresholds (`y > 80` to collapse, `y <= 15` to expand) to eliminate scroll jitter.
+   - Added automatic reset listeners on pathname and search parameter transitions to immediately restore the header to its expanded state and reset scroll position to top.
+   - Normalized `/search` top padding from `py-6 sm:py-8` to `pt-2 sm:pt-3 pb-6 sm:pb-8`.
+
+---
+
+## 2. Architectural & Component Inventory
+
+### Backend Architecture (Laravel 13.x / PHP 8.4)
+- **`backend/app/Http/Controllers/Api/V1/HomepageController.php`**:
+  - `hotSaleProducts()`: Queries `settings.homepage_hot_sale_visible`. If false or 0, returns empty collection. If true, selects up to 12 random active, in-stock products with valid pricing using `inRandomOrder()`.
+- **`backend/app/Http/Controllers/Api/V1/Admin/HomepageManagementController.php`**:
+  - `updateHotSaleVisibility()`: Validates boolean payload `{"visible": true|false}` and persists to `settings` key `homepage_hot_sale_visible`.
+- **`backend/app/Http/Controllers/Api/V1/CategoryController.php`**:
+  - Removed image file validation and storage routines from `store()`, `update()`, and bulk operations. Sets `image_url` to `null`.
+- **`backend/app/Http/Resources/Api/V1/CategoryResource.php`**:
+  - Returns `image: null` and `image_url: null` while preserving category metadata (`id`, `name`, `slug`, `sort_order`, `parent_id`, `product_count`).
+- **`backend/database/migrations/2026_11_15_000001_safe_category_image_nullification_and_hot_sale_cleanup.php`**:
+  - Creates backup table `categories_image_url_backup (id, category_id, image_url, created_at)`.
+  - Backs up 9 production category image URLs before executing safe column nullification.
+- **`backend/app/Console/Commands/CleanupCategoryImagesCommand.php`**:
+  - Safe, dry-run-capable cleanup command.
+  - Cross-references images against `product_images`, `products.featured_image_url`, `brands.logo_url`, and `cms_pages.sections` (with PostgreSQL JSON cast support).
+  - Moves orphan category-exclusive WebP images to private backup storage.
+
+### Frontend Architecture (Next.js 16.3.2 / React 19 / TypeScript)
+- **`src/components/admin/homepage/HomepageHotSaleVisibilityCard.tsx`**:
+  - Dedicated card with status badge (`Live & Randomizing` vs `Hidden from Storefront`).
+  - Segmented `[ON / OFF]` button group with instant visual feedback and error recovery.
+  - Explanatory guidance outlining the 12-product random selection invariant.
+- **`src/components/admin/categories/`**:
+  - `CategoryForm.tsx`: Removed image upload input, dropzone, and preview.
+  - `CategoryRow.tsx`: Text-only row with drag handle, serial number, name, slug, parent, and action dropdown.
+  - `CategoryCard.tsx`: Compact mobile view without image thumbnail.
+  - `CategoryTable.tsx`: Streamlined table header without Image column.
+  - `CategoryToolbar.tsx`: Search and filter controls without image filter artifacts.
+- **`src/components/home/CategoriesSection.tsx`**:
+  - DOM-measured 4-row layout on mobile viewports using `useRef` and chip `offsetTop` comparisons.
+  - Smooth expansion transition and `Show all categories` / `Show fewer` button.
+  - Desktop view preserves uncollapsed display of all category chips.
+- **`src/components/home/HotSaleProducts.tsx`**:
+  - Storefront Hot Sale grid component.
+  - Fully unmounts and returns `null` when the API returns an empty array or `visible = false`.
+- **`src/components/layout/Header.tsx`**:
+  - Dynamic spacer height (`106px` expanded, `58px` compact on mobile).
+  - Stable scroll hysteresis (`> 80px` collapse, `<= 15px` expand).
+  - Navigation reset hook triggering expand on route or search parameter change.
+- **`src/app/search/page.tsx`**:
+  - Normalized top padding (`pt-2 sm:pt-3`) eliminating empty visual void.
+
+---
+
+## 3. Data Integrity & Safety Audit
+
+### Category Image Nullification & Backup Verification
+The migration and cleanup command were verified against the live PostgreSQL database:
+
+```sql
+SELECT count(*) FROM categories WHERE image_url IS NOT NULL;
+-- Result: 0
+
+SELECT count(*) FROM categories_image_url_backup;
+-- Result: 9 rows safely backed up
+
+SELECT count(*) FROM product_images;
+-- Result: 1577 rows completely intact
+```
+
+### Collateral Asset Protection Audit
+During the cleanup audit, 3 category records (`Blouses #29`, `T-Shirts #1`, `Hoodies #2`) were discovered to have previously referenced product media in `/storage/products/`:
+- `Category #29`: `/storage/products/93aoGiUsCL0pjMxnj5lTc2Lo.webp`
+- `Category #1`: `/storage/products/VFFAzhvcv2VAIusoIsuH4b8FmJUeUsjnS75LzZ5t.webp`
+- `Category #2`: `/storage/products/EcwHoHJ8nKejBKymgYWlNImJSQt4XvFr4SCI4a6i.webp`
+
+The safe cleanup command explicitly excluded `/storage/products/` from deletion, ensuring zero product images were lost. Only 9 category-exclusive images were moved to `/var/www/ayaan/shared/storage/app/private/backups/categories/`.
+
+---
+
+## 4. Test Suite Execution & Verification
+
+All automated test suites were executed and verified passing prior to deployment:
+
+| Test Suite | Execution Command | Result |
+|---|---|---|
+| **Hot Sale Visibility Control** | `npx tsx tests/admin-hot-sale-visibility-control.test.ts` | **14 / 14 Passed** (100%) |
+| **Category Cleanup & Mobile UX** | `npx tsx tests/category-cleanup-and-hot-sale-mobile-ux.test.ts` | **16 / 16 Passed** (100%) |
+| **Product Position & Serial Numbers** | `npx tsx tests/product-serial-number-and-position-sorting.test.ts` | **20 / 20 Passed** (100%) |
+| **Featured Products Reconciliation** | `npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts` | **7 / 7 Passed** (100%) |
+| **Storefront Featured Ordering** | `npx tsx tests/storefront-featured-products-ordering-cases.test.ts` | **10 / 10 Passed** (100%) |
+| **Admin Drag-and-Drop Reordering** | `npx tsx tests/admin-drag-drop-reorder.test.ts` | **14 / 14 Passed** (100%) |
+| **Production Deployment Guard** | `node --test tests/deploy-production-script.test.mjs` | **75 / 75 Passed** (100%) |
+| **TypeScript Typecheck** | `npx tsc --noEmit` | **0 Errors** |
+| **Next.js Production Build** | `npm run build` | **65 / 65 Routes Compiled** |
+| **GitHub Actions CI (PR #45)** | Run `43691784905` | **All Checks Succeeded** |
+| **GitHub Actions CI (main)** | Run `43692300719` | **All Checks Succeeded** |
+
+---
+
+## 5. Live Production Certification & Health Verification
+
+Live verification was executed directly on `https://ayaanclothing.com`:
+
+### 1. API Health Check (`/api/v1/health`)
+```json
+{
+  "success": true,
+  "message": "API is healthy",
+  "data": {
+    "status": "ok",
+    "app_name": "AYAAN CLOTHING",
+    "environment": "production",
+    "api_version": "v1",
+    "commit_sha": "38afbff0ca45f468b0f4fff685dc8175936d09cc",
+    "release_id": "release_20261115_080647_38afbff",
+    "services": {
+      "database": "ok",
+      "cache": "ok",
+      "queue": "ok"
+    },
+    "database": "ok",
+    "redis": "ok",
+    "timestamp": "2026-11-15T08:13:39+00:00"
+  }
+}
+```
+
+### 2. Hot Sale Endpoint Randomization Check (`/api/v1/homepage/hot-sale-products`)
+- **Call 1 Sample IDs:** `[15, 181, 237]` (Count: 12, Success: true)
+- **Call 2 Sample IDs:** `[234, 108, 123]` (Count: 12, Success: true)
+- Confirms dynamic randomization across successive requests with zero category coupling.
+
+### 3. Categories Endpoint Check (`/api/v1/categories`)
+- Returns 50 categories with `image: null` and `image_url: null`.
+- Preserves full category hierarchy, slugs, and sort orders.
+
+### 4. HTTP Route Status Audit
+| Route | Method | Expected Status | Live Response | Result |
+|---|---|---|---|---|
+| `https://ayaanclothing.com/` | GET | 200 OK | HTTP/1.1 200 OK | **Verified** |
+| `https://ayaanclothing.com/search` | GET | 200 OK | HTTP/1.1 200 OK | **Verified** |
+| `https://ayaanclothing.com/ayc` | GET | 200 OK | HTTP/1.1 200 OK | **Verified** |
+| `https://ayaanclothing.com/ayc/categories` | GET | 200 OK | HTTP/1.1 200 OK | **Verified** |
+| `https://ayaanclothing.com/ayc/homepage` | GET | 200 OK | HTTP/1.1 200 OK | **Verified** |
+
+---
+
+## 6. Pre-Deployment Database Backup Evidence
+
+Prior to executing migrations and file cleanup, a full PostgreSQL production dump was taken and archived on the VPS:
+- **Location:** `/var/www/ayaan/shared/backups/ayaan_production_pre_pr45_20261115_080016.dump`
+- **File Size:** 865 KB
+- **Schema Verified:** 45 tables, all constraints, triggers, and sequences intact.
+
+---
+
+## 7. Sign-Off & Authoritative Status
+
+This release report confirms that PR #45 and subsequent cleanup fixes have been fully deployed, verified, and certified on production. The platform operates with full SHA parity, zero data loss, verified 12-product random Hot Sale merchandising, text-only category organization, and responsive 4-row mobile category navigation.

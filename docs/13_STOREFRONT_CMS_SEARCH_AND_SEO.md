@@ -54,6 +54,20 @@ The storefront supports five canonical sorting modes evaluated via `ProductContr
 4. **Name: A to Z (`name_asc`)**: Evaluates `LOWER(TRIM(name)) ASC`.
 5. **Name: Z to A (`name_desc`)**: Evaluates `LOWER(TRIM(name)) DESC`.
 
+### 2.4 Storefront Merchandising Architecture & Mobile Navigation
+- **Random Hot Sale Merchandising**:
+  - Hot Sale is permanently defined as 12 randomly selected eligible products (`is_active = true`, `in_stock = true`, valid pricing) displayed in the customer storefront.
+  - Completely decoupled from categories and `homepage_hot_sale_categories`.
+  - Admin toggle in `/ayc/homepage` controls visibility via `settings.homepage_hot_sale_visible`. When ON, displays 12 random products in two desktop rows of six; when OFF, the section is completely unmounted.
+- **Responsive Category Navigation**:
+  - On mobile viewports, category chips dynamically measure DOM line breaks via `offsetTop` to display exactly 4 wrapped rows without clipping chips horizontally.
+  - Accessible toggle control switches between `Show all categories` (ChevronDown) and `Show fewer` (ChevronUp).
+  - Desktop view permanently preserves the full catalog layout with all chips displayed without collapse.
+- **Dynamic Header Spacer & Zero-Gap Layout**:
+  - The storefront header utilizes a dynamic height spacer in `Header.tsx` transitioning between `106px` (expanded search) and `58px` (compact) on mobile (`4.25rem` on desktop).
+  - Scroll hysteresis thresholds (`y > 80` to collapse, `y <= 15` to expand) prevent rapid toggling or jitter.
+  - Navigation listeners reset the header to expanded state and scroll to top on route or search parameter changes, normalizing top spacing on `/search` and category browsing pages.
+
 ---
 
 ## 3. Product Detail Page (PDP) Experience

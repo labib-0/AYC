@@ -2,9 +2,9 @@
 
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
-**Active Production Release (verified 2026-11-15):** `release_20261115_071435_b7a659f`  
-**Verified Production Commit SHA:** `b7a659fdc736c87fd7b596b3700c53132fc64439`  
-**Production Deployment Workflow:** [PR #44 / Commit b7a659f](https://github.com/ayaanclproject26-max/ayaan/pull/44) — successful  
+**Active Production Release (verified 2026-11-15):** `release_20261115_080647_38afbff`  
+**Verified Production Commit SHA:** `38afbff0ca45f468b0f4fff685dc8175936d09cc`  
+**Production Deployment Workflow:** [PR #45 / Commit 38afbff](https://github.com/ayaanclproject26-max/ayaan/pull/45) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
 **Last Reconstructed & Verified:** November 15, 2026  
 
@@ -70,6 +70,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **34** | [`hot-sale-payment-approval-and-shipping-accounting-release-report.md`](./hot-sale-payment-approval-and-shipping-accounting-release-report.md) | Payment Approval, Shipping Fee & Hot Sale UI Correction | Storefront Hot Sale UI Pill Removal, Idempotent Payment Review & CI Shipping Separation from Customer Due | All Stakeholders, Tech Leads, Maintainers |
 | **35** | [`post-pr42-financial-and-payment-state-hardening-report.md`](./post-pr42-financial-and-payment-state-hardening-report.md) | Post-PR #42 Financial & Payment State Hardening | Commercial Invoice Balance Reconciliation, Subsequent Payment Review, Ledger Priority & Cache Verification | All Stakeholders, Tech Leads, Maintainers |
 | **36** | [`marketing-seo-workspace-and-ci-settlement-release-report.md`](./marketing-seo-workspace-and-ci-settlement-release-report.md) | Commercial Invoice Settlement & Marketing SEO Workspace Reorganization | Settled CI Shipping Presentation, Balance Due Row Suppression, SEO-Only Marketing Workspace & GSC/Tags Centralization | All Stakeholders, Tech Leads, Maintainers |
+| **37** | [`category-hot-sale-mobile-storefront-release-report.md`](./category-hot-sale-mobile-storefront-release-report.md) | Product Catalog, Hot Sale Architecture & Mobile Storefront UX Refactor | Random Hot Sale Decoupling, Category Text-Only Refactor, Mobile 4-Row Wrap & Header Spacer | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
