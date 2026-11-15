@@ -81,10 +81,14 @@ class CleanupCategoryImagesCommand extends Command
             // 4. Check if filename appears in cms_pages
             $inCms = false;
             if (Schema::hasTable('cms_pages')) {
-                $inCms = DB::table('cms_pages')
-                    ->where('content_json', 'LIKE', "%{$filename}%")
-                    ->orWhere('meta_title', 'LIKE', "%{$filename}%")
-                    ->exists();
+                $query = DB::table('cms_pages');
+                if (Schema::hasColumn('cms_pages', 'sections')) {
+                    $query->whereRaw("CAST(sections AS TEXT) LIKE ?", ["%{$filename}%"]);
+                }
+                if (Schema::hasColumn('cms_pages', 'og_image_url')) {
+                    $query->orWhere('og_image_url', 'LIKE', "%{$filename}%");
+                }
+                $inCms = $query->exists();
             }
 
             $isShared = $inProductImages || $inBanners || $inBrands || $inCms;
