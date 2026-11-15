@@ -2,9 +2,9 @@
 
 **Authoritative Production Remote:** `ayaanclproject26-max/ayaan`  
 **Primary Production Branch:** `main`  
-**Active Production Release (verified 2026-11-15):** `release_20261115_055721_8f047f5`  
-**Verified Production Commit SHA:** `8f047f52c240da254c3026e0e89a6ea8e90229af`  
-**Production Deployment Workflow:** [PR #43 / Run #43682292067](https://github.com/ayaanclproject26-max/ayaan/actions/runs/43682292067) — successful  
+**Active Production Release (verified 2026-11-15):** `release_20261115_071435_b7a659f`  
+**Verified Production Commit SHA:** `b7a659fdc736c87fd7b596b3700c53132fc64439`  
+**Production Deployment Workflow:** [PR #44 / Commit b7a659f](https://github.com/ayaanclproject26-max/ayaan/pull/44) — successful  
 **Documentation Status:** Active Canonical Knowledge Base  
 **Last Reconstructed & Verified:** November 15, 2026  
 
@@ -69,6 +69,7 @@ All documentation files reside directly within `/docs` with **zero subdirectorie
 | **33** | [`post-pr40-ci-payment-and-receipt-hardening-report.md`](./post-pr40-ci-payment-and-receipt-hardening-report.md) | Post-PR #40 Final Hardening Release Report | CI Test Integration, Mock Payment Parity, Receipt Idempotency & Admin UI Cleanup | All Stakeholders, Tech Leads, Maintainers |
 | **34** | [`hot-sale-payment-approval-and-shipping-accounting-release-report.md`](./hot-sale-payment-approval-and-shipping-accounting-release-report.md) | Payment Approval, Shipping Fee & Hot Sale UI Correction | Storefront Hot Sale UI Pill Removal, Idempotent Payment Review & CI Shipping Separation from Customer Due | All Stakeholders, Tech Leads, Maintainers |
 | **35** | [`post-pr42-financial-and-payment-state-hardening-report.md`](./post-pr42-financial-and-payment-state-hardening-report.md) | Post-PR #42 Financial & Payment State Hardening | Commercial Invoice Balance Reconciliation, Subsequent Payment Review, Ledger Priority & Cache Verification | All Stakeholders, Tech Leads, Maintainers |
+| **36** | [`marketing-seo-workspace-and-ci-settlement-release-report.md`](./marketing-seo-workspace-and-ci-settlement-release-report.md) | Commercial Invoice Settlement & Marketing SEO Workspace Reorganization | Settled CI Shipping Presentation, Balance Due Row Suppression, SEO-Only Marketing Workspace & GSC/Tags Centralization | All Stakeholders, Tech Leads, Maintainers |
 
 ---
 
