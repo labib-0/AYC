@@ -70,6 +70,14 @@ function HeaderContent() {
   const { totalRfqCount } = useRfq();
   const { settings, getWhatsAppUrl } = useSiteSettings();
 
+  // Reset header state to expanded and scroll to top on route or search parameter transitions
+  useEffect(() => {
+    setHeaderState("expanded");
+    if (typeof window !== "undefined") {
+      window.scrollTo(0, 0);
+    }
+  }, [pathname, searchParams]);
+
   // Optimized single-listener scroll detection with hysteresis and requestAnimationFrame
   useEffect(() => {
     let rafId: number | null = null;
@@ -83,12 +91,12 @@ function HeaderContent() {
         
         let nextState: HeaderState = lastKnownState;
 
-        // Enter compact threshold: y > 50px
-        if (lastKnownState === "expanded" && y > 50) {
+        // Enter compact threshold: y > 80px
+        if (lastKnownState === "expanded" && y > 80) {
           nextState = "compact";
         }
-        // Return to expanded threshold: y <= 8px (or at top)
-        else if (lastKnownState === "compact" && y <= 8) {
+        // Return to expanded threshold: y <= 15px (or at top)
+        else if (lastKnownState === "compact" && y <= 15) {
           nextState = "expanded";
         }
 
@@ -223,7 +231,12 @@ function HeaderContent() {
         Reserves predictable document flow space so page content NEVER shifts/jumps vertically 
         when the header transitions between Expanded (106px) and Compact (58px) states.
       */}
-      <div className="w-full h-[106px] lg:h-[4.25rem] shrink-0 pointer-events-none select-none" aria-hidden="true" />
+      <div 
+        className={`w-full shrink-0 pointer-events-none select-none transition-[height] duration-250 ease-out ${
+          isCompact ? "h-[58px] lg:h-[4.25rem]" : "h-[106px] lg:h-[4.25rem]"
+        }`} 
+        aria-hidden="true" 
+      />
 
       {/* 
         FIXED HEADER:

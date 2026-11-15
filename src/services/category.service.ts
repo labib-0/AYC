@@ -2,10 +2,10 @@ import { Category } from "@/types";
 import { mockStore } from "@/lib/mock-data/mock-store";
 import { apiClient } from "./api-client";
 import { isFrontendOnly } from "@/lib/frontend-mode";
-import { getCategoryImageUrl } from "@/lib/category-images";
 import { homepageService } from "./homepage.service";
 
-export interface CategoryModel extends Category {
+export interface CategoryModel extends Omit<Category, "image"> {
+  image?: string;
   parent_id?: number | string | null;
   accent_color?: string;
   sort_order?: number;
@@ -61,14 +61,11 @@ export class CategoryService {
           const res = await apiClient.get<any>("/categories", { params: options as any });
           const items = Array.isArray(res) ? res : res?.data;
           if (Array.isArray(items)) {
-            const mapped = items.map((c) => {
-              const resolvedImg = getCategoryImageUrl(c.slug || c.name, c.image_url || c.image);
-              return {
-                ...c,
-                image: resolvedImg,
-                image_url: resolvedImg,
-              };
-            });
+            const mapped = items.map((c) => ({
+              ...c,
+              image: undefined,
+              image_url: undefined,
+            }));
             if (isDefaultQuery) {
               this.cachedCategories = { data: mapped, timestamp: Date.now() };
             }
@@ -113,11 +110,10 @@ export class CategoryService {
           count = countMap.get(strippedId) || 0;
         }
 
-        const resolvedImg = getCategoryImageUrl(c.slug || c.name, (c as any).image_url || c.image);
         return {
           ...c,
-          image: resolvedImg,
-          image_url: resolvedImg,
+          image: undefined,
+          image_url: undefined,
           products_count: count,
         };
       });
@@ -154,14 +150,11 @@ export class CategoryService {
       const res = await apiClient.get<any>("/categories/landing");
       const items = Array.isArray(res) ? res : res?.data;
       if (Array.isArray(items)) {
-        return items.map((c) => {
-          const resolvedImg = getCategoryImageUrl(c.slug || c.name, c.image_url || c.image);
-          return {
-            ...c,
-            image: resolvedImg,
-            image_url: resolvedImg,
-          };
-        });
+        return items.map((c) => ({
+          ...c,
+          image: undefined,
+          image_url: undefined,
+        }));
       }
       return [];
     }
@@ -177,11 +170,10 @@ export class CategoryService {
         const res = await apiClient.get<any>(`/categories/${slugOrId}`);
         const item = res?.data || res;
         if (item && item.id) {
-          const resolvedImg = getCategoryImageUrl(item.slug || item.name, item.image_url || item.image);
           return {
             ...item,
-            image: resolvedImg,
-            image_url: resolvedImg,
+            image: undefined,
+            image_url: undefined,
           };
         }
         return null;
@@ -192,11 +184,10 @@ export class CategoryService {
     }
     const mockItem = mockStore.getCategoryBySlug(slugOrId);
     if (mockItem) {
-      const resolvedImg = getCategoryImageUrl(mockItem.slug || mockItem.name, (mockItem as any).image_url || mockItem.image);
       return {
         ...mockItem,
-        image: resolvedImg,
-        image_url: resolvedImg,
+        image: undefined,
+        image_url: undefined,
       };
     }
     return null;
@@ -276,14 +267,11 @@ export class CategoryService {
       this.invalidateCache();
       const items = Array.isArray(res) ? res : res?.data;
       if (Array.isArray(items)) {
-        return items.map((c) => {
-          const resolvedImg = getCategoryImageUrl(c.slug || c.name, c.image_url || c.image);
-          return {
-            ...c,
-            image: resolvedImg,
-            image_url: resolvedImg,
-          };
-        });
+        return items.map((c) => ({
+          ...c,
+          image: undefined,
+          image_url: undefined,
+        }));
       }
       return this.getCategories({ all: true, isAdmin: true });
     }

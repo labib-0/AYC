@@ -768,7 +768,7 @@ function SearchResultsContent() {
   // ── Initial loading skeleton (full grid) ──────────────────────────────────
   if (loading && products.length === 0 && currentPage === 0 && !isUpdating) {
     return (
-      <div className="w-full bg-background min-h-[70vh] py-6 sm:py-8">
+      <div className="w-full bg-background min-h-[70vh] pt-2 sm:pt-3 pb-6 sm:pb-8">
         <div className="mx-auto w-full max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
           {/* Breadcrumb Navigation Skeleton */}
           <StorefrontBreadcrumbs items={crumbs} />
@@ -793,7 +793,7 @@ function SearchResultsContent() {
 
   // ── Full render ───────────────────────────────────────────────────────────
   return (
-    <div className="w-full bg-background min-h-[70vh] py-6 sm:py-8">
+    <div className="w-full bg-background min-h-[70vh] pt-2 sm:pt-3 pb-6 sm:pb-8">
       <div className="mx-auto w-full max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
         {/* Schema.org BreadcrumbList JSON-LD */}
         {jsonLdBreadcrumb && (

@@ -151,8 +151,6 @@ class CategoryController extends ApiController
             'accent_color' => ['nullable', 'string'],
             'sort_order' => ['nullable', 'integer'],
             'is_active' => ['nullable', 'boolean'],
-            'is_featured_on_landing' => ['nullable', 'boolean'],
-            'landing_sort_order' => ['nullable', 'integer'],
             'seo_title' => ['nullable', 'string', 'max:255'],
             'seo_description' => ['nullable', 'string'],
         ]);
@@ -169,9 +167,9 @@ class CategoryController extends ApiController
             return $this->error("A category with the name '{$validated['name']}' already exists in this hierarchy.", 422);
         }
 
-        if (array_key_exists('image_url', $validated)) {
-            $validated['image_url'] = $this->normalizeAndPersistImage($validated['image_url']);
-        }
+        // Categories no longer store images or participate in Hot Sale curation
+        $validated['image_url'] = null;
+        unset($validated['image']);
 
         // Auto-generate collision-resistant unique slug if not provided or collision
         $baseSlug = !empty($validated['slug'])
@@ -192,17 +190,10 @@ class CategoryController extends ApiController
 
         $validated['sort_order'] = $validated['sort_order'] ?? 0;
         $validated['is_active'] = $validated['is_active'] ?? true;
-        $validated['is_featured_on_landing'] = $validated['is_featured_on_landing'] ?? false;
-        $validated['landing_sort_order'] = $validated['landing_sort_order'] ?? 0;
+        $validated['is_featured_on_landing'] = false;
+        $validated['landing_sort_order'] = 0;
 
         $category = Category::create($validated);
-
-        if ($category->is_featured_on_landing) {
-            HomepageHotSaleCategory::updateOrCreate(
-                ['category_id' => $category->id],
-                ['sort_order' => $category->landing_sort_order, 'is_active' => true]
-            );
-        }
 
         $this->invalidateCategoryCache($category, 'created');
 
@@ -235,8 +226,6 @@ class CategoryController extends ApiController
             'accent_color' => ['nullable', 'string'],
             'sort_order' => ['nullable', 'integer'],
             'is_active' => ['sometimes', 'boolean'],
-            'is_featured_on_landing' => ['sometimes', 'boolean'],
-            'landing_sort_order' => ['nullable', 'integer'],
             'seo_title' => ['nullable', 'string', 'max:255'],
             'seo_description' => ['nullable', 'string'],
         ]);
@@ -256,9 +245,8 @@ class CategoryController extends ApiController
             }
         }
 
-        if (array_key_exists('image_url', $validated)) {
-            $validated['image_url'] = $this->normalizeAndPersistImage($validated['image_url']);
-        }
+        // Categories no longer store images or participate in Hot Sale curation
+        unset($validated['image'], $validated['image_url'], $validated['is_featured_on_landing'], $validated['landing_sort_order']);
 
         // Handle slug collision safely if updated
         if (isset($validated['slug'])) {
@@ -287,7 +275,7 @@ class CategoryController extends ApiController
             }
         }
 
-        // Sub-permission enforcement for activation, featuring, and reordering
+        // Sub-permission enforcement for activation and reordering
         if (array_key_exists('is_active', $validated) && $validated['is_active'] !== $category->is_active) {
             if ($validated['is_active'] && !$this->authorization->can($user, 'category.activate')) {
                 return $this->forbidden("Forbidden: you do not have the 'category.activate' permission to activate categories.");
@@ -297,35 +285,13 @@ class CategoryController extends ApiController
             }
         }
 
-        if (array_key_exists('is_featured_on_landing', $validated) && $validated['is_featured_on_landing'] !== $category->is_featured_on_landing) {
-            if (!$this->authorization->can($user, 'category.feature')) {
-                return $this->forbidden("Forbidden: you do not have the 'category.feature' permission to feature categories.");
-            }
-        }
-
-        if ((array_key_exists('sort_order', $validated) && $validated['sort_order'] !== $category->sort_order)
-            || (array_key_exists('landing_sort_order', $validated) && $validated['landing_sort_order'] !== $category->landing_sort_order)) {
+        if (array_key_exists('sort_order', $validated) && $validated['sort_order'] !== $category->sort_order) {
             if (!$this->authorization->can($user, 'category.reorder')) {
                 return $this->forbidden("Forbidden: you do not have the 'category.reorder' permission to reorder categories.");
             }
         }
 
         $category->update($validated);
-
-        if (isset($validated['is_featured_on_landing'])) {
-            if ($validated['is_featured_on_landing']) {
-                HomepageHotSaleCategory::updateOrCreate(
-                    ['category_id' => $category->id],
-                    ['sort_order' => $validated['landing_sort_order'] ?? $category->landing_sort_order ?? 0, 'is_active' => true]
-                );
-            } else {
-                HomepageHotSaleCategory::where('category_id', $category->id)->delete();
-            }
-        } elseif (isset($validated['landing_sort_order']) && $category->is_featured_on_landing) {
-            HomepageHotSaleCategory::where('category_id', $category->id)->update([
-                'sort_order' => $validated['landing_sort_order'],
-            ]);
-        }
 
         $this->invalidateCategoryCache($category, 'updated');
 
@@ -359,8 +325,6 @@ class CategoryController extends ApiController
                 422
             );
         }
-
-        HomepageHotSaleCategory::where('category_id', $category->id)->delete();
 
         $category->delete();
 
@@ -430,20 +394,12 @@ class CategoryController extends ApiController
                     $order = (int) $item['sort_order'];
                     Category::where('id', $item['id'])->update([
                         'sort_order' => $order,
-                        'landing_sort_order' => $order,
-                    ]);
-                    HomepageHotSaleCategory::where('category_id', $item['id'])->update([
-                        'sort_order' => $order,
                     ]);
                 }
             } elseif (!empty($validated['ids'])) {
                 foreach ($validated['ids'] as $idx => $id) {
                     $order = (int) $idx;
                     Category::where('id', $id)->update([
-                        'sort_order' => $order,
-                        'landing_sort_order' => $order,
-                    ]);
-                    HomepageHotSaleCategory::where('category_id', $id)->update([
                         'sort_order' => $order,
                     ]);
                 }
@@ -528,10 +484,6 @@ class CategoryController extends ApiController
                 $newPos = $idx + 1;
                 Category::where('id', $category->id)->update([
                     'sort_order' => $newPos,
-                    'landing_sort_order' => $newPos,
-                ]);
-                HomepageHotSaleCategory::where('category_id', $category->id)->update([
-                    'sort_order' => $newPos,
                 ]);
             }
 
@@ -548,42 +500,13 @@ class CategoryController extends ApiController
     }
 
     /**
-     * If image is a base64 Data URI, decode, sanitize, and persist it to public disk.
+     * Deprecated: Category images are no longer accepted or persisted.
+     */
+    /**
+     * Categories are strictly text-only in the storefront; image persistence is retired.
      */
     private function normalizeAndPersistImage(?string $image): ?string
     {
-        if (empty($image)) {
-            return null;
-        }
-
-        if (preg_match('/^data:image\/([a-zA-Z0-9\+\-]+);base64,(.+)$/s', $image, $matches)) {
-            $mimeType = strtolower($matches[1]);
-            $base64Data = $matches[2];
-            $binary = base64_decode($base64Data, true);
-
-            if ($binary !== false) {
-                $ext = match ($mimeType) {
-                    'svg+xml', 'svg' => 'svg',
-                    'png' => 'png',
-                    'jpeg', 'jpg' => 'jpg',
-                    'webp' => 'webp',
-                    'gif' => 'gif',
-                    default => 'png',
-                };
-
-                $filename = 'cat_' . Str::random(24) . '.' . $ext;
-                $relativePath = "categories/{$filename}";
-                Storage::disk('public')->put($relativePath, $binary);
-
-                if (app()->environment('production')) {
-                    return "https://ayaanclothing.com/storage/{$relativePath}";
-                }
-
-                $appUrl = rtrim(config('app.url', 'http://127.0.0.1:8000'), '/');
-                return "{$appUrl}/storage/{$relativePath}";
-            }
-        }
-
-        return $image;
+        return null;
     }
 }

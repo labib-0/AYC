@@ -48,12 +48,8 @@ export default function CategoryCard({
   isLast = false,
 }: CategoryCardProps) {
   const { can } = useAdminAuth();
-  const [imgError, setImgError] = useState(false);
 
   const canReorder = can("category.edit") || can("category.manage") || can("category.reorder");
-
-  const rawImage = category.image_url || category.image;
-  const hasImage = Boolean(rawImage && !imgError);
 
   const isActive = category.is_active !== false;
   const productCount = category.products_count ?? 0;
@@ -73,31 +69,13 @@ export default function CategoryCard({
       className={`p-3.5 rounded-2xl bg-card border border-border/80 space-y-3 shadow-2xs transition-colors ${showReorderControls ? rowVisualClass : ""}`}
     >
       <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          {/* Mobile Image */}
-          <div className="w-14 h-11 rounded-xl bg-background border border-border/80 flex items-center justify-center p-0.5 shrink-0 overflow-hidden">
-            {hasImage ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={rawImage}
-                alt={`${category.name} preview`}
-                className="w-full h-full object-cover rounded-lg"
-                loading="lazy"
-                onError={() => setImgError(true)}
-              />
-            ) : (
-              <Layers size={14} className="text-muted-foreground/40" />
-            )}
-          </div>
-
-          <div className="min-w-0">
-            <span className="text-xs font-bold text-foreground block truncate">
-              {category.name}
-            </span>
-            <span className="text-[10px] font-mono text-muted-foreground block truncate">
-              /{category.slug}
-            </span>
-          </div>
+        <div className="min-w-0">
+          <span className="text-xs font-bold text-foreground block truncate">
+            {category.name}
+          </span>
+          <span className="text-[10px] font-mono text-muted-foreground block truncate">
+            /{category.slug}
+          </span>
         </div>
 
         {/* Status Badge */}

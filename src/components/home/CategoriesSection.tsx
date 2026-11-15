@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import Link from "next/link";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import { categoryService, CategoryModel } from "@/services/category.service";
 
 export const AUDIENCE_IDS = new Set([
@@ -93,6 +94,11 @@ export function getStorefrontCategories(categories: CategoryModel[]): Storefront
 export default function CategoriesSection() {
   const [categories, setCategories] = useState<CategoryModel[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [cutoffIndex, setCutoffIndex] = useState<number | null>(null);
+  const [hasMoreRows, setHasMoreRows] = useState<boolean>(false);
+
+  const measureRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -133,10 +139,66 @@ export default function CategoriesSection() {
     return getStorefrontCategories(categories);
   }, [categories]);
 
+  // Compute 4 wrapped rows cutoff using DOM offsetTop measurement
+  const updateRowCutoff = useCallback(() => {
+    if (!measureRef.current) return;
+    const children = measureRef.current.children;
+    if (!children || children.length === 0) return;
+
+    const rowTops: number[] = [];
+    let cutoff = -1;
+
+    for (let i = 0; i < children.length; i++) {
+      const child = children[i] as HTMLElement;
+      const top = child.offsetTop;
+      if (!rowTops.includes(top)) {
+        rowTops.push(top);
+        if (rowTops.length === 5) {
+          // Row 5 starts at child index i
+          cutoff = i;
+          break;
+        }
+      }
+    }
+
+    if (rowTops.length >= 5 && cutoff !== -1) {
+      setCutoffIndex(cutoff);
+      setHasMoreRows(true);
+    } else {
+      setCutoffIndex(null);
+      setHasMoreRows(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (isLoading || productCategories.length === 0) return;
+
+    updateRowCutoff();
+
+    const handleResize = () => {
+      updateRowCutoff();
+    };
+
+    window.addEventListener("resize", handleResize);
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined" && measureRef.current) {
+      resizeObserver = new ResizeObserver(() => {
+        updateRowCutoff();
+      });
+      resizeObserver.observe(measureRef.current);
+    }
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      if (resizeObserver) resizeObserver.disconnect();
+    };
+  }, [isLoading, productCategories, updateRowCutoff]);
+
   return (
     <section
       id="categories"
-      className="pt-1.5 sm:pt-2 pb-2.5 sm:pb-3.5 bg-background scroll-mt-20 select-none"
+      className="pt-1.5 sm:pt-2 pb-2.5 sm:pb-3.5 bg-background scroll-mt-20 select-none relative"
       aria-label="Product Categories"
     >
       <div className="mx-auto max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
@@ -161,36 +223,83 @@ export default function CategoriesSection() {
             ))}
           </div>
         ) : productCategories.length > 0 ? (
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-0.5" role="list">
-            {/* ALL CATEGORIES Pill - Elevated Primary Hierarchy */}
-            <Link
-              href="/search?filterOpen=true"
-              role="listitem"
-              title="Browse all categories"
-              aria-label="Browse all categories"
-              className="group inline-flex items-center justify-center px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl border border-foreground bg-foreground text-background hover:bg-foreground/90 text-[11px] sm:text-[12px] font-sans font-bold uppercase tracking-wider leading-none shadow-xs hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer text-center min-h-[38px] sm:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+          <>
+            {/* Hidden Offscreen Measurement Container (Always contains all items to track row offsets on mobile) */}
+            <div
+              ref={measureRef}
+              aria-hidden="true"
+              className="absolute top-0 left-0 w-full px-4 sm:px-6 lg:px-8 xl:px-8 invisible pointer-events-none -z-50 flex flex-wrap items-center gap-2 sm:gap-2.5 pt-0.5 lg:hidden"
             >
-              <span className="whitespace-nowrap">ALL CATEGORIES</span>
-            </Link>
-
-            {productCategories.map((cat) => {
-              const categoryName = cat.name.trim();
-              const categoryParam = encodeURIComponent(categoryName.toLowerCase());
-              const displayCategory = categoryName;
-              return (
-                <Link
-                  key={cat.id || categoryName}
-                  href={`/search?category=${categoryParam}`}
-                  role="listitem"
-                  title={`Browse ${categoryName}`}
-                  aria-label={`Browse ${categoryName} category`}
-                  className="group inline-flex items-center justify-center px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl border border-border/80 bg-card hover:bg-secondary/70 hover:border-foreground/30 text-foreground/85 hover:text-foreground text-[11px] sm:text-[12px] font-sans font-medium tracking-normal leading-none shadow-2xs hover:shadow-xs hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer text-center min-h-[38px] sm:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              {/* Index 0: ALL CATEGORIES */}
+              <div className="px-4 py-2 sm:px-5 sm:py-2.5 text-[11px] sm:text-[12px] font-sans font-bold uppercase tracking-wider min-h-[38px] sm:min-h-[40px] whitespace-nowrap">
+                ALL CATEGORIES
+              </div>
+              {productCategories.map((cat, idx) => (
+                <div
+                  key={`measure-${cat.id || idx}`}
+                  className="px-3.5 py-2 sm:px-4 sm:py-2 text-[11px] sm:text-[12px] font-sans font-medium min-h-[38px] sm:min-h-[40px] whitespace-nowrap"
                 >
-                  <span className="whitespace-nowrap">{displayCategory}</span>
-                </Link>
-              );
-            })}
-          </div>
+                  {cat.name.trim()}
+                </div>
+              ))}
+            </div>
+
+            {/* Visible Category Chips */}
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 pt-0.5" role="list">
+              {/* ALL CATEGORIES Pill - Elevated Primary Hierarchy (Index 0, always in Row 1) */}
+              <Link
+                href="/search?filterOpen=true"
+                role="listitem"
+                title="Browse all categories"
+                aria-label="Browse all categories"
+                className="group inline-flex items-center justify-center px-4 py-2 sm:px-5 sm:py-2.5 rounded-xl border border-foreground bg-foreground text-background hover:bg-foreground/90 text-[11px] sm:text-[12px] font-sans font-bold uppercase tracking-wider leading-none shadow-xs hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer text-center min-h-[38px] sm:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+              >
+                <span className="whitespace-nowrap">ALL CATEGORIES</span>
+              </Link>
+
+              {productCategories.map((cat, idx) => {
+                const categoryName = cat.name.trim();
+                const categoryParam = encodeURIComponent(categoryName.toLowerCase());
+                const displayCategory = categoryName;
+
+                // Child index in row measurement: Index 0 is "ALL CATEGORIES", so category idx corresponds to item index (idx + 1)
+                const itemIndex = idx + 1;
+                const isHiddenOnMobile =
+                  !isExpanded && hasMoreRows && cutoffIndex !== null && itemIndex >= cutoffIndex;
+
+                return (
+                  <Link
+                    key={cat.id || categoryName}
+                    href={`/search?category=${categoryParam}`}
+                    role="listitem"
+                    title={`Browse ${categoryName}`}
+                    aria-label={`Browse ${categoryName} category`}
+                    className={`group items-center justify-center px-3.5 py-2 sm:px-4 sm:py-2 rounded-xl border border-border/80 bg-card hover:bg-secondary/70 hover:border-foreground/30 text-foreground/85 hover:text-foreground text-[11px] sm:text-[12px] font-sans font-medium tracking-normal leading-none shadow-2xs hover:shadow-xs hover:-translate-y-0.5 active:scale-[0.98] transition-all duration-150 cursor-pointer text-center min-h-[38px] sm:min-h-[40px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${
+                      isHiddenOnMobile ? "hidden lg:inline-flex" : "inline-flex"
+                    }`}
+                  >
+                    <span className="whitespace-nowrap">{displayCategory}</span>
+                  </Link>
+                );
+              })}
+            </div>
+
+            {/* Mobile Expand / Collapse Control: Only on mobile when categories wrap beyond 4 rows */}
+            {hasMoreRows && (
+              <div className="pt-2 sm:pt-2.5 flex justify-start lg:hidden">
+                <button
+                  type="button"
+                  id="btn-toggle-expand-categories"
+                  onClick={() => setIsExpanded((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-border/80 bg-secondary/50 hover:bg-secondary text-foreground text-xs font-semibold tracking-wide transition-all cursor-pointer select-none active:scale-[0.98]"
+                  aria-expanded={isExpanded}
+                >
+                  <span>{isExpanded ? "Show fewer" : "Show all categories"}</span>
+                  {isExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                </button>
+              </div>
+            )}
+          </>
         ) : null}
       </div>
     </section>

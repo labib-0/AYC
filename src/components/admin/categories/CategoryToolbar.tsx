@@ -3,7 +3,7 @@
 import React from "react";
 import { Search, X, RefreshCw } from "lucide-react";
 
-export type CategoryStatusFilter = "ALL" | "ACTIVE" | "INACTIVE" | "HOT_SALE";
+export type CategoryStatusFilter = "ALL" | "ACTIVE" | "INACTIVE";
 
 interface CategoryToolbarProps {
   search: string;
@@ -13,7 +13,6 @@ interface CategoryToolbarProps {
   totalCategories: number;
   activeCount: number;
   inactiveCount: number;
-  hotSaleCount?: number;
   onRefresh: () => void;
   isRefreshing?: boolean;
 }
@@ -26,7 +25,6 @@ export default function CategoryToolbar({
   totalCategories,
   activeCount,
   inactiveCount,
-  hotSaleCount = 0,
   onRefresh,
   isRefreshing = false,
 }: CategoryToolbarProps) {
@@ -94,17 +92,6 @@ export default function CategoryToolbar({
             }`}
           >
             Inactive <span className="opacity-60 tabular-nums">({inactiveCount})</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onStatusFilterChange("HOT_SALE")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              statusFilter === "HOT_SALE"
-                ? "bg-card text-orange-600 dark:text-orange-400 shadow-xs font-bold"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            Hot Sale <span className="opacity-60 tabular-nums">({hotSaleCount})</span>
           </button>
         </div>
 

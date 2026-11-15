@@ -160,7 +160,7 @@ export interface Category {
   id: string;
   name: string;
   slug: string;
-  image: string;
+  image?: string;
   description: string;
 }
 export * from "./api";

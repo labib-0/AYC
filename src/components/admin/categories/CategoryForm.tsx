@@ -4,18 +4,17 @@ import React, { useState, useEffect } from "react";
 import { AlertCircle } from "lucide-react";
 import { CategoryModel } from "@/services/category.service";
 import CategoryBasicInfoSection from "./CategoryBasicInfoSection";
-import CategoryImageUploader from "./CategoryImageUploader";
 import CategoryAdvancedSection from "./CategoryAdvancedSection";
 
 export interface CategoryFormData {
   name: string;
   slug: string;
-  image: string;
+  image?: string;
   description: string;
   sortOrder: number;
   isActive: boolean;
-  isFeaturedOnLanding: boolean;
-  landingSortOrder: number;
+  isFeaturedOnLanding?: boolean;
+  landingSortOrder?: number;
 }
 
 interface CategoryFormProps {
@@ -44,12 +43,9 @@ export default function CategoryForm({
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [isSlugManuallyEdited, setIsSlugManuallyEdited] = useState(false);
-  const [imageUrl, setImageUrl] = useState("");
   const [description, setDescription] = useState("");
   const [sortOrder, setSortOrder] = useState<number>(defaultSortOrder);
   const [isActive, setIsActive] = useState(true);
-  const [isFeaturedOnLanding, setIsFeaturedOnLanding] = useState(false);
-  const [landingSortOrder, setLandingSortOrder] = useState<number>(0);
 
   // Validation errors
   const [nameError, setNameError] = useState("");
@@ -63,22 +59,16 @@ export default function CategoryForm({
       setName(initialCategory.name || "");
       setSlug(initialCategory.slug || "");
       setIsSlugManuallyEdited(true); // Treat existing category slug as manually edited to prevent overwriting
-      setImageUrl(initialCategory.image_url || initialCategory.image || "");
       setDescription(initialCategory.description || "");
       setSortOrder(initialCategory.sort_order ?? defaultSortOrder);
       setIsActive(initialCategory.is_active ?? true);
-      setIsFeaturedOnLanding(Boolean(initialCategory.is_featured_on_landing));
-      setLandingSortOrder(initialCategory.landing_sort_order ?? 0);
     } else {
       setName("");
       setSlug("");
       setIsSlugManuallyEdited(false);
-      setImageUrl("");
       setDescription("");
       setSortOrder(defaultSortOrder);
       setIsActive(true);
-      setIsFeaturedOnLanding(false);
-      setLandingSortOrder(0);
     }
     setNameError("");
     setSlugError("");
@@ -150,12 +140,12 @@ export default function CategoryForm({
       await onSubmit({
         name: name.trim(),
         slug: (slug || normalizeSlug(name)).trim(),
-        image: imageUrl.trim(),
+        image: "",
         description: description.trim(),
         sortOrder: Number(sortOrder) || 1,
         isActive,
-        isFeaturedOnLanding,
-        landingSortOrder: Number(landingSortOrder) || 0,
+        isFeaturedOnLanding: false,
+        landingSortOrder: 0,
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to save category. Please try again.";
@@ -184,15 +174,7 @@ export default function CategoryForm({
         disabled={isSaving}
       />
 
-      {/* 2. Category Image Section */}
-      <CategoryImageUploader
-        imageUrl={imageUrl}
-        onChange={setImageUrl}
-        categoryName={name || "Category"}
-        disabled={isSaving}
-      />
-
-      {/* 3. Category Advanced Section (Description, Sort Order, Active Status, Landing) */}
+      {/* 2. Category Advanced Section (Description, Sort Order, Active Status) */}
       <CategoryAdvancedSection
         description={description}
         onDescriptionChange={(e) => setDescription(e.target.value)}
@@ -201,8 +183,6 @@ export default function CategoryForm({
         sortOrderError={sortOrderError}
         isActive={isActive}
         onIsActiveChange={setIsActive}
-        isFeaturedOnLanding={isFeaturedOnLanding}
-        onIsFeaturedOnLandingChange={setIsFeaturedOnLanding}
         disabled={isSaving}
       />
 

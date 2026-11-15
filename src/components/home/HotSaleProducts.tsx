@@ -7,21 +7,39 @@ import { Product } from "@/types";
 import { toStorefrontProduct } from "@/lib/services/products";
 import { productService } from "@/services/product.service";
 
-export default function HotSaleProducts() {
+export interface HotSaleProductsProps {
+  initialVisible?: boolean;
+}
+
+export default function HotSaleProducts({ initialVisible = true }: HotSaleProductsProps) {
+  const [visible, setVisible] = useState<boolean>(initialVisible);
   const [products, setProducts] = useState<Product[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
+  const [loading, setLoading] = useState<boolean>(initialVisible);
 
   useEffect(() => {
+    setVisible(initialVisible);
+  }, [initialVisible]);
+
+  useEffect(() => {
+    if (!visible) {
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
 
     async function loadHotSale() {
       setLoading(true);
       try {
         const rawProducts = await productService.getHotSaleProducts();
-        if (isMounted && Array.isArray(rawProducts) && rawProducts.length > 0) {
-          // Take exactly 12 products
-          const storefrontProducts = rawProducts.slice(0, 12).map(toStorefrontProduct);
-          setProducts(storefrontProducts);
+        if (isMounted) {
+          if (Array.isArray(rawProducts) && rawProducts.length > 0) {
+            // Take exactly 12 products
+            const storefrontProducts = rawProducts.slice(0, 12).map(toStorefrontProduct);
+            setProducts(storefrontProducts);
+          } else {
+            setProducts([]);
+          }
         }
       } catch (err) {
         console.error("Hot Sale section load error:", err);
@@ -32,12 +50,22 @@ export default function HotSaleProducts() {
 
     loadHotSale();
 
+    // Listen for real-time visibility toggles from admin actions
+    const handleHomepageUpdate = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      if (customEvent.detail?.type === "hot_sale_visibility" && typeof customEvent.detail.visible === "boolean") {
+        setVisible(customEvent.detail.visible);
+      }
+    };
+    window.addEventListener("ayaan:homepage-updated", handleHomepageUpdate);
+
     return () => {
       isMounted = false;
+      window.removeEventListener("ayaan:homepage-updated", handleHomepageUpdate);
     };
-  }, []);
+  }, [visible]);
 
-  if (!loading && products.length === 0) {
+  if (!visible || (!loading && products.length === 0)) {
     return null;
   }
 

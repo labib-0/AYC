@@ -16,6 +16,7 @@ import {
   BannerContentForm,
   HomepageTickerManager,
   BangladeshStorefrontAccessCard,
+  HomepageHotSaleVisibilityCard,
   HomepageFooterManager,
   HomepageBeneficiaryManager,
   HomepageFaqManager,
@@ -42,6 +43,7 @@ export default function AdminHomepageManagement() {
   const [activeBanner, setActiveBanner] = useState<HomepageBannerModel | null>(null);
   const [tickerItems, setTickerItems] = useState<HomepageTickerItem[]>([]);
   const [savedTickerItems, setSavedTickerItems] = useState<HomepageTickerItem[]>([]);
+  const [hotSaleVisible, setHotSaleVisible] = useState<boolean>(true);
 
   // Footer & Content Management State
   const [footerDescription, setFooterDescription] = useState<string>("");
@@ -109,6 +111,9 @@ export default function AdminHomepageManagement() {
       setActiveBanner(data.banner);
       setTickerItems(data.ticker_items || []);
       setSavedTickerItems(data.ticker_items || []);
+      if (data.hot_sale_visible !== undefined) {
+        setHotSaleVisible(Boolean(data.hot_sale_visible));
+      }
 
       if (data.footer_description) setFooterDescription(data.footer_description);
       if (data.office_address) {
@@ -400,11 +405,19 @@ export default function AdminHomepageManagement() {
           onReset={handleResetChanges}
         />
 
-        {/* Storefront Access Control */}
-        <BangladeshStorefrontAccessCard
-          showToast={showToast}
-          disabled={saving}
-        />
+        {/* Storefront Access Control & Merchandising Controls */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <BangladeshStorefrontAccessCard
+            showToast={showToast}
+            disabled={saving}
+          />
+          <HomepageHotSaleVisibilityCard
+            initialVisible={hotSaleVisible}
+            showToast={showToast}
+            disabled={saving}
+            onVisibilityChange={setHotSaleVisible}
+          />
+        </div>
 
         {/* ==================================================================== */}
         {/* SECTION 1: HERO BANNER (PRIMARY PROMOTIONAL BANNER)                   */}
