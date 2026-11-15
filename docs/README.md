@@ -29,6 +29,7 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_ADMIN_AUTH_DATA_RESET_AND_DEPLOYMENT_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_ADMIN_AUTH_DATA_RESET_AND_DEPLOYMENT_REPORT.md): Administrator Authentication Repair, Permanent Account Deletion, Production Test Data Reset, Inventory Reconciliation & Live Deployment Verification Report.
 - [AYC_FINAL_ENGINEERING_HANDOVER.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_FINAL_ENGINEERING_HANDOVER.md): Authoritative Engineering Handover and Development Baseline document unlocking continuous website feature development.
 - [AYC_PHASE8_RUNTIME_EVIDENCE_AND_RELEASE_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE8_RUNTIME_EVIDENCE_AND_RELEASE_CLOSURE_REPORT.md): Phase 8 Final Runtime Evidence, Test Integrity & Release-Risk Closure Report.
 - [AYC_PHASE7_FINAL_RELEASE_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE7_FINAL_RELEASE_CLOSURE_REPORT.md): Phase 7 Final Release Closure, PI Policy Enforcement & Independent Verification Report.
