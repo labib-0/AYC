@@ -203,7 +203,11 @@ async function runAllTests() {
       viewportHeight: 800,
     });
     assert.strictEqual(pos.openUpward, false);
-    assert.strictEqual(pos.top, 256);
+    if ('top' in pos) {
+      assert.strictEqual(pos.top, 256);
+    } else {
+      assert.fail("Expected top property on downward dropdown coords");
+    }
     assert.strictEqual(pos.maxHeight, 320);
   });
 
@@ -216,7 +220,11 @@ async function runAllTests() {
     // spaceBelow = 700 - 650 - 12 = 38px (< 240px)
     // spaceAbove = 600 - 12 = 588px (> spaceBelow)
     assert.strictEqual(pos.openUpward, true);
-    assert.strictEqual(pos.bottom, 700 - 600 + 6); // 106
+    if ('bottom' in pos) {
+      assert.strictEqual(pos.bottom, 700 - 600 + 6); // 106
+    } else {
+      assert.fail("Expected bottom property on upward dropdown coords");
+    }
     assert.strictEqual(pos.maxHeight, 320);
   });
 
