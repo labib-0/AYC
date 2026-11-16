@@ -29,6 +29,11 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [RBAC_FEATURE_INVENTORY.md](file:///Users/labibhasan/Documents/AYC/docs/RBAC_FEATURE_INVENTORY.md): Comprehensive Admin Feature-to-Permission Inventory mapping every admin module, page, action, component, and API endpoint to permissions.
+- [RBAC_PERMISSION_MATRIX.md](file:///Users/labibhasan/Documents/AYC/docs/RBAC_PERMISSION_MATRIX.md): Complete Canonical RBAC Permission Matrix mapping all 158 canonical permissions across all 14 active system/business roles + Super Admin + Unassigned.
+- [RBAC_TEST_COVERAGE_MATRIX.md](file:///Users/labibhasan/Documents/AYC/docs/RBAC_TEST_COVERAGE_MATRIX.md): Complete RBAC Test Coverage Matrix mapping positive, negative (403 Forbidden), data-scoped, and lifecycle test cases.
+- [AYC_PENDING_ADMIN_INVITATION_AND_ROLE_ASSIGNMENT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PENDING_ADMIN_INVITATION_AND_ROLE_ASSIGNMENT.md): Pending Administrator Lifecycle & Permission Assignment Architecture Guide.
+- [RBAC_IMPLEMENTATION_AND_MIGRATION_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/RBAC_IMPLEMENTATION_AND_MIGRATION_REPORT.md): Comprehensive RBAC Reconstruction, Synchronization, and Migration Report.
 - [AYC_ADMIN_AUTH_DATA_RESET_AND_DEPLOYMENT_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_ADMIN_AUTH_DATA_RESET_AND_DEPLOYMENT_REPORT.md): Administrator Authentication Repair, Permanent Account Deletion, Production Test Data Reset, Inventory Reconciliation & Live Deployment Verification Report.
 - [AYC_FINAL_ENGINEERING_HANDOVER.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_FINAL_ENGINEERING_HANDOVER.md): Authoritative Engineering Handover and Development Baseline document unlocking continuous website feature development.
 - [AYC_PHASE8_RUNTIME_EVIDENCE_AND_RELEASE_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PHASE8_RUNTIME_EVIDENCE_AND_RELEASE_CLOSURE_REPORT.md): Phase 8 Final Runtime Evidence, Test Integrity & Release-Risk Closure Report.

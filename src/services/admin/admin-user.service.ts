@@ -37,6 +37,8 @@ export interface AdminUserRecord {
   invitation_error?: string;
   roles?: AdminRoleItem[];
   role_count?: number;
+  direct_permissions?: { id: number; name: string; slug: string; module: string }[];
+  direct_permissions_count?: number;
   effective_permissions_count?: number;
   effective_permissions?: string[];
   assigned_coupons?: AdminAssignedCoupon[];
@@ -53,6 +55,7 @@ export interface CreateAdminUserInput {
   status?: "active" | "inactive" | "pending_activation";
   send_invitation?: boolean;
   role_slugs?: string[];
+  direct_permission_slugs?: string[];
   coupon_ids?: number[];
   access_level?: string;
 }
@@ -64,6 +67,7 @@ export interface UpdateAdminUserInput {
   phone?: string;
   status?: "active" | "inactive" | "pending_activation";
   role_slugs?: string[];
+  direct_permission_slugs?: string[];
   coupon_ids?: number[];
   access_level?: string;
 }
@@ -97,6 +101,8 @@ export class AdminUserService {
             invitation_error: a.invitation_error,
             roles: Array.isArray(a.roles) ? a.roles : [],
             role_count: a.role_count ?? (Array.isArray(a.roles) ? a.roles.length : 0),
+            direct_permissions: Array.isArray(a.direct_permissions) ? a.direct_permissions : [],
+            direct_permissions_count: a.direct_permissions_count ?? (Array.isArray(a.direct_permissions) ? a.direct_permissions.length : 0),
             effective_permissions_count: a.effective_permissions_count ?? (a.effective_permissions ? a.effective_permissions.length : 0),
             effective_permissions: Array.isArray(a.effective_permissions) ? a.effective_permissions : [],
             assigned_coupons: Array.isArray(a.assigned_coupons) ? a.assigned_coupons : [],
@@ -172,6 +178,8 @@ export class AdminUserService {
           avatar_url: data.avatar_url,
           roles: Array.isArray(data.roles) ? data.roles : [],
           role_count: data.role_count ?? (Array.isArray(data.roles) ? data.roles.length : 0),
+          direct_permissions: Array.isArray(data.direct_permissions) ? data.direct_permissions : [],
+          direct_permissions_count: data.direct_permissions_count ?? (Array.isArray(data.direct_permissions) ? data.direct_permissions.length : 0),
           effective_permissions_count: data.effective_permissions_count ?? (data.effective_permissions ? data.effective_permissions.length : 0),
           effective_permissions: Array.isArray(data.effective_permissions) ? data.effective_permissions : [],
           assigned_coupons: Array.isArray(data.assigned_coupons) ? data.assigned_coupons : [],
@@ -202,6 +210,8 @@ export class AdminUserService {
       avatar_url: u.avatar_url,
       roles: [],
       role_count: 0,
+      direct_permissions: [],
+      direct_permissions_count: 0,
       effective_permissions_count: 0,
       effective_permissions: [],
       assigned_coupons: [],
@@ -228,6 +238,8 @@ export class AdminUserService {
         phone: data.phone || "",
         roles: Array.isArray(data.roles) ? data.roles : [],
         role_count: data.role_count ?? (Array.isArray(data.roles) ? data.roles.length : 0),
+        direct_permissions: Array.isArray(data.direct_permissions) ? data.direct_permissions : [],
+        direct_permissions_count: data.direct_permissions_count ?? (Array.isArray(data.direct_permissions) ? data.direct_permissions.length : 0),
         effective_permissions_count: data.effective_permissions_count ?? 0,
         effective_permissions: Array.isArray(data.effective_permissions) ? data.effective_permissions : [],
         assigned_coupons: Array.isArray(data.assigned_coupons) ? data.assigned_coupons : [],
@@ -257,6 +269,8 @@ export class AdminUserService {
       phone: newAdmin.phone,
       roles: [],
       role_count: 0,
+      direct_permissions: [],
+      direct_permissions_count: 0,
       effective_permissions_count: 0,
       effective_permissions: [],
       assigned_coupons: [],
@@ -283,6 +297,8 @@ export class AdminUserService {
         phone: data.phone || "",
         roles: Array.isArray(data.roles) ? data.roles : [],
         role_count: data.role_count ?? (Array.isArray(data.roles) ? data.roles.length : 0),
+        direct_permissions: Array.isArray(data.direct_permissions) ? data.direct_permissions : [],
+        direct_permissions_count: data.direct_permissions_count ?? (Array.isArray(data.direct_permissions) ? data.direct_permissions.length : 0),
         effective_permissions_count: data.effective_permissions_count ?? 0,
         effective_permissions: Array.isArray(data.effective_permissions) ? data.effective_permissions : [],
         assigned_coupons: Array.isArray(data.assigned_coupons) ? data.assigned_coupons : [],
@@ -429,6 +445,22 @@ export class AdminUserService {
   async getEffectivePermissions(id: number | string): Promise<AdminPermissionsProvenance> {
     const res = await apiClient.get<any>(`/admin/administrators/${id}/permissions`);
     return res?.data || res;
+  }
+
+  /**
+   * PUT /api/v1/admin/administrators/{id}/permissions
+   */
+  async updateDirectPermissions(id: number | string, direct_permission_slugs: string[]): Promise<AdminUserRecord> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.put<any>(`/admin/administrators/${id}/permissions`, { direct_permission_slugs });
+      const data = res?.data || res;
+      return {
+        ...data,
+        roles: Array.isArray(data.roles) ? data.roles : [],
+        direct_permissions: Array.isArray(data.direct_permissions) ? data.direct_permissions : [],
+      };
+    }
+    return this.getAdminUserById(id);
   }
 
   /**

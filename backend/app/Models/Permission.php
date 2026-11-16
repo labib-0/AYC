@@ -39,6 +39,16 @@ class Permission extends Model
     }
 
     /**
+     * Administrators who have been granted this permission directly.
+     */
+    public function directAdmins(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'admin_permissions', 'permission_id', 'user_id')
+            ->withPivot('assigned_by', 'assigned_at')
+            ->withTimestamps();
+    }
+
+    /**
      * Permissions that THIS permission requires (direct dependencies).
      * e.g. product.publish requires [product.view, product.save_draft]
      */

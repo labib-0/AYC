@@ -97,6 +97,16 @@ export default function AdminRoleAssignModal({
           </div>
         )}
 
+        {admin.status === "pending_activation" && (
+          <div className="p-3 rounded-xl bg-blue-500/10 border border-blue-500/20 text-xs text-blue-500 flex items-start gap-2">
+            <ShieldCheck size={16} className="shrink-0 mt-0.5 text-blue-500" />
+            <div>
+              <span className="font-bold">Pending Activation: </span>
+              This administrator has not set up their password yet. Assigned roles are saved immediately and will take full effect once their account is activated.
+            </div>
+          </div>
+        )}
+
         {isSuper ? (
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/20 text-xs text-amber-500 space-y-1">
             <p className="font-bold">Super Admin Authority</p>

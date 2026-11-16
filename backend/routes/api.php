@@ -545,6 +545,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('super_admin');
         Route::get('/administrators/{id}/permissions', [AdminUserController::class, 'permissions'])
             ->middleware('permission:admin.view');
+        Route::put('/administrators/{id}/permissions', [AdminUserController::class, 'updatePermissions'])
+            ->middleware('permission:admin.edit');
 
         // Super Admin Exclusive Password Management & Invitation Operations
         Route::middleware('super_admin')->group(function () {

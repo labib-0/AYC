@@ -182,9 +182,9 @@ export default function AdminTable({
                           <ShieldCheck size={12} />
                           <span>All Roles (Super Authority)</span>
                         </span>
-                      ) : admin.roles && admin.roles.length > 0 ? (
+                      ) : (admin.roles && admin.roles.length > 0) || (admin.direct_permissions && admin.direct_permissions.length > 0) ? (
                         <div className="flex flex-wrap items-center gap-1 max-w-[320px]">
-                          {admin.roles.slice(0, 3).map((r) => (
+                          {admin.roles?.slice(0, 3).map((r) => (
                             <span
                               key={r.id}
                               className="px-2 py-0.5 rounded-md bg-secondary/80 text-foreground text-[10px] font-semibold border border-border/80 font-mono"
@@ -192,9 +192,14 @@ export default function AdminTable({
                               {r.name}
                             </span>
                           ))}
-                          {admin.roles.length > 3 && (
+                          {admin.roles && admin.roles.length > 3 && (
                             <span className="px-1.5 py-0.5 rounded-md bg-secondary text-muted-foreground text-[10px] font-bold font-mono">
                               +{admin.roles.length - 3} more
+                            </span>
+                          )}
+                          {admin.direct_permissions && admin.direct_permissions.length > 0 && (
+                            <span className="px-1.5 py-0.5 rounded-md bg-blue-500/10 text-blue-500 text-[10px] font-bold font-mono border border-blue-500/20">
+                              +{admin.direct_permissions.length} direct
                             </span>
                           )}
                         </div>
@@ -213,7 +218,7 @@ export default function AdminTable({
                       >
                         <Eye size={12} className="text-muted-foreground group-hover/btn:text-primary transition-colors" />
                         <span>
-                          {isSuper ? "All (139)" : admin.effective_permissions_count ?? 0}
+                          {isSuper ? "All (158)" : admin.effective_permissions_count ?? 0}
                         </span>
                       </button>
                     </td>

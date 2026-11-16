@@ -187,6 +187,17 @@ class User extends Authenticatable implements MustVerifyEmail
     }
 
     /**
+     * Direct individual permissions granted to this admin (via admin_permissions pivot).
+     * Only meaningful for users with role = admin.
+     */
+    public function directPermissions(): BelongsToMany
+    {
+        return $this->belongsToMany(Permission::class, 'admin_permissions', 'user_id', 'permission_id')
+            ->withPivot('assigned_by', 'assigned_at')
+            ->withTimestamps();
+    }
+
+    /**
      * Coupon bindings associated with this administrator.
      */
     public function couponBindings(): HasMany

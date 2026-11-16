@@ -11,6 +11,7 @@ export interface RbacPermission {
   is_system?: boolean;
   requires?: string[];
   is_direct?: boolean;
+  is_direct_user?: boolean;
   is_inherited?: boolean;
   direct_roles?: string[];
   inherited_from?: string[];
@@ -80,6 +81,12 @@ export interface AdminPermissionsProvenance {
     name: string;
     slug: string;
     is_system: boolean;
+  }[];
+  direct_permissions?: {
+    id: number;
+    name: string;
+    slug: string;
+    module: string;
   }[];
   total_effective: number;
   permissions_by_module: Record<string, RbacPermission[]>;

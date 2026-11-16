@@ -146,15 +146,33 @@ export default function AdminPermissionsModal({
                   </span>
                 ))
               ) : (
-                <span className="text-xs text-muted-foreground italic">None (User has 0 effective permissions)</span>
+                <span className="text-xs text-muted-foreground italic">None (No roles assigned)</span>
               )}
             </div>
           </div>
 
-          <div className="text-[11px] font-mono font-bold text-foreground">
-            Total Effective: <span className="text-primary">{provenanceData?.total_effective ?? 0}</span>
+          <div className="flex items-center gap-3 text-[11px] font-mono font-bold text-foreground">
+            {provenanceData?.direct_permissions && provenanceData.direct_permissions.length > 0 && (
+              <span className="text-blue-500">
+                Direct Grants: <span className="text-foreground">{provenanceData.direct_permissions.length}</span>
+              </span>
+            )}
+            <div>
+              Total Effective: <span className="text-primary">{provenanceData?.total_effective ?? 0}</span>
+            </div>
           </div>
         </div>
+
+        {/* Pending Activation Banner */}
+        {admin.status === "pending_activation" && (
+          <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3 flex items-start gap-2.5 text-xs text-blue-500 shrink-0">
+            <Info size={16} className="shrink-0 mt-0.5 text-blue-500" />
+            <div>
+              <span className="font-bold">Pending Activation: </span>
+              This administrator has not completed their password setup yet. Configured roles and direct permissions displayed below are saved and will become active immediately upon account activation.
+            </div>
+          </div>
+        )}
 
         {/* Search & Module filter */}
         <div className="flex flex-col sm:flex-row items-center gap-2.5 shrink-0">
@@ -222,12 +240,18 @@ export default function AdminPermissionsModal({
                             </span>
                           </div>
 
-                          {/* Provenance Badge */}
+                          {/* Provenance Badges */}
                           <div className="flex flex-wrap items-center gap-1.5">
-                            {p.is_direct && (
+                            {p.is_direct_user && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-500 border border-blue-500/20 text-[10px] font-bold font-mono">
+                                <CheckCircle2 size={11} />
+                                <span>Direct User Grant</span>
+                              </span>
+                            )}
+                            {p.direct_roles && p.direct_roles.length > 0 && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-500 border border-emerald-500/20 text-[10px] font-bold font-mono">
                                 <CheckCircle2 size={11} />
-                                <span>Direct: {p.direct_roles?.join(", ") || "Role"}</span>
+                                <span>From Role: {p.direct_roles.join(", ")}</span>
                               </span>
                             )}
                             {p.is_inherited && (

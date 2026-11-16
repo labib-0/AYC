@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Api\ApiController;
+use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
@@ -47,6 +48,7 @@ class AdminUserController extends ApiController
         $query = User::where('role', User::ROLE_ADMIN)
             ->with([
                 'rbacRoles:id,name,slug,is_system,is_active',
+                'directPermissions:id,name,slug,module,action',
                 'ownedCoupons:id,code,discount_type,discount_value,is_active,commission_owner_user_id',
             ]);
 
@@ -93,17 +95,19 @@ class AdminUserController extends ApiController
         }
 
         $validated = $request->validate([
-            'name'            => ['required', 'string', 'max:255'],
-            'email'           => ['required', 'email', 'max:255', 'unique:users,email'],
-            'password'        => ['nullable', 'string', 'min:8'],
-            'phone'           => ['nullable', 'string', 'max:50'],
-            'status'          => ['nullable', 'string', 'in:active,inactive,pending_activation'],
-            'access_level'    => ['nullable', 'string', 'max:50'],
-            'send_invitation' => ['nullable', 'boolean'],
-            'role_slugs'      => ['nullable', 'array'],
-            'role_slugs.*'    => ['string', Rule::exists('roles', 'slug')],
-            'coupon_ids'      => ['nullable', 'array'],
-            'coupon_ids.*'    => ['integer', Rule::exists('coupons', 'id')],
+            'name'                      => ['required', 'string', 'max:255'],
+            'email'                     => ['required', 'email', 'max:255', 'unique:users,email'],
+            'password'                  => ['nullable', 'string', 'min:8'],
+            'phone'                     => ['nullable', 'string', 'max:50'],
+            'status'                    => ['nullable', 'string', 'in:active,inactive,pending_activation'],
+            'access_level'              => ['nullable', 'string', 'max:50'],
+            'send_invitation'           => ['nullable', 'boolean'],
+            'role_slugs'                => ['nullable', 'array'],
+            'role_slugs.*'              => ['string', Rule::exists('roles', 'slug')],
+            'direct_permission_slugs'   => ['nullable', 'array'],
+            'direct_permission_slugs.*' => ['string', Rule::exists('permissions', 'slug')],
+            'coupon_ids'                => ['nullable', 'array'],
+            'coupon_ids.*'              => ['integer', Rule::exists('coupons', 'id')],
         ]);
 
         if (! empty($validated['coupon_ids']) && ! $actor->isSuperAdmin()) {
@@ -132,13 +136,31 @@ class AdminUserController extends ApiController
             }
         }
 
+        // Direct permission assignment authorization and delegation check upfront
+        $permsToAssign = collect();
+        if (! empty($validated['direct_permission_slugs'])) {
+            if (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'admin.assign_role')) {
+                return $this->forbidden('You do not have permission to grant direct permissions.');
+            }
+
+            $permsToAssign = Permission::whereIn('slug', $validated['direct_permission_slugs'])->get();
+
+            if (! $actor->isSuperAdmin()) {
+                $actorPermissions = $this->authorization->getPermissionSlugs($actor);
+                $unauthorized = array_diff($permsToAssign->pluck('slug')->all(), $actorPermissions);
+                if (! empty($unauthorized)) {
+                    return $this->forbidden("Cannot grant direct permission(s) exceeding your administrative authority (" . implode(', ', array_slice($unauthorized, 0, 3)) . ").");
+                }
+            }
+        }
+
         $sendInvitation = $request->boolean('send_invitation', true);
         $hasPassword = ! empty($validated['password']);
         $initialPassword = $hasPassword ? $validated['password'] : \Illuminate\Support\Str::random(40);
         $initialStatus = $validated['status'] ?? ($hasPassword ? 'active' : 'pending_activation');
         $passwordChangeRequired = true; // Newly created admin must set/change to a private password
 
-        $admin = DB::transaction(function () use ($validated, $actor, $rolesToAssign, $initialPassword, $initialStatus, $passwordChangeRequired, $sendInvitation) {
+        $admin = DB::transaction(function () use ($validated, $actor, $rolesToAssign, $permsToAssign, $initialPassword, $initialStatus, $passwordChangeRequired, $sendInvitation) {
             // Create user record strictly as admin
             $newAdmin = User::create([
                 'name'                     => trim($validated['name']),
@@ -170,6 +192,18 @@ class AdminUserController extends ApiController
                 $this->authorization->invalidateUser($newAdmin);
             }
 
+            if ($permsToAssign->isNotEmpty()) {
+                $permSyncData = [];
+                foreach ($permsToAssign as $perm) {
+                    $permSyncData[$perm->id] = [
+                        'assigned_by' => $actor->id,
+                        'assigned_at' => now(),
+                    ];
+                }
+                $newAdmin->directPermissions()->sync($permSyncData);
+                $this->authorization->invalidateUser($newAdmin);
+            }
+
             if ($actor->isSuperAdmin() && ! empty($validated['coupon_ids'])) {
                 $bindingService = app(\App\Services\Coupon\CouponAdminBindingService::class);
                 foreach ($validated['coupon_ids'] as $couponId) {
@@ -198,7 +232,7 @@ class AdminUserController extends ApiController
         }
 
         return $this->success(
-            $this->formatAdmin($admin->load(['rbacRoles', 'ownedCoupons']), detailed: true),
+            $this->formatAdmin($admin->load(['rbacRoles', 'directPermissions', 'ownedCoupons']), detailed: true),
             'Administrator account created successfully',
             201
         );
@@ -219,6 +253,7 @@ class AdminUserController extends ApiController
         $admin = User::where('role', User::ROLE_ADMIN)
             ->with([
                 'rbacRoles:id,name,slug,description,is_system,is_active',
+                'directPermissions:id,name,slug,module,action',
                 'ownedCoupons:id,code,discount_type,discount_value,is_active,commission_owner_user_id',
             ])
             ->find($id);
@@ -256,15 +291,17 @@ class AdminUserController extends ApiController
         }
 
         $validated = $request->validate([
-            'name'         => ['sometimes', 'string', 'max:255'],
-            'email'        => ['sometimes', 'email', 'max:255', Rule::unique('users')->ignore($id)],
-            'phone'        => ['nullable', 'string', 'max:50'],
-            'status'       => ['sometimes', 'string', 'in:active,inactive'],
-            'access_level' => ['nullable', 'string', 'max:50'],
-            'role_slugs'   => ['nullable', 'array'],
-            'role_slugs.*' => ['string', Rule::exists('roles', 'slug')],
-            'coupon_ids'   => ['nullable', 'array'],
-            'coupon_ids.*' => ['integer', Rule::exists('coupons', 'id')],
+            'name'                      => ['sometimes', 'string', 'max:255'],
+            'email'                     => ['sometimes', 'email', 'max:255', Rule::unique('users')->ignore($id)],
+            'phone'                     => ['nullable', 'string', 'max:50'],
+            'status'                    => ['sometimes', 'string', 'in:active,inactive,pending_activation'],
+            'access_level'              => ['nullable', 'string', 'max:50'],
+            'role_slugs'                => ['nullable', 'array'],
+            'role_slugs.*'              => ['string', Rule::exists('roles', 'slug')],
+            'direct_permission_slugs'   => ['nullable', 'array'],
+            'direct_permission_slugs.*' => ['string', Rule::exists('permissions', 'slug')],
+            'coupon_ids'                => ['nullable', 'array'],
+            'coupon_ids.*'              => ['integer', Rule::exists('coupons', 'id')],
         ]);
 
         // Prevent ordinary admins from assigning or reassigning coupons
@@ -329,7 +366,31 @@ class AdminUserController extends ApiController
             }
         }
 
-        DB::transaction(function () use ($admin, $validated, $actor, $rolesToSync) {
+        // Validate delegation on direct permissions before executing transaction
+        $permsToSync = null;
+        if (array_key_exists('direct_permission_slugs', $validated)) {
+            if ($admin->isSuperAdmin()) {
+                if (! $actor->isSuperAdmin()) {
+                    return $this->forbidden('Cannot alter direct permissions for Super Admin.');
+                }
+            } else {
+                if (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'admin.assign_role')) {
+                    return $this->forbidden('You do not have permission to assign direct permissions.');
+                }
+
+                $permsToSync = Permission::whereIn('slug', $validated['direct_permission_slugs'] ?? [])->get();
+
+                if (! $actor->isSuperAdmin()) {
+                    $actorPermissions = $this->authorization->getPermissionSlugs($actor);
+                    $unauthorized = array_diff($permsToSync->pluck('slug')->all(), $actorPermissions);
+                    if (! empty($unauthorized)) {
+                        return $this->forbidden("Cannot grant direct permission(s) exceeding your administrative authority (" . implode(', ', array_slice($unauthorized, 0, 3)) . ").");
+                    }
+                }
+            }
+        }
+
+        DB::transaction(function () use ($admin, $validated, $actor, $rolesToSync, $permsToSync) {
             $before = $admin->only('name', 'email', 'phone', 'status', 'access_level');
 
             if (isset($validated['name'])) $admin->name = trim($validated['name']);
@@ -365,6 +426,25 @@ class AdminUserController extends ApiController
                 ]);
             }
 
+            // Update direct permissions if provided
+            if ($permsToSync !== null) {
+                $permSyncData = [];
+                foreach ($permsToSync as $perm) {
+                    $permSyncData[$perm->id] = [
+                        'assigned_by' => $actor->id,
+                        'assigned_at' => now(),
+                    ];
+                }
+                $admin->directPermissions()->sync($permSyncData);
+                $this->authorization->invalidateUser($admin);
+
+                ActivityLogger::log('admin.direct_permissions_synced', $admin, [
+                    'admin_id'    => $admin->id,
+                    'permissions' => $permsToSync->pluck('slug')->all(),
+                    'actor_id'    => $actor->id,
+                ]);
+            }
+
             // Update coupon assignments if provided by Super Admin
             if ($actor->isSuperAdmin() && array_key_exists('coupon_ids', $validated)) {
                 $bindingService = app(\App\Services\Coupon\CouponAdminBindingService::class);
@@ -397,7 +477,7 @@ class AdminUserController extends ApiController
         });
 
         return $this->success(
-            $this->formatAdmin($admin->fresh()->load(['rbacRoles', 'ownedCoupons']), detailed: true),
+            $this->formatAdmin($admin->fresh()->load(['rbacRoles', 'directPermissions', 'ownedCoupons']), detailed: true),
             'Administrator account updated successfully'
         );
     }
@@ -529,7 +609,7 @@ class AdminUserController extends ApiController
             return $this->forbidden('You do not have permission to inspect administrator permissions.');
         }
 
-        $admin = User::where('role', User::ROLE_ADMIN)->with('rbacRoles')->find($id);
+        $admin = User::where('role', User::ROLE_ADMIN)->with(['rbacRoles', 'directPermissions'])->find($id);
         if (! $admin) {
             return $this->notFound('Administrator account not found');
         }
@@ -559,10 +639,77 @@ class AdminUserController extends ApiController
                 'slug'      => $r->slug,
                 'is_system' => (bool) $r->is_system,
             ])->values(),
+            'direct_permissions'   => $admin->directPermissions->map(fn (Permission $p) => [
+                'id'     => $p->id,
+                'name'   => $p->name,
+                'slug'   => $p->slug,
+                'module' => $p->module,
+            ])->values(),
             'total_effective'      => count($sourceMap),
             'permissions_by_module'=> $grouped,
             'permissions_flat'     => array_values($sourceMap),
         ], 'Administrator effective permissions retrieved');
+    }
+
+    /**
+     * PUT /api/v1/admin/administrators/{id}/permissions
+     * Explicitly update direct permission assignments for an administrator.
+     * Requires: admin.edit or admin.assign_role permission, or Super Admin.
+     */
+    public function updatePermissions(Request $request, int $id): JsonResponse
+    {
+        $actor = $request->user();
+        if (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'admin.edit') && ! $this->authorization->can($actor, 'admin.assign_role')) {
+            return $this->forbidden('You do not have permission to assign direct permissions.');
+        }
+
+        $admin = User::where('role', User::ROLE_ADMIN)->find($id);
+        if (! $admin) {
+            return $this->notFound('Administrator account not found');
+        }
+
+        if ($admin->isSuperAdmin() && ! $actor->isSuperAdmin()) {
+            return $this->forbidden('Cannot alter direct permissions for Super Admin.');
+        }
+
+        $validated = $request->validate([
+            'direct_permission_slugs'   => ['nullable', 'array'],
+            'direct_permission_slugs.*' => ['string', Rule::exists('permissions', 'slug')],
+        ]);
+
+        $permsToSync = Permission::whereIn('slug', $validated['direct_permission_slugs'] ?? [])->get();
+
+        // Delegation security: an administrator cannot assign permissions exceeding their own
+        if (! $actor->isSuperAdmin()) {
+            $actorPermissions = $this->authorization->getPermissionSlugs($actor);
+            $unauthorized = array_diff($permsToSync->pluck('slug')->all(), $actorPermissions);
+            if (! empty($unauthorized)) {
+                return $this->forbidden("Cannot assign permission(s) exceeding your administrative authority (" . implode(', ', array_slice($unauthorized, 0, 3)) . ").");
+            }
+        }
+
+        DB::transaction(function () use ($admin, $permsToSync, $actor) {
+            $syncData = [];
+            foreach ($permsToSync as $perm) {
+                $syncData[$perm->id] = [
+                    'assigned_by' => $actor->id,
+                    'assigned_at' => now(),
+                ];
+            }
+            $admin->directPermissions()->sync($syncData);
+            $this->authorization->invalidateUser($admin);
+
+            ActivityLogger::log('admin.direct_permissions_synced', $admin, [
+                'admin_id'    => $admin->id,
+                'permissions' => $permsToSync->pluck('slug')->all(),
+                'actor_id'    => $actor->id,
+            ]);
+        });
+
+        return $this->success(
+            $this->formatAdmin($admin->fresh()->load(['rbacRoles', 'directPermissions', 'ownedCoupons']), detailed: true),
+            'Direct administrator permissions updated successfully'
+        );
     }
 
     /**
@@ -610,8 +757,9 @@ class AdminUserController extends ApiController
                 'email' => $admin->email,
             ];
 
-            // Detach roles
+            // Detach roles and direct permissions
             $admin->rbacRoles()->detach();
+            $admin->directPermissions()->detach();
 
             // Invalidate permissions cache and revoke tokens
             $this->authorization->invalidateUser($admin);
@@ -656,6 +804,14 @@ class AdminUserController extends ApiController
             'is_active' => (bool) $r->is_active,
         ])->values() : collect();
 
+        $directPerms = ($admin->relationLoaded('directPermissions') ? $admin->directPermissions : $admin->directPermissions()->get())
+            ->map(fn ($p) => [
+                'id'     => (int) $p->id,
+                'name'   => $p->name,
+                'slug'   => $p->slug,
+                'module' => $p->module,
+            ])->values();
+
         $effectivePerms = $this->authorization->getPermissionSlugs($admin);
 
         $assignedCoupons = ($admin->relationLoaded('ownedCoupons') ? $admin->ownedCoupons : $admin->ownedCoupons()->get())
@@ -681,6 +837,8 @@ class AdminUserController extends ApiController
             'is_demo'                     => (bool) $admin->is_demo,
             'roles'                       => $roles,
             'role_count'                  => $roles->count(),
+            'direct_permissions'          => $directPerms,
+            'direct_permissions_count'    => $directPerms->count(),
             'effective_permissions_count' => count($effectivePerms),
             'assigned_coupons'            => $assignedCoupons,
             'assigned_coupons_count'      => $assignedCoupons->count(),

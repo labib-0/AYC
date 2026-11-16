@@ -99,7 +99,7 @@ class AdminAuthorizationService
             return $this->allPermissionSlugs();
         }
 
-        if (! $user->isActiveAdmin()) {
+        if (! $user->isActiveAdmin() && $user->status !== 'pending_activation') {
             return collect();
         }
 
@@ -149,19 +149,24 @@ class AdminAuthorizationService
      */
     public function resolveEffectivePermissions(User $user): Collection
     {
-        // Get direct permissions from assigned roles
-        $directSlugs = $user->rbacRoles()
+        // 1. Get direct permissions from assigned active roles
+        $roleSlugs = $user->rbacRoles()
             ->where('roles.is_active', true)
             ->with(['permissions.dependencies'])
             ->get()
             ->flatMap(fn (Role $role) => $role->permissions)
             ->pluck('slug')
-            ->unique()
-            ->values()
             ->all();
 
-        // Expand dependencies recursively
-        $expanded = $this->expandDependencies($directSlugs);
+        // 2. Get direct individual permissions assigned to this user
+        $directUserSlugs = $user->directPermissions()
+            ->pluck('slug')
+            ->all();
+
+        $allSlugs = array_values(array_unique(array_merge($roleSlugs, $directUserSlugs)));
+
+        // 3. Expand dependencies recursively
+        $expanded = $this->expandDependencies($allSlugs);
 
         return collect($expanded)->mapWithKeys(fn ($slug) => [$slug => true]);
     }
@@ -391,6 +396,7 @@ class AdminAuthorizationService
                     'action'         => $perm->action,
                     'description'    => $perm->description,
                     'is_direct'      => true,
+                    'is_direct_user' => false,
                     'direct_roles'   => ['Super Admin Authority'],
                     'is_inherited'   => false,
                     'inherited_from' => [],
@@ -399,23 +405,30 @@ class AdminAuthorizationService
             return $result;
         }
 
-        if (! $user->isActiveAdmin()) {
+        if (! $user->isActiveAdmin() && $user->status !== 'pending_activation') {
             return [];
         }
 
-        // 1. Direct assignments from active roles
-        $directMap = []; // slug => [role_names]
+        // 1. Direct permissions granted directly to this user
+        $directUserMap = [];
+        $directUserPerms = $user->directPermissions()->get();
+        foreach ($directUserPerms as $perm) {
+            $directUserMap[$perm->slug] = true;
+        }
+
+        // 2. Direct assignments from active roles
+        $directRoleMap = []; // slug => [role_names]
         $roles = $user->rbacRoles()->where('roles.is_active', true)->with('permissions')->get();
 
         foreach ($roles as $role) {
             foreach ($role->permissions as $perm) {
-                $directMap[$perm->slug][] = $role->name;
+                $directRoleMap[$perm->slug][] = $role->name;
             }
         }
 
-        // 2. Expand dependencies and record parent -> required links
+        // 3. Expand dependencies and record parent -> required links
         $inheritedMap = []; // required_slug => [parent_slugs]
-        $queue = array_keys($directMap);
+        $queue = array_unique(array_merge(array_keys($directUserMap), array_keys($directRoleMap)));
         $visited = [];
 
         while (! empty($queue)) {
@@ -437,14 +450,20 @@ class AdminAuthorizationService
             }
         }
 
-        // 3. Build combined effective permission descriptors
-        $allEffectiveSlugs = array_unique(array_merge(array_keys($directMap), array_keys($inheritedMap)));
+        // 4. Build combined effective permission descriptors
+        $allEffectiveSlugs = array_unique(array_merge(
+            array_keys($directUserMap),
+            array_keys($directRoleMap),
+            array_keys($inheritedMap)
+        ));
         $result = [];
 
         foreach ($allEffectiveSlugs as $slug) {
             $perm = $allPermissions->get($slug);
-            $directRoles = array_values(array_unique($directMap[$slug] ?? []));
+            $directRoles = array_values(array_unique($directRoleMap[$slug] ?? []));
             $parents = array_values(array_unique($inheritedMap[$slug] ?? []));
+            $isDirectUser = ! empty($directUserMap[$slug]);
+            $isDirectRole = ! empty($directRoles);
 
             $result[$slug] = [
                 'slug'           => $slug,
@@ -452,7 +471,8 @@ class AdminAuthorizationService
                 'module'         => $perm ? $perm->module : 'General',
                 'action'         => $perm ? $perm->action : 'action',
                 'description'    => $perm ? $perm->description : null,
-                'is_direct'      => ! empty($directRoles),
+                'is_direct'      => $isDirectUser || $isDirectRole,
+                'is_direct_user' => $isDirectUser,
                 'direct_roles'   => $directRoles,
                 'is_inherited'   => ! empty($parents),
                 'inherited_from' => $parents,
