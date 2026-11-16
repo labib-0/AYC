@@ -199,9 +199,16 @@ class AdminImpersonationService
             }
 
             // Check session cookie directly
-            $cookieName = config('session.cookie', 'ayaan_session');
+            $cookieName = config('session.cookie', 'ayaan-clothing-session');
             if ($sessionCookie = $request->cookie($cookieName)) {
                 return hash('sha256', 'cookie:' . $sessionCookie . ':actor:' . $actor->id);
+            }
+
+            // Check any cookie with name containing 'session'
+            foreach ($request->cookies->all() as $cName => $cVal) {
+                if (is_string($cVal) && str_contains(strtolower((string) $cName), 'session')) {
+                    return hash('sha256', 'cookie:' . $cVal . ':actor:' . $actor->id);
+                }
             }
 
             // Check explicit session identifier header
