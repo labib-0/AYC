@@ -95,13 +95,27 @@ export default function CmsPageView({ page }: CmsPageViewProps) {
       {/* Render Page Sections in Saved Sequence */}
       <main className="flex-1 w-full">
         {sections.length > 0 ? (
-          sections.map((section, idx) => (
-            <CmsSectionRenderer
-              key={section.id || `sec-${idx}`}
-              section={section}
-              pageId={page.id}
-            />
-          ))
+          (() => {
+            let hasEncounteredPrimaryHero = false;
+            return sections.map((section, idx) => {
+              let isPrimary = false;
+              if (section.type === "hero_banner") {
+                // If the page already has a standard header (!hasHeroBanner), no hero banner is primary H1
+                if (hasHeroBanner && !hasEncounteredPrimaryHero) {
+                  isPrimary = true;
+                  hasEncounteredPrimaryHero = true;
+                }
+              }
+              return (
+                <CmsSectionRenderer
+                  key={section.id || `sec-${idx}`}
+                  section={section}
+                  pageId={page.id}
+                  isPrimary={isPrimary}
+                />
+              );
+            });
+          })()
         ) : (
           <div className="py-20 text-center text-muted-foreground text-sm">
             <p>This page currently has no published content sections.</p>

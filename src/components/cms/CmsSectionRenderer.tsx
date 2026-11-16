@@ -14,9 +14,10 @@ import FormSection from "./sections/FormSection";
 interface CmsSectionRendererProps {
   section: CmsSection;
   pageId?: number | string;
+  isPrimary?: boolean;
 }
 
-export default function CmsSectionRenderer({ section, pageId }: CmsSectionRendererProps) {
+export default function CmsSectionRenderer({ section, pageId, isPrimary }: CmsSectionRendererProps) {
   if (!section || section.is_visible === false) {
     return null;
   }
@@ -28,7 +29,7 @@ export default function CmsSectionRenderer({ section, pageId }: CmsSectionRender
 
   switch (type) {
     case "hero_banner":
-      return <HeroBannerSection data={sectionData} />;
+      return <HeroBannerSection data={sectionData} isPrimary={isPrimary} />;
     case "rich_text":
       return <RichTextSection data={sectionData} />;
     case "image_text":

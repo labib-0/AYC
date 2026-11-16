@@ -399,4 +399,104 @@ describe("AYC Admin Page Builder — Complete Audit & Hero Heading Suite", async
     assert.match(html, /Test Inquiries/);
     assert.match(html, /Your Name/);
   });
+
+  // ─── Group 7: Single Primary H1 Invariant & Multi-Hero Protection ───
+  await it("7.1 Single Primary H1 Invariant: First legacy hero renders <h1>, subsequent legacy heroes default to <h2>", () => {
+    const page: CmsPage = {
+      id: 101,
+      title: "Sustainable Manufacturing",
+      slug: "sustainable-manufacturing",
+      status: "published",
+      show_in_footer: false,
+      footer_sort_order: 0,
+      is_indexable: true,
+      sections: [
+        {
+          id: "hero-1",
+          type: "hero_banner",
+          is_visible: true,
+          data: { title: "Primary Hero Banner" }, // No explicit headingLevel
+        },
+        {
+          id: "hero-2",
+          type: "hero_banner",
+          is_visible: true,
+          data: { title: "Secondary Mid-Page Hero" }, // No explicit headingLevel
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(React.createElement(CmsPageView, { page }));
+    // Exactly one <h1> tag should exist
+    const h1Matches = html.match(/<h1\b[^>]*>/g) || [];
+    const h2Matches = html.match(/<h2\b[^>]*>/g) || [];
+
+    assert.strictEqual(h1Matches.length, 1, "Page must contain exactly one <h1> element");
+    assert.match(html, /<h1[^>]*>Primary Hero Banner<\/h1>/);
+    assert.match(html, /<h2[^>]*>Secondary Mid-Page Hero<\/h2>/);
+  });
+
+  await it("7.2 Single Primary H1 Invariant: When standard title header renders <h1>, subsequent legacy hero defaults to <h2>", () => {
+    const page: CmsPage = {
+      id: 102,
+      title: "Company Overview",
+      slug: "company-overview",
+      status: "published",
+      show_in_footer: false,
+      footer_sort_order: 0,
+      is_indexable: true,
+      sections: [
+        {
+          id: "rt-1",
+          type: "rich_text",
+          is_visible: true,
+          data: { heading: "Introduction", content: "<p>Welcome to Ayaan.</p>" },
+        },
+        {
+          id: "hero-1",
+          type: "hero_banner",
+          is_visible: true,
+          data: { title: "Featured Collection" }, // No explicit headingLevel
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(React.createElement(CmsPageView, { page }));
+    const h1Matches = html.match(/<h1\b[^>]*>/g) || [];
+
+    // The header rendered <h1 ...>Company Overview</h1>, so hero-1 must render <h2>
+    assert.strictEqual(h1Matches.length, 1, "Page title header is the sole <h1> element");
+    assert.match(html, /<h1[^>]*>Company Overview<\/h1>/);
+    assert.match(html, /<h2[^>]*>Featured Collection<\/h2>/);
+  });
+
+  await it("7.3 Explicit headingLevel override: Admin choice is strictly honored across all positions", () => {
+    const page: CmsPage = {
+      id: 103,
+      title: "Custom Sourcing",
+      slug: "custom-sourcing",
+      status: "published",
+      show_in_footer: false,
+      footer_sort_order: 0,
+      is_indexable: true,
+      sections: [
+        {
+          id: "hero-1",
+          type: "hero_banner",
+          is_visible: true,
+          data: { title: "First Hero (H2 Selected)", headingLevel: "h2" },
+        },
+        {
+          id: "hero-2",
+          type: "hero_banner",
+          is_visible: true,
+          data: { title: "Second Hero (H3 Selected)", headingLevel: "h3" },
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(React.createElement(CmsPageView, { page }));
+    assert.match(html, /<h2[^>]*>First Hero \(H2 Selected\)<\/h2>/);
+    assert.match(html, /<h3[^>]*>Second Hero \(H3 Selected\)<\/h3>/);
+  });
 });

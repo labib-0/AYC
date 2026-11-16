@@ -9,9 +9,10 @@ import { containsHtmlTags, sanitizeHeroHtml } from "@/lib/cms/sanitize-hero-html
 
 interface HeroBannerSectionProps {
   data: HeroBannerData;
+  isPrimary?: boolean;
 }
 
-export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
+export default function HeroBannerSection({ data, isPrimary = true }: HeroBannerSectionProps) {
   const safeData = data || {};
   const {
     title,
@@ -28,9 +29,11 @@ export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
     overlayOpacity = (safeData as any).overlay_opacity ?? 60,
   } = safeData;
 
-  const rawTag = (safeData.headingLevel || (safeData as any).headingTag || "h1").toLowerCase();
+  const explicitTag = safeData.headingLevel || (safeData as any).headingTag;
+  const defaultFallbackTag = isPrimary ? "h1" : "h2";
+  const rawTag = (explicitTag || defaultFallbackTag).toLowerCase();
   const validHeadingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
-  const HeadingTag = (validHeadingTags.includes(rawTag as any) ? rawTag : "h1") as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+  const HeadingTag = (validHeadingTags.includes(rawTag as any) ? rawTag : defaultFallbackTag) as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
 
   const isRichContent = useMemo(() => containsHtmlTags(subtitle || ""), [subtitle]);
   const sanitizedSubtitle = useMemo(() => {

@@ -253,11 +253,17 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
   }, [showAddMenu]);
 
   const handleAddSection = (type: CmsSectionType) => {
+    const hasExistingHero = sections.some((s) => s.type === "hero_banner");
+    const defaultData = createDefaultSectionData(type);
+    if (type === "hero_banner" && hasExistingHero && defaultData) {
+      defaultData.headingLevel = "h2";
+      defaultData.headingTag = "h2";
+    }
     const newSection: CmsSection = {
       id: generateSectionId(),
       type,
       is_visible: true,
-      data: createDefaultSectionData(type),
+      data: defaultData,
     };
     const next = [...sections, newSection];
     onChange(next);
@@ -281,6 +287,13 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
     };
     if (duplicated.type === "form" && duplicated.data) {
       duplicated.data.formKey = `form_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+    }
+    if (duplicated.type === "hero_banner" && duplicated.data) {
+      // Avoid creating multiple primary H1s when duplicating an H1 section
+      if (!duplicated.data.headingLevel || duplicated.data.headingLevel === "h1") {
+        duplicated.data.headingLevel = "h2";
+        duplicated.data.headingTag = "h2";
+      }
     }
     const next = [...sections];
     next.splice(index + 1, 0, duplicated);

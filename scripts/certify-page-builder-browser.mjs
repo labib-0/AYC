@@ -14,11 +14,11 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const mockPage = {
+let mockPage = {
   id: 1,
   title: "Spring 2026 Ready-To-Wear Showcase",
   slug: "spring-2026-collection",
-  status: "draft",
+  status: "published",
   is_indexable: true,
   show_in_footer: true,
   footer_sort_order: 1,
@@ -28,13 +28,13 @@ const mockPage = {
       type: "hero_banner",
       is_visible: true,
       data: {
-        title: "Sustainable Export Apparel",
+        title: "Export-Grade Apparel Manufacturing",
         headingLevel: "h1",
         headingTag: "h1",
-        subtitle: "<p>Ethically manufactured garments tailored for global retail partners.</p>",
+        subtitle: "<p>Ethically manufactured apparel engineered for international retailers.</p>",
         imageUrl: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1600&q=80",
         mobileImageUrl: "https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=800&q=80",
-        alignment: "left",
+        alignment: "center",
         ctaText: "Explore Wholesale Catalog",
         ctaUrl: "/products",
         overlayOpacity: 40,
@@ -45,13 +45,13 @@ const mockPage = {
       type: "feature_grid",
       is_visible: true,
       data: {
-        heading: "Manufacturing Excellence",
+        heading: "Global Manufacturing Standards",
         columns: 3,
         items: [
           {
             id: "f_1",
             title: "Ethical Manufacturing",
-            description: "100% compliant partner facilities with fair wages.",
+            description: "100% compliant partner facilities with fair living wages.",
             icon: "ShieldCheck",
           },
           {
@@ -63,12 +63,37 @@ const mockPage = {
         ],
       },
     },
+    {
+      id: "sec_rich_3",
+      type: "rich_text",
+      is_visible: true,
+      data: {
+        heading: "About Our Quality Assurance",
+        content: "<h3>Certified Fabric Sourcing</h3><p>Every roll of yarn undergoes shrinkage testing, GSM verification, and ISO-compliant colorfastness inspection.</p>",
+        maxWidth: "normal",
+      },
+    },
+    {
+      id: "sec_form_4",
+      type: "form",
+      is_visible: true,
+      data: {
+        formKey: "form_spring_inquiry_01",
+        title: "Submit Tech Pack or RFQ",
+        description: "Receive factory-direct pricing within 24 business hours.",
+        fields: [
+          { id: "fld_1", type: "short_text", label: "Full Name", required: true },
+          { id: "fld_2", type: "email", label: "Corporate Email", required: true },
+        ],
+        submitButtonText: "Request Sourcing Quotation",
+      },
+    },
   ],
 };
 
 async function runBrowserCertification() {
   console.log("================================================================================");
-  console.log("  AYC ADMIN PAGE BUILDER — BROWSER CERTIFICATION");
+  console.log("  AYC ADMIN PAGE BUILDER — FULL BROWSER CERTIFICATION");
   console.log(`  Base URL: ${BASE_URL}`);
   console.log(`  Artifacts: ${ARTIFACTS_DIR}`);
   console.log("================================================================================\n");
@@ -87,7 +112,7 @@ async function runBrowserCertification() {
   const page = await browser.newPage();
   await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 });
 
-  // Enable request interception to mock API responses
+  // Enable request interception
   await page.setRequestInterception(true);
   page.on("request", (req) => {
     const url = req.url();
@@ -141,6 +166,11 @@ async function runBrowserCertification() {
     }
 
     if (url.includes("/admin/pages/1") && (method === "PUT" || method === "PATCH")) {
+      try {
+        const postData = JSON.parse(req.postData() || "{}");
+        if (postData.sections) mockPage.sections = postData.sections;
+        if (postData.draft_sections) mockPage.draft_sections = postData.draft_sections;
+      } catch {}
       req.respond({
         status: 200,
         contentType: "application/json",
@@ -149,11 +179,20 @@ async function runBrowserCertification() {
       return;
     }
 
+    if (url.includes("/pages/spring-2026-collection") || url.includes("/pages/by-slug/spring-2026-collection")) {
+      req.respond({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify(mockPage),
+      });
+      return;
+    }
+
     req.continue();
   });
 
   try {
-    // 1. Visit root to set mock localStorage items
+    // 1. Set localStorage session
     console.log("▶ [Step 1] Initializing Administrator Session...");
     await page.goto(`${BASE_URL}/ayc`, { waitUntil: "domcontentloaded", timeout: 15000 });
     await page.evaluate(() => {
@@ -168,134 +207,191 @@ async function runBrowserCertification() {
       localStorage.setItem("ayaan_admin_token", "cert_admin_token_xyz");
     });
 
-    // 2. Navigate to Page Builder editor
-    console.log("▶ [Step 2] Navigating to Admin Page Builder (/ayc/pages/1)...");
-    await page.goto(`${BASE_URL}/ayc/pages/1`, { waitUntil: "networkidle0", timeout: 15000 });
-    await delay(1500);
+    // 2. Open Page Editor
+    console.log("▶ [Step 2] Navigating to Admin Page Editor (/ayc/pages/1)...");
+    await page.goto(`${BASE_URL}/ayc/pages/1`, { waitUntil: "domcontentloaded", timeout: 20000 });
+    await delay(2000);
 
-    // Expand the Hero Banner section if collapsed
-    const heroHeader = await page.$('button[id*="section-header-sec_hero_1"], div[class*="cursor-pointer"]');
-    console.log("  Ensuring Hero Banner editor is expanded...");
+    // 2a. Screenshot: Hero editor with H1 selected
+    console.log("▶ [Step 2a] Capturing Hero Editor with H1 selected...");
+    const selectEl = await page.waitForSelector("#hero-heading-level-select", { timeout: 5000 });
+    await page.select("#hero-heading-level-select", "h1");
+    await delay(300);
 
-    // Take screenshot of Page Builder overview with Hero Banner
-    const shot1 = path.join(ARTIFACTS_DIR, "01_page_builder_editor_overview.png");
+    const shot1 = path.join(ARTIFACTS_DIR, "01_hero_editor_h1_selected.png");
     await page.screenshot({ path: shot1, fullPage: false });
-    console.log(`  ✓ Saved overview screenshot: ${shot1}`);
+    console.log(`  ✓ Saved: ${shot1}`);
 
-    // 3. Inspect Headline Input & HTML Heading Level Dropdown
-    console.log("▶ [Step 3] Verifying Hero Headline & HTML Heading Level (H1-H6)...");
-    const headingSelect = await page.waitForSelector("#hero-heading-level-select", { timeout: 5000 });
-    const headlineInput = await page.waitForSelector("#hero-headline-input", { timeout: 5000 });
-
-    const currentLevel = await page.evaluate((el) => el.value, headingSelect);
-    console.log(`  Current Heading Level Value: <${currentLevel}>`);
-
-    // Focus & Highlight the Heading Level dropdown
-    await page.evaluate(() => {
-      const el = document.querySelector("#hero-heading-level-select");
-      if (el) {
-        el.scrollIntoView({ behavior: "instant", block: "center" });
-        el.style.outline = "3px solid #4f46e5";
-      }
-    });
-    await delay(500);
-
-    const shot2 = path.join(ARTIFACTS_DIR, "02_hero_heading_level_selector_focused.png");
-    await page.screenshot({ path: shot2, fullPage: false });
-    console.log(`  ✓ Saved heading selector screenshot: ${shot2}`);
-
-    // Change to H2
-    console.log("  Selecting H2 heading level...");
-    await page.select("#hero-heading-level-select", "h2");
-    await page.evaluate(() => {
-      const el = document.querySelector("#hero-heading-level-select");
-      if (el) el.style.outline = "none";
-    });
-    await delay(500);
-
-    // 4. Test Mobile Image Background Field
-    console.log("▶ [Step 4] Verifying Mobile Background Image Config...");
-    const shot3 = path.join(ARTIFACTS_DIR, "03_hero_mobile_background_config.png");
-    await page.screenshot({ path: shot3, fullPage: false });
-    console.log(`  ✓ Saved mobile background config screenshot: ${shot3}`);
-
-    // 5. Test Live Preview Modal
-    console.log("▶ [Step 5] Triggering Page Preview Modal...");
+    // 2b. Screenshot: Public / Preview rendering of H1
+    console.log("▶ [Step 2b] Capturing Public / Preview rendering of H1...");
     const previewBtn = await page.waitForSelector("#btn-page-preview-toggle", { timeout: 5000 });
     await previewBtn.click();
-    await delay(1200);
+    await delay(1000);
 
-    // Verify modal is open and inspect Heading Tag in preview
-    const previewBackdrop = await page.waitForSelector("#page-preview-modal-backdrop", { timeout: 5000 });
-    if (previewBackdrop) {
-      console.log("  ✓ Preview modal successfully displayed!");
-      const previewHeadingInfo = await page.evaluate(() => {
-        const modal = document.querySelector("#page-preview-modal-backdrop");
-        if (!modal) return null;
-        const h2 = modal.querySelector("h2");
-        const h1 = modal.querySelector("h1");
-        return {
-          h2Found: Boolean(h2),
-          h2Text: h2 ? h2.textContent : null,
-          h1Found: Boolean(h1),
-          h1Text: h1 ? h1.textContent : null,
-        };
-      });
-      console.log(`  Preview Heading Info: ${JSON.stringify(previewHeadingInfo)}`);
+    const shot2 = path.join(ARTIFACTS_DIR, "02_public_rendering_h1.png");
+    await page.screenshot({ path: shot2, fullPage: false });
+    console.log(`  ✓ Saved: ${shot2}`);
 
-      const shot4 = path.join(ARTIFACTS_DIR, "04_page_preview_modal_h2_rendering.png");
-      await page.screenshot({ path: shot4, fullPage: false });
-      console.log(`  ✓ Saved preview modal screenshot: ${shot4}`);
+    // Close preview
+    await page.click("#btn-close-page-preview");
+    await delay(600);
 
-      // Close preview modal
-      await page.evaluate(() => {
-        const closeBtn = document.querySelector("#btn-close-page-preview, button[title='Close Preview']");
-        if (closeBtn) closeBtn.click();
-      });
-      await delay(800);
-    }
+    // 2c. Screenshot: Hero editor with H6 selected
+    console.log("▶ [Step 2c] Selecting H6 in Hero Editor...");
+    await page.select("#hero-heading-level-select", "h6");
+    await delay(400);
 
-    // 6. Test Section Deletion Confirmation Modal
-    console.log("▶ [Step 6] Testing Section Deletion Confirmation Modal...");
-    const deleteBtn = await page.$("#delete-section-sec_hero_1");
-    if (deleteBtn) {
-      console.log("  Clicking Delete button for Hero Banner...");
-      await deleteBtn.click();
-      await delay(600);
+    const shot3 = path.join(ARTIFACTS_DIR, "03_hero_editor_h6_selected.png");
+    await page.screenshot({ path: shot3, fullPage: false });
+    console.log(`  ✓ Saved: ${shot3}`);
 
-      const confirmModal = await page.waitForSelector("#delete-section-modal-backdrop", { timeout: 5000 });
-      console.log("  ✓ Section Deletion Confirmation Modal appeared!");
+    // 2d. Screenshot: Public / Preview rendering of H6
+    console.log("▶ [Step 2d] Capturing Public / Preview rendering of H6...");
+    await page.click("#btn-page-preview-toggle");
+    await delay(1000);
 
-      const shot5 = path.join(ARTIFACTS_DIR, "05_section_deletion_confirmation_modal.png");
-      await page.screenshot({ path: shot5, fullPage: false });
-      console.log(`  ✓ Saved deletion confirmation modal screenshot: ${shot5}`);
+    const h6Info = await page.evaluate(() => {
+      const modal = document.querySelector("#page-preview-modal-backdrop");
+      if (!modal) return null;
+      const h6 = modal.querySelector("h6");
+      const h1 = modal.querySelector("h1");
+      return {
+        h6Found: Boolean(h6),
+        h6Text: h6 ? h6.textContent : null,
+        h1Found: Boolean(h1),
+      };
+    });
+    console.log(`  Preview Heading H6 Check: ${JSON.stringify(h6Info)}`);
 
-      // Click Cancel
-      const cancelBtn = await page.$("#cancel-delete-section-btn");
-      if (cancelBtn) {
-        await cancelBtn.click();
-        await delay(500);
-        console.log("  ✓ Clicked Cancel, modal dismissed safely without deleting section.");
-      }
-    }
+    const shot4 = path.join(ARTIFACTS_DIR, "04_public_rendering_h6.png");
+    await page.screenshot({ path: shot4, fullPage: false });
+    console.log(`  ✓ Saved: ${shot4}`);
 
-    // 7. Test Section Duplication
-    console.log("▶ [Step 7] Testing Section Duplication...");
+    // Close preview
+    await page.click("#btn-close-page-preview");
+    await delay(600);
+
+    // Reset heading level to H1 for remaining tests
+    await page.select("#hero-heading-level-select", "h1");
+    await delay(300);
+
+    // 2e. Screenshot: Section reordering (Move Down on Hero Banner)
+    console.log("▶ [Step 2e] Testing and capturing Section Reordering...");
+    await page.evaluate(() => {
+      const downBtns = document.querySelectorAll('button[title="Move section down"]');
+      if (downBtns.length > 0) downBtns[0].click();
+    });
+    await delay(600);
+
+    const shot5 = path.join(ARTIFACTS_DIR, "05_section_reordering.png");
+    await page.screenshot({ path: shot5, fullPage: false });
+    console.log(`  ✓ Saved: ${shot5}`);
+
+    // Move back up
+    await page.evaluate(() => {
+      const upBtns = document.querySelectorAll('button[title="Move section up"]');
+      if (upBtns.length > 0) upBtns[1]?.click() || upBtns[0]?.click();
+    });
+    await delay(500);
+
+    // 2f. Screenshot: Section duplication
+    console.log("▶ [Step 2f] Testing and capturing Section Duplication...");
     await page.evaluate(() => {
       const dupBtns = document.querySelectorAll('button[title="Duplicate section"]');
       if (dupBtns.length > 0) dupBtns[0].click();
     });
     await delay(600);
 
-    const shot6 = path.join(ARTIFACTS_DIR, "06_section_duplicated_successfully.png");
+    const shot6 = path.join(ARTIFACTS_DIR, "06_section_duplication.png");
     await page.screenshot({ path: shot6, fullPage: false });
-    console.log(`  ✓ Saved duplication screenshot: ${shot6}`);
+    console.log(`  ✓ Saved: ${shot6}`);
+
+    // 2g. Screenshot: Section deletion confirmation modal
+    console.log("▶ [Step 2g] Testing and capturing Section Deletion Confirmation Modal...");
+    const deleteBtn = await page.$('button[id^="delete-section-"]');
+    if (deleteBtn) {
+      await deleteBtn.click();
+      await delay(600);
+
+      const shot7 = path.join(ARTIFACTS_DIR, "07_section_deletion_confirmation.png");
+      await page.screenshot({ path: shot7, fullPage: false });
+      console.log(`  ✓ Saved: ${shot7}`);
+
+      // Cancel deletion
+      await page.click("#cancel-delete-section-btn");
+      await delay(500);
+    }
+
+    // 2h. Screenshot: Image upload & Direct URL controls
+    console.log("▶ [Step 2h] Capturing Image Upload and Direct URL controls...");
+    await page.evaluate(() => {
+      const labels = Array.from(document.querySelectorAll("label"));
+      const imgLabel = labels.find((l) => l.textContent && l.textContent.includes("Hero Background Image"));
+      if (imgLabel) {
+        imgLabel.scrollIntoView({ behavior: "instant", block: "center" });
+      }
+    });
+    await delay(400);
+
+    const shot8 = path.join(ARTIFACTS_DIR, "08_image_upload_control.png");
+    await page.screenshot({ path: shot8, fullPage: false });
+    console.log(`  ✓ Saved: ${shot8}`);
+
+    // 2i. Screenshot: Preview Modal & Device toggles
+    console.log("▶ [Step 2i] Capturing Preview Modal with tablet/mobile toggles...");
+    await page.click("#btn-page-preview-toggle");
+    await delay(1000);
+
+    const shot9 = path.join(ARTIFACTS_DIR, "09_preview_modal.png");
+    await page.screenshot({ path: shot9, fullPage: false });
+    console.log(`  ✓ Saved: ${shot9}`);
+
+    await page.click("#btn-close-page-preview");
+    await delay(600);
+
+    // 2j. Screenshot: Saving draft and success toast
+    console.log("▶ [Step 2j] Triggering Save Draft and capturing confirmation toast...");
+    await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll("button"));
+      const saveBtn = btns.find((b) => b.textContent && b.textContent.includes("Save Draft"));
+      if (saveBtn) saveBtn.click();
+    });
+    await delay(700);
+
+    const shot10 = path.join(ARTIFACTS_DIR, "10_saving_draft_toast.png");
+    await page.screenshot({ path: shot10, fullPage: false });
+    console.log(`  ✓ Saved: ${shot10}`);
+
+    // 2k. Screenshot: Representative other section editors (Feature Grid)
+    console.log("▶ [Step 2k] Expanding Feature Grid section editor for visual certification...");
+    await page.evaluate(() => {
+      const divs = Array.from(document.querySelectorAll("div.cursor-pointer"));
+      const featHeader = divs.find((d) => d.textContent && d.textContent.includes("Feature Grid"));
+      if (featHeader) {
+        featHeader.click();
+        featHeader.scrollIntoView({ behavior: "instant", block: "start" });
+      }
+    });
+    await delay(800);
+
+    const shot11 = path.join(ARTIFACTS_DIR, "11_other_section_editors.png");
+    await page.screenshot({ path: shot11, fullPage: false });
+    console.log(`  ✓ Saved: ${shot11}`);
+
+    // 2l. Screenshot: Mobile Viewport (390x844)
+    console.log("▶ [Step 2l] Capturing Mobile Viewport (390x844)...");
+    await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+    await delay(600);
+
+    const shot12 = path.join(ARTIFACTS_DIR, "12_mobile_editor_and_storefront.png");
+    await page.screenshot({ path: shot12, fullPage: false });
+    console.log(`  ✓ Saved: ${shot12}`);
 
     console.log("\n================================================================================");
-    console.log("  ALL BROWSER CERTIFICATION CHECKS COMPLETED SUCCESSFULLY!");
-    console.log("================================================================================");
+    console.log("  ALL 12 BROWSER CERTIFICATION SCREENSHOTS CAPTURED SUCCESSFULLY!");
+    console.log("================================================================================\n");
   } catch (err) {
-    console.error("Browser certification encountered an error:", err);
+    console.error("Browser certification failed:", err);
     throw err;
   } finally {
     await browser.close();
