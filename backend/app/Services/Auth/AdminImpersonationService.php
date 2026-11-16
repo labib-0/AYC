@@ -24,7 +24,7 @@ use Illuminate\Validation\ValidationException;
 class AdminImpersonationService
 {
     public const CACHE_TTL_SECONDS = 7200; // 2 hours
-    public const CACHE_PREFIX = 'admin_impersonation:actor:';
+    public const CACHE_PREFIX = 'admin_impersonation:session:';
 
     /**
      * Start impersonating an active administrator account.
@@ -71,6 +71,8 @@ class AdminImpersonationService
         // Clean up any existing impersonation session for this actor
         $this->stopImpersonation($actor, 'switch_target');
 
+        $sessionKey = $this->resolveSessionKey($actor);
+
         $sessionData = [
             'session_id'   => Str::uuid()->toString(),
             'actor_id'     => $actor->id,
@@ -84,9 +86,10 @@ class AdminImpersonationService
             'expires_at'   => now()->addSeconds(self::CACHE_TTL_SECONDS)->toIso8601String(),
             'ip'           => request()?->ip(),
             'user_agent'   => substr((string) request()?->userAgent(), 0, 500),
+            'token_key'    => $sessionKey, // audit: hashed token identity
         ];
 
-        Cache::put(self::CACHE_PREFIX . $actor->id, $sessionData, self::CACHE_TTL_SECONDS);
+        Cache::put(self::CACHE_PREFIX . $sessionKey, $sessionData, self::CACHE_TTL_SECONDS);
 
         ActivityLogger::log('admin.impersonation_started', $target, [
             'actor_id'     => $actor->id,
@@ -117,7 +120,7 @@ class AdminImpersonationService
             ];
         }
 
-        Cache::forget(self::CACHE_PREFIX . $actor->id);
+        Cache::forget(self::CACHE_PREFIX . $this->resolveSessionKey($actor));
 
         ActivityLogger::log('admin.impersonation_ended', null, [
             'actor_id'     => $actor->id,
@@ -138,7 +141,7 @@ class AdminImpersonationService
      */
     public function getActiveImpersonation(User $actor): ?array
     {
-        return Cache::get(self::CACHE_PREFIX . $actor->id);
+        return Cache::get(self::CACHE_PREFIX . $this->resolveSessionKey($actor));
     }
 
     /**
@@ -163,5 +166,26 @@ class AdminImpersonationService
         }
 
         return $target;
+    }
+
+    /**
+     * Resolve a stable, per-session cache key for the acting Super Admin.
+     *
+     * Binds impersonation state to the specific Sanctum personal access token
+     * rather than to the user ID, ensuring that two simultaneous browser sessions
+     * of the same Super Admin cannot share or cross-pollute impersonation state.
+     *
+     * The raw token ID is hashed (SHA-256) so it is never stored in plaintext.
+     */
+    private function resolveSessionKey(User $actor): string
+    {
+        $token = $actor->currentAccessToken();
+
+        if ($token && method_exists($token, 'getKey')) {
+            return hash('sha256', 'token:' . (string) $token->getKey());
+        }
+
+        // Fallback: bind to user ID (single-session scenario; no raw token available)
+        return hash('sha256', 'user:' . $actor->id);
     }
 }

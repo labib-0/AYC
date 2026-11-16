@@ -2,7 +2,7 @@
 
 **Authoritative Repository Document**  
 **Topology Standard**: Flat `/docs/` standard strictly enforced.  
-**Canonical Permission Catalog**: 158 permissions across 19 modules.  
+**Canonical Permission Catalog**: 159 permissions across 19 modules.  
 **Mapped Active Roles**: 14 predefined system/business roles + Super Administrator + Unassigned Baseline.  
 
 ---
@@ -261,7 +261,7 @@
 | `integration.manage` | Edit external integration configuration | **ALLOW** | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | `integration.test` | Test external integration connectivity | **ALLOW** | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
 
-### AdminManagement Module (9 permissions)
+### AdminManagement Module (10 permissions)
 
 | Permission Slug | Description | Super | Unassign | PDE | PP | OM | PR | IM | MM | RQM | AV | SO | IV | OV | SV | CS | SMC |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -274,6 +274,7 @@
 | `admin.reset_password` | Reset administrator password | **ALLOW** | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | `admin.assign_role` | Assign RBAC roles to administrators | **ALLOW** | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
 | `admin.remove_role` | Remove RBAC roles from administrators | **ALLOW** | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
+| `admin.impersonate` | Super Admin session impersonation of administrator | **ALLOW** | - | - | - | - | - | - | - | - | - | - | - | - | - | - | - |
 
 ### RBAC Module (8 permissions)
 

@@ -139,7 +139,7 @@ The system enforces granular database-driven RBAC via the `roles`, `permissions`
 | `shipping_operator` | Shipping Operator | Yes | Aramex shipment creation and tracking updates | `shipment.create`, `shipment.label.view`, `aramex.shipment.create` |
 | `sales_manager_coupon`| Sales Manager (Coupon)| Yes | Exclusively view sales and orders for assigned coupon | `coupon.sales.view` (Strictly scoped) |
 
-### 4.2 Permission Module Breakdown (158 Permissions across 19 Modules)
+### 4.2 Permission Module Breakdown (159 Permissions across 19 Modules)
 - **Catalog** (41 perms): `product.create`, `product.edit`, `product.publish`, `product.archive`, `product.image.*`, `category.*`, `brand.*`, etc.
 - **Orders** (10 perms): `order.view`, `order.confirm`, `order.cancel`, `order.update_status`, `order.mark_shipped`, `order.mark_delivered`, etc.
 - **Documents** (9 perms): `document.view`, `document.generate`, `document.download`, `document.invoice.generate`, `document.offer_sheet.generate`, etc.
@@ -239,7 +239,7 @@ To prevent malicious dependency injection (such as quarantined commit `3a24a6b62
 - [nginx-security-limits.conf](file:///Users/labibhasan/Documents/AYC/backend/security/nginx-security-limits.conf)
 
 ## Evidence
-- `backend/app/Models/Permission.php` (158 permission catalog definitions)
+- `backend/app/Models/Permission.php` (159 permission catalog definitions)
 - `backend/database/seeders/RbacPermissionCatalogSeeder.php` (12 system roles, dependencies, Super Admin promoter)
 - `backend/app/Http/Controllers/Api/V1/GoogleAuthController.php` (customer role check, email_verified claim validation, single-use ticket)
 - `backend/app/Services/Security/NativeBotProtectionService.php` (HMAC token, honeypot fields, 2s threshold)

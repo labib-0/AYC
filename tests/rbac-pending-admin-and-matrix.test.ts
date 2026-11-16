@@ -2,7 +2,7 @@
  * AYAAN CLOTHING (AYC) — RBAC Pending Administrator & Permission Matrix Test Suite
  *
  * Verifies:
- * 1. 100% 1:1 synchronization between backend Permission::catalog() and frontend ADMIN_PERMISSIONS (158 permissions).
+ * 1. 100% 1:1 synchronization between backend Permission::catalog() and frontend ADMIN_PERMISSIONS (159 permissions).
  * 2. Feature inventory completeness across all 19 modules (159 operations).
  * 3. Role-permission matrix integrity across all 14 active roles + Super Admin + Unassigned.
  * 4. Pending administrator role and direct permission assignment contracts.
@@ -43,7 +43,7 @@ describe("RBAC Subsystem Reconstruction & Permission Matrix Verification", () =>
       }
     }
 
-    assert.ok(catalogSlugs.length >= 158, `Expected at least 158 catalog permissions, found ${catalogSlugs.length}`);
+    assert.ok(catalogSlugs.length >= 159, `Expected at least 159 catalog permissions, found ${catalogSlugs.length}`);
 
     // Verify each catalog slug is present in frontend ADMIN_PERMISSIONS values
     const frontendPermValues = Array.from(new Set(Object.values(ADMIN_PERMISSIONS)));
@@ -90,12 +90,12 @@ describe("RBAC Subsystem Reconstruction & Permission Matrix Verification", () =>
     }
   });
 
-  test("3. RBAC Permission Matrix document contains all 158 permissions and 14 active roles", () => {
+  test("3. RBAC Permission Matrix document contains all 159 permissions and 14 active roles", () => {
     const matrixDocPath = path.join(rootDir, "docs/RBAC_PERMISSION_MATRIX.md");
     assert.ok(fs.existsSync(matrixDocPath), "docs/RBAC_PERMISSION_MATRIX.md must exist");
 
     const content = fs.readFileSync(matrixDocPath, "utf-8");
-    assert.ok(content.includes("158 permissions across 19 modules"), "Matrix must document 158 permissions");
+    assert.ok(content.includes("159 permissions across 19 modules"), "Matrix must document 159 permissions");
 
     const expectedRoles = [
       "Product Draft Editor", "Product Publisher", "Order Manager", "Payment Reviewer",
