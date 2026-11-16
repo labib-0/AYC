@@ -194,6 +194,24 @@ class AdminPasswordManagementService
         $this->assertSuperAdmin($actor);
         $this->assertTargetManageable($actor, $target, $reason, $confirmSuperAdmin);
 
+        if ($target->status === 'inactive') {
+            throw ValidationException::withMessages([
+                'target' => ['Account is inactive. Please activate this account before sending password reset links.'],
+            ]);
+        }
+
+        if ($target->status === 'pending_activation') {
+            $res = $this->resendAdminInvitation($actor, $target);
+            return [
+                'user_id'         => (int) $target->id,
+                'target_email'    => $target->email,
+                'email_masked'    => Str::mask($target->email, '*', 3, -4),
+                'reset_link_sent' => (bool) ($res['invitation_sent'] ?? true),
+                'is_onboarding'   => true,
+                'message'         => "An account setup link has been dispatched to {$target->email}.",
+            ];
+        }
+
         // Rate limit: prevent spamming reset links (min 60s between triggers for same user)
         $cacheKey = "pwd_reset_cooldown:{$target->id}";
         if (cache()->has($cacheKey)) {
@@ -211,7 +229,7 @@ class AdminPasswordManagementService
 
         $frontendUrl = rtrim(config('app.frontend_url', config('app.url')), '/');
         if ($target->isAdmin()) {
-            $resetUrl = "{$frontendUrl}/ayc/setup-account?token=" . urlencode($token) . "&email=" . urlencode($target->email);
+            $resetUrl = "{$frontendUrl}/ayc/reset-password?token=" . urlencode($token) . "&email=" . urlencode($target->email);
         } else {
             $resetUrl = "{$frontendUrl}/reset-password?token=" . urlencode($token) . "&email=" . urlencode($target->email);
         }
@@ -248,7 +266,9 @@ class AdminPasswordManagementService
         return [
             'user_id'         => (int) $target->id,
             'target_email'    => $target->email,
+            'email_masked'    => Str::mask($target->email, '*', 3, -4),
             'reset_link_sent' => $mailSent,
+            'status'          => $mailSent ? 'sent' : 'queued',
         ];
     }
 

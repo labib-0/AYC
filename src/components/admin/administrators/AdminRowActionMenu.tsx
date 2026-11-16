@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
-import { MoreVertical, Layers, KeyRound, Power, Trash2, Mail } from "lucide-react";
+import { MoreVertical, Layers, KeyRound, Power, Trash2, Mail, UserCheck } from "lucide-react";
 import { AdminUserRecord } from "@/services/admin/admin-user.service";
 
 export interface AdminRowActionMenuProps {
@@ -17,6 +17,7 @@ export interface AdminRowActionMenuProps {
   onAssignRoles: (admin: AdminUserRecord) => void;
   onResetPassword: (admin: AdminUserRecord) => void;
   onResendInvitation?: (admin: AdminUserRecord) => void;
+  onImpersonate?: (admin: AdminUserRecord) => void;
   onToggleStatus: (admin: AdminUserRecord) => void;
   onDelete: (admin: AdminUserRecord) => void;
   initialOpen?: boolean;
@@ -34,6 +35,7 @@ export default function AdminRowActionMenu({
   onAssignRoles,
   onResetPassword,
   onResendInvitation,
+  onImpersonate,
   onToggleStatus,
   onDelete,
   initialOpen = false,
@@ -283,6 +285,23 @@ export default function AdminRowActionMenu({
         />
         <span>{admin.status === "active" ? "Deactivate Account" : "Activate Account"}</span>
       </button>
+
+      {/* Super Admin Impersonation: "Login as This Admin" */}
+      {isCurrentUserSuperAdmin && !isSuper && !isSelf && admin.status === "active" && onImpersonate && (
+        <button
+          type="button"
+          role="menuitem"
+          data-testid={`admin-action-impersonate-${admin.id}`}
+          onClick={() => {
+            handleClose();
+            onImpersonate(admin);
+          }}
+          className="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-foreground hover:bg-secondary transition-colors cursor-pointer"
+        >
+          <UserCheck size={13} className="text-amber-500 shrink-0" />
+          <span>Login as This Admin</span>
+        </button>
+      )}
 
       <div className="border-t border-border/60 my-1" />
 

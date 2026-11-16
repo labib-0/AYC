@@ -180,7 +180,7 @@ export const ADMIN_PERMISSIONS = {
   INTEGRATION_MANAGE: "integration.manage",
   INTEGRATION_TEST: "integration.test",
 
-  // ── AdminManagement (9) ──────────────────────────────────────────
+  // ── AdminManagement (10) ──────────────────────────────────────────
   ADMIN_VIEW: "admin.view",
   ADMIN_CREATE: "admin.create",
   ADMIN_EDIT: "admin.edit",
@@ -190,6 +190,7 @@ export const ADMIN_PERMISSIONS = {
   ADMIN_RESET_PASSWORD: "admin.reset_password",
   ADMIN_ASSIGN_ROLE: "admin.assign_role",
   ADMIN_REMOVE_ROLE: "admin.remove_role",
+  ADMIN_IMPERSONATE: "admin.impersonate",
 
   // ── RBAC (8) ──────────────────────────────────────────
   ROLE_VIEW: "role.view",

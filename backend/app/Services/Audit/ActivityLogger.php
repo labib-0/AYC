@@ -28,14 +28,25 @@ class ActivityLogger
             $request = request();
 
             // Sanitize metadata: remove passwords, tokens, API keys
-            $sanitizedMetadata = self::sanitizeMetadata($metadata);
+            $sanitizedMetadata = self::sanitizeMetadata($metadata) ?? [];
+
+            // If impersonation is active, record performed_by (Super Admin) and performed_as (target)
+            $impersonator = $request?->attributes?->get('impersonated_by');
+            if ($impersonator) {
+                $sanitizedMetadata['impersonation'] = [
+                    'performed_by'       => $impersonator->id,
+                    'performed_by_email' => $impersonator->email,
+                    'performed_as'       => $currentUser?->id,
+                    'performed_as_email' => $currentUser?->email,
+                ];
+            }
 
             return Activity::create([
                 'user_id' => $currentUser?->id,
                 'action' => $action,
                 'subject_type' => $subject ? get_class($subject) : null,
                 'subject_id' => $subject ? (string) $subject->getKey() : null,
-                'metadata' => $sanitizedMetadata,
+                'metadata' => !empty($sanitizedMetadata) ? $sanitizedMetadata : null,
                 'ip_address' => $request ? $request->ip() : null,
                 'user_agent' => $request ? substr((string) $request->userAgent(), 0, 500) : null,
                 'created_at' => now(),

@@ -28,6 +28,7 @@ export interface AdminTableProps {
   onInspectPermissions: (admin: AdminUserRecord) => void;
   onResetPassword: (admin: AdminUserRecord) => void;
   onResendInvitation?: (admin: AdminUserRecord) => void;
+  onImpersonate?: (admin: AdminUserRecord) => void;
   onToggleStatus: (admin: AdminUserRecord) => void;
   onDelete: (admin: AdminUserRecord) => void;
   togglingId?: string | number | null;
@@ -42,6 +43,7 @@ export default function AdminTable({
   onInspectPermissions,
   onResetPassword,
   onResendInvitation,
+  onImpersonate,
   onToggleStatus,
   onDelete,
   togglingId,
@@ -265,6 +267,7 @@ export default function AdminTable({
                           onAssignRoles={onAssignRoles}
                           onResetPassword={onResetPassword}
                           onResendInvitation={onResendInvitation}
+                          onImpersonate={onImpersonate}
                           onToggleStatus={onToggleStatus}
                           onDelete={onDelete}
                         />

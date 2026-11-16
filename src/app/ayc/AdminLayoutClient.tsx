@@ -4,6 +4,7 @@ import React, { useState, useEffect } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { AdminAuthProvider, useAdminAuth } from "@/lib/AdminAuthContext";
 import { AdminHeader, AdminSidebar, AdminFooter, AdminBreadcrumbs } from "@/components/admin/layout";
+import AdminImpersonationBanner from "@/components/admin/administrators/AdminImpersonationBanner";
 import AdminLoginPage from "./page";
 import GlobalToast from "@/components/common/GlobalToast";
 import { setFlashToast } from "@/lib/flash-toast";
@@ -69,7 +70,8 @@ function AdminLayoutInner({
   const isSetupAccountPage =
     pathname === "/ayc/setup-account" ||
     pathname === "/admin/set-password" ||
-    pathname === "/admin/setup-account";
+    pathname === "/admin/setup-account" ||
+    pathname === "/ayc/reset-password";
 
   const isCouponSalesPath = pathname === "/ayc/coupon-sales";
 
@@ -80,8 +82,8 @@ function AdminLayoutInner({
     }
   }, [loading, isAdmin, isSalesManagerOnly, isCouponSalesPath, isLoginPage, isSetupAccountPage, router]);
 
-  // 0. Public Admin Setup / Set-Password Guard:
-  // Invited administrators must be able to establish their credentials without
+  // 0. Public Admin Setup / Reset-Password Guard:
+  // Administrators must be able to establish or reset credentials without
   // requiring a pre-existing authenticated admin session.
   if (isSetupAccountPage) {
     return (
@@ -151,6 +153,9 @@ function AdminLayoutInner({
   // 3. Authenticated Admin Shell
   return (
     <div className="min-h-screen bg-secondary/30 text-foreground flex flex-col justify-between">
+      {/* Persistent Impersonation Banner */}
+      <AdminImpersonationBanner />
+
       {/* Top Admin Bar */}
       <AdminHeader
         user={adminUser}

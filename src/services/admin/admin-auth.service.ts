@@ -227,6 +227,35 @@ export class AdminAuthService {
   }
 
   /**
+   * Starts server-side impersonation of a target administrator.
+   * Strictly requires Super Administrator authority.
+   */
+  async impersonate(adminId: number | string): Promise<any> {
+    const res = await apiClient.post<any>(`/admin/administrators/${adminId}/impersonate`);
+    return res?.data || res;
+  }
+
+  /**
+   * Exits active server-side impersonation and restores Super Admin context.
+   */
+  async exitImpersonation(): Promise<any> {
+    const res = await apiClient.post<any>("/admin/impersonation/exit");
+    return res?.data || res;
+  }
+
+  /**
+   * Retrieves active impersonation status from backend.
+   */
+  async getImpersonationStatus(): Promise<{ active: boolean; session?: any }> {
+    try {
+      const res = await apiClient.get<any>("/admin/impersonation/status");
+      return res?.data || res || { active: false };
+    } catch {
+      return { active: false };
+    }
+  }
+
+  /**
    * Prepares demo admin credentials matching Phase 7 specifications.
    */
   getDemoCredentials(): { email: string; password: string; name: string } {

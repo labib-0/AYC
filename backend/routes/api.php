@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\V1\AddressController;
 use App\Http\Controllers\Api\V1\Admin\ActivityController as AdminActivityController;
+use App\Http\Controllers\Api\V1\Admin\AdminImpersonationController;
 use App\Http\Controllers\Api\V1\Admin\AdminPasswordManagementController;
 use App\Http\Controllers\Api\V1\Admin\AdminUserController;
 use App\Http\Controllers\Api\V1\Admin\AnalyticsController as AdminAnalyticsController;
@@ -136,7 +137,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
                 ->middleware('throttle:google-oauth');
         });
 
-        Route::middleware('auth:sanctum')->group(function () {
+        Route::middleware(['auth:sanctum', 'impersonation'])->group(function () {
             Route::post('/logout', [AuthController::class, 'logout']);
             Route::get('/me', [AuthController::class, 'me']);
             Route::post('/change-password', [AuthController::class, 'changePassword']);
@@ -414,7 +415,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Dedicated Admin Management Suite
     // Protected by Sanctum Auth and role:admin
     // ==========================================
-    Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
+    Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin', 'impersonation'])->group(function () {
         // Dashboard Metrics & Analytics (Controller enforces fine-grained RBAC and least-privilege data masking)
         Route::get('/dashboard', [AdminDashboardController::class, 'index']);
         Route::get('/analytics/sales-profit', [AdminAnalyticsController::class, 'salesProfit']);
@@ -555,6 +556,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/administrators/{id}/set-password', [AdminPasswordManagementController::class, 'setPassword']);
             Route::post('/administrators/{id}/send-reset-link', [AdminPasswordManagementController::class, 'sendResetLink']);
             Route::post('/administrators/{id}/resend-invitation', [AdminPasswordManagementController::class, 'resendInvitation']);
+            Route::post('/administrators/{id}/impersonate', [AdminImpersonationController::class, 'impersonate']);
+            Route::post('/impersonation/exit', [AdminImpersonationController::class, 'exit']);
+            Route::get('/impersonation/status', [AdminImpersonationController::class, 'status']);
             Route::post('/customers/{id}/set-password', [AdminPasswordManagementController::class, 'setPassword']);
             Route::post('/customers/{id}/send-reset-link', [AdminPasswordManagementController::class, 'sendResetLink']);
         });

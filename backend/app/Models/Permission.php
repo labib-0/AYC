@@ -314,6 +314,7 @@ class Permission extends Model
             'admin.reset_password'    => ['name' => 'Reset Admin Password',  'module' => 'AdminManagement', 'action' => 'reset_password',   'description' => 'Reset administrator password',        'requires' => ['admin.view']],
             'admin.assign_role'       => ['name' => 'Assign Admin Role',     'module' => 'AdminManagement', 'action' => 'assign_role',      'description' => 'Assign RBAC roles to administrators', 'requires' => ['admin.view', 'role.view']],
             'admin.remove_role'       => ['name' => 'Remove Admin Role',     'module' => 'AdminManagement', 'action' => 'remove_role',      'description' => 'Remove RBAC roles from administrators','requires' => ['admin.view', 'role.view']],
+            'admin.impersonate'       => ['name' => 'Impersonate Administrator','module' => 'AdminManagement','action' => 'impersonate',    'description' => 'Impersonate an active administrator account (Super Admin only)','requires' => ['admin.view']],
 
             // ── RBAC Role Management ───────────────────────────────────────
             'role.view'               => ['name' => 'View Roles',            'module' => 'RBAC', 'action' => 'view',               'description' => 'View RBAC role list and assignments',   'requires' => []],

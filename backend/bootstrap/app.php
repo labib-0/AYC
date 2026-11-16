@@ -54,6 +54,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'storefront.country.access' => \App\Http\Middleware\EnforceStorefrontCountryAccess::class,
             'super_admin'               => \App\Http\Middleware\EnsureSuperAdmin::class,
             'password.change.enforced'  => \App\Http\Middleware\EnsurePasswordChangeCompleted::class,
+            'impersonation'             => \App\Http\Middleware\ResolveImpersonationContext::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

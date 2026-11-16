@@ -225,7 +225,25 @@ class AuthController extends ApiController
     public function me(Request $request): JsonResponse
     {
         $user = $request->user();
-        $response = $this->success($user, 'User profile retrieved');
+
+        if ($request->attributes->get('is_impersonating') && $user) {
+            $impersonator = $request->attributes->get('impersonated_by');
+            $session = $request->attributes->get('impersonation_session');
+            $userData = $user->toArray();
+            $userData['is_super_admin'] = false; // Parity: impersonated target never has super admin rights
+            $userData['impersonation'] = [
+                'is_impersonating' => true,
+                'impersonator'     => [
+                    'id'    => $impersonator?->id,
+                    'name'  => $impersonator?->name,
+                    'email' => $impersonator?->email,
+                ],
+                'session'          => $session,
+            ];
+            $response = $this->success($userData, 'User profile retrieved (impersonated)');
+        } else {
+            $response = $this->success($user, 'User profile retrieved');
+        }
 
         // Keep active administrator preview grant cookie fresh and alive whenever session is verified
         if ($user && method_exists($user, 'isActiveAdmin') && $user->isActiveAdmin()) {

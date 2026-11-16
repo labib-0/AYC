@@ -18,6 +18,7 @@ import {
   AdminResetPasswordModal,
   AdminDeleteDialog,
   AdminRoleAssignModal,
+  AdminImpersonateDialog,
 } from "@/components/admin/administrators";
 import { AdminPagination } from "@/components/admin/common";
 import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
@@ -58,6 +59,9 @@ export default function AdministratorsPage() {
 
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [deletingAdmin, setDeletingAdmin] = useState<AdminUserRecord | null>(null);
+
+  const [isImpersonateDialogOpen, setIsImpersonateDialogOpen] = useState(false);
+  const [impersonateAdmin, setImpersonateAdmin] = useState<AdminUserRecord | null>(null);
 
   const showToast = useCallback((message: string, type: "success" | "error") => {
     setToasts((prev) => [...prev, { id: Date.now().toString(), message, type }]);
@@ -175,6 +179,11 @@ export default function AdministratorsPage() {
   const handleOpenDelete = (admin: AdminUserRecord) => {
     setDeletingAdmin(admin);
     setIsDeleteDialogOpen(true);
+  };
+
+  const handleOpenImpersonate = (admin: AdminUserRecord) => {
+    setImpersonateAdmin(admin);
+    setIsImpersonateDialogOpen(true);
   };
 
   const handleSaveAdmin = async (payload: CreateAdminUserInput | UpdateAdminUserInput) => {
@@ -296,6 +305,7 @@ export default function AdministratorsPage() {
             onInspectPermissions={handleOpenInspectPermissions}
             onResetPassword={handleOpenResetPassword}
             onResendInvitation={handleResendInvitation}
+            onImpersonate={handleOpenImpersonate}
             onToggleStatus={handleToggleStatus}
             onDelete={handleOpenDelete}
             togglingId={togglingId}
@@ -354,6 +364,15 @@ export default function AdministratorsPage() {
         onClose={() => setIsDeleteDialogOpen(false)}
         admin={deletingAdmin}
         onConfirmDelete={handleConfirmDelete}
+      />
+
+      <AdminImpersonateDialog
+        isOpen={isImpersonateDialogOpen}
+        onClose={() => setIsImpersonateDialogOpen(false)}
+        admin={impersonateAdmin}
+        onSuccess={() => {
+          showToast("Successfully switched into administrator context.", "success");
+        }}
       />
 
       {/* Toast notifications */}

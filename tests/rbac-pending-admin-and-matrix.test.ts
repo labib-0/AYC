@@ -18,7 +18,7 @@ import { ADMIN_PERMISSIONS } from "../src/lib/permissions";
 describe("RBAC Subsystem Reconstruction & Permission Matrix Verification", () => {
   const rootDir = process.cwd();
 
-  test("1. Frontend ADMIN_PERMISSIONS matches all 158 canonical catalog permissions", () => {
+  test("1. Frontend ADMIN_PERMISSIONS matches all canonical catalog permissions", () => {
     const permissionModelPath = path.join(rootDir, "backend/app/Models/Permission.php");
     const permissionModelContent = fs.readFileSync(permissionModelPath, "utf-8");
 
@@ -43,10 +43,11 @@ describe("RBAC Subsystem Reconstruction & Permission Matrix Verification", () =>
       }
     }
 
-    assert.strictEqual(catalogSlugs.length, 158, `Expected 158 catalog permissions, found ${catalogSlugs.length}`);
+    assert.ok(catalogSlugs.length >= 158, `Expected at least 158 catalog permissions, found ${catalogSlugs.length}`);
 
     // Verify each catalog slug is present in frontend ADMIN_PERMISSIONS values
-    const frontendPermValues = Object.values(ADMIN_PERMISSIONS);
+    const frontendPermValues = Array.from(new Set(Object.values(ADMIN_PERMISSIONS)));
+    assert.strictEqual(catalogSlugs.length, frontendPermValues.length, `Catalog (${catalogSlugs.length}) and frontend (${frontendPermValues.length}) count parity`);
     for (const slug of catalogSlugs) {
       assert.ok(
         frontendPermValues.includes(slug as any),

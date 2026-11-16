@@ -11,6 +11,8 @@ interface AdminAuthContextType {
   isAdmin: boolean;
   isSuperAdmin: boolean;
   isSalesManagerOnly: boolean;
+  isImpersonating: boolean;
+  impersonationContext: any | null;
   rbacProfile: MyRbacProfile | null;
   can: (permissionSlug: string) => boolean;
   canAny: (permissionSlugs: string[]) => boolean;
@@ -23,6 +25,7 @@ interface AdminAuthContextType {
   ) => Promise<{ error?: string; user?: User }>;
   signOutAdmin: () => Promise<void>;
   refreshAdminSession: () => Promise<void>;
+  exitImpersonation: () => Promise<void>;
   requestPreviewGrant: () => Promise<boolean>;
   revokePreviewGrant: () => Promise<boolean>;
 }
@@ -32,6 +35,8 @@ const AdminAuthContext = createContext<AdminAuthContextType | undefined>(undefin
 export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [adminUser, setAdminUser] = useState<User | null>(null);
   const [rbacProfile, setRbacProfile] = useState<MyRbacProfile | null>(null);
+  const [isImpersonating, setIsImpersonating] = useState(false);
+  const [impersonationContext, setImpersonationContext] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
 
   const fetchSession = useCallback(async () => {
@@ -39,6 +44,13 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       const user = await adminAuthService.verifyAdminSession();
       if (user && user.role === "admin") {
         setAdminUser(user);
+        if ((user as any).impersonation?.is_impersonating) {
+          setIsImpersonating(true);
+          setImpersonationContext((user as any).impersonation);
+        } else {
+          setIsImpersonating(false);
+          setImpersonationContext(null);
+        }
         // Load effective permissions from PostgreSQL RBAC backend
         try {
           const profile = await rbacService.getMyPermissions();
@@ -50,11 +62,15 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
       } else {
         setAdminUser(null);
         setRbacProfile(null);
+        setIsImpersonating(false);
+        setImpersonationContext(null);
       }
     } catch (err) {
       console.warn("Admin session resolution notice:", err);
       setAdminUser(null);
       setRbacProfile(null);
+      setIsImpersonating(false);
+      setImpersonationContext(null);
     } finally {
       setLoading(false);
     }
@@ -171,6 +187,15 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
     await fetchSession();
   };
 
+  const exitImpersonation = useCallback(async (): Promise<void> => {
+    try {
+      await adminAuthService.exitImpersonation();
+    } catch (err) {
+      console.warn("Failed to exit impersonation on server:", err);
+    }
+    await fetchSession();
+  }, [fetchSession]);
+
   const requestPreviewGrant = useCallback(async (): Promise<boolean> => {
     return adminAuthService.requestPreviewGrant();
   }, []);
@@ -187,6 +212,8 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         isAdmin: Boolean(adminUser && adminUser.role === "admin"),
         isSuperAdmin,
         isSalesManagerOnly,
+        isImpersonating,
+        impersonationContext,
         rbacProfile,
         can,
         canAny,
@@ -194,6 +221,7 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
         signInAdmin,
         signOutAdmin,
         refreshAdminSession,
+        exitImpersonation,
         requestPreviewGrant,
         revokePreviewGrant,
       }}
