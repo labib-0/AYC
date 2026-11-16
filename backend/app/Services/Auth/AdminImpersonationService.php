@@ -171,21 +171,53 @@ class AdminImpersonationService
     /**
      * Resolve a stable, per-session cache key for the acting Super Admin.
      *
-     * Binds impersonation state to the specific Sanctum personal access token
-     * rather than to the user ID, ensuring that two simultaneous browser sessions
-     * of the same Super Admin cannot share or cross-pollute impersonation state.
+     * Binds impersonation state strictly to a unique per-session identity:
+     *   1. Sanctum Personal Access Token (Bearer token authentication):
+     *      Binds to the unique hashed personal access token primary key.
+     *   2. TransientToken / Stateful Cookie Sessions (Laravel web SPA auth):
+     *      Binds to the unique Laravel session ID or session cookie.
+     *   3. Request Bearer token string or X-Admin-Session-Id header.
+     *   4. Isolated request fingerprint (IP + User-Agent), never user ID alone.
      *
-     * The raw token ID is hashed (SHA-256) so it is never stored in plaintext.
+     * The raw token ID / session is hashed (SHA-256) so secrets are never stored in plaintext.
      */
     private function resolveSessionKey(User $actor): string
     {
         $token = $actor->currentAccessToken();
 
-        if ($token && method_exists($token, 'getKey')) {
+        // 1. Sanctum Personal Access Token (Bearer token)
+        if ($token && ! ($token instanceof \Laravel\Sanctum\TransientToken) && method_exists($token, 'getKey') && $token->getKey()) {
             return hash('sha256', 'token:' . (string) $token->getKey());
         }
 
-        // Fallback: bind to user ID (single-session scenario; no raw token available)
-        return hash('sha256', 'user:' . $actor->id);
+        // 2. Stateful Cookie Session / TransientToken handling
+        $request = request();
+        if ($request) {
+            // Check active Laravel session
+            if ($request->hasSession() && ($sessionId = $request->session()->getId())) {
+                return hash('sha256', 'session:' . $sessionId . ':actor:' . $actor->id);
+            }
+
+            // Check session cookie directly
+            $cookieName = config('session.cookie', 'ayaan_session');
+            if ($sessionCookie = $request->cookie($cookieName)) {
+                return hash('sha256', 'cookie:' . $sessionCookie . ':actor:' . $actor->id);
+            }
+
+            // Check explicit session identifier header
+            if ($headerSession = $request->header('X-Admin-Session-Id') ?: $request->header('X-Session-Id')) {
+                return hash('sha256', 'header_session:' . $headerSession . ':actor:' . $actor->id);
+            }
+
+            // Check raw Bearer token from Authorization header if not yet bound to model
+            if ($bearerToken = $request->bearerToken()) {
+                return hash('sha256', 'bearer:' . hash('sha256', $bearerToken));
+            }
+        }
+
+        // Fallback: If no token or session exists (e.g. CLI or background test),
+        // combine user ID with unique runtime request fingerprint — NEVER user ID alone!
+        $fingerprint = $request ? hash('sha256', ($request->ip() ?? '0.0.0.0') . '|' . ($request->userAgent() ?? 'agent')) : 'cli';
+        return hash('sha256', 'user:' . $actor->id . ':fp:' . $fingerprint);
     }
 }
