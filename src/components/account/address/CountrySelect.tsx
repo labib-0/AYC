@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect, useMemo } from "react";
 import { ChevronDown, Search, Check, X } from "lucide-react";
-import { ISO_COUNTRIES, CountryItem } from "@/lib/data/countries";
+import { ISO_COUNTRIES, CountryItem, searchCountries } from "@/lib/data/countries";
 
 interface CountrySelectProps {
   value: string;
@@ -32,14 +32,7 @@ export default function CountrySelect({
   }, [value]);
 
   const filteredCountries = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return ISO_COUNTRIES;
-    return ISO_COUNTRIES.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        c.code.toLowerCase().includes(q) ||
-        c.dial.includes(q)
-    );
+    return searchCountries(search, ISO_COUNTRIES);
   }, [search]);
 
   // Click outside listener
