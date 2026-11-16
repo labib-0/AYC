@@ -499,4 +499,106 @@ describe("AYC Admin Page Builder — Complete Audit & Hero Heading Suite", async
     assert.match(html, /<h2[^>]*>First Hero \(H2 Selected\)<\/h2>/);
     assert.match(html, /<h3[^>]*>Second Hero \(H3 Selected\)<\/h3>/);
   });
+
+  await it("7.4 Edge Case C: Explicit H2 hero followed by a legacy hero ensures legacy hero defaults to H2", () => {
+    const page: CmsPage = {
+      id: 104,
+      title: "Garment Manufacturing",
+      slug: "garment-manufacturing",
+      status: "published",
+      show_in_footer: false,
+      footer_sort_order: 0,
+      is_indexable: true,
+      sections: [
+        {
+          id: "hero-h2",
+          type: "hero_banner",
+          is_visible: true,
+          data: { title: "Explicit H2 Section", headingLevel: "h2" },
+        },
+        {
+          id: "hero-legacy",
+          type: "hero_banner",
+          is_visible: true,
+          data: { title: "Legacy Second Hero" }, // Unconfigured
+        },
+      ],
+    };
+
+    const html = renderToStaticMarkup(React.createElement(CmsPageView, { page }));
+    const h1Matches = html.match(/<h1\b[^>]*>/g) || [];
+    const h2Matches = html.match(/<h2\b[^>]*>/g) || [];
+
+    // Because hero-h2 is at index 0, standard header is suppressed; hero-legacy at index 1 defaults to <h2>
+    assert.strictEqual(h1Matches.length, 0, "No H1 rendered when first hero explicitly chooses H2 and second is legacy");
+    assert.strictEqual(h2Matches.length, 2, "Both sections render as H2");
+    assert.match(html, /<h2[^>]*>Explicit H2 Section<\/h2>/);
+    assert.match(html, /<h2[^>]*>Legacy Second Hero<\/h2>/);
+  });
+
+  await it("7.5 Edge Case D: Repeated duplication of an H1 hero always assigns H2 to every duplicate", () => {
+    // Simulate SectionListEditor duplication logic
+    const initialSections: CmsSection[] = [
+      {
+        id: "hero-1",
+        type: "hero_banner",
+        is_visible: true,
+        data: { title: "Primary H1 Hero", headingLevel: "h1", headingTag: "h1" },
+      },
+    ];
+
+    const duplicateSection = (secs: CmsSection[], index: number): CmsSection[] => {
+      const target = secs[index];
+      const duplicated: CmsSection = {
+        ...JSON.parse(JSON.stringify(target)),
+        id: `sec_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      };
+      if (duplicated.type === "hero_banner" && duplicated.data) {
+        if (!duplicated.data.headingLevel || duplicated.data.headingLevel === "h1") {
+          duplicated.data.headingLevel = "h2";
+          duplicated.data.headingTag = "h2";
+        }
+      }
+      const next = [...secs];
+      next.splice(index + 1, 0, duplicated);
+      return next;
+    };
+
+    // First duplication of Hero 1 (index 0)
+    const afterDup1 = duplicateSection(initialSections, 0);
+    assert.strictEqual(afterDup1.length, 2);
+    assert.strictEqual(afterDup1[0].data.headingLevel, "h1");
+    assert.strictEqual(afterDup1[1].data.headingLevel, "h2");
+
+    // Second duplication of Hero 1 (index 0)
+    const afterDup2 = duplicateSection(afterDup1, 0);
+    assert.strictEqual(afterDup2.length, 3);
+    assert.strictEqual(afterDup2[0].data.headingLevel, "h1");
+    assert.strictEqual(afterDup2[1].data.headingLevel, "h2");
+    assert.strictEqual(afterDup2[2].data.headingLevel, "h2");
+
+    // Duplication of the duplicate (index 1, which is H2)
+    const afterDup3 = duplicateSection(afterDup2, 1);
+    assert.strictEqual(afterDup3.length, 4);
+    assert.strictEqual(afterDup3[0].data.headingLevel, "h1");
+    assert.strictEqual(afterDup3[1].data.headingLevel, "h2");
+    assert.strictEqual(afterDup3[2].data.headingLevel, "h2");
+    assert.strictEqual(afterDup3[3].data.headingLevel, "h2");
+
+    // Final DOM verification: rendering afterDup3 page produces exactly one H1
+    const page: CmsPage = {
+      id: 105,
+      title: "Duplication Test",
+      slug: "duplication-test",
+      status: "published",
+      show_in_footer: false,
+      footer_sort_order: 0,
+      is_indexable: true,
+      sections: afterDup3,
+    };
+
+    const html = renderToStaticMarkup(React.createElement(CmsPageView, { page }));
+    const h1Matches = html.match(/<h1\b[^>]*>/g) || [];
+    assert.strictEqual(h1Matches.length, 1, "Page with repeated duplicates retains exactly one H1");
+  });
 });
