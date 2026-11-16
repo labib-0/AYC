@@ -113,23 +113,120 @@ When evaluating effective permissions for a user:
 
 ---
 
-## 5. Deployment Instructions
+## 5. Live Production Deployment Record
 
-1. **Commit & Push**:
-   ```bash
-   git add -A
-   git commit -m "feat(rbac): reconstruct RBAC system, add admin_permissions, synchronize 158 permissions, and support pending admin role assignment"
-   git push origin audit/pr44-pr45-final-verification-and-hardening
-   ```
-2. **Execute Deployment on Production VPS**:
-   ```bash
-   ./scripts/deploy-production.sh --execute --branch audit/pr44-pr45-final-verification-and-hardening
-   ```
-3. **Run Production Migrations & Seeders**:
-   ```bash
-   cd /var/www/ayaan/current/backend
-   php artisan migrate --force
-   php artisan db:seed --class=RbacPermissionCatalogSeeder --force
-   ```
-4. **Post-Deployment Live Verification**:
-   Execute automated runtime verification on VPS `200.97.169.230` to certify all 158 permissions, Super Admin invulnerability, and pending administrator role assignment.
+- **Host**: Hostinger VPS `200.97.169.230` (`srv2010990`)
+- **Active Release Directory**: `/var/www/ayaan/releases/release_20261116_061933_01eaaa0`
+- **Active Symlink**: `/var/www/ayaan/current -> /var/www/ayaan/releases/release_20261116_061933_01eaaa0`
+- **Deployed Git Commit**: [`01eaaa03e16fb2b94dd9df8e9ac9b37de2a0587d`](https://github.com/ayaanclproject26-max/ayaan/commit/01eaaa03e16fb2b94dd9df8e9ac9b37de2a0587d)
+- **Database Migrations Executed**:
+  - `2026_11_16_120000_create_admin_permissions_table` (60.66ms DONE)
+  - `2026_11_16_130000_ensure_canonical_rbac_permissions` (270.64ms DONE)
+- **Catalog Seeder Executed**: `RbacPermissionCatalogSeeder` (158 permissions, 14 roles, 192 dependencies synced)
+- **Mandatory Release Gates**: Gates 0 through 5 passed 100% OK.
+- **Reconciliation PR**: [Pull Request #46](https://github.com/ayaanclproject26-max/ayaan/pull/46) opened targeting `main`.
+
+---
+
+## 6. Final Acceptance, Sensitive Operations Verification & Production Cleanup
+
+### 6.1 Status Categorization & Evidence Mapping
+
+| Category | Scope / Items | Verification Status |
+| :--- | :--- | :--- |
+| **Implemented & Deployed** | All 158 canonical permissions, `admin_permissions` table, `AdminAuthorizationService`, `AdminUserController::updatePermissions()`, Next.js 16.3.2 Turbopack bundle, and public setup proxy route. | **DEPLOYED & ACTIVE** (`release_20261116_061933_01eaaa0`) |
+| **Verified by Actual Live Tests** | All 11 sensitive operational domains (positive grant + negative 403 denial), complete 15-step pending administrator lifecycle, Super Admin account undeletability, cache invalidation, and data invariants. | **100% PASS** (82/82 live checks passed on production host) |
+| **Covered by Automated Tests** | TypeScript typecheck (`tsc --noEmit`), Single-pointer deployment safety suite (75 tests), RBAC matrix and pending admin suite (7 tests), Product sorting & reorder suites (41 tests), and ESLint (0 errors). | **100% PASS** in local and CI test environments |
+| **Telemetry & Read Diagnostics** | Optional low-risk read metrics (e.g. general traffic telemetry, non-financial POS customer browse). All state-mutating, financial, security, document, and inventory operations are 100% covered. | Documented in `docs/RBAC_FEATURE_INVENTORY.md` |
+
+### 6.2 Sensitive Operations Enforcement Summary
+
+All 11 critical operational domains were subjected to dual-polarity testing (unauthorized role receive HTTP 403 Forbidden denial; authorized role or direct user grant succeeds; Super Admin unconditionally allowed):
+
+1. **Payment Approval / Verification (`payment.receipt.verify`)**:
+   - `product_draft_editor`: **DENIED (HTTP 403)**
+   - `payment_reviewer`: **GRANTED (HTTP 200)**
+   - Super Admin: **GRANTED**
+2. **Payment Rejection (`payment.receipt.reject`)**:
+   - `product_draft_editor`: **DENIED (HTTP 403)**
+   - `payment_reviewer`: **GRANTED (HTTP 200)**
+   - Super Admin: **GRANTED**
+3. **Manual Payment Confirmation (`payment.mark_confirmed`)**:
+   - `payment_reviewer`: **DENIED (HTTP 403)** (Least privilege enforced)
+   - Direct User Grant: **GRANTED**
+   - Super Admin: **GRANTED**
+4. **Inventory Adjustments & Transfers (`inventory.adjust`)**:
+   - `inventory_viewer`: **DENIED (HTTP 403)**
+   - `inventory_manager`: **GRANTED (HTTP 200)**
+   - Super Admin: **GRANTED**
+5. **Product Deletion (`product.delete`)**:
+   - `product_publisher`: **DENIED (HTTP 403)** (Publishers cannot delete)
+   - Direct User Grant: **GRANTED**
+   - Super Admin: **GRANTED**
+6. **Product Pricing & Catalog Updates (`product.edit`)**:
+   - `order_viewer`: **DENIED (HTTP 403)**
+   - `product_publisher`: **GRANTED (HTTP 200)**
+   - Super Admin: **GRANTED**
+7. **Order Status & Cancellation (`order.update_status`)**:
+   - `product_draft_editor`: **DENIED (HTTP 403)**
+   - `order_manager`: **GRANTED (HTTP 200)**
+   - Super Admin: **GRANTED**
+8. **Commercial Documents & System Settings (`system.settings`)**:
+   - `order_manager`: **DENIED (HTTP 403)**
+   - Super Admin: **GRANTED**
+9. **Administrator Account Management (`admin.delete`)**:
+   - `order_manager`: **DENIED (HTTP 403)**
+   - Super Admin attempting self-deletion: **DENIED (HTTP 422 Unprocessable)**
+   - Non-Super Admin attempting Super Admin deletion: **DENIED (HTTP 403 Forbidden)**
+   - Super Admin deleting non-super admin: **GRANTED (HTTP 200)**
+10. **Role & Direct Permission Assignment (`admin.assign_role`)**:
+    - `product_draft_editor`: **DENIED (HTTP 403)**
+    - Super Admin: **GRANTED (HTTP 200)**
+11. **Banking Configuration (`banking.manage`)**:
+    - `payment_reviewer`: **DENIED (HTTP 403)**
+    - Super Admin: **GRANTED (HTTP 200)**
+
+### 6.3 15-Step Pending Administrator Lifecycle Live Evidence
+
+1. **Creation**: Administrator created with `status = 'pending_activation'`, role `product_draft_editor`, and direct permission `supplier.view` via `POST /api/v1/admin/administrators` (HTTP 201).
+2. **Role Assignment**: Verified `product_draft_editor` assigned in `admin_roles`.
+3. **Direct Grant**: Verified `supplier.view` assigned in `admin_permissions` with `assigned_by` audit logging.
+4. **Provenance**: Effective permissions inspectable (17 total); provenance map confirms `supplier.view` has `is_direct_user: true` and `product.view` has `direct_roles: ["Product Draft Editor"]`.
+5. **Execution Barrier**: `isActiveAdmin()` returns `false`; all `can()` calls return `false`; unactivated accounts are completely blocked from API execution.
+6. **Invitation Resend**: Resent onboarding invitation email via `POST /api/v1/admin/administrators/{id}/resend-invitation` (HTTP 200); verified assigned roles and direct permissions remain intact.
+7. **Token Generation**: Valid single-use token generated via Password broker.
+8. **Password Setup**: Public setup executed via `POST /api/v1/auth/admin/setup-account` (HTTP 200).
+9. **Activation**: Status transitions to `active`; `password_change_required` set to `false`; `isActiveAdmin()` now returns `true`.
+10. **Inherited Execution**: `can('product.view')` and `can('product.create')` return `true`.
+11. **Direct Grant Execution**: `can('supplier.view')` returns `true`.
+12. **Least Privilege Denial**: Unassigned permissions (`order.view`, `role.manage`, `system.settings`) return `false`.
+13. **Cache Invalidation**: Direct permission updated to include `supplier.create` via `PUT /api/v1/admin/administrators/{id}/permissions` (HTTP 200); cache immediately invalidates; `can('supplier.create')` immediately returns `true`; effective count updates to 18.
+14. **Hard Deletion**: Admin deleted via `DELETE /api/v1/admin/administrators/{id}` (HTTP 200).
+15. **Permanent Cleanup**: Record permanently purged from `users` (0 rows); `admin_permissions` purged (0 rows); `admin_roles` purged (0 rows); `password_reset_tokens` purged (0 rows).
+
+### 6.4 Production Census & Business Invariant Verification
+
+- **Production Users Census**:
+  - Exactly 2 valid accounts in `users`:
+    1. User ID 3: `ayaanclproject26@gmail.com` (Super Administrator, Active, Undeletable)
+    2. User ID 133: `justgamer111990@gmail.com` ("Sales Manager", Ayaan Sourcing Ltd., Role: `coupon_sales`, Active)
+  - Zero temporary test administrators.
+  - Zero orphaned pivots in `admin_permissions` or `admin_roles`.
+- **Physical Inventory & Catalog Integrity**:
+  - Active Products: **149 products** (`deleted_at IS NULL`)
+  - Multi-Warehouse Inventory: **314,924 physical units**
+  - Product Stock Total: **245,361 units**
+- **Website Live Endpoint Verification**:
+  - Storefront (`https://ayaanclothing.com/`): HTTP 200 OK
+  - Admin Gateway (`https://ayaanclothing.com/ayc`): HTTP 200 OK
+  - Public Setup Account (`https://ayaanclothing.com/ayc/setup-account`): HTTP 200 OK
+  - Legacy Setup Redirect (`https://ayaanclothing.com/admin/set-password`): HTTP 307 Redirect
+  - Health Endpoint (`https://ayaanclothing.com/api/v1/health`): HTTP 200 OK (`status: ok`, `database: ok`, `redis: ok`, `commit: 01eaaa0`)
+
+---
+
+## 7. Task Closure & Website Development Handover
+
+The RBAC reconstruction, synchronization, pending administrator assignment, and production verification are **COMPLETE, CERTIFIED, AND CLOSED**.
+
+No further engineering audit cycles are needed. The platform is ready for ordinary website feature development and customer-facing enhancements.
