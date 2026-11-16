@@ -31,18 +31,50 @@ export function HeroBannerEditor({ data, onChange }: HeroBannerEditorProps) {
         />
       </div>
 
-      {/* Title */}
-      <div>
-        <label className="block text-xs font-semibold uppercase tracking-wider text-zinc-700 mb-1">
-          Headline
-        </label>
-        <input
-          type="text"
-          value={data.title || ""}
-          onChange={(e) => updateField("title", e.target.value)}
-          placeholder="e.g. Direct From Dhaka Garment Hub"
-          className="w-full px-3 py-2 text-xs border border-zinc-200 rounded-md focus:outline-none focus:ring-1 focus:ring-black"
-        />
+      {/* Title & Semantic HTML Heading Level */}
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <div className="sm:col-span-3">
+          <label
+            htmlFor="hero-headline-input"
+            className="block text-xs font-semibold uppercase tracking-wider text-zinc-700 mb-1"
+          >
+            Headline
+          </label>
+          <input
+            id="hero-headline-input"
+            type="text"
+            value={data.title || ""}
+            onChange={(e) => updateField("title", e.target.value)}
+            placeholder="e.g. Direct From Dhaka Garment Hub"
+            className="w-full px-3 py-2 text-xs border border-zinc-200 rounded-md focus:outline-none focus:ring-1 focus:ring-black bg-white"
+          />
+        </div>
+
+        <div>
+          <label
+            htmlFor="hero-heading-level-select"
+            className="block text-xs font-semibold uppercase tracking-wider text-zinc-700 mb-1"
+          >
+            HTML Heading Level
+          </label>
+          <select
+            id="hero-heading-level-select"
+            value={(data.headingLevel || data.headingTag || "h1").toLowerCase()}
+            onChange={(e) => {
+              const val = e.target.value as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
+              onChange({ ...data, headingLevel: val, headingTag: val });
+            }}
+            className="w-full px-3 py-2 text-xs border border-zinc-200 rounded-md focus:outline-none focus:ring-1 focus:ring-black bg-white font-semibold cursor-pointer"
+            aria-label="HTML Heading Level"
+          >
+            <option value="h1">H1 (Main Heading)</option>
+            <option value="h2">H2</option>
+            <option value="h3">H3</option>
+            <option value="h4">H4</option>
+            <option value="h5">H5</option>
+            <option value="h6">H6</option>
+          </select>
+        </div>
       </div>
 
       {/* Subheadline / Description (WYSIWYG Rich Text Editor) */}

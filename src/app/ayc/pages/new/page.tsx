@@ -81,6 +81,8 @@ export default function AdminNewCmsPage() {
           is_visible: true,
           data: {
             title: title || "New Storefront Page",
+            headingLevel: "h1",
+            headingTag: "h1",
             subtitle: "Custom content and wholesale apparel excellence direct from Dhaka.",
             alignment: "center",
             overlayOpacity: 40,
@@ -99,6 +101,8 @@ export default function AdminNewCmsPage() {
           is_visible: true,
           data: {
             title: title || "Our Story & Manufacturing Heritage",
+            headingLevel: "h1",
+            headingTag: "h1",
             subtitle: "Two decades of world-class apparel export, sustainable facilities, and ethical production.",
             alignment: "center",
             badge: "AYAAN CLOTHING",
@@ -151,6 +155,8 @@ export default function AdminNewCmsPage() {
           is_visible: true,
           data: {
             title: title || "Wholesale Apparel Sourcing",
+            headingLevel: "h1",
+            headingTag: "h1",
             subtitle: "Low MOQ tier options, full container volume discounts, and custom private label packaging.",
             badge: "WHOLESALE INQUIRIES",
           },
@@ -191,6 +197,8 @@ export default function AdminNewCmsPage() {
         is_visible: true,
         data: {
           title: title || "Frequently Asked Questions",
+          headingLevel: "h1",
+          headingTag: "h1",
           subtitle: "Answers regarding minimum orders, sample lead times, international freight, and payment terms.",
           badge: "SUPPORT & FAQS",
         },

@@ -23,14 +23,21 @@ export function CmsImageUploader({
   const [isUploading, setIsUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showUrlInput, setShowUrlInput] = useState(false);
+  const [imageLoadError, setImageLoadError] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (file: File) => {
     setError(null);
+    if (file.size > 5 * 1024 * 1024) {
+      setError("File exceeds 5MB limit. Please upload an image under 5MB.");
+      return;
+    }
+
     setIsUploading(true);
     try {
       const res = await uploadCmsPageImage(file);
       if (res?.url) {
+        setImageLoadError(false);
         onChange(res.url);
       }
     } catch (err: any) {
@@ -63,45 +70,93 @@ export function CmsImageUploader({
       </div>
 
       {showUrlInput ? (
-        <div className="flex items-center gap-2">
-          <input
-            type="text"
-            value={value || ""}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder="https://example.com/image.jpg or /images/..."
-            className="flex-1 px-3 py-2 text-xs border border-zinc-200 rounded-md focus:outline-none focus:ring-1 focus:ring-black bg-white"
-          />
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <input
+              type="text"
+              value={value || ""}
+              onChange={(e) => {
+                setImageLoadError(false);
+                onChange(e.target.value.trim());
+              }}
+              placeholder="https://example.com/image.jpg or /images/..."
+              className="flex-1 px-3 py-2 text-xs border border-zinc-200 rounded-md focus:outline-none focus:ring-1 focus:ring-black bg-white"
+            />
+            {value && (
+              <button
+                type="button"
+                onClick={() => {
+                  setImageLoadError(false);
+                  onChange("");
+                }}
+                className="p-2 text-zinc-400 hover:text-red-600 border border-zinc-200 rounded-md hover:bg-zinc-50"
+                title="Clear"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
           {value && (
-            <button
-              type="button"
-              onClick={() => onChange("")}
-              className="p-2 text-zinc-400 hover:text-red-600 border border-zinc-200 rounded-md hover:bg-zinc-50"
-              title="Clear"
-            >
-              <X size={14} />
-            </button>
+            <div className="relative border border-zinc-200 rounded-lg p-2 bg-zinc-50 flex items-center gap-3">
+              <div className="relative w-12 h-12 rounded overflow-hidden bg-zinc-200 shrink-0 border border-zinc-300">
+                {!imageLoadError ? (
+                  <Image
+                    src={value}
+                    alt="Direct URL preview"
+                    fill
+                    className="object-cover"
+                    unoptimized
+                    onError={() => setImageLoadError(true)}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-[9px] text-zinc-400 text-center p-1">
+                    No preview
+                  </div>
+                )}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-mono text-zinc-700 truncate" title={value}>
+                  {value}
+                </p>
+                <p className="text-[10px] text-zinc-500 mt-0.5">
+                  {imageLoadError ? "Direct URL saved (preview unavailable)" : "Direct URL valid"}
+                </p>
+              </div>
+            </div>
           )}
         </div>
       ) : value ? (
         <div className="relative border border-zinc-200 rounded-lg p-2 bg-zinc-50 flex items-center gap-3">
           <div className="relative w-16 h-16 rounded overflow-hidden bg-zinc-200 shrink-0 border border-zinc-300">
-            <Image
-              src={value}
-              alt="Uploaded image"
-              fill
-              className="object-cover"
-              unoptimized
-            />
+            {!imageLoadError ? (
+              <Image
+                src={value}
+                alt="Uploaded image"
+                fill
+                className="object-cover"
+                unoptimized
+                onError={() => setImageLoadError(true)}
+              />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-[10px] text-zinc-400 text-center p-1">
+                Image error
+              </div>
+            )}
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-xs font-mono text-zinc-700 truncate" title={value}>
               {value}
             </p>
-            <p className="text-[10px] text-zinc-500 mt-0.5">Image uploaded</p>
+            <p className="text-[10px] text-zinc-500 mt-0.5">
+              {imageLoadError ? "Unable to display image preview" : "Image uploaded"}
+            </p>
           </div>
           <button
             type="button"
-            onClick={() => onChange("")}
+            onClick={() => {
+              setImageLoadError(false);
+              onChange("");
+            }}
             className="p-1.5 text-zinc-400 hover:text-red-600 hover:bg-white rounded transition-colors"
             title="Remove image"
           >

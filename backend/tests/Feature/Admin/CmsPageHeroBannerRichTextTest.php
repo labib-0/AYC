@@ -224,4 +224,51 @@ class CmsPageHeroBannerRichTextTest extends TestCase
         $response->assertStatus(200);
         $response->assertJsonPath('data.sections.0.data.subtitle', $plainText);
     }
+
+    /**
+     * Test: Storing and updating Hero Banner with semantic HTML heading levels (H1-H6).
+     */
+    public function test_can_store_hero_banner_with_semantic_heading_level(): void
+    {
+        foreach (['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as $tag) {
+            $payload = [
+                'title'          => "Heading {$tag} Test",
+                'slug'           => "heading-{$tag}-test",
+                'status'         => 'draft',
+                'sections'       => [
+                    [
+                        'id'         => "sec_hero_{$tag}",
+                        'type'       => 'hero_banner',
+                        'is_visible' => true,
+                        'data'       => [
+                            'title'        => "Hero Headline with {$tag}",
+                            'headingLevel' => $tag,
+                            'headingTag'   => $tag,
+                            'subtitle'     => 'Wholesale apparel exports direct from Dhaka.',
+                        ],
+                    ],
+                ],
+                'draft_sections' => [
+                    [
+                        'id'         => "sec_hero_{$tag}",
+                        'type'       => 'hero_banner',
+                        'is_visible' => true,
+                        'data'       => [
+                            'title'        => "Hero Headline with {$tag}",
+                            'headingLevel' => $tag,
+                            'headingTag'   => $tag,
+                            'subtitle'     => 'Wholesale apparel exports direct from Dhaka.',
+                        ],
+                    ],
+                ],
+            ];
+
+            $response = $this->actingAs($this->superAdmin, 'sanctum')
+                ->postJson('/api/v1/admin/pages', $payload);
+
+            $response->assertStatus(201);
+            $response->assertJsonPath('data.draft_sections.0.data.headingLevel', $tag);
+            $response->assertJsonPath('data.draft_sections.0.data.headingTag', $tag);
+        }
+    }
 }

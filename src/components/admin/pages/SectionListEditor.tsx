@@ -97,6 +97,8 @@ function createDefaultSectionData(type: CmsSectionType): any {
     case "hero_banner":
       return {
         title: "Garment Manufacturing Excellence",
+        headingLevel: "h1",
+        headingTag: "h1",
         subtitle: "Export-grade private label apparel and volume production direct from Dhaka.",
         badge: "WHOLESALE APPAREL",
         alignment: "center",
@@ -226,7 +228,9 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
     sections[0]?.id || null
   );
   const [showAddMenu, setShowAddMenu] = useState(false);
+  const [deletingSectionId, setDeletingSectionId] = useState<string | null>(null);
   const hasInitializedRef = useRef(false);
+  const addMenuRef = useRef<HTMLDivElement>(null);
 
   // Auto-expand first section once when page sections finish initial loading
   useEffect(() => {
@@ -235,6 +239,18 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
       hasInitializedRef.current = true;
     }
   }, [sections]);
+
+  // Click outside to close Add Section menu
+  useEffect(() => {
+    if (!showAddMenu) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (addMenuRef.current && !addMenuRef.current.contains(e.target as Node)) {
+        setShowAddMenu(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [showAddMenu]);
 
   const handleAddSection = (type: CmsSectionType) => {
     const newSection: CmsSection = {
@@ -306,11 +322,12 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
           </p>
         </div>
 
-        <div className="relative">
+        <div className="relative" ref={addMenuRef}>
           <button
             type="button"
+            id="add-section-dropdown-btn"
             onClick={() => setShowAddMenu(!showAddMenu)}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-black hover:bg-zinc-800 rounded-lg shadow-sm transition-colors"
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-white bg-black hover:bg-zinc-800 rounded-lg shadow-sm transition-colors cursor-pointer"
           >
             <Plus size={15} />
             <span>Add Section</span>
@@ -453,12 +470,14 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
                       <Copy size={15} />
                     </button>
 
-                    {/* Delete */}
+                    {/* Delete with Confirmation */}
                     <button
                       type="button"
-                      onClick={() => handleRemoveSection(section.id)}
-                      className="p-1.5 text-zinc-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors"
+                      id={`delete-section-${section.id}`}
+                      onClick={() => setDeletingSectionId(section.id)}
+                      className="p-1.5 text-zinc-400 hover:text-red-600 rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
                       title="Delete section"
+                      aria-label="Delete section"
                     >
                       <Trash2 size={15} />
                     </button>
@@ -532,6 +551,66 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
           })}
         </div>
       )}
+
+      {/* Delete Section Confirmation Modal */}
+      {deletingSectionId && (() => {
+        const targetSection = sections.find((s) => s.id === deletingSectionId);
+        const sectionConfig = targetSection ? SECTION_TYPE_CONFIG[targetSection.type] : null;
+        const sectionTitle = targetSection?.data?.heading || targetSection?.data?.title || sectionConfig?.label || "Section";
+
+        return (
+          <div
+            id="delete-section-modal-backdrop"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 animate-in fade-in duration-150"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-section-title"
+          >
+            <div className="bg-white rounded-2xl max-w-sm w-full p-5 shadow-2xl border border-zinc-200 space-y-4 animate-in zoom-in-95 duration-150">
+              <div className="flex items-center gap-3 text-red-600">
+                <div className="w-10 h-10 rounded-full bg-red-50 flex items-center justify-center shrink-0">
+                  <Trash2 size={20} />
+                </div>
+                <div>
+                  <h4 id="delete-section-title" className="text-sm font-bold text-zinc-900">
+                    Delete Section
+                  </h4>
+                  <p className="text-xs text-zinc-500 font-medium">
+                    {sectionConfig?.label || "Layout Block"}
+                  </p>
+                </div>
+              </div>
+
+              <p className="text-xs text-zinc-600 leading-relaxed">
+                Are you sure you want to remove <strong className="text-zinc-900">&quot;{sectionTitle}&quot;</strong>?
+                All configured settings and content within this block will be permanently discarded from this page draft.
+              </p>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  id="cancel-delete-section-btn"
+                  onClick={() => setDeletingSectionId(null)}
+                  className="px-3.5 py-2 text-xs font-semibold text-zinc-700 bg-zinc-100 hover:bg-zinc-200 rounded-lg transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  id="confirm-delete-section-btn"
+                  onClick={() => {
+                    handleRemoveSection(deletingSectionId);
+                    setDeletingSectionId(null);
+                  }}
+                  className="px-4 py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 rounded-lg transition-colors cursor-pointer shadow-sm"
+                >
+                  Delete Section
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

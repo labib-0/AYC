@@ -335,6 +335,10 @@ export async function uploadCmsPageImage(file: File): Promise<UploadResult> {
     throw new Error("Invalid file format. Please upload a valid image (PNG, JPG, WebP, or SVG).");
   }
 
+  if (file.size > 5 * 1024 * 1024) {
+    throw new Error("Image file size exceeds 5MB limit. Please upload an image under 5MB.");
+  }
+
   try {
     const formData = new FormData();
     formData.append("file", file);

@@ -13,9 +13,10 @@ import FormSection from "./sections/FormSection";
 
 interface CmsSectionRendererProps {
   section: CmsSection;
+  pageId?: number | string;
 }
 
-export default function CmsSectionRenderer({ section }: CmsSectionRendererProps) {
+export default function CmsSectionRenderer({ section, pageId }: CmsSectionRendererProps) {
   if (!section || section.is_visible === false) {
     return null;
   }
@@ -41,7 +42,7 @@ export default function CmsSectionRenderer({ section }: CmsSectionRendererProps)
     case "call_to_action":
       return <CtaSection data={sectionData} />;
     case "form":
-      return <FormSection data={sectionData} />;
+      return <FormSection data={sectionData} pageId={pageId} />;
     default:
       console.warn(`[CMS] Unknown section type encountered: ${type}`);
       return null;

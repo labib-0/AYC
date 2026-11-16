@@ -2,6 +2,7 @@
 
 import React from "react";
 import { RichTextData } from "@/types/cms";
+import { containsHtmlTags, sanitizeHeroHtml } from "@/lib/cms/sanitize-hero-html";
 
 interface RichTextSectionProps {
   data: RichTextData;
@@ -38,9 +39,16 @@ export default function RichTextSection({ data }: RichTextSectionProps) {
           </div>
         )}
 
-        <div className="space-y-6 text-foreground/90 text-sm sm:text-base leading-relaxed">
-          {renderFormattedText(content)}
-        </div>
+        {containsHtmlTags(content) ? (
+          <div
+            className="rich-text-content space-y-4 text-foreground/90 text-sm sm:text-base leading-relaxed [&_h1]:text-2xl sm:[&_h1]:text-3xl [&_h1]:font-extrabold [&_h1]:tracking-tight [&_h1]:text-foreground [&_h2]:text-xl sm:[&_h2]:text-2xl [&_h2]:font-bold [&_h2]:tracking-tight [&_h2]:text-foreground [&_h3]:text-lg sm:[&_h3]:text-xl [&_h3]:font-semibold [&_h3]:text-foreground [&_h4]:text-base sm:[&_h4]:text-lg [&_h4]:font-semibold [&_h4]:text-foreground [&_p]:mb-3 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_ol]:list-decimal [&_ol]:pl-5 [&_ol]:space-y-1.5 [&_li]:leading-relaxed [&_strong]:font-bold [&_b]:font-bold [&_em]:italic [&_i]:italic [&_u]:underline [&_s]:line-through [&_a]:text-primary [&_a]:underline [&_a]:underline-offset-2 [&_blockquote]:border-l-4 [&_blockquote]:border-amber-500 [&_blockquote]:pl-4 [&_blockquote]:py-1 [&_blockquote]:italic [&_blockquote]:bg-secondary/30 [&_blockquote]:rounded-r-lg"
+            dangerouslySetInnerHTML={{ __html: sanitizeHeroHtml(content) }}
+          />
+        ) : (
+          <div className="space-y-6 text-foreground/90 text-sm sm:text-base leading-relaxed">
+            {renderFormattedText(content)}
+          </div>
+        )}
       </div>
     </section>
   );

@@ -18,6 +18,7 @@ export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
     subtitle,
     badge,
     imageUrl = (safeData as any).image_url,
+    mobileImageUrl = (safeData as any).mobile_image_url,
     alignment = "center",
     ctaText = (safeData as any).cta_primary_label,
     ctaUrl = (safeData as any).cta_primary_url,
@@ -26,6 +27,10 @@ export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
     secondaryCtaUrl = (safeData as any).cta_secondary_url,
     overlayOpacity = (safeData as any).overlay_opacity ?? 60,
   } = safeData;
+
+  const rawTag = (safeData.headingLevel || (safeData as any).headingTag || "h1").toLowerCase();
+  const validHeadingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
+  const HeadingTag = (validHeadingTags.includes(rawTag as any) ? rawTag : "h1") as "h1" | "h2" | "h3" | "h4" | "h5" | "h6";
 
   const isRichContent = useMemo(() => containsHtmlTags(subtitle || ""), [subtitle]);
   const sanitizedSubtitle = useMemo(() => {
@@ -44,15 +49,28 @@ export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
   return (
     <section className="relative w-full overflow-hidden bg-[#0b1329] text-white py-16 sm:py-24 lg:py-32">
       {/* Background Image & Overlay */}
-      {imageUrl && (
+      {(imageUrl || mobileImageUrl) && (
         <div className="absolute inset-0 z-0">
-          <Image
-            src={imageUrl}
-            alt={title || "Banner background"}
-            fill
-            className="object-cover object-center"
-            priority
-          />
+          {imageUrl && (
+            <Image
+              src={imageUrl}
+              alt={title || "Banner background"}
+              fill
+              className={`object-cover object-center ${mobileImageUrl ? "hidden sm:block" : ""}`}
+              priority
+              unoptimized
+            />
+          )}
+          {mobileImageUrl && (
+            <Image
+              src={mobileImageUrl}
+              alt={title || "Banner background (Mobile)"}
+              fill
+              className={`object-cover object-center ${imageUrl ? "block sm:hidden" : ""}`}
+              priority
+              unoptimized
+            />
+          )}
           <div
             className="absolute inset-0 bg-black"
             style={{ opacity: opacityValue }}
@@ -71,9 +89,9 @@ export default function HeroBannerSection({ data }: HeroBannerSectionProps) {
           )}
 
           {title && (
-            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight mb-4">
+            <HeadingTag className="text-3xl sm:text-4xl md:text-5xl lg:text-6xl font-black tracking-tight text-white leading-tight mb-4">
               {title}
-            </h1>
+            </HeadingTag>
           )}
 
           {subtitle && (

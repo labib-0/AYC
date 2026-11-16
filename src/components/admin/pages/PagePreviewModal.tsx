@@ -17,7 +17,10 @@ export function PagePreviewModal({ page, isOpen, onClose }: PagePreviewModalProp
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150">
+    <div
+      id="page-preview-modal-backdrop"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-in fade-in duration-150"
+    >
       <div className="relative w-full h-[92vh] max-w-7xl bg-zinc-100 rounded-2xl shadow-2xl flex flex-col overflow-hidden border border-zinc-300">
         {/* Modal Header */}
         <div className="h-14 bg-white border-b border-zinc-200 px-5 flex items-center justify-between shrink-0">
@@ -78,6 +81,7 @@ export function PagePreviewModal({ page, isOpen, onClose }: PagePreviewModalProp
           <div className="flex items-center gap-2">
             <button
               type="button"
+              id="btn-close-page-preview"
               onClick={onClose}
               className="p-2 text-zinc-400 hover:text-black rounded-lg hover:bg-zinc-100 transition-colors"
               title="Close Preview"

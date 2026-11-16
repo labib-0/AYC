@@ -96,7 +96,11 @@ export default function CmsPageView({ page }: CmsPageViewProps) {
       <main className="flex-1 w-full">
         {sections.length > 0 ? (
           sections.map((section, idx) => (
-            <CmsSectionRenderer key={section.id || `sec-${idx}`} section={section} />
+            <CmsSectionRenderer
+              key={section.id || `sec-${idx}`}
+              section={section}
+              pageId={page.id}
+            />
           ))
         ) : (
           <div className="py-20 text-center text-muted-foreground text-sm">

@@ -351,6 +351,7 @@ export default function AdminCmsPageEditor() {
             {/* Preview Button */}
             <button
               type="button"
+              id="btn-page-preview-toggle"
               onClick={() => setPreviewOpen(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-zinc-700 bg-white border border-zinc-200 rounded-lg hover:bg-zinc-50 shadow-sm transition-colors"
             >
