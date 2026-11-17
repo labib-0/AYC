@@ -71,9 +71,12 @@ class CartController extends ApiController
         $size = trim((string) $request->input('size'));
         $packageCountInput = $request->input('package_count');
         $effectiveMoq = max(1, (int) $product->moq);
-        $quantity = (int) $request->input('quantity', 1);
-        if ($packageCountInput !== null && (int) $packageCountInput > 0) {
-            $quantity = (int) $packageCountInput * $effectiveMoq;
+        $packageUnits = $product->getPackageUnits();
+        $quantity = (int) $request->input('quantity', 0);
+        if ($quantity <= 0 && $packageCountInput !== null && (int) $packageCountInput > 0) {
+            $quantity = (int) $packageCountInput * $packageUnits;
+        } elseif ($quantity <= 0) {
+            $quantity = 1;
         }
         $variantId = $request->input('variant_id') ?? $request->input('product_variant_id');
         $pricingMode = $request->input('pricing_mode') ?? $request->input('pricingMode');
@@ -327,7 +330,7 @@ class CartController extends ApiController
                                 'sku' => $vMatch?->sku ?? $product->sku,
                                 'requested_quantity' => $needed,
                                 'available_quantity' => $av,
-                                'package_count' => (int) ($newQuantity / $effectiveMoq),
+                                'package_count' => (int) ($newQuantity / max(1, $packageUnits)),
                             ]
                         ], 422);
                     }
@@ -409,8 +412,9 @@ class CartController extends ApiController
                 }
 
                 $effectiveMoq = max(1, (int) $product->moq);
-                if ($request->has('package_count') && (int) $request->input('package_count') > 0) {
-                    $quantity = (int) $request->input('package_count') * $effectiveMoq;
+                $packageUnits = $product->getPackageUnits();
+                if ($quantity <= 0 && $request->has('package_count') && (int) $request->input('package_count') > 0) {
+                    $quantity = (int) $request->input('package_count') * $packageUnits;
                 }
 
                 $hasAllocations = $product->packageAllocations->isNotEmpty();
@@ -562,7 +566,7 @@ class CartController extends ApiController
                                             'sku' => $vMatch?->sku ?? $product->sku,
                                             'requested_quantity' => $needed,
                                             'available_quantity' => $av,
-                                            'package_count' => (int) ($quantity / $effectiveMoq),
+                                            'package_count' => (int) ($quantity / max(1, $packageUnits)),
                                         ]
                                     ], 422);
                                 }

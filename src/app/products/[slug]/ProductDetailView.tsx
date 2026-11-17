@@ -189,6 +189,21 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     return list.filter((a: any) => a && typeof a === "object" && !a.__PHP_Incomplete_Class_Name);
   }, [product]);
 
+  // Authoritative package size in pieces (sum of variant allocations in a package)
+  const packageSize = useMemo<number>(() => {
+    if (typeof (product as any)?.package_units === "number" && (product as any).package_units > 0) {
+      return (product as any).package_units;
+    }
+    if (typeof (product as any)?.packageUnits === "number" && (product as any).packageUnits > 0) {
+      return (product as any).packageUnits;
+    }
+    if (packageAllocations.length > 0) {
+      const sum = packageAllocations.reduce((acc, a) => acc + (Number(a.quantity ?? (a as any).count) || 0), 0);
+      if (sum > 0) return sum;
+    }
+    return moq;
+  }, [product, packageAllocations, moq]);
+
   // 3. Authoritative Complete Package Stock (from allocations & variant inventory)
   const maxCompletePackages = useMemo<number>(() => {
     if (typeof (product as any)?.max_complete_packages === "number") {
@@ -205,7 +220,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     }
     if (packageAllocations.length === 0) {
       const rawStock = Number(product?.availableStock ?? (product as any)?.available_stock ?? product?.stock ?? 0);
-      return Math.floor(rawStock / moq);
+      return Math.floor(rawStock / packageSize);
     }
     let minPkgs: number | null = null;
     for (const alloc of packageAllocations) {
@@ -223,7 +238,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
       }
     }
     return Math.max(0, minPkgs ?? 0);
-  }, [product, moq, packageAllocations, variants]);
+  }, [product, packageSize, packageAllocations, variants]);
 
   const completePackageStock = useMemo(() => {
     if (typeof (product as any)?.complete_package_stock === "number") {
@@ -232,8 +247,8 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     if (typeof (product as any)?.completePackageStock === "number") {
       return (product as any).completePackageStock;
     }
-    return maxCompletePackages * moq;
-  }, [product, maxCompletePackages, moq]);
+    return maxCompletePackages * packageSize;
+  }, [product, maxCompletePackages, packageSize]);
 
   // 4. Authoritative Available Inventory & Full Stock Calculation
   // Authoritative INITIAL STOCK & AVAILABLE INVENTORY in PCS
@@ -362,8 +377,8 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
         cellMap[c][s] = (cellMap[c][s] || 0) + (v.stock || 0);
       });
     } else {
-      // Standard package allocation scaled proportionally by quantity / moq
-      const mult = quantity / moq;
+      // Standard package allocation scaled proportionally by quantity / packageSize
+      const mult = packageSize > 0 ? (quantity / packageSize) : (quantity / moq);
       let runningTotal = 0;
       const flatList: { color: string; size: string; count: number }[] = [];
 
@@ -411,7 +426,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     }
 
     return { colors, sizes, cellMap, rowTotals, colTotals, grandTotal };
-  }, [product, quantity, isFullStock, moq, colorsList, sizesList, variants, packageAllocations]);
+  }, [product, quantity, isFullStock, moq, packageSize, colorsList, sizesList, variants, packageAllocations]);
 
   // Exact default Package Assortment message
   const DEFAULT_PACKAGE_ASSORTMENT_MESSAGE =

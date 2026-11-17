@@ -118,6 +118,17 @@ export class CartService {
   private localKey = "ayaan_cart";
 
   /**
+   * Generates a stable unique key for cart items based on product, variant, and size
+   */
+  public getCartItemKey(item: any): string {
+    if (!item) return "";
+    const pid = item.product_id || item.product?.id || "";
+    const vid = item.product_variant_id || item.variant?.id || "";
+    const size = item.size || "Standard Assorted";
+    return `${pid}_${vid}_${size}`;
+  }
+
+  /**
    * Determine exact unit price based on three-tier wholesale pricing model:
    * FULL STOCK OPTION:
    *   Available Inventory > Minimum Bulk Order Quantity
@@ -250,7 +261,7 @@ export class CartService {
     // Authoritative backend validation
     if (!isFrontendOnly()) {
       try {
-        await apiClient.post("/cart/items", {
+        const res = await apiClient.post<any>("/cart/items", {
           product_id: product.id,
           product_variant_id: variantId,
           variant_id: variantId,
@@ -258,6 +269,16 @@ export class CartService {
           quantity: quantity,
           pricing_mode: pricingMode,
         });
+
+        const cartData = res?.data || res;
+        if (cartData && Array.isArray(cartData.items)) {
+          const normalizedItems = cartData.items.map((i: any) => this.normalizeCartItem(i));
+          this.saveLocal(normalizedItems);
+          const total_items = normalizedItems.length;
+          const total_units = normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
+          const subtotal = normalizedItems.reduce((sum: number, item: any) => sum + (((item.unit_price ?? item.product?.price) || 0) * item.quantity), 0);
+          return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
+        }
       } catch (err: any) {
         const errorData = err?.data?.data || err?.data;
         if (err?.data?.error_code === "INSUFFICIENT_STOCK" || errorData?.available_quantity !== undefined) {
@@ -302,7 +323,11 @@ export class CartService {
             }
           );
         }
-        throw err;
+        if (err?.status === 404 || err?.statusCode === 404) {
+          console.warn("Item not found on backend cart, proceeding with local update:", err.message);
+        } else {
+          throw err;
+        }
       }
     }
 
@@ -346,10 +371,11 @@ export class CartService {
     let items = [...currentCart.items];
     const targetItem = items.find((item) => item.id === itemId || String(item.product.id) === itemId);
 
-    if (quantity > 0 && targetItem && !isFrontendOnly()) {
+    const isBackendItem = /^\d+$/.test(String(targetItem?.id));
+    if (quantity > 0 && targetItem && !isFrontendOnly() && isBackendItem) {
       try {
         const payload: any = {
-          item_id: /^\d+$/.test(String(targetItem.id)) ? targetItem.id : undefined,
+          item_id: Number(targetItem.id),
           product_id: targetItem.product_id,
           product_variant_id: targetItem.product_variant_id,
           size: targetItem.size,
@@ -395,7 +421,11 @@ export class CartService {
             }
           );
         }
-        throw err;
+        if (err?.status === 404 || err?.statusCode === 404) {
+          console.warn("Item not found on backend cart, proceeding with local update:", err.message);
+        } else {
+          throw err;
+        }
       }
     }
 
@@ -494,23 +524,40 @@ export class CartService {
 
   /**
    * Authoritatively remove multiple items from active cart via single bulk API call:
-   * DELETE /api/v1/cart/items/bulk with { "item_ids": [101, 102] }
+   * POST /api/v1/cart/items/bulk-delete with { "item_ids": [101, 102] }
    */
   async bulkRemoveItems(itemIds: (string | number)[]): Promise<CartData> {
     if (!itemIds || itemIds.length === 0) {
       return this.getCart();
     }
 
-    const numericIds = itemIds
-      .map((id) => (typeof id === "number" ? id : parseInt(String(id), 10)))
+    const current = await this.getCart();
+    const stringIds = new Set(itemIds.map(String));
+
+    // Identify target items by item.id OR item key
+    const targetItems = current.items.filter((item) =>
+      stringIds.has(String(item.id)) ||
+      stringIds.has(this.getCartItemKey(item))
+    );
+
+    // Extract numeric database IDs
+    const numericIds = (targetItems.length > 0 ? targetItems : current.items)
+      .filter((item) => stringIds.has(String(item.id)) || stringIds.has(this.getCartItemKey(item)))
+      .map((item) => (typeof item.id === "number" ? item.id : parseInt(String(item.id), 10)))
       .filter((id) => !isNaN(id) && id > 0);
 
-    const stringIds = new Set(itemIds.map(String));
+    // Also include any raw numeric IDs directly passed
+    itemIds.forEach((id) => {
+      const parsed = typeof id === "number" ? id : parseInt(String(id), 10);
+      if (!isNaN(parsed) && parsed > 0 && !numericIds.includes(parsed)) {
+        numericIds.push(parsed);
+      }
+    });
 
     if (!isFrontendOnly() && numericIds.length > 0) {
       try {
-        const res = await apiClient.delete<any>("/cart/items/bulk", {
-          body: { item_ids: numericIds },
+        const res = await apiClient.post<any>("/cart/items/bulk-delete", {
+          item_ids: numericIds,
         });
         const cartData = res?.data || res;
         if (cartData && Array.isArray(cartData.items)) {
@@ -523,14 +570,18 @@ export class CartService {
         }
       } catch (err) {
         console.error("Bulk remove items API request failed:", err);
-        throw err;
+        if (err?.status === 404 || err?.statusCode === 404) {
+          console.warn("Item not found on backend cart, proceeding with local update:", err.message);
+        } else {
+          throw err;
+        }
       }
     }
 
-    // Local / fallback removal
-    const current = await this.getCart();
+    // Local / fallback removal: match ONLY by item identity, NEVER cross-delete by product_id
+    const targetKeySet = new Set(targetItems.map((item) => this.getCartItemKey(item)));
     const remainingItems = current.items.filter(
-      (item) => !stringIds.has(String(item.id)) && !stringIds.has(String(item.product_id))
+      (item) => !stringIds.has(String(item.id)) && !targetKeySet.has(this.getCartItemKey(item))
     );
     this.saveLocal(remainingItems);
     const total_items = remainingItems.length;

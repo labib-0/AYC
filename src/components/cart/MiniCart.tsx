@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { formatPrice } from "@/lib/formatters";
 import { useRouter } from "next/navigation";
 import CheckoutModal from "./CheckoutModal";
+import CartQuantityInput from "./CartQuantityInput";
 
 export default function MiniCart() {
   const {
@@ -26,6 +27,7 @@ export default function MiniCart() {
     items,
     updateQuantity,
     removeFromCart,
+    bulkRemoveFromCart,
     subtotal,
     stockViolations,
     selectedKeys,
@@ -102,11 +104,9 @@ export default function MiniCart() {
       const itemsToDelete = items.filter((item) =>
         selectedKeys.includes(getItemKey(item))
       );
-      await Promise.all(
-        itemsToDelete.map((item) =>
-          removeFromCart(item.product.id, item.size, item.id)
-        )
-      );
+      const itemIds = itemsToDelete.map((item) => item.id || getItemKey(item));
+      await bulkRemoveFromCart(itemIds);
+      setSelectedKeys([]);
     } catch (err) {
       console.error("Bulk delete failed:", err);
     } finally {
@@ -460,41 +460,15 @@ export default function MiniCart() {
 
                         {/* Stepper + Delete Action */}
                         <div className="flex items-center gap-1.5 shrink-0">
-                          {/* Stepper */}
-                          <div className="flex items-center border border-border rounded-md h-6.5 sm:h-7 bg-background shadow-2xs">
-                            <button
-                              type="button"
-                              className="w-5.5 sm:w-6 h-full flex items-center justify-center hover:bg-secondary rounded-l-md transition-colors text-xs font-bold disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                              onClick={() => {
-                                const nextQty = item.quantity % itemMoq !== 0
-                                  ? Math.floor((item.quantity - 1) / itemMoq) * itemMoq
-                                  : Math.max(itemMoq, item.quantity - itemMoq);
-                                handleUpdateQuantity(
-                                  item,
-                                  Math.max(itemMoq, nextQty)
-                                );
-                              }}
-                              disabled={item.quantity <= itemMoq || isUpdating}
-                              aria-label={`Decrease quantity of ${item.product.name}`}
-                            >
-                              <Minus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                            </button>
-                            <span className="px-1.5 text-center text-xs font-bold tabular-nums min-w-[28px] sm:min-w-[32px]">
-                              {item.quantity.toLocaleString()}
-                            </span>
-                            <button
-                              type="button"
-                              className="w-5.5 sm:w-6 h-full flex items-center justify-center hover:bg-secondary rounded-r-md transition-colors text-xs font-bold disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                              onClick={() =>
-                                handleUpdateQuantity(item, item.quantity + itemMoq)
-                              }
-                              disabled={isFullStock || isUpdating}
-                              title={isFullStock ? "Full stock quantity is already selected" : undefined}
-                              aria-label={`Increase quantity of ${item.product.name}`}
-                            >
-                              <Plus className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
-                            </button>
-                          </div>
+                          {/* Stepper with Direct Numeric Keyboard Entry */}
+                          <CartQuantityInput
+                            item={item}
+                            moq={itemMoq}
+                            isFullStock={isFullStock}
+                            isUpdating={isUpdating}
+                            onUpdateQuantity={handleUpdateQuantity}
+                            size="sm"
+                          />
 
                           {/* Delete Button */}
                           <button

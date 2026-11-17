@@ -23,6 +23,7 @@ import { useRfq } from "@/lib/RfqContext";
 import { useAuth } from "@/lib/AuthContext";
 import { formatPrice } from "@/lib/formatters";
 import CheckoutModal from "@/components/cart/CheckoutModal";
+import CartQuantityInput from "@/components/cart/CartQuantityInput";
 
 export default function CartPage() {
   const {
@@ -104,9 +105,9 @@ export default function CartPage() {
       const itemsToDelete = items.filter((item) =>
         selectedKeys.includes(getItemKey(item))
       );
-      const itemIds: string[] = itemsToDelete
-        .map((item) => item.id)
-        .filter((id): id is string => Boolean(id));
+      const itemIds: (string | number)[] = itemsToDelete
+        .map((item) => item.id || getItemKey(item))
+        .filter(Boolean);
       await bulkRemoveFromCart(itemIds);
       setSelectedKeys([]);
     } catch (err: any) {
@@ -492,39 +493,15 @@ export default function CartPage() {
 
                             {/* Stepper + Delete Action */}
                             <div className="flex items-center gap-2 shrink-0">
-                              {/* Stepper */}
-                              <div className="flex items-center border border-border rounded-md h-7 sm:h-8 bg-background shadow-2xs">
-                                <button
-                                  type="button"
-                                  className="w-6 sm:w-7 h-full flex items-center justify-center hover:bg-secondary rounded-l-md transition-colors text-xs font-bold disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                                  onClick={() => {
-                                    const nextQty = item.quantity % itemMoq !== 0
-                                      ? Math.floor((item.quantity - 1) / itemMoq) * itemMoq
-                                      : Math.max(itemMoq, item.quantity - itemMoq);
-                                    handleUpdateQuantity(
-                                      item,
-                                      Math.max(itemMoq, nextQty)
-                                    );
-                                  }}
-                                  disabled={item.quantity <= itemMoq || isUpdating}
-                                  aria-label={`Decrease quantity of ${item.product.name}`}
-                                >
-                                  <Minus className="w-3 h-3" />
-                                </button>
-                                <span className="px-2 text-center text-xs sm:text-sm font-bold tabular-nums min-w-[32px] sm:min-w-[40px]">
-                                  {item.quantity.toLocaleString()}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="w-6 sm:w-7 h-full flex items-center justify-center hover:bg-secondary rounded-r-md transition-colors text-xs font-bold disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                                  onClick={() => handleUpdateQuantity(item, item.quantity + itemMoq)}
-                                  disabled={isFullStock || isUpdating}
-                                  title={isFullStock ? "Full stock quantity is already selected" : undefined}
-                                  aria-label={`Increase quantity of ${item.product.name}`}
-                                >
-                                  <Plus className="w-3 h-3" />
-                                </button>
-                              </div>
+                              {/* Stepper with Direct Numeric Keyboard Entry */}
+                              <CartQuantityInput
+                                item={item}
+                                moq={itemMoq}
+                                isFullStock={isFullStock}
+                                isUpdating={isUpdating}
+                                onUpdateQuantity={handleUpdateQuantity}
+                                size="md"
+                              />
 
                               {/* Delete Button */}
                               <button

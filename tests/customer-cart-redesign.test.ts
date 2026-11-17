@@ -40,10 +40,12 @@ function runTests() {
   const miniCartPath = path.join(cwd, "src/components/cart/MiniCart.tsx");
   const cartPagePath = path.join(cwd, "src/app/cart/page.tsx");
   const cartContextPath = path.join(cwd, "src/lib/CartContext.tsx");
+  const cartInputPath = path.join(cwd, "src/components/cart/CartQuantityInput.tsx");
 
   const miniCartCode = fs.readFileSync(miniCartPath, "utf-8");
   const cartPageCode = fs.readFileSync(cartPagePath, "utf-8");
   const cartContextCode = fs.readFileSync(cartContextPath, "utf-8");
+  const cartInputCode = fs.readFileSync(cartInputPath, "utf-8");
 
   // ─────────────────────────────────────────────────────────────
   // Group 1: Top Cart Toolbar & Selection (MiniCart & CartPage)
@@ -88,16 +90,18 @@ function runTests() {
     "Per-row individual delete handler exists on both cart views"
   );
   assert(
-    miniCartCode.includes("Promise.all") && cartPageCode.includes("Promise.all"),
-    "Bulk deletion executes concurrent Promise.all for fast, non-blocking requests"
+    (miniCartCode.includes("bulkRemoveFromCart") || miniCartCode.includes("Promise.all")) &&
+      (cartPageCode.includes("bulkRemoveFromCart") || cartPageCode.includes("Promise.all")),
+    "Bulk deletion executes atomic bulkRemoveFromCart / Promise.all for fast, non-blocking requests"
   );
   assert(
     miniCartCode.includes("isBulkDeleting") && miniCartCode.includes("deletingKeys"),
     "Cart tracks both bulk and individual item deletion loading keys"
   );
   assert(
-    miniCartCode.includes("removeFromCart") && cartPageCode.includes("removeFromCart"),
-    "Deletions call the authoritative CartContext removeFromCart method"
+    (miniCartCode.includes("removeFromCart") || miniCartCode.includes("bulkRemoveFromCart")) &&
+      (cartPageCode.includes("removeFromCart") || cartPageCode.includes("bulkRemoveFromCart")),
+    "Deletions call the authoritative CartContext removal methods"
   );
 
   // ─────────────────────────────────────────────────────────────
@@ -133,15 +137,19 @@ function runTests() {
   // ─────────────────────────────────────────────────────────────
   console.log("\n▶ Group 4: Quantity Control & MOQ Validation");
   assert(
-    miniCartCode.includes("Math.max(itemMoq, item.quantity - itemMoq)"),
+    (miniCartCode.includes("Math.max(itemMoq, item.quantity - itemMoq)") ||
+      cartInputCode.includes("Math.max(itemMoq, currentQty - itemMoq)")) &&
+      miniCartCode.includes("CartQuantityInput"),
     "Quantity decrement respects product MOQ step size and lower bound"
   );
   assert(
-    miniCartCode.includes("disabled={item.quantity <= itemMoq || isUpdating}"),
+    miniCartCode.includes("disabled={item.quantity <= itemMoq || isUpdating}") ||
+      (cartInputCode.includes("isAtMin") && cartInputCode.includes("currentQty <= itemMoq")),
     "Minus button is disabled when quantity is at or below MOQ"
   );
   assert(
-    miniCartCode.includes("item.quantity + itemMoq"),
+    miniCartCode.includes("item.quantity + itemMoq") ||
+      cartInputCode.includes("currentQty + itemMoq"),
     "Plus button increments by product MOQ step size"
   );
 
@@ -188,8 +196,10 @@ function runTests() {
     "Checkboxes have descriptive ARIA labels"
   );
   assert(
-    miniCartCode.includes("aria-label={`Decrease quantity of ") &&
-      miniCartCode.includes("aria-label={`Increase quantity of "),
+    (miniCartCode.includes("aria-label={`Decrease quantity of ") ||
+      cartInputCode.includes("aria-label={`Decrease quantity of ")) &&
+      (miniCartCode.includes("aria-label={`Increase quantity of ") ||
+        cartInputCode.includes("aria-label={`Increase quantity of ")),
     "Stepper buttons have descriptive ARIA labels"
   );
   assert(

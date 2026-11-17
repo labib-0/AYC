@@ -519,13 +519,32 @@ class Product extends Model
     }
 
     /**
-     * Authoritative available stock in complete packages (units).
-     * complete_package_stock = max_complete_packages * MOQ
+     * Authoritative unit size of a single complete package in pieces.
+     * Calculated as sum of package allocations, or product MOQ if no allocations exist.
+     */
+    public function getPackageUnits(): int
+    {
+        $allocations = $this->relationLoaded('packageAllocations')
+            ? $this->packageAllocations
+            : $this->packageAllocations()->get();
+
+        if ($allocations && $allocations->isNotEmpty()) {
+            $sum = (int) $allocations->sum('quantity');
+            if ($sum > 0) {
+                return $sum;
+            }
+        }
+
+        return max(1, (int) $this->moq);
+    }
+
+    /**
+     * Authoritative available stock in complete packages (total pieces).
+     * complete_package_stock = max_complete_packages * package_units
      */
     public function getCompletePackageStock(): int
     {
-        $moq = max(1, (int) $this->moq);
-        return $this->getMaxCompletePackages() * $moq;
+        return $this->getMaxCompletePackages() * $this->getPackageUnits();
     }
 
     /**
@@ -888,8 +907,8 @@ class Product extends Model
             : $this->packageAllocations()->with('variant')->get();
         
         if ($allocations && $allocations->isNotEmpty()) {
-            $baseMoq = max(1, (int) $this->moq);
-            $mult = $quantity / $baseMoq;
+            $packageUnits = $this->getPackageUnits();
+            $mult = $packageUnits > 0 ? ($quantity / $packageUnits) : ($quantity / max(1, (int) $this->moq));
             $breakdown = [];
             $runningTotal = 0;
             

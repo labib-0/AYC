@@ -151,6 +151,8 @@ class ProductResource extends JsonResource
             'maxCompletePackages' => $this->getMaxCompletePackages(),
             'complete_package_stock' => $this->getCompletePackageStock(),
             'completePackageStock' => $this->getCompletePackageStock(),
+            'package_units' => $this->getPackageUnits(),
+            'packageUnits' => $this->getPackageUnits(),
             'in_stock' => ($this->relationLoaded('packageAllocations') ? $this->packageAllocations->isNotEmpty() : $this->packageAllocations()->exists())
                 ? $this->getMaxCompletePackages() > 0
                 : $totalAvailableStock > 0,
