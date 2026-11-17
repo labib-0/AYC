@@ -102,11 +102,17 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         // Dedicated Administrator Login
         Route::post('/admin/login', [AuthController::class, 'adminLogin'])->name('admin.login')->middleware('throttle:admin-login');
         
-        // Password Reset Endpoints
+        // Password Reset Endpoints (Customer)
         Route::post('/password/forgot', [AuthController::class, 'forgotPassword'])->middleware('throttle:password-reset');
         Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:password-reset');
         Route::post('/password/reset', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset');
         Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:password-reset');
+
+        // Password Reset Endpoints (Administrator)
+        Route::post('/admin/password/forgot', [AuthController::class, 'adminForgotPassword'])->middleware('throttle:password-reset');
+        Route::post('/admin/forgot-password', [AuthController::class, 'adminForgotPassword'])->middleware('throttle:password-reset');
+        Route::post('/admin/password/reset', [AuthController::class, 'adminResetPassword'])->middleware('throttle:password-reset');
+        Route::post('/admin/reset-password', [AuthController::class, 'adminResetPassword'])->middleware('throttle:password-reset');
 
         // Administrator Onboarding Account Setup via Invitation Token
         Route::post('/admin/setup-account', [AuthController::class, 'setupAdminAccount'])->middleware('throttle:password-reset');

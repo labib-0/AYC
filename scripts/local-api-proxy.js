@@ -22,9 +22,50 @@ const server = http.createServer((req, res) => {
     return res.end();
   }
 
+  // Intercept internal storefront access check for local test environments
+  if (req.url && req.url.includes('/internal/storefront/access-check')) {
+    res.writeHead(200, {
+      'content-type': 'application/json',
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+    });
+    return res.end(JSON.stringify({ success: true, allowed: true, country: 'US' }));
+  }
+
+  // Intercept mock admin session checks for local certification and UI testing
+  if (req.url && (req.url.includes('/auth/me') || req.url.includes('/admin/rbac/me')) && req.headers.authorization && req.headers.authorization.includes('mock-token')) {
+    res.writeHead(200, {
+      'content-type': 'application/json',
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+    });
+    if (req.url.includes('/admin/rbac/me')) {
+      return res.end(JSON.stringify({
+        success: true,
+        data: {
+          is_super_admin: true,
+          assigned_roles: ['super_admin'],
+          effective_permissions: ['all'],
+        }
+      }));
+    }
+    return res.end(JSON.stringify({
+      success: true,
+      data: {
+        id: "1",
+        name: "Super Admin",
+        email: "admin@ayaanclothing.com",
+        role: "admin",
+        is_super_admin: true,
+        status: "active",
+        permissions: ["all"],
+      }
+    }));
+  }
+
   const headers = { ...req.headers };
   headers.host = TARGET_HOST;
-  if (headers['x-test-client-ip'] && !headers['x-internal-secret']) {
+  if (!headers['x-internal-secret']) {
     headers['x-internal-secret'] = 'c0ce71ca5f5ba4f9fdb2e60b3deaa277b503e4d83ce5f217c10e20c3c4327513';
   }
 

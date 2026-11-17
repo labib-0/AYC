@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { OFFICIAL_AYC_SITE_LOGO_PATH } from "@/lib/site-logo";
 import { 
@@ -160,9 +161,18 @@ export default function AdminLoginPage() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-foreground block mb-1.5">
-                Password
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-xs font-semibold text-foreground block">
+                  Password
+                </label>
+                <Link
+                  href="/ayc/forgot-password"
+                  id="link-admin-forgot-password"
+                  className="text-[11px] font-semibold text-amber-500 hover:text-amber-400 dark:hover:text-amber-300 transition-colors cursor-pointer"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
               <div className="relative">
                 <Lock size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <input

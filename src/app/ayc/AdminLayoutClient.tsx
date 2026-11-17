@@ -71,7 +71,8 @@ function AdminLayoutInner({
     pathname === "/ayc/setup-account" ||
     pathname === "/admin/set-password" ||
     pathname === "/admin/setup-account" ||
-    pathname === "/ayc/reset-password";
+    pathname === "/ayc/reset-password" ||
+    pathname === "/ayc/forgot-password";
 
   const isCouponSalesPath = pathname === "/ayc/coupon-sales";
 

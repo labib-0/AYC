@@ -16,6 +16,7 @@ import {
   ChevronDown,
   FileText,
   LayoutGrid,
+  X,
 } from "lucide-react";
 import LocationModal from "./LocationModal";
 import AuthModal from "../auth/AuthModal";
@@ -61,6 +62,27 @@ function HeaderContent() {
   const mobileSearchRef = useRef<HTMLDivElement>(null);
   const mobileCompactSearchRef = useRef<HTMLDivElement>(null);
   const desktopSearchRef = useRef<HTMLFormElement>(null);
+
+  // Tracks the last query value synchronized from the URL (?query= or ?q=)
+  const lastSyncedUrlQueryRef = useRef<string | null>(null);
+
+  // Synchronize header search field with URL query on /search page
+  useEffect(() => {
+    if (pathname === "/search") {
+      const q = (searchParams?.get("query") || searchParams?.get("q") || "").trim();
+      // Only sync if URL query parameter has changed (e.g. on direct navigation, refresh, back/forward)
+      if (lastSyncedUrlQueryRef.current !== q) {
+        lastSyncedUrlQueryRef.current = q;
+        setSearchQuery(q);
+      }
+    } else {
+      // Navigating away from search results page clears search bar
+      if (lastSyncedUrlQueryRef.current !== null) {
+        lastSyncedUrlQueryRef.current = null;
+        setSearchQuery("");
+      }
+    }
+  }, [pathname, searchParams]);
 
   // Contexts
   const { totalItems, setIsCartOpen } = useCart();
@@ -217,13 +239,31 @@ function HeaderContent() {
     const q = (queryToSearch !== undefined ? queryToSearch : searchQuery).trim();
     if (q) {
       setIsSearchOpen(false);
-      setSearchQuery(""); // Clear the visible input so search page loads with empty search bar
+      lastSyncedUrlQueryRef.current = q;
+      setSearchQuery(q); // Reflect active search term in the header search input
 
       // Record search query in persistent user/guest scoped search history
       searchHistoryService.recordSearch(q).catch(() => {});
 
       // Navigate to dedicated search page
       router.push(`/search?query=${encodeURIComponent(q)}`);
+    }
+  };
+
+  const handleClearSearchInput = (e?: React.MouseEvent) => {
+    if (e) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    setSearchQuery("");
+    lastSyncedUrlQueryRef.current = "";
+    if (pathname === "/search") {
+      const params = new URLSearchParams(searchParams?.toString() || "");
+      params.delete("query");
+      params.delete("q");
+      params.delete("page");
+      const qs = params.toString();
+      router.push(qs ? `/search?${qs}` : "/search");
     }
   };
 
@@ -302,6 +342,20 @@ function HeaderContent() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => setIsSearchOpen(true)}
               />
+              {searchQuery && (
+                <button
+                  type="button"
+                  id="header-desktop-search-clear"
+                  onClick={handleClearSearchInput}
+                  className={`shrink-0 p-1 rounded-full transition-colors cursor-pointer mr-1 ${
+                    isSearchOpen ? "text-slate-400 hover:text-slate-600" : "text-white/50 hover:text-white"
+                  }`}
+                  aria-label="Clear search query"
+                  title="Clear search"
+                >
+                  <X size={14} />
+                </button>
+              )}
               {isSearchOpen && (
                 <button 
                   type="submit"
@@ -576,6 +630,21 @@ function HeaderContent() {
                     onFocus={() => setIsSearchOpen(true)}
                   />
 
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      id="header-mobile-search-compact-clear"
+                      onClick={handleClearSearchInput}
+                      className={`shrink-0 p-0.5 rounded-full transition-colors cursor-pointer mr-1 ${
+                        isSearchOpen ? "text-slate-400 hover:text-slate-600" : "text-white/50 hover:text-white"
+                      }`}
+                      aria-label="Clear search query"
+                      title="Clear search"
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+
                   {isSearchOpen && (
                     <button
                       type="submit"
@@ -683,6 +752,21 @@ function HeaderContent() {
                 onChange={(e) => setSearchQuery(e.target.value)}
                 onFocus={() => setIsSearchOpen(true)}
               />
+
+              {searchQuery && (
+                <button
+                  type="button"
+                  id="header-mobile-search-expanded-clear"
+                  onClick={handleClearSearchInput}
+                  className={`shrink-0 p-1 rounded-full transition-colors cursor-pointer mr-1 ${
+                    isSearchOpen ? "text-slate-400 hover:text-slate-600" : "text-white/50 hover:text-white"
+                  }`}
+                  aria-label="Clear search query"
+                  title="Clear search"
+                >
+                  <X size={13} />
+                </button>
+              )}
 
               {isSearchOpen && (
                 <button

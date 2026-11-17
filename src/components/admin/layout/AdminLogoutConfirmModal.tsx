@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState, useCallback } from "react";
+import { createPortal } from "react-dom";
 import { LogOut, Loader2, AlertCircle } from "lucide-react";
 
 export interface AdminLogoutConfirmModalProps {
@@ -16,11 +17,17 @@ export default function AdminLogoutConfirmModal({
   onConfirm,
   adminName,
 }: AdminLogoutConfirmModalProps) {
+  const [mounted, setMounted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLElement | null>(null);
+
+  // Client-side hydration portal mounting check
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Helper to get all interactive focusable elements within dialog
   const getFocusableElements = useCallback((): HTMLElement[] => {
@@ -43,6 +50,16 @@ export default function AdminLogoutConfirmModal({
       }
     }, 10);
   }, [submitting, onClose]);
+
+  // Lock document scroll while confirmation modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const originalOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = originalOverflow;
+    };
+  }, [isOpen]);
 
   // Capture trigger element on open and place initial focus inside modal
   useEffect(() => {
@@ -100,7 +117,7 @@ export default function AdminLogoutConfirmModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, submitting, handleClose, getFocusableElements]);
 
-  if (!isOpen) return null;
+  if (!isOpen || !mounted || typeof document === "undefined") return null;
 
   const handleConfirm = async () => {
     if (submitting) return; // Prevent duplicate submission
@@ -116,17 +133,18 @@ export default function AdminLogoutConfirmModal({
     }
   };
 
-  return (
+  const modalElement = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200"
+      className="fixed inset-0 z-[9999] flex items-center justify-center p-4 sm:p-6 bg-black/60 backdrop-blur-sm overflow-y-auto animate-in fade-in duration-200"
       role="dialog"
       aria-modal="true"
       aria-labelledby="logout-dialog-title"
       aria-describedby="logout-dialog-description"
       ref={dialogRef}
+      onClick={handleClose}
     >
       <div
-        className="w-full max-w-md bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden p-6 space-y-5 animate-in zoom-in-95 duration-200"
+        className="relative w-full max-w-md my-auto bg-card border border-border/80 rounded-2xl shadow-2xl overflow-hidden p-6 space-y-5 animate-in zoom-in-95 duration-200"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start gap-4">
@@ -201,4 +219,6 @@ export default function AdminLogoutConfirmModal({
       </div>
     </div>
   );
+
+  return createPortal(modalElement, document.body);
 }

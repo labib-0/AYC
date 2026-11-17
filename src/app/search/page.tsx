@@ -656,8 +656,14 @@ function SearchResultsContent() {
   }, [sort, resetAndReload]);
 
   const handleClearSearch = useCallback(() => {
-    router.push("/");
-  }, [router]);
+    const params = new URLSearchParams(searchParams.toString());
+    params.delete("query");
+    params.delete("q");
+    params.delete("page");
+    const qs = params.toString();
+    const targetUrl = qs ? `/search?${qs}` : "/search";
+    router.push(targetUrl);
+  }, [searchParams, router]);
 
   useEffect(() => {
     // Mobile storefront safeguard: keep drawer closed by default on initial page load

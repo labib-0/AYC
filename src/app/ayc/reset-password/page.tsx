@@ -45,7 +45,7 @@ function ResetPasswordForm() {
 
     setSubmitting(true);
     try {
-      await authService.resetPassword({
+      await authService.adminResetPassword({
         token,
         email: email.trim().toLowerCase(),
         password,

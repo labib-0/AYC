@@ -7,11 +7,19 @@ use App\Http\Requests\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
 use App\Http\Requests\Auth\RegisterRequest;
 use App\Http\Requests\Auth\ResetPasswordRequest;
+use App\Mail\AdminInitiatedPasswordResetMail;
+use App\Mail\CustomerPasswordResetMail;
 use App\Models\User;
+use App\Services\Audit\ActivityLogger;
+use App\Services\Security\AdminStorefrontPreviewGrantService;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -268,6 +276,7 @@ class AuthController extends ApiController
 
     /**
      * POST /api/v1/auth/forgot-password or /api/v1/auth/password/forgot
+     * Customer Password Reset Request (Isolated to customer accounts)
      */
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
@@ -278,8 +287,34 @@ class AuthController extends ApiController
             return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
         }
 
-        // Only genuine requests trigger password reset processing
-        Password::sendResetLink($request->only('email'));
+        $email = strtolower(trim((string) $request->input('email')));
+
+        // Strictly target customer accounts only. Do NOT allow resetting administrator accounts via customer recovery.
+        $user = User::where('email', $email)->where('role', User::ROLE_CUSTOMER)->first();
+
+        if ($user) {
+            $cooldownKey = "pwd_reset_cooldown:customer:{$user->id}";
+            if (! Cache::has($cooldownKey)) {
+                $token = Password::broker('users')->createToken($user);
+                Cache::put($cooldownKey, true, 60);
+
+                $frontendUrl = rtrim(config('app.frontend_url', config('app.url', 'https://ayaanclothing.com')), '/');
+                $resetUrl = "{$frontendUrl}/reset-password?token=" . urlencode($token) . "&email=" . urlencode($user->email);
+                $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
+
+                try {
+                    Mail::to($user->email)->send(
+                        new CustomerPasswordResetMail($user, $resetUrl, $expiresMinutes)
+                    );
+                } catch (\Throwable $e) {
+                    Log::error('Failed to dispatch customer password reset email', [
+                        'user_id' => $user->id,
+                        'email'   => $user->email,
+                        'error'   => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
 
         // Always return generic response to prevent account enumeration
         return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
@@ -287,31 +322,180 @@ class AuthController extends ApiController
 
     /**
      * POST /api/v1/auth/reset-password or /api/v1/auth/password/reset
+     * Customer Password Reset Execution (Isolated to customer accounts)
      */
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
-        $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
-            function (User $user, string $password) {
-                $user->forceFill([
-                    'password' => Hash::make($password),
-                    'remember_token' => Str::random(60),
-                ])->save();
+        $email = strtolower(trim((string) $request->input('email')));
+        $token = (string) $request->input('token');
+        $password = (string) $request->input('password');
 
-                // Revoke all existing tokens upon password reset
-                $user->tokens()->delete();
+        $user = User::where('email', $email)->first();
 
-                event(new PasswordReset($user));
-            }
-        );
-
-        if ($status === Password::PASSWORD_RESET) {
-            return $this->success(null, __($status));
+        // Security boundary: customer reset endpoint must NEVER reset an administrator account
+        if (! $user || ! $user->isCustomer()) {
+            throw ValidationException::withMessages([
+                'email' => ['The password reset token is invalid or has expired.'],
+            ]);
         }
 
-        throw ValidationException::withMessages([
-            'email' => [__($status)],
-        ]);
+        if (! Password::broker('users')->tokenExists($user, $token)) {
+            throw ValidationException::withMessages([
+                'email' => ['The password reset token is invalid or has expired.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($user, $password) {
+            $user->forceFill([
+                'password' => Hash::make($password),
+                'remember_token' => Str::random(60),
+            ])->save();
+
+            // Single-use token: immediately delete from database
+            Password::broker('users')->deleteToken($user);
+
+            // Revoke all existing tokens upon password reset
+            $user->tokens()->delete();
+
+            try {
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+            } catch (\Throwable) {}
+
+            event(new PasswordReset($user));
+        });
+
+        return $this->success(null, 'Your password has been reset successfully. You may now sign in.');
+    }
+
+    /**
+     * POST /api/v1/auth/admin/forgot-password or /api/v1/auth/admin/password/forgot
+     * Administrator Password Reset Request (Isolated to administrator accounts)
+     */
+    public function adminForgotPassword(ForgotPasswordRequest $request): JsonResponse
+    {
+        $botError = app(\App\Services\Security\NativeBotProtectionService::class)
+            ->validateSubmission($request, 'forgot-password', minSeconds: 2, requireToken: true);
+        if ($botError !== null) {
+            return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
+        }
+
+        $email = strtolower(trim((string) $request->input('email')));
+
+        // Strictly target administrator accounts only. Customer accounts are ignored.
+        $admin = User::where('email', $email)->where('role', User::ROLE_ADMIN)->first();
+
+        if ($admin) {
+            // Invariant: Inactive administrators cannot request password resets
+            if ($admin->status === 'inactive') {
+                Log::warning('Inactive administrator requested password reset', [
+                    'admin_id' => $admin->id,
+                    'email'    => $admin->email,
+                ]);
+                return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
+            }
+
+            // Invariant: Pending administrators must use their onboarding invitation token
+            if ($admin->status === 'pending_activation') {
+                Log::info('Pending administrator requested self-service password reset; onboarding flow required', [
+                    'admin_id' => $admin->id,
+                    'email'    => $admin->email,
+                ]);
+                return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
+            }
+
+            $cooldownKey = "pwd_reset_cooldown:admin:{$admin->id}";
+            if (! Cache::has($cooldownKey)) {
+                $token = Password::broker('users')->createToken($admin);
+                Cache::put($cooldownKey, true, 60);
+
+                $frontendUrl = rtrim(config('app.frontend_url', config('app.url', 'https://ayaanclothing.com')), '/');
+                $resetUrl = "{$frontendUrl}/ayc/reset-password?token=" . urlencode($token) . "&email=" . urlencode($admin->email);
+                $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
+
+                try {
+                    Mail::to($admin->email)->send(
+                        new AdminInitiatedPasswordResetMail($admin, $resetUrl, $expiresMinutes)
+                    );
+                } catch (\Throwable $e) {
+                    Log::error('Failed to dispatch administrator password reset email', [
+                        'admin_id' => $admin->id,
+                        'email'    => $admin->email,
+                        'error'    => $e->getMessage(),
+                    ]);
+                }
+            }
+        }
+
+        // Generic response to prevent account enumeration
+        return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
+    }
+
+    /**
+     * POST /api/v1/auth/admin/reset-password or /api/v1/auth/admin/password/reset
+     * Administrator Password Reset Execution (Isolated to administrator accounts)
+     */
+    public function adminResetPassword(ResetPasswordRequest $request): JsonResponse
+    {
+        $email = strtolower(trim((string) $request->input('email')));
+        $token = (string) $request->input('token');
+        $password = (string) $request->input('password');
+
+        if (strlen($password) < 8) {
+            throw ValidationException::withMessages([
+                'password' => ['Administrator password must be at least 8 characters long.'],
+            ]);
+        }
+
+        $admin = User::where('email', $email)->first();
+
+        // Security boundary: admin reset endpoint must NEVER reset a customer account
+        if (! $admin || ! $admin->isAdmin()) {
+            throw ValidationException::withMessages([
+                'email' => ['The password reset token is invalid or has expired.'],
+            ]);
+        }
+
+        if ($admin->status === 'inactive' || $admin->status === 'pending_activation') {
+            throw ValidationException::withMessages([
+                'email' => ['Account is not eligible for self-service password reset.'],
+            ]);
+        }
+
+        if (! Password::broker('users')->tokenExists($admin, $token)) {
+            throw ValidationException::withMessages([
+                'email' => ['The password reset token is invalid or has expired.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($admin, $password) {
+            $admin->password = Hash::make($password);
+            $admin->password_change_required = false;
+            $admin->remember_token = Str::random(60);
+            $admin->save();
+
+            // Single-use token: immediately delete from database
+            Password::broker('users')->deleteToken($admin);
+
+            // Revoke all existing tokens upon password reset
+            $admin->tokens()->delete();
+
+            try {
+                DB::table('sessions')->where('user_id', $admin->id)->delete();
+            } catch (\Throwable) {}
+
+            try {
+                app(AdminStorefrontPreviewGrantService::class)->revokeAllGrantsForUser((int) $admin->id);
+            } catch (\Throwable) {}
+
+            ActivityLogger::log('admin.password_reset', $admin, [
+                'admin_id' => $admin->id,
+                'email'    => $admin->email,
+            ], $admin);
+
+            event(new PasswordReset($admin));
+        });
+
+        return $this->success(null, 'Your administrator password has been reset successfully. You may now sign in.');
     }
 
     /**

@@ -312,6 +312,48 @@ export class AuthService {
   }
 
   /**
+   * Request administrator password reset link
+   */
+  async adminForgotPassword(
+    email: string,
+    security?: { formToken?: string | null; honeypot?: string }
+  ): Promise<{ message: string }> {
+    if (!isFrontendOnly()) {
+      const headers: Record<string, string> = {};
+      if (security?.formToken) {
+        headers["X-Form-Token"] = security.formToken;
+      }
+      const payload: Record<string, any> = { email };
+      if (security?.honeypot !== undefined) {
+        payload.website_url_hp = security.honeypot;
+      }
+      const res = await apiClient.post<any>("/auth/admin/forgot-password", payload, { headers });
+      return res?.data || res || { message: "If an account exists with this email address, a password reset link has been sent." };
+    }
+    return {
+      message: "If an account exists with this email address, a password reset link has been sent.",
+    };
+  }
+
+  /**
+   * Reset administrator password with token
+   */
+  async adminResetPassword(data: {
+    token: string;
+    email: string;
+    password: string;
+    password_confirmation: string;
+  }): Promise<{ message: string }> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>("/auth/admin/reset-password", data);
+      return res?.data || res || { message: "Your administrator password has been reset successfully. You may now sign in." };
+    }
+    return {
+      message: "Your administrator password has been reset successfully. You may now sign in.",
+    };
+  }
+
+  /**
    * Resend email verification notification (centralized on the verification-pending screen).
    */
   async resendVerificationEmail(email?: string): Promise<{
