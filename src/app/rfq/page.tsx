@@ -44,6 +44,20 @@ const COUNTRIES = [
   "Netherlands",
 ];
 
+export function getDhakaDateString(date: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Dhaka",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(date);
+  } catch {
+    const d = new Date(date.getTime() + 6 * 3600 * 1000);
+    return d.toISOString().split("T")[0];
+  }
+}
+
 export function isValidFutureCalendarDate(dateStr: string): { valid: boolean; reason?: string } {
   if (!dateStr || !dateStr.trim()) return { valid: true };
   const match = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
@@ -64,11 +78,9 @@ export function isValidFutureCalendarDate(dateStr: string): { valid: boolean; re
     return { valid: false, reason: "The target delivery date must be a real future calendar date (YYYY-MM-DD)." };
   }
 
-  const target = new Date(year, month - 1, day);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  if (target < today) {
+  // Strict Asia/Dhaka day comparison
+  const todayDhaka = getDhakaDateString(new Date());
+  if (dateStr < todayDhaka) {
     return { valid: false, reason: "The target delivery date must be a real future calendar date (YYYY-MM-DD)." };
   }
 
@@ -85,7 +97,7 @@ export default function RfqPage() {
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
   const fileInputRefs = useRef<{ [itemId: string]: HTMLInputElement | null }>({});
 
-  const handleImageUpload = (itemId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageUpload = async (itemId: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -106,6 +118,34 @@ export default function RfqPage() {
     }
 
     setImageUploadError(null);
+
+    // If authenticated customer, upload to server directly for durable storage
+    if (user) {
+      try {
+        const formData = new FormData();
+        formData.append("image", file);
+        const res = await fetch("/api/v1/rfq/upload-image", {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+          },
+          body: formData,
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.data?.url) {
+            updateRfqItemImage(itemId, json.data.url);
+            e.target.value = "";
+            return;
+          }
+        }
+      } catch (err) {
+        console.warn("Direct image upload failed, falling back to local preview:", err);
+      }
+    }
+
+    // Fallback: local FileReader data URL (which will be persisted upon submit)
     const reader = new FileReader();
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
@@ -1009,7 +1049,7 @@ export default function RfqPage() {
                     type="date"
                     id="rfq_target_delivery_date"
                     name="target_delivery_date"
-                    min={new Date().toISOString().split("T")[0]}
+                    min={getDhakaDateString(new Date())}
                     value={targetDeliveryDate}
                     onChange={(e) => {
                       const val = e.target.value;

@@ -19,6 +19,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Storage;
 
 class RfqController extends ApiController
 {
@@ -337,6 +338,25 @@ class RfqController extends ApiController
             ]);
 
             foreach ($validated['items'] as $item) {
+                $imageUrl = $item['image_url'] ?? null;
+                // If the user submitted a base64 encoded reference image from client preview, decode and persist to storage
+                if (!empty($imageUrl) && str_starts_with($imageUrl, 'data:image/')) {
+                    if (preg_match('/^data:image\/(\w+);base64,/', $imageUrl, $matches)) {
+                        $mimeSub = strtolower($matches[1]);
+                        $base64Str = substr($imageUrl, strpos($imageUrl, ',') + 1);
+                        $decoded = base64_decode($base64Str, true);
+                        if ($decoded !== false && strlen($decoded) <= 5242880) {
+                            $ext = $mimeSub === 'jpeg' ? 'jpg' : ($mimeSub === 'webp' ? 'webp' : 'png');
+                            $fileName = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
+                            $storagePath = "rfq/reference-images/{$user->id}/{$fileName}";
+                            Storage::disk('public')->put($storagePath, $decoded);
+                            $imageUrl = '/storage/' . $storagePath;
+                        } else {
+                            $imageUrl = null;
+                        }
+                    }
+                }
+
                 QuoteItem::create([
                     'quote_id' => $quote->id,
                     'product_id' => $item['product_id'] ?? null,
@@ -344,7 +364,7 @@ class RfqController extends ApiController
                     'product_slug' => $item['product_slug'] ?? null,
                     'brand' => $item['brand'] ?? 'Ayaan',
                     'sku' => $item['sku'] ?? null,
-                    'image_url' => $item['image_url'] ?? null,
+                    'image_url' => $imageUrl,
                     'selected_color' => $item['selected_color'] ?? null,
                     'selected_size' => $item['selected_size'] ?? null,
                     'quantity' => $item['quantity'],
@@ -590,6 +610,122 @@ class RfqController extends ApiController
         ]);
 
         return $this->success(new RfqMessageResource($message), 'Message posted successfully', 201);
+    }
+
+    /**
+     * POST /api/v1/rfq/upload-image
+     * Durable reference image upload for RFQ line items.
+     */
+    public function uploadImage(Request $request): JsonResponse
+    {
+        $user = $request->user() ?: auth('sanctum')->user();
+        if (!$user) {
+            return $this->unauthorized('Please log in to upload reference images.');
+        }
+
+        $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+        ]);
+
+        $file = $request->file('image');
+
+        // Genuine image content validation
+        $imageInfo = @getimagesize($file->getRealPath());
+        if ($imageInfo === false) {
+            return $this->error('The uploaded file is not a valid image.', 422);
+        }
+
+        $extension = $file->getClientOriginalExtension() ?: 'png';
+        $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $extension;
+        $path = $file->storeAs("rfq/reference-images/{$user->id}", $filename, 'public');
+
+        $url = '/storage/' . $path;
+
+        return $this->success([
+            'url' => $url,
+            'path' => $path,
+            'filename' => $filename,
+            'mime_type' => $file->getMimeType(),
+            'size' => $file->getSize(),
+        ], 'Reference image uploaded successfully', 201);
+    }
+
+    /**
+     * PATCH /api/v1/rfq/{id}/items/{itemId}/image
+     * Update/replace/remove reference image for a specific RFQ line item.
+     */
+    public function updateItemImage(Request $request, int|string $id, int|string $itemId): JsonResponse
+    {
+        $user = $request->user() ?: auth('sanctum')->user();
+        if (!$user) {
+            return $this->unauthorized('Authentication required.');
+        }
+
+        $query = Quote::query();
+        if (is_numeric($id)) {
+            $rfq = $query->where('id', (int) $id)->first();
+        } else {
+            $rfq = $query->where('rfq_number', $id)->first();
+        }
+
+        if (!$rfq) {
+            return $this->notFound('RFQ record not found');
+        }
+
+        // Ownership isolation: Customer can only modify their own RFQ
+        if (!$user->isAdmin()) {
+            $isOwner = ($rfq->user_id && (int) $rfq->user_id === (int) $user->id) ||
+                       ($rfq->buyer_email && strtolower($rfq->buyer_email) === strtolower($user->email));
+            if (!$isOwner) {
+                return $this->forbidden('You are not authorized to update this RFQ.');
+            }
+        }
+
+        $item = QuoteItem::where('quote_id', $rfq->id)->where('id', (int) $itemId)->first();
+        if (!$item) {
+            return $this->notFound('RFQ line item not found.');
+        }
+
+        $oldImage = $item->image_url;
+        $newImageUrl = null;
+
+        if ($request->hasFile('image')) {
+            $request->validate([
+                'image' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            ]);
+            $file = $request->file('image');
+            if (@getimagesize($file->getRealPath()) === false) {
+                return $this->error('The uploaded file is not a valid image.', 422);
+            }
+            $extension = $file->getClientOriginalExtension() ?: 'png';
+            $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $extension;
+            $path = $file->storeAs("rfq/reference-images/{$user->id}", $filename, 'public');
+            $newImageUrl = '/storage/' . $path;
+        } elseif ($request->has('image_url')) {
+            $newImageUrl = $request->input('image_url');
+        }
+
+        // Update item image
+        $item->image_url = $newImageUrl;
+        $item->save();
+
+        // Safely clean up old uploaded image IF it was a custom user upload under rfq/reference-images/
+        // NEVER delete catalog media (products/...)
+        if (!empty($oldImage) && $oldImage !== $newImageUrl && str_contains($oldImage, 'rfq/reference-images/')) {
+            $storagePath = str_replace('/storage/', '', parse_url($oldImage, PHP_URL_PATH) ?? $oldImage);
+            Storage::disk('public')->delete($storagePath);
+        }
+
+        ActivityLogger::log('rfq.item_image_updated', $rfq, [
+            'quote_id' => $rfq->id,
+            'quote_item_id' => $item->id,
+            'user_id' => $user->id,
+        ]);
+
+        return $this->success([
+            'item_id' => $item->id,
+            'image_url' => $item->image_url,
+        ], 'Line item reference image updated successfully');
     }
 
     /**

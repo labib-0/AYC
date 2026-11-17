@@ -137,6 +137,19 @@ describe("Prompt 3/4 — RFQ, Address Management & Customer Account Integration"
         "Must map line item image to image_url in submission payload"
       );
     });
+
+    it("verifies durable RFQ image upload endpoints and persistence in backend", () => {
+      const apiRoutesPath = path.resolve(process.cwd(), "backend/routes/api.php");
+      const apiContent = fs.readFileSync(apiRoutesPath, "utf-8");
+      assert.ok(apiContent.includes("upload-image"), "Must declare /upload-image route");
+      assert.ok(apiContent.includes("updateItemImage"), "Must declare updateItemImage route");
+
+      const rfqControllerPath = path.resolve(process.cwd(), "backend/app/Http/Controllers/Api/V1/RfqController.php");
+      const rfqControllerContent = fs.readFileSync(rfqControllerPath, "utf-8");
+      assert.ok(rfqControllerContent.includes("function uploadImage"), "Must implement uploadImage");
+      assert.ok(rfqControllerContent.includes("function updateItemImage"), "Must implement updateItemImage");
+      assert.ok(rfqControllerContent.includes("rfq/reference-images/"), "Must isolate stored images by user ID");
+    });
   });
 
   // ─── PART 3: TARGET DELIVERY DATE VALIDATION ──────────────────────────────
@@ -226,6 +239,7 @@ describe("Prompt 3/4 — RFQ, Address Management & Customer Account Integration"
       const rfqPageContent = fs.readFileSync(rfqPagePath, "utf-8");
 
       assert.ok(
+        rfqPageContent.includes("getDhakaDateString(new Date())") ||
         rfqPageContent.includes('min={new Date().toISOString().split("T")[0]}'),
         "Frontend date input must have min attribute set to today"
       );
@@ -378,6 +392,14 @@ describe("Prompt 3/4 — RFQ, Address Management & Customer Account Integration"
       assert.ok(
         controllerContent.includes("422"),
         "Backend AddressController must return HTTP 422 status code"
+      );
+      assert.ok(
+        controllerContent.includes("lockForUpdate"),
+        "Backend AddressController must lock user record for concurrency protection"
+      );
+      assert.ok(
+        controllerContent.includes("DB::transaction"),
+        "Backend AddressController must execute inside DB transaction"
       );
       assert.ok(
         controllerContent.includes("'existing_address' => $duplicate"),

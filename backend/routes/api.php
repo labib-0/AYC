@@ -382,6 +382,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         // Customer submission (strictly customer-only)
         Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->group(function () {
             Route::post('/', [RfqController::class, 'store'])->middleware('throttle:rfq-create');
+            Route::post('/upload-image', [RfqController::class, 'uploadImage'])->middleware('throttle:rfq-image-upload');
         });
 
         // RFQ management & messages
@@ -389,6 +390,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/', [RfqController::class, 'index']);
             Route::get('/{id}', [RfqController::class, 'show']);
             Route::patch('/{id}/status', [RfqController::class, 'updateStatus']);
+            Route::patch('/{id}/items/{itemId}/image', [RfqController::class, 'updateItemImage'])->middleware('throttle:rfq-image-upload');
             Route::get('/{id}/messages', [RfqController::class, 'getMessages']);
             Route::post('/{id}/messages', [RfqController::class, 'addMessage'])->middleware('throttle:rfq-message');
         });

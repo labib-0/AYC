@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Api\ApiController;
 use App\Models\Address;
+use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AddressController extends ApiController
 {
@@ -108,26 +110,31 @@ class AddressController extends ApiController
             'is_default' => ['nullable', 'boolean'],
         ]);
 
-        // Duplicate address detection for the customer
-        $duplicate = $this->findDuplicateAddress($request->user(), $validated);
-        if ($duplicate) {
-            return response()->json([
-                'success' => false,
-                'message' => 'This shipping address already exists in your address book.',
-                'error_code' => 'DUPLICATE_ADDRESS',
-                'data' => [
-                    'existing_address' => $duplicate,
-                ],
-            ], 422);
-        }
+        return DB::transaction(function () use ($request, $validated) {
+            // Concurrency protection: lock the customer's user row to serialize address creation
+            User::where('id', $request->user()->id)->lockForUpdate()->first();
 
-        if (!empty($validated['is_default'])) {
-            $request->user()->addresses()->update(['is_default' => false]);
-        }
+            // Duplicate address detection for the customer
+            $duplicate = $this->findDuplicateAddress($request->user(), $validated);
+            if ($duplicate) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This shipping address already exists in your address book.',
+                    'error_code' => 'DUPLICATE_ADDRESS',
+                    'data' => [
+                        'existing_address' => $duplicate,
+                    ],
+                ], 422);
+            }
 
-        $address = $request->user()->addresses()->create($validated);
+            if (!empty($validated['is_default'])) {
+                $request->user()->addresses()->update(['is_default' => false]);
+            }
 
-        return $this->success($address, 'Address created successfully', 201);
+            $address = $request->user()->addresses()->create($validated);
+
+            return $this->success($address, 'Address created successfully', 201);
+        });
     }
 
     /**
@@ -135,8 +142,6 @@ class AddressController extends ApiController
      */
     public function update(Request $request, int $id): JsonResponse
     {
-        $address = $request->user()->addresses()->findOrFail($id);
-
         $validated = $request->validate([
             'type' => ['sometimes', 'string', 'in:shipping,billing'],
             'label' => ['nullable', 'string', 'max:100'],
@@ -153,29 +158,35 @@ class AddressController extends ApiController
             'is_default' => ['sometimes', 'boolean'],
         ]);
 
-        // Merge existing attributes with validated updates for full destination comparison
-        $mergedData = array_merge($address->toArray(), $validated);
+        return DB::transaction(function () use ($request, $id, $validated) {
+            User::where('id', $request->user()->id)->lockForUpdate()->first();
 
-        // Duplicate address detection (excluding current record being edited)
-        $duplicate = $this->findDuplicateAddress($request->user(), $mergedData, $id);
-        if ($duplicate) {
-            return response()->json([
-                'success' => false,
-                'message' => 'This shipping address already exists in your address book.',
-                'error_code' => 'DUPLICATE_ADDRESS',
-                'data' => [
-                    'existing_address' => $duplicate,
-                ],
-            ], 422);
-        }
+            $address = $request->user()->addresses()->findOrFail($id);
 
-        if (!empty($validated['is_default'])) {
-            $request->user()->addresses()->where('id', '!=', $id)->update(['is_default' => false]);
-        }
+            // Merge existing attributes with validated updates for full destination comparison
+            $mergedData = array_merge($address->toArray(), $validated);
 
-        $address->update($validated);
+            // Duplicate address detection (excluding current record being edited)
+            $duplicate = $this->findDuplicateAddress($request->user(), $mergedData, $id);
+            if ($duplicate) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'This shipping address already exists in your address book.',
+                    'error_code' => 'DUPLICATE_ADDRESS',
+                    'data' => [
+                        'existing_address' => $duplicate,
+                    ],
+                ], 422);
+            }
 
-        return $this->success($address, 'Address updated successfully');
+            if (!empty($validated['is_default'])) {
+                $request->user()->addresses()->where('id', '!=', $id)->update(['is_default' => false]);
+            }
+
+            $address->update($validated);
+
+            return $this->success($address->fresh(), 'Address updated successfully');
+        });
     }
 
     /**
