@@ -35,7 +35,7 @@ class PasswordResetTest extends TestCase
         $response->assertStatus(200)
             ->assertJson([
                 'success' => true,
-                'message' => 'If an account exists with this email address, a password reset link has been sent.',
+                'message' => 'If an eligible customer account exists for this email address, a secure password reset link has been sent. Please check your inbox.',
             ]);
 
         $this->assertDatabaseHas('password_reset_tokens', [
@@ -70,7 +70,7 @@ class PasswordResetTest extends TestCase
         Mail::assertSent(CustomerPasswordResetMail::class);
     }
 
-    public function test_unknown_customer_email_produces_generic_response_without_email_dispatch(): void
+    public function test_unknown_customer_email_returns_not_found_without_email_dispatch(): void
     {
         Mail::fake();
 
@@ -78,10 +78,11 @@ class PasswordResetTest extends TestCase
             'email' => 'nonexistent_customer@ayaanclothing.com',
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(404)
             ->assertJson([
-                'success' => true,
-                'message' => 'If an account exists with this email address, a password reset link has been sent.',
+                'success'    => false,
+                'error_code' => 'ACCOUNT_NOT_FOUND',
+                'message'    => 'No customer account exists with this email address. Please check your email or create a new account.',
             ]);
 
         $this->assertDatabaseMissing('password_reset_tokens', [
@@ -105,14 +106,37 @@ class PasswordResetTest extends TestCase
             'email' => 'admin_target@ayaanclothing.com',
         ]);
 
-        // Generic response returned to prevent enumeration
-        $response->assertStatus(200)
+        // Customer endpoint only queries customer accounts; admin is reported not found
+        $response->assertStatus(404)
             ->assertJson([
-                'success' => true,
-                'message' => 'If an account exists with this email address, a password reset link has been sent.',
+                'success'    => false,
+                'error_code' => 'ACCOUNT_NOT_FOUND',
             ]);
 
         // Customer mail must NEVER be sent to an administrator via customer endpoint
+        Mail::assertNothingSent();
+    }
+
+    public function test_ineligible_customer_returns_forbidden_without_email_dispatch(): void
+    {
+        Mail::fake();
+
+        $bannedCustomer = User::factory()->create([
+            'email'  => 'banned_buyer@ayaanclothing.com',
+            'role'   => User::ROLE_CUSTOMER,
+            'status' => 'banned',
+        ]);
+
+        $response = $this->postJson('/api/v1/auth/forgot-password', [
+            'email' => 'banned_buyer@ayaanclothing.com',
+        ]);
+
+        $response->assertStatus(403)
+            ->assertJson([
+                'success'    => false,
+                'error_code' => 'ACCOUNT_INELIGIBLE',
+            ]);
+
         Mail::assertNothingSent();
     }
 
@@ -276,7 +300,7 @@ class PasswordResetTest extends TestCase
         $response->assertStatus(200)
             ->assertJson([
                 'success' => true,
-                'message' => 'If an account exists with this email address, a password reset link has been sent.',
+                'message' => 'A secure password reset link has been sent to your registered administrator email address.',
             ]);
 
         $this->assertDatabaseHas('password_reset_tokens', [
@@ -290,7 +314,7 @@ class PasswordResetTest extends TestCase
         });
     }
 
-    public function test_admin_forgot_password_unknown_email_returns_generic_response(): void
+    public function test_admin_forgot_password_unknown_email_returns_not_found(): void
     {
         Mail::fake();
 
@@ -298,16 +322,17 @@ class PasswordResetTest extends TestCase
             'email' => 'unknown_admin@ayaanclothing.com',
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(404)
             ->assertJson([
-                'success' => true,
-                'message' => 'If an account exists with this email address, a password reset link has been sent.',
+                'success'    => false,
+                'error_code' => 'ADMIN_NOT_FOUND',
+                'message'    => 'No eligible administrator account exists with this email address. Check your email or contact the system administrator.',
             ]);
 
         Mail::assertNothingSent();
     }
 
-    public function test_admin_forgot_password_customer_email_returns_generic_response_without_mail(): void
+    public function test_admin_forgot_password_customer_email_returns_not_found_without_mail(): void
     {
         Mail::fake();
 
@@ -320,10 +345,10 @@ class PasswordResetTest extends TestCase
             'email' => 'regular_customer@ayaanclothing.com',
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(404)
             ->assertJson([
-                'success' => true,
-                'message' => 'If an account exists with this email address, a password reset link has been sent.',
+                'success'    => false,
+                'error_code' => 'ADMIN_NOT_FOUND',
             ]);
 
         // Customer must never receive admin reset email
@@ -345,9 +370,11 @@ class PasswordResetTest extends TestCase
             'email' => 'pending_admin@ayaanclothing.com',
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(403)
             ->assertJson([
-                'success' => true,
+                'success'    => false,
+                'error_code' => 'ACCOUNT_PENDING_ACTIVATION',
+                'message'    => 'This administrator account is pending activation. Please use the original activation invitation link sent to your email to complete setup.',
             ]);
 
         // Must NOT dispatch self-service reset mail; onboarding invitation token is required
@@ -368,9 +395,11 @@ class PasswordResetTest extends TestCase
             'email' => 'suspended_admin@ayaanclothing.com',
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(403)
             ->assertJson([
-                'success' => true,
+                'success'    => false,
+                'error_code' => 'ADMIN_INACTIVE',
+                'message'    => 'This administrator account is inactive. Please contact the system administrator for assistance.',
             ]);
 
         Mail::assertNothingSent();

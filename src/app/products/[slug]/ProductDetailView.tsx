@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
@@ -50,10 +50,11 @@ interface ProductDetailViewProps {
 export default function ProductDetailView({ initialProduct, slug }: ProductDetailViewProps) {
   const router = useRouter();
   const { user } = useAuth();
-  const { addToCart, setIsCartOpen } = useCart();
+  const { addToCart, updateQuantity, setIsCartOpen, items: cartItems } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { addToRfq } = useRfq();
   const [addedRfqSuccess, setAddedRfqSuccess] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [product, setProduct] = useState<B2BProductInput | null>(initialProduct || null);
   const [brandProducts, setBrandProducts] = useState<B2BProductInput[]>([]);
@@ -335,6 +336,55 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     return [];
   }, [product]);
 
+  const resolvedSize = useMemo(() => {
+    return sizesList.length > 0 ? (sizesList.length === 1 ? sizesList[0] : "Assorted") : "";
+  }, [sizesList]);
+
+  // Matching cart item for this product (exact size match or single line)
+  const matchingCartItem = useMemo(() => {
+    if (!product || !cartItems || !Array.isArray(cartItems)) return undefined;
+    const lines = cartItems.filter((item) => String(item.product?.id) === String(product.id));
+    if (lines.length === 0) return undefined;
+    if (!resolvedSize || resolvedSize === "Assorted" || resolvedSize === "Standard Assorted") {
+      const assortedMatch = lines.find((item) =>
+        item.size === "Assorted" || item.size === "Standard Assorted" || !item.size || item.size === resolvedSize
+      );
+      return assortedMatch || lines[0];
+    }
+    const sizeMatch = lines.find((item) => item.size?.toLowerCase() === resolvedSize.toLowerCase());
+    return sizeMatch || lines[0];
+  }, [product, cartItems, resolvedSize]);
+
+  const isCartUpdate = Boolean(matchingCartItem);
+
+  // In-cart quantity for this product across OTHER lines (excluding line being edited)
+  const otherLinesQty = useMemo(() => {
+    if (!product || !cartItems || !Array.isArray(cartItems)) return 0;
+    return cartItems
+      .filter((item) => String(item.product?.id) === String(product.id) && item.id !== matchingCartItem?.id)
+      .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  }, [cartItems, product, matchingCartItem]);
+
+  const hasInitializedFromCartRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (matchingCartItem && matchingCartItem.quantity > 0) {
+      const matchKey = `${matchingCartItem.id || matchingCartItem.product.id}-${matchingCartItem.size}`;
+      if (hasInitializedFromCartRef.current !== matchKey) {
+        hasInitializedFromCartRef.current = matchKey;
+        setQuantity(matchingCartItem.quantity);
+        const avail = Number(product?.availableStock ?? (product as any)?.available_stock ?? product?.stock ?? 0);
+        if (!isPreorder && avail > 0 && matchingCartItem.quantity === avail) {
+          setSelectedTier("full_stock");
+        } else if (hasBulkTier && bulkThreshold !== undefined && matchingCartItem.quantity >= bulkThreshold) {
+          setSelectedTier("bulk");
+        } else {
+          setSelectedTier("standard");
+        }
+      }
+    }
+  }, [matchingCartItem, isPreorder, product, hasBulkTier, bulkThreshold]);
+
   // Package Assortment Matrix Computation (Display-only)
   const matrixData = useMemo(() => {
     if (!product) return null;
@@ -483,14 +533,17 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
   };
 
   const handleIncrement = () => {
-    if (!isPreorder && fullStockQuantity <= 0) return;
-    if (!isPreorder && fullStockQuantity > 0 && quantity >= fullStockQuantity) return;
+    if (feedbackMsg) setFeedbackMsg("");
+    if (errorMessage) setErrorMessage("");
+    const effectiveStock = isPreorder ? 999999 : (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity);
+    if (!isPreorder && effectiveStock <= 0) return;
+    if (!isPreorder && effectiveStock > 0 && quantity >= effectiveStock) return;
 
-    const nextQty = (!isPreorder && fullStockQuantity > 0)
-      ? Math.min(fullStockQuantity, quantity + moq)
+    const nextQty = (!isPreorder && effectiveStock > 0)
+      ? Math.min(effectiveStock, quantity + moq)
       : quantity + moq;
     setQuantity(nextQty);
-    if (!isPreorder && fullStockQuantity > 0 && nextQty === fullStockQuantity) {
+    if (!isPreorder && effectiveStock > 0 && nextQty === effectiveStock) {
       setSelectedTier("full_stock");
     } else if (hasBulkTier && bulkThreshold !== undefined && nextQty >= bulkThreshold) {
       setSelectedTier("bulk");
@@ -500,13 +553,16 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
   };
 
   const handleDecrement = () => {
-    const minQty = (!isPreorder && fullStockQuantity > 0 && fullStockQuantity < moq)
-      ? fullStockQuantity
+    if (feedbackMsg) setFeedbackMsg("");
+    if (errorMessage) setErrorMessage("");
+    const effectiveStock = isPreorder ? 999999 : (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity);
+    const minQty = (!isPreorder && effectiveStock > 0 && effectiveStock < moq)
+      ? effectiveStock
       : moq;
     if (quantity <= minQty) return;
 
     let prevQty: number;
-    if (!isPreorder && quantity === fullStockQuantity && quantity % moq !== 0) {
+    if (!isPreorder && quantity === effectiveStock && quantity % moq !== 0) {
       // Step down from non-multiple full stock to the highest valid MOQ multiple below full stock
       prevQty = Math.max(minQty, Math.floor((quantity - 1) / moq) * moq);
     } else {
@@ -514,7 +570,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     }
 
     setQuantity(prevQty);
-    if (!isPreorder && fullStockQuantity > 0 && prevQty === fullStockQuantity) {
+    if (!isPreorder && effectiveStock > 0 && prevQty === effectiveStock) {
       setSelectedTier("full_stock");
     } else if (hasBulkTier && bulkThreshold !== undefined && prevQty >= bulkThreshold) {
       setSelectedTier("bulk");
@@ -523,16 +579,18 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     }
   };
 
-
-  // Handle Add to Cart
+  // Handle Add to Cart or Update Cart
   const handleAddToCart = async () => {
-    if (!product) return;
+    if (!product || isSubmitting) return;
     setErrorMessage("");
+    setFeedbackMsg("");
 
     if (currentPrice <= 0) {
       setErrorMessage("This product does not have a configured customer selling price. Please request a quote.");
       return;
     }
+
+    const effectiveStock = isPreorder ? 999999 : (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity);
 
     // Authoritative client-side pre-validation
     if (!isFullStock && quantity < moq) {
@@ -543,8 +601,8 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
       setErrorMessage(`Order quantity must be an exact multiple of the MOQ (${moq} pcs).`);
       return;
     }
-    if (fullStockQuantity > 0 && quantity > fullStockQuantity) {
-      setErrorMessage(`Requested quantity (${quantity} pcs) exceeds available stock (${fullStockQuantity} pcs).`);
+    if (!isPreorder && effectiveStock > 0 && quantity > effectiveStock) {
+      setErrorMessage(`Requested quantity (${quantity} pcs) exceeds available stock (${effectiveStock} pcs).`);
       return;
     }
 
@@ -573,44 +631,58 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
       return;
     }
 
+    setIsSubmitting(true);
     try {
-      await addToCart(
-        {
-          id: product.id,
-          name: product.name,
-          slug: product.slug,
-          brand: product.brand,
-          categoryId: product.categoryId || "c_tops",
-          price: currentPrice,
-          images: product.images,
-          badge: product.isHot ? "Hot" : undefined,
-          sizes: sizesList,
-          color: colorsList.join(", "),
-          isNew: product.isNew,
-          isPreorder: isPreorder,
-          is_preorder: isPreorder,
-          isSoldOut: isSoldOut,
-          is_sold_out: isSoldOut,
-          estimatedDeliveryDate: estimatedDelivery,
-          estimated_delivery_date: estimatedDelivery,
-          moq: moq,
-        } as any,
-        sizesList.length > 0 ? (sizesList.length === 1 ? sizesList[0] : "Assorted") : "",
-        quantity,
-        undefined,
-        packageBreakdown,
-        isFullStock ? "full_stock" : isBulk ? "bulk" : "standard"
-      );
-      setFeedbackMsg("Added to cart");
+      if (isCartUpdate && matchingCartItem) {
+        // In-place replacement: updates existing cart line quantity directly
+        await updateQuantity(
+          String(product.id),
+          matchingCartItem.size || resolvedSize,
+          quantity,
+          matchingCartItem.id
+        );
+        setFeedbackMsg("Updated cart");
+      } else {
+        await addToCart(
+          {
+            id: product.id,
+            name: product.name,
+            slug: product.slug,
+            brand: product.brand,
+            categoryId: product.categoryId || "c_tops",
+            price: currentPrice,
+            images: product.images,
+            badge: product.isHot ? "Hot" : undefined,
+            sizes: sizesList,
+            color: colorsList.join(", "),
+            isNew: product.isNew,
+            isPreorder: isPreorder,
+            is_preorder: isPreorder,
+            isSoldOut: isSoldOut,
+            is_sold_out: isSoldOut,
+            estimatedDeliveryDate: estimatedDelivery,
+            estimated_delivery_date: estimatedDelivery,
+            moq: moq,
+          } as any,
+          resolvedSize,
+          quantity,
+          undefined,
+          packageBreakdown,
+          isFullStock ? "full_stock" : isBulk ? "bulk" : "standard"
+        );
+        setFeedbackMsg("Added to cart");
+      }
       setTimeout(() => {
         setFeedbackMsg("");
       }, 3000);
       setIsCartOpen(true);
     } catch (err: any) {
-      setErrorMessage(err?.message || "Failed to add to cart due to stock limits.");
+      setErrorMessage(err?.message || (isCartUpdate ? "Failed to update cart due to stock limits." : "Failed to add to cart due to stock limits."));
       setTimeout(() => {
         setErrorMessage("");
       }, 6000);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -1035,11 +1107,11 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                     quantity={quantity}
                     moq={moq}
                     step={moq}
-                    maxStock={isPreorder ? 9999 : fullStockQuantity}
+                    maxStock={isPreorder ? 9999 : (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity)}
                     onIncrement={handleIncrement}
                     onDecrement={handleDecrement}
-                    isDecrementDisabled={quantity <= Math.min(moq, (!isPreorder && fullStockQuantity > 0) ? fullStockQuantity : moq)}
-                    isIncrementDisabled={!isPreorder && fullStockQuantity > 0 && quantity >= fullStockQuantity}
+                    isDecrementDisabled={quantity <= Math.min(moq, (!isPreorder && (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity) > 0) ? (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity) : moq)}
+                    isIncrementDisabled={!isPreorder && (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity) > 0 && quantity >= (matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : fullStockQuantity)}
                   />
                 </div>
 
@@ -1125,15 +1197,40 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                   type="button"
                   id="add-to-cart-button"
                   onClick={handleAddToCart}
-                  disabled={isSoldOut || (availableInventory <= 0 && !isPreorder) || currentPrice <= 0}
+                  disabled={
+                    isSubmitting ||
+                    isSoldOut ||
+                    ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) <= 0 && !isPreorder) ||
+                    currentPrice <= 0
+                  }
                   className={`w-full sm:flex-1 h-10 lg:h-11 px-5 rounded-xl font-display font-extrabold text-[13px] sm:text-[14px] uppercase tracking-wider transition-all duration-150 shadow-md flex items-center justify-center gap-2 group ${
-                    isSoldOut || (availableInventory <= 0 && !isPreorder) || currentPrice <= 0
+                    isSoldOut || ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) <= 0 && !isPreorder) || currentPrice <= 0
                       ? "bg-secondary text-muted-foreground border border-border cursor-not-allowed"
+                      : feedbackMsg
+                      ? "bg-emerald-600 text-white cursor-default"
                       : "bg-foreground text-background hover:bg-foreground/90 active:scale-[0.99] cursor-pointer"
                   }`}
                 >
-                  <ShoppingCart size={17} className={!isSoldOut && (availableInventory > 0 || isPreorder) ? "group-hover:scale-110 transition-transform" : ""} />
-                  <span>{isSoldOut ? "Sold Out" : (availableInventory <= 0 && !isPreorder) ? "Out of Stock" : currentPrice <= 0 ? "Quote Only" : "Add to Cart"}</span>
+                  <ShoppingCart size={17} className={!isSoldOut && ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) > 0 || isPreorder) ? "group-hover:scale-110 transition-transform" : ""} />
+                  <span>
+                    {isSoldOut
+                      ? "Sold Out"
+                      : ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) <= 0 && !isPreorder)
+                      ? "Out of Stock"
+                      : currentPrice <= 0
+                      ? "Quote Only"
+                      : isSubmitting
+                      ? isCartUpdate
+                        ? "Updating..."
+                        : "Adding..."
+                      : feedbackMsg
+                      ? isCartUpdate
+                        ? "Updated"
+                        : "Added to Cart"
+                      : isCartUpdate
+                      ? "Update Cart"
+                      : "Add to Cart"}
+                  </span>
                 </button>
 
                 <button

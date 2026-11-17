@@ -56,7 +56,7 @@ export default function ProductQuickAddModal() {
   const { user } = useAuth();
   const { selectedProduct: rawProduct, closeProductModal } = useProductModal();
   const product = rawProduct as ExtendedProduct | null;
-  const { addToCart, setIsCartOpen, items: cartItems } = useCart();
+  const { addToCart, updateQuantity, setIsCartOpen, items: cartItems } = useCart();
   const { addToRfq } = useRfq();
 
   const [packageCount, setPackageCount] = useState<number>(1);
@@ -195,7 +195,32 @@ export default function ProductQuickAddModal() {
     return product.brandLogo || product.brand_logo || (product as any).brand_data?.logo_url || (product as any).brand_data?.logo;
   }, [product]);
 
-  // In-cart quantity for the current product across all relevant cart lines
+  // Matching cart line for this product (prefers assorted or existing line)
+  const matchingCartItem = useMemo(() => {
+    if (!product || !cartItems || !Array.isArray(cartItems)) return undefined;
+    const lines = cartItems.filter((item) => String(item.product?.id) === String(product.id));
+    if (lines.length === 0) return undefined;
+    const assortedLine = lines.find(
+      (item) =>
+        item.size === "Assorted" ||
+        item.size === "Standard Assorted" ||
+        !item.size ||
+        item.size === (product.size || "Assorted")
+    );
+    return assortedLine || lines[0];
+  }, [product, cartItems]);
+
+  const isCartUpdate = Boolean(matchingCartItem);
+
+  // In-cart quantity for the current product across OTHER cart lines (excluding the matching line being edited)
+  const otherLinesQty = useMemo(() => {
+    if (!product || !cartItems || !Array.isArray(cartItems)) return 0;
+    return cartItems
+      .filter((item) => String(item.product?.id) === String(product.id) && item.id !== matchingCartItem?.id)
+      .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
+  }, [cartItems, product, matchingCartItem]);
+
+  // Total in-cart quantity for the current product across all relevant cart lines
   const existingCartQty = useMemo(() => {
     if (!product || !cartItems || !Array.isArray(cartItems)) return 0;
     return cartItems
@@ -203,12 +228,12 @@ export default function ProductQuickAddModal() {
       .reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
   }, [cartItems, product]);
 
-  // Remaining sellable stock available to add: Sellable stock - Quantity already in cart
+  // Remaining sellable stock available to add or update: Complete stock - other lines in cart
   const remainingStock = useMemo<number>(() => {
     if (isSoldOut) return 0;
     if (isPreorder) return 999999;
-    return Math.max(0, completePackageStock - existingCartQty);
-  }, [isSoldOut, isPreorder, completePackageStock, existingCartQty]);
+    return Math.max(0, completePackageStock - otherLinesQty);
+  }, [isSoldOut, isPreorder, completePackageStock, otherLinesQty]);
 
   // Maximum complete packages permitted by remaining available stock
   const maxAllowedPackages = useMemo<number>(() => {
@@ -282,8 +307,16 @@ export default function ProductQuickAddModal() {
         setPackageCount(0);
         setQuantityInput("0");
       } else if (isNewProduct) {
-        setPackageCount(minPackages);
-        setQuantityInput(String(minPackages * packageSize));
+        // If product is already in cart, load current line quantity into package selector
+        if (matchingCartItem && matchingCartItem.quantity > 0) {
+          const loadedPkgs = Math.max(minPackages, Math.round(matchingCartItem.quantity / packageSize));
+          const clampedPkgs = isPreorder ? loadedPkgs : Math.min(maxAllowedPackages, loadedPkgs);
+          setPackageCount(clampedPkgs);
+          setQuantityInput(String(clampedPkgs * packageSize));
+        } else {
+          setPackageCount(minPackages);
+          setQuantityInput(String(minPackages * packageSize));
+        }
       } else {
         setPackageCount((prev) => {
           if (prev < minPackages) return minPackages;
@@ -300,7 +333,7 @@ export default function ProductQuickAddModal() {
         });
       }
     }
-  }, [product, maxAllowedPackages, minPackages, packageSize]);
+  }, [product, maxAllowedPackages, minPackages, packageSize, matchingCartItem, isPreorder]);
 
   // Escape key closes modal
   useEffect(() => {
@@ -316,6 +349,7 @@ export default function ProductQuickAddModal() {
   const decreasePackages = useCallback(() => {
     if (!canDecreasePackages) return;
     activeRequestIdRef.current++;
+    setAddedSuccess(false);
     const nextPackages = Math.max(minPackages, packageCount - 1);
     const nextQty = nextPackages * packageSize;
     setPackageCount(nextPackages);
@@ -326,6 +360,7 @@ export default function ProductQuickAddModal() {
   const increasePackages = useCallback(() => {
     if (!canIncreasePackages) return;
     activeRequestIdRef.current++;
+    setAddedSuccess(false);
     const nextPackages = packageCount + 1;
     const nextQty = nextPackages * packageSize;
     setPackageCount(nextPackages);
@@ -336,6 +371,7 @@ export default function ProductQuickAddModal() {
   const handleQuantityInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       activeRequestIdRef.current++;
+      setAddedSuccess(false);
       const val = e.target.value;
       setQuantityInput(val);
 
@@ -361,6 +397,7 @@ export default function ProductQuickAddModal() {
 
   const handleQuantityInputBlur = useCallback(() => {
     activeRequestIdRef.current++;
+    setAddedSuccess(false);
     if (maxAllowedPackages <= 0) {
       setPackageCount(0);
       setQuantityInput("0");
@@ -385,7 +422,7 @@ export default function ProductQuickAddModal() {
     setQuantityInput(String(normalizedQty));
   }, [quantityInput, minPackages, packageSize, isPreorder, maxAllowedPackages]);
 
-  const handleAddToCart = useCallback(async () => {
+  const handleAddToCartOrUpdate = useCallback(async () => {
     if (!product || isSubmitting) return;
 
     if (!isPreorder && (maxAllowedPackages <= 0 || packageCount <= 0 || totalQuantity > remainingStock)) {
@@ -404,7 +441,17 @@ export default function ProductQuickAddModal() {
     setStockError(null);
 
     try {
-      await addToCart(product, "Assorted", totalQuantity, undefined, currentOrderBreakdown);
+      if (isCartUpdate && matchingCartItem) {
+        // In-place replacement: updates existing cart line quantity directly
+        await updateQuantity(
+          String(product.id),
+          matchingCartItem.size || "Assorted",
+          totalQuantity,
+          matchingCartItem.id
+        );
+      } else {
+        await addToCart(product, "Assorted", totalQuantity, undefined, currentOrderBreakdown);
+      }
 
       // Check for race condition / stale request completion
       if (activeRequestIdRef.current !== currentRequestId) {
@@ -427,7 +474,7 @@ export default function ProductQuickAddModal() {
       if (err instanceof InsufficientStockError || err?.data?.error_code === "INSUFFICIENT_STOCK") {
         const errorData = err?.data?.data || err?.data || (err as any)?.details;
         const avail = Number(errorData?.available_quantity ?? (err as any)?.availableQuantity ?? completePackageStock);
-        const newlyAllowedPackages = Math.max(0, Math.floor((avail - existingCartQty) / packageSize));
+        const newlyAllowedPackages = Math.max(0, Math.floor((avail - otherLinesQty) / packageSize));
 
         if (newlyAllowedPackages >= minPackages) {
           setPackageCount(newlyAllowedPackages);
@@ -439,7 +486,7 @@ export default function ProductQuickAddModal() {
           setStockError("Available stock recently changed. No additional units can be added to your cart.");
         }
       } else {
-        setStockError(err?.message || "Failed to add product to cart.");
+        setStockError(err?.message || (isCartUpdate ? "Failed to update product in cart." : "Failed to add product to cart."));
       }
     }
   }, [
@@ -451,12 +498,15 @@ export default function ProductQuickAddModal() {
     totalQuantity,
     remainingStock,
     validateQuantity,
+    isCartUpdate,
+    matchingCartItem,
+    updateQuantity,
     addToCart,
     currentOrderBreakdown,
     closeProductModal,
     setIsCartOpen,
     completePackageStock,
-    existingCartQty,
+    otherLinesQty,
     packageSize,
     minPackages,
     moq,
@@ -739,11 +789,12 @@ export default function ProductQuickAddModal() {
                     </div>
                   )}
 
-                  {/* Actions: Add to Cart & RFQ */}
+                  {/* Actions: Add/Update Cart & RFQ */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={handleAddToCart}
+                      id="quick-add-to-cart-button"
+                      onClick={handleAddToCartOrUpdate}
                       disabled={
                         isSoldOut ||
                         isSubmitting ||
@@ -766,18 +817,18 @@ export default function ProductQuickAddModal() {
                       ) : addedSuccess ? (
                         <>
                           <Check size={16} strokeWidth={2.5} />
-                          <span>Added to Cart</span>
+                          <span>{isCartUpdate ? "Updated" : "Added to Cart"}</span>
                         </>
                       ) : !(getLowestValidCustomerUnitPrice(product) !== null && (getLowestValidCustomerUnitPrice(product) ?? 0) > 0) ? (
                         <span>Quote Only</span>
                       ) : isSubmitting ? (
-                        <span>Adding...</span>
+                        <span>{isCartUpdate ? "Updating..." : "Adding..."}</span>
                       ) : !isPreorder && maxAllowedPackages <= 0 ? (
-                        <span>{existingCartQty >= completePackageStock && completePackageStock > 0 ? "Max In Cart" : "Out of Stock"}</span>
+                        <span>Out of Stock</span>
                       ) : (
                         <>
                           <ShoppingCart size={16} strokeWidth={2} />
-                          <span>Add to Cart</span>
+                          <span>{isCartUpdate ? "Update Cart" : "Add to Cart"}</span>
                         </>
                       )}
                     </button>

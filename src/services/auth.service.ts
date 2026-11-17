@@ -281,10 +281,28 @@ export class AuthService {
         payload.website_url_hp = security.honeypot;
       }
       const res = await apiClient.post<any>("/auth/forgot-password", payload, { headers });
-      return res?.data || res || { message: `Password reset instructions dispatched to ${email}.` };
+      return res?.data || res || { message: "If an eligible customer account exists for this email address, a secure password reset link has been sent. Please check your inbox." };
+    }
+
+    const user = mockStore.getUserByEmail(email);
+    if (!user || user.role === "admin") {
+      throw new ApiError(
+        404,
+        "No customer account exists with this email address. Please check your email or create a new account.",
+        undefined,
+        { error_code: "ACCOUNT_NOT_FOUND" }
+      );
+    }
+    if ((user as any).status && ["suspended", "banned", "inactive"].includes((user as any).status)) {
+      throw new ApiError(
+        403,
+        "This customer account is not eligible for password recovery. Please contact customer support.",
+        undefined,
+        { error_code: "ACCOUNT_INELIGIBLE" }
+      );
     }
     return {
-      message: `Password reset instructions dispatched to ${email}.`,
+      message: "If an eligible customer account exists for this email address, a secure password reset link has been sent. Please check your inbox.",
     };
   }
 
@@ -328,10 +346,36 @@ export class AuthService {
         payload.website_url_hp = security.honeypot;
       }
       const res = await apiClient.post<any>("/auth/admin/forgot-password", payload, { headers });
-      return res?.data || res || { message: "If an account exists with this email address, a password reset link has been sent." };
+      return res?.data || res || { message: "A secure password reset link has been sent to your registered administrator email address." };
+    }
+
+    const admin = mockStore.getUserByEmail(email);
+    if (!admin || admin.role !== "admin") {
+      throw new ApiError(
+        404,
+        "No eligible administrator account exists with this email address. Check your email or contact the system administrator.",
+        undefined,
+        { error_code: "ADMIN_NOT_FOUND" }
+      );
+    }
+    if ((admin as any).status === "pending_activation" || (admin as any).invitation_status === "pending") {
+      throw new ApiError(
+        403,
+        "This administrator account is pending activation. Please use the original activation invitation link sent to your email to complete setup.",
+        undefined,
+        { error_code: "ACCOUNT_PENDING_ACTIVATION" }
+      );
+    }
+    if ((admin as any).status === "inactive" || (admin as any).status === "suspended") {
+      throw new ApiError(
+        403,
+        "This administrator account is inactive. Please contact the system administrator for assistance.",
+        undefined,
+        { error_code: "ADMIN_INACTIVE" }
+      );
     }
     return {
-      message: "If an account exists with this email address, a password reset link has been sent.",
+      message: "A secure password reset link has been sent to your registered administrator email address.",
     };
   }
 

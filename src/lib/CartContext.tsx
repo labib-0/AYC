@@ -81,6 +81,11 @@ interface CartContextType {
   stockViolations: CartStockViolation[];
   revalidateCart: () => Promise<CartStockViolation[]>;
   refreshCart: () => Promise<void>;
+  findMatchingCartItem: (
+    productId: string | number,
+    size?: string,
+    color?: string
+  ) => CartItem | undefined;
   // Selection state & helpers
   selectedKeys: string[];
   setSelectedKeys: React.Dispatch<React.SetStateAction<string[]>>;
@@ -386,6 +391,32 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
+  const findMatchingCartItem = useCallback(
+    (productId: string | number, size?: string, color?: string): CartItem | undefined => {
+      const pIdStr = String(productId);
+      return items.find((item) => {
+        if (String(item.product?.id) !== pIdStr) return false;
+        if (size !== undefined && size !== null && size !== "") {
+          const itemSize = item.size || "";
+          if (size === "Assorted" || size === "Standard Assorted") {
+            const matchesAssorted = itemSize === "Assorted" || itemSize === "Standard Assorted" || itemSize === "";
+            if (!matchesAssorted) return false;
+          } else if (itemSize.toLowerCase() !== size.toLowerCase()) {
+            return false;
+          }
+        }
+        if (color !== undefined && color !== null && color !== "") {
+          const itemColor = item.color || "";
+          if (itemColor && itemColor.toLowerCase() !== color.toLowerCase()) {
+            return false;
+          }
+        }
+        return true;
+      });
+    },
+    [items]
+  );
+
   return (
     <CartContext.Provider
       value={{
@@ -405,6 +436,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         stockViolations,
         revalidateCart,
         refreshCart,
+        findMatchingCartItem,
         selectedKeys,
         setSelectedKeys,
         isItemSelected,

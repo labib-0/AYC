@@ -366,10 +366,24 @@ export class CartService {
   /**
    * Update item quantity in cart with authoritative backend validation
    */
-  async updateItemQuantity(itemId: string, quantity: number): Promise<CartData> {
+  async updateItemQuantity(itemId: string, quantity: number, size?: string, productId?: string): Promise<CartData> {
     const currentCart = await this.getCart();
     let items = [...currentCart.items];
-    const targetItem = items.find((item) => item.id === itemId || String(item.product.id) === itemId);
+    const targetItem = items.find((item) => {
+      if (itemId && String(item.id) === String(itemId)) return true;
+      const pId = productId || itemId;
+      if (String(item.product?.id) === String(pId) || String(item.product_id) === String(pId)) {
+        if (size !== undefined && size !== null && size !== "") {
+          const itemSize = item.size || "";
+          if (size === "Assorted" || size === "Standard Assorted") {
+            return itemSize === "Assorted" || itemSize === "Standard Assorted" || itemSize === "";
+          }
+          return itemSize.toLowerCase() === size.toLowerCase();
+        }
+        return true;
+      }
+      return false;
+    });
 
     const isBackendItem = /^\d+$/.test(String(targetItem?.id));
     if (quantity > 0 && targetItem && !isFrontendOnly() && isBackendItem) {
@@ -430,14 +444,20 @@ export class CartService {
     }
 
     if (quantity <= 0) {
-      items = items.filter((item) => item.id !== itemId && String(item.product.id) !== itemId);
+      if (targetItem) {
+        items = items.filter((item) => item !== targetItem);
+      } else {
+        items = items.filter((item) => item.id !== itemId && String(item.product.id) !== itemId);
+      }
       if (!isFrontendOnly() && targetItem) {
         apiClient.delete("/cart/items", {
           params: { product_id: targetItem.product_id, size: targetItem.size },
         }).catch(() => {});
       }
     } else {
-      const idx = items.findIndex((item) => item.id === itemId || String(item.product.id) === itemId);
+      const idx = targetItem
+        ? items.indexOf(targetItem)
+        : items.findIndex((item) => item.id === itemId || String(item.product.id) === itemId);
       if (idx > -1) {
         const product = items[idx].product;
         const currentPricingMode = items[idx].pricing_mode;
@@ -510,9 +530,9 @@ export class CartService {
   /**
    * Update quantity alias for CartContext
    */
-  async updateQuantity(productId: string, _size: string, quantity: number, itemId?: string): Promise<CartData> {
+  async updateQuantity(productId: string, size: string, quantity: number, itemId?: string): Promise<CartData> {
     const targetId = itemId || productId;
-    return this.updateItemQuantity(targetId, quantity);
+    return this.updateItemQuantity(targetId, quantity, size, productId);
   }
 
   /**

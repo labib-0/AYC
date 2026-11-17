@@ -29,6 +29,7 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_POSTRELEASE_HOTFIX_1_PASSWORD_RECOVERY_AND_CART_UPDATE.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_POSTRELEASE_HOTFIX_1_PASSWORD_RECOVERY_AND_CART_UPDATE.md): Post-Release Hotfix 1/2 Final Engineering Report on Password Recovery Account Existence Validation (Customer & Admin 404/403 states) and In-Place Cart Quantity Replacement.
 - [AYC_ADMIN_PASSWORD_RESET_AND_IMPERSONATION_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_ADMIN_PASSWORD_RESET_AND_IMPERSONATION_REPORT.md): Administrator Password Reset Simplification, Dedicated Public Reset Route, and Super Admin Impersonation Production Audit Report.
 - [RBAC_FEATURE_INVENTORY.md](file:///Users/labibhasan/Documents/AYC/docs/RBAC_FEATURE_INVENTORY.md): Comprehensive Admin Feature-to-Permission Inventory mapping every admin module, page, action, component, and API endpoint to permissions.
 - [RBAC_PERMISSION_MATRIX.md](file:///Users/labibhasan/Documents/AYC/docs/RBAC_PERMISSION_MATRIX.md): Complete Canonical RBAC Permission Matrix mapping all 158 canonical permissions across all 14 active system/business roles + Super Admin + Unassigned.
