@@ -50,24 +50,48 @@ export interface RfqSummaryMetrics {
 
 export function mapBackendQuoteToRfq(q: any): RfqRecord {
   const items = Array.isArray(q.items)
-    ? q.items.map((it: any) => ({
-        id: String(it.id),
-        productId: it.product_id ? String(it.product_id) : (it.productId || ""),
-        productName: it.product_name || it.productName || "Product",
-        productSlug: it.product_slug || it.productSlug || "",
-        brand: it.brand || "Ayaan",
-        sku: it.sku || "",
-        image: it.image_url || it.image || "/placeholder.jpg",
-        selectedColor: it.selected_color || it.selectedColor,
-        selectedSize: it.selected_size || it.selectedSize,
-        quantity: Number(it.quantity || 1),
-        moq: Number(it.moq || 1),
-        unitPrice: Number(it.unit_price || it.unitPrice || 0),
-        targetPrice: it.target_price ? Number(it.target_price) : (it.targetPrice ? Number(it.targetPrice) : undefined),
-        buyerNotes: it.buyer_notes || it.buyerNotes,
-        package_breakdown: it.package_breakdown || it.packageBreakdown,
-        packageBreakdown: it.package_breakdown || it.packageBreakdown,
-      }))
+    ? q.items.map((it: any) => {
+        const refImages = Array.isArray(it.referenceImages)
+          ? it.referenceImages
+          : Array.isArray(it.reference_images)
+          ? it.reference_images
+          : it.image_url && typeof it.image_url === "string" && it.image_url.includes("rfq/reference-images/")
+          ? [{ url: it.image_url, filename: it.image_url.split("/").pop() }]
+          : [];
+
+        const catalogImg =
+          it.catalogImage ||
+          it.catalog_image ||
+          it.product?.images?.[0]?.url ||
+          (it.image_url && typeof it.image_url === "string" && !it.image_url.includes("rfq/reference-images/")
+            ? it.image_url
+            : undefined);
+
+        return {
+          id: String(it.id),
+          productId: it.product_id ? String(it.product_id) : (it.productId || ""),
+          productName: it.product_name || it.productName || "Product",
+          productSlug: it.product_slug || it.productSlug || "",
+          brand: it.brand || "Ayaan",
+          sku: it.sku || "",
+          image: refImages[0]?.url || catalogImg || it.image_url || it.image || "/placeholder.jpg",
+          catalogImage: catalogImg,
+          catalog_image: catalogImg,
+          referenceImages: refImages,
+          reference_images: refImages,
+          hasCustomImages: refImages.length > 0,
+          customImage: refImages[0]?.url,
+          selectedColor: it.selected_color || it.selectedColor,
+          selectedSize: it.selected_size || it.selectedSize,
+          quantity: Number(it.quantity || 1),
+          moq: Number(it.moq || 1),
+          unitPrice: Number(it.unit_price || it.unitPrice || 0),
+          targetPrice: it.target_price ? Number(it.target_price) : (it.targetPrice ? Number(it.targetPrice) : undefined),
+          buyerNotes: it.buyer_notes || it.buyerNotes,
+          package_breakdown: it.package_breakdown || it.packageBreakdown,
+          packageBreakdown: it.package_breakdown || it.packageBreakdown,
+        };
+      })
     : [];
 
   let approvalNote = q.approval_note || q.approvalNote;

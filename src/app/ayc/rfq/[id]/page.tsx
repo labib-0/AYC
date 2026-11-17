@@ -28,7 +28,11 @@ import {
   DollarSign,
   ShieldCheck,
   Trash2,
-  XCircle
+  XCircle,
+  Eye,
+  Download,
+  X,
+  Info
 } from "lucide-react";
 
 export default function AdminRfqDetailPage({
@@ -51,6 +55,7 @@ export default function AdminRfqDetailPage({
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [showRejectModal, setShowRejectModal] = useState(false);
   const [rejectReasonInput, setRejectReasonInput] = useState("");
+  const [previewImage, setPreviewImage] = useState<{ src: string; title: string; filename?: string; isCustom?: boolean } | null>(null);
 
   // UX & Loading State
   const [loading, setLoading] = useState(true);
@@ -312,62 +317,214 @@ export default function AdminRfqDetailPage({
 
                   const targetPrice = Number(item.targetPrice ?? item.unitPrice ?? 0);
                   const lineTotal = targetPrice * (item.quantity || 0);
+                  const refImages = Array.isArray(item.referenceImages)
+                    ? item.referenceImages
+                    : Array.isArray(item.reference_images)
+                    ? item.reference_images
+                    : [];
+                  const catalogImg = item.catalogImage || item.catalog_image || (!item.hasCustomImages && item.image ? item.image : null);
 
                   return (
-                    <div key={item.id || `item-${idx}`} className="py-4 flex items-start sm:items-center gap-4 text-xs">
-                      {/* Thumbnail Image — Canonical 3:4 */}
-                      <div className="w-14 aspect-[3/4] rounded-xl bg-secondary shrink-0 border border-border/50 overflow-hidden flex items-center justify-center relative">
-                        {item.image ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={item.image}
-                            alt={item.productName}
-                            className="w-full h-full object-contain p-0.5"
-                            loading="lazy"
-                          />
-                        ) : (
-                          <ImageIcon size={18} className="text-muted-foreground/50" />
-                        )}
-                      </div>
-
-                      {/* Product Details & Package Assortment */}
-                      <div className="flex-1 min-w-0 space-y-1">
-                        <span className="font-bold text-foreground block truncate text-sm">
-                          {item.productName}
-                        </span>
-
-                        <div className="flex items-center gap-2 flex-wrap text-muted-foreground font-mono text-[11px]">
-                          <span>SKU: {item.sku || "—"}</span>
-                          {item.selectedSize && <span>• Size: {item.selectedSize}</span>}
-                          {item.selectedColor && <span>• Color: {item.selectedColor}</span>}
-                          {item.brand && <span>• Brand: {item.brand}</span>}
+                    <div
+                      key={item.id || `item-${idx}`}
+                      data-testid={`admin-rfq-item-${item.id || idx}`}
+                      className="py-5 space-y-4"
+                    >
+                      {/* Product Details Row */}
+                      <div className="flex items-start sm:items-center gap-4 text-xs">
+                        {/* Catalog Thumbnail Image — Canonical 3:4 */}
+                        <div className="w-16 aspect-[3/4] rounded-xl bg-secondary shrink-0 border border-border/50 overflow-hidden flex items-center justify-center relative group shadow-2xs">
+                          {catalogImg ? (
+                            <>
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={catalogImg}
+                                alt={item.productName}
+                                className="w-full h-full object-contain p-0.5 cursor-pointer transition-transform group-hover:scale-105"
+                                loading="lazy"
+                                onClick={() =>
+                                  setPreviewImage({
+                                    src: catalogImg,
+                                    title: `${item.productName} (Catalog Photo)`,
+                                    filename: "catalog_image",
+                                    isCustom: false,
+                                  })
+                                }
+                              />
+                              <span
+                                data-testid="badge-admin-catalog"
+                                className="absolute top-1 right-1 px-1 py-0.2 rounded text-[7px] font-bold uppercase tracking-wider bg-slate-200/90 dark:bg-slate-700/90 text-slate-700 dark:text-slate-300"
+                              >
+                                Catalog
+                              </span>
+                              <button
+                                type="button"
+                                aria-label="Preview catalog image"
+                                onClick={() =>
+                                  setPreviewImage({
+                                    src: catalogImg,
+                                    title: `${item.productName} (Catalog Photo)`,
+                                    filename: "catalog_image",
+                                    isCustom: false,
+                                  })
+                                }
+                                className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity cursor-pointer"
+                              >
+                                <Eye size={14} />
+                              </button>
+                            </>
+                          ) : (
+                            <ImageIcon size={18} className="text-muted-foreground/50" />
+                          )}
                         </div>
 
-                        {/* Wholesale Package Assortment / Size Matrix */}
-                        {Array.isArray(breakdown) && breakdown.length > 0 && (
-                          <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[10px]">
-                            <span className="text-muted-foreground font-bold uppercase">Size Matrix:</span>
-                            {breakdown.map((bd, bIdx) => (
-                              <span
-                                key={bIdx}
-                                className="bg-secondary/80 px-1.5 py-0.5 rounded border border-border/60 font-mono text-muted-foreground"
-                              >
-                                {bd.size}: <strong className="text-foreground">{bd.quantity}</strong>
-                              </span>
-                            ))}
+                        {/* Product Details & Package Assortment */}
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <span className="font-bold text-foreground block truncate text-sm">
+                            {item.productName}
+                          </span>
+
+                          <div className="flex items-center gap-2 flex-wrap text-muted-foreground font-mono text-[11px]">
+                            <span>SKU: {item.sku || "—"}</span>
+                            {item.selectedSize && <span>• Size: {item.selectedSize}</span>}
+                            {item.selectedColor && <span>• Color: {item.selectedColor}</span>}
+                            {item.brand && <span>• Brand: {item.brand}</span>}
+                          </div>
+
+                          {/* Wholesale Package Assortment / Size Matrix */}
+                          {Array.isArray(breakdown) && breakdown.length > 0 && (
+                            <div className="flex items-center gap-1.5 flex-wrap pt-1 text-[10px]">
+                              <span className="text-muted-foreground font-bold uppercase">Size Matrix:</span>
+                              {breakdown.map((bd, bIdx) => (
+                                <span
+                                  key={bIdx}
+                                  className="bg-secondary/80 px-1.5 py-0.5 rounded border border-border/60 font-mono text-muted-foreground"
+                                >
+                                  {bd.size}: <strong className="text-foreground">{bd.quantity}</strong>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="text-muted-foreground font-mono text-xs pt-0.5">
+                            Target: ${targetPrice.toFixed(2)} × {item.quantity} units = <span className="font-bold text-foreground">${lineTotal.toFixed(2)}</span>
+                          </div>
+                        </div>
+
+                        {/* Quantity */}
+                        <div className="text-right shrink-0">
+                          <span className="font-mono font-bold text-foreground text-sm block">
+                            {item.quantity.toLocaleString()} pcs
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* ─── DEDICATED CUSTOMER REFERENCE IMAGES SECTION ─── */}
+                      <div className="pt-2 sm:pl-20 border-t border-border/40 space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                            <ImageIcon size={13} className="text-primary" />
+                            <span>Customer Reference Images</span>
+                          </span>
+                          <span className="text-[10px] font-mono text-muted-foreground">
+                            {refImages.length} attached
+                          </span>
+                        </div>
+
+                        {refImages.length === 0 ? (
+                          <div
+                            data-testid={`admin-rfq-reference-empty-${item.id || idx}`}
+                            className="p-3 rounded-xl bg-secondary/30 border border-border/50 text-xs text-muted-foreground italic flex items-center gap-2"
+                          >
+                            <Info size={14} className="shrink-0 text-muted-foreground" />
+                            <span>No customer reference images were uploaded for this item.</span>
+                          </div>
+                        ) : (
+                          <div
+                            data-testid={`admin-rfq-reference-gallery-${item.id || idx}`}
+                            className="flex flex-wrap gap-3 pt-1"
+                          >
+                            {refImages.map((refImg: any, rIdx: number) => {
+                              const refUrl = typeof refImg === "string" ? refImg : refImg.url;
+                              const refFilename =
+                                (typeof refImg === "object" ? refImg.originalFilename || refImg.filename : null) ||
+                                (typeof refUrl === "string" ? refUrl.split("/").pop() : `reference_${rIdx + 1}`);
+
+                              return (
+                                <div
+                                  key={refImg.id || `admin_ref_${rIdx}`}
+                                  data-testid={`admin-rfq-reference-card-${item.id || idx}-${rIdx}`}
+                                  className="w-24 rounded-xl border border-border bg-card p-1.5 flex flex-col items-center gap-1.5 shadow-2xs group relative"
+                                >
+                                  <div className="w-full h-20 rounded-lg overflow-hidden bg-secondary/40 relative flex items-center justify-center">
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={refUrl}
+                                      alt={refFilename}
+                                      className="w-full h-full object-cover cursor-pointer transition-transform group-hover:scale-105"
+                                      onClick={() =>
+                                        setPreviewImage({
+                                          src: refUrl,
+                                          title: `${item.productName} — Reference #${rIdx + 1}`,
+                                          filename: refFilename,
+                                          isCustom: true,
+                                        })
+                                      }
+                                    />
+                                    <span className="absolute top-1 left-1 px-1 py-0.2 rounded text-[8px] font-bold bg-amber-500 text-slate-950 shadow-xs">
+                                      #{rIdx + 1}
+                                    </span>
+                                    {/* Hover overlay with Lightbox & Download */}
+                                    <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1.5 transition-opacity">
+                                      <button
+                                        type="button"
+                                        aria-label="Preview image full size"
+                                        onClick={() =>
+                                          setPreviewImage({
+                                            src: refUrl,
+                                            title: `${item.productName} — Reference #${rIdx + 1}`,
+                                            filename: refFilename,
+                                            isCustom: true,
+                                          })
+                                        }
+                                        className="p-1 rounded-full bg-slate-800 text-white hover:bg-slate-700 transition-colors cursor-pointer"
+                                        title="View full size"
+                                      >
+                                        <Eye size={12} />
+                                      </button>
+                                      <a
+                                        href={refUrl}
+                                        download={refFilename}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="p-1 rounded-full bg-slate-800 text-primary hover:bg-slate-700 transition-colors cursor-pointer"
+                                        title="Download reference image"
+                                      >
+                                        <Download size={12} />
+                                      </a>
+                                    </div>
+                                  </div>
+
+                                  <div className="w-full text-center">
+                                    <span className="block truncate text-[10px] font-mono text-muted-foreground" title={refFilename}>
+                                      {refFilename}
+                                    </span>
+                                    <a
+                                      href={refUrl}
+                                      download={refFilename}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="mt-1 w-full text-center py-0.5 text-[9px] font-bold text-primary hover:underline flex items-center justify-center gap-0.5 bg-secondary/50 rounded"
+                                    >
+                                      <Download size={9} />
+                                      <span>Download</span>
+                                    </a>
+                                  </div>
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
-
-                        <div className="text-muted-foreground font-mono text-xs pt-0.5">
-                          Target: ${targetPrice.toFixed(2)} × {item.quantity} units = <span className="font-bold text-foreground">${lineTotal.toFixed(2)}</span>
-                        </div>
-                      </div>
-
-                      {/* Quantity */}
-                      <div className="text-right shrink-0">
-                        <span className="font-mono font-bold text-foreground text-sm block">
-                          {item.quantity.toLocaleString()} pcs
-                        </span>
                       </div>
                     </div>
                   );
@@ -840,6 +997,63 @@ export default function AdminRfqDetailPage({
                     </>
                   )}
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Lightbox Image Preview Modal */}
+        {previewImage && (
+          <div
+            data-testid="admin-rfq-image-preview-modal"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-ink/75 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={() => setPreviewImage(null)}
+          >
+            <div
+              className="relative bg-card border border-border/80 rounded-2xl sm:rounded-3xl p-5 max-w-lg w-full shadow-2xl flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between w-full border-b border-border pb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm font-bold text-foreground truncate max-w-[260px]">
+                    {previewImage.title}
+                  </span>
+                  {previewImage.isCustom && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                      Customer Reference
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={previewImage.src}
+                    download={previewImage.filename || "reference-image"}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    title="Download full size image"
+                    aria-label="Download image"
+                  >
+                    <Download size={16} />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewImage(null)}
+                    className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    aria-label="Close image preview"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="w-full flex items-center justify-center p-3 bg-secondary/30 rounded-2xl max-h-[65vh] overflow-hidden border border-border/40">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewImage.src}
+                  alt={previewImage.title}
+                  className="max-h-[58vh] max-w-full object-contain rounded-xl shadow-xs"
+                />
               </div>
             </div>
           </div>

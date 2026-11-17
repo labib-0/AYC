@@ -14,6 +14,73 @@ class RfqResource extends JsonResource
     {
         $items = $this->whenLoaded('items', function () {
             return $this->items->map(function ($it) {
+                // Resolve customer reference attachments
+                $attachments = $it->relationLoaded('attachments') ? $it->attachments : $it->attachments()->get();
+                $refImages = [];
+
+                if ($attachments && $attachments->isNotEmpty()) {
+                    $refImages = $attachments->map(function ($att) {
+                        return [
+                            'id' => (string) $att->id,
+                            'url' => $att->url,
+                            'path' => $att->storage_path,
+                            'filename' => $att->filename,
+                            'originalFilename' => $att->original_filename ?: $att->filename,
+                            'original_filename' => $att->original_filename ?: $att->filename,
+                            'mimeType' => $att->mime_type,
+                            'mime_type' => $att->mime_type,
+                            'size' => $att->file_size ? (int) $att->file_size : null,
+                            'displayOrder' => (int) $att->display_order,
+                            'display_order' => (int) $att->display_order,
+                            'createdAt' => $att->created_at?->toISOString(),
+                        ];
+                    })->values()->all();
+                } elseif (!empty($it->reference_images) && is_array($it->reference_images)) {
+                    $refImages = array_map(function ($r, $idx) use ($it) {
+                        $url = is_array($r) ? ($r['url'] ?? '') : (string) $r;
+                        return [
+                            'id' => is_array($r) && isset($r['id']) ? (string) $r['id'] : "att_{$it->id}_{$idx}",
+                            'url' => $url,
+                            'path' => is_array($r) ? ($r['path'] ?? $r['storage_path'] ?? '') : '',
+                            'filename' => is_array($r) ? ($r['filename'] ?? basename($url)) : basename($url),
+                            'originalFilename' => is_array($r) ? ($r['original_filename'] ?? $r['originalFilename'] ?? basename($url)) : basename($url),
+                            'original_filename' => is_array($r) ? ($r['original_filename'] ?? $r['originalFilename'] ?? basename($url)) : basename($url),
+                            'mimeType' => is_array($r) ? ($r['mime_type'] ?? $r['mimeType'] ?? null) : null,
+                            'mime_type' => is_array($r) ? ($r['mime_type'] ?? $r['mimeType'] ?? null) : null,
+                            'size' => is_array($r) && isset($r['file_size']) ? (int) $r['file_size'] : (is_array($r) && isset($r['size']) ? (int) $r['size'] : null),
+                            'displayOrder' => is_array($r) && isset($r['display_order']) ? (int) $r['display_order'] : $idx,
+                            'display_order' => is_array($r) && isset($r['display_order']) ? (int) $r['display_order'] : $idx,
+                        ];
+                    }, $it->reference_images, array_keys($it->reference_images));
+                } elseif (!empty($it->image_url) && str_contains($it->image_url, 'rfq/reference-images/')) {
+                    // Legacy single custom reference image
+                    $refImages = [
+                        [
+                            'id' => "legacy_{$it->id}",
+                            'url' => $it->image_url,
+                            'path' => str_replace('/storage/', '', parse_url($it->image_url, PHP_URL_PATH) ?? $it->image_url),
+                            'filename' => basename($it->image_url),
+                            'originalFilename' => basename($it->image_url),
+                            'original_filename' => basename($it->image_url),
+                            'displayOrder' => 0,
+                            'display_order' => 0,
+                        ],
+                    ];
+                }
+
+                // Resolve catalog product image
+                $catalogImg = null;
+                if ($it->relationLoaded('product') && $it->product) {
+                    $catalogImg = $it->product->relationLoaded('images') && $it->product->images->isNotEmpty()
+                        ? $it->product->images->first()->url
+                        : ($it->product->image_url ?: null);
+                }
+
+                // If image_url was explicitly a catalog product image (not under rfq/reference-images/)
+                if (!$catalogImg && !empty($it->image_url) && !str_contains($it->image_url, 'rfq/reference-images/')) {
+                    $catalogImg = $it->image_url;
+                }
+
                 return [
                     'id' => (string) $it->id,
                     'productId' => $it->product_id ? (string) $it->product_id : null,
@@ -24,8 +91,14 @@ class RfqResource extends JsonResource
                     'product_slug' => $it->product_slug,
                     'brand' => $it->brand,
                     'sku' => $it->sku,
-                    'image' => $it->image_url ?: '/placeholder.jpg',
-                    'image_url' => $it->image_url ?: '/placeholder.jpg',
+                    'catalogImage' => $catalogImg,
+                    'catalog_image' => $catalogImg,
+                    'referenceImages' => $refImages,
+                    'reference_images' => $refImages,
+                    'hasCustomImages' => !empty($refImages),
+                    'has_custom_images' => !empty($refImages),
+                    'image' => !empty($refImages) ? $refImages[0]['url'] : ($catalogImg ?: '/placeholder.jpg'),
+                    'image_url' => !empty($refImages) ? $refImages[0]['url'] : ($catalogImg ?: '/placeholder.jpg'),
                     'selectedColor' => $it->selected_color,
                     'selected_color' => $it->selected_color,
                     'selectedSize' => $it->selected_size,

@@ -196,6 +196,22 @@ export type RfqStatus =
   | "CONVERTED_TO_ORDER" 
   | "CANCELLED";
 
+export interface RfqReferenceImage {
+  id?: string;
+  url: string;
+  path?: string;
+  filename?: string;
+  originalFilename?: string;
+  original_filename?: string;
+  mimeType?: string;
+  mime_type?: string;
+  size?: number;
+  displayOrder?: number;
+  display_order?: number;
+  altText?: string;
+  createdAt?: string;
+}
+
 export interface RfqItem {
   id: string;
   productId: string;
@@ -206,6 +222,11 @@ export interface RfqItem {
   image: string;
   customImage?: string;
   originalImage?: string;
+  catalogImage?: string;
+  catalog_image?: string;
+  referenceImages?: RfqReferenceImage[];
+  reference_images?: RfqReferenceImage[];
+  hasCustomImages?: boolean;
   category?: string;
   audience?: string;
   selectedColor?: string;

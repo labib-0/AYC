@@ -27,6 +27,10 @@ import {
   ChevronRight,
   ExternalLink,
   MessageCircle,
+  Image as ImageIcon,
+  Eye,
+  Download,
+  X,
 } from "lucide-react";
 
 interface Props {
@@ -121,6 +125,7 @@ export default function CustomerRfqDetailPage({ params }: Props) {
   const [isSending, setIsSending] = useState(false);
   const [composerError, setComposerError] = useState<string | null>(null);
   const [messageSentSuccess, setMessageSentSuccess] = useState(false);
+  const [previewImage, setPreviewImage] = useState<{ src: string; title: string; filename?: string; isCustom?: boolean } | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const fetchRfqData = async (isBackground = false) => {
@@ -461,73 +466,197 @@ export default function CustomerRfqDetailPage({ params }: Props) {
 
         <div className="divide-y divide-slate-100 dark:divide-white/5">
           {rfq.items && rfq.items.length > 0 ? (
-            rfq.items.map((item, idx) => (
-              <div
-                key={item.id || idx}
-                className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-16 aspect-[3/4] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 shrink-0 p-1 flex items-center justify-center">
-                    {item.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.image}
-                        alt={item.productName}
-                        className="w-full h-full object-contain"
-                      />
+            rfq.items.map((item, idx) => {
+              const refImages = Array.isArray(item.referenceImages)
+                ? item.referenceImages
+                : Array.isArray(item.reference_images)
+                ? item.reference_images
+                : [];
+              const catalogImg = item.catalogImage || item.catalog_image || (!item.hasCustomImages && item.image ? item.image : null);
+
+              return (
+                <div
+                  key={item.id || idx}
+                  data-testid={`customer-rfq-item-${item.id || idx}`}
+                  className="py-5 space-y-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {/* Catalog Thumbnail */}
+                      <div className="w-16 aspect-[3/4] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 shrink-0 p-1 flex items-center justify-center relative group">
+                        {catalogImg ? (
+                          <>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={catalogImg}
+                              alt={item.productName}
+                              className="w-full h-full object-contain cursor-pointer transition-transform group-hover:scale-105"
+                              onClick={() =>
+                                setPreviewImage({
+                                  src: catalogImg,
+                                  title: `${item.productName} (Catalog Image)`,
+                                  filename: "catalog_image",
+                                  isCustom: false,
+                                })
+                              }
+                            />
+                            <span className="absolute top-1 right-1 px-1 py-0.2 rounded text-[7px] font-bold uppercase tracking-wider bg-slate-200/90 dark:bg-slate-700/90 text-slate-700 dark:text-slate-300">
+                              Catalog
+                            </span>
+                            <button
+                              type="button"
+                              aria-label="Preview catalog image"
+                              onClick={() =>
+                                setPreviewImage({
+                                  src: catalogImg,
+                                  title: `${item.productName} (Catalog Image)`,
+                                  filename: "catalog_image",
+                                  isCustom: false,
+                                })
+                              }
+                              className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity cursor-pointer"
+                            >
+                              <Eye size={14} />
+                            </button>
+                          </>
+                        ) : (
+                          <div className="w-full h-full flex items-center justify-center text-slate-300 dark:text-slate-600">
+                            <Package size={24} />
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {item.productName}
+                        </h3>
+                        {item.brand && (
+                          <p className="text-xs text-amber-600 dark:text-amber-400 font-semibold">
+                            {item.brand}
+                          </p>
+                        )}
+                        {item.sku && (
+                          <p className="text-[0.6875rem] font-mono text-slate-400">
+                            SKU: {item.sku}
+                          </p>
+                        )}
+
+                        {/* Specs / Notes */}
+                        <div className="flex flex-wrap gap-2 mt-1.5 text-[0.6875rem] text-slate-500">
+                          {item.selectedColor && <span>Color: {item.selectedColor}</span>}
+                          {item.selectedSize && (
+                            <span>{item.selectedSize === "Assorted" ? "Assortment: Universal Package" : `Size: ${item.selectedSize}`}</span>
+                          )}
+                          {item.assortedSizesNotes && (
+                            <span className="italic">Sizes: {item.assortedSizesNotes}</span>
+                          )}
+                          {item.assortedColorsNotes && (
+                            <span className="italic">Colors: {item.assortedColorsNotes}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center text-right shrink-0">
+                      <div className="text-xs text-slate-500">
+                        <span>Requested Quantity:</span>
+                      </div>
+                      <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
+                        {item.quantity?.toLocaleString() || 0} pcs
+                      </div>
+                      {item.targetPrice ? (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          Target: <span className="font-bold text-emerald-600">{formatUSD(item.targetPrice)}</span>/pc
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  {/* Customer Reference Images Section */}
+                  <div className="pt-2 sm:pl-20 border-t border-slate-100 dark:border-white/5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                        <ImageIcon size={13} className="text-amber-600 dark:text-amber-400" />
+                        <span>Customer Reference Images</span>
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-400">
+                        {refImages.length} attached
+                      </span>
+                    </div>
+
+                    {refImages.length === 0 ? (
+                      <p className="text-xs text-slate-400 italic">
+                        No customer reference images were uploaded for this item.
+                      </p>
                     ) : (
-                      <div className="w-full h-full flex items-center justify-center text-slate-300 dark:text-slate-600">
-                        <Package size={24} />
+                      <div className="flex flex-wrap gap-3 pt-1">
+                        {refImages.map((refImg: any, rIdx: number) => {
+                          const refUrl = typeof refImg === "string" ? refImg : refImg.url;
+                          const refFilename =
+                            (typeof refImg === "object" ? refImg.originalFilename || refImg.filename : null) ||
+                            (typeof refUrl === "string" ? refUrl.split("/").pop() : `reference_${rIdx + 1}`);
+
+                          return (
+                            <div
+                              key={refImg.id || `cust_ref_${rIdx}`}
+                              className="w-20 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-slate-800/50 p-1 flex flex-col items-center gap-1 shadow-2xs group relative"
+                            >
+                              <div className="w-full h-18 rounded-lg overflow-hidden bg-slate-200 dark:bg-slate-700 relative flex items-center justify-center">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                <img
+                                  src={refUrl}
+                                  alt={refFilename}
+                                  className="w-full h-full object-cover cursor-pointer transition-transform group-hover:scale-105"
+                                  onClick={() =>
+                                    setPreviewImage({
+                                      src: refUrl,
+                                      title: `${item.productName} — Reference #${rIdx + 1}`,
+                                      filename: refFilename,
+                                      isCustom: true,
+                                    })
+                                  }
+                                />
+                                <span className="absolute top-1 left-1 px-1 py-0.2 rounded text-[7px] font-bold bg-amber-500 text-slate-950">
+                                  #{rIdx + 1}
+                                </span>
+                                <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1 transition-opacity">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setPreviewImage({
+                                        src: refUrl,
+                                        title: `${item.productName} — Reference #${rIdx + 1}`,
+                                        filename: refFilename,
+                                        isCustom: true,
+                                      })
+                                    }
+                                    className="p-1 rounded-full bg-slate-800 text-white hover:bg-slate-700 cursor-pointer"
+                                  >
+                                    <Eye size={11} />
+                                  </button>
+                                  <a
+                                    href={refUrl}
+                                    download={refFilename}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="p-1 rounded-full bg-slate-800 text-amber-400 hover:bg-slate-700 cursor-pointer"
+                                  >
+                                    <Download size={11} />
+                                  </a>
+                                </div>
+                              </div>
+                              <span className="block truncate text-[9px] font-mono text-slate-400 w-full text-center" title={refFilename}>
+                                {refFilename}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
-
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {item.productName}
-                    </h3>
-                    {item.brand && (
-                      <p className="text-xs text-amber-600 dark:text-amber-400 font-semibold">
-                        {item.brand}
-                      </p>
-                    )}
-                    {item.sku && (
-                      <p className="text-[0.6875rem] font-mono text-slate-400">
-                        SKU: {item.sku}
-                      </p>
-                    )}
-
-                    {/* Specs / Notes */}
-                    <div className="flex flex-wrap gap-2 mt-1.5 text-[0.6875rem] text-slate-500">
-                      {item.selectedColor && <span>Color: {item.selectedColor}</span>}
-                      {item.selectedSize && (
-                        <span>{item.selectedSize === "Assorted" ? "Assortment: Universal Package" : `Size: ${item.selectedSize}`}</span>
-                      )}
-                      {item.assortedSizesNotes && (
-                        <span className="italic">Sizes: {item.assortedSizesNotes}</span>
-                      )}
-                      {item.assortedColorsNotes && (
-                        <span className="italic">Colors: {item.assortedColorsNotes}</span>
-                      )}
-                    </div>
-                  </div>
                 </div>
-
-                <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center text-right shrink-0">
-                  <div className="text-xs text-slate-500">
-                    <span>Requested Quantity:</span>
-                  </div>
-                  <div className="text-sm sm:text-base font-black text-slate-900 dark:text-white">
-                    {item.quantity?.toLocaleString() || 0} pcs
-                  </div>
-                  {item.targetPrice ? (
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Target: <span className="font-bold text-emerald-600">{formatUSD(item.targetPrice)}</span>/pc
-                    </p>
-                  ) : null}
-                </div>
-              </div>
-            ))
+              );
+            })
           ) : (
             <p className="text-xs text-slate-400 py-4">No product styles specified in this RFQ.</p>
           )}
@@ -797,6 +926,63 @@ export default function CustomerRfqDetailPage({ params }: Props) {
           <p className="text-xs text-slate-400 py-2">No milestone events recorded yet.</p>
         )}
       </div>
+
+      {/* Lightbox Image Preview Modal */}
+      {previewImage && (
+        <div
+          data-testid="customer-rfq-image-preview-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-xs animate-in fade-in duration-200"
+          onClick={() => setPreviewImage(null)}
+        >
+          <div
+            className="relative bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl sm:rounded-3xl p-5 max-w-lg w-full shadow-2xl flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between w-full border-b border-slate-100 dark:border-white/10 pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-sm font-bold text-slate-900 dark:text-white truncate max-w-[260px]">
+                  {previewImage.title}
+                </span>
+                {previewImage.isCustom && (
+                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                    Customer Reference
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <a
+                  href={previewImage.src}
+                  download={previewImage.filename || "reference-image"}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                  title="Download full size image"
+                  aria-label="Download image"
+                >
+                  <Download size={16} />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImage(null)}
+                  className="p-1.5 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors cursor-pointer"
+                  aria-label="Close image preview"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="w-full flex items-center justify-center p-3 bg-slate-50 dark:bg-slate-800/40 rounded-2xl max-h-[65vh] overflow-hidden border border-slate-200 dark:border-white/5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={previewImage.src}
+                alt={previewImage.title}
+                className="max-h-[58vh] max-w-full object-contain rounded-xl shadow-xs"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

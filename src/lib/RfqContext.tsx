@@ -1,7 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect } from "react";
-import { RfqItem, B2BProductInput } from "@/types/b2b";
+import { RfqItem, B2BProductInput, RfqReferenceImage } from "@/types/b2b";
 import { Product } from "@/types";
 import { mockStore } from "@/lib/mock-data/mock-store";
 
@@ -23,6 +23,10 @@ interface RfqContextType {
   updateRfqItemQuantity: (itemId: string, quantity: number) => void;
   updateRfqItemNotes: (itemId: string, notes: string) => void;
   updateRfqItemImage: (itemId: string, customImage: string | null) => void;
+  addRfqItemReferenceImages: (itemId: string, images: RfqReferenceImage[]) => void;
+  removeRfqItemReferenceImage: (itemId: string, index: number) => void;
+  replaceRfqItemReferenceImage: (itemId: string, index: number, image: RfqReferenceImage) => void;
+  setRfqItemReferenceImages: (itemId: string, images: RfqReferenceImage[]) => void;
   clearRfq: () => void;
   totalRfqCount: number;
 }
@@ -92,6 +96,7 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
     const resolvedName = canonical?.name || product.name;
     const resolvedSlug = canonical?.slug || product.slug;
 
+    const catalogImg = images[0] || "/placeholder.jpg";
     const newItem: RfqItem = {
       id: `item_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       productId: product.id || `prod_${Date.now()}`,
@@ -99,8 +104,13 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
       productSlug: resolvedSlug,
       brand: product.brand || "Ayaan",
       sku: product.sku || `SKU-${Date.now().toString(36).toUpperCase()}`,
-      image: images[0] || "/placeholder.jpg",
-      originalImage: images[0] || "/placeholder.jpg",
+      image: catalogImg,
+      catalogImage: catalogImg,
+      catalog_image: catalogImg,
+      referenceImages: [],
+      reference_images: [],
+      hasCustomImages: false,
+      originalImage: catalogImg,
       category: (product as any).categoryName || (product as any).categoryId,
       audience: (product as any).audience,
       selectedColor: options?.color || (product as any).colorName || "Standard",
@@ -148,22 +158,109 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const addRfqItemReferenceImages = (itemId: string, newImages: RfqReferenceImage[]) => {
+    setRfqItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const existing = item.referenceImages || [];
+        const merged = [...existing, ...newImages].slice(0, 8); // Bounded to max 8 reference images
+        return {
+          ...item,
+          referenceImages: merged,
+          reference_images: merged,
+          hasCustomImages: merged.length > 0,
+          customImage: merged[0]?.url,
+          image: merged[0]?.url || item.catalogImage || item.originalImage || item.image,
+        };
+      })
+    );
+  };
+
+  const removeRfqItemReferenceImage = (itemId: string, index: number) => {
+    setRfqItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const existing = item.referenceImages || [];
+        const filtered = existing.filter((_, idx) => idx !== index);
+        return {
+          ...item,
+          referenceImages: filtered,
+          reference_images: filtered,
+          hasCustomImages: filtered.length > 0,
+          customImage: filtered[0]?.url,
+          image: filtered[0]?.url || item.catalogImage || item.originalImage || item.image,
+        };
+      })
+    );
+  };
+
+  const replaceRfqItemReferenceImage = (itemId: string, index: number, image: RfqReferenceImage) => {
+    setRfqItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const existing = [...(item.referenceImages || [])];
+        if (index >= 0 && index < existing.length) {
+          existing[index] = image;
+        } else {
+          existing.push(image);
+        }
+        return {
+          ...item,
+          referenceImages: existing,
+          reference_images: existing,
+          hasCustomImages: existing.length > 0,
+          customImage: existing[0]?.url,
+          image: existing[0]?.url || item.catalogImage || item.originalImage || item.image,
+        };
+      })
+    );
+  };
+
+  const setRfqItemReferenceImages = (itemId: string, images: RfqReferenceImage[]) => {
+    setRfqItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const bounded = images.slice(0, 8);
+        return {
+          ...item,
+          referenceImages: bounded,
+          reference_images: bounded,
+          hasCustomImages: bounded.length > 0,
+          customImage: bounded[0]?.url,
+          image: bounded[0]?.url || item.catalogImage || item.originalImage || item.image,
+        };
+      })
+    );
+  };
+
   const updateRfqItemImage = (itemId: string, customImage: string | null) => {
     setRfqItems((prev) =>
       prev.map((item) => {
         if (item.id !== itemId) return item;
-        const original = item.originalImage || item.image;
+        const original = item.catalogImage || item.originalImage || item.image;
         if (customImage === null) {
           return {
             ...item,
             customImage: undefined,
+            referenceImages: [],
+            reference_images: [],
+            hasCustomImages: false,
             image: original,
           };
         }
+        const refObj: RfqReferenceImage = {
+          id: `img_${Date.now()}`,
+          url: customImage,
+          filename: customImage.split("/").pop() || "reference_image",
+          displayOrder: 0,
+        };
         return {
           ...item,
           originalImage: original,
           customImage: customImage,
+          referenceImages: [refObj],
+          reference_images: [refObj],
+          hasCustomImages: true,
           image: customImage,
         };
       })
@@ -186,6 +283,10 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
         updateRfqItemQuantity,
         updateRfqItemNotes,
         updateRfqItemImage,
+        addRfqItemReferenceImages,
+        removeRfqItemReferenceImage,
+        replaceRfqItemReferenceImage,
+        setRfqItemReferenceImages,
         clearRfq,
         totalRfqCount,
       }}

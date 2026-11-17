@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class QuoteItem extends Model
 {
@@ -18,6 +19,7 @@ class QuoteItem extends Model
         'brand',
         'sku',
         'image_url',
+        'reference_images',
         'selected_color',
         'selected_size',
         'quantity',
@@ -32,6 +34,7 @@ class QuoteItem extends Model
         'moq' => 'integer',
         'unit_price' => 'decimal:2',
         'target_price' => 'decimal:2',
+        'reference_images' => 'array',
     ];
 
     public function quote(): BelongsTo
@@ -42,5 +45,10 @@ class QuoteItem extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
+    }
+
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(QuoteItemAttachment::class, 'quote_item_id')->orderBy('display_order');
     }
 }

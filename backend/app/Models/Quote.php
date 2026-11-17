@@ -47,6 +47,11 @@ class Quote extends Model
         return $this->hasMany(QuoteItem::class);
     }
 
+    public function attachments(): HasMany
+    {
+        return $this->hasMany(QuoteItemAttachment::class, 'quote_id');
+    }
+
     public function messages(): HasMany
     {
         return $this->hasMany(RfqMessage::class, 'quote_id');

@@ -23,8 +23,12 @@ import {
   X,
   Upload,
   Eye,
-  RotateCcw
+  RotateCcw,
+  ImageIcon,
+  Download,
+  RefreshCw
 } from "lucide-react";
+import { RfqReferenceImage } from "@/types/b2b";
 import BUSINESS_PROFILE, { getWhatsAppUrl } from "@/config/business-profile";
 
 const COUNTRIES = [
@@ -90,40 +94,80 @@ export function isValidFutureCalendarDate(dateStr: string): { valid: boolean; re
 export default function RfqPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const { rfqItems, addToRfq, removeFromRfq, updateRfqItemQuantity, updateRfqItemImage, clearRfq } = useRfq();
+  const {
+    rfqItems,
+    addToRfq,
+    removeFromRfq,
+    updateRfqItemQuantity,
+    updateRfqItemImage,
+    addRfqItemReferenceImages,
+    removeRfqItemReferenceImage,
+    replaceRfqItemReferenceImage,
+    setRfqItemReferenceImages,
+    clearRfq,
+  } = useRfq();
 
   // Reference image upload, preview & error state
   const [previewImage, setPreviewImage] = useState<{ src: string; title: string; isCustom: boolean } | null>(null);
   const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const [replaceTarget, setReplaceTarget] = useState<{ itemId: string; index: number } | null>(null);
+  const [dragOverItemId, setDragOverItemId] = useState<string | null>(null);
   const fileInputRefs = useRef<{ [itemId: string]: HTMLInputElement | null }>({});
+  const replaceInputRefs = useRef<{ [itemId: string]: HTMLInputElement | null }>({});
 
-  const handleImageUpload = async (itemId: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleImageUpload = async (
+    itemId: string,
+    fileList: FileList | File[] | null,
+    replaceIndex?: number
+  ) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
 
-    // 5MB limit validation
     const MAX_SIZE = 5 * 1024 * 1024;
-    if (file.size > MAX_SIZE) {
-      setImageUploadError("Reference image exceeds 5MB limit. Please upload an image under 5MB.");
-      e.target.value = "";
-      return;
+    const validMimes = ["image/jpeg", "image/png", "image/webp"];
+
+    // Validate size and format
+    for (const f of files) {
+      if (f.size > MAX_SIZE) {
+        setImageUploadError("Reference image exceeds 5MB limit. Please upload an image under 5MB.");
+        return;
+      }
+      if (!validMimes.includes(f.type)) {
+        setImageUploadError("Unsupported image format. Please upload a PNG, JPG, or WebP image.");
+        return;
+      }
     }
 
-    // MIME / extension validation
-    const validMimes = ["image/jpeg", "image/png", "image/webp"];
-    if (!validMimes.includes(file.type)) {
-      setImageUploadError("Unsupported image format. Please upload a PNG, JPG, or WebP image.");
-      e.target.value = "";
-      return;
+    const currentItem = rfqItems.find((it) => it.id === itemId);
+    const existingRefImages = currentItem?.referenceImages || [];
+
+    if (replaceIndex === undefined) {
+      if (existingRefImages.length >= 8) {
+        setImageUploadError("Maximum 8 reference images per product line item reached.");
+        return;
+      }
     }
 
     setImageUploadError(null);
 
-    // If authenticated customer, upload to server directly for durable storage
+    // Limit files to remaining capacity
+    const slotsAvailable = replaceIndex !== undefined ? 1 : Math.max(0, 8 - existingRefImages.length);
+    const filesToUpload = files.slice(0, slotsAvailable);
+    if (files.length > slotsAvailable && replaceIndex === undefined) {
+      setImageUploadError(`Only ${slotsAvailable} image(s) could be added. Maximum 8 images per product.`);
+    }
+
+    if (filesToUpload.length === 0) return;
+
+    let processedImages: RfqReferenceImage[] = [];
+
+    // If authenticated customer, upload to backend directly for durable storage
     if (user) {
       try {
         const formData = new FormData();
-        formData.append("image", file);
+        filesToUpload.forEach((file) => {
+          formData.append("images[]", file);
+        });
         const res = await fetch("/api/v1/rfq/upload-image", {
           method: "POST",
           headers: {
@@ -132,12 +176,21 @@ export default function RfqPage() {
           },
           body: formData,
         });
+
         if (res.ok) {
           const json = await res.json();
-          if (json.data?.url) {
-            updateRfqItemImage(itemId, json.data.url);
-            e.target.value = "";
-            return;
+          const serverImages = json.data?.images;
+          if (Array.isArray(serverImages) && serverImages.length > 0) {
+            processedImages = serverImages.map((sImg: any, idx: number) => ({
+              id: `ref_${Date.now()}_${idx}`,
+              url: sImg.url,
+              path: sImg.path,
+              filename: sImg.filename,
+              originalFilename: sImg.originalFilename || sImg.filename,
+              mimeType: sImg.mimeType,
+              size: sImg.size,
+              displayOrder: (existingRefImages.length || 0) + idx,
+            }));
           }
         }
       } catch (err) {
@@ -145,16 +198,59 @@ export default function RfqPage() {
       }
     }
 
-    // Fallback: local FileReader data URL (which will be persisted upon submit)
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const dataUrl = event.target?.result as string;
-      if (dataUrl) {
-        updateRfqItemImage(itemId, dataUrl);
+    // Fallback: local FileReader data URL
+    if (processedImages.length === 0) {
+      const readers = filesToUpload.map(
+        (file, idx) =>
+          new Promise<RfqReferenceImage>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              resolve({
+                id: `ref_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                url: e.target?.result as string,
+                filename: file.name,
+                originalFilename: file.name,
+                mimeType: file.type,
+                size: file.size,
+                displayOrder: (existingRefImages.length || 0) + idx,
+              });
+            };
+            reader.readAsDataURL(file);
+          })
+      );
+      processedImages = await Promise.all(readers);
+    }
+
+    if (processedImages.length > 0) {
+      if (replaceIndex !== undefined && replaceIndex >= 0) {
+        replaceRfqItemReferenceImage(itemId, replaceIndex, processedImages[0]);
+      } else {
+        addRfqItemReferenceImages(itemId, processedImages);
       }
-    };
-    reader.readAsDataURL(file);
-    e.target.value = "";
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent, itemId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverItemId(itemId);
+  };
+
+  const handleDragLeave = (e: React.DragEvent, itemId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (dragOverItemId === itemId) {
+      setDragOverItemId(null);
+    }
+  };
+
+  const handleDrop = async (e: React.DragEvent, itemId: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOverItemId(null);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      await handleImageUpload(itemId, e.dataTransfer.files);
+    }
   };
 
   // Form State
@@ -346,6 +442,7 @@ export default function RfqPage() {
         items: finalItems.map((item) => ({
           ...item,
           image_url: item.image,
+          reference_images: item.referenceImages || [],
         })),
         formToken: formToken || undefined,
         website_url_hp: honeypot,
@@ -562,52 +659,51 @@ export default function RfqPage() {
                 <div className="space-y-4">
                   {rfqItems.map((item) => {
                     const isBelowMoq = item.quantity < item.moq;
+                    const refImages = item.referenceImages || [];
+                    const catalogImg = item.catalogImage || item.image || "/placeholder.jpg";
 
                     return (
                       <div
                         key={item.id}
-                        className="p-4 rounded-xl border border-border/70 bg-secondary/25 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between"
+                        data-testid={`rfq-item-${item.id}`}
+                        className={`p-4 sm:p-5 rounded-2xl border transition-colors ${
+                          dragOverItemId === item.id
+                            ? "border-primary bg-primary/5 shadow-md"
+                            : "border-border/70 bg-secondary/20"
+                        } space-y-4`}
                       >
-                        {/* Thumbnail, Badges, Image Actions & Details */}
-                        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                          {/* Interactive Thumbnail Container */}
-                          <div className="flex flex-col items-center gap-1.5 shrink-0">
-                            <div className="relative group w-16 h-20 rounded-lg bg-secondary/40 border border-border/50 p-1 flex items-center justify-center overflow-hidden">
+                        {/* ─── 1. CATALOG PRODUCT INFO & QUANTITY ROW ─── */}
+                        <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+                          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                            {/* Catalog Thumbnail Container */}
+                            <div className="relative group w-16 h-20 rounded-xl bg-card border border-border/60 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
-                                src={item.image}
+                                src={catalogImg}
                                 alt={item.productName}
                                 className="w-full h-full object-contain cursor-pointer transition-transform group-hover:scale-105"
                                 onClick={() =>
                                   setPreviewImage({
-                                    src: item.image,
-                                    title: item.productName,
-                                    isCustom: Boolean(item.customImage),
+                                    src: catalogImg,
+                                    title: `${item.productName} (Catalog Image)`,
+                                    isCustom: false,
                                   })
                                 }
                               />
-                              {/* Image Source Badge */}
-                              {item.customImage ? (
-                                <span
-                                  data-testid="badge-custom-reference"
-                                  className="absolute top-1 right-1 px-1 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-500 text-slate-950 shadow-xs"
-                                >
-                                  Ref
-                                </span>
-                              ) : (
-                                <span className="absolute top-1 right-1 px-1 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-slate-200/90 dark:bg-slate-700/90 text-slate-700 dark:text-slate-300">
-                                  Catalog
-                                </span>
-                              )}
-                              {/* Hover Preview Overlay */}
+                              <span
+                                data-testid="badge-catalog"
+                                className="absolute top-1 right-1 px-1 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-slate-200/90 dark:bg-slate-700/90 text-slate-700 dark:text-slate-300"
+                              >
+                                Catalog
+                              </span>
                               <button
                                 type="button"
-                                aria-label="Preview image"
+                                aria-label="Preview catalog image"
                                 onClick={() =>
                                   setPreviewImage({
-                                    src: item.image,
-                                    title: item.productName,
-                                    isCustom: Boolean(item.customImage),
+                                    src: catalogImg,
+                                    title: `${item.productName} (Catalog Image)`,
+                                    isCustom: false,
                                   })
                                 }
                                 className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity cursor-pointer"
@@ -616,107 +712,268 @@ export default function RfqPage() {
                               </button>
                             </div>
 
-                            {/* Hidden file input for reference upload */}
-                            <input
-                              type="file"
-                              ref={(el) => {
-                                fileInputRefs.current[item.id] = el;
-                              }}
-                              onChange={(e) => handleImageUpload(item.id, e)}
-                              accept="image/png,image/jpeg,image/webp"
-                              className="hidden"
-                            />
-
-                            {/* Reference Image Actions */}
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => fileInputRefs.current[item.id]?.click()}
-                                className="text-[10px] font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
-                                title={
-                                  item.customImage
-                                    ? "Replace custom reference photo (PNG, JPG, WebP <= 5MB)"
-                                    : "Upload custom reference photo (PNG, JPG, WebP <= 5MB)"
-                                }
-                              >
-                                <Upload size={10} />
-                                <span>{item.customImage ? "Replace" : "Upload Ref"}</span>
-                              </button>
-                              {item.customImage && (
-                                <button
-                                  type="button"
-                                  onClick={() => updateRfqItemImage(item.id, null)}
-                                  className="text-[10px] font-bold text-muted-foreground hover:text-destructive flex items-center gap-0.5 cursor-pointer transition-colors"
-                                  title="Restore original catalog product image"
-                                >
-                                  <RotateCcw size={9} />
-                                  <span>Reset</span>
-                                </button>
-                              )}
+                            <div className="min-w-0">
+                              <span className="text-xs font-bold uppercase tracking-wider text-primary block">
+                                {item.brand} • SKU: {item.sku || "N/A"}
+                              </span>
+                              <h3 className="text-sm font-bold text-foreground truncate max-w-[220px] sm:max-w-xs">
+                                {item.productName}
+                              </h3>
+                              <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-muted-foreground">
+                                <span>MOQ: <strong className="text-foreground">{item.moq} pcs</strong></span>
+                                {item.selectedSize && <span>• Size: <strong className="text-foreground">{item.selectedSize}</strong></span>}
+                                {item.selectedColor && <span>• Color: <strong className="text-foreground">{item.selectedColor}</strong></span>}
+                              </div>
+                              <span className="text-xs text-muted-foreground block mt-0.5">
+                                Wholesale Est: ${item.unitPrice?.toFixed(2)}/pc · {item.quantity.toLocaleString()} pcs total
+                              </span>
                             </div>
                           </div>
 
-                          <div className="min-w-0">
-                            <span className="text-xs font-bold uppercase tracking-wider text-primary block">
-                              {item.brand} • SKU: {item.sku}
-                            </span>
-                            <h3 className="text-sm font-bold text-foreground truncate max-w-[220px] sm:max-w-xs">
-                              {item.productName}
-                            </h3>
-                            <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-muted-foreground">
-                              <span>MOQ: <strong className="text-foreground">{item.moq} pcs</strong></span>
-                              {item.customImage && (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-                                  Custom Tech Pack / Photo Attached
+                          {/* Quantity Controls & Remove Item */}
+                          <div className="flex sm:flex-col items-end gap-2 self-stretch sm:self-auto justify-between sm:justify-center border-t sm:border-t-0 pt-3 sm:pt-0 border-border/50">
+                            <div className="flex items-center gap-2">
+                              <label className="text-xs font-semibold text-muted-foreground">Qty (PCS):</label>
+                              <div className="flex items-center border border-border rounded-lg h-7 bg-card">
+                                <button
+                                  type="button"
+                                  className="w-7 h-full flex items-center justify-center hover:bg-secondary rounded-l-lg transition-colors font-bold text-xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                                  onClick={() => updateRfqItemQuantity(item.id, Math.max(item.moq, item.quantity - item.moq))}
+                                  disabled={item.quantity <= item.moq}
+                                  aria-label="Decrease quantity"
+                                >
+                                  −
+                                </button>
+                                <span className="px-2 text-center text-xs font-bold tabular-nums">
+                                  {item.quantity.toLocaleString()}
                                 </span>
-                              )}
+                                <button
+                                  type="button"
+                                  className="w-7 h-full flex items-center justify-center hover:bg-secondary rounded-r-lg transition-colors font-bold text-xs cursor-pointer"
+                                  onClick={() => updateRfqItemQuantity(item.id, item.quantity + item.moq)}
+                                  aria-label="Increase quantity"
+                                >
+                                  +
+                                </button>
+                              </div>
+                              <span className="text-xs text-muted-foreground tabular-nums">pcs</span>
                             </div>
-                            <span className="text-xs text-muted-foreground block mt-0.5">
-                              Wholesale Est: ${item.unitPrice?.toFixed(2)}/pc · {item.quantity.toLocaleString()} pcs total
-                            </span>
+
+                            {isBelowMoq && (
+                              <span className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                                <AlertTriangle size={11} />
+                                Below MOQ ({item.moq})
+                              </span>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => removeFromRfq(item.id)}
+                              className="text-xs text-muted-foreground hover:text-destructive p-1 transition-colors cursor-pointer"
+                              title="Remove item from RFQ"
+                            >
+                              <Trash2 size={15} />
+                            </button>
                           </div>
                         </div>
 
-                        {/* Quantity & Actions */}
-                        <div className="flex sm:flex-col items-end gap-2 self-stretch sm:self-auto justify-between sm:justify-center border-t sm:border-t-0 pt-3 sm:pt-0 border-border/50">
-                          <div className="flex items-center gap-2">
-                            <label className="text-xs font-semibold text-muted-foreground">Qty (PCS):</label>
-                            <div className="flex items-center border border-border rounded-lg h-7 bg-card">
-                              <button
-                                type="button"
-                                className="w-7 h-full flex items-center justify-center hover:bg-secondary rounded-l-lg transition-colors font-bold text-xs disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
-                                onClick={() => updateRfqItemQuantity(item.id, Math.max(item.moq, item.quantity - item.moq))}
-                                disabled={item.quantity <= item.moq}
-                                aria-label="Decrease quantity"
-                              >−</button>
-                              <span className="px-2 text-center text-xs font-bold tabular-nums">
-                                {item.quantity.toLocaleString()}
+                        {/* ─── 2. DEDICATED CUSTOMER REFERENCE IMAGES SECTION ─── */}
+                        <div
+                          className="pt-3 border-t border-border/60"
+                          onDragOver={(e) => handleDragOver(e, item.id)}
+                          onDragLeave={(e) => handleDragLeave(e, item.id)}
+                          onDrop={(e) => handleDrop(e, item.id)}
+                        >
+                          <div className="flex items-center justify-between pb-2 mb-2">
+                            <div className="flex items-center gap-1.5">
+                              <ImageIcon size={14} className="text-primary" />
+                              <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                                Customer Reference Images
                               </span>
-                              <button
-                                type="button"
-                                className="w-7 h-full flex items-center justify-center hover:bg-secondary rounded-r-lg transition-colors font-bold text-xs cursor-pointer"
-                                onClick={() => updateRfqItemQuantity(item.id, item.quantity + item.moq)}
-                                aria-label="Increase quantity"
-                              >+</button>
                             </div>
-                            <span className="text-xs text-muted-foreground tabular-nums">pcs</span>
+                            <span className="text-[11px] font-mono text-muted-foreground">
+                              ({refImages.length}/8 images)
+                            </span>
                           </div>
 
-                          {isBelowMoq && (
-                            <span className="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
-                              <AlertTriangle size={11} />
-                              Below MOQ ({item.moq})
-                            </span>
-                          )}
+                          {/* Hidden Multi-file Input for Adding New Reference Images */}
+                          <input
+                            type="file"
+                            multiple
+                            ref={(el) => {
+                              fileInputRefs.current[item.id] = el;
+                            }}
+                            onChange={(e) => {
+                              if (e.target.files) {
+                                handleImageUpload(item.id, e.target.files);
+                                e.target.value = "";
+                              }
+                            }}
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            id={`rfq-file-input-${item.id}`}
+                          />
 
-                          <button
-                            type="button"
-                            onClick={() => removeFromRfq(item.id)}
-                            className="text-xs text-muted-foreground hover:text-destructive p-1 transition-colors cursor-pointer"
-                            title="Remove from RFQ"
-                          >
-                            <Trash2 size={15} />
-                          </button>
+                          {/* Hidden Single-file Input for Replacing an Image */}
+                          <input
+                            type="file"
+                            ref={(el) => {
+                              replaceInputRefs.current[item.id] = el;
+                            }}
+                            onChange={(e) => {
+                              if (e.target.files && replaceTarget?.itemId === item.id) {
+                                handleImageUpload(item.id, e.target.files, replaceTarget.index);
+                                e.target.value = "";
+                                setReplaceTarget(null);
+                              }
+                            }}
+                            accept="image/png,image/jpeg,image/webp"
+                            className="hidden"
+                            id={`rfq-replace-input-${item.id}`}
+                          />
+
+                          {/* CASE 1: EMPTY STATE — No Reference Images Uploaded */}
+                          {refImages.length === 0 ? (
+                            <div
+                              data-testid={`rfq-reference-empty-${item.id}`}
+                              onClick={() => fileInputRefs.current[item.id]?.click()}
+                              className="group p-4 rounded-xl border-2 border-dashed border-border/80 hover:border-primary/50 bg-secondary/10 hover:bg-secondary/20 transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-1.5"
+                            >
+                              <div className="p-2 rounded-full bg-secondary/60 text-muted-foreground group-hover:text-primary transition-colors">
+                                <Upload size={18} />
+                              </div>
+                              <p className="text-xs font-bold text-foreground">
+                                No reference images uploaded
+                              </p>
+                              <p className="text-[11px] text-muted-foreground max-w-sm">
+                                Optional — Upload product references, garment designs or tech-pack images
+                              </p>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  fileInputRefs.current[item.id]?.click();
+                                }}
+                                className="mt-1 px-3 py-1 rounded-lg bg-primary/10 hover:bg-primary/20 text-primary border border-primary/25 text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 cursor-pointer transition-colors shadow-2xs"
+                              >
+                                <Plus size={12} />
+                                <span>Upload Images</span>
+                              </button>
+                              <span className="text-[10px] text-muted-foreground/70">
+                                PNG, JPG, WebP up to 5MB each (max 8 images) • Drag & drop supported
+                              </span>
+                            </div>
+                          ) : (
+                            /* CASE 2: POPULATED STATE — Customer Reference Images Gallery */
+                            <div className="space-y-3" data-testid={`rfq-reference-gallery-${item.id}`}>
+                              <div className="flex flex-wrap gap-2.5 items-center">
+                                {refImages.map((refImg, rIdx) => (
+                                  <div
+                                    key={refImg.id || `ref_${rIdx}`}
+                                    data-testid={`rfq-reference-thumb-${item.id}-${rIdx}`}
+                                    className="relative group w-20 h-24 rounded-xl bg-card border border-border/70 overflow-hidden shadow-2xs shrink-0 flex items-center justify-center"
+                                  >
+                                    {/* Thumbnail Image */}
+                                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                                    <img
+                                      src={refImg.url}
+                                      alt={refImg.originalFilename || `Reference ${rIdx + 1}`}
+                                      className="w-full h-full object-cover cursor-pointer transition-transform group-hover:scale-105"
+                                      onClick={() =>
+                                        setPreviewImage({
+                                          src: refImg.url,
+                                          title: `${item.productName} — Reference #${rIdx + 1} (${refImg.originalFilename || refImg.filename || "Image"})`,
+                                          isCustom: true,
+                                        })
+                                      }
+                                    />
+
+                                    {/* Reference Index Badge */}
+                                    <span
+                                      data-testid="badge-custom-reference"
+                                      className="absolute top-1 left-1 px-1 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-500 text-slate-950 shadow-xs z-10"
+                                    >
+                                      #{rIdx + 1}
+                                    </span>
+
+                                    {/* Hover Actions Overlay */}
+                                    <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center gap-1.5 transition-opacity p-1">
+                                      {/* Preview (Lightbox) */}
+                                      <button
+                                        type="button"
+                                        aria-label="Preview reference image"
+                                        onClick={() =>
+                                          setPreviewImage({
+                                            src: refImg.url,
+                                            title: `${item.productName} — Reference #${rIdx + 1}`,
+                                            isCustom: true,
+                                          })
+                                        }
+                                        className="p-1 rounded-full bg-slate-800/80 hover:bg-slate-700 text-white transition-colors cursor-pointer"
+                                        title="Preview full size"
+                                      >
+                                        <Eye size={12} />
+                                      </button>
+
+                                      {/* Replace */}
+                                      <button
+                                        type="button"
+                                        aria-label="Replace this reference image"
+                                        onClick={() => {
+                                          setReplaceTarget({ itemId: item.id, index: rIdx });
+                                          replaceInputRefs.current[item.id]?.click();
+                                        }}
+                                        className="p-1 rounded-full bg-slate-800/80 hover:bg-slate-700 text-amber-400 transition-colors cursor-pointer"
+                                        title="Replace with new photo"
+                                      >
+                                        <RefreshCw size={12} />
+                                      </button>
+
+                                      {/* Remove */}
+                                      <button
+                                        type="button"
+                                        aria-label="Remove this reference image"
+                                        onClick={() => removeRfqItemReferenceImage(item.id, rIdx)}
+                                        className="p-1 rounded-full bg-slate-800/80 hover:bg-rose-600 text-white transition-colors cursor-pointer"
+                                        title="Remove photo"
+                                      >
+                                        <X size={12} />
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+
+                                {/* + Add More Slot (if fewer than 8 images) */}
+                                {refImages.length < 8 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => fileInputRefs.current[item.id]?.click()}
+                                    className="w-20 h-24 rounded-xl border-2 border-dashed border-border/80 hover:border-primary/50 bg-secondary/10 hover:bg-secondary/20 flex flex-col items-center justify-center text-muted-foreground hover:text-primary transition-all cursor-pointer gap-1 shrink-0"
+                                    title="Add another reference image"
+                                  >
+                                    <Plus size={16} />
+                                    <span className="text-[10px] font-bold uppercase tracking-wider">
+                                      Add More
+                                    </span>
+                                  </button>
+                                )}
+                              </div>
+
+                              <div className="flex items-center justify-between text-[11px] text-muted-foreground pt-1">
+                                <span>
+                                  Drag and drop additional photos directly onto this card to add more.
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => setRfqItemReferenceImages(item.id, [])}
+                                  className="text-[10px] font-bold text-destructive hover:underline cursor-pointer flex items-center gap-1"
+                                >
+                                  <RotateCcw size={10} />
+                                  <span>Clear References</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       </div>
                     );
@@ -1223,14 +1480,27 @@ export default function RfqPage() {
                     </span>
                   )}
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setPreviewImage(null)}
-                  className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-                  aria-label="Close image preview"
-                >
-                  <X size={18} />
-                </button>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={previewImage.src}
+                    download="reference-image"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    title="Download full size image"
+                    aria-label="Download image"
+                  >
+                    <Download size={16} />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewImage(null)}
+                    className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    aria-label="Close image preview"
+                  >
+                    <X size={18} />
+                  </button>
+                </div>
               </div>
               <div className="w-full flex items-center justify-center p-3 bg-secondary/30 rounded-2xl max-h-[65vh] overflow-hidden border border-border/40">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
