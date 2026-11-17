@@ -298,8 +298,12 @@ export default function AddressBookPage() {
       setShowModal(false);
       setEditTarget(null);
       showToast(isEditing ? "Shipping destination updated successfully." : "New shipping address saved.");
-    } catch {
-      showToast("Failed to save address. Please check required fields.", "error");
+    } catch (err: any) {
+      if (err?.code === "DUPLICATE_ADDRESS" || err?.data?.error_code === "DUPLICATE_ADDRESS") {
+        showToast("This shipping address already exists in your address book.", "error");
+      } else {
+        showToast("Failed to save address. Please check required fields.", "error");
+      }
     } finally {
       setIsSubmitting(false);
     }

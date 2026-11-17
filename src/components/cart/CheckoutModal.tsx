@@ -186,6 +186,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [addressFormTarget, setAddressFormTarget] = useState<UserAddress | null>(null);
   const [addressFormSaving, setAddressFormSaving] = useState(false);
   const [addressFormError, setAddressFormError] = useState("");
+  const [duplicateExistingAddress, setDuplicateExistingAddress] = useState<UserAddress | null>(null);
 
   // Keep the legacy flag in sync so we can re-use it in loadCustomerAddresses
   // (when no saved addresses exist, the sheet opens in "add" mode automatically).
@@ -457,6 +458,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     setAddressFormMode(null);
     setAddressFormTarget(null);
     setAddressFormError("");
+    setDuplicateExistingAddress(null);
   }, []);
 
   // Handle keyboard accessibility (Escape to close modal or address sheet)
@@ -571,9 +573,17 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
       setAddressFormMode(null);
       setAddressFormTarget(null);
+      setDuplicateExistingAddress(null);
       setError("");
     } catch (err: any) {
-      setAddressFormError(err?.message || "Could not save address. Please try again.");
+      if (err?.code === "DUPLICATE_ADDRESS" || err?.data?.error_code === "DUPLICATE_ADDRESS") {
+        const existing = err?.existingAddress || err?.data?.data?.existing_address || err?.data?.existing_address;
+        setDuplicateExistingAddress(existing || null);
+        setAddressFormError("This shipping address already exists in your address book.");
+      } else {
+        setDuplicateExistingAddress(null);
+        setAddressFormError(err?.message || "Could not save address. Please try again.");
+      }
     } finally {
       setAddressFormSaving(false);
     }
@@ -1306,13 +1316,16 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     <>
       <div
         data-testid="checkout-modal-overlay"
-      className="fixed inset-0 z-[220] flex items-center justify-center p-2.5 sm:p-4 md:p-6 overflow-hidden animate-in fade-in duration-200"
-      onClick={(e) => {
-        if (e.target === e.currentTarget && !loading && !isSubmittingRef.current) {
-          onClose();
-        }
-      }}
-    >
+        aria-hidden={addressFormMode !== null}
+        className={`fixed inset-0 z-[220] flex items-center justify-center p-2.5 sm:p-4 md:p-6 overflow-hidden ${
+          addressFormMode !== null ? "hidden pointer-events-none" : "animate-in fade-in duration-200"
+        }`}
+        onClick={(e) => {
+          if (e.target === e.currentTarget && !loading && !isSubmittingRef.current) {
+            onClose();
+          }
+        }}
+      >
       {/* Explicit backdrop layer */}
       <div
         data-testid="checkout-modal-backdrop"
@@ -1410,6 +1423,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 {savedAddresses.length > 0 && (
                   <button
                     type="button"
+                    data-testid="add-new-address-btn"
                     onClick={handleOpenAddAddress}
                     className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
                   >
@@ -1431,6 +1445,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     <p className="text-xs text-muted-foreground">No saved addresses found.</p>
                     <button
                       type="button"
+                      data-testid="add-new-address-btn"
                       onClick={handleOpenAddAddress}
                       className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-900 font-bold text-xs uppercase tracking-wider inline-flex items-center gap-1.5 shadow-xs cursor-pointer"
                     >
@@ -2022,7 +2037,34 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
               {/* Sheet body — scrollable */}
               <div className="p-4 sm:p-6 max-h-[82vh] overflow-y-auto">
-                {addressFormError && (
+                {duplicateExistingAddress && (
+                  <div
+                    data-testid="duplicate-address-banner"
+                    className="mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in"
+                  >
+                    <div className="space-y-0.5">
+                      <span className="font-bold text-amber-700 dark:text-amber-400 block">
+                        Address Already Saved
+                      </span>
+                      <p className="text-muted-foreground text-[11px] leading-relaxed">
+                        Matches <strong>{duplicateExistingAddress.label || duplicateExistingAddress.name}</strong> ({duplicateExistingAddress.address_line_1}, {duplicateExistingAddress.city}, {duplicateExistingAddress.postal_code}, {duplicateExistingAddress.country_code}).
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedAddressId(String(duplicateExistingAddress.id));
+                        applyAddressToState(duplicateExistingAddress);
+                        handleCloseAddressSheet();
+                      }}
+                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all shadow-xs shrink-0 cursor-pointer text-center"
+                    >
+                      Use This Saved Address
+                    </button>
+                  </div>
+                )}
+
+                {addressFormError && !duplicateExistingAddress && (
                   <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-start gap-2 animate-in fade-in">
                     <AlertCircle size={14} className="shrink-0 mt-0.5" />
                     <span>{addressFormError}</span>

@@ -32,13 +32,38 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({ success: true, allowed: true, country: 'US' }));
   }
 
-  // Intercept mock admin session checks for local certification and UI testing
+  // Intercept cart revalidation and merge for local test environments
+  if (req.url && (req.url.includes('/cart/revalidate') || req.url.includes('/cart/merge'))) {
+    res.writeHead(200, {
+      'content-type': 'application/json',
+      'Access-Control-Allow-Origin': origin,
+      'Access-Control-Allow-Credentials': 'true',
+    });
+    return res.end(JSON.stringify({ success: true, is_valid: true, violations: [] }));
+  }
+
+  // Intercept mock admin and customer session checks for local certification and UI testing
   if (req.url && (req.url.includes('/auth/me') || req.url.includes('/admin/rbac/me')) && req.headers.authorization && req.headers.authorization.includes('mock-token')) {
     res.writeHead(200, {
       'content-type': 'application/json',
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Credentials': 'true',
     });
+    if (req.headers.authorization.includes('customer')) {
+      return res.end(JSON.stringify({
+        success: true,
+        data: {
+          id: "101",
+          name: "Sarah Jenkins",
+          email: "testuser@example.com",
+          phone: "+1 555 0199",
+          company_name: "Jenkins Apparel Boutique",
+          role: "customer",
+          status: "active",
+          email_verified_at: "2026-01-01T00:00:00Z",
+        }
+      }));
+    }
     if (req.url.includes('/admin/rbac/me')) {
       return res.end(JSON.stringify({
         success: true,

@@ -15,6 +15,7 @@ function getBreadcrumbLabel(pathname: string): string {
   if (pathname.startsWith("/dashboard/wishlist")) return "Saved Items";
   if (pathname.startsWith("/dashboard/rfq/")) return "RFQ Details";
   if (pathname.startsWith("/dashboard/rfq")) return "RFQ";
+  if (pathname === "/rfq" || pathname.startsWith("/rfq/")) return "Request for Quotation";
   if (pathname.startsWith("/dashboard/quotes/")) return "Quotation Details";
   if (pathname.startsWith("/dashboard/quotes")) return "Commercial Quotes";
   if (pathname.startsWith("/dashboard/company")) return "Company Profile";

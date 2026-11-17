@@ -91,6 +91,14 @@ export function DashboardSidebar() {
   };
 
   const isLinkActive = (item: NavItem) => {
+    if (item.href === "/dashboard/rfq") {
+      return (
+        pathname === "/dashboard/rfq" ||
+        pathname.startsWith("/dashboard/rfq/") ||
+        pathname === "/rfq" ||
+        pathname.startsWith("/rfq/")
+      );
+    }
     if (item.exact) {
       return pathname === item.href;
     }

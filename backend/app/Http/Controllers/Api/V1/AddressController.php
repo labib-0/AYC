@@ -19,6 +19,68 @@ class AddressController extends ApiController
     }
 
     /**
+     * Normalize an address string field: lowercase, trim, collapse multiple spaces, remove trailing punctuation.
+     */
+    protected function normalizeAddressField(?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        $str = mb_strtolower(trim($value), 'UTF-8');
+        $str = preg_replace('/\s+/', ' ', $str);
+        return rtrim($str, " .,");
+    }
+
+    /**
+     * Normalize a postal code: lowercase, strip all spaces, hyphens, and punctuation.
+     */
+    protected function normalizePostalCode(?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        return mb_strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $value), 'UTF-8');
+    }
+
+    /**
+     * Detect duplicate shipping destination for the authenticated customer.
+     */
+    protected function findDuplicateAddress($user, array $data, ?int $excludeId = null): ?Address
+    {
+        $normLine1 = $this->normalizeAddressField($data['address_line_1'] ?? '');
+        $normLine2 = $this->normalizeAddressField($data['address_line_2'] ?? '');
+        $normCity = $this->normalizeAddressField($data['city'] ?? '');
+        $normPostal = $this->normalizePostalCode($data['postal_code'] ?? '');
+        $normCountry = strtoupper(trim($data['country_code'] ?? 'US'));
+
+        $query = $user->addresses();
+        if ($excludeId !== null) {
+            $query->where('id', '!=', $excludeId);
+        }
+        $existing = $query->get();
+
+        foreach ($existing as $addr) {
+            $existingLine1 = $this->normalizeAddressField($addr->address_line_1);
+            $existingLine2 = $this->normalizeAddressField($addr->address_line_2);
+            $existingCity = $this->normalizeAddressField($addr->city);
+            $existingPostal = $this->normalizePostalCode($addr->postal_code);
+            $existingCountry = strtoupper(trim($addr->country_code ?? 'US'));
+
+            if (
+                $normLine1 === $existingLine1 &&
+                $normCity === $existingCity &&
+                $normPostal === $existingPostal &&
+                $normCountry === $existingCountry &&
+                $normLine2 === $existingLine2
+            ) {
+                return $addr;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * POST /api/v1/addresses
      */
     public function store(Request $request): JsonResponse
@@ -45,6 +107,19 @@ class AddressController extends ApiController
             'country_code' => ['nullable', 'string', 'max:10'],
             'is_default' => ['nullable', 'boolean'],
         ]);
+
+        // Duplicate address detection for the customer
+        $duplicate = $this->findDuplicateAddress($request->user(), $validated);
+        if ($duplicate) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This shipping address already exists in your address book.',
+                'error_code' => 'DUPLICATE_ADDRESS',
+                'data' => [
+                    'existing_address' => $duplicate,
+                ],
+            ], 422);
+        }
 
         if (!empty($validated['is_default'])) {
             $request->user()->addresses()->update(['is_default' => false]);
@@ -77,6 +152,22 @@ class AddressController extends ApiController
             'country_code' => ['sometimes', 'string', 'max:10'],
             'is_default' => ['sometimes', 'boolean'],
         ]);
+
+        // Merge existing attributes with validated updates for full destination comparison
+        $mergedData = array_merge($address->toArray(), $validated);
+
+        // Duplicate address detection (excluding current record being edited)
+        $duplicate = $this->findDuplicateAddress($request->user(), $mergedData, $id);
+        if ($duplicate) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This shipping address already exists in your address book.',
+                'error_code' => 'DUPLICATE_ADDRESS',
+                'data' => [
+                    'existing_address' => $duplicate,
+                ],
+            ], 422);
+        }
 
         if (!empty($validated['is_default'])) {
             $request->user()->addresses()->where('id', '!=', $id)->update(['is_default' => false]);

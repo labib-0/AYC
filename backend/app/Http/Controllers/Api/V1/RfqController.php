@@ -266,7 +266,34 @@ class RfqController extends ApiController
             'destination_country' => ['nullable', 'string'],
             'destination_city' => ['nullable', 'string'],
             'shipping_port' => ['nullable', 'string'],
-            'target_delivery_date' => ['nullable', 'string'],
+            'target_delivery_date' => [
+                'nullable',
+                'string',
+                function ($attribute, $value, $fail) {
+                    if (empty($value)) {
+                        return;
+                    }
+                    if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $value, $matches)) {
+                        $fail('The target delivery date must be a real future calendar date (YYYY-MM-DD).');
+                        return;
+                    }
+                    $year = (int) $matches[1];
+                    $month = (int) $matches[2];
+                    $day = (int) $matches[3];
+
+                    if (!checkdate($month, $day, $year)) {
+                        $fail('The target delivery date must be a real future calendar date (YYYY-MM-DD).');
+                        return;
+                    }
+
+                    $date = Carbon::createFromDate($year, $month, $day, 'Asia/Dhaka')->startOfDay();
+                    $today = Carbon::today('Asia/Dhaka');
+
+                    if ($date->lt($today)) {
+                        $fail('The target delivery date must be a real future calendar date (YYYY-MM-DD).');
+                    }
+                },
+            ],
             'request_title' => ['nullable', 'string'],
             'general_notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1'],

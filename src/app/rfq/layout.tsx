@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { canonicalUrl, SITE_CONFIG } from "@/lib/seo";
+import RfqLayoutClient from "./RfqLayoutClient";
 
 export const metadata: Metadata = {
   title: "Request for Quotation (RFQ)",
@@ -43,5 +44,5 @@ export default function RfqLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  return <RfqLayoutClient>{children}</RfqLayoutClient>;
 }

@@ -22,6 +22,7 @@ interface RfqContextType {
   removeFromRfq: (itemId: string) => void;
   updateRfqItemQuantity: (itemId: string, quantity: number) => void;
   updateRfqItemNotes: (itemId: string, notes: string) => void;
+  updateRfqItemImage: (itemId: string, customImage: string | null) => void;
   clearRfq: () => void;
   totalRfqCount: number;
 }
@@ -99,6 +100,7 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
       brand: product.brand || "Ayaan",
       sku: product.sku || `SKU-${Date.now().toString(36).toUpperCase()}`,
       image: images[0] || "/placeholder.jpg",
+      originalImage: images[0] || "/placeholder.jpg",
       category: (product as any).categoryName || (product as any).categoryId,
       audience: (product as any).audience,
       selectedColor: options?.color || (product as any).colorName || "Standard",
@@ -146,6 +148,28 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const updateRfqItemImage = (itemId: string, customImage: string | null) => {
+    setRfqItems((prev) =>
+      prev.map((item) => {
+        if (item.id !== itemId) return item;
+        const original = item.originalImage || item.image;
+        if (customImage === null) {
+          return {
+            ...item,
+            customImage: undefined,
+            image: original,
+          };
+        }
+        return {
+          ...item,
+          originalImage: original,
+          customImage: customImage,
+          image: customImage,
+        };
+      })
+    );
+  };
+
   const clearRfq = () => {
     setRfqItems([]);
   };
@@ -161,6 +185,7 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
         removeFromRfq,
         updateRfqItemQuantity,
         updateRfqItemNotes,
+        updateRfqItemImage,
         clearRfq,
         totalRfqCount,
       }}

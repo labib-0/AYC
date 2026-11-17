@@ -136,6 +136,64 @@ export function validateAddressFields(addr: {
   };
 }
 
+/**
+ * Normalizes an address string for comparison: lowercase, trim, collapse multiple whitespace, strip trailing punctuation.
+ */
+export function normalizeAddressField(value?: string | null): string {
+  if (!value) return "";
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[ .,]+$/, "");
+}
+
+/**
+ * Normalizes a postal code: lowercase, strip all spaces, hyphens, and punctuation.
+ */
+export function normalizePostalCode(value?: string | null): string {
+  if (!value) return "";
+  return value.toLowerCase().replace(/[^a-z0-9]/gi, "");
+}
+
+/**
+ * Detects whether a matching physical shipping destination already exists for the customer.
+ */
+export function findDuplicateAddress(
+  addresses: UserAddress[],
+  formData: AddressFormData,
+  excludeId?: string | number
+): UserAddress | null {
+  const normLine1 = normalizeAddressField(formData.address_line_1);
+  const normLine2 = normalizeAddressField(formData.address_line_2);
+  const normCity = normalizeAddressField(formData.city);
+  const normPostal = normalizePostalCode(formData.postal_code);
+  const normCountry = (formData.country_code || "US").trim().toUpperCase();
+
+  for (const addr of addresses) {
+    if (excludeId && String(addr.id) === String(excludeId)) {
+      continue;
+    }
+    const existingLine1 = normalizeAddressField(addr.address_line_1);
+    const existingLine2 = normalizeAddressField(addr.address_line_2);
+    const existingCity = normalizeAddressField(addr.city);
+    const existingPostal = normalizePostalCode(addr.postal_code);
+    const existingCountry = (addr.country_code || "US").trim().toUpperCase();
+
+    if (
+      normLine1 === existingLine1 &&
+      normCity === existingCity &&
+      normPostal === existingPostal &&
+      normCountry === existingCountry &&
+      normLine2 === existingLine2
+    ) {
+      return addr;
+    }
+  }
+
+  return null;
+}
+
 function generateId(): string {
   return `addr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -260,6 +318,16 @@ export class AddressService {
 
     let targetId = addressId ? String(addressId) : "";
     const isEditing = Boolean(targetId);
+
+    // Duplicate address check for the customer
+    const duplicate = findDuplicateAddress(current, formData, targetId);
+    if (duplicate) {
+      const err: any = new Error("This shipping address already exists in your address book.");
+      err.code = "DUPLICATE_ADDRESS";
+      err.existingAddress = duplicate;
+      err.data = { existing_address: duplicate, error_code: "DUPLICATE_ADDRESS" };
+      throw err;
+    }
 
     let savedItem: UserAddress;
 

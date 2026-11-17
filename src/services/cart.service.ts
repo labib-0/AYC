@@ -568,10 +568,10 @@ export class CartService {
           const subtotal = normalizedItems.reduce((sum: number, item: any) => sum + (((item.unit_price ?? item.product?.price) || 0) * item.quantity), 0);
           return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
         }
-      } catch (err) {
+      } catch (err: any) {
         console.error("Bulk remove items API request failed:", err);
         if (err?.status === 404 || err?.statusCode === 404) {
-          console.warn("Item not found on backend cart, proceeding with local update:", err.message);
+          console.warn("Item not found on backend cart, proceeding with local update:", err?.message);
         } else {
           throw err;
         }

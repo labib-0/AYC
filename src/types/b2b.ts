@@ -204,6 +204,8 @@ export interface RfqItem {
   brand: string;
   sku: string;
   image: string;
+  customImage?: string;
+  originalImage?: string;
   category?: string;
   audience?: string;
   selectedColor?: string;

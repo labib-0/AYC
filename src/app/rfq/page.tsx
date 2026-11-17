@@ -20,7 +20,10 @@ import {
   Sparkles,
   MessageCircle,
   Plus,
-  X
+  X,
+  Upload,
+  Eye,
+  RotateCcw
 } from "lucide-react";
 import BUSINESS_PROFILE, { getWhatsAppUrl } from "@/config/business-profile";
 
@@ -41,21 +44,78 @@ const COUNTRIES = [
   "Netherlands",
 ];
 
+export function isValidFutureCalendarDate(dateStr: string): { valid: boolean; reason?: string } {
+  if (!dateStr || !dateStr.trim()) return { valid: true };
+  const match = dateStr.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) {
+    return { valid: false, reason: "The target delivery date must be a real future calendar date (YYYY-MM-DD)." };
+  }
+  const year = parseInt(match[1], 10);
+  const month = parseInt(match[2], 10);
+  const day = parseInt(match[3], 10);
+
+  if (month < 1 || month > 12) {
+    return { valid: false, reason: "The target delivery date must be a real future calendar date (YYYY-MM-DD)." };
+  }
+
+  // Real Gregorian days in month calculation (handles leap year)
+  const daysInMonth = new Date(year, month, 0).getDate();
+  if (day < 1 || day > daysInMonth) {
+    return { valid: false, reason: "The target delivery date must be a real future calendar date (YYYY-MM-DD)." };
+  }
+
+  const target = new Date(year, month - 1, day);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  if (target < today) {
+    return { valid: false, reason: "The target delivery date must be a real future calendar date (YYYY-MM-DD)." };
+  }
+
+  return { valid: true };
+}
+
 export default function RfqPage() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
-  const { rfqItems, addToRfq, removeFromRfq, updateRfqItemQuantity, clearRfq } = useRfq();
+  const { rfqItems, addToRfq, removeFromRfq, updateRfqItemQuantity, updateRfqItemImage, clearRfq } = useRfq();
 
-  // Authentication Guard: Customers only must log in to submit or view the RFQ form
-  useEffect(() => {
-    if (!authLoading && (!user || user.role !== "customer")) {
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem("ayaan_intended_destination", "/rfq");
-        sessionStorage.setItem("ayaan_login_notice", "Please log in with a customer account to submit an RFQ.");
-      }
-      router.push(`/login?returnUrl=${encodeURIComponent("/rfq")}&notice=${encodeURIComponent("Please log in with a customer account to submit an RFQ.")}`);
+  // Reference image upload, preview & error state
+  const [previewImage, setPreviewImage] = useState<{ src: string; title: string; isCustom: boolean } | null>(null);
+  const [imageUploadError, setImageUploadError] = useState<string | null>(null);
+  const fileInputRefs = useRef<{ [itemId: string]: HTMLInputElement | null }>({});
+
+  const handleImageUpload = (itemId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // 5MB limit validation
+    const MAX_SIZE = 5 * 1024 * 1024;
+    if (file.size > MAX_SIZE) {
+      setImageUploadError("Reference image exceeds 5MB limit. Please upload an image under 5MB.");
+      e.target.value = "";
+      return;
     }
-  }, [user, authLoading, router]);
+
+    // MIME / extension validation
+    const validMimes = ["image/jpeg", "image/png", "image/webp"];
+    if (!validMimes.includes(file.type)) {
+      setImageUploadError("Unsupported image format. Please upload a PNG, JPG, or WebP image.");
+      e.target.value = "";
+      return;
+    }
+
+    setImageUploadError(null);
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const dataUrl = event.target?.result as string;
+      if (dataUrl) {
+        updateRfqItemImage(itemId, dataUrl);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  };
 
   // Form State
   const [buyerName, setBuyerName] = useState("");
@@ -69,6 +129,7 @@ export default function RfqPage() {
   const [destinationCity, setDestinationCity] = useState("");
   const [shippingPort, setShippingPort] = useState("");
   const [targetDeliveryDate, setTargetDeliveryDate] = useState("");
+  const [dateError, setDateError] = useState("");
   const [requestTitle, setRequestTitle] = useState("");
   const [generalNotes, setGeneralNotes] = useState("");
   const [honeypot, setHoneypot] = useState("");
@@ -209,6 +270,22 @@ export default function RfqPage() {
       return;
     }
 
+    // Target delivery date calendar validity check
+    if (targetDeliveryDate) {
+      const dateCheck = isValidFutureCalendarDate(targetDeliveryDate);
+      if (!dateCheck.valid) {
+        const errorReason = dateCheck.reason || "The target delivery date must be a real future calendar date (YYYY-MM-DD).";
+        setDateError(errorReason);
+        setErrorMsg(errorReason);
+        isSubmittingRef.current = false;
+        if (typeof window !== "undefined") {
+          const el = document.getElementById("rfq_target_delivery_date");
+          el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       const created = await createRfq({
@@ -226,7 +303,10 @@ export default function RfqPage() {
         targetDeliveryDate,
         requestTitle: requestTitle.trim() || `${finalItems.reduce((acc, i) => acc + i.quantity, 0)} Pcs Apparel for ${destinationCity.trim()}`,
         generalNotes: generalNotes.trim(),
-        items: finalItems,
+        items: finalItems.map((item) => ({
+          ...item,
+          image_url: item.image,
+        })),
         formToken: formToken || undefined,
         website_url_hp: honeypot,
       } as any);
@@ -366,7 +446,43 @@ export default function RfqPage() {
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start font-sans">
+        {imageUploadError && (
+          <div data-testid="rfq-image-error-banner" className="mb-6 p-4 rounded-2xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-sans font-medium flex items-center justify-between gap-2 animate-in fade-in">
+            <div className="flex items-center gap-2">
+              <AlertTriangle size={16} className="shrink-0" />
+              <span>{imageUploadError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setImageUploadError(null)}
+              className="p-1 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
+        {!user && !authLoading && (
+          <div data-testid="rfq-guest-banner" className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
+            <div className="flex items-start gap-2.5">
+              <Building2 size={18} className="shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+              <div>
+                <p className="font-bold text-slate-900 dark:text-white">Commercial Wholesale Inquiries</p>
+                <p className="text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                  You are composing an export quotation inquiry as a guest. Customize garments, configure MOQ, and attach tech packs freely. Sign in before submitting to save records to your account.
+                </p>
+              </div>
+            </div>
+            <Link
+              href={`/login?returnUrl=${encodeURIComponent("/rfq")}`}
+              className="shrink-0 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-xs transition-colors cursor-pointer text-center"
+            >
+              Sign In to Save
+            </Link>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} noValidate className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start font-sans">
           <HoneypotField value={honeypot} onChange={setHoneypot} />
           
           {/* LEFT COLUMN: MULTI-PRODUCT LINE ITEMS (7 Cols) */}
@@ -412,14 +528,94 @@ export default function RfqPage() {
                         key={item.id}
                         className="p-4 rounded-xl border border-border/70 bg-secondary/25 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between"
                       >
-                        {/* Thumbnail & Name */}
-                        <div className="flex items-center gap-3.5 min-w-0">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={item.image}
-                            alt={item.productName}
-                            className="w-16 aspect-[3/4] object-contain rounded-lg bg-secondary/40 shrink-0 border border-border/50 p-1"
-                          />
+                        {/* Thumbnail, Badges, Image Actions & Details */}
+                        <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                          {/* Interactive Thumbnail Container */}
+                          <div className="flex flex-col items-center gap-1.5 shrink-0">
+                            <div className="relative group w-16 h-20 rounded-lg bg-secondary/40 border border-border/50 p-1 flex items-center justify-center overflow-hidden">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={item.image}
+                                alt={item.productName}
+                                className="w-full h-full object-contain cursor-pointer transition-transform group-hover:scale-105"
+                                onClick={() =>
+                                  setPreviewImage({
+                                    src: item.image,
+                                    title: item.productName,
+                                    isCustom: Boolean(item.customImage),
+                                  })
+                                }
+                              />
+                              {/* Image Source Badge */}
+                              {item.customImage ? (
+                                <span
+                                  data-testid="badge-custom-reference"
+                                  className="absolute top-1 right-1 px-1 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-500 text-slate-950 shadow-xs"
+                                >
+                                  Ref
+                                </span>
+                              ) : (
+                                <span className="absolute top-1 right-1 px-1 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-slate-200/90 dark:bg-slate-700/90 text-slate-700 dark:text-slate-300">
+                                  Catalog
+                                </span>
+                              )}
+                              {/* Hover Preview Overlay */}
+                              <button
+                                type="button"
+                                aria-label="Preview image"
+                                onClick={() =>
+                                  setPreviewImage({
+                                    src: item.image,
+                                    title: item.productName,
+                                    isCustom: Boolean(item.customImage),
+                                  })
+                                }
+                                className="absolute inset-0 bg-slate-950/40 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity cursor-pointer"
+                              >
+                                <Eye size={15} />
+                              </button>
+                            </div>
+
+                            {/* Hidden file input for reference upload */}
+                            <input
+                              type="file"
+                              ref={(el) => {
+                                fileInputRefs.current[item.id] = el;
+                              }}
+                              onChange={(e) => handleImageUpload(item.id, e)}
+                              accept="image/png,image/jpeg,image/webp"
+                              className="hidden"
+                            />
+
+                            {/* Reference Image Actions */}
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => fileInputRefs.current[item.id]?.click()}
+                                className="text-[10px] font-bold text-primary hover:underline flex items-center gap-0.5 cursor-pointer whitespace-nowrap"
+                                title={
+                                  item.customImage
+                                    ? "Replace custom reference photo (PNG, JPG, WebP <= 5MB)"
+                                    : "Upload custom reference photo (PNG, JPG, WebP <= 5MB)"
+                                }
+                              >
+                                <Upload size={10} />
+                                <span>{item.customImage ? "Replace" : "Upload Ref"}</span>
+                              </button>
+                              {item.customImage && (
+                                <button
+                                  type="button"
+                                  onClick={() => updateRfqItemImage(item.id, null)}
+                                  className="text-[10px] font-bold text-muted-foreground hover:text-destructive flex items-center gap-0.5 cursor-pointer transition-colors"
+                                  title="Restore original catalog product image"
+                                >
+                                  <RotateCcw size={9} />
+                                  <span>Reset</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
                           <div className="min-w-0">
                             <span className="text-xs font-bold uppercase tracking-wider text-primary block">
                               {item.brand} • SKU: {item.sku}
@@ -429,6 +625,11 @@ export default function RfqPage() {
                             </h3>
                             <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-muted-foreground">
                               <span>MOQ: <strong className="text-foreground">{item.moq} pcs</strong></span>
+                              {item.customImage && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                                  Custom Tech Pack / Photo Attached
+                                </span>
+                              )}
                             </div>
                             <span className="text-xs text-muted-foreground block mt-0.5">
                               Wholesale Est: ${item.unitPrice?.toFixed(2)}/pc · {item.quantity.toLocaleString()} pcs total
@@ -794,17 +995,43 @@ export default function RfqPage() {
                 </div>
 
                 <div className="space-y-1">
-                  <label htmlFor="rfq_target_delivery_date" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    Target Delivery Date
-                  </label>
+                  <div className="flex items-center justify-between">
+                    <label htmlFor="rfq_target_delivery_date" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      Target Delivery Date
+                    </label>
+                    {dateError && (
+                      <span className="text-[11px] text-destructive font-semibold">
+                        Real future date required
+                      </span>
+                    )}
+                  </div>
                   <input
                     type="date"
                     id="rfq_target_delivery_date"
                     name="target_delivery_date"
+                    min={new Date().toISOString().split("T")[0]}
                     value={targetDeliveryDate}
-                    onChange={(e) => setTargetDeliveryDate(e.target.value)}
-                    className="w-full px-3.5 py-2 rounded-xl border border-border bg-secondary/30 text-xs text-foreground focus:ring-1 focus:ring-primary outline-none"
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTargetDeliveryDate(val);
+                      if (val) {
+                        const check = isValidFutureCalendarDate(val);
+                        if (!check.valid) {
+                          setDateError(check.reason || "The target delivery date must be a real future calendar date (YYYY-MM-DD).");
+                        } else {
+                          setDateError("");
+                        }
+                      } else {
+                        setDateError("");
+                      }
+                    }}
+                    className={`w-full px-3.5 py-2 rounded-xl border ${
+                      dateError ? "border-destructive ring-1 ring-destructive" : "border-border"
+                    } bg-secondary/30 text-xs text-foreground focus:ring-1 focus:ring-primary outline-none`}
                   />
+                  {dateError && (
+                    <p className="text-[11px] text-destructive font-medium mt-0.5">{dateError}</p>
+                  )}
                 </div>
               </div>
 
@@ -929,6 +1156,49 @@ export default function RfqPage() {
                 >
                   Add Item
                 </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Lightbox / Image Preview Modal */}
+        {previewImage && (
+          <div
+            data-testid="rfq-image-preview-modal"
+            className="fixed inset-0 z-[250] flex items-center justify-center p-4 bg-ink/75 backdrop-blur-xs animate-in fade-in duration-200"
+            onClick={() => setPreviewImage(null)}
+          >
+            <div
+              className="relative bg-card border border-border/80 rounded-2xl sm:rounded-3xl p-5 max-w-lg w-full shadow-2xl flex flex-col items-center gap-4 animate-in zoom-in-95 duration-200"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between w-full border-b border-border pb-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-sm font-bold text-foreground truncate max-w-[260px]">
+                    {previewImage.title}
+                  </span>
+                  {previewImage.isCustom && (
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400 border border-amber-500/30 shrink-0">
+                      Custom Reference
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewImage(null)}
+                  className="p-1.5 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  aria-label="Close image preview"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="w-full flex items-center justify-center p-3 bg-secondary/30 rounded-2xl max-h-[65vh] overflow-hidden border border-border/40">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewImage.src}
+                  alt={previewImage.title}
+                  className="max-h-[58vh] max-w-full object-contain rounded-xl shadow-xs"
+                />
               </div>
             </div>
           </div>
