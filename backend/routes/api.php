@@ -604,6 +604,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:order.update_status');
         Route::post('/orders/{id}/refund', [AdminOrderController::class, 'processRefund'])
             ->middleware('permission:order.update_status');
+        Route::post('/orders/{id}/handover', [AdminOrderController::class, 'handover'])
+            ->middleware('permission:order.update_status');
         Route::get('/orders/{id}/refunds/{refundId}/proof', [AdminOrderController::class, 'downloadRefundProof']);
         Route::patch('/orders/{id}/fulfillment', [AdminOrderController::class, 'updateFulfillment'])
             ->middleware('permission:order.update_fulfillment');

@@ -27,7 +27,12 @@ export default function CommercialInvoiceDocument({ doc }: CommercialInvoiceDocu
   const netMerchandise = Math.max(0, subtotal - discount);
   const taxAmount = Number((doc as any).tax_amount ?? (doc as any).tax ?? (doc.financials as any)?.tax_amount ?? (doc.financials as any)?.tax ?? 0);
   const taxRate = (doc as any).tax_rate ?? (doc.financials as any)?.tax_rate ?? null;
-  const taxLabel = (doc as any).tax_label ?? (doc.financials as any)?.tax_label ?? (taxRate !== null ? `Tax (${Number(taxRate).toFixed(2)}%)` : "Tax");
+  const rawTaxLabel = (doc as any).tax_label ?? (doc.financials as any)?.tax_label ?? null;
+  const taxLabel = (taxAmount > 0.0001 && (taxRate === null || Number(taxRate) <= 0.0001))
+    ? "Tax"
+    : (rawTaxLabel && !(taxAmount > 0.0001 && /^Tax\s*\(\s*0(\.0+)?%\s*\)$/i.test(rawTaxLabel)))
+    ? rawTaxLabel
+    : (taxRate !== null && Number(taxRate) > 0 ? `Tax (${Number(taxRate).toFixed(2)}%)` : "Tax");
   const shipping = Number(doc.shipping ?? doc.shipping_fee ?? 0);
   const otherCharges = Number(doc.other_charges ?? 0);
   const grandTotal = Number(doc.total_payable ?? doc.grandTotal ?? Math.max(0, netMerchandise + taxAmount + shipping + otherCharges));

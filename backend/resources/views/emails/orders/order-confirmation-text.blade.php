@@ -33,7 +33,7 @@ Net Merchandise Total: {{ $currency }} {{ number_format(max(0, $order->subtotal 
 @endif
 Shipping & Delivery:  @if((float)($order->shipping_cost ?? 0) > 0){{ $currency }} {{ number_format($order->shipping_cost, 2) }}@else Excluded (Arranged via WhatsApp / Email)@endif
 @if((float)($order->tax_amount ?? 0) > 0)
-@if($order->tax_rate !== null)Tax ({{ number_format((float)$order->tax_rate, 2) }}%):@else Tax:@endif {{ $currency }} {{ number_format($order->tax_amount, 2) }}
+@if($order->tax_rate !== null && (float)$order->tax_rate > 0)Tax ({{ number_format((float)$order->tax_rate, 2) }}%):@else Tax:@endif {{ $currency }} {{ number_format($order->tax_amount, 2) }}
 @endif
 @if((float)($order->other_charges ?? 0) > 0)
 Other Logistics Charges: {{ $currency }} {{ number_format($order->other_charges, 2) }}

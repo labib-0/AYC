@@ -1055,7 +1055,9 @@ class DocumentHelper
                 'net_merchandise_value' => $netMerchandise,
                 'tax_amount' => $effectiveTaxAmount,
                 'tax_label' => $taxService->getTaxLabel(),
-                'formatted_label' => sprintf('%s (%.2f%%)', $taxService->getTaxLabel(), $effectiveTaxRate),
+                'formatted_label' => ($effectiveTaxAmount > 0.0001 && $effectiveTaxRate <= 0.0001)
+                    ? $taxService->getTaxLabel()
+                    : sprintf('%s (%.2f%%)', $taxService->getTaxLabel(), $effectiveTaxRate),
                 'is_enabled' => $taxService->isTaxEnabled(),
             ],
             'financials' => [
@@ -1106,7 +1108,9 @@ class DocumentHelper
                 'net_merchandise_value' => $netMerchandise,
                 'tax_amount' => $taxAmount,
                 'tax_label' => 'Tax',
-                'formatted_label' => $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax:',
+                'formatted_label' => ($taxAmount > 0.0001 && ($taxRate === null || $taxRate <= 0.0001))
+                    ? 'Tax:'
+                    : ($taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax:'),
             ];
             $snapshot['financials'] = [
                 'currency' => strtoupper($currency ?: ($order->currency ?: 'USD')),

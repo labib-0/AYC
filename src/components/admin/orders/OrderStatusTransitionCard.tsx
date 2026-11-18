@@ -11,19 +11,23 @@ import {
   FileCheck,
   PackageCheck,
   AlertCircle,
-  RotateCcw
+  RotateCcw,
+  Store
 } from "lucide-react";
 import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
+import OrderPosHandoverModal from "./OrderPosHandoverModal";
 
 export interface OrderStatusTransitionCardProps {
   order: OrderRecord;
   onUpdateStatus: (newStatus: string, note?: string) => Promise<void>;
+  onHandoverOrder?: (note?: string) => Promise<void>;
   isLoading?: boolean;
 }
 
 export default function OrderStatusTransitionCard({
   order,
   onUpdateStatus,
+  onHandoverOrder,
   isLoading = false,
 }: OrderStatusTransitionCardProps) {
   const { can, isSuperAdmin } = useAdminAuth();
@@ -34,6 +38,10 @@ export default function OrderStatusTransitionCard({
   const [cancelNote, setCancelNote] = useState("");
   const [showCancelForm, setShowCancelForm] = useState(false);
   const [showDeliveryConfirmModal, setShowDeliveryConfirmModal] = useState(false);
+  const [showPosHandoverModal, setShowPosHandoverModal] = useState(false);
+
+  const isPos = order.order_source === "pos";
+  const isHandedOver = isPos && (order.fulfillment_status === "handed_over" || order.status === "delivered");
 
   const isPaid = order.payment_status === "paid";
   const canonical = order.customer_status || (
@@ -107,6 +115,29 @@ export default function OrderStatusTransitionCard({
             Order #{order.order_number} has been returned and received at our warehouse facility. Physical inspection has been verified and stock restored to inventory.
           </p>
         </div>
+      ) : isHandedOver ? (
+        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-xs text-foreground space-y-2">
+          <div className="flex items-center gap-2 font-bold uppercase text-emerald-600 dark:text-emerald-400">
+            <PackageCheck size={16} />
+            <span>In-Store Handover Complete</span>
+          </div>
+          <p className="text-muted-foreground leading-relaxed">
+            Order #{order.order_number} was handed over directly to the customer at the store counter. Warehouse stock was decremented upon POS checkout.
+          </p>
+          {(order.payment_details?.handed_over_at || order.payment_details?.handed_over_by_name || order.payment_details?.handed_over_note) && (
+            <div className="pt-2 border-t border-emerald-500/20 text-[11px] font-mono text-muted-foreground space-y-0.5">
+              {order.payment_details?.handed_over_at && (
+                <div>Handed over: {new Date(order.payment_details.handed_over_at).toLocaleString()}</div>
+              )}
+              {order.payment_details?.handed_over_by_name && (
+                <div>Staff: {order.payment_details.handed_over_by_name}</div>
+              )}
+              {order.payment_details?.handed_over_note && (
+                <div>Note: {order.payment_details.handed_over_note}</div>
+              )}
+            </div>
+          )}
+        </div>
       ) : isTerminal ? (
         <div className="p-4 rounded-2xl bg-secondary/40 border border-border/60 text-xs text-muted-foreground space-y-1">
           <p className="font-bold uppercase text-foreground">Terminal Status Reached</p>
@@ -168,49 +199,94 @@ export default function OrderStatusTransitionCard({
           )}
         </div>
       ) : canonical === "ORDER_CONFIRMED" || order.status === "processing" || order.status === "confirmed" ? (
-        /* PAID STATE: ORDER CONFIRMED -> READY FOR SHIPMENT */
-        <div className="space-y-4 text-xs">
-          <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1.5">
-            <div className="flex items-center gap-2 font-bold uppercase text-emerald-600 dark:text-emerald-400">
-              <CheckCircle2 size={16} />
-              <span>Order Confirmed & Paid</span>
+        /* PAID / PROCESSING STATE */
+        isPos ? (
+          <div className="space-y-4 text-xs">
+            <div className="p-4 rounded-2xl bg-sky-500/10 border border-sky-500/20 space-y-1.5">
+              <div className="flex items-center gap-2 font-bold uppercase text-sky-600 dark:text-sky-400">
+                <Store size={16} />
+                <span>In-Store POS Sale (Fulfillment Ready)</span>
+              </div>
+              <p className="text-muted-foreground leading-relaxed">
+                This order was created at the Point of Sale. Inventory was decremented upon checkout.
+                Hand over items directly to the customer at the counter.
+              </p>
             </div>
-            <p className="text-muted-foreground leading-relaxed">
-              Payment verified and inventory decremented. Order is ready for export packaging and shipment dispatch.
-            </p>
-          </div>
 
-          {order.fulfillment_status !== "shipped" && (
             <div className="space-y-2">
               <button
                 type="button"
-                onClick={handleAdvanceToShipped}
+                onClick={() => setShowPosHandoverModal(true)}
                 disabled={isLoading}
-                className="w-full py-2.5 rounded-full bg-foreground text-background font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-40 transition-opacity flex items-center justify-center gap-2 cursor-pointer shadow-xs text-xs"
-                id="btn-advance-to-shipped"
+                className="w-full py-2.5 rounded-full bg-emerald-600 text-white font-bold uppercase tracking-wider hover:bg-emerald-700 disabled:opacity-40 transition-colors flex items-center justify-center gap-2 cursor-pointer shadow-xs text-xs"
+                id="btn-pos-handover"
               >
-                <Truck size={14} />
-                <span>Mark as Dispatched (ON SHIPMENT)</span>
+                <PackageCheck size={14} />
+                <span>Mark as Handed Over</span>
               </button>
               <p className="text-[10px] text-muted-foreground text-center">
-                Or use the Carrier Logistics card below to create carrier shipments &amp; generate AWBs.
+                Fulfillment completes in-store; export carrier dispatch is bypassed.
               </p>
             </div>
-          )}
 
-          {canCancel && !showCancelForm && (
-            <div className="pt-2 border-t border-border/50 flex justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCancelForm(true)}
-                className="text-[11px] font-bold text-destructive hover:underline cursor-pointer uppercase tracking-wider"
-                id="btn-open-cancel-order"
-              >
-                Cancel Confirmed Order...
-              </button>
+            {canCancel && !showCancelForm && (
+              <div className="pt-2 border-t border-border/50 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowCancelForm(true)}
+                  className="text-[11px] font-bold text-destructive hover:underline cursor-pointer uppercase tracking-wider"
+                  id="btn-open-cancel-order"
+                >
+                  Cancel Confirmed Order...
+                </button>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* WEBSITE ORDER: ORDER CONFIRMED -> READY FOR SHIPMENT */
+          <div className="space-y-4 text-xs">
+            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 space-y-1.5">
+              <div className="flex items-center gap-2 font-bold uppercase text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 size={16} />
+                <span>Order Confirmed &amp; Paid</span>
+              </div>
+              <p className="text-muted-foreground leading-relaxed">
+                Payment verified and inventory decremented. Order is ready for export packaging and shipment dispatch.
+              </p>
             </div>
-          )}
-        </div>
+
+            {order.fulfillment_status !== "shipped" && (
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={handleAdvanceToShipped}
+                  disabled={isLoading}
+                  className="w-full py-2.5 rounded-full bg-foreground text-background font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-40 transition-opacity flex items-center justify-center gap-2 cursor-pointer shadow-xs text-xs"
+                  id="btn-advance-to-shipped"
+                >
+                  <Truck size={14} />
+                  <span>Mark as Dispatched (ON SHIPMENT)</span>
+                </button>
+                <p className="text-[10px] text-muted-foreground text-center">
+                  Or use the Carrier Logistics card below to create carrier shipments &amp; generate AWBs.
+                </p>
+              </div>
+            )}
+
+            {canCancel && !showCancelForm && (
+              <div className="pt-2 border-t border-border/50 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setShowCancelForm(true)}
+                  className="text-[11px] font-bold text-destructive hover:underline cursor-pointer uppercase tracking-wider"
+                  id="btn-open-cancel-order"
+                >
+                  Cancel Confirmed Order...
+                </button>
+              </div>
+            )}
+          </div>
+        )
       ) : (
         /* ON SHIPMENT STATE */
         <div className="space-y-4 text-xs">
@@ -312,6 +388,22 @@ export default function OrderStatusTransitionCard({
         onConfirm={async () => {
           setShowDeliveryConfirmModal(false);
           await onUpdateStatus("delivered", "Delivery confirmed by consignee.");
+        }}
+        isLoading={isLoading}
+      />
+
+      {/* POS In-Store Handover Confirmation Dialog */}
+      <OrderPosHandoverModal
+        isOpen={showPosHandoverModal}
+        order={order}
+        onClose={() => setShowPosHandoverModal(false)}
+        onConfirm={async (note) => {
+          setShowPosHandoverModal(false);
+          if (onHandoverOrder) {
+            await onHandoverOrder(note);
+          } else {
+            await onUpdateStatus("delivered", note || "In-store handover completed.");
+          }
         }}
         isLoading={isLoading}
       />

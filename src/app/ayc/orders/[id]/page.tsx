@@ -98,6 +98,22 @@ export default function AdminOrderDetailPage({
     }
   };
 
+  // 1.1 POS Handover Handler
+  const handleHandoverOrder = async (note?: string) => {
+    if (!order) return;
+    setActionLoading(true);
+
+    try {
+      const updated = await adminOrderService.markOrderHandedOver(order.id, note);
+      setOrder(updated);
+      addToast("success", `Order #${order.order_number} marked as handed over to customer.`);
+    } catch (err: unknown) {
+      addToast("error", (err as Error)?.message || "Unable to mark order as handed over.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // 2. Cancellation Handler
   const handleCancelOrder = async (reason: string) => {
     if (!order) return;
@@ -325,6 +341,7 @@ export default function AdminOrderDetailPage({
           onOpenPaymentReview={handleScrollToPaymentReview}
           onOpenSeaQuoteModal={() => setIsSeaQuoteModalOpen(true)}
           onUpdateStatus={handleUpdateStatus}
+          onHandoverOrder={handleHandoverOrder}
           onOpenCancelModal={() => setIsCancelModalOpen(true)}
           onOpenReturnModal={() => setIsReturnModalOpen(true)}
           onOpenReopenModal={() => setIsReopenModalOpen(true)}

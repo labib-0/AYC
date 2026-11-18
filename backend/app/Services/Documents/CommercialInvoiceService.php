@@ -386,7 +386,13 @@ class CommercialInvoiceService
             ? (float) $snapshot['tax']['rate_percent']
             : (isset($order->tax_rate) && $order->tax_rate !== null ? (float) $order->tax_rate : null);
         $taxAmount = (float) ($order->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
-        $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
+        if ($taxAmount > 0.0001 && ($taxRate === null || $taxRate <= 0.0001)) {
+            $taxLabel = 'Tax';
+        } elseif ($taxRate !== null) {
+            $taxLabel = sprintf('Tax (%.2f%%)', $taxRate);
+        } else {
+            $taxLabel = 'Tax';
+        }
 
         $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
@@ -639,7 +645,13 @@ class CommercialInvoiceService
             ? (float) $snapshot['tax']['rate_percent']
             : (isset($quotation->tax_rate) && $quotation->tax_rate !== null ? (float) $quotation->tax_rate : null);
         $taxAmount = (float) ($quotation->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
-        $taxLabel = $taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax';
+        if ($taxAmount > 0.0001 && ($taxRate === null || $taxRate <= 0.0001)) {
+            $taxLabel = 'Tax';
+        } elseif ($taxRate !== null) {
+            $taxLabel = sprintf('Tax (%.2f%%)', $taxRate);
+        } else {
+            $taxLabel = 'Tax';
+        }
 
         $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));

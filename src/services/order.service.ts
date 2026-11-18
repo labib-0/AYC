@@ -248,6 +248,10 @@ export interface OrderRecord {
     inventory_disposition?: string;
     tendered_amount?: number;
     change_return?: number;
+    handed_over_at?: string;
+    handed_over_by?: number | string;
+    handed_over_by_name?: string;
+    handed_over_note?: string;
   } | null;
   payment_confirmed_at?: string;
   payments?: PaymentRecord[];

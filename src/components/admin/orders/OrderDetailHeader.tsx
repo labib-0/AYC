@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
+import OrderPosHandoverModal from "./OrderPosHandoverModal";
 
 export interface OrderDetailHeaderProps {
   order: OrderRecord;
@@ -30,6 +31,7 @@ export interface OrderDetailHeaderProps {
   onOpenPaymentReview?: () => void;
   onOpenSeaQuoteModal?: () => void;
   onUpdateStatus?: (newStatus: string, note?: string) => Promise<void>;
+  onHandoverOrder?: (note?: string) => Promise<void>;
   onOpenCancelModal?: () => void;
   onOpenReturnModal?: () => void;
   onOpenReopenModal?: () => void;
@@ -44,6 +46,7 @@ export default function OrderDetailHeader({
   onOpenPaymentReview,
   onOpenSeaQuoteModal,
   onUpdateStatus,
+  onHandoverOrder,
   onOpenCancelModal,
   onOpenReturnModal,
   onOpenReopenModal,
@@ -53,6 +56,7 @@ export default function OrderDetailHeader({
   const [docDropdownOpen, setDocDropdownOpen] = useState(false);
   const [actionsDropdownOpen, setActionsDropdownOpen] = useState(false);
   const [showDeliveryConfirmModal, setShowDeliveryConfirmModal] = useState(false);
+  const [showHandoverModal, setShowHandoverModal] = useState(false);
   const docRef = useRef<HTMLDivElement>(null);
   const actionsRef = useRef<HTMLDivElement>(null);
 
@@ -111,7 +115,11 @@ export default function OrderDetailHeader({
   const isDelivered =
     order.status === "delivered" ||
     order.fulfillment_status === "delivered" ||
+    order.fulfillment_status === "handed_over" ||
     order.customer_status === "DELIVERED";
+
+  const isPos = order.order_source === "pos";
+  const isHandedOver = isPos && (order.fulfillment_status === "handed_over" || order.status === "delivered");
 
   const hasUnshippedItems =
     Boolean(order.items && order.items.length > 0 && order.items.some(
@@ -146,7 +154,19 @@ export default function OrderDetailHeader({
       variant: "primary",
     };
   } else if (!isTerminal) {
-    if (!isPaid && order.payment_proof_url) {
+    if (isPos) {
+      if (!isHandedOver) {
+        if (canUpdateStatus || canDeliver) {
+          primaryAction = {
+            label: "Mark as Handed Over",
+            icon: <PackageCheck size={14} />,
+            onClick: () => setShowHandoverModal(true),
+            id: "btn-primary-pos-handover",
+            variant: "emerald",
+          };
+        }
+      }
+    } else if (!isPaid && order.payment_proof_url) {
       primaryAction = {
         label: "Review Payment Proof",
         icon: <FileCheck size={14} />,
@@ -242,12 +262,31 @@ export default function OrderDetailHeader({
             <span className="font-mono">Placed on {formattedDate}</span>
           </div>
 
-          {/* Clearly Labeled Payment Status Badge */}
+          {/* Clearly Labeled Payment & Order Source Badges */}
           <div className="flex items-center gap-2 flex-wrap pt-0.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-secondary/50 border border-border text-[11px] font-medium">
               <span className="text-muted-foreground font-semibold uppercase">Payment:</span>
               <PaymentStatusBadge status={order.payment_status} size="sm" />
             </div>
+
+            {isPos && (
+              <div
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/10 border border-sky-500/20 text-[11px] font-semibold text-sky-700 dark:text-sky-300"
+                id="badge-order-source-pos"
+              >
+                <span>In-Store POS Sale</span>
+              </div>
+            )}
+
+            {isHandedOver && (
+              <div
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300"
+                id="badge-pos-handed-over"
+              >
+                <PackageCheck size={12} />
+                <span>Handed Over</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -479,6 +518,22 @@ export default function OrderDetailHeader({
         onConfirm={async () => {
           setShowDeliveryConfirmModal(false);
           await onUpdateStatus?.("delivered", "Delivery confirmed by administrator.");
+        }}
+        isLoading={isLoading}
+      />
+
+      {/* POS In-Store Handover Confirmation Dialog */}
+      <OrderPosHandoverModal
+        isOpen={showHandoverModal}
+        order={order}
+        onClose={() => setShowHandoverModal(false)}
+        onConfirm={async (note) => {
+          setShowHandoverModal(false);
+          if (onHandoverOrder) {
+            await onHandoverOrder(note);
+          } else {
+            await onUpdateStatus?.("delivered", note || "In-store handover completed.");
+          }
         }}
         isLoading={isLoading}
       />

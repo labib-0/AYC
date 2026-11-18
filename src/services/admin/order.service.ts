@@ -931,6 +931,59 @@ export class AdminOrderService {
     };
   }
 
+  async markOrderHandedOver(
+    id: number | string,
+    note?: string
+  ): Promise<OrderRecord> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/orders/${id}/handover`, {
+        note: note || "In-store handover completed.",
+      });
+      return (res?.data || res) as OrderRecord;
+    }
+
+    const order = mockStore.getOrderById(String(id));
+    if (!order) throw new Error("Order not found");
+    if (order.order_source !== "pos") {
+      throw new Error("The handover action is only available for Point of Sale (POS) orders.");
+    }
+    if (order.fulfillment_status === "handed_over" || order.status === "delivered") {
+      throw new Error(`Order #${order.order_number} has already been handed over to the customer.`);
+    }
+
+    order.status = "delivered";
+    order.fulfillment_status = "handed_over";
+    order.customer_status = "DELIVERED";
+    order.updated_at = new Date().toISOString();
+    order.payment_details = {
+      ...order.payment_details,
+      handed_over_at: new Date().toISOString(),
+      handed_over_by: "1",
+      handed_over_by_name: "Store Administrator",
+      handed_over_note: note || "In-store handover completed.",
+    };
+
+    if (order.items) {
+      order.items = order.items.map((item) => ({
+        ...item,
+        fulfillment_status: "delivered",
+        delivered_at: new Date().toISOString(),
+      }));
+    }
+
+    if (!order.status_events) order.status_events = [];
+    order.status_events.push({
+      id: `evt-${Date.now()}`,
+      order_id: String(id),
+      event_type: "pos_handed_over",
+      message: `Order #${order.order_number} handed over to customer in-store by Admin Store Administrator.${note ? ` Note: ${note}` : ""}`,
+      created_at: new Date().toISOString(),
+    });
+
+    mockStore.saveOrder(order);
+    return order;
+  }
+
   async markOrderReturned(
     id: number | string,
     reason: string,

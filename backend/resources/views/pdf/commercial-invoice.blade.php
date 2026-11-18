@@ -51,7 +51,14 @@
     // $taxRate is strictly null when neither fin nor doc snapshots carry an explicit rate.
     $taxRateRaw = $fin['tax_rate'] ?? ($doc['tax_rate'] ?? 'MISSING');
     $taxRate = ($taxRateRaw === 'MISSING') ? null : (float) $taxRateRaw;
-    $taxLabel = $fin['tax_label'] ?? ($doc['tax_label'] ?? ($taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax'));
+    if ($tax > 0.0001 && ($taxRate === null || $taxRate <= 0.0001)) {
+        $taxLabel = 'Tax';
+    } else {
+        $taxLabel = $fin['tax_label'] ?? ($doc['tax_label'] ?? ($taxRate !== null ? sprintf('Tax (%.2f%%)', $taxRate) : 'Tax'));
+        if ($tax > 0.0001 && preg_match('/^Tax\s*\(\s*0(\.0+)?%\s*\)$/i', (string) $taxLabel)) {
+            $taxLabel = 'Tax';
+        }
+    }
 
     // Authoritative CI Total Payable reconciles with order snapshot and PI:
     // CI Total Payable = Net Merchandise Value + Tax Amount + Admin-Confirmed Shipping Fee

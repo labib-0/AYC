@@ -412,7 +412,7 @@ class OrderController extends ApiController
         // Issue A: Partial-Shipment Delivery Safety:
         // Whole-order delivery is strictly blocked if any product line remains unshipped,
         // or if the order has zero items, or is cancelled/refunded.
-        if ($newStatus === 'delivered') {
+        if ($newStatus === 'delivered' && !$order->isPos()) {
             if (in_array(strtolower((string) $oldStatus), ['cancelled', 'refunded'], true)) {
                 return $this->error("Cannot update delivery status on a cancelled or refunded order.", 422);
             }
@@ -429,10 +429,14 @@ class OrderController extends ApiController
             if ($unshippedCount > 0) {
                 return $this->error("Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually.", 422);
             }
+        } elseif ($newStatus === 'delivered' && $order->isPos()) {
+            if (in_array(strtolower((string) $oldStatus), ['cancelled', 'refunded', 'returned'], true)) {
+                return $this->error("Cannot update delivery status on an order with status '{$oldStatus}'.", 422);
+            }
         }
 
-        if ($newStatus === 'delivered' && $isOnShipment) {
-            // Permitted: order has reached Stage 05 (On Shipment) and delivery transition is authorized
+        if ($newStatus === 'delivered' && ($isOnShipment || $order->isPos())) {
+            // Permitted: order has reached Stage 05 (On Shipment) OR is an in-store POS sale
         } elseif (isset($validTransitions[$oldStatus]) && !in_array($newStatus, $validTransitions[$oldStatus])) {
             return $this->error("Invalid status transition from '{$oldStatus}' to '{$newStatus}'.", 422);
         }
@@ -448,7 +452,7 @@ class OrderController extends ApiController
                 }
 
                 // Strict invariant re-verification inside the row lock
-                if ($newStatus === 'delivered') {
+                if ($newStatus === 'delivered' && !$lockedOrder->isPos()) {
                     $unshippedCount = $lockedOrder->items()
                         ->whereNotIn('fulfillment_status', ['shipped', 'delivered'])
                         ->count();
@@ -570,13 +574,30 @@ class OrderController extends ApiController
                         'fulfillment_status' => 'shipped',
                     ]);
                 } elseif ($newStatus === 'delivered') {
-                    $updateData['fulfillment_status'] = 'delivered';
-                    // Mark only eligible shipped items as delivered (preserving already delivered items)
-                    $lockedOrder->items()->where('fulfillment_status', 'shipped')->update([
-                        'fulfillment_status' => 'delivered',
-                        'delivered_at' => now(),
-                        'delivered_by_admin_id' => $admin->id,
-                    ]);
+                    if ($lockedOrder->isPos()) {
+                        $updateData['fulfillment_status'] = 'handed_over';
+                        $details = is_array($lockedOrder->payment_details) ? $lockedOrder->payment_details : (json_decode($lockedOrder->payment_details, true) ?: []);
+                        $details['handed_over_at'] = now()->toIso8601String();
+                        $details['handed_over_by'] = $admin->id;
+                        $details['handed_over_by_name'] = $admin->name;
+                        if (!empty($note)) {
+                            $details['handed_over_note'] = $note;
+                        }
+                        $updateData['payment_details'] = $details;
+                        $lockedOrder->items()->update([
+                            'fulfillment_status' => 'delivered',
+                            'delivered_at' => now(),
+                            'delivered_by_admin_id' => $admin->id,
+                        ]);
+                    } else {
+                        $updateData['fulfillment_status'] = 'delivered';
+                        // Mark only eligible shipped items as delivered (preserving already delivered items)
+                        $lockedOrder->items()->where('fulfillment_status', 'shipped')->update([
+                            'fulfillment_status' => 'delivered',
+                            'delivered_at' => now(),
+                            'delivered_by_admin_id' => $admin->id,
+                        ]);
+                    }
                 }
 
                 $lockedOrder->update($updateData);
@@ -601,6 +622,13 @@ class OrderController extends ApiController
                         'user_id' => $admin->id,
                         'event_type' => 'delivered_order_cancelled_and_returned',
                         'message' => "Delivered order cancelled and returned by Super Admin. Physical return confirmed. Reason: {$cancellationReason}",
+                    ]);
+                } elseif ($newStatus === 'delivered' && $lockedOrder->isPos()) {
+                    OrderStatusEvent::create([
+                        'order_id' => $lockedOrder->id,
+                        'user_id' => $admin->id,
+                        'event_type' => 'pos_handed_over',
+                        'message' => "Order #{$lockedOrder->order_number} handed over to customer in-store by Admin {$admin->name}." . (!empty($note) ? " Note: {$note}" : ""),
                     ]);
                 } else {
                     OrderStatusEvent::create([
@@ -681,6 +709,105 @@ class OrderController extends ApiController
     }
 
     /**
+     * POST /api/v1/admin/orders/{id}/handover
+     * Dedicated POS in-store physical handover fulfillment action.
+     * Marks POS order as delivered without requiring export carrier dispatch.
+     * Does NOT duplicate inventory decrement (stock decremented at POS checkout).
+     */
+    public function handover(Request $request, int|string $id): JsonResponse
+    {
+        $order = Order::with('items')->where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->firstOrFail();
+
+        $admin = $this->resolveAdminUser($request);
+        if (!$admin) {
+            return $this->unauthorized("Unauthorized admin context.");
+        }
+
+        if (!$admin->isSuperAdmin() && !$this->authorization->can($admin, 'order.update_status') && !$this->authorization->can($admin, 'order.mark_delivered')) {
+            return $this->forbidden("Forbidden: You do not have permission to hand over orders.");
+        }
+
+        if (!$order->isPos()) {
+            return $this->error("The handover action is only available for Point of Sale (POS) orders.", 422);
+        }
+
+        if (in_array(strtolower((string) $order->status), ['cancelled', 'refunded', 'returned'], true)) {
+            return $this->error("Cannot hand over an order with status '{$order->status}'.", 422);
+        }
+
+        if ($order->fulfillment_status === 'handed_over' || $order->status === 'delivered') {
+            return $this->error("Order #{$order->order_number} has already been handed over to the customer.", 422);
+        }
+
+        $validated = $request->validate([
+            'note' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $note = trim((string) ($validated['note'] ?? ''));
+
+        try {
+            DB::transaction(function () use ($order, $admin, $note) {
+                $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+                if ($lockedOrder->fulfillment_status === 'handed_over' || $lockedOrder->status === 'delivered') {
+                    throw new \DomainException("Order #{$lockedOrder->order_number} has already been handed over to the customer.");
+                }
+
+                $details = is_array($lockedOrder->payment_details)
+                    ? $lockedOrder->payment_details
+                    : (json_decode($lockedOrder->payment_details, true) ?: []);
+
+                $details['handed_over_at'] = now()->toIso8601String();
+                $details['handed_over_by'] = $admin->id;
+                $details['handed_over_by_name'] = $admin->name;
+                if (!empty($note)) {
+                    $details['handed_over_note'] = $note;
+                }
+
+                $lockedOrder->update([
+                    'status' => 'delivered',
+                    'fulfillment_status' => 'handed_over',
+                    'payment_details' => $details,
+                ]);
+
+                $lockedOrder->items()->update([
+                    'fulfillment_status' => 'delivered',
+                    'delivered_at' => now(),
+                    'delivered_by_admin_id' => $admin->id,
+                ]);
+
+                $eventMsg = "Order #{$lockedOrder->order_number} handed over to customer in-store by Admin {$admin->name}." . (!empty($note) ? " Note: {$note}" : "");
+                OrderStatusEvent::create([
+                    'order_id' => $lockedOrder->id,
+                    'user_id' => $admin->id,
+                    'event_type' => 'pos_handed_over',
+                    'message' => $eventMsg,
+                ]);
+
+                ActivityLogger::log('order.pos_handed_over', $lockedOrder, [
+                    'order_number' => $lockedOrder->order_number,
+                    'admin_id' => $admin->id,
+                    'admin_name' => $admin->name,
+                    'note' => $note,
+                ], $admin);
+            });
+        } catch (\DomainException $e) {
+            return $this->error($e->getMessage(), 422);
+        }
+
+        return $this->success(
+            new OrderResource($order->fresh(['items', 'payments', 'statusEvents', 'refunds'])),
+            "Order #{$order->order_number} has been successfully handed over to customer."
+        );
+    }
+
+    /**
      * PATCH /api/v1/admin/orders/{id}/fulfillment
      * Update fulfillment status.
      */
@@ -723,25 +850,28 @@ class OrderController extends ApiController
                 return $this->error("Cannot update delivery status on a cancelled or refunded order.", 422);
             }
 
+            $isPos = $order->isPos();
             $isOnShipment = strtolower((string) $order->status) === 'shipped'
                 || in_array(strtolower((string) $order->fulfillment_status), ['shipped', 'partial', 'partially_shipped'], true)
                 || $order->customer_status === Order::CUSTOMER_STATUS_ON_SHIPMENT;
 
-            if (!$isOnShipment && $order->customer_status !== Order::CUSTOMER_STATUS_DELIVERED) {
+            if (!$isPos && !$isOnShipment && $order->customer_status !== Order::CUSTOMER_STATUS_DELIVERED) {
                 return $this->error("Cannot transition fulfillment directly to 'delivered'. Order must be dispatched on shipment (Stage 05) before delivery can be confirmed.", 422);
             }
 
-            $totalItems = $order->items()->count();
-            if ($totalItems === 0) {
-                return $this->error("Cannot mark order fulfillment as delivered because the order has no items.", 422);
-            }
+            if (!$isPos) {
+                $totalItems = $order->items()->count();
+                if ($totalItems === 0) {
+                    return $this->error("Cannot mark order fulfillment as delivered because the order has no items.", 422);
+                }
 
-            $unshippedCount = $order->items()
-                ->whereNotIn('fulfillment_status', ['shipped', 'delivered'])
-                ->count();
+                $unshippedCount = $order->items()
+                    ->whereNotIn('fulfillment_status', ['shipped', 'delivered'])
+                    ->count();
 
-            if ($unshippedCount > 0) {
-                return $this->error("Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually.", 422);
+                if ($unshippedCount > 0) {
+                    return $this->error("Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually.", 422);
+                }
             }
         }
 
@@ -754,19 +884,36 @@ class OrderController extends ApiController
                 $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
                 if ($validated['fulfillment_status'] === 'delivered') {
-                    $unshippedCount = $lockedOrder->items()
-                        ->whereNotIn('fulfillment_status', ['shipped', 'delivered'])
-                        ->count();
-                    if ($unshippedCount > 0) {
-                        throw new \DomainException("Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually.");
+                    if (!$lockedOrder->isPos()) {
+                        $unshippedCount = $lockedOrder->items()
+                            ->whereNotIn('fulfillment_status', ['shipped', 'delivered'])
+                            ->count();
+                        if ($unshippedCount > 0) {
+                            throw new \DomainException("Cannot mark this order fully delivered. Some products have not yet been shipped. Please confirm delivery for shipped items individually.");
+                        }
                     }
                 }
 
+                $targetFulfillment = $validated['fulfillment_status'];
+                if ($lockedOrder->isPos() && $targetFulfillment === 'delivered') {
+                    $targetFulfillment = 'handed_over';
+                }
+
                 $updateData = [
-                    'fulfillment_status' => $validated['fulfillment_status'],
+                    'fulfillment_status' => $targetFulfillment,
                 ];
-                if ($validated['fulfillment_status'] === 'delivered') {
+                if ($validated['fulfillment_status'] === 'delivered' || $targetFulfillment === 'handed_over') {
                     $updateData['status'] = 'delivered';
+                    if ($lockedOrder->isPos()) {
+                        $details = is_array($lockedOrder->payment_details) ? $lockedOrder->payment_details : (json_decode($lockedOrder->payment_details, true) ?: []);
+                        $details['handed_over_at'] = now()->toIso8601String();
+                        $details['handed_over_by'] = $admin->id;
+                        $details['handed_over_by_name'] = $admin->name;
+                        if (!empty($validated['note'])) {
+                            $details['handed_over_note'] = $validated['note'];
+                        }
+                        $updateData['payment_details'] = $details;
+                    }
                 }
                 if (!empty($validated['tracking_number'])) {
                     $updateData['tracking_number'] = $validated['tracking_number'];
@@ -782,13 +929,21 @@ class OrderController extends ApiController
                     $lockedOrder->items()->where('fulfillment_status', 'unfulfilled')->update([
                         'fulfillment_status' => 'shipped',
                     ]);
-                } elseif ($validated['fulfillment_status'] === 'delivered') {
-                    // Mark only eligible shipped items as delivered
-                    $lockedOrder->items()->where('fulfillment_status', 'shipped')->update([
-                        'fulfillment_status' => 'delivered',
-                        'delivered_at' => now(),
-                        'delivered_by_admin_id' => $admin->id,
-                    ]);
+                } elseif ($validated['fulfillment_status'] === 'delivered' || $targetFulfillment === 'handed_over') {
+                    if ($lockedOrder->isPos()) {
+                        $lockedOrder->items()->update([
+                            'fulfillment_status' => 'delivered',
+                            'delivered_at' => now(),
+                            'delivered_by_admin_id' => $admin->id,
+                        ]);
+                    } else {
+                        // Mark only eligible shipped items as delivered
+                        $lockedOrder->items()->where('fulfillment_status', 'shipped')->update([
+                            'fulfillment_status' => 'delivered',
+                            'delivered_at' => now(),
+                            'delivered_by_admin_id' => $admin->id,
+                        ]);
+                    }
                 }
 
                 $msg = "Fulfillment status updated to {$validated['fulfillment_status']}.";

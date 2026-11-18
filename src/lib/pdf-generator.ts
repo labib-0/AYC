@@ -2114,7 +2114,12 @@ export function generateCommercialInvoiceDoc(order: OrderRecord, commercialDoc?:
   const netMerchandise = Math.max(0, subtotal - discount);
   const taxAmount = Number(order.tax_amount ?? (order.document_snapshot as any)?.tax?.tax_amount ?? (commercialDoc?.financials as any)?.tax_amount ?? (commercialDoc as any)?.tax_amount ?? 0);
   const taxRate = (order.document_snapshot as any)?.tax?.rate_percent ?? order.tax_rate ?? (commercialDoc?.financials as any)?.tax_rate ?? null;
-  const taxLabel = (order.document_snapshot as any)?.tax?.tax_label ?? (commercialDoc?.financials as any)?.tax_label ?? (taxRate !== null ? `Tax (${Number(taxRate).toFixed(2)}%)` : "Tax");
+  const rawTaxLabel = (order.document_snapshot as any)?.tax?.tax_label ?? (commercialDoc?.financials as any)?.tax_label ?? null;
+  const taxLabel = (taxAmount > 0.0001 && (taxRate === null || Number(taxRate) <= 0.0001))
+    ? "Tax"
+    : (rawTaxLabel && !(taxAmount > 0.0001 && /^Tax\s*\(\s*0(\.0+)?%\s*\)$/i.test(rawTaxLabel)))
+    ? rawTaxLabel
+    : (taxRate !== null && Number(taxRate) > 0 ? `Tax (${Number(taxRate).toFixed(2)}%)` : "Tax");
   const grandTotal = Number(order.total_amount ?? Math.max(0, netMerchandise + taxAmount + shipping));
 
   const rawPaid = paymentDetails?.payment_amount !== undefined

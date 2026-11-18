@@ -23,6 +23,7 @@ export { default as OrderReturnModal } from "./OrderReturnModal";
 export { default as OrderReopenModal } from "./OrderReopenModal";
 export { default as OrderRefundModal } from "./OrderRefundModal";
 export { default as OrderDeliveryConfirmModal } from "./OrderDeliveryConfirmModal";
+export { default as OrderPosHandoverModal } from "./OrderPosHandoverModal";
 export { default as OrderStatusHistory } from "./OrderStatusHistory";
 
 // Commercial Freight Modals
