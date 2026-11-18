@@ -398,7 +398,8 @@ class InventoryController extends ApiController
                     $parentProduct = \App\Models\Product::find($inventory->product_id);
                 }
 
-                if ($parentProduct && (int) $inventory->quantity === 0 && (int) ($parentProduct->stock ?? 0) > 0) {
+                $variantCount = $parentProduct ? ProductVariant::where('product_id', $parentProduct->id)->count() : 0;
+                if ($parentProduct && (int) $inventory->quantity === 0 && (int) ($parentProduct->stock ?? 0) > 0 && $variantCount <= 1) {
                     $totalExistingInv = Inventory::where('product_id', $parentProduct->id)
                         ->orWhereIn('product_variant_id', ProductVariant::where('product_id', $parentProduct->id)->pluck('id'))
                         ->sum('quantity');

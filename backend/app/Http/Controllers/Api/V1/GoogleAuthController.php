@@ -118,11 +118,10 @@ class GoogleAuthController extends ApiController
 
             // Check account status
             if ($user->status !== 'active') {
-                return $this->handleError(
-                    $request,
-                    'This account has been deactivated or is not active. Please contact an administrator.',
-                    403
-                );
+                $statusMsg = $user->status === 'suspended'
+                    ? 'This account has been suspended. Please contact customer support or an administrator.'
+                    : 'This account has been deactivated or is not active. Please contact an administrator.';
+                return $this->handleError($request, $statusMsg, 403);
             }
 
             // Auto-verify customer email since Google verified claim is confirmed
@@ -152,11 +151,10 @@ class GoogleAuthController extends ApiController
 
                 // Check account status
                 if ($user->status !== 'active') {
-                    return $this->handleError(
-                        $request,
-                        'This account has been deactivated or is not active. Please contact an administrator.',
-                        403
-                    );
+                    $statusMsg = $user->status === 'suspended'
+                        ? 'This account has been suspended. Please contact customer support or an administrator.'
+                        : 'This account has been deactivated or is not active. Please contact an administrator.';
+                    return $this->handleError($request, $statusMsg, 403);
                 }
 
                 // Safely link Google identity to existing customer account
@@ -169,6 +167,16 @@ class GoogleAuthController extends ApiController
                 }
                 $user->save();
             } else {
+                // Check if account with email is in trash (soft-deleted)
+                $trashedUser = User::withTrashed()->where('email', $email)->first();
+                if ($trashedUser && $trashedUser->trashed()) {
+                    return $this->handleError(
+                        $request,
+                        'An account with this email was previously deactivated or deleted. Please contact support or an administrator to restore your account.',
+                        403
+                    );
+                }
+
                 // Case C: No matching account exists — create a new CUSTOMER account
                 // Google provided verified email claim: set email_verified_at = now() without requiring separate email verification step
                 try {

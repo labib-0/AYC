@@ -934,12 +934,14 @@ export class AdminOrderService {
   async markOrderReturned(
     id: number | string,
     reason: string,
-    confirmPhysicalReceipt: boolean
+    confirmPhysicalReceipt: boolean,
+    inventoryDisposition: "restock_sellable" | "quarantine_damaged" | "inspection_pending" = "restock_sellable"
   ): Promise<OrderRecord> {
     if (!isFrontendOnly()) {
       const res = await apiClient.post<any>(`/admin/orders/${id}/return`, {
         reason,
         confirm_physical_receipt: confirmPhysicalReceipt,
+        inventory_disposition: inventoryDisposition,
       });
       return (res?.data || res) as OrderRecord;
     }
@@ -955,8 +957,9 @@ export class AdminOrderService {
       ...order.payment_details,
       delivered_return_confirmed: true,
       delivered_return_restored_at: new Date().toISOString(),
-      inventory_restored: true,
+      inventory_restored: inventoryDisposition === "restock_sellable",
       inventory_restored_at: new Date().toISOString(),
+      inventory_disposition: inventoryDisposition,
     };
 
     if (!order.status_events) order.status_events = [];

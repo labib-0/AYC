@@ -606,13 +606,22 @@ export default function AdminPosPage() {
 
     let chosenVariant: PosVariant | null = null;
     if (product.has_variants && !product.has_package_allocations) {
-      const firstInStock = product.variants.find((v) => v.stock > 0 && v.is_active) || product.variants[0] || null;
-      if (!firstInStock) {
-        setSubmissionError(`No available variants for '${product.name}'.`);
+      const activeVariants = product.variants.filter((v) => v.stock > 0 && v.is_active);
+      if (activeVariants.length === 0) {
+        setSubmissionError(`No available variants in stock for '${product.name}'.`);
         return;
       }
-      chosenVariant = firstInStock;
-      setSelectedVariantId(firstInStock.id);
+      if (activeVariants.length === 1) {
+        // Exactly one eligible variant: can select automatically
+        chosenVariant = activeVariants[0];
+        setSelectedVariantId(activeVariants[0].id);
+      } else {
+        // Multiple eligible variants: Administrator MUST choose the intended variant
+        setSelectedVariantId(null);
+        setAddQuantity(product.moq > 1 ? product.moq : 1);
+        setSubmissionError(`'${product.name}' has multiple variants (${activeVariants.length} available). Please select the intended size/variant above.`);
+        return;
+      }
     }
 
     const qty = product.moq > 1 ? product.moq : 1;

@@ -116,17 +116,26 @@ export default function AdminOrderDetailPage({
   };
 
   // 2.1 Post-Delivery Return Handler
-  const handleReturnOrder = async (reason: string, confirmPhysicalReceipt: boolean) => {
+  const handleReturnOrder = async (
+    reason: string,
+    confirmPhysicalReceipt: boolean,
+    disposition?: "restock_sellable" | "quarantine_damaged" | "inspection_pending"
+  ) => {
     if (!order) return;
     setActionLoading(true);
 
     try {
-      const updated = await adminOrderService.markOrderReturned(order.id, reason, confirmPhysicalReceipt);
+      const updated = await adminOrderService.markOrderReturned(order.id, reason, confirmPhysicalReceipt, disposition);
       setOrder(updated);
       setIsReturnModalOpen(false);
+      const dispositionNotice = disposition === "quarantine_damaged"
+        ? "and quarantined (damaged stock not added to sellable inventory)."
+        : disposition === "inspection_pending"
+        ? "and held in quarantine pending inspection."
+        : "and restocked to warehouse.";
       addToast(
         "success",
-        `Delivered order #${order.order_number} marked as RETURNED and restocked to warehouse.`
+        `Delivered order #${order.order_number} marked as RETURNED ${dispositionNotice}`
       );
     } catch (err: unknown) {
       addToast("error", (err as Error)?.message || "Unable to mark order as returned.");

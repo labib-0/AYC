@@ -1543,6 +1543,10 @@ class OrderController extends ApiController
         }
 
         $reason = trim((string) $request->input('reason'));
+        $disposition = strtolower(trim((string) ($request->input('inventory_disposition') ?? 'restock_sellable')));
+        if (!in_array($disposition, ['restock_sellable', 'quarantine_damaged', 'inspection_pending'], true)) {
+            $disposition = 'restock_sellable';
+        }
 
         $order = Order::with('items')->where(function ($q) use ($id) {
             if (is_numeric($id)) {
@@ -1566,19 +1570,21 @@ class OrderController extends ApiController
             return $this->error("Only delivered orders can be marked as Returned. Current status is '{$order->status}'.", 422);
         }
 
-        DB::transaction(function () use ($order, $admin, $reason) {
+        DB::transaction(function () use ($order, $admin, $reason, $disposition) {
             $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
 
             if ($lockedOrder->status === 'returned') {
                 throw new \DomainException("Order #{$lockedOrder->order_number} has already been marked as Returned.");
             }
 
-            // Restore inventory upon verified physical receipt
-            $lockedOrder->restoreInventory(
-                $admin->id,
-                "Post-delivery return: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
-                true
-            );
+            // Restore inventory only if verified and disposition is restock_sellable
+            if ($disposition === 'restock_sellable') {
+                $lockedOrder->restoreInventory(
+                    $admin->id,
+                    "Post-delivery return: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
+                    true
+                );
+            }
 
             $details = is_array($lockedOrder->payment_details)
                 ? $lockedOrder->payment_details
@@ -1589,6 +1595,7 @@ class OrderController extends ApiController
             $details['returned_by'] = $admin->id;
             $details['returned_by_name'] = $admin->name;
             $details['return_reason'] = $reason;
+            $details['inventory_disposition'] = $disposition;
 
             $lockedOrder->update([
                 'status' => 'returned',
@@ -1596,17 +1603,25 @@ class OrderController extends ApiController
                 'payment_details' => $details,
             ]);
 
+            $dispositionMsg = match ($disposition) {
+                'restock_sellable' => 'Inventory disposition: Restocked to sellable warehouse stock.',
+                'quarantine_damaged' => 'Inventory disposition: Damaged/Defective — Quarantined (not added to sellable stock).',
+                'inspection_pending' => 'Inventory disposition: Hold in quarantine pending technical inspection (not added to sellable stock).',
+                default => 'Inventory disposition: Recorded.',
+            };
+
             OrderStatusEvent::create([
                 'order_id' => $lockedOrder->id,
                 'user_id' => $admin->id,
                 'event_type' => 'delivered_order_returned',
-                'message' => "Delivered order marked as Returned by Admin {$admin->name}. Physical return confirmed. Reason: {$reason}",
+                'message' => "Delivered order marked as Returned by Admin {$admin->name}. Physical return confirmed. {$dispositionMsg} Reason: {$reason}",
             ]);
 
             ActivityLogger::log('order.returned', $lockedOrder, [
                 'order_number' => $lockedOrder->order_number,
                 'reason' => $reason,
                 'returned_by' => $admin->id,
+                'inventory_disposition' => $disposition,
             ], $admin);
         });
 

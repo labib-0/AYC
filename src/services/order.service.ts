@@ -245,6 +245,7 @@ export interface OrderRecord {
     inventory_restored_by?: number | string;
     delivered_return_confirmed?: boolean;
     delivered_return_restored_at?: string;
+    inventory_disposition?: string;
     tendered_amount?: number;
     change_return?: number;
   } | null;

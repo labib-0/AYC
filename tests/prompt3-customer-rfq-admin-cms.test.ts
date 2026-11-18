@@ -172,7 +172,7 @@ test("Prompt 3 Suite: Customer Management, RFQ Soft Delete & Restoration, Admin 
     // Attempt to restore user 2 when user 1 with same email is active
     const conflictResult = restoreCustomer(2);
     assert.strictEqual(conflictResult.status, 422);
-    assert.ok(conflictResult.message.includes("an active account with this email address already exists"));
+    assert.ok(conflictResult.message?.includes("an active account with this email address already exists"));
 
     // Deactivate user 1
     database[0].deleted_at = "2026-11-18T11:00:00Z";
@@ -294,7 +294,7 @@ test("Prompt 3 Suite: Customer Management, RFQ Soft Delete & Restoration, Admin 
     // Regular admin attempting to edit Super Admin
     const blocked = checkCanModifyAdmin({ is_super_admin: false }, { is_super_admin: true });
     assert.strictEqual(blocked.allowed, false);
-    assert.ok(blocked.message.includes("Only Super Administrators can modify Super Admin accounts"));
+    assert.ok(blocked.message?.includes("Only Super Administrators can modify Super Admin accounts"));
   });
 
   // ───────────────────────────────────────────────────────────────────────────
