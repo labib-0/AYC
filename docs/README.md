@@ -29,6 +29,7 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_PROMPT8_RELEASE_BLOCKER_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT8_RELEASE_BLOCKER_CLOSURE_REPORT.md): **Prompt 8 Release Blocker Closure & Final Deployment Readiness Report** (`fix/postrelease-prompt8-release-blocker-closure`).
 - [AYC_PROMPT7_PRODUCTION_ACCEPTANCE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT7_PRODUCTION_ACCEPTANCE_REPORT.md): **Prompt 7 Production Acceptance, Security Hardening & PostgreSQL 16 Verification Report** (`fix/postrelease-prompt7-production-acceptance`).
 - [AYC_PROMPT6_FINAL_INTEGRATION_AND_RELEASE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT6_FINAL_INTEGRATION_AND_RELEASE_REPORT.md): **Prompt 6 Final Integration, Full-System Acceptance, Security Audit & Controlled Production Deployment Report** (`release_20261118_170331_eb4fd89` on Hostinger VPS).
 - [AYC_PROMPT5_PASSWORD_AND_CMS_RELIABILITY_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT5_PASSWORD_AND_CMS_RELIABILITY_REPORT.md): **Prompt 5 of 5 Post-Release Engineering Report on Complete Password Management & CMS Page Builder Reliability Repair** (`fix/postrelease-prompt5-password-and-cms-reliability`).

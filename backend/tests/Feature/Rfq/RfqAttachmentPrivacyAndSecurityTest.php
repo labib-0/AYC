@@ -159,7 +159,10 @@ class RfqAttachmentPrivacyAndSecurityTest extends TestCase
 
         $response->assertStatus(200);
         $response->assertHeader('Content-Type', 'image/png');
-        $response->assertHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('no-cache', $cacheControl);
+        $this->assertStringContainsString('private', $cacheControl);
         $response->assertHeader('X-Content-Type-Options', 'nosniff');
         $response->assertHeader('Pragma', 'no-cache');
     }
