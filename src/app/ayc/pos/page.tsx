@@ -554,7 +554,7 @@ export default function AdminPosPage() {
         }
       }
 
-      const lineId = `${product.id}_${variant?.id || "base"}_${Date.now()}`;
+      const lineId = `${product.id}_${variant?.id || "base"}`;
       const sizeLabel = variant?.size || variant?.title || "Assorted";
       const newLine: CartLineItem = {
         id: lineId,

@@ -151,13 +151,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     });
 
     // User Profile (Customer — Storefront Country Access Enforced)
-    Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('users')->group(function () {
+    Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->prefix('users')->group(function () {
         Route::get('/me', [UserController::class, 'me']);
         Route::put('/me', [UserController::class, 'update']);
     });
 
     // Addresses (Customer — Storefront Country Access Enforced)
-    Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('addresses')->group(function () {
+    Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->prefix('addresses')->group(function () {
         Route::get('/', [AddressController::class, 'index']);
         Route::post('/', [AddressController::class, 'store']);
         Route::put('/{id}', [AddressController::class, 'update']);
@@ -315,7 +315,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     Route::post('/coupons/validate', [CouponController::class, 'validateCoupon'])
         ->middleware(['throttle:coupons-validate', 'storefront.country.access']);
 
-    Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->group(function () {
+    Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->group(function () {
         Route::post('/checkout/validate', [OrderController::class, 'validateCheckout'])->middleware('throttle:checkout-order');
     });
 
@@ -324,17 +324,17 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('storefront.country.access');
 
         // Order-wise Document Center (accessible by authenticated customer or admin)
-        Route::get('/documents', [OrderController::class, 'documentCenter'])->middleware(['auth:sanctum', 'storefront.country.access']);
+        Route::get('/documents', [OrderController::class, 'documentCenter'])->middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access']);
 
         // Strictly customer mutations & customer personal order listing
-        Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->group(function () {
+        Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->group(function () {
             Route::post('/', [OrderController::class, 'store'])->middleware(['throttle:checkout-order']);
             Route::get('/', [OrderController::class, 'index']);
             Route::post('/{id}/cancel', [OrderController::class, 'cancel']);
         });
 
         // Detail, document, and payment-proof updates (accessible by customer owner or admin)
-        Route::middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
+        Route::middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access'])->group(function () {
             Route::get('/{id}', [OrderController::class, 'show']);
             Route::post('/{id}/payment-proof', [OrderController::class, 'uploadPaymentProof'])->middleware('throttle:payment-proof-upload');
             Route::get('/{id}/documents/{docType}', [OrderController::class, 'document']);
@@ -367,7 +367,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
 
     // Wishlist (Customer Storefront Protected)
-    Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('wishlist')->group(function () {
+    Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->prefix('wishlist')->group(function () {
         Route::get('/', [WishlistController::class, 'index']);
         Route::post('/', [WishlistController::class, 'store']);
         Route::post('/items', [WishlistController::class, 'store']);
@@ -380,13 +380,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // RFQ / Quotes
     Route::prefix('rfq')->group(function () {
         // Customer submission (strictly customer-only)
-        Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->group(function () {
+        Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->group(function () {
             Route::post('/', [RfqController::class, 'store'])->middleware('throttle:rfq-create');
             Route::post('/upload-image', [RfqController::class, 'uploadImage'])->middleware('throttle:rfq-image-upload');
         });
 
         // RFQ management & messages
-        Route::middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
+        Route::middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access'])->group(function () {
             Route::get('/', [RfqController::class, 'index']);
             Route::get('/{id}', [RfqController::class, 'show']);
             Route::patch('/{id}/status', [RfqController::class, 'updateStatus']);
@@ -397,7 +397,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     });
 
     // Plural alias /rfqs for customer RFQ index and detail retrieval (STF-005)
-    Route::prefix('rfqs')->middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
+    Route::prefix('rfqs')->middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access'])->group(function () {
         Route::get('/', [RfqController::class, 'index']);
         Route::get('/{id}', [RfqController::class, 'show']);
         Route::get('/{id}/messages', [RfqController::class, 'getMessages']);
@@ -405,7 +405,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     });
 
     // Customer Quotations & Documents (Storefront Country Access Enforced)
-    Route::prefix('quotations')->middleware(['auth:sanctum', 'storefront.country.access'])->group(function () {
+    Route::prefix('quotations')->middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access'])->group(function () {
         Route::get('/', [QuotationController::class, 'index']);
         Route::get('/{id}', [QuotationController::class, 'show']);
         Route::middleware('role:customer')->post('/{id}/respond', [QuotationController::class, 'respond'])->middleware('throttle:quotation-action');
@@ -423,7 +423,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Dedicated Admin Management Suite
     // Protected by Sanctum Auth and role:admin
     // ==========================================
-    Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin', 'impersonation'])->group(function () {
+    Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin', 'password.change.enforced', 'impersonation'])->group(function () {
         // Dashboard Metrics & Analytics (Controller enforces fine-grained RBAC and least-privilege data masking)
         Route::get('/dashboard', [AdminDashboardController::class, 'index']);
         Route::get('/analytics/sales-profit', [AdminAnalyticsController::class, 'salesProfit']);

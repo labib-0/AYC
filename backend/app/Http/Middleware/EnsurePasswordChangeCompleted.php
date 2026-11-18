@@ -18,11 +18,14 @@ class EnsurePasswordChangeCompleted
         $user = $request->user();
 
         if ($user && method_exists($user, 'requiresPasswordChange') && $user->requiresPasswordChange()) {
-            // Whitelist endpoints required to complete password change or log out
+            // Whitelist endpoints required to complete password change, retrieve auth state, or log out
             $allowedRoutes = [
                 'api/v1/auth/change-password',
                 'api/v1/auth/logout',
                 'api/v1/auth/me',
+                '*/auth/change-password',
+                '*/auth/logout',
+                '*/auth/me',
             ];
 
             foreach ($allowedRoutes as $allowed) {

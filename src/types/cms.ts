@@ -166,8 +166,9 @@ export interface CmsFormSubmission {
 export interface CmsSection<T = any> {
   id: string;
   type: CmsSectionType;
-  is_visible: boolean;
+  is_visible?: boolean;
   data: T;
+  sort_order?: number;
 }
 
 /* ── Full CMS Page Model ── */

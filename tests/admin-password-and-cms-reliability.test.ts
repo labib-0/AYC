@@ -527,6 +527,9 @@ describe("PROMPT 5 OF 5: Password Management & CMS Reliability", () => {
         slug: "return-policy",
         title: "Return Policy",
         status: "published",
+        show_in_footer: true,
+        footer_sort_order: 0,
+        is_indexable: true,
         sections: [
           {
             id: "hero_17",
@@ -554,6 +557,7 @@ describe("PROMPT 5 OF 5: Password Management & CMS Reliability", () => {
       };
 
       const normalized = normalizeCmsPage(page);
+      assert.ok(normalized);
       const heroSection = normalized.sections[0];
       const heroData = heroSection.data as any;
 
@@ -575,7 +579,7 @@ describe("PROMPT 5 OF 5: Password Management & CMS Reliability", () => {
         },
       ];
 
-      let draftSections: CmsSection[] = [
+      const draftSections: CmsSection[] = [
         {
           id: "sec_1",
           type: "hero_banner",
@@ -643,7 +647,7 @@ describe("PROMPT 5 OF 5: Password Management & CMS Reliability", () => {
       });
       assert.equal(s.title, "Features");
       assert.equal(s.columns, 4);
-      assert.equal(s.features.length, 1);
+      assert.equal(s.features?.length, 1);
     });
 
     it("F5: faq_accordion", () => {
@@ -663,7 +667,7 @@ describe("PROMPT 5 OF 5: Password Management & CMS Reliability", () => {
         images: [{ url: "https://img.test/1.jpg", caption: "Cutting room" }],
       });
       assert.equal(s.title, "Factory Showcase");
-      assert.equal(s.images.length, 1);
+      assert.equal(s.images?.length, 1);
     });
 
     it("F7: call_to_action", () => {

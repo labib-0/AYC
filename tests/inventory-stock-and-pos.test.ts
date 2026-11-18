@@ -13,25 +13,25 @@ test("Prompt 2 Suite: Inventory Stock Adjustment & POS Functional Repairs", asyn
     let cur = parseInt(initialDelta, 10);
 
     // Increment
-    let incremented = String((isNaN(cur) ? 0 : cur) + 1);
+    const incremented = String((isNaN(cur) ? 0 : cur) + 1);
     assert.strictEqual(incremented, "51", "Incrementing 50 should yield 51");
 
     // Decrement
     cur = parseInt(incremented, 10);
-    let decremented = String(Math.max(1, (isNaN(cur) ? 1 : cur) - 1));
+    const decremented = String(Math.max(1, (isNaN(cur) ? 1 : cur) - 1));
     assert.strictEqual(decremented, "50", "Decrementing 51 should yield 50");
 
     // Boundary: Decrementing below 1 is capped at 1
     cur = 1;
-    let minCapped = String(Math.max(1, cur - 1));
+    const minCapped = String(Math.max(1, cur - 1));
     assert.strictEqual(minCapped, "1", "Delta cannot be decremented below 1");
 
     // Target stock stepper simulation
-    let target = 0;
-    let targetDecremented = String(Math.max(0, target - 1));
+    const target = 0;
+    const targetDecremented = String(Math.max(0, target - 1));
     assert.strictEqual(targetDecremented, "0", "Target stock cannot be decremented below 0");
 
-    let targetIncremented = String(target + 1);
+    const targetIncremented = String(target + 1);
     assert.strictEqual(targetIncremented, "1", "Target stock can be incremented to 1");
   });
 
