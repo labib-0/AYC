@@ -354,9 +354,11 @@ export default function AdministratorsPage() {
       <AdminResetPasswordModal
         isOpen={isResetPasswordModalOpen}
         onClose={() => setIsResetPasswordModalOpen(false)}
+        accountType="admin"
         admin={resetPasswordAdmin}
         onSetPassword={handleConfirmSetPassword}
         onSendResetLink={handleConfirmSendResetLink}
+        onResendInvitation={resetPasswordAdmin ? () => handleResendInvitation(resetPasswordAdmin) : undefined}
       />
 
       <AdminDeleteDialog

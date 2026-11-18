@@ -153,17 +153,18 @@ class AdminCmsPageController extends ApiController
             }
         }
 
-        // If draft_sections or sections are sent, update draft_sections
+        // If draft_sections or sections are sent, normalize and update draft_sections
         if (array_key_exists('draft_sections', $data)) {
-            $page->draft_sections = $data['draft_sections'];
+            $page->draft_sections = CmsPage::normalizeAllSections($data['draft_sections']);
             unset($data['draft_sections']);
         } elseif (array_key_exists('sections', $data) && $page->status !== CmsPage::STATUS_PUBLISHED) {
-            $page->draft_sections = $data['sections'];
-            $page->sections = $data['sections'];
+            $norm = CmsPage::normalizeAllSections($data['sections']);
+            $page->draft_sections = $norm;
+            $page->sections = $norm;
             unset($data['sections']);
         } elseif (array_key_exists('sections', $data) && $page->status === CmsPage::STATUS_PUBLISHED) {
             // Keep published sections intact, store changes as working draft
-            $page->draft_sections = $data['sections'];
+            $page->draft_sections = CmsPage::normalizeAllSections($data['sections']);
             unset($data['sections']);
         }
 
@@ -189,9 +190,23 @@ class AdminCmsPageController extends ApiController
             return $this->notFound("CMS page not found.");
         }
 
-        DB::transaction(function () use ($page, $user) {
-            $page->publishDraft($user->id);
+        // Optional incoming sections to publish immediately in one atomic transaction
+        $incomingSections = $request->input('sections') ?? $request->input('draft_sections') ?? null;
+        if (is_array($incomingSections)) {
+            $incomingSections = CmsPage::normalizeAllSections($incomingSections);
+        }
+
+        DB::transaction(function () use ($page, $user, $incomingSections, $request) {
+            if ($request->filled('title')) {
+                $page->title = trim($request->input('title'));
+            }
+            if ($request->filled('slug')) {
+                $page->slug = trim($request->input('slug'));
+            }
+            $page->publishDraft($user->id, $incomingSections);
         });
+
+        $page->refresh();
 
         return $this->success($page, "CMS page '{$page->title}' published successfully.");
     }

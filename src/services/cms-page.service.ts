@@ -337,11 +337,11 @@ export class CmsPageService {
   /**
    * Atomically publish working draft
    */
-  async publishPage(id: number | string): Promise<CmsPage> {
+  async publishPage(id: number | string, payload?: Partial<CmsPage>): Promise<CmsPage> {
     this.invalidateCache();
 
     if (!isFrontendOnly()) {
-      const res = await apiClient.post<any>(`/admin/pages/${id}/publish`);
+      const res = await apiClient.post<any>(`/admin/pages/${id}/publish`, payload || {});
       const item = res?.data || res;
       this.dispatchUpdateEvents();
       return item;
@@ -351,14 +351,17 @@ export class CmsPageService {
     if (idx === -1) throw new Error("CMS Page not found");
 
     const existing = inMemoryPages[idx];
-    const publishedSections = existing.draft_sections && existing.draft_sections.length > 0
+    const incomingSections = payload?.sections || payload?.draft_sections;
+    const publishedSections = incomingSections || (existing.draft_sections && existing.draft_sections.length > 0
       ? existing.draft_sections
-      : existing.sections;
+      : existing.sections);
 
     const updated: CmsPage = {
       ...existing,
+      ...(payload || {}),
       status: "published",
       sections: publishedSections,
+      draft_sections: publishedSections,
       published_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     };

@@ -238,14 +238,50 @@ export default function AdminCmsPageEditor() {
     }
   };
 
-  // Publish (promotes draft_sections -> sections on live site)
+  // Check if working draft sections or settings differ from the live published version
+  const hasDraftDiff = useMemo(() => {
+    if (!page || page.status !== "published") return false;
+    if (hasUnsavedChanges) return true;
+    const publishedSectionsStr = JSON.stringify(page.sections || []);
+    const draftSectionsStr = JSON.stringify(sections || []);
+    return publishedSectionsStr !== draftSectionsStr;
+  }, [page, hasUnsavedChanges, sections]);
+
+  // Publish (promotes draft_sections -> sections on live site atomically)
   const handlePublish = async () => {
+    if (!title.trim()) {
+      showToast("Page title is required.", "error");
+      return;
+    }
+
+    const cleanSlug = slugify(slug || title);
+    if (!cleanSlug) {
+      showToast("Valid slug is required.", "error");
+      return;
+    }
+
     setPublishing(true);
     try {
-      // First save any current changes to draft
-      await handleSaveDraft();
-      // Then invoke publish endpoint
-      const published = await cmsPageService.publishPage(pageId);
+      const payload: Partial<CmsPage> = {
+        title: title.trim(),
+        slug: cleanSlug,
+        sections: sections,
+        draft_sections: sections,
+        parent_id: parentId ? Number(parentId) : null,
+        breadcrumb_label: breadcrumbLabel.trim() || null,
+        show_in_footer: showInFooter,
+        footer_label: (footerLabel.trim() || title.trim()),
+        footer_sort_order: Number(footerSortOrder) || 0,
+        meta_title: metaTitle.trim() || null,
+        meta_description: metaDescription.trim() || null,
+        canonical_url: canonicalUrl.trim() || null,
+        og_image_url: ogImageUrl.trim() || null,
+        is_indexable: isIndexable,
+        scheduled_publish_at: scheduledPublishAt ? new Date(scheduledPublishAt).toISOString() : null,
+        scheduled_unpublish_at: scheduledUnpublishAt ? new Date(scheduledUnpublishAt).toISOString() : null,
+      };
+
+      const published = await cmsPageService.publishPage(pageId, payload);
       setPage(published);
       setHasUnsavedChanges(false);
       showToast(`Page "${published.title}" is now LIVE on the storefront!`, "success");
@@ -313,12 +349,29 @@ export default function AdminCmsPageEditor() {
                   {title || "Untitled Page"}
                 </h1>
                 {page.status === "published" ? (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Live
-                  </span>
+                  hasDraftDiff ? (
+                    <span
+                      id="badge-status-draft-pending"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider bg-amber-50 text-amber-800 border border-amber-300"
+                      title="Published page has newer draft changes waiting to be published"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+                      Live (Draft Pending Publish)
+                    </span>
+                  ) : (
+                    <span
+                      id="badge-status-live"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Live
+                    </span>
+                  )
                 ) : (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200">
+                  <span
+                    id="badge-status-draft"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200"
+                  >
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
                     Draft
                   </span>
@@ -393,6 +446,34 @@ export default function AdminCmsPageEditor() {
             )}
           </div>
         </div>
+
+        {/* Unpublished Draft Warning Banner */}
+        {page.status === "published" && hasDraftDiff && (
+          <div
+            id="cms-draft-pending-publish-banner"
+            className="bg-amber-50/90 border border-amber-300 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-amber-900 shadow-sm"
+          >
+            <div className="flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <p className="font-bold text-amber-950">Unpublished Working Draft Changes</p>
+                <p className="text-amber-800 mt-0.5">
+                  The storefront is currently serving earlier published content. Click <strong>Publish to Live</strong> to synchronize your changes to the live site.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="btn-publish-banner-cta"
+              onClick={handlePublish}
+              disabled={publishing || saving}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-bold text-white bg-black hover:bg-zinc-800 rounded-lg shadow-sm shrink-0 transition-colors disabled:opacity-50"
+            >
+              {publishing ? <RefreshCw size={13} className="animate-spin" /> : <CheckCircle size={13} />}
+              <span>Publish to Live Now</span>
+            </button>
+          </div>
+        )}
 
         {/* Editor Tabs Navigation */}
         <div className="flex items-center gap-1 border-b border-zinc-200 overflow-x-auto pb-0">

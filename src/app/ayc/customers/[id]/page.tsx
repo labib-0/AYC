@@ -267,16 +267,18 @@ export default function AdminCustomerDetailPage({
         </div>
       )}
 
-      {/* 4. Password Management Modal (Super Admin) */}
+      {/* 4. Password Management Modal (Super Admin / Customer Edit) */}
       <AdminResetPasswordModal
         isOpen={isPasswordModalOpen}
         onClose={() => setIsPasswordModalOpen(false)}
+        accountType="customer"
         user={{
           id: customer.id,
           name: customer.name,
           email: customer.email,
           role: "customer",
           is_super_admin: false,
+          status: customer.status,
         }}
         onSetPassword={handleSetCustomerPassword}
         onSendResetLink={handleSendCustomerResetLink}

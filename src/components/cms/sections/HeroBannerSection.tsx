@@ -6,6 +6,7 @@ import Image from "next/image";
 import { ArrowRight, ExternalLink } from "lucide-react";
 import { HeroBannerData } from "@/types/cms";
 import { containsHtmlTags, sanitizeHeroHtml } from "@/lib/cms/sanitize-hero-html";
+import { normalizeHeroBannerData } from "@/lib/cms/canonical-contract";
 
 interface HeroBannerSectionProps {
   data: HeroBannerData;
@@ -13,21 +14,21 @@ interface HeroBannerSectionProps {
 }
 
 export default function HeroBannerSection({ data, isPrimary = true }: HeroBannerSectionProps) {
-  const safeData = data || {};
-  const title = (safeData.title ?? (safeData as any).headline ?? (safeData as any).heading ?? "").trim();
-  const subtitle = (safeData.subtitle ?? (safeData as any).subheadline ?? (safeData as any).description ?? (safeData as any).content ?? "").trim();
-  const badge = safeData.badge ?? (safeData as any).eyebrow;
-  const imageUrl = safeData.imageUrl ?? (safeData as any).image_url;
-  const mobileImageUrl = safeData.mobileImageUrl ?? (safeData as any).mobile_image_url;
-  const alignment = safeData.alignment ?? "center";
-  const ctaText = safeData.ctaText ?? (safeData as any).cta_primary_label ?? (safeData as any).cta_text;
-  const ctaUrl = safeData.ctaUrl ?? (safeData as any).cta_primary_url ?? (safeData as any).cta_url;
-  const ctaVariant = safeData.ctaVariant ?? "primary";
-  const secondaryCtaText = safeData.secondaryCtaText ?? (safeData as any).cta_secondary_label ?? (safeData as any).secondary_cta_text;
-  const secondaryCtaUrl = safeData.secondaryCtaUrl ?? (safeData as any).cta_secondary_url ?? (safeData as any).secondary_cta_url;
-  const overlayOpacity = safeData.overlayOpacity ?? (safeData as any).overlay_opacity ?? 60;
+  const normalized = normalizeHeroBannerData(data);
+  const title = normalized.title;
+  const subtitle = normalized.subtitle;
+  const badge = normalized.badge;
+  const imageUrl = normalized.imageUrl;
+  const mobileImageUrl = normalized.mobileImageUrl;
+  const alignment = normalized.alignment || "center";
+  const ctaText = normalized.ctaText;
+  const ctaUrl = normalized.ctaUrl;
+  const ctaVariant = normalized.ctaVariant || "primary";
+  const secondaryCtaText = normalized.secondaryCtaText;
+  const secondaryCtaUrl = normalized.secondaryCtaUrl;
+  const overlayOpacity = normalized.overlayOpacity ?? 40;
 
-  const explicitTag = safeData.headingLevel || (safeData as any).headingTag || (safeData as any).heading_level || (safeData as any).heading_tag;
+  const explicitTag = normalized.headingLevel || normalized.headingTag;
   const defaultFallbackTag = isPrimary ? "h1" : "h2";
   const rawTag = (explicitTag || defaultFallbackTag).toLowerCase();
   const validHeadingTags = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;

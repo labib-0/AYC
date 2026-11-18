@@ -219,9 +219,9 @@ class AdminPasswordManagementService
         $this->assertCanManagePassword($actor, $target);
         $this->assertTargetManageable($actor, $target, $reason, $confirmSuperAdmin);
 
-        if ($target->status === 'inactive') {
+        if ($target->status === 'inactive' || $target->status === 'suspended' || $target->trashed()) {
             throw ValidationException::withMessages([
-                'target' => ['Account is inactive. Please activate this account before sending password reset links.'],
+                'target' => ['Account is inactive, suspended, or deleted. Please activate or restore this account before sending password reset links.'],
             ]);
         }
 

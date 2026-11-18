@@ -426,10 +426,11 @@ export default function AdminCustomersPage() {
         </div>
       )}
 
-      {/* 7. Super Admin Customer Password Management Modal */}
+      {/* 7. Super Admin / Authorized Customer Password Management Modal */}
       <AdminResetPasswordModal
         isOpen={Boolean(customerToManagePassword)}
         onClose={() => setCustomerToManagePassword(null)}
+        accountType="customer"
         user={
           customerToManagePassword
             ? {
@@ -438,6 +439,7 @@ export default function AdminCustomersPage() {
                 email: customerToManagePassword.email,
                 role: "customer",
                 is_super_admin: false,
+                status: customerToManagePassword.status,
               }
             : null
         }

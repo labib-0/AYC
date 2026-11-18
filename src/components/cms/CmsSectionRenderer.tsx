@@ -2,6 +2,7 @@
 
 import React from "react";
 import { CmsSection } from "@/types/cms";
+import { normalizeCmsSection } from "@/lib/cms/canonical-contract";
 import HeroBannerSection from "./sections/HeroBannerSection";
 import RichTextSection from "./sections/RichTextSection";
 import ImageTextSection from "./sections/ImageTextSection";
@@ -22,10 +23,8 @@ export default function CmsSectionRenderer({ section, pageId, isPrimary }: CmsSe
     return null;
   }
 
-  const { type, data } = section;
-  const sectionData = (data && typeof data === "object" && Object.keys(data).length > 0)
-    ? { ...(section as any), ...data }
-    : (section as any);
+  const normalized = normalizeCmsSection(section);
+  const { type, data: sectionData } = normalized;
 
   switch (type) {
     case "hero_banner":

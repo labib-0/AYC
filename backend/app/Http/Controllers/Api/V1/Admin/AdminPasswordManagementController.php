@@ -34,6 +34,20 @@ class AdminPasswordManagementController extends ApiController
             return $this->notFound('User account not found');
         }
 
+        $path = $request->path();
+        if (str_contains($path, 'customers/') && ! $target->isCustomer()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The selected account is an administrator, not a customer. Please use administrator password controls.',
+            ], 422);
+        }
+        if (str_contains($path, 'administrators/') && ! $target->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The selected account is a customer, not an administrator. Please use customer password controls.',
+            ], 422);
+        }
+
         if ($target->isCustomer()) {
             if (! $actor || (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'customer.edit'))) {
                 return $this->forbidden('You do not have permission to manage customer passwords.');
@@ -84,6 +98,20 @@ class AdminPasswordManagementController extends ApiController
         $target = User::find($id);
         if (! $target) {
             return $this->notFound('User account not found');
+        }
+
+        $path = $request->path();
+        if (str_contains($path, 'customers/') && ! $target->isCustomer()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The selected account is an administrator, not a customer. Please use administrator password controls.',
+            ], 422);
+        }
+        if (str_contains($path, 'administrators/') && ! $target->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The selected account is a customer, not an administrator. Please use customer password controls.',
+            ], 422);
         }
 
         if ($target->isCustomer()) {

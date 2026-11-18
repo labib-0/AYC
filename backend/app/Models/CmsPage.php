@@ -145,13 +145,101 @@ class CmsPage extends Model
     }
 
     /**
+     * Normalize a single CMS section into the canonical contract.
+     */
+    public static function normalizeSection(array $section, int $index = 0): array
+    {
+        $id = $section['id'] ?? ('sec_' . round(microtime(true) * 1000) . "_{$index}");
+        $type = $section['type'] ?? 'rich_text';
+        $isVisible = $section['is_visible'] ?? true;
+        $rawData = isset($section['data']) && is_array($section['data'])
+            ? array_merge($section, $section['data'])
+            : $section;
+
+        $normalizedData = $rawData;
+
+        if ($type === 'hero_banner') {
+            $title = trim((string) ($rawData['title'] ?? $rawData['headline'] ?? $rawData['heading'] ?? ''));
+            $subtitle = trim((string) ($rawData['subtitle'] ?? $rawData['description'] ?? $rawData['subheadline'] ?? $rawData['content'] ?? ''));
+            $badge = isset($rawData['badge']) ? trim((string)$rawData['badge']) : (isset($rawData['eyebrow']) ? trim((string)$rawData['eyebrow']) : null);
+            $rawTag = strtolower((string) ($rawData['headingLevel'] ?? $rawData['headingTag'] ?? $rawData['heading_level'] ?? $rawData['heading_tag'] ?? 'h1'));
+            $headingLevel = in_array($rawTag, ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'], true) ? $rawTag : 'h1';
+            $alignment = in_array($rawData['alignment'] ?? '', ['left', 'center', 'right'], true) ? $rawData['alignment'] : 'center';
+            $overlayOpacity = isset($rawData['overlayOpacity']) ? (int) $rawData['overlayOpacity'] : (isset($rawData['overlay_opacity']) ? (int) $rawData['overlay_opacity'] : 40);
+
+            $normalizedData = [
+                'title'             => $title,
+                'headingLevel'      => $headingLevel,
+                'headingTag'        => $headingLevel,
+                'subtitle'          => $subtitle,
+                'badge'             => $badge,
+                'imageUrl'          => $rawData['imageUrl'] ?? $rawData['image_url'] ?? null,
+                'mobileImageUrl'    => $rawData['mobileImageUrl'] ?? $rawData['mobile_image_url'] ?? null,
+                'alignment'         => $alignment,
+                'overlayOpacity'    => max(0, min(100, $overlayOpacity)),
+                'ctaText'           => $rawData['ctaText'] ?? $rawData['cta_primary_label'] ?? $rawData['cta_text'] ?? null,
+                'ctaUrl'            => $rawData['ctaUrl'] ?? $rawData['cta_primary_url'] ?? $rawData['cta_url'] ?? null,
+                'ctaVariant'        => in_array($rawData['ctaVariant'] ?? '', ['primary', 'secondary', 'outline'], true) ? $rawData['ctaVariant'] : 'primary',
+                'secondaryCtaText'  => $rawData['secondaryCtaText'] ?? $rawData['cta_secondary_label'] ?? $rawData['secondary_cta_text'] ?? null,
+                'secondaryCtaUrl'   => $rawData['secondaryCtaUrl'] ?? $rawData['cta_secondary_url'] ?? $rawData['secondary_cta_url'] ?? null,
+            ];
+            if ($title !== '') {
+                $normalizedData['headline'] = $title;
+                $normalizedData['heading'] = $title;
+            }
+            if ($subtitle !== '') {
+                $normalizedData['description'] = $subtitle;
+                $normalizedData['subheadline'] = $subtitle;
+                $normalizedData['content'] = $subtitle;
+            }
+        } elseif ($type === 'rich_text') {
+            $normalizedData = [
+                'heading'    => $rawData['heading'] ?? $rawData['title'] ?? null,
+                'subheading' => $rawData['subheading'] ?? $rawData['subtitle'] ?? null,
+                'content'    => trim((string) ($rawData['content'] ?? $rawData['body'] ?? $rawData['text'] ?? '')),
+                'maxWidth'   => in_array($rawData['maxWidth'] ?? '', ['narrow', 'normal', 'full'], true) ? $rawData['maxWidth'] : 'normal',
+            ];
+        }
+
+        return [
+            'id'         => (string) $id,
+            'type'       => (string) $type,
+            'is_visible' => (bool) $isVisible,
+            'data'       => $normalizedData,
+        ];
+    }
+
+    /**
+     * Normalize an entire list of CMS sections.
+     */
+    public static function normalizeAllSections(?array $sections): array
+    {
+        if (empty($sections)) {
+            return [];
+        }
+        $normalized = [];
+        foreach (array_values($sections) as $idx => $sec) {
+            if (is_array($sec)) {
+                $normalized[] = self::normalizeSection($sec, $idx);
+            }
+        }
+        return $normalized;
+    }
+
+    /**
      * Atomically promote the working draft into published sections snapshot.
      */
-    public function publishDraft(?int $userId = null): bool
+    public function publishDraft(?int $userId = null, ?array $newSections = null): bool
     {
-        $draft = $this->draft_sections;
-        if (!empty($draft)) {
-            $this->sections = $draft;
+        if ($newSections !== null) {
+            $norm = self::normalizeAllSections($newSections);
+            $this->draft_sections = $norm;
+            $this->sections = $norm;
+        } else {
+            $draft = $this->draft_sections;
+            if (!empty($draft) && is_array($draft)) {
+                $this->sections = self::normalizeAllSections($draft);
+            }
         }
 
         $this->status = self::STATUS_PUBLISHED;

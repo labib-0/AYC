@@ -49,7 +49,7 @@ class PublicCmsPageController extends ApiController
                 'title'            => $page->title,
                 'slug'             => $page->slug,
                 'status'           => $page->status,
-                'sections'         => $page->sections ?? [],
+                'sections'         => CmsPage::normalizeAllSections($page->sections ?? []),
                 'parent'           => $page->parent ? [
                     'id'               => $page->parent->id,
                     'title'            => $page->parent->title,
