@@ -326,7 +326,7 @@ function FullPageStockManagementContent() {
 
     try {
       const prodId = selectedProduct.id || selectedProduct.productId;
-      const parsedPid = typeof selectedProduct.id === "number" ? selectedProduct.id : parseInt(String(selectedProduct.id).replace(/\D/g, ""), 10) || undefined;
+      const trueInventoryId = (selectedProduct as any).inventory_id || (selectedProduct as any).inventoryRecordId || undefined;
 
       if (adjustmentMode === "set") {
         const newQty = parseInt(targetQuantity, 10);
@@ -336,7 +336,7 @@ function FullPageStockManagementContent() {
 
         await adminInventoryService.adjustInventory({
           product_id: prodId,
-          inventory_id: parsedPid,
+          inventory_id: trueInventoryId,
           new_quantity: newQty,
           reason: reason.trim(),
           notes: notes.trim() || undefined,
@@ -357,7 +357,7 @@ function FullPageStockManagementContent() {
 
         await adminInventoryService.adjustInventory({
           product_id: prodId,
-          inventory_id: parsedPid,
+          inventory_id: trueInventoryId,
           adjustment_amount: signedDelta,
           reason: reason.trim(),
           notes: notes.trim() || undefined,
@@ -794,14 +794,14 @@ function FullPageStockManagementContent() {
                   </div>
                 </div>
 
-                {/* Quantity Input */}
+                {/* Quantity Input with Stepper Increment/Decrement Controls */}
                 {adjustmentMode === "delta" ? (
                   <div className="space-y-1.5">
                     <label className="font-bold uppercase tracking-wider text-muted-foreground text-[11px]">
                       Stock Quantity Delta *
                     </label>
-                    <div className="flex items-center gap-2">
-                      <div className="flex p-1 bg-secondary/40 rounded-xl border border-border/60">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <div className="flex p-1 bg-secondary/40 rounded-xl border border-border/60 shrink-0">
                         <button
                           type="button"
                           id="btn-delta-add"
@@ -831,17 +831,71 @@ function FullPageStockManagementContent() {
                           - Deduct
                         </button>
                       </div>
-                      <input
-                        type="number"
-                        id="input-delta-quantity"
-                        min={1}
-                        required
-                        placeholder="e.g. 50"
-                        value={deltaQuantity}
-                        onChange={(e) => setDeltaQuantity(e.target.value)}
-                        disabled={isSubmitting}
-                        className="flex-1 px-3.5 py-2 rounded-xl border border-border bg-secondary/30 text-foreground font-display font-bold text-base focus:ring-1 focus:ring-primary outline-none"
-                      />
+
+                      <div className="flex items-center flex-1 border border-border rounded-xl bg-secondary/30 overflow-hidden focus-within:ring-1 focus-within:ring-primary">
+                        <button
+                          type="button"
+                          id="btn-qty-decrement"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            const cur = parseInt(deltaQuantity, 10);
+                            const val = isNaN(cur) ? 1 : cur;
+                            setDeltaQuantity(String(Math.max(1, val - 1)));
+                          }}
+                          className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
+                          title="Decrease quantity by 1"
+                        >
+                          -
+                        </button>
+                        <input
+                          type="number"
+                          id="input-delta-quantity"
+                          min={1}
+                          required
+                          placeholder="e.g. 50"
+                          value={deltaQuantity}
+                          onChange={(e) => {
+                            const val = e.target.value.replace(/[^0-9]/g, "");
+                            setDeltaQuantity(val);
+                          }}
+                          disabled={isSubmitting}
+                          className="flex-1 px-3 py-2 bg-transparent text-center text-foreground font-display font-bold text-base outline-none"
+                        />
+                        <button
+                          type="button"
+                          id="btn-qty-increment"
+                          disabled={isSubmitting}
+                          onClick={() => {
+                            const cur = parseInt(deltaQuantity, 10);
+                            const val = isNaN(cur) ? 0 : cur;
+                            setDeltaQuantity(String(val + 1));
+                          }}
+                          className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
+                          title="Increase quantity by 1"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Quick Step Buttons */}
+                    <div className="flex items-center gap-1.5 pt-1">
+                      <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider font-mono">Quick:</span>
+                      {[10, 50, 100, 500].map((step) => (
+                        <button
+                          key={step}
+                          type="button"
+                          disabled={isSubmitting}
+                          onClick={() => setDeltaQuantity(String(step))}
+                          className={`text-[10px] font-mono px-2.5 py-0.5 rounded border transition-colors cursor-pointer ${
+                            deltaQuantity === String(step)
+                              ? "bg-foreground text-background border-foreground font-bold"
+                              : "bg-secondary/40 border-border/60 text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {step}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 ) : (
@@ -849,16 +903,49 @@ function FullPageStockManagementContent() {
                     <label className="font-bold uppercase tracking-wider text-muted-foreground text-[11px]">
                       New Target Stock Quantity *
                     </label>
-                    <input
-                      type="number"
-                      id="input-target-quantity"
-                      min={0}
-                      required
-                      value={targetQuantity}
-                      onChange={(e) => setTargetQuantity(e.target.value)}
-                      disabled={isSubmitting}
-                      className="w-full px-3.5 py-2 rounded-xl border border-border bg-secondary/30 text-foreground font-display font-bold text-base focus:ring-1 focus:ring-primary outline-none"
-                    />
+                    <div className="flex items-center border border-border rounded-xl bg-secondary/30 overflow-hidden focus-within:ring-1 focus-within:ring-primary">
+                      <button
+                        type="button"
+                        id="btn-target-qty-decrement"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          const cur = parseInt(targetQuantity, 10);
+                          const val = isNaN(cur) ? 0 : cur;
+                          setTargetQuantity(String(Math.max(0, val - 1)));
+                        }}
+                        className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
+                        title="Decrease target stock by 1"
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        id="input-target-quantity"
+                        min={0}
+                        required
+                        value={targetQuantity}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/[^0-9]/g, "");
+                          setTargetQuantity(val);
+                        }}
+                        disabled={isSubmitting}
+                        className="flex-1 px-3 py-2 bg-transparent text-center text-foreground font-display font-bold text-base outline-none"
+                      />
+                      <button
+                        type="button"
+                        id="btn-target-qty-increment"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          const cur = parseInt(targetQuantity, 10);
+                          const val = isNaN(cur) ? 0 : cur;
+                          setTargetQuantity(String(val + 1));
+                        }}
+                        className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
+                        title="Increase target stock by 1"
+                      >
+                        +
+                      </button>
+                    </div>
                   </div>
                 )}
 

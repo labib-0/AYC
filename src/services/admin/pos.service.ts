@@ -128,6 +128,7 @@ export interface PosSalePayload {
   manual_discount?: PosManualDiscount | null;
   shipping_cost?: number | null;
   shipping_method?: string | null;
+  tax_amount?: number | null;
   payment_method?: string | null;
   paid_amount?: number | null;
   tendered_amount?: number | null;
@@ -214,6 +215,7 @@ export class AdminPosService {
     manual_discount?: PosManualDiscount | null;
     shipping_cost?: number | null;
     shipping_method?: string | null;
+    tax_amount?: number | null;
     paid_amount?: number | null;
     tendered_amount?: number | null;
     payment_method?: string | null;

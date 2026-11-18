@@ -147,6 +147,13 @@ export default function AdminPosPage() {
   const [previewTotals, setPreviewTotals] = useState<PosCalculationPreview | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
 
+  // ── Manual Tax State ───────────────────────────────────────────────────────
+  const [taxAmountInput, setTaxAmountInput] = useState<string>("0.00");
+  const effectiveTaxAmount = useMemo(() => {
+    const parsed = parseFloat(taxAmountInput);
+    return isNaN(parsed) || parsed < 0 ? 0 : Math.round(parsed * 100) / 100;
+  }, [taxAmountInput]);
+
   // ── Discounts State ───────────────────────────────────────────────────────
   const [couponCodeInput, setCouponCodeInput] = useState<string>("");
   const [appliedCouponCode, setAppliedCouponCode] = useState<string | null>(null);
@@ -349,6 +356,7 @@ export default function AdminPosPage() {
           items: payloadItems,
           shipping_cost: 0,
           shipping_method: "POS In-Store Handover",
+          tax_amount: effectiveTaxAmount,
           coupon_code: appliedCouponCode || undefined,
           manual_discount: appliedManualDiscount
             ? {
@@ -400,6 +408,7 @@ export default function AdminPosPage() {
     bankPaymentReference,
     bankPaymentNote,
     activeBankProfile,
+    effectiveTaxAmount,
   ]);
 
   // ── Customer Handlers ─────────────────────────────────────────────────────
@@ -488,9 +497,9 @@ export default function AdminPosPage() {
     // Check variant stock or product stock
     const maxStock = variant ? variant.stock : product.total_available_stock;
 
-    // Check if line item already exists
+    // Check if line item already exists (matching product ID and variant ID)
     const existingIndex = cart.findIndex(
-      (item) => item.product.id === product.id && item.variant?.id === variant?.id
+      (item) => String(item.product.id) === String(product.id) && String(item.variant?.id ?? "") === String(variant?.id ?? "")
     );
 
     if (existingIndex >= 0) {
@@ -578,11 +587,39 @@ export default function AdminPosPage() {
       }
     }
 
-    const success = addOrIncrementProduct(activeProduct, chosenVariant, addQuantity);
+    const qty = addQuantity && addQuantity >= (activeProduct.moq || 1) ? addQuantity : (activeProduct.moq || 1);
+    const success = addOrIncrementProduct(activeProduct, chosenVariant, qty);
     if (success) {
       setActiveProduct(null);
       setSubmissionError(null);
       setTimeout(() => searchInputRef.current?.focus(), 50);
+    }
+  };
+
+  const handleCardAddToCart = (product: PosProduct) => {
+    if (product.is_sold_out || product.total_available_stock <= 0) {
+      setSubmissionError(`'${product.name}' is currently sold out.`);
+      return;
+    }
+
+    setActiveProduct(product);
+
+    let chosenVariant: PosVariant | null = null;
+    if (product.has_variants && !product.has_package_allocations) {
+      const firstInStock = product.variants.find((v) => v.stock > 0 && v.is_active) || product.variants[0] || null;
+      if (!firstInStock) {
+        setSubmissionError(`No available variants for '${product.name}'.`);
+        return;
+      }
+      chosenVariant = firstInStock;
+      setSelectedVariantId(firstInStock.id);
+    }
+
+    const qty = product.moq > 1 ? product.moq : 1;
+    setAddQuantity(qty);
+    const success = addOrIncrementProduct(product, chosenVariant, qty);
+    if (success) {
+      setSubmissionError(null);
     }
   };
 
@@ -774,10 +811,12 @@ export default function AdminPosPage() {
   const manualDiscountAmount = previewTotals?.manual_discount_amount ?? 0;
   const totalDiscount =
     previewTotals?.discount_amount ?? couponDiscountAmount + manualDiscountAmount;
-  const taxAmount = previewTotals ? previewTotals.tax_amount : 0;
+  const taxAmount = previewTotals && previewTotals.tax_amount !== undefined
+    ? previewTotals.tax_amount
+    : effectiveTaxAmount;
   const grandTotal = previewTotals
     ? previewTotals.total_amount
-    : Math.max(0, subtotal - totalDiscount + taxAmount);
+    : Math.max(0, Math.round((subtotal - totalDiscount + effectiveTaxAmount) * 100) / 100);
   const totalPcs = previewTotals
     ? previewTotals.total_quantity
     : cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -821,6 +860,7 @@ export default function AdminPosPage() {
         items: payloadItems,
         warehouse_id: selectedWarehouseId,
         payment_method: paymentMethod,
+        tax_amount: effectiveTaxAmount,
         paid_amount: isCash ? grandTotal : 0.00,
         tendered_amount: isCash ? grandTotal : undefined,
         payment_reference: isCash ? undefined : (bankPaymentReference.trim() || undefined),
@@ -934,6 +974,7 @@ export default function AdminPosPage() {
     setBankPaymentReference("");
     setBankPaymentNote("");
     setPaymentMethod("pos_cash");
+    setTaxAmountInput("0.00");
     setOrderNotes("");
   };
 
@@ -1303,6 +1344,24 @@ export default function AdminPosPage() {
                               </span>
                             )}
                           </div>
+                        </div>
+
+                        {/* Direct POS Add to Cart Button */}
+                        <div className="mt-2.5 pt-2 border-t border-border/40 flex items-center">
+                          <button
+                            type="button"
+                            id={`btn-add-to-cart-${product.id}`}
+                            disabled={isSoldOut}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleCardAddToCart(product);
+                            }}
+                            className="w-full py-1.5 px-2.5 bg-primary/10 hover:bg-primary text-primary hover:text-primary-foreground border border-primary/30 font-bold rounded-lg text-xs transition-all flex items-center justify-center gap-1 shadow-2xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                            title={isSoldOut ? "Product is sold out" : `Add ${product.name} to POS Cart`}
+                          >
+                            <Plus size={13} />
+                            <span>Add to Cart</span>
+                          </button>
                         </div>
                       </div>
                     );
@@ -1841,9 +1900,35 @@ export default function AdminPosPage() {
                   </div>
                 )}
 
-                <div className="flex justify-between text-muted-foreground">
-                  <span>Tax (In-Store):</span>
-                  <span className="text-foreground">${taxAmount.toFixed(2)}</span>
+                <div className="flex items-center justify-between text-muted-foreground gap-2">
+                  <label htmlFor="input-pos-tax" className="flex items-center gap-1 cursor-pointer">
+                    <span>Tax (In-Store):</span>
+                  </label>
+                  <div className="flex items-center gap-1">
+                    <span className="text-muted-foreground text-xs font-bold">$</span>
+                    <input
+                      id="input-pos-tax"
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      placeholder="0.00"
+                      value={taxAmountInput}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val.startsWith("-")) return;
+                        setTaxAmountInput(val);
+                      }}
+                      onBlur={() => {
+                        const parsed = parseFloat(taxAmountInput);
+                        if (isNaN(parsed) || parsed < 0) {
+                          setTaxAmountInput("0.00");
+                        } else {
+                          setTaxAmountInput(parsed.toFixed(2));
+                        }
+                      }}
+                      className="w-24 px-2 py-1 text-right text-xs font-mono font-bold bg-secondary/30 border border-border rounded-lg text-foreground focus:ring-1 focus:ring-primary focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 {/* Grand Total Highlight */}

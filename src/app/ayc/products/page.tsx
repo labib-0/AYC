@@ -1097,7 +1097,7 @@ function AdminProductsContent() {
             : parseInt(String(product.id).replace(/\D/g, ""), 10) || 1;
         await adminInventoryService.adjustInventory({
           product_id: product.id,
-          inventory_id: parsedId,
+          inventory_id: (product as any).inventory_id || undefined,
           adjustment_amount: signedDelta,
           reason: bulkReason.trim(),
           notes: bulkNotes.trim() || undefined,

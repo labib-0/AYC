@@ -361,7 +361,8 @@ class AdminPosSaleService
         ?array $manualDiscount = null,
         ?float $shippingCost = null,
         ?string $shippingMethod = null,
-        ?array $payment = null
+        ?array $payment = null,
+        ?float $taxAmount = null
     ): array {
         if (empty($items)) {
             return [
@@ -397,7 +398,8 @@ class AdminPosSaleService
             carrier: 'POS Direct',
             shippingCostOverride: $shippingCost ?? 0.00,
             user: $customer,
-            manualDiscount: $manualDiscount
+            manualDiscount: $manualDiscount,
+            taxAmountOverride: $taxAmount
         );
 
         $cleanLines = array_map(function ($line) {
@@ -594,6 +596,7 @@ class AdminPosSaleService
                 $couponCode = $options['coupon_code'] ?? null;
                 $shippingCost = isset($options['shipping_cost']) ? (float) $options['shipping_cost'] : 0.00;
                 $shippingMethod = $options['shipping_method'] ?? 'POS In-Store Handover';
+                $taxAmount = isset($options['tax_amount']) ? (float) $options['tax_amount'] : null;
 
                 $calc = $this->calculationService->calculate(
                     itemsInput: $items,
@@ -602,7 +605,8 @@ class AdminPosSaleService
                     carrier: 'POS Direct',
                     shippingCostOverride: $shippingCost,
                     user: $customer,
-                    manualDiscount: $manualDiscount
+                    manualDiscount: $manualDiscount,
+                    taxAmountOverride: $taxAmount
                 );
 
                 $totalAmount = (float) $calc['total_amount'];

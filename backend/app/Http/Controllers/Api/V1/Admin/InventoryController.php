@@ -295,16 +295,31 @@ class InventoryController extends ApiController
 
                 $inventory = null;
                 $variant = null;
+                $targetProductId = $validated['product_id'] ?? null;
 
-                // 1. Try finding by inventory_id
+                // 1. Try finding by inventory_id, ensuring it matches product_id / variant_id if provided
                 if (!empty($validated['inventory_id'])) {
-                    $inventory = Inventory::where('id', $validated['inventory_id'])->lockForUpdate()->first();
+                    $candidate = Inventory::where('id', $validated['inventory_id'])->lockForUpdate()->first();
+                    if ($candidate) {
+                        $matchesProduct = true;
+                        if (!empty($targetProductId)) {
+                            $matchesProduct = ($candidate->product_id == $targetProductId) ||
+                                ($candidate->product_variant_id && ProductVariant::where('id', $candidate->product_variant_id)->where('product_id', $targetProductId)->exists());
+                        }
+                        if (!empty($validated['variant_id'])) {
+                            $matchesProduct = $matchesProduct && ($candidate->product_variant_id == $validated['variant_id']);
+                        }
+                        if ($matchesProduct) {
+                            $inventory = $candidate;
+                        }
+                    }
                 }
 
                 // 2. Try finding by variant_id
                 if (!$inventory && !empty($validated['variant_id'])) {
                     $variant = ProductVariant::where('id', $validated['variant_id'])->lockForUpdate()->first();
                     if ($variant) {
+                        $targetProductId = $variant->product_id;
                         $inventory = Inventory::where('product_variant_id', $variant->id)
                             ->where('warehouse_id', $warehouseId)
                             ->lockForUpdate()
@@ -321,7 +336,6 @@ class InventoryController extends ApiController
                 }
 
                 // 3. Try finding by product_id (or if inventory_id was actually a product_id)
-                $targetProductId = $validated['product_id'] ?? null;
                 if (!$inventory && !$targetProductId && !empty($validated['inventory_id'])) {
                     if (\App\Models\Product::where('id', $validated['inventory_id'])->exists()) {
                         $targetProductId = $validated['inventory_id'];
@@ -372,6 +386,30 @@ class InventoryController extends ApiController
 
                 if ($inventory->product_variant_id && !$variant) {
                     $variant = ProductVariant::where('id', $inventory->product_variant_id)->lockForUpdate()->first();
+                }
+
+                // Authoritative stock reconciliation:
+                // If inventory record has 0 quantity but parent product has stock > 0,
+                // and the total existing inventory across records is 0, reconcile inventory with product stock.
+                $parentProduct = null;
+                if ($variant) {
+                    $parentProduct = \App\Models\Product::find($variant->product_id);
+                } elseif ($inventory->product_id) {
+                    $parentProduct = \App\Models\Product::find($inventory->product_id);
+                }
+
+                if ($parentProduct && (int) $inventory->quantity === 0 && (int) ($parentProduct->stock ?? 0) > 0) {
+                    $totalExistingInv = Inventory::where('product_id', $parentProduct->id)
+                        ->orWhereIn('product_variant_id', ProductVariant::where('product_id', $parentProduct->id)->pluck('id'))
+                        ->sum('quantity');
+
+                    if ((int) $totalExistingInv === 0) {
+                        $inventory->update(['quantity' => (int) $parentProduct->stock]);
+                        $inventory->refresh();
+                        if ($variant && (int) ($variant->stock ?? 0) === 0) {
+                            $variant->update(['stock' => (int) $parentProduct->stock]);
+                        }
+                    }
                 }
 
                 $previousQuantity = (int) $inventory->quantity;

@@ -857,15 +857,15 @@ class MockStore {
 
   adjustInventory(payload: InventoryAdjustmentPayload): InventoryRecord | null {
     const inventoryList = this.getInventory();
-    let item = inventoryList.find((i) => payload.inventory_id && i.id === payload.inventory_id);
-    if (!item && payload.product_id) {
+    let item: InventoryRecord | undefined;
+    if (payload.product_id) {
       item = inventoryList.find(
         (i) =>
           String(i.product_id) === String(payload.product_id) ||
           String(i.product?.id) === String(payload.product_id)
       );
     }
-    if (!item && inventoryList.length > 0 && payload.inventory_id) {
+    if (!item && payload.inventory_id) {
       item = inventoryList.find((i) => String(i.id) === String(payload.inventory_id));
     }
     if (!item) {

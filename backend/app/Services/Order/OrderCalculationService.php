@@ -22,6 +22,8 @@ class OrderCalculationService
      * @param array|null $shippingSnapshotReq Client-provided shipping snapshot if validated
      * @param float $otherCharges Additional commercial charges (customs, etc.)
      * @param User|null $user Authenticated customer or admin
+     * @param array|null $manualDiscount Manual discount payload
+     * @param float|null $taxAmountOverride Explicit tax amount override (e.g. from POS manual entry)
      * @return array
      *
      * @throws InvalidArgumentException
@@ -35,7 +37,8 @@ class OrderCalculationService
         ?array $shippingSnapshotReq = null,
         float $otherCharges = 0.0,
         ?User $user = null,
-        ?array $manualDiscount = null
+        ?array $manualDiscount = null,
+        ?float $taxAmountOverride = null
     ): array {
         if (empty($itemsInput)) {
             throw new InvalidArgumentException('Order items cannot be empty.');
@@ -311,6 +314,13 @@ class OrderCalculationService
         $taxCalc = $taxService->calculate($subtotal, $totalDiscountAmount, $configuredRate);
         $taxRatePercent = $taxCalc['rate_percent'];
         $taxAmount = $taxCalc['tax_amount'];
+
+        if ($taxAmountOverride !== null && $taxAmountOverride >= 0) {
+            $taxAmount = round($taxAmountOverride, 2);
+            $netMerchandise = $taxCalc['net_merchandise_value'];
+            $taxRatePercent = $netMerchandise > 0 ? round(($taxAmount / $netMerchandise) * 100, 2) : 0.0;
+        }
+
         $cleanOtherCharges = max(0.0, round($otherCharges, 2));
         $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $cleanOtherCharges, 2);
 
