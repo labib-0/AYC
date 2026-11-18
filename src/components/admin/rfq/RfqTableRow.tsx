@@ -33,10 +33,19 @@ export default function RfqTableRow({
       })
     : "—";
 
+  const deletedDate = rfq.deletedAt || rfq.deleted_at;
+  const deletedDateFormatted = deletedDate
+    ? new Date(deletedDate).toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      })
+    : null;
+
   const detailHref = `${detailBaseUrl}/${rfq.id}`;
 
   return (
-    <tr className={`border-b border-border/50 hover:bg-secondary/20 transition-colors text-xs ${isDeleted ? "bg-secondary/10 opacity-75" : ""}`}>
+    <tr className={`border-b border-border/50 hover:bg-secondary/20 transition-colors text-xs group ${isDeleted ? "bg-secondary/10" : ""}`} data-testid={`rfq-row-${rfq.id}`}>
       {/* 1. RFQ # */}
       <td className="py-3 px-4">
         {can("rfq.view") && !isDeleted ? (
@@ -79,6 +88,11 @@ export default function RfqTableRow({
         <span className="text-muted-foreground block font-mono">
           {formattedDate}
         </span>
+        {isDeleted && deletedDateFormatted && (
+          <span className="text-[10px] text-destructive block font-mono font-medium" title={`Soft-deleted on ${deletedDate}`}>
+            Del: {deletedDateFormatted}
+          </span>
+        )}
       </td>
 
       {/* 5. Total Units */}
@@ -93,18 +107,29 @@ export default function RfqTableRow({
 
       {/* 6. Status */}
       <td className="py-3 px-4">
-        <RfqStatusBadge status={isDeleted ? "DELETED" : rfq.status} size="sm" />
+        {isDeleted ? (
+          <div className="flex flex-col gap-0.5 items-start">
+            <RfqStatusBadge status="DELETED" size="sm" />
+            {rfq.status && rfq.status.toUpperCase() !== "DELETED" && (
+              <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[120px]" title={`Previous status: ${rfq.status}`}>
+                Was: {rfq.status}
+              </span>
+            )}
+          </div>
+        ) : (
+          <RfqStatusBadge status={rfq.status} size="sm" />
+        )}
       </td>
 
-      {/* 7. Action */}
-      <td className="py-3 px-4 text-right">
+      {/* 7. Action (Sticky Right: Guaranteed zero horizontal scroll clipping) */}
+      <td className="py-3 px-4 text-right sticky right-0 bg-card group-hover:bg-card/95 backdrop-blur-xs shadow-[-6px_0_8px_-4px_rgba(0,0,0,0.06)]">
         <div className="inline-flex items-center gap-1.5 justify-end">
           {isDeleted ? (
             can("rfq.update_status") && onRestoreRfq && (
               <button
                 type="button"
                 onClick={() => onRestoreRfq(rfq)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs whitespace-nowrap"
                 title="Restore RFQ from trash"
                 id={`btn-restore-rfq-${rfq.id}`}
               >

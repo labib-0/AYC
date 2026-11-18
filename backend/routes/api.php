@@ -431,6 +431,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:product.view');
 
         // Admin RFQ Management & Messaging
+        Route::get('/rfqs/summary', [RfqController::class, 'summary'])
+            ->middleware('permission:rfq.view');
         Route::get('/rfqs/deleted', [RfqController::class, 'deleted'])
             ->middleware('permission:rfq.view');
         Route::get('/rfqs', [RfqController::class, 'index'])

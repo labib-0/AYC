@@ -17,7 +17,7 @@ import { DateFilterPreset } from "@/components/admin/orders/OrderDateFilter";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
-import { Trash2, AlertTriangle, X } from "lucide-react";
+import { Trash2, AlertTriangle, X, FileText } from "lucide-react";
 
 export default function AdminRfqPage() {
   // Data State
@@ -25,6 +25,9 @@ export default function AdminRfqPage() {
   const [metrics, setMetrics] = useState<RfqSummaryMetrics | null>(null);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
+
+  // Tab & View Mode: Active vs Trash
+  const [viewMode, setViewMode] = useState<"active" | "trash">("active");
 
   // UX & Loading State
   const [loading, setLoading] = useState(true);
@@ -59,6 +62,16 @@ export default function AdminRfqPage() {
     const initialSortBy = params.get("sort_by");
     const initialSortOrder = params.get("sort_order");
     const initialPage = params.get("page");
+    const initialTab = params.get("tab");
+
+    if (initialTab === "trash" || initialStatus === "DELETED") {
+      setViewMode("trash");
+      setStatus("DELETED");
+      setSortBy("deleted_at");
+    } else {
+      if (initialStatus) setStatus(initialStatus);
+      if (initialSortBy) setSortBy(initialSortBy);
+    }
 
     if (
       initialPreset &&
@@ -71,8 +84,6 @@ export default function AdminRfqPage() {
     if (initialFrom) setDateFrom(initialFrom);
     if (initialTo) setDateTo(initialTo);
     if (initialSearch) setSearch(initialSearch);
-    if (initialStatus) setStatus(initialStatus);
-    if (initialSortBy) setSortBy(initialSortBy);
     if (initialSortOrder === "asc" || initialSortOrder === "desc") setSortOrder(initialSortOrder);
     if (initialPage && !isNaN(Number(initialPage))) setPage(Number(initialPage));
   }, []);
@@ -81,20 +92,25 @@ export default function AdminRfqPage() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams();
+    if (viewMode === "trash") {
+      params.set("tab", "trash");
+    }
     if (search.trim()) params.set("search", search.trim());
-    if (status !== "all") params.set("status", status);
+    if (status !== "all" && viewMode !== "trash") params.set("status", status);
     if (datePreset !== "all") params.set("date_preset", datePreset);
     if (datePreset === "custom") {
       if (dateFrom) params.set("date_from", dateFrom);
       if (dateTo) params.set("date_to", dateTo);
     }
-    if (sortBy !== "created_at") params.set("sort_by", sortBy);
+    if (sortBy !== "created_at" && !(viewMode === "trash" && sortBy === "deleted_at")) {
+      params.set("sort_by", sortBy);
+    }
     if (sortOrder !== "desc") params.set("sort_order", sortOrder);
     if (page > 1) params.set("page", String(page));
 
     const newUrl = params.toString() ? `${window.location.pathname}?${params.toString()}` : window.location.pathname;
     window.history.replaceState(null, "", newUrl);
-  }, [search, status, datePreset, dateFrom, dateTo, sortBy, sortOrder, page]);
+  }, [viewMode, search, status, datePreset, dateFrom, dateTo, sortBy, sortOrder, page]);
 
   const addToast = (type: "success" | "error", message: string) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -109,13 +125,15 @@ export default function AdminRfqPage() {
     if (!isSilentRefresh) setLoading(true);
     setError(null);
 
+    const isTrash = viewMode === "trash" || status === "DELETED";
+
     try {
       const [rfqRes, summaryRes] = await Promise.all([
         adminRfqService.getRfqs({
           page,
           per_page: perPage,
           search: search.trim() || undefined,
-          status: status !== "all" ? status : undefined,
+          status: isTrash ? "DELETED" : (status !== "all" ? status : undefined),
           date_preset: datePreset !== "all" ? datePreset : undefined,
           date_from: datePreset === "custom" ? dateFrom : undefined,
           date_to: datePreset === "custom" ? dateTo : undefined,
@@ -136,7 +154,7 @@ export default function AdminRfqPage() {
       setLoading(false);
       setIsRefreshing(false);
     }
-  }, [page, perPage, search, status, datePreset, dateFrom, dateTo, sortBy, sortOrder]);
+  }, [page, perPage, search, status, datePreset, dateFrom, dateTo, sortBy, sortOrder, viewMode]);
 
   useEffect(() => {
     loadData();
@@ -146,6 +164,21 @@ export default function AdminRfqPage() {
     setIsRefreshing(true);
     await loadData(true);
     addToast("success", "RFQs refreshed successfully.");
+  };
+
+  const handleViewModeChange = (newMode: "active" | "trash") => {
+    if (newMode === viewMode) return;
+    setViewMode(newMode);
+    setPage(1);
+    if (newMode === "trash") {
+      setStatus("DELETED");
+      setSortBy("deleted_at");
+      setSortOrder("desc");
+    } else {
+      setStatus("all");
+      setSortBy("created_at");
+      setSortOrder("desc");
+    }
   };
 
   const handleSearchChange = (val: string) => {
@@ -205,22 +238,27 @@ export default function AdminRfqPage() {
 
   const handleResetFilters = () => {
     setSearch("");
-    setStatus("all");
+    if (viewMode === "trash") {
+      setStatus("DELETED");
+      setSortBy("deleted_at");
+    } else {
+      setStatus("all");
+      setSortBy("created_at");
+    }
     setDatePreset("all");
     setDateFrom(undefined);
     setDateTo(undefined);
-    setSortBy("created_at");
     setSortOrder("desc");
     setPage(1);
   };
 
   const hasFilters =
     search.trim() !== "" ||
-    status !== "all" ||
+    (viewMode === "active" && status !== "all") ||
     datePreset !== "all" ||
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
-    sortBy !== "created_at" ||
+    (viewMode === "active" ? sortBy !== "created_at" : sortBy !== "deleted_at") ||
     sortOrder !== "desc";
 
   return (
@@ -229,15 +267,93 @@ export default function AdminRfqPage() {
         {/* 1. Header */}
         <RfqListHeader onRefresh={handleRefresh} isLoading={isRefreshing} />
 
-        {/* 2. KPI Metrics */}
-        <RfqKpis
-          metrics={metrics}
-          activeStatusFilter={status}
-          onSelectStatusFilter={handleStatusChange}
-          isLoading={loading && !metrics}
-        />
+        {/* 2. View Mode Segmented Tab Control */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border pb-3">
+          <div className="inline-flex items-center gap-1.5 p-1 bg-secondary/50 rounded-2xl border border-border/60">
+            <button
+              type="button"
+              id="tab-active-rfqs"
+              onClick={() => handleViewModeChange("active")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold tracking-tight transition-all cursor-pointer ${
+                viewMode === "active"
+                  ? "bg-background text-foreground shadow-xs border border-border/80"
+                  : "text-muted-foreground hover:text-foreground hover:bg-background/40"
+              }`}
+            >
+              <FileText size={14} className={viewMode === "active" ? "text-primary" : "text-muted-foreground"} />
+              <span>Active RFQs</span>
+              <span
+                id="badge-active-rfqs-count"
+                className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                  viewMode === "active" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {metrics?.totalRfqs ?? 0}
+              </span>
+            </button>
 
-        {/* 3. Search & Filters Toolbar */}
+            <button
+              type="button"
+              id="tab-trash-rfqs"
+              onClick={() => handleViewModeChange("trash")}
+              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold tracking-tight transition-all cursor-pointer ${
+                viewMode === "trash"
+                  ? "bg-destructive/10 text-destructive border border-destructive/30 shadow-xs"
+                  : "text-muted-foreground hover:text-destructive hover:bg-background/40"
+              }`}
+            >
+              <Trash2 size={14} className={viewMode === "trash" ? "text-destructive" : "text-muted-foreground"} />
+              <span>Trash</span>
+              <span
+                id="badge-trash-rfqs-count"
+                className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
+                  viewMode === "trash" ? "bg-destructive text-destructive-foreground" : "bg-muted text-muted-foreground"
+                }`}
+              >
+                {metrics?.deleted ?? 0}
+              </span>
+            </button>
+          </div>
+
+          {viewMode === "trash" && (
+            <div className="flex items-center gap-2 text-xs text-muted-foreground">
+              <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+              <span>Viewing soft-deleted RFQs. Active counters remain unaffected.</span>
+            </div>
+          )}
+        </div>
+
+        {/* 3. KPI Metrics (Active mode) or Trash Info Banner (Trash mode) */}
+        {viewMode === "active" ? (
+          <RfqKpis
+            metrics={metrics}
+            activeStatusFilter={status}
+            onSelectStatusFilter={handleStatusChange}
+            isLoading={loading && !metrics}
+          />
+        ) : (
+          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-foreground">
+            <div className="flex items-center gap-2.5">
+              <AlertTriangle size={18} className="shrink-0 text-amber-500" />
+              <div>
+                <p className="font-semibold text-foreground">Viewing Soft-Deleted RFQs (Trash)</p>
+                <p className="text-muted-foreground text-[11px] mt-0.5">
+                  These RFQs have been moved to Trash. All line items, reference images, customer attachments, and message history remain intact. Click Restore to return any RFQ to the active catalog.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              id="btn-back-to-active-rfqs"
+              onClick={() => handleViewModeChange("active")}
+              className="px-3.5 py-1.5 rounded-xl border border-border text-[11px] font-semibold hover:bg-secondary transition-colors shrink-0 text-foreground cursor-pointer"
+            >
+              Back to Active RFQs
+            </button>
+          </div>
+        )}
+
+        {/* 4. Search & Filters Toolbar */}
         <RfqToolbar
           search={search}
           onSearchChange={handleSearchChange}
@@ -252,9 +368,10 @@ export default function AdminRfqPage() {
           onSortChange={handleSortChange}
           onResetFilters={handleResetFilters}
           totalFiltered={total}
+          isTrashView={viewMode === "trash"}
         />
 
-        {/* 4. RFQ Table */}
+        {/* 5. RFQ Table */}
         <RfqTable
           rfqs={rfqs}
           isLoading={loading}
@@ -266,6 +383,7 @@ export default function AdminRfqPage() {
           detailBaseUrl="/ayc/rfq"
           onDeleteRfq={(r) => setRfqToDelete(r)}
           onRestoreRfq={handleRestoreRfq}
+          isTrashView={viewMode === "trash"}
         />
 
         {/* 5. Pagination */}

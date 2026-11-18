@@ -791,9 +791,23 @@ class MockStore {
     const rfqs = this.getRfqs();
     const index = rfqs.findIndex((r) => r.id === id || r.rfqNumber === id);
     if (index < 0) return false;
-    rfqs.splice(index, 1);
+    const now = new Date().toISOString();
+    rfqs[index].deleted_at = now;
+    rfqs[index].deletedAt = now;
+    rfqs[index].is_deleted = true;
     this.setItem(STORAGE_KEYS.RFQS, rfqs);
     return true;
+  }
+
+  restoreRfq(id: string): RfqRecord | null {
+    const rfqs = this.getRfqs();
+    const index = rfqs.findIndex((r) => r.id === id || r.rfqNumber === id);
+    if (index < 0) return null;
+    rfqs[index].deleted_at = null as any;
+    rfqs[index].deletedAt = null as any;
+    rfqs[index].is_deleted = false;
+    this.setItem(STORAGE_KEYS.RFQS, rfqs);
+    return rfqs[index];
   }
 
   // ==========================================

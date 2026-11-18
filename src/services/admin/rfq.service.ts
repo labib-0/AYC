@@ -46,6 +46,7 @@ export interface RfqSummaryMetrics {
   received: number;
   underReview: number;
   quotationGenerated: number;
+  deleted?: number;
 }
 
 export function mapBackendQuoteToRfq(q: any): RfqRecord {
@@ -156,8 +157,32 @@ export class AdminRfqService {
    * Get KPI Summary Counts
    */
   async getRfqSummary(): Promise<RfqSummaryMetrics> {
+    if (!isFrontendOnly()) {
+      try {
+        const res = await apiClient.get<any>("/admin/rfqs/summary");
+        const body = res?.data || res;
+        if (body && typeof body.totalRfqs === "number") {
+          return {
+            totalRfqs: body.totalRfqs,
+            pending: body.pending ?? 0,
+            approved: body.approved ?? 0,
+            rejected: body.rejected ?? 0,
+            deleted: body.deleted ?? 0,
+            received: body.received ?? 0,
+            underReview: body.underReview ?? 0,
+            quotationGenerated: body.quotationGenerated ?? 0,
+          };
+        }
+      } catch {
+        // Fall back to dual-query calculation below
+      }
+    }
+
     try {
-      const res = await this.getRfqs({ per_page: 500 });
+      const [res, delRes] = await Promise.all([
+        this.getRfqs({ per_page: 500 }),
+        this.getDeletedRfqs({ per_page: 1 }),
+      ]);
       const list = res.data || [];
       const totalCount = res.total !== undefined ? res.total : list.length;
       const rejectedCount = list.filter(
@@ -171,6 +196,7 @@ export class AdminRfqService {
         pending: pendingCount,
         approved: approvedCount,
         rejected: rejectedCount,
+        deleted: delRes.total !== undefined ? delRes.total : 0,
         received: list.filter((r) => r.status === "SUBMITTED" || r.status === "RFQ_RECEIVED").length,
         underReview: list.filter((r) => r.status === "UNDER_REVIEW").length,
         quotationGenerated: list.filter(
@@ -187,6 +213,7 @@ export class AdminRfqService {
         pending: 0,
         approved: 0,
         rejected: 0,
+        deleted: 0,
         received: 0,
         underReview: 0,
         quotationGenerated: 0,
@@ -249,7 +276,14 @@ export class AdminRfqService {
     const all = mockStore.getRfqs();
     let filtered = [...all];
 
-    if (params?.status && params.status !== "all") {
+    // Filter active vs trashed
+    if (params?.status?.toUpperCase() === "DELETED") {
+      filtered = filtered.filter((r) => Boolean(r.deleted_at || r.deletedAt || r.is_deleted));
+    } else {
+      filtered = filtered.filter((r) => !Boolean(r.deleted_at || r.deletedAt || r.is_deleted));
+    }
+
+    if (params?.status && params.status !== "all" && params.status.toUpperCase() !== "DELETED") {
       const reqStatus = params.status.toUpperCase();
       if (reqStatus === "PENDING") {
         filtered = filtered.filter(
@@ -402,8 +436,8 @@ export class AdminRfqService {
       const data = res?.data || res;
       return mapBackendQuoteToRfq(data);
     }
-    const rfq = mockStore.getRfqById(String(id));
-    if (!rfq) throw new Error("RFQ not found");
+    const rfq = mockStore.restoreRfq(String(id));
+    if (!rfq) throw new Error("RFQ not found in trash");
     return rfq;
   }
 

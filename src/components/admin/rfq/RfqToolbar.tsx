@@ -16,6 +16,7 @@ export interface RfqToolbarProps {
   onSortChange: (sortBy: string, sortOrder: "asc" | "desc") => void;
   onResetFilters: () => void;
   totalFiltered: number;
+  isTrashView?: boolean;
 }
 
 export default function RfqToolbar({
@@ -32,20 +33,22 @@ export default function RfqToolbar({
   onSortChange,
   onResetFilters,
   totalFiltered,
+  isTrashView = false,
 }: RfqToolbarProps) {
   const currentSortKey = `${sortBy}:${sortOrder}`;
+  const defaultSort = isTrashView ? "deleted_at:desc" : "created_at:desc";
 
   const hasActiveFilters =
     search.trim() !== "" ||
     datePreset !== "all" ||
     Boolean(dateFrom) ||
     Boolean(dateTo) ||
-    status !== "all" ||
-    currentSortKey !== "created_at:desc";
+    (!isTrashView && status !== "all") ||
+    currentSortKey !== defaultSort;
 
   const handleSortSelect = (val: string) => {
     const [field, order] = val.split(":");
-    onSortChange(field || "created_at", (order as "asc" | "desc") || "desc");
+    onSortChange(field || (isTrashView ? "deleted_at" : "created_at"), (order as "asc" | "desc") || "desc");
   };
 
   return (
@@ -86,20 +89,25 @@ export default function RfqToolbar({
           onChange={onDateChange}
         />
 
-        {/* Workflow Status Filter */}
-        <select
-          value={status}
-          onChange={(e) => onStatusChange(e.target.value)}
-          className="px-3 py-2 text-xs rounded-xl border border-border bg-card text-foreground focus:ring-1 focus:ring-primary outline-none cursor-pointer"
-          id="select-rfq-status"
-          aria-label="Filter by RFQ Status"
-        >
-          <option value="all">All RFQ Statuses</option>
-          <option value="PENDING">RFQ Pending</option>
-          <option value="APPROVED">RFQ Approved</option>
-          <option value="REJECTED">RFQ Rejected</option>
-          <option value="DELETED">Trash / Deleted</option>
-        </select>
+        {/* Workflow Status Filter (Hidden in Trash View) */}
+        {!isTrashView ? (
+          <select
+            value={status}
+            onChange={(e) => onStatusChange(e.target.value)}
+            className="px-3 py-2 text-xs rounded-xl border border-border bg-card text-foreground focus:ring-1 focus:ring-primary outline-none cursor-pointer"
+            id="select-rfq-status"
+            aria-label="Filter by RFQ Status"
+          >
+            <option value="all">All RFQ Statuses</option>
+            <option value="PENDING">RFQ Pending</option>
+            <option value="APPROVED">RFQ Approved</option>
+            <option value="REJECTED">RFQ Rejected</option>
+          </select>
+        ) : (
+          <span className="px-3 py-2 text-xs rounded-xl border border-destructive/30 bg-destructive/10 text-destructive font-bold uppercase tracking-wider whitespace-nowrap">
+            Trash Mode
+          </span>
+        )}
 
         {/* Sort Filter */}
         <select
@@ -109,10 +117,21 @@ export default function RfqToolbar({
           id="select-rfq-sort"
           aria-label="Sort RFQs"
         >
-          <option value="created_at:desc">Newest First</option>
-          <option value="created_at:asc">Oldest First</option>
-          <option value="units:desc">Total Units (High to Low)</option>
-          <option value="units:asc">Total Units (Low to High)</option>
+          {isTrashView ? (
+            <>
+              <option value="deleted_at:desc">Newest Deleted First</option>
+              <option value="deleted_at:asc">Oldest Deleted First</option>
+              <option value="created_at:desc">Newest Submitted First</option>
+              <option value="created_at:asc">Oldest Submitted First</option>
+            </>
+          ) : (
+            <>
+              <option value="created_at:desc">Newest First</option>
+              <option value="created_at:asc">Oldest First</option>
+              <option value="units:desc">Total Units (High to Low)</option>
+              <option value="units:asc">Total Units (Low to High)</option>
+            </>
+          )}
         </select>
 
         {/* Clear Filters Button */}

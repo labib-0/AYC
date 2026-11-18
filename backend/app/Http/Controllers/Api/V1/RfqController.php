@@ -43,16 +43,20 @@ class RfqController extends ApiController
         $statusParam = strtoupper((string) $request->input('status', ''));
         $isTrashQuery = in_array($statusParam, ['DELETED', 'TRASH', 'TRASHED'], true) || $request->boolean('trashed');
 
-        $query = $isTrashQuery
-            ? Quote::onlyTrashed()->with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation'])
-            : Quote::with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation']);
-
-        // Customer access isolation: Customers see only their own RFQs
+        // Customer access isolation: Customers see only their own active RFQs; trash is admin-only
         if (!$user->isAdmin()) {
-            $query->where(function ($q) use ($user) {
-                $q->where('user_id', $user->id)
-                  ->orWhere('buyer_email', $user->email);
-            });
+            if ($isTrashQuery) {
+                return $this->forbidden('Only administrators can view deleted RFQs.');
+            }
+            $query = Quote::with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation'])
+                ->where(function ($q) use ($user) {
+                    $q->where('user_id', $user->id)
+                      ->orWhere('buyer_email', $user->email);
+                });
+        } else {
+            $query = $isTrashQuery
+                ? Quote::onlyTrashed()->with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation'])
+                : Quote::with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation']);
         }
 
         // Status Filter (only apply if not a trash query)
@@ -127,13 +131,14 @@ class RfqController extends ApiController
         }
 
         // Sorting
-        $sortBy = $request->input('sort_by', 'created_at');
+        $defaultSortBy = $isTrashQuery ? 'deleted_at' : 'created_at';
+        $sortBy = $request->input('sort_by', $defaultSortBy);
         $sortOrder = strtolower($request->input('sort_order', 'desc')) === 'asc' ? 'asc' : 'desc';
-        $allowedSorts = ['created_at', 'updated_at', 'rfq_number', 'buyer_name', 'status', 'company_name', 'id'];
+        $allowedSorts = ['created_at', 'updated_at', 'rfq_number', 'buyer_name', 'status', 'company_name', 'id', 'deleted_at'];
         if (in_array($sortBy, $allowedSorts)) {
             $query->orderBy($sortBy, $sortOrder);
         } else {
-            $query->orderBy('created_at', 'desc');
+            $query->orderBy($defaultSortBy, 'desc');
         }
 
         // Optional Pagination
@@ -167,7 +172,9 @@ class RfqController extends ApiController
             return $this->unauthorized('Authentication required to view RFQ details');
         }
 
-        $query = Quote::with(['items.attachments', 'items.product.images', 'messages.user', 'latestQuotation', 'user']);
+        $query = $user->isAdmin()
+            ? Quote::withTrashed()->with(['items.attachments', 'items.product.images', 'messages.user', 'latestQuotation', 'user'])
+            : Quote::with(['items.attachments', 'items.product.images', 'messages.user', 'latestQuotation', 'user']);
 
         if (is_numeric($id)) {
             $rfq = $query->where('id', (int) $id)->first();
@@ -1029,5 +1036,33 @@ class RfqController extends ApiController
     {
         $request->merge(['status' => 'DELETED']);
         return $this->index($request);
+    }
+
+    /**
+     * GET /api/v1/admin/rfqs/summary
+     * Accurate active and deleted KPI counts.
+     */
+    public function summary(Request $request): JsonResponse
+    {
+        $user = $request->user() ?: auth('sanctum')->user();
+        if (!$user || !$user->isAdmin()) {
+            return $this->forbidden('Only administrators can view RFQ summary.');
+        }
+
+        $activeQuery = Quote::query(); // Eloquent SoftDeletes excludes soft-deleted records
+        $totalActive = $activeQuery->count();
+        $pending = (clone $activeQuery)->whereIn('status', ['PENDING', 'SUBMITTED', 'RFQ_RECEIVED', 'UNDER_REVIEW', 'NEED_INFORMATION'])->count();
+        $approved = (clone $activeQuery)->whereIn('status', ['APPROVED', 'QUOTATION_GENERATED', 'QUOTATION_APPROVED', 'QUOTATION_PREPARED', 'SENT_TO_BUYER', 'ACCEPTED', 'PAID'])->count();
+        $rejected = (clone $activeQuery)->whereIn('status', ['REJECTED', 'CANCELLED', 'DECLINED'])->count();
+
+        $deleted = Quote::onlyTrashed()->count();
+
+        return $this->success([
+            'totalRfqs' => $totalActive,
+            'pending' => $pending,
+            'approved' => $approved,
+            'rejected' => $rejected,
+            'deleted' => $deleted,
+        ], 'RFQ summary retrieved successfully');
     }
 }
