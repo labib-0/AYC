@@ -293,4 +293,38 @@ class InventoryStockAndPosReconciliationTest extends TestCase
             'total_amount' => 92.50,
         ]);
     }
+
+    /**
+     * Test zero adjustment amount is rejected with 422 error.
+     */
+    public function test_inventory_zero_adjustment_rejection(): void
+    {
+        $product = Product::create([
+            'name' => 'Zero Adjustment Shirt',
+            'slug' => 'zero-adj-shirt',
+            'sku' => 'ZERO-ADJ-01',
+            'price' => 15.00,
+            'unit_price' => 15.00,
+            'stock' => 100,
+            'status' => 'published',
+            'moq' => 1,
+            'package_quantity' => 1,
+        ]);
+
+        $inv = Inventory::create([
+            'product_id' => $product->id,
+            'warehouse_id' => $this->warehouse->id,
+            'quantity' => 100,
+        ]);
+
+        $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/admin/inventory/adjust', [
+            'inventory_id' => $inv->id,
+            'adjustment_amount' => 0,
+            'reason' => 'Zero amount test',
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertStringContainsString('cannot be zero', strtolower($response->json('message') ?? ''));
+        $this->assertEquals(100, $inv->fresh()->quantity);
+    }
 }

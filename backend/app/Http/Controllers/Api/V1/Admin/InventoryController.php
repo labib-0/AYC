@@ -420,13 +420,16 @@ class InventoryController extends ApiController
                     $adjustmentAmount = $resultingQuantity - $previousQuantity;
                 } elseif (isset($validated['adjustment_amount'])) {
                     $adjustmentAmount = (int) $validated['adjustment_amount'];
+                    if ($adjustmentAmount === 0) {
+                        throw new \Exception('Adjustment quantity cannot be zero.', 422);
+                    }
                     $resultingQuantity = $previousQuantity + $adjustmentAmount;
                 } else {
                     throw new \Exception('Please provide either adjustment_amount or new_quantity.', 422);
                 }
 
                 if ($resultingQuantity < 0) {
-                    throw new \Exception("Cannot reduce stock below zero. Current stock is {$previousQuantity}.", 422);
+                    throw new \Exception("Cannot reduce stock below zero. Current available stock is {$previousQuantity} PCS.", 422);
                 }
 
                 // Update inventory quantity

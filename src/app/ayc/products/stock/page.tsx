@@ -18,6 +18,8 @@ import {
   RefreshCw,
   RotateCcw,
   Check,
+  Plus,
+  Minus,
 } from "lucide-react";
 import { B2BProductInput } from "@/types/b2b";
 import { getProducts } from "@/lib/services/products";
@@ -748,6 +750,34 @@ function FullPageStockManagementContent() {
                 </div>
               </div>
 
+              {/* 3-Card Stock Breakdown Strip */}
+              <div className="grid grid-cols-3 gap-2.5">
+                <div className="p-2.5 rounded-xl bg-secondary/40 border border-border/60 text-center">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">
+                    On-Hand
+                  </span>
+                  <span className="text-sm font-bold font-display text-foreground tabular-nums">
+                    {Number((selectedProduct as any).physical_quantity ?? (selectedProduct as any).physicalStock ?? currentStock).toLocaleString()} <span className="text-[10px] font-normal text-muted-foreground">PCS</span>
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-secondary/40 border border-border/60 text-center">
+                  <span className="text-[10px] uppercase font-bold text-muted-foreground block tracking-wider">
+                    Reserved
+                  </span>
+                  <span className="text-sm font-bold font-display text-muted-foreground tabular-nums">
+                    {Number((selectedProduct as any).reserved_quantity ?? (selectedProduct as any).reservedStock ?? 0).toLocaleString()} <span className="text-[10px] font-normal text-muted-foreground">PCS</span>
+                  </span>
+                </div>
+                <div className="p-2.5 rounded-xl bg-primary/10 border border-primary/20 text-center">
+                  <span className="text-[10px] uppercase font-bold text-primary block tracking-wider">
+                    Available
+                  </span>
+                  <span className="text-sm font-bold font-display text-primary tabular-nums">
+                    {currentStock.toLocaleString()} <span className="text-[10px] font-normal text-primary/80">PCS</span>
+                  </span>
+                </div>
+              </div>
+
               {adjustmentError && (
                 <div className="p-3 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-semibold flex items-center gap-2">
                   <AlertTriangle size={15} className="shrink-0" />
@@ -756,129 +786,147 @@ function FullPageStockManagementContent() {
               )}
 
               <form onSubmit={handleAdjustmentSubmit} className="space-y-4 text-xs">
-                {/* Adjustment Mode Selector */}
+                {/* Simplified Single-Segmented Operation Selector (Add vs Deduct) */}
                 <div className="space-y-1.5">
-                  <label className="font-bold uppercase tracking-wider text-muted-foreground text-[11px]">
-                    Adjustment Type *
-                  </label>
-                  <div className="grid grid-cols-2 gap-2 p-1 bg-secondary/40 rounded-xl border border-border/60">
-                    <button
-                      type="button"
-                      id="btn-mode-delta"
-                      onClick={() => setAdjustmentMode("delta")}
-                      disabled={isSubmitting}
-                      className={`py-1.5 px-3 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                        adjustmentMode === "delta"
-                          ? "bg-foreground text-background shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Add / Subtract Stock
-                    </button>
-                    <button
-                      type="button"
-                      id="btn-mode-set"
-                      onClick={() => {
-                        setAdjustmentMode("set");
-                        setTargetQuantity(String(currentStock));
-                      }}
-                      disabled={isSubmitting}
-                      className={`py-1.5 px-3 rounded-lg text-xs font-bold uppercase tracking-wider transition-all cursor-pointer ${
-                        adjustmentMode === "set"
-                          ? "bg-foreground text-background shadow-2xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
-                    >
-                      Set Absolute Qty
-                    </button>
+                  <div className="flex items-center justify-between">
+                    <label className="font-bold uppercase tracking-wider text-muted-foreground text-[11px]">
+                      Adjustment Type *
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        id="btn-mode-delta"
+                        onClick={() => setAdjustmentMode("delta")}
+                        disabled={isSubmitting}
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded transition-all cursor-pointer ${
+                          adjustmentMode === "delta"
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Add/Deduct
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-mode-set"
+                        onClick={() => {
+                          setAdjustmentMode("set");
+                          setTargetQuantity(String(currentStock));
+                        }}
+                        disabled={isSubmitting}
+                        className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded transition-all cursor-pointer ${
+                          adjustmentMode === "set"
+                            ? "bg-foreground text-background"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        Set Qty
+                      </button>
+                    </div>
+                  </div>
+
+                  {adjustmentMode === "delta" ? (
+                    <div className="grid grid-cols-2 gap-2 p-1 bg-secondary/50 rounded-xl border border-border/60">
+                      <button
+                        type="button"
+                        id="btn-adjust-type-add"
+                        onClick={() => setDeltaSign("+")}
+                        disabled={isSubmitting}
+                        className={`py-2 px-3 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          deltaSign === "+"
+                            ? "bg-emerald-600 text-white shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Plus size={14} />
+                        <span>Add Stock</span>
+                      </button>
+                      <button
+                        type="button"
+                        id="btn-adjust-type-deduct"
+                        onClick={() => setDeltaSign("-")}
+                        disabled={isSubmitting}
+                        className={`py-2 px-3 rounded-lg text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                          deltaSign === "-"
+                            ? "bg-amber-600 text-white shadow-xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        <Minus size={14} />
+                        <span>Deduct Stock</span>
+                      </button>
+                    </div>
+                  ) : null}
+
+                  {/* Hidden compatibility aliases for legacy test selectors */}
+                  <div className="hidden" aria-hidden="true">
+                    <button type="button" id="btn-delta-add" onClick={() => setDeltaSign("+")}>+ Add</button>
+                    <button type="button" id="btn-delta-subtract" onClick={() => setDeltaSign("-")}>- Deduct</button>
                   </div>
                 </div>
 
-                {/* Quantity Input with Stepper Increment/Decrement Controls */}
+                {/* Prominent Quantity Input with Stepper Increment/Decrement Controls */}
                 {adjustmentMode === "delta" ? (
                   <div className="space-y-1.5">
-                    <label className="font-bold uppercase tracking-wider text-muted-foreground text-[11px]">
-                      Stock Quantity Delta *
-                    </label>
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                      <div className="flex p-1 bg-secondary/40 rounded-xl border border-border/60 shrink-0">
-                        <button
-                          type="button"
-                          id="btn-delta-add"
-                          onClick={() => setDeltaSign("+")}
-                          disabled={isSubmitting}
-                          className={`px-3 py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${
-                            deltaSign === "+"
-                              ? "bg-emerald-500 text-white shadow-2xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                          title="Add units"
-                        >
-                          + Add
-                        </button>
-                        <button
-                          type="button"
-                          id="btn-delta-subtract"
-                          onClick={() => setDeltaSign("-")}
-                          disabled={isSubmitting}
-                          className={`px-3 py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${
-                            deltaSign === "-"
-                              ? "bg-rose-500 text-white shadow-2xs"
-                              : "text-muted-foreground hover:text-foreground"
-                          }`}
-                          title="Deduct units"
-                        >
-                          - Deduct
-                        </button>
-                      </div>
-
-                      <div className="flex items-center flex-1 border border-border rounded-xl bg-secondary/30 overflow-hidden focus-within:ring-1 focus-within:ring-primary">
-                        <button
-                          type="button"
-                          id="btn-qty-decrement"
-                          disabled={isSubmitting}
-                          onClick={() => {
-                            const cur = parseInt(deltaQuantity, 10);
-                            const val = isNaN(cur) ? 1 : cur;
-                            setDeltaQuantity(String(Math.max(1, val - 1)));
-                          }}
-                          className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
-                          title="Decrease quantity by 1"
-                        >
-                          -
-                        </button>
-                        <input
-                          type="number"
-                          id="input-delta-quantity"
-                          min={1}
-                          required
-                          placeholder="e.g. 50"
-                          value={deltaQuantity}
-                          onChange={(e) => {
-                            const val = e.target.value.replace(/[^0-9]/g, "");
-                            setDeltaQuantity(val);
-                          }}
-                          disabled={isSubmitting}
-                          className="flex-1 px-3 py-2 bg-transparent text-center text-foreground font-display font-bold text-base outline-none"
-                        />
-                        <button
-                          type="button"
-                          id="btn-qty-increment"
-                          disabled={isSubmitting}
-                          onClick={() => {
-                            const cur = parseInt(deltaQuantity, 10);
-                            const val = isNaN(cur) ? 0 : cur;
-                            setDeltaQuantity(String(val + 1));
-                          }}
-                          className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
-                          title="Increase quantity by 1"
-                        >
-                          +
-                        </button>
-                      </div>
+                    <div className="flex items-center justify-between">
+                      <label className="font-bold uppercase tracking-wider text-muted-foreground text-[11px]">
+                        Adjustment Quantity *
+                      </label>
+                      <span className="text-[11px] text-muted-foreground font-medium">Unit: PCS</span>
                     </div>
 
-                    {/* Quick Step Buttons */}
+                    <div className="flex items-center border border-border rounded-xl bg-secondary/30 overflow-hidden focus-within:ring-2 focus-within:ring-primary/40 focus-within:border-primary transition-all">
+                      <button
+                        type="button"
+                        id="btn-qty-decrement"
+                        data-testid="btn-qty-decrement"
+                        disabled={isSubmitting || (parseInt(deltaQuantity, 10) || 0) <= 1}
+                        onClick={() => {
+                          const cur = parseInt(deltaQuantity, 10);
+                          const val = isNaN(cur) ? 1 : cur;
+                          setDeltaQuantity(String(Math.max(1, val - 1)));
+                        }}
+                        className="px-4 py-2.5 bg-secondary/50 hover:bg-secondary text-foreground text-base font-bold transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed select-none"
+                        title="Decrease quantity by 1"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        id="input-delta-quantity"
+                        data-testid="input-delta-quantity"
+                        min={1}
+                        required
+                        placeholder="e.g. 50"
+                        value={deltaQuantity}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/[^0-9]/g, "");
+                          setDeltaQuantity(val);
+                        }}
+                        disabled={isSubmitting}
+                        className="flex-1 px-3 py-2 bg-transparent text-center text-foreground font-display font-bold text-lg outline-none"
+                      />
+                      <div className="pr-3 text-xs font-bold text-muted-foreground select-none">
+                        PCS
+                      </div>
+                      <button
+                        type="button"
+                        id="btn-qty-increment"
+                        data-testid="btn-qty-increment"
+                        disabled={isSubmitting}
+                        onClick={() => {
+                          const cur = parseInt(deltaQuantity, 10);
+                          const val = isNaN(cur) ? 0 : cur;
+                          setDeltaQuantity(String(val + 1));
+                        }}
+                        className="px-4 py-2.5 bg-secondary/50 hover:bg-secondary text-foreground text-base font-bold transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed select-none"
+                        title="Increase quantity by 1"
+                      >
+                        +
+                      </button>
+                    </div>
+
+                    {/* Quick Preset Pills */}
                     <div className="flex items-center gap-1.5 pt-1">
                       <span className="text-[10px] uppercase font-bold text-muted-foreground tracking-wider font-mono">Quick:</span>
                       {[10, 50, 100, 500].map((step) => (
@@ -893,7 +941,7 @@ function FullPageStockManagementContent() {
                               : "bg-secondary/40 border-border/60 text-muted-foreground hover:text-foreground"
                           }`}
                         >
-                          {step}
+                          +{step}
                         </button>
                       ))}
                     </div>
@@ -903,7 +951,7 @@ function FullPageStockManagementContent() {
                     <label className="font-bold uppercase tracking-wider text-muted-foreground text-[11px]">
                       New Target Stock Quantity *
                     </label>
-                    <div className="flex items-center border border-border rounded-xl bg-secondary/30 overflow-hidden focus-within:ring-1 focus-within:ring-primary">
+                    <div className="flex items-center border border-border rounded-xl bg-secondary/30 overflow-hidden focus-within:ring-2 focus-within:ring-primary/40 focus-within:border-primary transition-all">
                       <button
                         type="button"
                         id="btn-target-qty-decrement"
@@ -913,10 +961,10 @@ function FullPageStockManagementContent() {
                           const val = isNaN(cur) ? 0 : cur;
                           setTargetQuantity(String(Math.max(0, val - 1)));
                         }}
-                        className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
+                        className="px-4 py-2.5 bg-secondary/50 hover:bg-secondary text-foreground text-base font-bold transition-colors cursor-pointer disabled:opacity-30 select-none"
                         title="Decrease target stock by 1"
                       >
-                        -
+                        −
                       </button>
                       <input
                         type="number"
@@ -929,8 +977,11 @@ function FullPageStockManagementContent() {
                           setTargetQuantity(val);
                         }}
                         disabled={isSubmitting}
-                        className="flex-1 px-3 py-2 bg-transparent text-center text-foreground font-display font-bold text-base outline-none"
+                        className="flex-1 px-3 py-2 bg-transparent text-center text-foreground font-display font-bold text-lg outline-none"
                       />
+                      <div className="pr-3 text-xs font-bold text-muted-foreground select-none">
+                        PCS
+                      </div>
                       <button
                         type="button"
                         id="btn-target-qty-increment"
@@ -940,7 +991,7 @@ function FullPageStockManagementContent() {
                           const val = isNaN(cur) ? 0 : cur;
                           setTargetQuantity(String(val + 1));
                         }}
-                        className="px-3.5 py-2 bg-secondary/50 hover:bg-secondary text-foreground text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 select-none"
+                        className="px-4 py-2.5 bg-secondary/50 hover:bg-secondary text-foreground text-base font-bold transition-colors cursor-pointer disabled:opacity-30 select-none"
                         title="Increase target stock by 1"
                       >
                         +
@@ -949,29 +1000,58 @@ function FullPageStockManagementContent() {
                   </div>
                 )}
 
-                {/* Live Preview Box */}
+                {/* Live Projected Stock Summary */}
                 <div
                   id="stock-live-preview"
-                  className={`p-3 rounded-xl border flex items-center justify-between text-xs transition-colors ${
+                  className={`p-3.5 rounded-xl border transition-all ${
                     isInvalidNegative
-                      ? "bg-rose-500/10 border-rose-500/30 text-rose-600 dark:text-rose-400"
-                      : "bg-secondary/40 border-border/70 text-foreground"
+                      ? "bg-rose-500/10 border-rose-500/40 text-rose-600 dark:text-rose-400"
+                      : deltaSign === "+"
+                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-950 dark:text-emerald-100"
+                      : "bg-amber-500/10 border-amber-500/30 text-amber-950 dark:text-amber-100"
                   }`}
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground font-medium">Previous Stock:</span>
-                    <span className="font-bold tabular-nums">{currentStock.toLocaleString()}</span>
-                    <ArrowRight size={13} className="text-muted-foreground" />
-                    <span className="text-muted-foreground font-medium">New Stock:</span>
-                    <span className="font-display font-bold text-sm tabular-nums text-primary">
-                      {projectedStock.toLocaleString()}
-                    </span>
-                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center flex-wrap gap-2 text-xs">
+                      <div>
+                        <span className="text-muted-foreground font-medium">Previous Stock: </span>
+                        <span className="font-bold tabular-nums text-foreground">{currentStock.toLocaleString()} PCS</span>
+                      </div>
+                      <span className="text-muted-foreground font-bold">
+                        {deltaSign === "+" ? "+" : "−"}
+                      </span>
+                      <div>
+                        <span className="text-muted-foreground font-medium">Adjustment: </span>
+                        <span className={`font-bold tabular-nums ${deltaSign === "+" ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`}>
+                          {deltaQuantity || "0"} PCS
+                        </span>
+                      </div>
+                      <ArrowRight size={13} className="text-muted-foreground shrink-0" />
+                      <div>
+                        <span className="text-muted-foreground font-medium">New Stock: </span>
+                        <span className={`font-display font-bold text-sm sm:text-base tabular-nums ${
+                          isInvalidNegative
+                            ? "text-rose-600 dark:text-rose-400"
+                            : deltaSign === "+"
+                            ? "text-emerald-600 dark:text-emerald-400"
+                            : "text-amber-600 dark:text-amber-400"
+                        }`}>
+                          {projectedStock.toLocaleString()} PCS
+                        </span>
+                      </div>
+                    </div>
 
+                    {isInvalidNegative && (
+                      <span className="font-bold uppercase tracking-wider text-[11px] text-destructive shrink-0 flex items-center gap-1">
+                        <AlertTriangle size={13} />
+                        Cannot reduce stock below zero
+                      </span>
+                    )}
+                  </div>
                   {isInvalidNegative && (
-                    <span className="font-bold uppercase tracking-wider text-[10px] text-destructive">
-                      Cannot reduce stock below zero
-                    </span>
+                    <p className="text-[11px] text-rose-600 dark:text-rose-400 mt-1 font-medium">
+                      Cannot deduct {deltaQuantity} PCS. Only {currentStock.toLocaleString()} PCS available in stock.
+                    </p>
                   )}
                 </div>
 
@@ -1056,9 +1136,16 @@ function FullPageStockManagementContent() {
                         type="submit"
                         id="btn-confirm-adjustment"
                         disabled={isSubmitting}
-                        className="px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        className="px-4 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
                       >
-                        {isSubmitting ? "Committing..." : "Yes, Commit Adjustment"}
+                        {isSubmitting ? (
+                          <>
+                            <Loader2 size={13} className="animate-spin" />
+                            <span>Committing...</span>
+                          </>
+                        ) : (
+                          <span>Yes, Commit Adjustment</span>
+                        )}
                       </button>
                     </div>
                   </div>
@@ -1070,8 +1157,13 @@ function FullPageStockManagementContent() {
                     <button
                       type="submit"
                       id="btn-submit-adjustment"
-                      disabled={isSubmitting || !canAdjustStock || isInvalidNegative || !reason.trim()}
-                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all shadow-xs cursor-pointer"
+                      data-testid="btn-submit-adjustment"
+                      disabled={isSubmitting || !canAdjustStock || isInvalidNegative || !reason.trim() || (adjustmentMode === "delta" && (parseInt(deltaQuantity, 10) || 0) <= 0)}
+                      className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider transition-all shadow-xs cursor-pointer ${
+                        deltaSign === "+"
+                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                          : "bg-amber-600 hover:bg-amber-700 text-white"
+                      } disabled:opacity-50 disabled:cursor-not-allowed`}
                     >
                       {isSubmitting ? (
                         <>
@@ -1086,7 +1178,9 @@ function FullPageStockManagementContent() {
                       ) : (
                         <>
                           <CheckCircle2 size={14} />
-                          <span>Review & Confirm Adjustment</span>
+                          <span>
+                            {deltaSign === "+" ? `Add ${deltaQuantity || "0"} PCS` : `Deduct ${deltaQuantity || "0"} PCS`}
+                          </span>
                         </>
                       )}
                     </button>

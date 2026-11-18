@@ -915,6 +915,12 @@ class MockStore {
 
     const prev = item.quantity;
     const diff = payload.adjustment_amount ?? ((payload.new_quantity ?? prev) - prev);
+    if (diff === 0 && payload.new_quantity === undefined) {
+      throw new Error("Adjustment quantity cannot be zero.");
+    }
+    if (prev + diff < 0) {
+      throw new Error(`Cannot reduce stock below zero. Current available stock is ${prev} PCS.`);
+    }
     const result = Math.max(0, prev + diff);
 
     item.quantity = result;
