@@ -2,8 +2,8 @@
 
 **System Summary**: AYAAN CLOTHING (AYC) is an enterprise B2B wholesale garment export and manufacturing platform connecting global apparel buyers with a Dhaka-based garment factory. The system couples a Next.js 16.3.2 App Router frontend (storefront and administrative console) with a Laravel 13.x REST API on PHP 8.4, persisted in PostgreSQL 16 and cached across Redis 7 instances. It runs on a single Hostinger VPS (`200.97.169.230`) using an atomic single-pointer shared-release deployment model (`/var/www/ayaan/current -> /var/www/ayaan/releases/release_<ts>_<sha>`), delivering automated Commercial Invoices, Proforma Invoices, Offer Sheet PDFs, granular role-based access control, and native cryptographic anti-bot protections.
 
-**Pinned Deployed Release**: Commit [`38afbff0ca45f468b0f4fff685dc8175936d09cc`](https://github.com/ayaanclproject26-max/ayaan/commit/38afbff0ca45f468b0f4fff685dc8175936d09cc) (`release_20261115_080647_38afbff` active on production VPS `200.97.169.230`).
-**Documentation Date**: 2026-11-15
+**Pinned Deployed Release**: Commit [`80bd20d`](https://github.com/ayaanclproject26-max/ayaan/commit/80bd20dfb5347f89cef9946f7e0f16f45e5f7c8c) (`release_20261118_112827_80bd20d` active on production VPS `200.97.169.230`).
+**Documentation Date**: 2026-11-18
 **Directory Topology**: 100% Flat — strictly zero subdirectories permitted under `/docs`.
 
 ---
@@ -29,6 +29,7 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_PROMPT4_FINAL_INTEGRATION_AND_RELEASE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT4_FINAL_INTEGRATION_AND_RELEASE_REPORT.md): **Prompt 4 of 4 Final Integration, Comprehensive Testing, Security Validation & Controlled Production Release Report** (`release_20261118_112827_80bd20d` on Hostinger VPS).
 - [AYC_PROMPT3_CUSTOMER_RFQ_CMS_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT3_CUSTOMER_RFQ_CMS_REPORT.md): Prompt 3 of 4 Final Engineering & Verification Report on Customer Password Management, Customer Suspension/Deletion/Restoration, RFQ Soft Delete & Restoration, Administrator Password Management, and CMS Content Rendering Fixes.
 - [AYC_PROMPT2_INVENTORY_STOCK_AND_POS_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT2_INVENTORY_STOCK_AND_POS_REPORT.md): Prompt 2 of 4 Final Engineering & Verification Report on Inventory Stock Adjustment, Stepper Controls, Stock Balance Reconciliation, POS Add to Cart, and Editable POS Tax Amount.
 - [AYC_PROMPT_1_ORDER_LIFECYCLE_RETURN_REOPEN_REFUND_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT_1_ORDER_LIFECYCLE_RETURN_REOPEN_REFUND_REPORT.md): Prompt 1 of 4 Final Engineering & Verification Report on Order Lifecycle, First-Class Returned Status, Cancelled Order Reopening with Stock Re-reservation, and Administrative Refund Management.
