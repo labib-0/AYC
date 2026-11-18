@@ -30,6 +30,7 @@ use App\Http\Controllers\Api\V1\OrderController;
 use App\Http\Controllers\Api\V1\PaymentWebhookController;
 use App\Http\Controllers\Api\V1\ProductController;
 use App\Http\Controllers\Api\V1\QuotationController;
+use App\Http\Controllers\Api\V1\RfqAttachmentController;
 use App\Http\Controllers\Api\V1\RfqController;
 use App\Http\Controllers\Api\V1\SearchController;
 use App\Http\Controllers\Api\V1\SecurityController;
@@ -379,6 +380,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
     // RFQ / Quotes
     Route::prefix('rfq')->group(function () {
+        // Secure RFQ line-item reference attachments (authenticated delivery with anti-caching headers)
+        Route::get('/attachments/{id}', [RfqAttachmentController::class, 'show'])->name('rfq.attachments.show');
+        Route::get('/attachments/{id}/download', [RfqAttachmentController::class, 'download'])->name('rfq.attachments.download');
+
         // Customer submission (strictly customer-only)
         Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->group(function () {
             Route::post('/', [RfqController::class, 'store'])->middleware('throttle:rfq-create');
@@ -398,6 +403,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
     // Plural alias /rfqs for customer RFQ index and detail retrieval (STF-005)
     Route::prefix('rfqs')->middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access'])->group(function () {
+        Route::get('/attachments/{id}', [RfqAttachmentController::class, 'show']);
+        Route::get('/attachments/{id}/download', [RfqAttachmentController::class, 'download']);
         Route::get('/', [RfqController::class, 'index']);
         Route::get('/{id}', [RfqController::class, 'show']);
         Route::get('/{id}/messages', [RfqController::class, 'getMessages']);

@@ -210,6 +210,8 @@ export interface RfqReferenceImage {
   display_order?: number;
   altText?: string;
   createdAt?: string;
+  rawFile?: File | Blob;
+  file?: File | Blob;
 }
 
 export interface RfqItem {

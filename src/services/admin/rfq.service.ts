@@ -52,11 +52,18 @@ export interface RfqSummaryMetrics {
 export function mapBackendQuoteToRfq(q: any): RfqRecord {
   const items = Array.isArray(q.items)
     ? q.items.map((it: any) => {
+        const isReferenceImageUrl = (url?: unknown): boolean =>
+          typeof url === "string" && (
+            url.includes("rfq/reference-images/") ||
+            url.includes("/rfq/attachments/") ||
+            url.includes("rfq-attachments")
+          );
+
         const refImages = Array.isArray(it.referenceImages)
           ? it.referenceImages
           : Array.isArray(it.reference_images)
           ? it.reference_images
-          : it.image_url && typeof it.image_url === "string" && it.image_url.includes("rfq/reference-images/")
+          : isReferenceImageUrl(it.image_url)
           ? [{ url: it.image_url, filename: it.image_url.split("/").pop() }]
           : [];
 
@@ -64,7 +71,7 @@ export function mapBackendQuoteToRfq(q: any): RfqRecord {
           it.catalogImage ||
           it.catalog_image ||
           it.product?.images?.[0]?.url ||
-          (it.image_url && typeof it.image_url === "string" && !it.image_url.includes("rfq/reference-images/")
+          (it.image_url && typeof it.image_url === "string" && !isReferenceImageUrl(it.image_url)
             ? it.image_url
             : undefined);
 

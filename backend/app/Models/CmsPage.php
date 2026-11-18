@@ -199,6 +199,123 @@ class CmsPage extends Model
                 'content'    => trim((string) ($rawData['content'] ?? $rawData['body'] ?? $rawData['text'] ?? '')),
                 'maxWidth'   => in_array($rawData['maxWidth'] ?? '', ['narrow', 'normal', 'full'], true) ? $rawData['maxWidth'] : 'normal',
             ];
+        } elseif ($type === 'image_text') {
+            $heading = trim((string) ($rawData['heading'] ?? $rawData['title'] ?? ''));
+            $content = trim((string) ($rawData['content'] ?? $rawData['description'] ?? $rawData['body'] ?? ''));
+            $normalizedData = [
+                'heading'       => $heading,
+                'title'         => $heading,
+                'content'       => $content,
+                'description'   => $content,
+                'imageUrl'      => $rawData['imageUrl'] ?? $rawData['image_url'] ?? $rawData['image'] ?? null,
+                'imageAlt'      => $rawData['imageAlt'] ?? $rawData['image_alt'] ?? $rawData['alt'] ?? null,
+                'imagePosition' => ($rawData['imagePosition'] ?? '') === 'right' ? 'right' : 'left',
+                'ctaText'       => $rawData['ctaText'] ?? $rawData['cta_text'] ?? null,
+                'ctaUrl'        => $rawData['ctaUrl'] ?? $rawData['cta_url'] ?? null,
+                'badge'         => $rawData['badge'] ?? $rawData['eyebrow'] ?? null,
+            ];
+        } elseif ($type === 'feature_grid') {
+            $rawItems = $rawData['items'] ?? $rawData['features'] ?? [];
+            $items = [];
+            if (is_array($rawItems)) {
+                foreach ($rawItems as $i => $item) {
+                    if (is_array($item)) {
+                        $items[] = [
+                            'id'          => $item['id'] ?? ('f_' . round(microtime(true) * 1000) . "_{$i}"),
+                            'title'       => $item['title'] ?? $item['heading'] ?? '',
+                            'description' => $item['description'] ?? $item['content'] ?? '',
+                            'icon'        => $item['icon'] ?? null,
+                            'linkUrl'     => $item['linkUrl'] ?? $item['link_url'] ?? null,
+                        ];
+                    }
+                }
+            }
+            $cols = isset($rawData['columns']) ? (int)$rawData['columns'] : 3;
+            $cols = in_array($cols, [2, 3, 4], true) ? $cols : 3;
+            $heading = $rawData['heading'] ?? $rawData['title'] ?? null;
+            $normalizedData = [
+                'heading'    => $heading,
+                'title'      => $heading,
+                'subheading' => $rawData['subheading'] ?? $rawData['subtitle'] ?? null,
+                'columns'    => $cols,
+                'items'      => $items,
+                'features'   => $items,
+            ];
+        } elseif ($type === 'faq_accordion') {
+            $rawItems = $rawData['items'] ?? $rawData['faqs'] ?? [];
+            $items = [];
+            if (is_array($rawItems)) {
+                foreach ($rawItems as $i => $item) {
+                    if (is_array($item)) {
+                        $items[] = [
+                            'id'       => $item['id'] ?? ('faq_' . round(microtime(true) * 1000) . "_{$i}"),
+                            'question' => $item['question'] ?? $item['q'] ?? '',
+                            'answer'   => $item['answer'] ?? $item['a'] ?? '',
+                        ];
+                    }
+                }
+            }
+            $heading = $rawData['heading'] ?? $rawData['title'] ?? null;
+            $normalizedData = [
+                'heading'    => $heading,
+                'title'      => $heading,
+                'subheading' => $rawData['subheading'] ?? $rawData['subtitle'] ?? null,
+                'items'      => $items,
+            ];
+        } elseif ($type === 'gallery_grid') {
+            $rawItems = $rawData['items'] ?? $rawData['images'] ?? [];
+            $items = [];
+            if (is_array($rawItems)) {
+                foreach ($rawItems as $i => $item) {
+                    if (is_array($item)) {
+                        $items[] = [
+                            'id'       => $item['id'] ?? ('gal_' . round(microtime(true) * 1000) . "_{$i}"),
+                            'imageUrl' => $item['imageUrl'] ?? $item['image_url'] ?? $item['url'] ?? '',
+                            'caption'  => $item['caption'] ?? null,
+                            'alt'      => $item['alt'] ?? null,
+                        ];
+                    }
+                }
+            }
+            $cols = isset($rawData['columns']) ? (int)$rawData['columns'] : 3;
+            $cols = in_array($cols, [2, 3, 4], true) ? $cols : 3;
+            $heading = $rawData['heading'] ?? $rawData['title'] ?? null;
+            $normalizedData = [
+                'heading'    => $heading,
+                'title'      => $heading,
+                'subheading' => $rawData['subheading'] ?? $rawData['subtitle'] ?? null,
+                'columns'    => $cols,
+                'items'      => $items,
+                'images'     => $items,
+            ];
+        } elseif ($type === 'call_to_action') {
+            $primaryText = $rawData['primaryBtnText'] ?? $rawData['primaryCtaText'] ?? $rawData['ctaText'] ?? $rawData['btn_text'] ?? null;
+            $primaryUrl = $rawData['primaryBtnUrl'] ?? $rawData['primaryCtaUrl'] ?? $rawData['ctaUrl'] ?? $rawData['btn_url'] ?? null;
+            $bg = in_array($rawData['backgroundColor'] ?? '', ['navy', 'orange', 'slate', 'default'], true) ? $rawData['backgroundColor'] : 'default';
+            $normalizedData = [
+                'title'            => $rawData['title'] ?? $rawData['heading'] ?? '',
+                'subtitle'         => $rawData['subtitle'] ?? $rawData['description'] ?? null,
+                'primaryBtnText'   => $primaryText,
+                'primaryBtnUrl'    => $primaryUrl,
+                'secondaryBtnText' => $rawData['secondaryBtnText'] ?? $rawData['secondaryCtaText'] ?? null,
+                'secondaryBtnUrl'  => $rawData['secondaryBtnUrl'] ?? $rawData['secondaryCtaUrl'] ?? null,
+                'backgroundColor'  => $bg,
+                'primaryCtaText'   => $primaryText,
+                'primaryCtaUrl'    => $primaryUrl,
+            ];
+        } elseif ($type === 'form') {
+            $formKey = $rawData['formKey'] ?? $rawData['form_key'] ?? $rawData['formType'] ?? ('form_' . round(microtime(true) * 1000));
+            $normalizedData = [
+                'formKey'          => $formKey,
+                'formType'         => $formKey,
+                'title'            => $rawData['title'] ?? null,
+                'description'      => $rawData['description'] ?? null,
+                'fields'           => is_array($rawData['fields'] ?? null) ? $rawData['fields'] : [],
+                'submitButtonText' => $rawData['submitButtonText'] ?? $rawData['submit_button_text'] ?? 'Submit',
+                'successMessage'   => $rawData['successMessage'] ?? $rawData['success_message'] ?? null,
+                'privacyNotice'    => $rawData['privacyNotice'] ?? $rawData['privacy_notice'] ?? null,
+                'layoutWidth'      => ($rawData['layoutWidth'] ?? '') === 'compact' ? 'compact' : 'standard',
+            ];
         }
 
         return [

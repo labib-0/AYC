@@ -28,6 +28,7 @@ interface RfqContextType {
   removeRfqItemReferenceImage: (itemId: string, index: number) => void;
   replaceRfqItemReferenceImage: (itemId: string, index: number, image: RfqReferenceImage) => void;
   setRfqItemReferenceImages: (itemId: string, images: RfqReferenceImage[]) => void;
+  restoreRfqItems: (items: RfqItem[]) => void;
   clearRfq: () => void;
   totalRfqCount: number;
 }
@@ -276,6 +277,10 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
     );
   };
 
+  const restoreRfqItems = (items: RfqItem[]) => {
+    setRfqItems(items);
+  };
+
   const clearRfq = () => {
     setRfqItems([]);
   };
@@ -296,6 +301,7 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
         removeRfqItemReferenceImage,
         replaceRfqItemReferenceImage,
         setRfqItemReferenceImages,
+        restoreRfqItems,
         clearRfq,
         totalRfqCount,
       }}

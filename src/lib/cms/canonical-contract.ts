@@ -478,3 +478,13 @@ export function normalizeCmsPage(page: Partial<CmsPage> | null): CmsPage | null 
     draft_sections: normalizedDraftSections,
   };
 }
+
+/**
+ * Determines whether a CMS page has unpromoted draft changes pending publication.
+ */
+export function hasPendingChanges(page: Partial<CmsPage> | null): boolean {
+  if (!page) return false;
+  if (!page.draft_sections || !Array.isArray(page.draft_sections)) return false;
+  if (!page.sections || !Array.isArray(page.sections)) return true;
+  return JSON.stringify(page.draft_sections) !== JSON.stringify(page.sections);
+}

@@ -22,7 +22,7 @@ class RfqResource extends JsonResource
                     $refImages = $attachments->map(function ($att) {
                         return [
                             'id' => (string) $att->id,
-                            'url' => $att->url,
+                            'url' => "/api/v1/rfq/attachments/{$att->id}",
                             'path' => $att->storage_path,
                             'filename' => $att->filename,
                             'originalFilename' => $att->original_filename ?: $att->filename,
@@ -37,10 +37,12 @@ class RfqResource extends JsonResource
                     })->values()->all();
                 } elseif (!empty($it->reference_images) && is_array($it->reference_images)) {
                     $refImages = array_map(function ($r, $idx) use ($it) {
+                        $rawId = is_array($r) && isset($r['id']) ? (string) $r['id'] : null;
                         $url = is_array($r) ? ($r['url'] ?? '') : (string) $r;
+                        $resolvedUrl = (!empty($rawId) && is_numeric($rawId)) ? "/api/v1/rfq/attachments/{$rawId}" : $url;
                         return [
-                            'id' => is_array($r) && isset($r['id']) ? (string) $r['id'] : "att_{$it->id}_{$idx}",
-                            'url' => $url,
+                            'id' => $rawId ?: "att_{$it->id}_{$idx}",
+                            'url' => $resolvedUrl,
                             'path' => is_array($r) ? ($r['path'] ?? $r['storage_path'] ?? '') : '',
                             'filename' => is_array($r) ? ($r['filename'] ?? basename($url)) : basename($url),
                             'originalFilename' => is_array($r) ? ($r['original_filename'] ?? $r['originalFilename'] ?? basename($url)) : basename($url),

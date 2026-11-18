@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { RfqReferenceImage } from "@/types/b2b";
 import BUSINESS_PROFILE, { getWhatsAppUrl } from "@/config/business-profile";
+import { saveRfqDraft, loadRfqDraft, clearRfqDraft } from "@/lib/rfq/draft-storage";
 
 const COUNTRIES = [
   "United Arab Emirates",
@@ -104,6 +105,7 @@ export default function RfqPage() {
     removeRfqItemReferenceImage,
     replaceRfqItemReferenceImage,
     setRfqItemReferenceImages,
+    restoreRfqItems,
     clearRfq,
   } = useRfq();
 
@@ -213,6 +215,8 @@ export default function RfqPage() {
                 mimeType: file.type,
                 size: file.size,
                 displayOrder: (existingRefImages.length || 0) + idx,
+                rawFile: file,
+                file: file,
               });
             };
             reader.readAsDataURL(file);
@@ -284,6 +288,70 @@ export default function RfqPage() {
   const [customItemImages, setCustomItemImages] = useState<RfqReferenceImage[]>([]);
   const [customImageUploadError, setCustomImageUploadError] = useState<string | null>(null);
   const customImageInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Restore full draft from IndexedDB on initial mount
+  useEffect(() => {
+    let isMounted = true;
+    async function restoreDraft() {
+      try {
+        const draft = await loadRfqDraft();
+        if (!isMounted || !draft) return;
+
+        if (draft.buyerInfo) {
+          if (draft.buyerInfo.buyerName) setBuyerName(draft.buyerInfo.buyerName);
+          if (draft.buyerInfo.buyerEmail) setBuyerEmail(draft.buyerInfo.buyerEmail);
+          if (draft.buyerInfo.buyerPhone) setBuyerPhone(draft.buyerInfo.buyerPhone);
+          if (draft.buyerInfo.companyName) setCompanyName(draft.buyerInfo.companyName);
+          if (draft.buyerInfo.businessType) setBusinessType(draft.buyerInfo.businessType);
+          if (draft.buyerInfo.taxNumber) setTaxNumber(draft.buyerInfo.taxNumber);
+          if (draft.buyerInfo.destinationCountry) setDestinationCountry(draft.buyerInfo.destinationCountry);
+          if (draft.buyerInfo.destinationCity) setDestinationCity(draft.buyerInfo.destinationCity);
+          if (draft.buyerInfo.shippingPort) setShippingPort(draft.buyerInfo.shippingPort);
+          if (draft.buyerInfo.targetDeliveryDate) setTargetDeliveryDate(draft.buyerInfo.targetDeliveryDate);
+          if (draft.buyerInfo.requestTitle) setRequestTitle(draft.buyerInfo.requestTitle);
+          if (draft.buyerInfo.generalNotes) setGeneralNotes(draft.buyerInfo.generalNotes);
+        }
+
+        if (draft.customGarmentDraft) {
+          if (draft.customGarmentDraft.name) setCustomItemName(draft.customGarmentDraft.name);
+          if (draft.customGarmentDraft.quantity) setCustomItemQty(draft.customGarmentDraft.quantity);
+          if (draft.customGarmentDraft.targetPrice) setCustomItemTargetPrice(draft.customGarmentDraft.targetPrice);
+          if (draft.customGarmentDraft.images && draft.customGarmentDraft.images.length > 0) {
+            setCustomItemImages(
+              draft.customGarmentDraft.images.map((img) => ({
+                ...img,
+                rawFile: img.file as File,
+                file: img.file,
+                url: img.previewUrl || (img.file ? URL.createObjectURL(img.file) : img.url || ""),
+              }))
+            );
+          }
+        }
+
+        if (draft.items && draft.items.length > 0 && rfqItems.length === 0) {
+          restoreRfqItems(
+            draft.items.map((item) => ({
+              ...item,
+              brand: item.brand || "Ayaan",
+              sku: item.sku || `SKU-${Date.now().toString(36).toUpperCase()}`,
+              referenceImages: (item.referenceImages || []).map((img) => ({
+                ...img,
+                rawFile: img.file as File,
+                file: img.file,
+                url: img.previewUrl || (img.file ? URL.createObjectURL(img.file) : img.url || ""),
+              })),
+            }))
+          );
+        }
+      } catch (err) {
+        console.warn("Failed to restore RFQ draft from IndexedDB:", err);
+      }
+    }
+    restoreDraft();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   // Automatically prefill customer profile when signed in
   useEffect(() => {
@@ -404,6 +472,8 @@ export default function RfqPage() {
                 mimeType: file.type,
                 size: file.size,
                 displayOrder: customItemImages.length + idx,
+                rawFile: file,
+                file: file,
               });
             };
             reader.readAsDataURL(file);
@@ -458,9 +528,10 @@ export default function RfqPage() {
 
     if (!user) {
       isSubmittingRef.current = false;
-      if (typeof window !== "undefined") {
-        // Save form draft so it can be restored after login redirect
-        sessionStorage.setItem("ayaan_rfq_form_draft", JSON.stringify({
+      // Persist full draft (form fields, catalogue items, and binary images) to IndexedDB
+      await saveRfqDraft({
+        savedAt: Date.now(),
+        buyerInfo: {
           buyerName,
           buyerEmail,
           buyerPhone,
@@ -473,7 +544,40 @@ export default function RfqPage() {
           targetDeliveryDate,
           requestTitle,
           generalNotes,
-        }));
+        },
+        items: rfqItems.map((item) => ({
+          ...item,
+          referenceImages: (item.referenceImages || []).map((img) => ({
+            id: img.id || `ref_${Date.now()}`,
+            filename: img.filename || "reference_image",
+            originalFilename: img.originalFilename || img.filename,
+            mimeType: img.mimeType || "image/jpeg",
+            size: img.size || 0,
+            displayOrder: img.displayOrder || 0,
+            file: img.rawFile || img.file,
+            previewUrl: img.url,
+            url: img.url,
+            path: img.path,
+          })),
+        })),
+        customGarmentDraft: customItemName.trim() ? {
+          name: customItemName.trim(),
+          quantity: customItemQty || 100,
+          targetPrice: customItemTargetPrice,
+          images: customItemImages.map((img) => ({
+            id: img.id || `custom_ref_${Date.now()}`,
+            filename: img.filename || "reference_image",
+            originalFilename: img.originalFilename || img.filename,
+            mimeType: img.mimeType || "image/jpeg",
+            size: img.size || 0,
+            displayOrder: img.displayOrder || 0,
+            file: img.rawFile || img.file,
+            previewUrl: img.url,
+          })),
+        } : undefined,
+      });
+
+      if (typeof window !== "undefined") {
         sessionStorage.setItem("ayaan_intended_destination", "/rfq");
         sessionStorage.setItem("ayaan_login_notice", "Please log in to submit an RFQ.");
       }
@@ -560,6 +664,80 @@ export default function RfqPage() {
 
     setIsSubmitting(true);
     try {
+      // Authenticated image upload for any pending raw files in draft items
+      const uploadPendingFiles = async (images: RfqReferenceImage[]): Promise<RfqReferenceImage[]> => {
+        const results: RfqReferenceImage[] = [];
+        const pending: { file: File | Blob; orig: RfqReferenceImage }[] = [];
+
+        for (const img of images) {
+          if ((img.rawFile || img.file) && (!img.path || img.url.startsWith("data:") || img.url.startsWith("blob:"))) {
+            pending.push({ file: (img.rawFile || img.file)!, orig: img });
+          } else {
+            results.push(img);
+          }
+        }
+
+        if (pending.length > 0) {
+          try {
+            const formData = new FormData();
+            pending.forEach(({ file, orig }) => {
+              formData.append("images[]", file, orig.filename || "reference.jpg");
+            });
+            const res = await fetch("/api/v1/rfq/upload-image", {
+              method: "POST",
+              headers: {
+                Accept: "application/json",
+                Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+              },
+              body: formData,
+            });
+
+            if (res.ok) {
+              const json = await res.json();
+              const serverImages = json.data?.images;
+              if (Array.isArray(serverImages)) {
+                serverImages.forEach((sImg: any, idx: number) => {
+                  const orig = pending[idx]?.orig;
+                  results.push({
+                    id: sImg.id || orig?.id || `ref_${Date.now()}_${idx}`,
+                    url: sImg.url,
+                    path: sImg.path,
+                    filename: sImg.filename,
+                    originalFilename: sImg.originalFilename || orig?.filename,
+                    mimeType: sImg.mimeType,
+                    size: sImg.size,
+                    displayOrder: orig?.displayOrder ?? results.length,
+                  });
+                });
+              } else {
+                pending.forEach(({ orig }) => results.push(orig));
+              }
+            } else {
+              pending.forEach(({ orig }) => results.push(orig));
+            }
+          } catch (e) {
+            console.warn("Failed to upload pending files:", e);
+            pending.forEach(({ orig }) => results.push(orig));
+          }
+        }
+
+        return results;
+      };
+
+      const itemsWithUploadedImages = await Promise.all(
+        finalItems.map(async (item) => {
+          if (item.referenceImages && item.referenceImages.length > 0) {
+            const uploaded = await uploadPendingFiles(item.referenceImages);
+            return {
+              ...item,
+              image: uploaded[0]?.url || item.image,
+              referenceImages: uploaded,
+            };
+          }
+          return item;
+        })
+      );
+
       const created = await createRfq({
         userId: String(user.id),
         buyerName: buyerName.trim(),
@@ -573,9 +751,9 @@ export default function RfqPage() {
         destinationCity: destinationCity.trim(),
         shippingPort: shippingPort.trim(),
         targetDeliveryDate,
-        requestTitle: requestTitle.trim() || `${finalItems.reduce((acc, i) => acc + i.quantity, 0)} Pcs Apparel for ${destinationCity.trim()}`,
+        requestTitle: requestTitle.trim() || `${itemsWithUploadedImages.reduce((acc, i) => acc + i.quantity, 0)} Pcs Apparel for ${destinationCity.trim()}`,
         generalNotes: generalNotes.trim(),
-        items: finalItems.map((item) => ({
+        items: itemsWithUploadedImages.map((item) => ({
           ...item,
           image_url: item.image,
           reference_images: item.referenceImages || [],
@@ -586,8 +764,10 @@ export default function RfqPage() {
 
       setSubmittedRfqNumber(created.rfqNumber);
       setSubmittedRfqId(created.id);
+      await clearRfqDraft();
       clearRfq();
       setCustomItemName("");
+      setCustomItemImages([]);
     } catch (err: any) {
       if (err?.status === 401 || err?.isAuthError) {
         if (typeof window !== "undefined") {

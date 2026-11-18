@@ -325,7 +325,8 @@ class RfqController extends ApiController
             'items.*.brand' => ['nullable', 'string'],
             'items.*.sku' => ['nullable', 'string'],
             'items.*.image_url' => ['nullable', 'string'],
-            'items.*.reference_images' => ['nullable', 'array'],
+            'items.*.reference_images' => ['nullable', 'array', 'max:8'],
+            'items.*.reference_images.*' => ['nullable'],
             'items.*.selected_color' => ['nullable', 'string'],
             'items.*.selected_size' => ['nullable', 'string'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
@@ -367,10 +368,36 @@ class RfqController extends ApiController
                 // Process reference images array
                 if (is_array($rawRefImages) && count($rawRefImages) > 0) {
                     foreach ($rawRefImages as $refImg) {
+                        $imgId = is_array($refImg) ? ($refImg['id'] ?? null) : null;
                         $imgUrl = is_array($refImg) ? ($refImg['url'] ?? '') : (string) $refImg;
-                        if (empty($imgUrl)) continue;
+                        if (empty($imgUrl) && empty($imgId)) continue;
 
-                        // Base64 fallback decoding
+                        // Case 1: Staged attachment by integer database ID
+                        if (!empty($imgId) && is_numeric($imgId)) {
+                            $staged = QuoteItemAttachment::where('id', (int) $imgId)
+                                ->where('user_id', $user->id)
+                                ->first();
+
+                            if ($staged) {
+                                $cleanAttachments[] = [
+                                    'id' => (string) $staged->id,
+                                    'url' => $staged->url,
+                                    'storage_path' => $staged->storage_path,
+                                    'filename' => $staged->filename,
+                                    'original_filename' => $staged->original_filename,
+                                    'mime_type' => $staged->mime_type,
+                                    'file_size' => $staged->file_size,
+                                    'display_order' => $orderIndex++,
+                                    'existing_attachment_id' => $staged->id,
+                                ];
+                                continue;
+                            } else {
+                                // If the ID belongs to another customer or does not exist, reject/skip it
+                                continue;
+                            }
+                        }
+
+                        // Case 2: Base64 fallback decoding (store to private local disk)
                         if (str_starts_with($imgUrl, 'data:image/')) {
                             if (preg_match('/^data:image\/(\w+);base64,/', $imgUrl, $matches)) {
                                 $mimeSub = strtolower($matches[1]);
@@ -379,23 +406,35 @@ class RfqController extends ApiController
                                 if ($decoded !== false && strlen($decoded) <= 5242880) {
                                     $ext = $mimeSub === 'jpeg' ? 'jpg' : ($mimeSub === 'webp' ? 'webp' : 'png');
                                     $fileName = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
-                                    $storagePath = "rfq/reference-images/{$user->id}/{$fileName}";
-                                    Storage::disk('public')->put($storagePath, $decoded);
-                                    $imgUrl = '/storage/' . $storagePath;
-                                } else {
-                                    continue;
+                                    $storagePath = "rfq-attachments/{$user->id}/{$fileName}";
+                                    Storage::disk('local')->put($storagePath, $decoded);
+                                    $imgUrl = "/api/v1/rfq/attachments/pending";
+                                    $cleanAttachments[] = [
+                                        'url' => $imgUrl,
+                                        'storage_path' => $storagePath,
+                                        'filename' => $fileName,
+                                        'original_filename' => $fileName,
+                                        'mime_type' => 'image/' . ($ext === 'jpg' ? 'jpeg' : $ext),
+                                        'file_size' => strlen($decoded),
+                                        'display_order' => $orderIndex++,
+                                    ];
                                 }
                             }
+                            continue;
                         }
 
-                        // Ownership validation: If file is in rfq/reference-images/, ensure it is in current user's folder
-                        if (str_contains($imgUrl, 'rfq/reference-images/')) {
+                        // Ownership validation: If file is in rfq-attachments or rfq/reference-images, ensure it is in current user's folder
+                        if (str_contains($imgUrl, 'rfq-attachments/')) {
+                            if (!str_contains($imgUrl, "rfq-attachments/{$user->id}/")) {
+                                continue; // omit references to other users' directories
+                            }
+                        } elseif (str_contains($imgUrl, 'rfq/reference-images/')) {
                             if (!str_contains($imgUrl, "rfq/reference-images/{$user->id}/")) {
                                 continue; // omit references to other users' directories
                             }
                         }
 
-                        $storagePath = str_replace('/storage/', '', parse_url($imgUrl, PHP_URL_PATH) ?? $imgUrl);
+                        $storagePath = str_replace(['/storage/', '/api/v1/rfq/attachments/'], '', parse_url($imgUrl, PHP_URL_PATH) ?? $imgUrl);
                         $filename = is_array($refImg) ? ($refImg['filename'] ?? basename($imgUrl)) : basename($imgUrl);
                         $origName = is_array($refImg) ? ($refImg['original_filename'] ?? $refImg['originalFilename'] ?? $filename) : $filename;
                         $mime = is_array($refImg) ? ($refImg['mime_type'] ?? $refImg['mimeType'] ?? null) : null;
@@ -424,10 +463,10 @@ class RfqController extends ApiController
                             if ($decoded !== false && strlen($decoded) <= 5242880) {
                                 $ext = $mimeSub === 'jpeg' ? 'jpg' : ($mimeSub === 'webp' ? 'webp' : 'png');
                                 $fileName = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
-                                $storagePath = "rfq/reference-images/{$user->id}/{$fileName}";
-                                Storage::disk('public')->put($storagePath, $decoded);
+                                $storagePath = "rfq-attachments/{$user->id}/{$fileName}";
+                                Storage::disk('local')->put($storagePath, $decoded);
                                 $cleanAttachments[] = [
-                                    'url' => '/storage/' . $storagePath,
+                                    'url' => '/api/v1/rfq/attachments/pending',
                                     'storage_path' => $storagePath,
                                     'filename' => $fileName,
                                     'original_filename' => $fileName,
@@ -435,10 +474,10 @@ class RfqController extends ApiController
                                 ];
                             }
                         }
-                    } elseif (str_contains($legacyImg, "rfq/reference-images/{$user->id}/")) {
+                    } elseif (str_contains($legacyImg, "rfq-attachments/{$user->id}/") || str_contains($legacyImg, "rfq/reference-images/{$user->id}/")) {
                         $cleanAttachments[] = [
                             'url' => $legacyImg,
-                            'storage_path' => str_replace('/storage/', '', parse_url($legacyImg, PHP_URL_PATH) ?? $legacyImg),
+                            'storage_path' => str_replace(['/storage/', '/api/v1/rfq/attachments/'], '', parse_url($legacyImg, PHP_URL_PATH) ?? $legacyImg),
                             'filename' => basename($legacyImg),
                             'original_filename' => basename($legacyImg),
                             'display_order' => 0,
@@ -467,19 +506,61 @@ class RfqController extends ApiController
                 ]);
 
                 // Create relational attachments in quote_item_attachments
+                $persistedAttachments = [];
                 foreach ($cleanAttachments as $att) {
-                    QuoteItemAttachment::create([
+                    if (!empty($att['existing_attachment_id'])) {
+                        $existing = QuoteItemAttachment::find($att['existing_attachment_id']);
+                        if ($existing && (int)$existing->user_id === (int)$user->id) {
+                            $existing->update([
+                                'quote_id' => $quote->id,
+                                'quote_item_id' => $quoteItem->id,
+                                'display_order' => $att['display_order'] ?? 0,
+                            ]);
+                            $persistedAttachments[] = [
+                                'id' => (string) $existing->id,
+                                'url' => "/api/v1/rfq/attachments/{$existing->id}",
+                                'path' => $existing->storage_path,
+                                'filename' => $existing->filename,
+                                'original_filename' => $existing->original_filename,
+                                'mime_type' => $existing->mime_type,
+                                'file_size' => $existing->file_size,
+                                'display_order' => $existing->display_order,
+                            ];
+                            continue;
+                        }
+                    }
+
+                    $createdAtt = QuoteItemAttachment::create([
                         'quote_id' => $quote->id,
                         'quote_item_id' => $quoteItem->id,
                         'user_id' => $user->id,
                         'storage_path' => $att['storage_path'],
-                        'url' => $att['url'],
+                        'url' => '/api/v1/rfq/attachments/pending',
                         'filename' => $att['filename'] ?? basename($att['url']),
                         'original_filename' => $att['original_filename'] ?? basename($att['url']),
                         'mime_type' => $att['mime_type'] ?? null,
                         'file_size' => $att['file_size'] ?? null,
                         'display_order' => $att['display_order'] ?? 0,
                     ]);
+                    $createdAtt->url = "/api/v1/rfq/attachments/{$createdAtt->id}";
+                    $createdAtt->save();
+
+                    $persistedAttachments[] = [
+                        'id' => (string) $createdAtt->id,
+                        'url' => $createdAtt->url,
+                        'path' => $createdAtt->storage_path,
+                        'filename' => $createdAtt->filename,
+                        'original_filename' => $createdAtt->original_filename,
+                        'mime_type' => $createdAtt->mime_type,
+                        'file_size' => $createdAtt->file_size,
+                        'display_order' => $createdAtt->display_order,
+                    ];
+                }
+
+                if (!empty($persistedAttachments)) {
+                    $quoteItem->reference_images = $persistedAttachments;
+                    $quoteItem->image_url = $persistedAttachments[0]['url'];
+                    $quoteItem->save();
                 }
             }
 
@@ -751,12 +832,21 @@ class RfqController extends ApiController
             return $this->error('No image file was provided for upload.', 422);
         }
 
+        if (count($files) > 8) {
+            return $this->error('A maximum of 8 reference images can be uploaded per item.', 422);
+        }
+
         $uploaded = [];
         $validExts = ['jpeg', 'jpg', 'png', 'webp'];
+        $orderIndex = 0;
 
         foreach ($files as $file) {
             if (!$file->isValid()) {
                 return $this->error('One or more uploaded files are invalid.', 422);
+            }
+
+            if ($file->getSize() <= 0) {
+                return $this->error('The uploaded file is empty (0 bytes).', 422);
             }
 
             if ($file->getSize() > 5 * 1024 * 1024) {
@@ -769,25 +859,50 @@ class RfqController extends ApiController
             }
 
             $imageInfo = @getimagesize($file->getRealPath());
-            if ($imageInfo === false) {
-                return $this->error('The uploaded file is not a valid image.', 422);
+            if ($imageInfo === false || !in_array($imageInfo['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'])) {
+                return $this->error('The uploaded file is not a valid image format.', 422);
             }
 
             $origName = $file->getClientOriginalName() ?: ('reference_image.' . $ext);
             $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
-            $path = $file->storeAs("rfq/reference-images/{$user->id}", $filename, 'public');
-            $url = '/storage/' . $path;
+            // Store to private disk (local driver with root: storage_path('app/private'))
+            $path = $file->storeAs("rfq-attachments/{$user->id}", $filename, 'local');
+
+            $attachment = null;
+            try {
+                $attachment = QuoteItemAttachment::create([
+                    'quote_id' => null,
+                    'quote_item_id' => null,
+                    'user_id' => $user->id,
+                    'storage_path' => $path,
+                    'url' => '/api/v1/rfq/attachments/pending',
+                    'filename' => $filename,
+                    'original_filename' => $origName,
+                    'mime_type' => $file->getMimeType() ?: ($imageInfo['mime'] ?? 'image/png'),
+                    'file_size' => $file->getSize(),
+                    'display_order' => $orderIndex++,
+                ]);
+                $attachment->url = "/api/v1/rfq/attachments/{$attachment->id}";
+                $attachment->save();
+            } catch (\Throwable $e) {
+                $attachment = null;
+            }
+
+            $attId = $attachment ? (string) $attachment->id : ('stg_' . uniqid());
+            $url = $attachment ? $attachment->url : "/api/v1/rfq/attachments/{$attId}?file=" . urlencode($filename);
 
             $uploaded[] = [
-                'id' => 'img_' . uniqid(),
+                'id' => $attId,
                 'url' => $url,
                 'path' => $path,
                 'filename' => $filename,
                 'original_filename' => $origName,
                 'originalFilename' => $origName,
-                'mime_type' => $file->getMimeType(),
-                'mimeType' => $file->getMimeType(),
+                'mime_type' => $file->getMimeType() ?: ($imageInfo['mime'] ?? 'image/png'),
+                'mimeType' => $file->getMimeType() ?: ($imageInfo['mime'] ?? 'image/png'),
                 'size' => $file->getSize(),
+                'display_order' => $attachment ? $attachment->display_order : $orderIndex,
+                'displayOrder' => $attachment ? $attachment->display_order : $orderIndex,
             ];
         }
 
@@ -827,6 +942,10 @@ class RfqController extends ApiController
             if (!$isOwner) {
                 return $this->forbidden('You are not authorized to update this RFQ.');
             }
+        } else {
+            if (!$this->authorization->can($user, 'rfq.view')) {
+                return $this->forbidden("Forbidden: you do not have the 'rfq.view' permission to update RFQ items.");
+            }
         }
 
         $item = QuoteItem::where('quote_id', $rfq->id)->where('id', (int) $itemId)->first();
@@ -841,35 +960,50 @@ class RfqController extends ApiController
         if ($request->hasFile('images')) {
             $files = $request->file('images');
             $files = is_array($files) ? $files : [$files];
+            if (count($files) > 8) {
+                return $this->error('A maximum of 8 reference images can be attached per item.', 422);
+            }
+
+            // Delete existing attachments for this item
+            QuoteItemAttachment::where('quote_item_id', $item->id)->delete();
+
             $orderIndex = 0;
             foreach ($files as $file) {
+                if (!$file->isValid()) {
+                    return $this->error('One or more uploaded files are invalid.', 422);
+                }
+                if ($file->getSize() <= 0) {
+                    return $this->error('The uploaded file is empty (0 bytes).', 422);
+                }
                 if ($file->getSize() > 5 * 1024 * 1024) {
                     return $this->error('Each reference image must not exceed 5MB.', 422);
                 }
-                if (@getimagesize($file->getRealPath()) === false) {
-                    return $this->error('The uploaded file is not a valid image.', 422);
+                $imageInfo = @getimagesize($file->getRealPath());
+                if ($imageInfo === false || !in_array($imageInfo['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'])) {
+                    return $this->error('The uploaded file is not a valid image format.', 422);
                 }
                 $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
                 $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
-                $path = $file->storeAs("rfq/reference-images/{$user->id}", $filename, 'public');
-                $url = '/storage/' . $path;
+                $path = $file->storeAs("rfq-attachments/{$user->id}", $filename, 'local');
 
                 $att = QuoteItemAttachment::create([
                     'quote_id' => $rfq->id,
                     'quote_item_id' => $item->id,
                     'user_id' => $user->id,
                     'storage_path' => $path,
-                    'url' => $url,
+                    'url' => '/api/v1/rfq/attachments/pending',
                     'filename' => $filename,
                     'original_filename' => $file->getClientOriginalName() ?: $filename,
-                    'mime_type' => $file->getMimeType(),
+                    'mime_type' => $file->getMimeType() ?: ($imageInfo['mime'] ?? 'image/png'),
                     'file_size' => $file->getSize(),
                     'display_order' => $orderIndex++,
                 ]);
+                $att->url = "/api/v1/rfq/attachments/{$att->id}";
+                $att->save();
 
                 $updatedAttachments[] = [
                     'id' => (string) $att->id,
-                    'url' => $url,
+                    'url' => $att->url,
                     'path' => $path,
                     'filename' => $filename,
                     'original_filename' => $att->original_filename,
@@ -881,26 +1015,35 @@ class RfqController extends ApiController
             $item->save();
         } elseif ($request->hasFile('image')) {
             $file = $request->file('image');
-            if (@getimagesize($file->getRealPath()) === false) {
-                return $this->error('The uploaded file is not a valid image.', 422);
+            if ($file->getSize() <= 0) {
+                return $this->error('The uploaded file is empty (0 bytes).', 422);
+            }
+            if ($file->getSize() > 5 * 1024 * 1024) {
+                return $this->error('Each reference image must not exceed 5MB.', 422);
+            }
+            $imageInfo = @getimagesize($file->getRealPath());
+            if ($imageInfo === false || !in_array($imageInfo['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'])) {
+                return $this->error('The uploaded file is not a valid image format.', 422);
             }
             $extension = $file->getClientOriginalExtension() ?: 'png';
             $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $extension;
-            $path = $file->storeAs("rfq/reference-images/{$user->id}", $filename, 'public');
-            $newImageUrl = '/storage/' . $path;
+            $path = $file->storeAs("rfq-attachments/{$user->id}", $filename, 'local');
 
             $att = QuoteItemAttachment::create([
                 'quote_id' => $rfq->id,
                 'quote_item_id' => $item->id,
                 'user_id' => $user->id,
                 'storage_path' => $path,
-                'url' => $newImageUrl,
+                'url' => '/api/v1/rfq/attachments/pending',
                 'filename' => $filename,
                 'original_filename' => $file->getClientOriginalName() ?: $filename,
-                'mime_type' => $file->getMimeType(),
+                'mime_type' => $file->getMimeType() ?: ($imageInfo['mime'] ?? 'image/png'),
                 'file_size' => $file->getSize(),
                 'display_order' => 0,
             ]);
+            $newImageUrl = "/api/v1/rfq/attachments/{$att->id}";
+            $att->url = $newImageUrl;
+            $att->save();
 
             $item->image_url = $newImageUrl;
             $item->reference_images = [[
