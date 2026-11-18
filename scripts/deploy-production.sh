@@ -1095,6 +1095,25 @@ activate_single_pointer_release() {
   fi
 
   # 2. Execute authorized forward migrations if authorized
+  local cand_artisan="${NEW_REL_DIR}/backend/artisan"
+  if [[ -f "${cand_artisan}" ]]; then
+    local cand_pending=""
+    if command -v php &>/dev/null; then
+      cand_pending=$(php "${cand_artisan}" migrate:status --pending 2>&1 || true)
+    elif [[ -x "${cand_artisan}" ]]; then
+      cand_pending=$("${cand_artisan}" migrate:status --pending 2>&1 || true)
+    fi
+    if echo "${cand_pending}" | grep -iE 'Pending' | grep -vq 'No pending migrations'; then
+      if [[ "${RUN_MIGRATIONS}" != "true" ]]; then
+        log_error "CRITICAL SAFETY GATE: Candidate release contains pending database migrations, but --run-migrations was NOT provided."
+        log_error "Deployment halted before release activation to protect production database schema."
+        log_error "To authorize migrations, re-run with: --execute --commit <sha> --run-migrations"
+        rm -rf "${NEW_REL_DIR}"
+        exit 1
+      fi
+    fi
+  fi
+
   if [[ "${RUN_MIGRATIONS}" == "true" ]]; then
     log_info "Executing authorized database migrations (php artisan migrate --force)..."
     run_as_app_user "cd ${NEW_REL_DIR}/backend && php artisan migrate --force --no-interaction"
