@@ -13,6 +13,9 @@ import {
   OrderCustomerDeliveryCard,
   OceanFreightQuoteModal,
   OrderCancelModal,
+  OrderReturnModal,
+  OrderReopenModal,
+  OrderRefundModal,
   OrderStatusHistory,
 } from "@/components/admin/orders";
 import type { PaymentVerificationDetails } from "@/components/admin/orders/OrderPaymentInventoryCard";
@@ -38,6 +41,9 @@ export default function AdminOrderDetailPage({
   // Modal States
   const [isSeaQuoteModalOpen, setIsSeaQuoteModalOpen] = useState(false);
   const [isCancelModalOpen, setIsCancelModalOpen] = useState(false);
+  const [isReturnModalOpen, setIsReturnModalOpen] = useState(false);
+  const [isReopenModalOpen, setIsReopenModalOpen] = useState(false);
+  const [isRefundModalOpen, setIsRefundModalOpen] = useState(false);
 
   const addToast = (type: "success" | "error", message: string) => {
     const toastId = `toast_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
@@ -92,26 +98,88 @@ export default function AdminOrderDetailPage({
     }
   };
 
-  // 2. Cancellation Handler (supports Super Admin post-delivery return confirmation)
-  const handleCancelOrder = async (reason: string, confirmPhysicalReceipt?: boolean) => {
+  // 2. Cancellation Handler
+  const handleCancelOrder = async (reason: string) => {
     if (!order) return;
     setActionLoading(true);
 
     try {
-      const updated = await adminOrderService.updateOrderStatus(order.id, "cancelled", reason, {
-        reason,
-        confirm_physical_receipt: confirmPhysicalReceipt,
-      });
+      const updated = await adminOrderService.updateOrderStatus(order.id, "cancelled", reason);
       setOrder(updated);
       setIsCancelModalOpen(false);
-      addToast(
-        "success",
-        order.status === "delivered"
-          ? `Delivered order #${order.order_number} has been cancelled and stock restored to warehouse.`
-          : `Order #${order.order_number} has been cancelled.`
-      );
+      addToast("success", `Order #${order.order_number} has been cancelled.`);
     } catch (err: unknown) {
       addToast("error", (err as Error)?.message || "Unable to cancel order.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // 2.1 Post-Delivery Return Handler
+  const handleReturnOrder = async (reason: string, confirmPhysicalReceipt: boolean) => {
+    if (!order) return;
+    setActionLoading(true);
+
+    try {
+      const updated = await adminOrderService.markOrderReturned(order.id, reason, confirmPhysicalReceipt);
+      setOrder(updated);
+      setIsReturnModalOpen(false);
+      addToast(
+        "success",
+        `Delivered order #${order.order_number} marked as RETURNED and restocked to warehouse.`
+      );
+    } catch (err: unknown) {
+      addToast("error", (err as Error)?.message || "Unable to mark order as returned.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // 2.2 Reopen Cancelled Order Handler
+  const handleReopenOrder = async (reason: string) => {
+    if (!order) return;
+    setActionLoading(true);
+
+    try {
+      const updated = await adminOrderService.reopenCancelledOrder(order.id, reason);
+      setOrder(updated);
+      setIsReopenModalOpen(false);
+      addToast(
+        "success",
+        `Cancelled order #${order.order_number} reopened to PENDING and stock re-reserved.`
+      );
+    } catch (err: unknown) {
+      addToast("error", (err as Error)?.message || "Unable to reopen order.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  // 2.3 Record / Process Refund Handler
+  const handleRecordRefund = async (data: {
+    amount: number;
+    refund_method: string;
+    transaction_id?: string;
+    refund_date?: string;
+    reason: string;
+    status?: string;
+    admin_notes?: string;
+    customer_notes?: string;
+    proof?: File;
+  }) => {
+    if (!order) return;
+    setActionLoading(true);
+
+    try {
+      const updated = await adminOrderService.recordRefund(order.id, data);
+      setOrder(updated);
+      setIsRefundModalOpen(false);
+      addToast(
+        "success",
+        `Refund of $${data.amount.toFixed(2)} recorded successfully.`
+      );
+    } catch (err: unknown) {
+      addToast("error", (err as Error)?.message || "Unable to record refund.");
     } finally {
       setActionLoading(false);
     }
@@ -249,6 +317,9 @@ export default function AdminOrderDetailPage({
           onOpenSeaQuoteModal={() => setIsSeaQuoteModalOpen(true)}
           onUpdateStatus={handleUpdateStatus}
           onOpenCancelModal={() => setIsCancelModalOpen(true)}
+          onOpenReturnModal={() => setIsReturnModalOpen(true)}
+          onOpenReopenModal={() => setIsReopenModalOpen(true)}
+          onOpenRefundModal={() => setIsRefundModalOpen(true)}
         />
 
         {/* 2. Compact Order Summary: scannable summary metrics */}
@@ -308,6 +379,33 @@ export default function AdminOrderDetailPage({
           order={order}
           onClose={() => setIsCancelModalOpen(false)}
           onConfirm={handleCancelOrder}
+          isLoading={actionLoading}
+        />
+
+        {/* C. Post-Delivery Return Modal */}
+        <OrderReturnModal
+          isOpen={isReturnModalOpen}
+          order={order}
+          onClose={() => setIsReturnModalOpen(false)}
+          onConfirm={handleReturnOrder}
+          isLoading={actionLoading}
+        />
+
+        {/* D. Cancelled Order Reopening Modal */}
+        <OrderReopenModal
+          isOpen={isReopenModalOpen}
+          order={order}
+          onClose={() => setIsReopenModalOpen(false)}
+          onConfirm={handleReopenOrder}
+          isLoading={actionLoading}
+        />
+
+        {/* E. Order Refund Modal */}
+        <OrderRefundModal
+          isOpen={isRefundModalOpen}
+          order={order}
+          onClose={() => setIsRefundModalOpen(false)}
+          onConfirm={handleRecordRefund}
           isLoading={actionLoading}
         />
 

@@ -58,6 +58,11 @@ export default function OrderStatusBadge({
       icon = <XCircle size={size === "sm" ? 11 : 13} />;
       label = "Cancelled";
       break;
+    case "returned":
+      colorClasses = "bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30";
+      icon = <RotateCcw size={size === "sm" ? 11 : 13} />;
+      label = "Returned";
+      break;
     case "refunded":
       colorClasses = "bg-purple-500/15 text-purple-700 dark:text-purple-400 border-purple-500/30";
       icon = <RotateCcw size={size === "sm" ? 11 : 13} />;

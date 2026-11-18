@@ -582,6 +582,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:document.download');
         Route::match(['patch', 'post'], '/orders/{id}/status', [AdminOrderController::class, 'updateStatus'])
             ->middleware('permission:order.update_status');
+        Route::post('/orders/{id}/return', [AdminOrderController::class, 'markReturned'])
+            ->middleware('permission:order.update_status');
+        Route::post('/orders/{id}/reopen', [AdminOrderController::class, 'reopenOrder'])
+            ->middleware('permission:order.update_status');
+        Route::post('/orders/{id}/refund', [AdminOrderController::class, 'processRefund'])
+            ->middleware('permission:order.update_status');
+        Route::get('/orders/{id}/refunds/{refundId}/proof', [AdminOrderController::class, 'downloadRefundProof']);
         Route::patch('/orders/{id}/fulfillment', [AdminOrderController::class, 'updateFulfillment'])
             ->middleware('permission:order.update_fulfillment');
         Route::patch('/orders/{id}/items/{itemId}/delivery', [AdminOrderController::class, 'deliverItem'])

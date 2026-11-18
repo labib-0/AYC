@@ -17,6 +17,7 @@ import {
   Ban,
   FileCheck,
   Truck,
+  RotateCcw,
 } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
@@ -30,6 +31,9 @@ export interface OrderDetailHeaderProps {
   onOpenSeaQuoteModal?: () => void;
   onUpdateStatus?: (newStatus: string, note?: string) => Promise<void>;
   onOpenCancelModal?: () => void;
+  onOpenReturnModal?: () => void;
+  onOpenReopenModal?: () => void;
+  onOpenRefundModal?: () => void;
 }
 
 export default function OrderDetailHeader({
@@ -41,6 +45,9 @@ export default function OrderDetailHeader({
   onOpenSeaQuoteModal,
   onUpdateStatus,
   onOpenCancelModal,
+  onOpenReturnModal,
+  onOpenReopenModal,
+  onOpenRefundModal,
 }: OrderDetailHeaderProps) {
   const { can, isSuperAdmin } = useAdminAuth();
   const [docDropdownOpen, setDocDropdownOpen] = useState(false);
@@ -53,6 +60,9 @@ export default function OrderDetailHeader({
   const canUpdateStatus = isSuperAdmin || can("order.update_status");
   const canCancel = isSuperAdmin || can("order.cancel");
   const canDeliver = isSuperAdmin || can("order.mark_delivered");
+  const canReturn = isSuperAdmin || can("order.return") || can("order.update_status");
+  const canReopen = isSuperAdmin || can("order.reopen") || can("order.update_status");
+  const canRefund = isSuperAdmin || can("order.refund") || can("order.update_status");
 
   // Close dropdowns on outside click
   useEffect(() => {
@@ -84,11 +94,10 @@ export default function OrderDetailHeader({
   const customerCompany = order.shipping_company || order.user?.company_name;
 
   const isPaid = order.payment_status === "paid";
-  const isTerminal = ["cancelled", "refunded"].includes(order.status) || (order.status === "delivered" && !isSuperAdmin);
-  const canShowCancelAction = Boolean(onOpenCancelModal && (
-    (canCancel && !["cancelled", "refunded", "delivered"].includes(order.status)) ||
-    (isSuperAdmin && order.status === "delivered")
-  ));
+  const isEligibleForReturn = order.status === "delivered";
+  const isEligibleForReopen = order.status === "cancelled" && order.payment_status !== "refunded" && Number(order.total_refunded || 0) === 0;
+  const isTerminal = ["refunded"].includes(order.status) || (!isEligibleForReopen && order.status === "cancelled") || (!isEligibleForReturn && order.status === "delivered" && !isSuperAdmin);
+  const canShowCancelAction = Boolean(onOpenCancelModal && canCancel && !["cancelled", "refunded", "delivered", "returned"].includes(order.status));
   const isSea =
     order.transport_method?.toLowerCase() === "sea" ||
     order.shipping_method?.toLowerCase().includes("sea") ||
@@ -120,7 +129,23 @@ export default function OrderDetailHeader({
     variant: "primary" | "emerald" | "default";
   } | null = null;
 
-  if (!isTerminal) {
+  if (order.status === "cancelled" && isEligibleForReopen && onOpenReopenModal && canReopen) {
+    primaryAction = {
+      label: "Reopen Cancelled Order",
+      icon: <RefreshCw size={14} />,
+      onClick: () => onOpenReopenModal(),
+      id: "btn-primary-reopen-order",
+      variant: "primary",
+    };
+  } else if (order.status === "delivered" && onOpenReturnModal && canReturn) {
+    primaryAction = {
+      label: "Mark Order as Returned",
+      icon: <RotateCcw size={14} />,
+      onClick: () => onOpenReturnModal(),
+      id: "btn-primary-return-order",
+      variant: "primary",
+    };
+  } else if (!isTerminal) {
     if (!isPaid && order.payment_proof_url) {
       primaryAction = {
         label: "Review Payment Proof",
@@ -374,7 +399,55 @@ export default function OrderDetailHeader({
                   )
                 )}
 
-                {/* Destructive Action: Cancel Order / Delivered Order Return */}
+                {/* Reopen Cancelled Order */}
+                {isEligibleForReopen && onOpenReopenModal && canReopen && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsDropdownOpen(false);
+                      onOpenReopenModal();
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs hover:bg-sky-500/10 text-sky-600 dark:text-sky-400 transition-colors flex items-center gap-2 font-bold cursor-pointer"
+                    id="btn-actions-reopen-order"
+                  >
+                    <RefreshCw size={14} />
+                    <span>Reopen Cancelled Order...</span>
+                  </button>
+                )}
+
+                {/* Mark as Returned */}
+                {isEligibleForReturn && onOpenReturnModal && canReturn && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsDropdownOpen(false);
+                      onOpenReturnModal();
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs hover:bg-purple-500/10 text-purple-600 dark:text-purple-400 transition-colors flex items-center gap-2 font-bold cursor-pointer"
+                    id="btn-actions-mark-returned"
+                  >
+                    <RotateCcw size={14} />
+                    <span>Mark as Returned (Warehouse Restock)...</span>
+                  </button>
+                )}
+
+                {/* Issue / Record Refund */}
+                {onOpenRefundModal && canRefund && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsDropdownOpen(false);
+                      onOpenRefundModal();
+                    }}
+                    className="w-full text-left px-3 py-2 text-xs hover:bg-secondary text-foreground transition-colors flex items-center gap-2 font-bold cursor-pointer"
+                    id="btn-actions-record-refund"
+                  >
+                    <DollarSign size={14} className="text-purple-600 dark:text-purple-400" />
+                    <span>Record / Issue Refund...</span>
+                  </button>
+                )}
+
+                {/* Destructive Action: Cancel Order */}
                 {canShowCancelAction && onOpenCancelModal && (
                   <>
                     <div className="my-1 border-t border-border/50" />
@@ -388,7 +461,7 @@ export default function OrderDetailHeader({
                       id="btn-actions-cancel-order"
                     >
                       <Ban size={14} />
-                      <span>{order.status === "delivered" ? "Cancel Delivered Order (Return)..." : "Cancel Order..."}</span>
+                      <span>Cancel Order...</span>
                     </button>
                   </>
                 )}

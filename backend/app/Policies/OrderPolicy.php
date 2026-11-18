@@ -57,6 +57,30 @@ class OrderPolicy
     }
 
     /**
+     * Determine whether the user can mark the order as returned.
+     */
+    public function returnOrder(User $user, Order $order): bool
+    {
+        return $user->isAdmin() && ($order->status === 'delivered' || $order->customer_status === Order::CUSTOMER_STATUS_DELIVERED);
+    }
+
+    /**
+     * Determine whether the user can reopen a cancelled order.
+     */
+    public function reopen(User $user, Order $order): bool
+    {
+        return $user->isAdmin() && $order->status === 'cancelled';
+    }
+
+    /**
+     * Determine whether the user can refund the order.
+     */
+    public function refund(User $user, Order $order): bool
+    {
+        return $user->isAdmin();
+    }
+
+    /**
      * Determine whether the user can review payment proof.
      */
     public function reviewPaymentProof(User $user, Order $order): bool

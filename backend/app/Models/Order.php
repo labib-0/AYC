@@ -23,6 +23,7 @@ class Order extends Model
     public const CUSTOMER_STATUS_ON_SHIPMENT = 'ON_SHIPMENT';
     public const CUSTOMER_STATUS_DELIVERED = 'DELIVERED';
     public const CUSTOMER_STATUS_CANCELLED = 'CANCELLED';
+    public const CUSTOMER_STATUS_RETURNED = 'RETURNED';
 
     protected static function booted(): void
     {
@@ -186,6 +187,11 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    public function refunds(): HasMany
+    {
+        return $this->hasMany(OrderRefund::class)->orderBy('created_at', 'desc');
+    }
+
     public function paymentConfirmedByUser(): BelongsTo
     {
         return $this->belongsTo(User::class, 'payment_confirmed_by');
@@ -267,7 +273,7 @@ class Order extends Model
     public function scopeQualifyingSales(Builder $query): Builder
     {
         return $query->whereNull('deleted_at')
-            ->where('status', '!=', 'cancelled')
+            ->whereNotIn('status', ['cancelled', 'returned'])
             ->where('payment_status', '!=', 'refunded')
             ->where(function (Builder $q) {
                 $q->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
@@ -277,7 +283,7 @@ class Order extends Model
 
     /**
      * Check if this order is a canonical qualifying sale for earned commission reporting.
-     * Excludes cancelled, refunded, soft-deleted, and unconfirmed pending orders.
+     * Excludes cancelled, returned, refunded, soft-deleted, and unconfirmed pending orders.
      */
     public function isQualifyingSale(): bool
     {
@@ -285,7 +291,7 @@ class Order extends Model
             return false;
         }
 
-        if ($this->status === 'cancelled' || $this->payment_status === 'refunded') {
+        if (in_array($this->status, ['cancelled', 'returned'], true) || $this->payment_status === 'refunded') {
             return false;
         }
 
@@ -302,7 +308,7 @@ class Order extends Model
             return false; // Already created
         }
 
-        if ($this->status === 'cancelled') {
+        if (in_array($this->status, ['cancelled', 'returned'], true)) {
             return false;
         }
 
@@ -678,6 +684,11 @@ class Order extends Model
         $status = strtolower((string) $this->status);
         $fulfillment = strtolower((string) $this->fulfillment_status);
 
+        // 0. RETURNED: Dedicated delivered order return state (preserves delivery & payment history)
+        if ($status === 'returned' || $fulfillment === 'returned' || (!empty($this->payment_details['delivered_return_confirmed']) && $status !== 'pending')) {
+            return self::CUSTOMER_STATUS_RETURNED;
+        }
+
         // 1. CANCELLED: Terminal cancellation state
         if (in_array($status, ['cancelled', 'void', 'canceled'], true)) {
             return self::CUSTOMER_STATUS_CANCELLED;
@@ -839,6 +850,7 @@ class Order extends Model
             self::CUSTOMER_STATUS_ON_SHIPMENT => "Your order has been shipped.",
             self::CUSTOMER_STATUS_DELIVERED => "Your order has been delivered and signed by consignee.",
             self::CUSTOMER_STATUS_CANCELLED => "Your order has been cancelled.",
+            self::CUSTOMER_STATUS_RETURNED => "Your delivered order has been returned and processed at warehouse.",
         ];
 
         $message = $customMessage ?: ($canonicalMessages[$stage] ?? "Your order status has been updated.");

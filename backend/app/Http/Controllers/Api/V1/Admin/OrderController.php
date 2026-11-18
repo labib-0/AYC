@@ -7,15 +7,20 @@ use App\Http\Resources\Api\V1\OrderResource;
 use App\Models\Order;
 use App\Models\OrderEmailDispatch;
 use App\Models\OrderItem;
+use App\Models\OrderRefund;
 use App\Models\OrderStatusEvent;
 use App\Models\Payment;
 use App\Models\ProductVariant;
+use App\Models\User;
 use App\Services\Audit\ActivityLogger;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
+use Laravel\Sanctum\PersonalAccessToken;
+use Symfony\Component\HttpFoundation\Response;
 
 class OrderController extends ApiController
 {
@@ -29,7 +34,7 @@ class OrderController extends ApiController
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Order::with(['user', 'items', 'payments', 'statusEvents']);
+        $query = Order::with(['user', 'items', 'payments', 'statusEvents', 'refunds']);
 
         // Search by order number, customer name, email, or shipping name
         if ($request->filled('search')) {
@@ -232,7 +237,7 @@ class OrderController extends ApiController
      */
     public function show(int|string $id): JsonResponse
     {
-        $query = Order::with(['user', 'items.variant', 'payments', 'statusEvents.user', 'emailDispatches']);
+        $query = Order::with(['user', 'items.variant', 'payments', 'statusEvents.user', 'emailDispatches', 'refunds.adminUser']);
 
         if (is_numeric($id)) {
             $order = $query->where('id', (int) $id)->first();
@@ -277,7 +282,7 @@ class OrderController extends ApiController
         })->firstOrFail();
 
         $validated = $request->validate([
-            'status' => ['required', 'string', 'in:pending,processing,confirmed,shipped,delivered,cancelled,refunded'],
+            'status' => ['required', 'string', 'in:pending,processing,confirmed,shipped,delivered,cancelled,refunded,returned'],
             'note' => ['nullable', 'string', 'max:500'],
             'reason' => ['nullable', 'string', 'max:500'],
             'confirm_physical_receipt' => ['nullable', 'boolean'],
@@ -299,7 +304,7 @@ class OrderController extends ApiController
         $cancellationReason = trim((string) ($request->input('reason') ?? $validated['note'] ?? ''));
         $note = $validated['note'] ?? ($cancellationReason ?: "Status updated from {$oldStatus} to {$newStatus} by admin.");
 
-        // Validate state transitions (Super Admin exclusively permitted to transition delivered -> cancelled)
+        // Validate state transitions
         // Note: Direct transition from pending/confirmed/processing directly to delivered is strictly forbidden.
         // Orders must be dispatched on shipment (Stage 05) before delivery can be confirmed.
         $validTransitions = [
@@ -307,16 +312,49 @@ class OrderController extends ApiController
             'processing' => ['confirmed', 'shipped', 'cancelled'],
             'confirmed' => ['processing', 'shipped', 'cancelled'],
             'shipped' => ['delivered', 'cancelled', 'refunded'],
-            'delivered' => $admin->isSuperAdmin() ? ['cancelled', 'refunded'] : ['refunded'],
-            'cancelled' => [], // terminal
+            'delivered' => ['returned', 'refunded', 'cancelled'],
+            'cancelled' => ['pending'], // Reopen eligible cancelled orders
+            'returned' => ['refunded'],
             'refunded' => [],
         ];
 
         if ($oldStatus === $newStatus) {
-            return $this->success(new OrderResource($order->load(['items', 'payments', 'statusEvents'])), 'Order status unchanged');
+            return $this->success(new OrderResource($order->load(['items', 'payments', 'statusEvents', 'refunds'])), 'Order status unchanged');
         }
 
-        // Strict Super Admin and Physical Receipt Gate for Delivered Order Cancellation (Requirement A)
+        // Delivered order return validation
+        if ($newStatus === 'returned') {
+            if ($oldStatus !== 'delivered' && $order->fulfillment_status !== 'delivered' && $order->customer_status !== Order::CUSTOMER_STATUS_DELIVERED) {
+                return $this->error("Only delivered orders can be marked as Returned. Current status is '{$oldStatus}'.", 422);
+            }
+
+            if ($cancellationReason === '') {
+                return $this->error("A non-empty return reason is required to mark a delivered order as Returned.", 422);
+            }
+
+            $confirmPhysicalReceipt = filter_var($request->input('confirm_physical_receipt'), FILTER_VALIDATE_BOOLEAN);
+            if (!$confirmPhysicalReceipt) {
+                return $this->error("Delivered orders require explicit confirmation that returned goods have been physically received (confirm_physical_receipt: true).", 422);
+            }
+        }
+
+        // Reopening cancelled order validation
+        if ($oldStatus === 'cancelled' && $newStatus === 'pending') {
+            $hasCompletedRefund = $order->payment_status === 'refunded'
+                || $order->refunds()->whereIn('status', ['completed', 'manual_recorded'])->exists();
+            if ($hasCompletedRefund) {
+                return $this->error("Cannot reopen order #{$order->order_number}: A financial refund has already been completed for this order.", 422);
+            }
+
+            $isDeliveredOrReturned = $order->fulfillment_status === 'returned'
+                || !empty($order->payment_details['delivered_return_confirmed'])
+                || $order->status === 'returned';
+            if ($isDeliveredOrReturned) {
+                return $this->error("Cannot reopen order #{$order->order_number}: Delivered or returned orders cannot be reopened to pending.", 422);
+            }
+        }
+
+        // Strict Super Admin and Physical Receipt Gate for Delivered Order Cancellation (legacy compatibility)
         if ($oldStatus === 'delivered' && $newStatus === 'cancelled') {
             if (!$admin->isSuperAdmin()) {
                 return $this->forbidden("Forbidden: Only Super Administrators have authority to cancel delivered orders.");
@@ -482,8 +520,41 @@ class OrderController extends ApiController
                     }
                 }
 
-                // If moving to cancelled from an active status, restore stock ONLY if it was previously decremented
-                if ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
+                // If moving to returned from delivered, restore stock upon confirmed physical receipt
+                if ($newStatus === 'returned') {
+                    $updateData['fulfillment_status'] = 'returned';
+                    $details = is_array($lockedOrder->payment_details)
+                        ? $lockedOrder->payment_details
+                        : (json_decode($lockedOrder->payment_details, true) ?: []);
+                    $details['delivered_return_confirmed'] = true;
+                    $details['returned_at'] = now()->toIso8601String();
+                    $details['returned_by'] = $admin->id;
+                    $details['returned_by_name'] = $admin->name;
+                    $details['return_reason'] = $cancellationReason;
+                    $updateData['payment_details'] = $details;
+                    $lockedOrder->restoreInventory($admin->id, "Post-delivery return: Order #{$lockedOrder->order_number} returned ({$cancellationReason})", true);
+                } elseif ($oldStatus === 'cancelled' && $newStatus === 'pending') {
+                    // Reopening cancelled order: re-reserve inventory if it was previously restored
+                    $details = is_array($lockedOrder->payment_details)
+                        ? $lockedOrder->payment_details
+                        : (json_decode($lockedOrder->payment_details, true) ?: []);
+                    $needsStockReservation = !empty($details['inventory_restored']) || empty($details['inventory_decremented']);
+                    if ($needsStockReservation) {
+                        $lockedOrder->decrementInventory($admin->id, "Order #{$lockedOrder->order_number} reopened from cancelled by Admin {$admin->name}");
+                        $details = is_array($lockedOrder->payment_details)
+                            ? $lockedOrder->payment_details
+                            : (json_decode($lockedOrder->payment_details, true) ?: []);
+                    }
+                    $details['reopened_at'] = now()->toIso8601String();
+                    $details['reopened_by'] = $admin->id;
+                    $details['reopened_by_name'] = $admin->name;
+                    $details['reopen_reason'] = $note;
+                    $updateData['payment_details'] = $details;
+                    if ($lockedOrder->fulfillment_status === 'cancelled') {
+                        $updateData['fulfillment_status'] = 'unfulfilled';
+                    }
+                } elseif ($newStatus === 'cancelled' && $oldStatus !== 'cancelled') {
+                    // If moving to cancelled from an active status, restore stock ONLY if it was previously decremented
                     if ($oldStatus === 'delivered') {
                         $updateData['fulfillment_status'] = 'returned';
                         $lockedOrder->restoreInventory($admin->id, "Post-delivery return: Order #{$lockedOrder->order_number} cancelled by Super Admin ({$cancellationReason})", true);
@@ -510,7 +581,21 @@ class OrderController extends ApiController
 
                 $lockedOrder->update($updateData);
 
-                if ($oldStatus === 'delivered' && $newStatus === 'cancelled') {
+                if ($newStatus === 'returned') {
+                    OrderStatusEvent::create([
+                        'order_id' => $lockedOrder->id,
+                        'user_id' => $admin->id,
+                        'event_type' => 'delivered_order_returned',
+                        'message' => "Delivered order marked as Returned by Admin {$admin->name}. Physical return confirmed. Reason: {$cancellationReason}",
+                    ]);
+                } elseif ($oldStatus === 'cancelled' && $newStatus === 'pending') {
+                    OrderStatusEvent::create([
+                        'order_id' => $lockedOrder->id,
+                        'user_id' => $admin->id,
+                        'event_type' => 'order_reopened',
+                        'message' => "Order reopened from Cancelled to Pending by Admin {$admin->name}. Reason: {$note}",
+                    ]);
+                } elseif ($oldStatus === 'delivered' && $newStatus === 'cancelled') {
                     OrderStatusEvent::create([
                         'order_id' => $lockedOrder->id,
                         'user_id' => $admin->id,
@@ -555,7 +640,7 @@ class OrderController extends ApiController
 
         // Invalidate Coupon Sales cache when order status changes qualifying eligibility
         // (e.g. cancelled/refunded orders leave the qualifying sales scope)
-        if ($order->coupon_id && in_array($newStatus, ['confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded'], true)) {
+        if ($order->coupon_id && in_array($newStatus, ['confirmed', 'processing', 'shipped', 'delivered', 'cancelled', 'refunded', 'returned'], true)) {
             try {
                 \App\Services\Cache\CouponSalesCacheService::invalidateGlobal();
                 if ($order->coupon_manager_user_id) {
@@ -580,6 +665,11 @@ class OrderController extends ApiController
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::error("Failed to queue order confirmed email for Order #{$order->order_number}: " . $e->getMessage());
             }
+        } elseif ($newStatus === 'returned') {
+            $msg = "Your delivered order #{$order->order_number} has been returned. Reason: {$cancellationReason}";
+            $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_RETURNED, $msg);
+        } elseif ($newStatus === 'pending' && $oldStatus === 'cancelled') {
+            $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_PAYMENT_PENDING, "Your order #{$order->order_number} has been reopened and is now Pending.");
         } elseif ($newStatus === 'cancelled') {
             $msg = $oldStatus === 'delivered'
                 ? "Your delivered order has been returned and cancelled. Reason: {$cancellationReason}"
@@ -587,7 +677,7 @@ class OrderController extends ApiController
             $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_CANCELLED, $msg);
         }
 
-        return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents'])), 'Order status updated successfully');
+        return $this->success(new OrderResource($order->fresh(['items', 'payments', 'statusEvents', 'refunds'])), 'Order status updated successfully');
     }
 
     /**
@@ -1401,5 +1491,517 @@ class OrderController extends ApiController
         }
 
         return $this->success($dispatch->fresh(), 'Email notification queued for retry');
+    }
+
+    /**
+     * Resolve authenticated administrator from request context or bearer/query token.
+     */
+    private function resolveAdminUser(Request $request): ?User
+    {
+        $user = $request->user() ?: auth('sanctum')->user();
+        if ($user instanceof User && $user->isAdmin()) {
+            return $user;
+        }
+
+        $rawToken = $request->bearerToken() ?: $request->query('token');
+        if (!empty($rawToken) && is_string($rawToken)) {
+            $accessToken = PersonalAccessToken::findToken($rawToken);
+            if ($accessToken && (!$accessToken->expires_at || $accessToken->expires_at->isFuture())) {
+                $tokenable = $accessToken->tokenable;
+                if ($tokenable instanceof User && $tokenable->isAdmin()) {
+                    return $tokenable;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * POST /api/v1/admin/orders/{id}/return
+     * Administrative action to mark an eligible delivered order as Returned.
+     */
+    public function markReturned(Request $request, int|string $id): JsonResponse
+    {
+        $admin = $this->resolveAdminUser($request);
+        if (!$admin) {
+            return $this->unauthorized("Unauthenticated: Administrative token required.");
+        }
+
+        if (!$this->authorization->can($admin, 'order.update_status') && !$admin->isSuperAdmin()) {
+            return $this->forbidden("Forbidden: You do not have permission to mark orders as returned.");
+        }
+
+        $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+            'confirm_physical_receipt' => ['required', 'boolean'],
+        ]);
+
+        $confirmPhysicalReceipt = filter_var($request->input('confirm_physical_receipt'), FILTER_VALIDATE_BOOLEAN);
+        if (!$confirmPhysicalReceipt) {
+            return $this->error("Delivered orders require explicit confirmation that returned goods have been physically received (confirm_physical_receipt: true).", 422);
+        }
+
+        $reason = trim((string) $request->input('reason'));
+
+        $order = Order::with('items')->where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->firstOrFail();
+
+        // Check if already returned (prevent duplicate return records)
+        if ($order->status === 'returned' || $order->fulfillment_status === 'returned') {
+            return $this->error("Order #{$order->order_number} has already been marked as Returned.", 422);
+        }
+
+        // Only delivered orders are eligible
+        $isDelivered = $order->status === 'delivered'
+            || $order->fulfillment_status === 'delivered'
+            || $order->customer_status === Order::CUSTOMER_STATUS_DELIVERED;
+
+        if (!$isDelivered) {
+            return $this->error("Only delivered orders can be marked as Returned. Current status is '{$order->status}'.", 422);
+        }
+
+        DB::transaction(function () use ($order, $admin, $reason) {
+            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedOrder->status === 'returned') {
+                throw new \DomainException("Order #{$lockedOrder->order_number} has already been marked as Returned.");
+            }
+
+            // Restore inventory upon verified physical receipt
+            $lockedOrder->restoreInventory(
+                $admin->id,
+                "Post-delivery return: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
+                true
+            );
+
+            $details = is_array($lockedOrder->payment_details)
+                ? $lockedOrder->payment_details
+                : (json_decode($lockedOrder->payment_details, true) ?: []);
+
+            $details['delivered_return_confirmed'] = true;
+            $details['returned_at'] = now()->toIso8601String();
+            $details['returned_by'] = $admin->id;
+            $details['returned_by_name'] = $admin->name;
+            $details['return_reason'] = $reason;
+
+            $lockedOrder->update([
+                'status' => 'returned',
+                'fulfillment_status' => 'returned',
+                'payment_details' => $details,
+            ]);
+
+            OrderStatusEvent::create([
+                'order_id' => $lockedOrder->id,
+                'user_id' => $admin->id,
+                'event_type' => 'delivered_order_returned',
+                'message' => "Delivered order marked as Returned by Admin {$admin->name}. Physical return confirmed. Reason: {$reason}",
+            ]);
+
+            ActivityLogger::log('order.returned', $lockedOrder, [
+                'order_number' => $lockedOrder->order_number,
+                'reason' => $reason,
+                'returned_by' => $admin->id,
+            ], $admin);
+        });
+
+        // Notify customer
+        $order->notifyCustomerOfLifecycleTransition(
+            Order::CUSTOMER_STATUS_RETURNED,
+            "Your delivered order #{$order->order_number} has been returned. Reason: {$reason}"
+        );
+
+        return $this->success(
+            new OrderResource($order->fresh(['items', 'payments', 'statusEvents', 'refunds'])),
+            "Order marked as Returned successfully."
+        );
+    }
+
+    /**
+     * POST /api/v1/admin/orders/{id}/reopen
+     * Reopen an eligible cancelled order back to Pending with stock re-reservation.
+     */
+    public function reopenOrder(Request $request, int|string $id): JsonResponse
+    {
+        $admin = $this->resolveAdminUser($request);
+        if (!$admin) {
+            return $this->unauthorized("Unauthenticated: Administrative token required.");
+        }
+
+        if (!$this->authorization->can($admin, 'order.update_status') && !$admin->isSuperAdmin()) {
+            return $this->forbidden("Forbidden: You do not have permission to reopen orders.");
+        }
+
+        $order = Order::with(['items', 'payments', 'refunds'])->where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->firstOrFail();
+
+        $reason = trim((string) ($request->input('reason') ?? 'Order reopened from cancelled to pending by administrator.'));
+
+        // Eligibility check 1: Must be cancelled
+        if ($order->status !== 'cancelled') {
+            return $this->error("Only cancelled orders can be reopened. Current status is '{$order->status}'.", 422);
+        }
+
+        // Eligibility check 2: Cannot reopen if refund completed
+        $hasCompletedRefund = $order->payment_status === 'refunded'
+            || $order->refunds()->whereIn('status', ['completed', 'manual_recorded'])->exists();
+        if ($hasCompletedRefund) {
+            return $this->error("Cannot reopen order #{$order->order_number}: A financial refund has already been completed for this order.", 422);
+        }
+
+        // Eligibility check 3: Cannot reopen if previously delivered or returned
+        $isDeliveredOrReturned = $order->fulfillment_status === 'returned'
+            || !empty($order->payment_details['delivered_return_confirmed'])
+            || $order->status === 'returned';
+        if ($isDeliveredOrReturned) {
+            return $this->error("Cannot reopen order #{$order->order_number}: Delivered or returned orders cannot be reopened to pending.", 422);
+        }
+
+        try {
+            DB::transaction(function () use ($order, $admin, $reason) {
+                $lockedOrder = Order::with('items')->where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+                if ($lockedOrder->status !== 'cancelled') {
+                    throw new \DomainException("Order #{$lockedOrder->order_number} is no longer in cancelled status.");
+                }
+
+                $details = is_array($lockedOrder->payment_details)
+                    ? $lockedOrder->payment_details
+                    : (json_decode($lockedOrder->payment_details, true) ?: []);
+
+                // Re-reserve inventory if stock was previously restored upon cancellation
+                $needsStockReservation = !empty($details['inventory_restored']) || empty($details['inventory_decremented']);
+
+                if ($needsStockReservation) {
+                    $lockedOrder->decrementInventory(
+                        $admin->id,
+                        "Order #{$lockedOrder->order_number} reopened by Admin {$admin->name}, stock re-reserved"
+                    );
+                    $details = is_array($lockedOrder->payment_details)
+                        ? $lockedOrder->payment_details
+                        : (json_decode($lockedOrder->payment_details, true) ?: []);
+                }
+
+                $details['reopened_at'] = now()->toIso8601String();
+                $details['reopened_by'] = $admin->id;
+                $details['reopened_by_name'] = $admin->name;
+                $details['reopen_reason'] = $reason;
+
+                $updateData = [
+                    'status' => 'pending',
+                    'payment_details' => $details,
+                ];
+
+                if ($lockedOrder->fulfillment_status === 'cancelled') {
+                    $updateData['fulfillment_status'] = 'unfulfilled';
+                }
+
+                $lockedOrder->update($updateData);
+
+                OrderStatusEvent::create([
+                    'order_id' => $lockedOrder->id,
+                    'user_id' => $admin->id,
+                    'event_type' => 'order_reopened',
+                    'message' => "Order reopened from Cancelled to Pending by Admin {$admin->name}. Reason: {$reason}",
+                ]);
+
+                ActivityLogger::log('order.reopened', $lockedOrder, [
+                    'order_number' => $lockedOrder->order_number,
+                    'reason' => $reason,
+                    'reopened_by' => $admin->id,
+                ], $admin);
+            });
+        } catch (\RuntimeException $e) {
+            return $this->error("Cannot reopen order due to inventory constraint: " . $e->getMessage(), 422);
+        } catch (\DomainException $e) {
+            return $this->error($e->getMessage(), 422);
+        }
+
+        // Notify customer
+        $order->notifyCustomerOfLifecycleTransition(
+            Order::CUSTOMER_STATUS_PAYMENT_PENDING,
+            "Your order #{$order->order_number} has been reopened and is now Pending."
+        );
+
+        return $this->success(
+            new OrderResource($order->fresh(['items', 'payments', 'statusEvents', 'refunds'])),
+            "Order reopened to Pending successfully."
+        );
+    }
+
+    /**
+     * POST /api/v1/admin/orders/{id}/refund
+     * Process or record a partial or full refund for an order.
+     */
+    public function processRefund(Request $request, int|string $id): JsonResponse
+    {
+        $admin = $this->resolveAdminUser($request);
+        if (!$admin) {
+            return $this->unauthorized("Unauthenticated: Administrative token required.");
+        }
+
+        if (!$this->authorization->can($admin, 'order.update_status') && !$this->authorization->can($admin, 'payment.receipt.verify')) {
+            return $this->forbidden("Forbidden: You do not have permission to process refunds.");
+        }
+
+        $order = Order::with(['payments', 'refunds'])->where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->firstOrFail();
+
+        $request->validate([
+            'amount' => ['required', 'numeric', 'min:0.01'],
+            'refund_method' => ['required', 'string', 'max:50'],
+            'transaction_id' => ['nullable', 'string', 'max:100'],
+            'refund_date' => ['nullable', 'date'],
+            'reason' => ['required', 'string', 'min:3', 'max:1000'],
+            'status' => ['required', 'string', 'in:completed,manual_recorded,pending,failed'],
+            'proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
+            'admin_notes' => ['nullable', 'string', 'max:1000'],
+            'customer_notes' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $requestedAmount = round((float) $request->input('amount'), 2);
+        if ($requestedAmount <= 0.0) {
+            return $this->error("Refund amount must be greater than zero.", 422);
+        }
+
+        // Validate proof file if uploaded (0-byte / corrupt check)
+        $proofFile = $request->file('proof');
+        $storedProofPath = null;
+        $storedFilename = null;
+        $storedMime = null;
+        $storedSize = null;
+
+        if ($proofFile) {
+            $realPath = $proofFile->getRealPath();
+            $fileSize = $proofFile->getSize();
+            if ($fileSize <= 0) {
+                return $this->error("The uploaded refund proof file is empty (0 bytes).", 422);
+            }
+
+            $clientMime = $proofFile->getMimeType() ?: $proofFile->getClientMimeType();
+            $extension = strtolower($proofFile->getClientOriginalExtension());
+
+            if (in_array($extension, ['jpg', 'jpeg', 'png', 'webp'])) {
+                $imageInfo = @getimagesize($realPath);
+                if ($imageInfo === false || empty($imageInfo[0]) || empty($imageInfo[1])) {
+                    return $this->error("The refund proof image file appears corrupt or is not a valid image.", 422);
+                }
+            } elseif ($extension === 'pdf') {
+                $header = @file_get_contents($realPath, false, null, 0, 5);
+                if ($header !== '%PDF-') {
+                    return $this->error("The uploaded file does not contain a valid PDF header.", 422);
+                }
+            }
+
+            // Save to private local disk
+            $storedFilename = $proofFile->getClientOriginalName();
+            $storedMime = $clientMime;
+            $storedSize = $fileSize;
+            $subDir = 'refund-proofs/' . $order->id;
+            $storedProofPath = Storage::disk('local')->putFile($subDir, $proofFile);
+        }
+
+        try {
+            return DB::transaction(function () use (
+                $order, $requestedAmount, $request, $admin,
+                $storedProofPath, $storedFilename, $storedMime, $storedSize
+            ) {
+                $lockedOrder = Order::with(['payments', 'refunds'])->where('id', $order->id)->lockForUpdate()->firstOrFail();
+
+                // Compute verified paid amount
+                $verifiedPaymentsSum = (float) $lockedOrder->payments()
+                    ->whereIn('status', ['succeeded', 'confirmed', 'paid'])
+                    ->sum('amount');
+                $orderPaidAmount = (float) ($lockedOrder->paid_amount ?? 0.0);
+                if ($lockedOrder->payment_status === 'paid' && $orderPaidAmount <= 0.0) {
+                    $orderPaidAmount = (float) $lockedOrder->total_amount;
+                }
+                $effectivePaid = max($verifiedPaymentsSum, $orderPaidAmount);
+
+                if ($effectivePaid <= 0.0) {
+                    throw new \DomainException("Cannot refund order #{$lockedOrder->order_number}: No verified payments exist for this order.");
+                }
+
+                // Compute previously effective refunded amount
+                $alreadyRefunded = (float) $lockedOrder->refunds()
+                    ->whereIn('status', ['completed', 'manual_recorded'])
+                    ->sum('amount');
+
+                $remainingRefundable = round(max(0.0, $effectivePaid - $alreadyRefunded), 2);
+
+                if ($request->input('status') !== 'failed' && $requestedAmount > ($remainingRefundable + 0.001)) {
+                    throw new \DomainException(
+                        "Refund amount (\${$requestedAmount}) exceeds the remaining refundable balance (\${$remainingRefundable}). Total paid: \${$effectivePaid}, Already refunded: \${$alreadyRefunded}."
+                    );
+                }
+
+                $latestPayment = $lockedOrder->payments()->latest()->first();
+
+                $refundRecord = OrderRefund::create([
+                    'order_id' => $lockedOrder->id,
+                    'payment_id' => $latestPayment?->id,
+                    'admin_user_id' => $admin->id,
+                    'amount' => $requestedAmount,
+                    'currency' => $lockedOrder->currency ?: 'USD',
+                    'refund_method' => $request->input('refund_method'),
+                    'transaction_id' => $request->input('transaction_id'),
+                    'refund_date' => $request->input('refund_date') ?: now()->toDateString(),
+                    'reason' => $request->input('reason'),
+                    'status' => $request->input('status'),
+                    'proof_path' => $storedProofPath,
+                    'proof_filename' => $storedFilename,
+                    'proof_mime_type' => $storedMime,
+                    'proof_size' => $storedSize,
+                    'admin_notes' => $request->input('admin_notes'),
+                    'customer_notes' => $request->input('customer_notes'),
+                ]);
+
+                // Update order financial / payment status if effective
+                if ($refundRecord->isEffective()) {
+                    $newTotalRefunded = round($alreadyRefunded + $requestedAmount, 2);
+                    $details = is_array($lockedOrder->payment_details)
+                        ? $lockedOrder->payment_details
+                        : (json_decode($lockedOrder->payment_details, true) ?: []);
+                    $details['refunded_amount'] = $newTotalRefunded;
+                    $details['last_refund_date'] = now()->toIso8601String();
+                    $details['last_refund_id'] = $refundRecord->id;
+
+                    if ($newTotalRefunded >= ($effectivePaid - 0.001)) {
+                        $lockedOrder->payment_status = 'refunded';
+                    } else {
+                        $lockedOrder->payment_status = 'partial_refund';
+                    }
+                    $lockedOrder->payment_details = $details;
+                    $lockedOrder->save();
+                }
+
+                // Audit Event
+                $statusLabel = strtoupper($refundRecord->status);
+                OrderStatusEvent::create([
+                    'order_id' => $lockedOrder->id,
+                    'user_id' => $admin->id,
+                    'event_type' => 'order_refund_recorded',
+                    'message' => "Refund of \${$requestedAmount} [{$statusLabel}] recorded by Admin {$admin->name}. Method: {$refundRecord->refund_method}. Reason: {$refundRecord->reason}",
+                ]);
+
+                ActivityLogger::log('order.refund_recorded', $lockedOrder, [
+                    'order_number' => $lockedOrder->order_number,
+                    'refund_id' => $refundRecord->id,
+                    'amount' => $requestedAmount,
+                    'status' => $refundRecord->status,
+                    'method' => $refundRecord->refund_method,
+                ], $admin);
+
+                // Notify customer if completed / recorded
+                if ($refundRecord->isEffective()) {
+                    $customerMsg = $request->input('customer_notes')
+                        ?: "A refund of \${$requestedAmount} has been processed for your order #{$lockedOrder->order_number}.";
+                    $lockedOrder->notifyCustomerOfLifecycleTransition(
+                        $lockedOrder->customer_status,
+                        $customerMsg
+                    );
+                }
+
+                return $this->success(
+                    new OrderResource($lockedOrder->fresh(['items', 'payments', 'statusEvents', 'refunds'])),
+                    "Refund of \${$requestedAmount} recorded successfully."
+                );
+            });
+        } catch (\DomainException $e) {
+            if ($storedProofPath) {
+                try {
+                    Storage::disk('local')->delete($storedProofPath);
+                } catch (\Throwable $t) {}
+            }
+            return $this->error($e->getMessage(), 422);
+        } catch (\Throwable $e) {
+            if ($storedProofPath) {
+                try {
+                    Storage::disk('local')->delete($storedProofPath);
+                } catch (\Throwable $t) {}
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * GET /api/v1/admin/orders/{id}/refunds/{refundId}/proof
+     * Securely deliver refund proof file with anti-caching & nosniff headers.
+     */
+    public function downloadRefundProof(Request $request, int|string $id, int|string $refundId): Response|JsonResponse
+    {
+        $admin = $this->resolveAdminUser($request);
+        if (!$admin) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Unauthenticated: Valid administrative token required to access refund documentation.',
+            ], 401);
+        }
+
+        if (!$this->authorization->can($admin, 'order.view') && !$this->authorization->can($admin, 'payment.receipt.view')) {
+            return response()->json([
+                'success' => false,
+                'message' => "Forbidden: You do not have permission to view refund documentation.",
+            ], 403);
+        }
+
+        $order = Order::where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->first();
+
+        if (!$order) {
+            return response()->json(['success' => false, 'message' => 'Order not found.'], 404);
+        }
+
+        $refund = OrderRefund::where('order_id', $order->id)->where('id', (int) $refundId)->first();
+        if (!$refund || empty($refund->proof_path)) {
+            return response()->json(['success' => false, 'message' => 'Refund proof not found.'], 404);
+        }
+
+        $disk = Storage::disk('local');
+        if (!$disk->exists($refund->proof_path)) {
+            return response()->json(['success' => false, 'message' => 'Refund proof file not found on disk.'], 404);
+        }
+
+        $fullPath = $disk->path($refund->proof_path);
+        $mime = $refund->proof_mime_type ?: (@mime_content_type($fullPath) ?: 'application/octet-stream');
+        $filename = $refund->proof_filename ?: basename($refund->proof_path);
+        $safeFilename = str_replace(['"', "\r", "\n"], '', basename($filename));
+
+        $isDownload = $request->boolean('download') || $request->query('download') === '1';
+        $disposition = $isDownload ? 'attachment' : 'inline';
+
+        $headers = [
+            'Content-Type' => $mime,
+            'Content-Disposition' => "{$disposition}; filename=\"{$safeFilename}\"",
+            'X-Content-Type-Options' => 'nosniff',
+        ];
+
+        $response = response()->file($fullPath, $headers);
+        $response->setPrivate();
+        $response->headers->set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('Expires', '0');
+
+        return $response;
     }
 }

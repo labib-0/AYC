@@ -7,12 +7,13 @@ import {
   Package,
   PackageCheck,
   Ban,
+  RotateCcw,
 } from "lucide-react";
 
 /**
  * Authoritative Canonical Customer Order Lifecycle States.
  *
- * Exactly 7 stages/terminal states:
+ * Exactly 8 stages/terminal states:
  * 1. ORDER PLACED (ORDER_PLACED)
  * 2. PAYMENT PENDING (PAYMENT_PENDING)
  * 3. WAITING FOR APPROVAL (WAITING_FOR_APPROVAL)
@@ -20,6 +21,7 @@ import {
  * 5. ON SHIPMENT (ON_SHIPMENT)
  * 6. DELIVERED (DELIVERED) - Terminal completed delivery
  * 7. CANCELLED (CANCELLED) - Terminal cancellation
+ * 8. RETURNED (RETURNED) - Terminal returned after delivery
  */
 export type CanonicalCustomerStatus =
   | "ORDER_PLACED"
@@ -28,7 +30,8 @@ export type CanonicalCustomerStatus =
   | "ORDER_CONFIRMED"
   | "ON_SHIPMENT"
   | "DELIVERED"
-  | "CANCELLED";
+  | "CANCELLED"
+  | "RETURNED";
 
 export type OrderStatusKey =
   | CanonicalCustomerStatus
@@ -37,6 +40,7 @@ export type OrderStatusKey =
   | "shipped"
   | "delivered"
   | "cancelled"
+  | "returned"
   | "unknown";
 
 export interface OrderStatusPresentation {
@@ -115,6 +119,15 @@ const CANONICAL_STATUS_MAP: Record<CanonicalCustomerStatus, OrderStatusPresentat
     iconClass: "text-rose-600 dark:text-rose-400",
     description: "Order has been cancelled.",
   },
+  RETURNED: {
+    key: "RETURNED",
+    label: "Returned",
+    icon: RotateCcw,
+    badgeClass:
+      "bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/50",
+    iconClass: "text-purple-600 dark:text-purple-400",
+    description: "Order has been returned and verified by warehouse.",
+  },
 };
 
 /**
@@ -133,7 +146,8 @@ export function getCanonicalCustomerStatus(order: OrderRecord): CanonicalCustome
       raw === "ORDER_CONFIRMED" ||
       raw === "ON_SHIPMENT" ||
       raw === "DELIVERED" ||
-      raw === "CANCELLED"
+      raw === "CANCELLED" ||
+      raw === "RETURNED"
     ) {
       return raw as CanonicalCustomerStatus;
     }
@@ -144,6 +158,15 @@ export function getCanonicalCustomerStatus(order: OrderRecord): CanonicalCustome
   const status = String(order.status || "").toLowerCase();
   const payment = String(order.payment_status || "").toLowerCase();
   const paymentMethod = String(order.payment_method || "").toLowerCase();
+
+  // RETURNED: Terminal return after delivery
+  if (
+    ["returned"].includes(status) ||
+    ["returned"].includes(fulfillment) ||
+    Boolean((order as any).payment_details?.delivered_return_confirmed)
+  ) {
+    return "RETURNED";
+  }
 
   // CANCELLED: Terminal cancellation state
   if (["cancelled", "canceled", "void"].includes(status)) {
@@ -271,6 +294,8 @@ export function getCanonicalStepIndex(status: CanonicalCustomerStatus): number {
       return 6;
     case "CANCELLED":
       return -1;
+    case "RETURNED":
+      return -2;
     default:
       return 1;
   }

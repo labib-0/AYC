@@ -10,7 +10,8 @@ import {
   ShieldAlert, 
   FileCheck,
   PackageCheck,
-  AlertCircle
+  AlertCircle,
+  RotateCcw
 } from "lucide-react";
 import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
 
@@ -41,7 +42,7 @@ export default function OrderStatusTransitionCard({
       : (order.payment_proof_url ? "WAITING_FOR_APPROVAL" : "PAYMENT_PENDING")
   );
 
-  const isTerminal = ["cancelled", "refunded", "delivered"].includes(order.status);
+  const isTerminal = ["cancelled", "refunded", "delivered", "returned"].includes(order.status);
 
   const hasUnshippedItems =
     Boolean(order.items && order.items.length > 0 && order.items.some(
@@ -96,7 +97,17 @@ export default function OrderStatusTransitionCard({
         <OrderStatusBadge status={order.status} size="sm" />
       </div>
 
-      {isTerminal ? (
+      {order.status === "returned" ? (
+        <div className="p-4 rounded-2xl bg-purple-500/10 border border-purple-500/20 text-xs text-purple-900 dark:text-purple-200 space-y-1.5">
+          <div className="flex items-center gap-2 font-bold uppercase text-purple-700 dark:text-purple-300">
+            <RotateCcw size={16} />
+            <span>Delivered Order Returned</span>
+          </div>
+          <p className="leading-relaxed opacity-90">
+            Order #{order.order_number} has been returned and received at our warehouse facility. Physical inspection has been verified and stock restored to inventory.
+          </p>
+        </div>
+      ) : isTerminal ? (
         <div className="p-4 rounded-2xl bg-secondary/40 border border-border/60 text-xs text-muted-foreground space-y-1">
           <p className="font-bold uppercase text-foreground">Terminal Status Reached</p>
           <p>

@@ -1,6 +1,7 @@
 import React from "react";
 import { OrderRecord } from "@/services/order.service";
-import { DollarSign, Tag } from "lucide-react";
+import { DollarSign, Tag, RotateCcw, FileText, ExternalLink } from "lucide-react";
+import { adminOrderService } from "@/services/admin/order.service";
 
 export interface OrderFinancialSummaryProps {
   order: OrderRecord;
@@ -171,6 +172,11 @@ export default function OrderFinancialSummary({ order }: OrderFinancialSummaryPr
               ? rawBalance
               : Math.max(0, totalAmount - paidAmount);
 
+            const totalRefunded = Number(
+              order.total_refunded ||
+              (order.refunds?.filter((r) => r.status === "completed" || r.status === "manual_recorded").reduce((s, r) => s + Number(r.amount), 0) || 0)
+            );
+
             return (
               <>
                 <div className="flex justify-between text-muted-foreground">
@@ -179,6 +185,27 @@ export default function OrderFinancialSummary({ order }: OrderFinancialSummaryPr
                     ${paidAmount.toFixed(2)}
                   </span>
                 </div>
+
+                {totalRefunded > 0 && (
+                  <div className="flex justify-between text-purple-600 dark:text-purple-400">
+                    <span className="font-semibold flex items-center gap-1">
+                      <RotateCcw size={11} />
+                      <span>Total Refunded</span>
+                    </span>
+                    <span className="font-mono font-bold">
+                      -${totalRefunded.toFixed(2)}
+                    </span>
+                  </div>
+                )}
+
+                {totalRefunded > 0 && (
+                  <div className="flex justify-between text-muted-foreground">
+                    <span>Net Collected</span>
+                    <span className="font-mono font-bold text-foreground">
+                      ${Math.max(0, paidAmount - totalRefunded).toFixed(2)}
+                    </span>
+                  </div>
+                )}
 
                 <div className="flex justify-between text-muted-foreground">
                   <span>Balance Due</span>
@@ -194,6 +221,57 @@ export default function OrderFinancialSummary({ order }: OrderFinancialSummaryPr
             );
           })()}
         </div>
+
+        {/* Section: Recorded Refund History */}
+        {order.refunds && order.refunds.length > 0 && (
+          <div className="pt-3 border-t border-border/40 space-y-2">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">
+              Refund Records ({order.refunds.length})
+            </span>
+            <div className="space-y-2">
+              {order.refunds.map((refund) => (
+                <div
+                  key={refund.id}
+                  className="p-2.5 rounded-xl bg-purple-500/5 border border-purple-500/15 space-y-1 text-xs"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-purple-700 dark:text-purple-300">
+                      ${Number(refund.amount).toFixed(2)}
+                    </span>
+                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded-full bg-purple-500/15 text-purple-700 dark:text-purple-300 uppercase font-semibold">
+                      {refund.status}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                    <span className="capitalize">{refund.refund_method.replace(/_/g, " ")}</span>
+                    <span className="font-mono">{refund.refund_date || refund.created_at?.slice(0, 10)}</span>
+                  </div>
+                  {refund.reason && (
+                    <p className="text-[11px] text-muted-foreground italic truncate">
+                      &ldquo;{refund.reason}&rdquo;
+                    </p>
+                  )}
+                  {refund.proof_filename && (
+                    <div className="pt-1 flex items-center justify-between text-[11px]">
+                      <span className="text-muted-foreground truncate max-w-[150px]">
+                        {refund.proof_filename}
+                      </span>
+                      <a
+                        href={adminOrderService.getRefundProofUrl(order.id, refund.id)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-primary hover:underline font-semibold"
+                      >
+                        <FileText size={11} />
+                        <span>View Proof</span>
+                      </a>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

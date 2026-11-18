@@ -104,6 +104,7 @@ export default function OrderToolbar({
             <option value="ON_SHIPMENT">On Shipment</option>
             <option value="DELIVERED">Delivered</option>
             <option value="CANCELLED">Cancelled</option>
+            <option value="RETURNED">Returned</option>
           </select>
         )}
 
@@ -137,6 +138,7 @@ export default function OrderToolbar({
           <option value="shipped">Shipped</option>
           <option value="delivered">Delivered</option>
           <option value="cancelled">Cancelled</option>
+          <option value="returned">Returned</option>
           <option value="refunded">Refunded</option>
         </select>
 

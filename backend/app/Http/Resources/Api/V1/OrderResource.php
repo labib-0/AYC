@@ -202,6 +202,36 @@ class OrderResource extends JsonResource
                     ];
                 });
             }),
+            'refunds' => $this->relationLoaded('refunds') ? $this->refunds->map(function ($refund) use ($isAdmin) {
+                return [
+                    'id' => (string) $refund->id,
+                    'order_id' => (string) $refund->order_id,
+                    'amount' => (float) $refund->amount,
+                    'currency' => $refund->currency ?: 'USD',
+                    'refund_method' => $refund->refund_method,
+                    'transaction_id' => $refund->transaction_id,
+                    'refund_date' => $refund->refund_date?->format('Y-m-d') ?: ($refund->created_at?->format('Y-m-d')),
+                    'reason' => $refund->reason,
+                    'status' => $refund->status,
+                    'has_proof' => !empty($refund->proof_path),
+                    'proof_url' => ($isAdmin && !empty($refund->proof_path))
+                        ? url("/api/v1/admin/orders/{$this->id}/refunds/{$refund->id}/proof")
+                        : null,
+                    'proof_filename' => $isAdmin ? $refund->proof_filename : null,
+                    'customer_notes' => $refund->customer_notes,
+                    'admin_notes' => $isAdmin ? $refund->admin_notes : null,
+                    'admin_user_name' => $isAdmin ? ($refund->adminUser?->name) : null,
+                    'created_at' => $refund->created_at?->toISOString(),
+                ];
+            }) : [],
+            'total_refunded' => $this->relationLoaded('refunds')
+                ? round((float) $this->refunds->whereIn('status', ['completed', 'manual_recorded'])->sum('amount'), 2)
+                : (float) ($this->payment_details['refunded_amount'] ?? 0.0),
+            'remaining_refundable' => round(max(0.0, (float) ($this->paid_amount ?? ($this->payment_status === 'paid' ? $totalAmount : 0.00)) - (
+                $this->relationLoaded('refunds')
+                    ? (float) $this->refunds->whereIn('status', ['completed', 'manual_recorded'])->sum('amount')
+                    : (float) ($this->payment_details['refunded_amount'] ?? 0.0)
+            )), 2),
         ];
     }
 }

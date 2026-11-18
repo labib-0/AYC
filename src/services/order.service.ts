@@ -54,6 +54,9 @@ export interface OrderStatusEvent {
     | "fulfillment_processing"
     | "fulfillment_shipped"
     | "fulfillment_delivered"
+    | "delivered_order_returned"
+    | "order_reopened"
+    | "order_refund_recorded"
     | "order_cancelled"
     | "order_refunded"
     | string;
@@ -85,6 +88,30 @@ export interface PaymentRecord {
   admin_notes?: string | null;
 }
 
+export interface OrderRefundRecord {
+  id: number | string;
+  order_id: number | string;
+  payment_id?: number | string | null;
+  admin_user_id?: number | string | null;
+  admin_user_name?: string | null;
+  amount: number;
+  currency: string;
+  refund_method: string;
+  transaction_id?: string | null;
+  refund_date?: string | null;
+  reason: string;
+  status: "completed" | "manual_recorded" | "pending" | "failed" | string;
+  proof_path?: string | null;
+  proof_filename?: string | null;
+  proof_mime_type?: string | null;
+  proof_size?: number | null;
+  proof_url?: string | null;
+  customer_notes?: string | null;
+  admin_notes?: string | null;
+  created_at: string;
+  updated_at?: string;
+}
+
 export interface OrderRecord {
   id: string;
   order_number: string;
@@ -96,8 +123,8 @@ export interface OrderRecord {
     name?: string;
     email?: string;
   } | null;
-  status: "pending" | "processing" | "confirmed" | "fulfilled" | "cancelled" | "shipped" | "delivered" | string;
-  customer_status?: "ORDER_PLACED" | "PAYMENT_PENDING" | "WAITING_FOR_APPROVAL" | "ORDER_CONFIRMED" | "ON_SHIPMENT" | "DELIVERED" | "CANCELLED" | string;
+  status: "pending" | "processing" | "confirmed" | "fulfilled" | "cancelled" | "shipped" | "delivered" | "returned" | string;
+  customer_status?: "ORDER_PLACED" | "PAYMENT_PENDING" | "WAITING_FOR_APPROVAL" | "ORDER_CONFIRMED" | "ON_SHIPMENT" | "DELIVERED" | "CANCELLED" | "RETURNED" | string;
   delivery_summary?: {
     total_items: number;
     delivered_items: number;
@@ -223,6 +250,9 @@ export interface OrderRecord {
   } | null;
   payment_confirmed_at?: string;
   payments?: PaymentRecord[];
+  refunds?: OrderRefundRecord[];
+  total_refunded?: number;
+  remaining_refundable?: number;
 }
 
 export interface CreateOrderInput {

@@ -11,7 +11,7 @@
 
 The platform operates two synchronized order state representations:
 1. **Internal Technical State (`orders.status`)**: Granular operational status used by the sales desk and fulfillment warehouse.
-2. **Customer Lifecycle Facade (`Order::getCustomerStatusAttribute()`)**: High-level milestone presented to the buyer in their portal (`ORDER_PLACED`, `PAYMENT_PENDING`, `WAITING_FOR_APPROVAL`, `ORDER_CONFIRMED`, `ON_SHIPMENT`, `DELIVERED`, `CANCELLED`).
+2. **Customer Lifecycle Facade (`Order::getCustomerStatusAttribute()`)**: High-level milestone presented to the buyer in their portal (`ORDER_PLACED`, `PAYMENT_PENDING`, `WAITING_FOR_APPROVAL`, `ORDER_CONFIRMED`, `ON_SHIPMENT`, `DELIVERED`, `CANCELLED`, `RETURNED`).
 
 ### 1.1 State Diagram
 ```mermaid
@@ -29,10 +29,13 @@ stateDiagram-v2
     WAITING_FOR_APPROVAL --> CANCELLED : Cancelled
     ORDER_CONFIRMED --> CANCELLED : Admin Cancelled (Stock Restored)
     ON_SHIPMENT --> CANCELLED : Admin Cancelled (Stock Restored)
-    DELIVERED --> CANCELLED : Super Admin Only (Physical Return Certified)
+    
+    DELIVERED --> RETURNED : Admin Return (Physical Receipt Certified & Stock Restored)
+    CANCELLED --> ORDER_PLACED : Admin Reopen (Inventory Checked & Re-reserved)
     
     CANCELLED --> [*]
     DELIVERED --> [*]
+    RETURNED --> [*]
 ```
 
 ### 1.2 Transition Matrix & Execution Rules
@@ -47,7 +50,8 @@ stateDiagram-v2
 | `ORDER_CONFIRMED` | `ON_SHIPMENT` | `POST .../deliver-stage` | `orders.deliver` | Consignment quantity $\le$ remaining unfulfilled items. | `order_items.delivered_quantity` incremented; tracking number logged. |
 | `ON_SHIPMENT` | `DELIVERED` | Final consignment confirmed | `orders.deliver` | `SUM(delivered_quantity) === SUM(quantity)`. | Order marked `delivered`; terminal delivery email dispatched. |
 | Any (pre-delivered)| `CANCELLED` | `POST .../cancel` | `orders.cancel` | Mandatory cancellation reason. | **Inventory restored** if previously decremented; audit log recorded. |
-| `DELIVERED` | `CANCELLED` | `POST .../cancel` | **Super Admin ONLY** (`is_super_admin = true`) | Explicit `confirm_physical_receipt: true` + mandatory reason. | Inventory restored to warehouse; physical return audit record logged. |
+| `DELIVERED` | `RETURNED` | `POST /api/v1/admin/orders/{id}/return` | `orders.update_status` or Super Admin | Explicit `confirm_physical_receipt: true` + mandatory audit reason. | Order transitioned to `returned` (never `cancelled`), **inventory restored to warehouse**, return event logged. |
+| `CANCELLED` | `ORDER_PLACED` | `POST /api/v1/admin/orders/{id}/reopen` | `orders.update_status` or Super Admin | Order must not be refunded or returned; variant stock must be available. | Order transitioned back to `pending`, **inventory atomically re-reserved**, reopen event logged. |
 
 ---
 

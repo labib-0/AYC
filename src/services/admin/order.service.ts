@@ -32,6 +32,7 @@ export interface OrderSummaryMetrics {
   shipped: number;
   delivered: number;
   cancelled: number;
+  returned: number;
   paid: number;
   pendingPayment: number;
 }
@@ -41,8 +42,9 @@ export const ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
   confirmed: ["processing", "cancelled"],
   processing: ["shipped", "cancelled"],
   shipped: ["delivered"],
-  delivered: ["cancelled", "refunded"],
-  cancelled: [],
+  delivered: ["returned", "refunded"],
+  cancelled: ["pending"],
+  returned: ["refunded"],
   refunded: [],
 };
 
@@ -62,7 +64,7 @@ export interface PaymentVerificationDetails {
 export class AdminOrderService {
   getAllowedNextStatuses(currentStatus: string): string[] {
     const normalized = (currentStatus || "").toLowerCase();
-    return ORDER_STATUS_TRANSITIONS[normalized] || ["processing", "shipped", "delivered", "cancelled"];
+    return ORDER_STATUS_TRANSITIONS[normalized] || ["processing", "shipped", "delivered", "cancelled", "returned"];
   }
 
   async getOrderSummary(options?: { forceFresh?: boolean }): Promise<OrderSummaryMetrics> {
@@ -77,6 +79,7 @@ export class AdminOrderService {
         shipped: list.filter((o) => o.status === "shipped").length,
         delivered: list.filter((o) => o.status === "delivered").length,
         cancelled: list.filter((o) => o.status === "cancelled").length,
+        returned: list.filter((o) => o.status === "returned").length,
         paid: list.filter((o) => o.payment_status === "paid").length,
         pendingPayment: list.filter((o) => o.payment_status === "pending").length,
       };
@@ -92,6 +95,7 @@ export class AdminOrderService {
         shipped: 0,
         delivered: 0,
         cancelled: 0,
+        returned: 0,
         paid: 0,
         pendingPayment: 0,
       };
@@ -925,6 +929,179 @@ export class AdminOrderService {
       },
       message: "Shipping quote updated successfully.",
     };
+  }
+
+  async markOrderReturned(
+    id: number | string,
+    reason: string,
+    confirmPhysicalReceipt: boolean
+  ): Promise<OrderRecord> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/orders/${id}/return`, {
+        reason,
+        confirm_physical_receipt: confirmPhysicalReceipt,
+      });
+      return (res?.data || res) as OrderRecord;
+    }
+
+    const order = mockStore.getOrderById(String(id));
+    if (!order) throw new Error("Order not found");
+
+    order.status = "returned";
+    order.fulfillment_status = "returned";
+    order.customer_status = "RETURNED";
+    order.updated_at = new Date().toISOString();
+    order.payment_details = {
+      ...order.payment_details,
+      delivered_return_confirmed: true,
+      delivered_return_restored_at: new Date().toISOString(),
+      inventory_restored: true,
+      inventory_restored_at: new Date().toISOString(),
+    };
+
+    if (!order.status_events) order.status_events = [];
+    order.status_events.push({
+      id: `evt-${Date.now()}`,
+      order_id: String(id),
+      event_type: "delivered_order_returned",
+      message: `Delivered order marked as returned: ${reason}`,
+      created_at: new Date().toISOString(),
+    });
+
+    mockStore.saveOrder(order);
+    return order;
+  }
+
+  async reopenCancelledOrder(
+    id: number | string,
+    reason?: string
+  ): Promise<OrderRecord> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/orders/${id}/reopen`, {
+        reason: reason || "Reopened by administrator",
+      });
+      return (res?.data || res) as OrderRecord;
+    }
+
+    const order = mockStore.getOrderById(String(id));
+    if (!order) throw new Error("Order not found");
+
+    order.status = "pending";
+    order.customer_status = "ORDER_PLACED";
+    order.updated_at = new Date().toISOString();
+    order.payment_details = {
+      ...order.payment_details,
+      inventory_restored: false,
+      inventory_decremented: true,
+      inventory_decremented_at: new Date().toISOString(),
+    };
+
+    if (!order.status_events) order.status_events = [];
+    order.status_events.push({
+      id: `evt-${Date.now()}`,
+      order_id: String(id),
+      event_type: "order_reopened",
+      message: `Cancelled order reopened to pending: ${reason || "Reopened by administrator"}`,
+      created_at: new Date().toISOString(),
+    });
+
+    mockStore.saveOrder(order);
+    return order;
+  }
+
+  async recordRefund(
+    id: number | string,
+    data: {
+      amount: number;
+      refund_method: string;
+      transaction_id?: string;
+      refund_date?: string;
+      reason: string;
+      status?: string;
+      admin_notes?: string;
+      customer_notes?: string;
+      proof?: File;
+    }
+  ): Promise<OrderRecord> {
+    if (!isFrontendOnly()) {
+      if (data.proof) {
+        const formData = new FormData();
+        formData.append("amount", String(data.amount));
+        formData.append("refund_method", data.refund_method);
+        if (data.transaction_id) formData.append("transaction_id", data.transaction_id);
+        if (data.refund_date) formData.append("refund_date", data.refund_date);
+        formData.append("reason", data.reason);
+        if (data.status) formData.append("status", data.status);
+        if (data.admin_notes) formData.append("admin_notes", data.admin_notes);
+        if (data.customer_notes) formData.append("customer_notes", data.customer_notes);
+        formData.append("proof", data.proof);
+
+        const res = await apiClient.post<any>(`/admin/orders/${id}/refund`, formData);
+        return (res?.data || res) as OrderRecord;
+      }
+
+      const res = await apiClient.post<any>(`/admin/orders/${id}/refund`, {
+        amount: data.amount,
+        refund_method: data.refund_method,
+        transaction_id: data.transaction_id,
+        refund_date: data.refund_date,
+        reason: data.reason,
+        status: data.status,
+        admin_notes: data.admin_notes,
+        customer_notes: data.customer_notes,
+      });
+      return (res?.data || res) as OrderRecord;
+    }
+
+    const order = mockStore.getOrderById(String(id));
+    if (!order) throw new Error("Order not found");
+
+    if (!order.refunds) order.refunds = [];
+    const newRefund = {
+      id: Date.now(),
+      order_id: order.id,
+      amount: data.amount,
+      currency: order.currency || "USD",
+      refund_method: data.refund_method,
+      transaction_id: data.transaction_id,
+      refund_date: data.refund_date || new Date().toISOString().slice(0, 10),
+      reason: data.reason,
+      status: data.status || "completed",
+      customer_notes: data.customer_notes,
+      admin_notes: data.admin_notes,
+      proof_filename: data.proof ? data.proof.name : null,
+      proof_url: data.proof ? URL.createObjectURL(data.proof) : null,
+      created_at: new Date().toISOString(),
+    };
+    order.refunds.push(newRefund);
+
+    const totalRefunded = order.refunds
+      .filter((r) => r.status === "completed" || r.status === "manual_recorded")
+      .reduce((sum, r) => sum + Number(r.amount), 0);
+    order.total_refunded = totalRefunded;
+    order.remaining_refundable = Math.max(0, Number(order.total_amount) - totalRefunded);
+
+    if (totalRefunded >= Number(order.total_amount)) {
+      order.payment_status = "refunded";
+    }
+
+    if (!order.status_events) order.status_events = [];
+    order.status_events.push({
+      id: `evt-${Date.now()}`,
+      order_id: String(id),
+      event_type: "order_refund_recorded",
+      message: `Refund recorded: $${data.amount.toFixed(2)} via ${data.refund_method}`,
+      created_at: new Date().toISOString(),
+    });
+
+    mockStore.saveOrder(order);
+    return order;
+  }
+
+  getRefundProofUrl(orderId: number | string, refundId: number | string): string {
+    const baseUrl = apiClient.getBaseUrl();
+    const token = apiClient.getToken();
+    return `${baseUrl}/admin/orders/${orderId}/refunds/${refundId}/proof${token ? `?token=${encodeURIComponent(token)}` : ""}`;
   }
 }
 

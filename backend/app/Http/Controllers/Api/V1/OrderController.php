@@ -39,7 +39,7 @@ class OrderController extends ApiController
         }
 
         $orders = $user->orders()
-            ->with(['items', 'statusEvents', 'payments'])
+            ->with(['items', 'statusEvents', 'payments', 'refunds'])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -53,7 +53,7 @@ class OrderController extends ApiController
     {
         $user = $request->user();
 
-        $query = Order::with(['items', 'statusEvents', 'payments']);
+        $query = Order::with(['items', 'statusEvents', 'payments', 'refunds']);
 
         if (is_numeric($id)) {
             $order = $query->where('id', (int) $id)->first();
@@ -874,7 +874,7 @@ class OrderController extends ApiController
                 return $createdOrder;
             });
 
-            $order->load(['items', 'statusEvents', 'payments']);
+            $order->load(['items', 'statusEvents', 'payments', 'refunds']);
 
             // Requirement 8: Dispatch canonical lifecycle notifications
             $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_ORDER_PLACED);
@@ -987,7 +987,7 @@ class OrderController extends ApiController
             return $this->forbidden('You cannot cancel this order');
         }
 
-        if (in_array($order->status, ['cancelled', 'delivered', 'shipped'])) {
+        if (in_array($order->status, ['cancelled', 'delivered', 'shipped', 'returned'])) {
             return $this->error("Cannot cancel an order with status '{$order->status}'", 422);
         }
 
@@ -1012,7 +1012,7 @@ class OrderController extends ApiController
         // Dispatch canonical lifecycle notification
         $order->notifyCustomerOfLifecycleTransition(Order::CUSTOMER_STATUS_CANCELLED, "Order cancelled: {$reason}");
 
-        $order->load(['items', 'statusEvents', 'payments']);
+        $order->load(['items', 'statusEvents', 'payments', 'refunds']);
 
         return $this->success(new OrderResource($order), 'Order cancelled successfully');
     }
@@ -1269,7 +1269,7 @@ class OrderController extends ApiController
             }
         }
 
-        $order->load(['items', 'statusEvents', 'payments']);
+        $order->load(['items', 'statusEvents', 'payments', 'refunds']);
 
         return $this->success(new OrderResource($order), 'Payment receipt and details updated successfully.');
     }

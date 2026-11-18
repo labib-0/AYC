@@ -43,6 +43,7 @@ import {
   Phone,
   Ban,
   PackageCheck,
+  RotateCcw,
 } from "lucide-react";
 
 interface Props {
@@ -509,14 +510,18 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           <div className="flex items-center gap-2.5">
             <div
               className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                canonicalStatus === "CANCELLED"
+                canonicalStatus === "RETURNED"
+                  ? "bg-purple-500/10 text-purple-600 dark:text-purple-400"
+                  : canonicalStatus === "CANCELLED"
                   ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
                   : canonicalStatus === "DELIVERED"
                   ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                   : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
               }`}
             >
-              {canonicalStatus === "CANCELLED" ? (
+              {canonicalStatus === "RETURNED" ? (
+                <RotateCcw size={15} />
+              ) : canonicalStatus === "CANCELLED" ? (
                 <Ban size={15} />
               ) : canonicalStatus === "DELIVERED" ? (
                 <PackageCheck size={15} />
@@ -529,7 +534,9 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 Canonical Order Lifecycle
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {canonicalStatus === "CANCELLED"
+                {canonicalStatus === "RETURNED"
+                  ? "Terminal status · Delivered order returned to warehouse"
+                  : canonicalStatus === "CANCELLED"
                   ? "Terminal status · This order has been cancelled"
                   : canonicalStatus === "DELIVERED"
                   ? "Authoritative export milestone tracker · Delivery completed"
@@ -546,7 +553,32 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           </span>
         </div>
 
-        {canonicalStatus === "CANCELLED" ? (
+        {canonicalStatus === "RETURNED" ? (
+          /* Dedicated Terminal Returned State Banner */
+          <div className="rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/50 dark:bg-purple-950/20 p-4 sm:p-5 text-purple-950 dark:text-purple-200">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 mt-0.5">
+                <RotateCcw size={18} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold font-heading text-purple-900 dark:text-purple-200">
+                  Wholesale Order Returned
+                </h3>
+                <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed">
+                  This delivered order has been returned. Our warehouse facility has physically received and verified the merchandise.
+                </p>
+                <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed font-medium">
+                  Returned products have been checked and restocked. Your delivery and settlement history remains intact below.
+                </p>
+                {order.notes && (
+                  <p className="text-[11px] text-purple-600 dark:text-purple-400 italic mt-1.5">
+                    Return note: &ldquo;{order.notes}&rdquo;
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : canonicalStatus === "CANCELLED" ? (
           /* Dedicated Terminal Cancelled State Banner */
           <div className="rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50/50 dark:bg-rose-950/20 p-4 sm:p-5 text-rose-950 dark:text-rose-200">
             <div className="flex items-start gap-3">
@@ -563,11 +595,6 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 {Boolean(order.payment_details?.inventory_restored) && (
                   <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed font-medium">
                     Reserved inventory allocations have been restored to warehouse stock.
-                  </p>
-                )}
-                {Boolean(order.payment_details?.delivered_return_confirmed) && (
-                  <p className="text-xs text-rose-800 dark:text-rose-200 leading-relaxed font-semibold">
-                    Physical return verified: Super Admin confirmed warehouse receipt and restocked returned merchandise.
                   </p>
                 )}
                 {order.notes && (
@@ -1032,6 +1059,54 @@ export default function CustomerOrderDetailPage({ params }: Props) {
             {order.payment_status === "paid" ? "● PAID" : paymentPres.label}
           </span>
         </div>
+
+        {/* 6.0 CUSTOMER REFUND SUMMARY CARD */}
+        {((order.refunds && order.refunds.length > 0) || Number(order.total_refunded || 0) > 0) && (
+          <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 text-xs space-y-3">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300 font-bold uppercase text-xs">
+                <RotateCcw size={16} />
+                <span>Refund Issued / Recorded</span>
+              </div>
+              <span className="font-mono font-bold text-sm text-purple-700 dark:text-purple-300">
+                Total Refunded: ${Number(order.total_refunded || (order.refunds?.reduce((s, r) => s + Number(r.amount), 0) || 0)).toFixed(2)} {order.currency || "USD"}
+              </span>
+            </div>
+            <p className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
+              A refund has been processed for this order. The refund details and remittance information are summarized below.
+            </p>
+            {order.refunds && order.refunds.length > 0 && (
+              <div className="space-y-2 pt-2 border-t border-purple-200/60 dark:border-purple-800/40">
+                {order.refunds.map((refund, idx) => (
+                  <div key={refund.id || idx} className="p-3 rounded-lg bg-white/70 dark:bg-slate-900/50 border border-purple-100 dark:border-purple-900/40 space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="font-mono font-bold text-slate-900 dark:text-white">
+                        ${Number(refund.amount).toFixed(2)} {refund.currency || order.currency || "USD"}
+                      </span>
+                      <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300 uppercase font-semibold">
+                        {refund.status}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                      <span className="capitalize">Method: {refund.refund_method.replace(/_/g, " ")}</span>
+                      <span>Date: {refund.refund_date || refund.created_at?.slice(0, 10)}</span>
+                    </div>
+                    {refund.transaction_id && (
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400 font-mono">
+                        Ref / Transaction: {refund.transaction_id}
+                      </p>
+                    )}
+                    {refund.customer_notes && (
+                      <p className="text-[11px] text-purple-700 dark:text-purple-300 italic pt-0.5">
+                        Note: &ldquo;{refund.customer_notes}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* 6.1 CONFIRMED PAID STATE */}
         {order.payment_status === "paid" ? (
