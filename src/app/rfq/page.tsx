@@ -280,10 +280,39 @@ export default function RfqPage() {
   const [customItemQty, setCustomItemQty] = useState<number>(100);
   const [customItemTargetPrice, setCustomItemTargetPrice] = useState<string>("");
   const [showCustomModal, setShowCustomModal] = useState<boolean>(false);
+  // Custom garment modal reference images
+  const [customItemImages, setCustomItemImages] = useState<RfqReferenceImage[]>([]);
+  const [customImageUploadError, setCustomImageUploadError] = useState<string | null>(null);
+  const customImageInputRef = useRef<HTMLInputElement | null>(null);
 
   // Automatically prefill customer profile when signed in
   useEffect(() => {
     if (user) {
+      // Restore any guest-draft form values saved before login redirect
+      if (typeof window !== "undefined") {
+        const draftRaw = sessionStorage.getItem("ayaan_rfq_form_draft");
+        if (draftRaw) {
+          try {
+            const draft = JSON.parse(draftRaw);
+            if (draft.buyerName && !buyerName) setBuyerName(draft.buyerName);
+            if (draft.buyerEmail && !buyerEmail) setBuyerEmail(draft.buyerEmail);
+            if (draft.buyerPhone && !buyerPhone) setBuyerPhone(draft.buyerPhone);
+            if (draft.companyName && !companyName) setCompanyName(draft.companyName);
+            if (draft.businessType) setBusinessType(draft.businessType);
+            if (draft.taxNumber && !taxNumber) setTaxNumber(draft.taxNumber);
+            if (draft.destinationCountry) setDestinationCountry(draft.destinationCountry);
+            if (draft.destinationCity && !destinationCity) setDestinationCity(draft.destinationCity);
+            if (draft.shippingPort && !shippingPort) setShippingPort(draft.shippingPort);
+            if (draft.targetDeliveryDate && !targetDeliveryDate) setTargetDeliveryDate(draft.targetDeliveryDate);
+            if (draft.requestTitle && !requestTitle) setRequestTitle(draft.requestTitle);
+            if (draft.generalNotes && !generalNotes) setGeneralNotes(draft.generalNotes);
+          } catch {
+            // Ignore corrupt draft
+          }
+          sessionStorage.removeItem("ayaan_rfq_form_draft");
+        }
+      }
+      // Then prefill from profile for any still-empty fields
       if (user.name && !buyerName) setBuyerName(user.name);
       if (user.email && !buyerEmail) setBuyerEmail(user.email);
       if (user.phone && !buyerPhone) setBuyerPhone(user.phone);
@@ -298,13 +327,102 @@ export default function RfqPage() {
   const [submittedRfqId, setSubmittedRfqId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState("");
 
+  // Handle image uploads for the custom garment modal
+  const handleCustomItemImageUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    const MAX_SIZE = 5 * 1024 * 1024;
+    const validMimes = ["image/jpeg", "image/png", "image/webp"];
+
+    for (const f of files) {
+      if (f.size > MAX_SIZE) {
+        setCustomImageUploadError("Reference image exceeds 5MB limit.");
+        return;
+      }
+      if (!validMimes.includes(f.type)) {
+        setCustomImageUploadError("Unsupported format. Use PNG, JPG, or WebP.");
+        return;
+      }
+    }
+
+    const slotsAvailable = Math.max(0, 8 - customItemImages.length);
+    const filesToProcess = files.slice(0, slotsAvailable);
+    if (filesToProcess.length === 0) {
+      setCustomImageUploadError("Maximum 8 reference images reached.");
+      return;
+    }
+    setCustomImageUploadError(null);
+
+    let newImages: RfqReferenceImage[] = [];
+
+    // If authenticated, upload to backend for durable storage
+    if (user) {
+      try {
+        const formData = new FormData();
+        filesToProcess.forEach((file) => formData.append("images[]", file));
+        const res = await fetch("/api/v1/rfq/upload-image", {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
+          },
+          body: formData,
+        });
+        if (res.ok) {
+          const json = await res.json();
+          const serverImages = json.data?.images;
+          if (Array.isArray(serverImages) && serverImages.length > 0) {
+            newImages = serverImages.map((sImg: any, idx: number) => ({
+              id: `custom_ref_${Date.now()}_${idx}`,
+              url: sImg.url,
+              path: sImg.path,
+              filename: sImg.filename,
+              originalFilename: sImg.originalFilename || sImg.filename,
+              mimeType: sImg.mimeType,
+              size: sImg.size,
+              displayOrder: customItemImages.length + idx,
+            }));
+          }
+        }
+      } catch {
+        // Fall through to local preview
+      }
+    }
+
+    // Fallback: local FileReader data URL preview
+    if (newImages.length === 0) {
+      const readers = filesToProcess.map(
+        (file, idx) =>
+          new Promise<RfqReferenceImage>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+              resolve({
+                id: `custom_ref_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+                url: e.target?.result as string,
+                filename: file.name,
+                originalFilename: file.name,
+                mimeType: file.type,
+                size: file.size,
+                displayOrder: customItemImages.length + idx,
+              });
+            };
+            reader.readAsDataURL(file);
+          })
+      );
+      newImages = await Promise.all(readers);
+    }
+
+    setCustomItemImages((prev) => [...prev, ...newImages].slice(0, 8));
+  };
+
   const handleAddCustomProduct = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!customItemName.trim()) return;
 
+    const itemId = `custom_${Date.now()}`;
     addToRfq(
       {
-        id: `custom_${Date.now()}`,
+        id: itemId,
         name: customItemName.trim(),
         slug: "custom-garment-order",
         brand: "Custom OEM/ODM",
@@ -316,12 +434,15 @@ export default function RfqPage() {
       {
         targetPrice: customItemTargetPrice ? parseFloat(customItemTargetPrice) : undefined,
         buyerNotes: "Custom buyer apparel manufacturing specification",
-      }
+        initialReferenceImages: customItemImages.length > 0 ? [...customItemImages] : undefined,
+      } as any
     );
 
     setCustomItemName("");
     setCustomItemQty(100);
     setCustomItemTargetPrice("");
+    setCustomItemImages([]);
+    setCustomImageUploadError(null);
     setShowCustomModal(false);
   };
 
@@ -338,6 +459,21 @@ export default function RfqPage() {
     if (!user) {
       isSubmittingRef.current = false;
       if (typeof window !== "undefined") {
+        // Save form draft so it can be restored after login redirect
+        sessionStorage.setItem("ayaan_rfq_form_draft", JSON.stringify({
+          buyerName,
+          buyerEmail,
+          buyerPhone,
+          companyName,
+          businessType,
+          taxNumber,
+          destinationCountry,
+          destinationCity,
+          shippingPort,
+          targetDeliveryDate,
+          requestTitle,
+          generalNotes,
+        }));
         sessionStorage.setItem("ayaan_intended_destination", "/rfq");
         sessionStorage.setItem("ayaan_login_notice", "Please log in to submit an RFQ.");
       }
@@ -476,8 +612,8 @@ export default function RfqPage() {
     }
   };
 
-  // Unauthenticated or Loading State
-  if (authLoading || !user) {
+  // Loading State — only while auth check is in progress
+  if (authLoading) {
     return (
       <div className="w-full min-h-[70vh] flex items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
@@ -600,22 +736,40 @@ export default function RfqPage() {
         )}
 
         {!user && !authLoading && (
-          <div data-testid="rfq-guest-banner" className="mb-6 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs animate-in fade-in">
-            <div className="flex items-start gap-2.5">
-              <Building2 size={18} className="shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
-              <div>
-                <p className="font-bold text-slate-900 dark:text-white">Commercial Wholesale Inquiries</p>
-                <p className="text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
-                  You are composing an export quotation inquiry as a guest. Customize garments, configure MOQ, and attach tech packs freely. Sign in before submitting to save records to your account.
-                </p>
+          <div
+            data-testid="rfq-guest-banner"
+            className="mb-6 p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 shadow-xs animate-in fade-in"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+              <div className="flex items-start gap-3 flex-1 min-w-0">
+                <div className="p-2.5 rounded-xl bg-amber-500/20 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5">
+                  <Building2 size={18} />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    Login Required to Submit an RFQ
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                    You are preparing an export quotation as a guest. You can configure your line items, quantities, and reference images now — but you must{" "}
+                    <strong>sign in or create a free account</strong> before submitting. Your draft is preserved in this browser session.
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 sm:flex-col lg:flex-row">
+                <Link
+                  href={`/login?returnUrl=${encodeURIComponent("/rfq")}&notice=${encodeURIComponent("Please log in to submit your RFQ.")}`}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-xs transition-colors cursor-pointer text-center whitespace-nowrap"
+                >
+                  Sign In
+                </Link>
+                <Link
+                  href={`/register?returnUrl=${encodeURIComponent("/rfq")}`}
+                  className="px-4 py-2 rounded-xl border border-amber-500/50 hover:bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold text-xs transition-colors cursor-pointer text-center whitespace-nowrap"
+                >
+                  Create Account
+                </Link>
               </div>
             </div>
-            <Link
-              href={`/login?returnUrl=${encodeURIComponent("/rfq")}`}
-              className="shrink-0 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs shadow-xs transition-colors cursor-pointer text-center"
-            >
-              Sign In to Save
-            </Link>
           </div>
         )}
 
@@ -660,7 +814,11 @@ export default function RfqPage() {
                   {rfqItems.map((item) => {
                     const isBelowMoq = item.quantity < item.moq;
                     const refImages = item.referenceImages || [];
-                    const catalogImg = item.catalogImage || item.image || "/placeholder.jpg";
+                    // Custom garments (id starts with "custom_") have no real catalog image
+                    const isCustomGarment = item.id.startsWith("custom_") || (!item.catalogImage && !item.image);
+                    const catalogImg = isCustomGarment
+                      ? null
+                      : (item.catalogImage || item.image || null);
 
                     return (
                       <div
@@ -676,6 +834,7 @@ export default function RfqPage() {
                         <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
                           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
                             {/* Catalog Thumbnail Container */}
+                            {catalogImg ? (
                             <div className="relative group w-16 h-20 rounded-xl bg-card border border-border/60 p-1 flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img
@@ -711,6 +870,18 @@ export default function RfqPage() {
                                 <Eye size={15} />
                               </button>
                             </div>
+                            ) : (
+                            /* Custom garment — no catalog image; show neutral placeholder */
+                            <div
+                              data-testid="badge-custom-garment-placeholder"
+                              className="w-16 h-20 rounded-xl bg-secondary/40 border border-border/60 flex flex-col items-center justify-center shrink-0 shadow-xs gap-1"
+                            >
+                              <Package size={20} className="text-muted-foreground/60" />
+                              <span className="text-[8px] font-bold uppercase tracking-wider text-muted-foreground/70 text-center leading-tight px-1">
+                                Custom
+                              </span>
+                            </div>
+                            )}
 
                             <div className="min-w-0">
                               <span className="text-xs font-bold uppercase tracking-wider text-primary block">
@@ -1368,7 +1539,7 @@ export default function RfqPage() {
         {/* Custom Item Modal */}
         {showCustomModal && (
           <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150">
-            <div className="w-full max-w-md bg-card border border-border/80 rounded-3xl p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150">
+            <div className="w-full max-w-lg bg-card border border-border/80 rounded-3xl p-6 shadow-2xl space-y-4 animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
               <div className="flex items-center justify-between pb-3 border-b border-border/60">
                 <div className="flex items-center gap-2">
                   <Package size={18} className="text-primary" />
@@ -1378,7 +1549,11 @@ export default function RfqPage() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setShowCustomModal(false)}
+                  onClick={() => {
+                    setShowCustomModal(false);
+                    setCustomItemImages([]);
+                    setCustomImageUploadError(null);
+                  }}
                   className="text-muted-foreground hover:text-foreground p-1 rounded-full cursor-pointer"
                 >
                   <X size={16} />
@@ -1435,12 +1610,119 @@ export default function RfqPage() {
                     />
                   </div>
                 </div>
+
+                {/* Reference Images Upload Section */}
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[11px] font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                      <ImageIcon size={12} />
+                      Reference Images
+                      <span className="font-normal text-muted-foreground/70 normal-case">(Optional — tech packs, design refs)</span>
+                    </label>
+                    <span className="text-[10px] font-mono text-muted-foreground">
+                      {customItemImages.length}/8
+                    </span>
+                  </div>
+
+                  {/* Hidden file input */}
+                  <input
+                    type="file"
+                    multiple
+                    ref={customImageInputRef}
+                    onChange={(e) => {
+                      if (e.target.files) {
+                        handleCustomItemImageUpload(e.target.files);
+                        e.target.value = "";
+                      }
+                    }}
+                    accept="image/png,image/jpeg,image/webp"
+                    className="hidden"
+                    id="modal_custom_image_input"
+                    data-testid="custom-garment-image-input"
+                  />
+
+                  {customImageUploadError && (
+                    <div className="p-2 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-[11px] flex items-center justify-between gap-2">
+                      <span>{customImageUploadError}</span>
+                      <button type="button" onClick={() => setCustomImageUploadError(null)} className="cursor-pointer">
+                        <X size={12} />
+                      </button>
+                    </div>
+                  )}
+
+                  {customItemImages.length === 0 ? (
+                    <button
+                      type="button"
+                      data-testid="custom-garment-upload-btn"
+                      onClick={() => customImageInputRef.current?.click()}
+                      className="w-full p-3 rounded-xl border-2 border-dashed border-border/80 hover:border-primary/50 bg-secondary/10 hover:bg-secondary/20 transition-all cursor-pointer flex flex-col items-center gap-1.5 text-muted-foreground hover:text-primary"
+                    >
+                      <Upload size={16} />
+                      <span className="text-[11px] font-bold">Upload Reference Images</span>
+                      <span className="text-[10px] text-muted-foreground/70">PNG, JPG, WebP up to 5MB each (max 8)</span>
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap gap-2">
+                        {customItemImages.map((img, idx) => (
+                          <div
+                            key={img.id || `cimg_${idx}`}
+                            data-testid={`custom-garment-ref-thumb-${idx}`}
+                            className="relative group w-16 h-16 rounded-lg bg-card border border-border/70 overflow-hidden shadow-xs"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={img.url}
+                              alt={img.originalFilename || `Ref ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                            <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                              <button
+                                type="button"
+                                onClick={() => setCustomItemImages((prev) => prev.filter((_, i) => i !== idx))}
+                                className="p-1 rounded-full bg-rose-600 text-white cursor-pointer"
+                                aria-label="Remove reference image"
+                              >
+                                <X size={10} />
+                              </button>
+                            </div>
+                            <span className="absolute top-0.5 left-0.5 px-1 py-0.5 rounded text-[7px] font-bold bg-amber-500 text-slate-950">
+                              #{idx + 1}
+                            </span>
+                          </div>
+                        ))}
+                        {customItemImages.length < 8 && (
+                          <button
+                            type="button"
+                            onClick={() => customImageInputRef.current?.click()}
+                            className="w-16 h-16 rounded-lg border-2 border-dashed border-border/80 hover:border-primary/50 bg-secondary/10 hover:bg-secondary/20 flex items-center justify-center text-muted-foreground hover:text-primary transition-all cursor-pointer"
+                            title="Add more reference images"
+                          >
+                            <Plus size={14} />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setCustomItemImages([])}
+                        className="text-[10px] font-bold text-destructive hover:underline cursor-pointer flex items-center gap-1"
+                      >
+                        <RotateCcw size={9} />
+                        Clear all images
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-border/60">
                 <button
                   type="button"
-                  onClick={() => setShowCustomModal(false)}
+                  onClick={() => {
+                    setShowCustomModal(false);
+                    setCustomItemImages([]);
+                    setCustomImageUploadError(null);
+                  }}
                   className="px-4 py-2 rounded-full border border-border bg-card hover:bg-secondary text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
                 >
                   Cancel

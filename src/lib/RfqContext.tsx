@@ -17,6 +17,7 @@ interface RfqContextType {
       assortedColorsNotes?: string;
       buyerNotes?: string;
       targetPrice?: number;
+      initialReferenceImages?: RfqReferenceImage[];
     }
   ) => void;
   removeFromRfq: (itemId: string) => void;
@@ -86,6 +87,7 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
       assortedColorsNotes?: string;
       buyerNotes?: string;
       targetPrice?: number;
+      initialReferenceImages?: RfqReferenceImage[];
     }
   ) => {
     const images = (product as any).images || [(product as any).image_url || "/placeholder.jpg"];
@@ -96,7 +98,14 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
     const resolvedName = canonical?.name || product.name;
     const resolvedSlug = canonical?.slug || product.slug;
 
-    const catalogImg = images[0] || "/placeholder.jpg";
+    const initialRefImages = options?.initialReferenceImages || [];
+    // For custom garments with reference images, don't set a fake catalog image
+    const isCustomGarment = typeof product.id === "string" && product.id.startsWith("custom_");
+    const catalogImgRaw = images[0];
+    const catalogImg = isCustomGarment
+      ? (catalogImgRaw && catalogImgRaw !== "/placeholder.jpg" ? catalogImgRaw : "")
+      : (catalogImgRaw || "/placeholder.jpg");
+
     const newItem: RfqItem = {
       id: `item_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
       productId: product.id || `prod_${Date.now()}`,
@@ -104,12 +113,12 @@ export function RfqProvider({ children }: { children: React.ReactNode }) {
       productSlug: resolvedSlug,
       brand: product.brand || "Ayaan",
       sku: product.sku || `SKU-${Date.now().toString(36).toUpperCase()}`,
-      image: catalogImg,
+      image: initialRefImages[0]?.url || catalogImg,
       catalogImage: catalogImg,
       catalog_image: catalogImg,
-      referenceImages: [],
-      reference_images: [],
-      hasCustomImages: false,
+      referenceImages: initialRefImages,
+      reference_images: initialRefImages,
+      hasCustomImages: initialRefImages.length > 0,
       originalImage: catalogImg,
       category: (product as any).categoryName || (product as any).categoryId,
       audience: (product as any).audience,
