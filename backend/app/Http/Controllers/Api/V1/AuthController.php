@@ -147,6 +147,12 @@ class AuthController extends ApiController
             ]);
         }
 
+        if ($user->status === 'suspended') {
+            throw ValidationException::withMessages([
+                'email' => ['This account has been suspended. Please contact customer support or an administrator.'],
+            ]);
+        }
+
         if ($user->status === 'pending_activation') {
             throw ValidationException::withMessages([
                 'email' => ['This account is pending activation. Please use the onboarding invitation link sent to your email to set up your password.'],

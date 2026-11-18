@@ -15,7 +15,7 @@ interface CmsPageViewProps {
 
 export default function CmsPageView({ page }: CmsPageViewProps) {
   const sections = (page.sections || []).filter((s) => s.is_visible !== false);
-  const hasHeroBanner = sections.length > 0 && sections[0].type === "hero_banner";
+  const hasHeroBanner = sections.some((s) => s.type === "hero_banner");
 
   const { crumbs, jsonLdItems } = buildCmsBreadcrumbs(page);
 

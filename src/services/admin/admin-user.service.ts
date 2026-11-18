@@ -64,6 +64,7 @@ export interface UpdateAdminUserInput {
   name?: string;
   email?: string;
   password?: string;
+  password_confirmation?: string;
   phone?: string;
   status?: "active" | "inactive" | "pending_activation";
   role_slugs?: string[];

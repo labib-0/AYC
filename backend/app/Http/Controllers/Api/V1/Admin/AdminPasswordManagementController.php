@@ -5,35 +5,43 @@ namespace App\Http\Controllers\Api\V1\Admin;
 use App\Http\Controllers\Api\ApiController;
 use App\Models\User;
 use App\Services\Auth\AdminPasswordManagementService;
+use App\Services\Rbac\AdminAuthorizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 /**
- * AdminPasswordManagementController — Super Admin Password Management & Invitation Controller.
+ * AdminPasswordManagementController — Super Admin & Customer Password Management Controller.
  *
- * Dedicated strictly to Super Admin password management actions across Customers, Regular Admins, and Super Admins.
+ * Dedicated to administrative password management actions across Customers, Regular Admins, and Super Admins.
  */
 class AdminPasswordManagementController extends ApiController
 {
     public function __construct(
-        private readonly AdminPasswordManagementService $passwordService
+        private readonly AdminPasswordManagementService $passwordService,
+        private readonly AdminAuthorizationService $authorization
     ) {}
 
     /**
      * POST /api/v1/admin/users/{id}/set-password
      * Direct administrative password change.
-     * Strictly requires Super Admin authority.
+     * Requires Super Admin authority, or 'customer.edit' permission for customer accounts.
      */
     public function setPassword(Request $request, int $id): JsonResponse
     {
         $actor = $request->user();
-        if (! $actor || ! $actor->isSuperAdmin()) {
-            return $this->forbidden('You do not have permission to manage passwords. Only Super Administrators can perform this action.');
-        }
-
         $target = User::find($id);
         if (! $target) {
             return $this->notFound('User account not found');
+        }
+
+        if ($target->isCustomer()) {
+            if (! $actor || (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'customer.edit'))) {
+                return $this->forbidden('You do not have permission to manage customer passwords.');
+            }
+        } else {
+            if (! $actor || ! $actor->isSuperAdmin()) {
+                return $this->forbidden('You do not have permission to manage passwords. Only Super Administrators can perform this action.');
+            }
         }
 
         $validated = $request->validate([
@@ -68,18 +76,24 @@ class AdminPasswordManagementController extends ApiController
     /**
      * POST /api/v1/admin/users/{id}/send-reset-link
      * Initiate a single-use expiring password reset link.
-     * Strictly requires Super Admin authority.
+     * Requires Super Admin authority, or 'customer.edit' permission for customer accounts.
      */
     public function sendResetLink(Request $request, int $id): JsonResponse
     {
         $actor = $request->user();
-        if (! $actor || ! $actor->isSuperAdmin()) {
-            return $this->forbidden('You do not have permission to manage passwords. Only Super Administrators can perform this action.');
-        }
-
         $target = User::find($id);
         if (! $target) {
             return $this->notFound('User account not found');
+        }
+
+        if ($target->isCustomer()) {
+            if (! $actor || (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'customer.edit'))) {
+                return $this->forbidden('You do not have permission to manage customer passwords.');
+            }
+        } else {
+            if (! $actor || ! $actor->isSuperAdmin()) {
+                return $this->forbidden('You do not have permission to manage passwords. Only Super Administrators can perform this action.');
+            }
         }
 
         $validated = $request->validate([

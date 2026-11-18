@@ -39,7 +39,12 @@ class RfqController extends ApiController
             return $this->unauthorized('Authentication required to view RFQs');
         }
 
-        $query = Quote::with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation']);
+        $statusParam = strtoupper((string) $request->input('status', ''));
+        $isTrashQuery = in_array($statusParam, ['DELETED', 'TRASH', 'TRASHED'], true) || $request->boolean('trashed');
+
+        $query = $isTrashQuery
+            ? Quote::onlyTrashed()->with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation'])
+            : Quote::with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation']);
 
         // Customer access isolation: Customers see only their own RFQs
         if (!$user->isAdmin()) {
@@ -49,8 +54,8 @@ class RfqController extends ApiController
             });
         }
 
-        // Status Filter
-        if ($request->filled('status') && $request->input('status') !== 'all') {
+        // Status Filter (only apply if not a trash query)
+        if (! $isTrashQuery && $request->filled('status') && $request->input('status') !== 'all') {
             $statusFilter = strtoupper($request->input('status'));
             if ($statusFilter === 'PENDING') {
                 $query->whereIn('status', ['PENDING', 'SUBMITTED', 'RFQ_RECEIVED', 'UNDER_REVIEW', 'NEED_INFORMATION']);
@@ -955,7 +960,7 @@ class RfqController extends ApiController
 
     /**
      * DELETE /api/v1/rfq/{id} or /api/v1/rfqs/{id}
-     * Permanently delete an RFQ and its associated items and messages.
+     * Soft delete an RFQ while strictly preserving items, messages, attachments, quotations, and timestamps.
      */
     public function destroy(Request $request, int|string $id): JsonResponse
     {
@@ -971,11 +976,8 @@ class RfqController extends ApiController
             return $this->notFound('RFQ not found');
         }
 
-        DB::transaction(function () use ($rfq) {
-            $rfq->items()->delete();
-            $rfq->messages()->delete();
-            $rfq->delete();
-        });
+        // Soft-delete the quote without deleting associated items or messages
+        $rfq->delete();
 
         ActivityLogger::log('rfq.deleted', null, [
             'rfq_number' => $rfq->rfq_number,
@@ -983,6 +985,48 @@ class RfqController extends ApiController
             'deleted_by' => $user->name,
         ]);
 
-        return $this->success(null, 'RFQ deleted successfully');
+        return $this->success(null, 'RFQ moved to trash successfully');
+    }
+
+    /**
+     * POST /api/v1/rfqs/{id}/restore
+     * Restore a soft-deleted RFQ from Trash.
+     */
+    public function restore(Request $request, int|string $id): JsonResponse
+    {
+        $user = $request->user() ?: auth('sanctum')->user();
+        if (!$user || !$user->isAdmin()) {
+            return $this->forbidden('Only administrators can restore RFQs.');
+        }
+
+        $query = Quote::onlyTrashed();
+        $rfq = is_numeric($id) ? $query->find((int) $id) : $query->where('rfq_number', $id)->first();
+
+        if (!$rfq) {
+            return $this->notFound('Deleted RFQ not found in trash');
+        }
+
+        $rfq->restore();
+
+        ActivityLogger::log('rfq.restored', null, [
+            'rfq_number'  => $rfq->rfq_number,
+            'id'          => $rfq->id,
+            'restored_by' => $user->name,
+        ]);
+
+        return $this->success(
+            new RfqResource($rfq->load(['items.attachments', 'items.product.images', 'messages', 'latestQuotation'])),
+            "RFQ '{$rfq->rfq_number}' has been successfully restored"
+        );
+    }
+
+    /**
+     * GET /api/v1/rfqs/deleted
+     * List all soft-deleted RFQs (Trash view).
+     */
+    public function deleted(Request $request): JsonResponse
+    {
+        $request->merge(['status' => 'DELETED']);
+        return $this->index($request);
     }
 }

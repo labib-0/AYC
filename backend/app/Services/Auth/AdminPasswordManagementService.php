@@ -57,6 +57,31 @@ class AdminPasswordManagementService
     }
 
     /**
+     * Assert that the actor is authorized to manage passwords for the target account.
+     * Super Admin can manage any account.
+     * Administrators with 'customer.edit' permission can manage customer accounts.
+     *
+     * @throws AuthorizationException
+     */
+    public function assertCanManagePassword(User $actor, User $target): void
+    {
+        if ($target->isCustomer()) {
+            if (! $actor->isSuperAdmin() && ! $this->authorization->can($actor, 'customer.edit')) {
+                throw new AuthorizationException(
+                    'Forbidden: You do not have permission to manage customer passwords.'
+                );
+            }
+            return;
+        }
+
+        if (! $actor->isSuperAdmin()) {
+            throw new AuthorizationException(
+                'Forbidden: Only Super Administrators are authorized to access password management controls.'
+            );
+        }
+    }
+
+    /**
      * Validate target account constraints and safeguard the last active Super Admin.
      *
      * @throws ValidationException
@@ -117,7 +142,7 @@ class AdminPasswordManagementService
         ?string $reason = null,
         bool $confirmSuperAdmin = false
     ): array {
-        $this->assertSuperAdmin($actor);
+        $this->assertCanManagePassword($actor, $target);
         $this->assertTargetManageable($actor, $target, $reason, $confirmSuperAdmin);
 
         if (strlen($newPassword) < 8) {
@@ -191,7 +216,7 @@ class AdminPasswordManagementService
         ?string $reason = null,
         bool $confirmSuperAdmin = false
     ): array {
-        $this->assertSuperAdmin($actor);
+        $this->assertCanManagePassword($actor, $target);
         $this->assertTargetManageable($actor, $target, $reason, $confirmSuperAdmin);
 
         if ($target->status === 'inactive') {

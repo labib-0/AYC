@@ -15,6 +15,8 @@ export interface RfqTableProps {
   hasFilters: boolean;
   onResetFilters: () => void;
   detailBaseUrl?: string;
+  onDeleteRfq?: (rfq: RfqRecord) => void;
+  onRestoreRfq?: (rfq: RfqRecord) => void;
 }
 
 export default function RfqTable({
@@ -26,6 +28,8 @@ export default function RfqTable({
   hasFilters,
   onResetFilters,
   detailBaseUrl = "/ayc/rfq",
+  onDeleteRfq,
+  onRestoreRfq,
 }: RfqTableProps) {
   const { can } = useAdminAuth();
 
@@ -138,6 +142,8 @@ export default function RfqTable({
                   key={rfq.id}
                   rfq={rfq}
                   detailBaseUrl={detailBaseUrl}
+                  onDeleteRfq={onDeleteRfq}
+                  onRestoreRfq={onRestoreRfq}
                 />
               ))}
             </tbody>

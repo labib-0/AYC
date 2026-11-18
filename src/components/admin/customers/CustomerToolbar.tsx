@@ -1,9 +1,11 @@
 import React from "react";
-import { Search, X } from "lucide-react";
+import { Search, X, Trash2 } from "lucide-react";
 
 export interface CustomerToolbarProps {
   search: string;
   onSearchChange: (val: string) => void;
+  statusFilter?: string;
+  onStatusFilterChange?: (status: string) => void;
   onResetFilters: () => void;
   totalFiltered: number;
 }
@@ -11,13 +13,22 @@ export interface CustomerToolbarProps {
 export default function CustomerToolbar({
   search,
   onSearchChange,
+  statusFilter = "all",
+  onStatusFilterChange,
   onResetFilters,
   totalFiltered,
 }: CustomerToolbarProps) {
-  const hasActiveFilters = search.trim() !== "";
+  const hasActiveFilters = search.trim() !== "" || (statusFilter !== "all" && statusFilter !== "");
+
+  const filterOptions = [
+    { id: "all", label: "All" },
+    { id: "active", label: "Active" },
+    { id: "suspended", label: "Suspended" },
+    { id: "deleted", label: "Trash" },
+  ];
 
   return (
-    <div className="bg-card border border-border/70 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-3">
+    <div className="bg-card border border-border/70 rounded-2xl p-4 shadow-xs flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
       {/* Search Input */}
       <div className="relative flex-1 w-full">
         <Search
@@ -43,6 +54,31 @@ export default function CustomerToolbar({
           </button>
         )}
       </div>
+
+      {/* Status Filter Pills */}
+      {onStatusFilterChange && (
+        <div className="flex items-center gap-1 bg-secondary/50 p-1 rounded-xl border border-border shrink-0 self-start md:self-auto">
+          {filterOptions.map((opt) => {
+            const isActive = statusFilter === opt.id || (opt.id === "all" && !statusFilter);
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => onStatusFilterChange(opt.id)}
+                className={`px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  isActive
+                    ? "bg-card text-foreground shadow-xs border border-border/80"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+                id={`tab-customer-filter-${opt.id}`}
+              >
+                {opt.id === "deleted" && <Trash2 size={11} />}
+                <span>{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {/* Right Controls */}
       <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end shrink-0">

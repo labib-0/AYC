@@ -1,5 +1,5 @@
 import React from "react";
-import { Clock, CheckCircle2, XCircle } from "lucide-react";
+import { Clock, CheckCircle2, XCircle, Trash2 } from "lucide-react";
 
 export interface RfqStatusBadgeProps {
   status: string;
@@ -38,6 +38,8 @@ export default function RfqStatusBadge({
   size = "md",
   showIcon = true,
 }: RfqStatusBadgeProps) {
+  const sUpper = (status || "").toUpperCase();
+  const isDeleted = sUpper === "DELETED" || sUpper === "TRASH" || sUpper === "TRASHED";
   const approved = isRfqApproved(status);
   const rejected = isRfqRejected(status);
 
@@ -46,7 +48,12 @@ export default function RfqStatusBadge({
   let icon = <Clock size={size === "sm" ? 11 : 13} className="text-amber-600 dark:text-amber-400 shrink-0" />;
   let dataStatus = "PENDING";
 
-  if (approved) {
+  if (isDeleted) {
+    colorClasses = "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30";
+    label = "Deleted";
+    icon = <Trash2 size={size === "sm" ? 11 : 13} className="text-rose-600 dark:text-rose-400 shrink-0" />;
+    dataStatus = "DELETED";
+  } else if (approved) {
     colorClasses = "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30";
     label = "RFQ Approved";
     icon = <CheckCircle2 size={size === "sm" ? 11 : 13} className="text-emerald-600 dark:text-emerald-400 shrink-0" />;

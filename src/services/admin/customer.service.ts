@@ -8,6 +8,7 @@ export interface CustomerRecord {
   name: string;
   email: string;
   role: string;
+  status?: "active" | "inactive" | "suspended" | string;
   phone?: string;
   company_name?: string;
   tax_id?: string;
@@ -16,6 +17,7 @@ export interface CustomerRecord {
   quotes_count: number;
   total_spent: number;
   created_at: string;
+  deleted_at?: string | null;
 }
 
 export interface CustomerAddressItem {
@@ -76,6 +78,7 @@ export interface CustomerQueryParams {
   page?: number;
   per_page?: number | string;
   search?: string;
+  status?: string;
   sort?: string;
   direction?: "asc" | "desc";
 }
@@ -360,6 +363,90 @@ export class AdminCustomerService {
       throw new Error("Cannot delete administrator via customer service.");
     }
     return mockStore.deleteUser(id);
+  }
+
+  /**
+   * Suspend customer account and revoke all active tokens immediately.
+   */
+  async suspendCustomer(id: number | string, reason?: string): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/customers/${id}/suspend`, { reason });
+      return res?.data || res;
+    }
+    const user = mockStore.getUserById(id);
+    if (user) {
+      (user as any).status = "suspended";
+    }
+    return { success: true };
+  }
+
+  /**
+   * Reactivate a suspended customer account.
+   */
+  async unsuspendCustomer(id: number | string): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/customers/${id}/unsuspend`);
+      return res?.data || res;
+    }
+    const user = mockStore.getUserById(id);
+    if (user) {
+      (user as any).status = "active";
+    }
+    return { success: true };
+  }
+
+  /**
+   * Restore a soft-deleted customer from Trash.
+   */
+  async restoreCustomer(id: number | string): Promise<any> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/customers/${id}/restore`);
+      return res?.data || res;
+    }
+    return { success: true };
+  }
+
+  /**
+   * Retrieve list of soft-deleted customers (Trash view).
+   */
+  async getDeletedCustomers(params?: CustomerQueryParams): Promise<{
+    data: CustomerRecord[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number | string;
+  }> {
+    if (!isFrontendOnly()) {
+      try {
+        const res = await apiClient.get<any>("/admin/customers/deleted", { params: params as any });
+        const data = res?.data || res;
+        if (Array.isArray(data)) {
+          return {
+            data,
+            current_page: 1,
+            last_page: 1,
+            total: data.length,
+            per_page: params?.per_page ?? 20,
+          };
+        }
+        return {
+          data: data?.data || [],
+          current_page: data?.current_page || 1,
+          last_page: data?.last_page || 1,
+          total: data?.total || 0,
+          per_page: data?.per_page || params?.per_page || 20,
+        };
+      } catch (err) {
+        console.warn("Deleted customers fetch failed:", err);
+      }
+    }
+    return {
+      data: [],
+      current_page: 1,
+      last_page: 1,
+      total: 0,
+      per_page: params?.per_page ?? 20,
+    };
   }
 
   /**

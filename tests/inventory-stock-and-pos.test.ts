@@ -54,22 +54,22 @@ test("Prompt 2 Suite: Inventory Stock Adjustment & POS Functional Repairs", asyn
 
   await t.test("1.4 Live preview calculation for Add and Deduct operations", () => {
     const currentStock = 2850;
+    const calcProjected = (stock: number, delta: number, sign: "+" | "-") =>
+      sign === "+" ? stock + delta : stock - delta;
 
     // Add 50
     const addDelta = 50;
-    const addSign = "+";
-    const addProjected = addSign === "+" ? currentStock + addDelta : currentStock - addDelta;
+    const addProjected = calcProjected(currentStock, addDelta, "+");
     assert.strictEqual(addProjected, 2900, "2,850 + 50 must equal 2,900");
 
     // Deduct 50
     const deductDelta = 50;
-    const deductSign = "-";
-    const deductProjected = deductSign === "+" ? currentStock + deductDelta : currentStock - deductDelta;
+    const deductProjected = calcProjected(currentStock, deductDelta, "-");
     assert.strictEqual(deductProjected, 2800, "2,850 - 50 must equal 2,800");
 
     // Deduct exceeding current stock
     const excessDelta = 3000;
-    const excessProjected = deductSign === "+" ? currentStock + excessDelta : currentStock - excessDelta;
+    const excessProjected = calcProjected(currentStock, excessDelta, "-");
     assert.strictEqual(excessProjected, -150, "2,850 - 3,000 equals -150");
     const isInvalidNegative = excessProjected < 0;
     assert.strictEqual(isInvalidNegative, true, "Negative projected stock must be flagged as invalid");

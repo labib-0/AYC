@@ -431,6 +431,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:product.view');
 
         // Admin RFQ Management & Messaging
+        Route::get('/rfqs/deleted', [RfqController::class, 'deleted'])
+            ->middleware('permission:rfq.view');
         Route::get('/rfqs', [RfqController::class, 'index'])
             ->middleware('permission:rfq.view');
         Route::get('/rfqs/{id}', [RfqController::class, 'show'])
@@ -449,6 +451,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             $request->merge(['status' => 'REJECTED']);
             return app(RfqController::class)->updateStatus($request, $id);
         })->middleware('permission:rfq.reject');
+        Route::post('/rfqs/{id}/restore', [RfqController::class, 'restore'])
+            ->middleware('permission:rfq.update_status');
         Route::get('/rfqs/{id}/messages', [RfqController::class, 'getMessages'])
             ->middleware('permission:rfq.message.view');
         Route::post('/rfqs/{id}/messages', [RfqController::class, 'addMessage'])
@@ -511,14 +515,26 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         // Customer & Account Management (Customers Only)
         Route::get('/customers/summary', [AdminCustomerController::class, 'summary'])
             ->middleware('permission:customer.view');
+        Route::get('/customers/deleted', [AdminCustomerController::class, 'deleted'])
+            ->middleware('permission:customer.view');
         Route::get('/customers', [AdminCustomerController::class, 'index'])
             ->middleware('permission:customer.view');
         Route::get('/customers/{id}', [AdminCustomerController::class, 'show'])
             ->middleware('permission:customer.view');
         Route::put('/customers/{id}', [AdminCustomerController::class, 'update'])
             ->middleware('permission:customer.edit');
+        Route::post('/customers/{id}/suspend', [AdminCustomerController::class, 'suspend'])
+            ->middleware('permission:customer.edit');
+        Route::post('/customers/{id}/unsuspend', [AdminCustomerController::class, 'unsuspend'])
+            ->middleware('permission:customer.edit');
+        Route::post('/customers/{id}/restore', [AdminCustomerController::class, 'restore'])
+            ->middleware('permission:customer.delete');
         Route::delete('/customers/{id}', [AdminCustomerController::class, 'destroy'])
             ->middleware('permission:customer.delete');
+        Route::post('/customers/{id}/set-password', [AdminPasswordManagementController::class, 'setPassword'])
+            ->middleware('permission:customer.edit');
+        Route::post('/customers/{id}/send-reset-link', [AdminPasswordManagementController::class, 'sendResetLink'])
+            ->middleware('permission:customer.edit');
 
         // Dedicated Administrator Management (System Management Accounts Only)
         Route::get('/users', [AdminUserController::class, 'index'])
@@ -567,8 +583,6 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/administrators/{id}/impersonate', [AdminImpersonationController::class, 'impersonate']);
             Route::post('/impersonation/exit', [AdminImpersonationController::class, 'exit']);
             Route::get('/impersonation/status', [AdminImpersonationController::class, 'status']);
-            Route::post('/customers/{id}/set-password', [AdminPasswordManagementController::class, 'setPassword']);
-            Route::post('/customers/{id}/send-reset-link', [AdminPasswordManagementController::class, 'sendResetLink']);
         });
 
         // Order Management & Transitions

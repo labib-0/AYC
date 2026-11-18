@@ -43,8 +43,16 @@ export function HeroBannerEditor({ data, onChange }: HeroBannerEditorProps) {
           <input
             id="hero-headline-input"
             type="text"
-            value={data.title || ""}
-            onChange={(e) => updateField("title", e.target.value)}
+            value={data.title || (data as any).headline || (data as any).heading || ""}
+            onChange={(e) => {
+              const val = e.target.value;
+              onChange({
+                ...data,
+                title: val,
+                headline: val,
+                heading: val,
+              } as any);
+            }}
             placeholder="e.g. Direct From Dhaka Garment Hub"
             className="w-full px-3 py-2 text-xs border border-zinc-200 rounded-md focus:outline-none focus:ring-1 focus:ring-black bg-white"
           />
@@ -79,8 +87,16 @@ export function HeroBannerEditor({ data, onChange }: HeroBannerEditorProps) {
 
       {/* Subheadline / Description (WYSIWYG Rich Text Editor) */}
       <HeroBannerRichTextEditor
-        value={data.subtitle || ""}
-        onChange={(val) => updateField("subtitle", val)}
+        value={data.subtitle || (data as any).subheadline || (data as any).description || (data as any).content || ""}
+        onChange={(val) => {
+          onChange({
+            ...data,
+            subtitle: val,
+            subheadline: val,
+            description: val,
+            content: val,
+          } as any);
+        }}
         label="Subheadline / Description"
         placeholder="e.g. Export-grade knitwear, woven garments, and custom private label manufacturing."
       />

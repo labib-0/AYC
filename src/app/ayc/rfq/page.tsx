@@ -17,6 +17,7 @@ import { DateFilterPreset } from "@/components/admin/orders/OrderDateFilter";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
+import { Trash2, AlertTriangle, X } from "lucide-react";
 
 export default function AdminRfqPage() {
   // Data State
@@ -41,6 +42,10 @@ export default function AdminRfqPage() {
   const [dateTo, setDateTo] = useState<string | undefined>(undefined);
   const [sortBy, setSortBy] = useState("created_at");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+
+  // RFQ Deletion State
+  const [rfqToDelete, setRfqToDelete] = useState<RfqRecord | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   // Sync initial filters from URL params if present
   useEffect(() => {
@@ -166,6 +171,38 @@ export default function AdminRfqPage() {
     setPage(1);
   };
 
+  const handleDeleteConfirm = async () => {
+    if (!rfqToDelete) return;
+    setIsDeleting(true);
+
+    try {
+      await adminRfqService.deleteRfq(rfqToDelete.id);
+      addToast(
+        "success",
+        `RFQ "${rfqToDelete.rfqNumber}" was moved to trash. Items, quotations, and messages remain securely preserved.`
+      );
+      setRfqToDelete(null);
+      await loadData(true);
+    } catch (err: unknown) {
+      addToast(
+        "error",
+        (err as Error)?.message || "Failed to delete RFQ."
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const handleRestoreRfq = async (rfq: RfqRecord) => {
+    try {
+      await adminRfqService.restoreRfq(rfq.id);
+      addToast("success", `RFQ "${rfq.rfqNumber}" has been restored successfully.`);
+      await loadData(true);
+    } catch (err: unknown) {
+      addToast("error", (err as Error)?.message || "Failed to restore RFQ.");
+    }
+  };
+
   const handleResetFilters = () => {
     setSearch("");
     setStatus("all");
@@ -227,6 +264,8 @@ export default function AdminRfqPage() {
           hasFilters={hasFilters}
           onResetFilters={handleResetFilters}
           detailBaseUrl="/ayc/rfq"
+          onDeleteRfq={(r) => setRfqToDelete(r)}
+          onRestoreRfq={handleRestoreRfq}
         />
 
         {/* 5. Pagination */}
@@ -243,6 +282,75 @@ export default function AdminRfqPage() {
             }}
             isLoading={loading}
           />
+        )}
+
+        {/* 5.1 Delete RFQ Modal */}
+        {rfqToDelete && (
+          <div
+            className="fixed inset-0 z-50 bg-background/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in-0"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-rfq-dialog-title"
+          >
+            <div className="bg-card border border-border rounded-3xl p-6 sm:p-8 max-w-md w-full shadow-2xl space-y-5 animate-in zoom-in-95">
+              <div className="flex items-center justify-between pb-3 border-b border-border">
+                <div className="flex items-center gap-2 text-destructive">
+                  <Trash2 size={18} />
+                  <h3
+                    id="delete-rfq-dialog-title"
+                    className="font-bold text-base uppercase tracking-tight text-foreground"
+                  >
+                    Delete RFQ
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRfqToDelete(null)}
+                  disabled={isDeleting}
+                  className="p-1 rounded-lg text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  title="Close"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs leading-relaxed text-muted-foreground">
+                <p>
+                  Are you sure you want to move RFQ{" "}
+                  <strong className="text-foreground">{rfqToDelete.rfqNumber}</strong> from{" "}
+                  <strong className="text-foreground">{rfqToDelete.buyerName}</strong> to the Trash?
+                </p>
+
+                <div className="p-3 rounded-2xl bg-secondary/40 border border-border/80 flex items-start gap-2 text-[11px] text-foreground">
+                  <AlertTriangle size={15} className="shrink-0 text-amber-500 mt-0.5" />
+                  <span>
+                    This soft-deletes the RFQ record. All line items, reference images, customer attachments, commercial quotations, and chat messages are securely preserved and can be restored at any time.
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-border">
+                <button
+                  type="button"
+                  onClick={() => setRfqToDelete(null)}
+                  disabled={isDeleting}
+                  className="px-4 py-2 rounded-full border border-border text-xs font-bold uppercase tracking-wider hover:bg-secondary transition-colors cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDeleteConfirm}
+                  disabled={isDeleting}
+                  className="px-5 py-2 rounded-full bg-destructive text-destructive-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-40 transition-opacity shadow-sm cursor-pointer flex items-center gap-1.5"
+                  id="btn-confirm-delete-rfq"
+                >
+                  <Trash2 size={13} />
+                  <span>{isDeleting ? "Moving to Trash..." : "Move to Trash"}</span>
+                </button>
+              </div>
+            </div>
+          </div>
         )}
 
         {/* 6. Toast Alerts */}

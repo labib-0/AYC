@@ -1,21 +1,54 @@
 import React from "react";
-import { CheckCircle2, Clock, XCircle, Shield, Briefcase, User as UserIcon, Award } from "lucide-react";
+import { CheckCircle2, Clock, XCircle, Shield, Briefcase, User as UserIcon, Award, Ban, Trash2 } from "lucide-react";
 
 export interface CustomerStatusBadgeProps {
-  type: "b2b" | "role";
-  value: string;
+  type?: "b2b" | "role" | "account_status";
+  value?: string;
+  status?: string;
   size?: "sm" | "md";
   showIcon?: boolean;
 }
 
 export default function CustomerStatusBadge({
-  type,
+  type = "account_status",
   value,
+  status,
   size = "md",
   showIcon = true,
 }: CustomerStatusBadgeProps) {
-  const val = (value || "").toLowerCase();
+  const rawVal = (status || value || "active").toLowerCase();
   const paddingClass = size === "sm" ? "px-2 py-0.5 text-[10px]" : "px-2.5 py-1 text-xs";
+
+  if (type === "account_status") {
+    let colorClasses = "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30";
+    let icon = <CheckCircle2 size={size === "sm" ? 11 : 13} />;
+    let label = "Active";
+
+    if (rawVal === "suspended") {
+      colorClasses = "bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/30";
+      icon = <Ban size={size === "sm" ? 11 : 13} />;
+      label = "Suspended";
+    } else if (rawVal === "deleted" || rawVal === "trashed") {
+      colorClasses = "bg-rose-500/15 text-rose-700 dark:text-rose-400 border-rose-500/30";
+      icon = <Trash2 size={size === "sm" ? 11 : 13} />;
+      label = "Deleted";
+    } else if (rawVal === "inactive") {
+      colorClasses = "bg-zinc-500/15 text-zinc-700 dark:text-zinc-400 border-zinc-500/30";
+      icon = <Clock size={size === "sm" ? 11 : 13} />;
+      label = "Inactive";
+    }
+
+    return (
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full font-bold uppercase tracking-wider border shrink-0 ${paddingClass} ${colorClasses}`}
+      >
+        {showIcon && icon}
+        <span>{label}</span>
+      </span>
+    );
+  }
+
+  const val = rawVal;
 
   if (type === "b2b") {
     let colorClasses = "bg-secondary text-foreground border-border";

@@ -10,9 +10,9 @@ interface RichTextSectionProps {
 
 export default function RichTextSection({ data }: RichTextSectionProps) {
   const safeData = data || {};
-  const heading = safeData.heading || (safeData as any).title;
-  const subheading = safeData.subheading || (safeData as any).subtitle;
-  const content = safeData.content || "";
+  const heading = safeData.heading || (safeData as any).title || (safeData as any).headline;
+  const subheading = safeData.subheading || (safeData as any).subtitle || (safeData as any).subheadline;
+  const content = safeData.content || (safeData as any).body || (safeData as any).text || (safeData as any).description || "";
   const maxWidth = safeData.maxWidth || "normal";
 
   const maxWidthClass = {

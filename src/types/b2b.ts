@@ -288,6 +288,9 @@ export interface RfqRecord {
   approvalNote?: string;
   approvedBy?: string;
   approvedAt?: string;
+  deletedAt?: string | null;
+  deleted_at?: string | null;
+  is_deleted?: boolean;
 }
 
 export type QuotationStatus = 

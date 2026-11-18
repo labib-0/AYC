@@ -16,6 +16,9 @@ export interface CustomerTableProps {
   detailBaseUrl?: string;
   onDeleteCustomer?: (customer: CustomerRecord) => void;
   onManagePassword?: (customer: CustomerRecord) => void;
+  onSuspendCustomer?: (customer: CustomerRecord) => void;
+  onUnsuspendCustomer?: (customer: CustomerRecord) => void;
+  onRestoreCustomer?: (customer: CustomerRecord) => void;
 }
 
 export default function CustomerTable({
@@ -29,6 +32,9 @@ export default function CustomerTable({
   detailBaseUrl = "/ayc/customers",
   onDeleteCustomer,
   onManagePassword,
+  onSuspendCustomer,
+  onUnsuspendCustomer,
+  onRestoreCustomer,
 }: CustomerTableProps) {
   const { can } = useAdminAuth();
   // Error State
@@ -127,6 +133,7 @@ export default function CustomerTable({
               <tr className="border-b border-border/60 bg-secondary/20 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
                 <th className="py-3 px-4">Customer</th>
                 <th className="py-3 px-3">Email</th>
+                <th className="py-3 px-3">Status</th>
                 <th className="py-3 px-3">Company</th>
                 <th className="py-3 px-3 text-right">Orders</th>
                 <th className="py-3 px-3 text-right">Total Spent</th>
@@ -142,6 +149,9 @@ export default function CustomerTable({
                   detailBaseUrl={detailBaseUrl}
                   onDeleteCustomer={onDeleteCustomer}
                   onManagePassword={onManagePassword}
+                  onSuspendCustomer={onSuspendCustomer}
+                  onUnsuspendCustomer={onUnsuspendCustomer}
+                  onRestoreCustomer={onRestoreCustomer}
                 />
               ))}
             </tbody>

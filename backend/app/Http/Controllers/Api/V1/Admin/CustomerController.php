@@ -53,9 +53,25 @@ class CustomerController extends ApiController
      */
     public function index(Request $request): JsonResponse
     {
-        // Strictly filter to customer accounts only. Administrators must never appear here.
-        $query = User::where('role', User::ROLE_CUSTOMER)
-            ->withCount('orders')
+        $status = strtolower($request->input('status', 'all'));
+
+        // If explicitly requesting deleted/trash customers
+        if ($status === 'deleted' || $status === 'trash') {
+            $query = User::onlyTrashed()->where('role', User::ROLE_CUSTOMER);
+        } else {
+            // Strictly filter to active/non-deleted customer accounts only. Administrators must never appear here.
+            $query = User::where('role', User::ROLE_CUSTOMER);
+
+            if ($status === 'suspended') {
+                $query->where('status', 'suspended');
+            } elseif ($status === 'active') {
+                $query->where(function ($q) {
+                    $q->whereNull('status')->orWhere('status', 'active');
+                });
+            }
+        }
+
+        $query->withCount('orders')
             ->withSum(['orders as total_spent' => function ($q) {
                 $q->where('payment_status', 'paid')->orWhere('status', 'delivered');
             }], 'total_amount');
@@ -94,12 +110,14 @@ class CustomerController extends ApiController
                 'name' => $user->name,
                 'email' => $user->email,
                 'role' => $user->role,
+                'status' => $user->status ?? 'active',
                 'phone' => $user->phone,
                 'company_name' => $user->company_name,
                 'avatar_url' => $user->avatar_url,
                 'orders_count' => (int) $user->orders_count,
                 'total_spent' => $canViewSpending ? round((float) ($user->total_spent ?? 0), 2) : null,
                 'created_at' => $user->created_at?->toISOString(),
+                'deleted_at' => $user->deleted_at?->toISOString(),
             ];
         });
 
@@ -193,6 +211,7 @@ class CustomerController extends ApiController
             'name' => $user->name,
             'email' => $user->email,
             'role' => $user->role,
+            'status' => $user->status ?? 'active',
             'phone' => $user->phone,
             'company_name' => $user->company_name,
             'tax_id' => $user->tax_id,
@@ -206,6 +225,7 @@ class CustomerController extends ApiController
             'recent_quotes' => $user->quotes,
             'created_at' => $user->created_at?->toISOString(),
             'updated_at' => $user->updated_at?->toISOString(),
+            'deleted_at' => $user->deleted_at?->toISOString(),
         ];
 
         return $this->success($data, 'Customer details retrieved');
@@ -254,20 +274,203 @@ class CustomerController extends ApiController
     }
 
     /**
-     * DELETE /api/v1/admin/customers/{id}
-     * Soft delete customer account while preserving historical order and transaction records.
+     * POST /api/v1/admin/customers/{id}/suspend
+     * Suspend a customer account and immediately revoke all active sessions and access tokens.
      */
-    public function destroy(Request $request, int $id): JsonResponse
+    public function suspend(Request $request, int $id): JsonResponse
     {
+        $admin = $request->user();
+        if (! $admin || (! $admin->isSuperAdmin() && ! $this->authorization->can($admin, 'customer.edit'))) {
+            return $this->forbidden('You do not have permission to suspend customers.');
+        }
+
         $user = User::where('role', User::ROLE_CUSTOMER)->find($id);
-        if (!$user) {
+        if (! $user) {
             return $this->notFound('Customer not found');
         }
 
+        $reason = $request->input('reason', 'Administrative suspension');
+        $user->status = 'suspended';
+        $user->save();
+
+        // Immediately revoke all Sanctum tokens
+        $user->tokens()->delete();
+
+        ActivityLogger::log('customer.suspended', $user, [
+            'customer_id'  => $user->id,
+            'email'        => $user->email,
+            'reason'       => $reason,
+            'suspended_by' => $admin->name,
+        ], $admin);
+
+        return $this->success([
+            'id'         => $user->id,
+            'name'       => $user->name,
+            'email'      => $user->email,
+            'status'     => $user->status,
+            'updated_at' => $user->updated_at?->toISOString(),
+        ], "Customer '{$user->name}' has been suspended successfully");
+    }
+
+    /**
+     * POST /api/v1/admin/customers/{id}/unsuspend
+     * Reactivate a suspended customer account.
+     */
+    public function unsuspend(Request $request, int $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (! $admin || (! $admin->isSuperAdmin() && ! $this->authorization->can($admin, 'customer.edit'))) {
+            return $this->forbidden('You do not have permission to reactivate customers.');
+        }
+
+        $user = User::where('role', User::ROLE_CUSTOMER)->find($id);
+        if (! $user) {
+            return $this->notFound('Customer not found');
+        }
+
+        $user->status = 'active';
+        $user->save();
+
+        ActivityLogger::log('customer.unsuspended', $user, [
+            'customer_id'    => $user->id,
+            'email'          => $user->email,
+            'unsuspended_by' => $admin->name,
+        ], $admin);
+
+        return $this->success([
+            'id'         => $user->id,
+            'name'       => $user->name,
+            'email'      => $user->email,
+            'status'     => $user->status,
+            'updated_at' => $user->updated_at?->toISOString(),
+        ], "Customer '{$user->name}' has been reactivated successfully");
+    }
+
+    /**
+     * GET /api/v1/admin/customers/deleted
+     * List all soft-deleted customers (Trash view).
+     */
+    public function deleted(Request $request): JsonResponse
+    {
+        $admin = $request->user();
+        if (! $admin || (! $admin->isSuperAdmin() && ! $this->authorization->can($admin, 'customer.view'))) {
+            return $this->forbidden('You do not have permission to view deleted customers.');
+        }
+
+        $query = User::onlyTrashed()
+            ->where('role', User::ROLE_CUSTOMER)
+            ->withCount('orders')
+            ->withSum(['orders as total_spent' => function ($q) {
+                $q->where('payment_status', 'paid')->orWhere('status', 'delivered');
+            }], 'total_amount');
+
+        if ($request->filled('search')) {
+            $search = $request->input('search');
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($search, $likeOp) {
+                $q->where('name', $likeOp, "%{$search}%")
+                  ->orWhere('email', $likeOp, "%{$search}%")
+                  ->orWhere('phone', $likeOp, "%{$search}%")
+                  ->orWhere('company_name', $likeOp, "%{$search}%");
+            });
+        }
+
+        $query->orderBy('deleted_at', 'desc');
+
+        $perPage = min((int) $request->input('per_page', 20), 100);
+        $customers = $query->paginate($perPage);
+
+        $canViewSpending = $admin && $this->authorization->can($admin, 'customer.view_spending');
+
+        $customers->getCollection()->transform(function ($user) use ($canViewSpending) {
+            return [
+                'id'           => $user->id,
+                'name'         => $user->name,
+                'email'        => $user->email,
+                'role'         => $user->role,
+                'status'       => $user->status ?? 'active',
+                'phone'        => $user->phone,
+                'company_name' => $user->company_name,
+                'avatar_url'   => $user->avatar_url,
+                'orders_count' => (int) $user->orders_count,
+                'total_spent'  => $canViewSpending ? round((float) ($user->total_spent ?? 0), 2) : null,
+                'created_at'   => $user->created_at?->toISOString(),
+                'deleted_at'   => $user->deleted_at?->toISOString(),
+            ];
+        });
+
+        return $this->success($customers, 'Deleted customers retrieved successfully');
+    }
+
+    /**
+     * POST /api/v1/admin/customers/{id}/restore
+     * Restore a soft-deleted customer while safeguarding email uniqueness and previous status.
+     */
+    public function restore(Request $request, int $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (! $admin || (! $admin->isSuperAdmin() && ! $this->authorization->can($admin, 'customer.delete'))) {
+            return $this->forbidden('You do not have permission to restore customers.');
+        }
+
+        $user = User::onlyTrashed()->where('role', User::ROLE_CUSTOMER)->find($id);
+        if (! $user) {
+            return $this->notFound('Deleted customer not found');
+        }
+
+        // Email uniqueness safeguard: verify another active customer does not claim this email
+        $conflict = User::where('email', $user->email)->whereNull('deleted_at')->exists();
+        if ($conflict) {
+            return $this->error("Cannot restore customer. An active account with email '{$user->email}' already exists.", 422);
+        }
+
+        // Restore preserves existing status (e.g. suspended stays suspended)
+        $user->restore();
+
+        ActivityLogger::log('customer.restored', $user, [
+            'customer_id' => $user->id,
+            'email'       => $user->email,
+            'status'      => $user->status,
+            'restored_by' => $admin->name,
+        ], $admin);
+
+        return $this->success([
+            'id'           => $user->id,
+            'name'         => $user->name,
+            'email'        => $user->email,
+            'role'         => $user->role,
+            'status'       => $user->status ?? 'active',
+            'phone'        => $user->phone,
+            'company_name' => $user->company_name,
+            'updated_at'   => $user->updated_at?->toISOString(),
+        ], "Customer '{$user->name}' has been restored successfully");
+    }
+
+    /**
+     * DELETE /api/v1/admin/customers/{id}
+     * Soft delete customer account while preserving historical order, invoice, and transaction records.
+     */
+    public function destroy(Request $request, int $id): JsonResponse
+    {
+        $admin = $request->user();
+        if (! $admin || (! $admin->isSuperAdmin() && ! $this->authorization->can($admin, 'customer.delete'))) {
+            return $this->forbidden('You do not have permission to delete customers.');
+        }
+
+        $user = User::where('role', User::ROLE_CUSTOMER)->find($id);
+        if (! $user) {
+            return $this->notFound('Customer not found');
+        }
+
+        // Revoke active sessions / tokens
+        $user->tokens()->delete();
+
         ActivityLogger::log('customer.deleted', $user, [
-            'name' => $user->name,
-            'email' => $user->email,
-        ]);
+            'customer_id' => $user->id,
+            'name'        => $user->name,
+            'email'       => $user->email,
+            'deleted_by'  => $admin->name,
+        ], $admin);
 
         $user->delete();
 

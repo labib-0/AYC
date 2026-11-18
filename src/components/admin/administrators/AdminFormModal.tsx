@@ -32,6 +32,7 @@ export default function AdminFormModal({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [phone, setPhone] = useState("");
   const [status, setStatus] = useState<"active" | "inactive" | "pending_activation">("active");
   const [sendInvitation, setSendInvitation] = useState(true);
@@ -65,6 +66,7 @@ export default function AdminFormModal({
       setName(admin.name || "");
       setEmail(admin.email || "");
       setPassword("");
+      setConfirmPassword("");
       setPhone(admin.phone || "");
       setStatus(admin.status || "active");
       const assigned = admin.roles ? admin.roles.map((r) => r.slug) : [];
@@ -77,6 +79,7 @@ export default function AdminFormModal({
       setName("");
       setEmail("");
       setPassword("");
+      setConfirmPassword("");
       setPhone("");
       setStatus("active");
       setSendInvitation(true);
@@ -126,7 +129,18 @@ export default function AdminFormModal({
       return;
     }
 
-    if (!isEditing) {
+    if (isEditing) {
+      if (password.trim()) {
+        if (password.length < 8) {
+          setError("Password must be at least 8 characters long.");
+          return;
+        }
+        if (password !== confirmPassword) {
+          setError("Password confirmation does not match.");
+          return;
+        }
+      }
+    } else {
       if (password.trim() && password.length < 8) {
         setError("Password must be at least 8 characters if provided.");
         return;
@@ -143,6 +157,8 @@ export default function AdminFormModal({
         const payload: UpdateAdminUserInput = {
           name: name.trim(),
           email: email.trim().toLowerCase(),
+          password: password.trim() ? password : undefined,
+          password_confirmation: password.trim() ? confirmPassword : undefined,
           phone: phone.trim() || undefined,
           status: isSelf ? "active" : status,
           role_slugs: isTargetSuper ? undefined : selectedRoleSlugs,
@@ -274,7 +290,7 @@ export default function AdminFormModal({
               </div>
             </div>
 
-            {/* Password (Optional for create with invitation, not shown for edit) */}
+            {/* Password (Optional for create with invitation) */}
             {!isEditing && (
               <div className="space-y-1.5">
                 <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground font-mono block">
@@ -296,6 +312,55 @@ export default function AdminFormModal({
                     : "Password must be at least 8 characters long."}
                 </p>
               </div>
+            )}
+
+            {/* Password Management for Edit Mode */}
+            {isEditing && (
+              <>
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground font-mono block">
+                    New Password (Optional)
+                  </label>
+                  <div className="relative">
+                    <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      type="password"
+                      placeholder="Leave blank to keep unchanged"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      disabled={isTargetSuper && !isCurrentUserSuperAdmin}
+                      className="w-full pl-9 pr-3 py-2 bg-secondary/40 border border-border/80 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-foreground transition-all font-mono disabled:opacity-50"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-extrabold uppercase tracking-wider text-muted-foreground font-mono block">
+                    Confirm New Password
+                  </label>
+                  <div className="relative">
+                    <Lock size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                    <input
+                      type="password"
+                      placeholder="Confirm new password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      disabled={isTargetSuper && !isCurrentUserSuperAdmin}
+                      className="w-full pl-9 pr-3 py-2 bg-secondary/40 border border-border/80 rounded-xl text-xs focus:outline-none focus:ring-1 focus:ring-foreground transition-all font-mono disabled:opacity-50"
+                    />
+                  </div>
+                </div>
+
+                {isTargetSuper && !isCurrentUserSuperAdmin ? (
+                  <div className="sm:col-span-2 text-[10px] text-amber-500 font-mono">
+                    Only Super Administrators can modify credentials for a Super Administrator account.
+                  </div>
+                ) : (
+                  <div className="sm:col-span-2 text-[10px] text-muted-foreground">
+                    Leave password fields blank to keep the administrator&apos;s current password. If entering a new password, it must be at least 8 characters.
+                  </div>
+                )}
+              </>
             )}
 
             {/* Send Onboarding Invitation Toggle for New Administrator */}

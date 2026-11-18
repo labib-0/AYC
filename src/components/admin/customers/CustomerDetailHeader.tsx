@@ -86,13 +86,13 @@ export default function CustomerDetailHeader({
 
       {/* Action Controls */}
       <div className="flex items-center gap-2.5 shrink-0 flex-wrap">
-        {onManagePassword && isSuperAdmin && (
+        {onManagePassword && (isSuperAdmin || can("customer.edit")) && (
           <button
             type="button"
             onClick={onManagePassword}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xs font-bold uppercase tracking-wider transition-colors shadow-xs cursor-pointer"
             id="btn-manage-customer-password"
-            title="Super Admin: Manage Customer Password"
+            title="Manage Customer Password"
           >
             <KeyRound size={13} />
             <span>Manage Password</span>

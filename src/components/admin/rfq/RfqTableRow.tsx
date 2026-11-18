@@ -2,22 +2,27 @@ import React from "react";
 import Link from "next/link";
 import { RfqRecord } from "@/types/b2b";
 import RfqStatusBadge from "./RfqStatusBadge";
-import { Eye } from "lucide-react";
+import { Eye, Trash2, RotateCcw } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 
 export interface RfqTableRowProps {
   rfq: RfqRecord;
   detailBaseUrl?: string;
+  onDeleteRfq?: (rfq: RfqRecord) => void;
+  onRestoreRfq?: (rfq: RfqRecord) => void;
 }
 
 export default function RfqTableRow({
   rfq,
   detailBaseUrl = "/ayc/rfq",
+  onDeleteRfq,
+  onRestoreRfq,
 }: RfqTableRowProps) {
   const { can } = useAdminAuth();
   const customerName = rfq.buyerName || "Guest Buyer";
   const companyName = rfq.companyName || null;
   const totalUnits = (rfq.items || []).reduce((sum, item) => sum + (item.quantity || 0), 0);
+  const isDeleted = Boolean(rfq.is_deleted || rfq.deletedAt || rfq.deleted_at);
 
   const createdDate = rfq.createdAt;
   const formattedDate = createdDate
@@ -31,10 +36,10 @@ export default function RfqTableRow({
   const detailHref = `${detailBaseUrl}/${rfq.id}`;
 
   return (
-    <tr className="border-b border-border/50 hover:bg-secondary/20 transition-colors text-xs">
+    <tr className={`border-b border-border/50 hover:bg-secondary/20 transition-colors text-xs ${isDeleted ? "bg-secondary/10 opacity-75" : ""}`}>
       {/* 1. RFQ # */}
       <td className="py-3 px-4">
-        {can("rfq.view") ? (
+        {can("rfq.view") && !isDeleted ? (
           <Link
             href={detailHref}
             className="font-mono font-bold text-foreground hover:text-primary transition-colors block"
@@ -88,21 +93,53 @@ export default function RfqTableRow({
 
       {/* 6. Status */}
       <td className="py-3 px-4">
-        <RfqStatusBadge status={rfq.status} size="sm" />
+        <RfqStatusBadge status={isDeleted ? "DELETED" : rfq.status} size="sm" />
       </td>
 
       {/* 7. Action */}
       <td className="py-3 px-4 text-right">
-        {can("rfq.view") && (
-          <Link
-            href={detailHref}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card hover:bg-secondary text-foreground text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
-            title="View RFQ details"
-          >
-            <Eye size={12} />
-            <span>View</span>
-          </Link>
-        )}
+        <div className="inline-flex items-center gap-1.5 justify-end">
+          {isDeleted ? (
+            can("rfq.update_status") && onRestoreRfq && (
+              <button
+                type="button"
+                onClick={() => onRestoreRfq(rfq)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+                title="Restore RFQ from trash"
+                id={`btn-restore-rfq-${rfq.id}`}
+              >
+                <RotateCcw size={12} />
+                <span>Restore</span>
+              </button>
+            )
+          ) : (
+            <>
+              {can("rfq.view") && (
+                <Link
+                  href={detailHref}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-border bg-card hover:bg-secondary text-foreground text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+                  title="View RFQ details"
+                >
+                  <Eye size={12} />
+                  <span>View</span>
+                </Link>
+              )}
+
+              {can("rfq.update_status") && onDeleteRfq && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteRfq(rfq)}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-600 dark:text-rose-400 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs"
+                  title="Move RFQ to Trash"
+                  id={`btn-delete-rfq-${rfq.id}`}
+                >
+                  <Trash2 size={12} />
+                  <span className="sr-only sm:not-sr-only">Delete</span>
+                </button>
+              )}
+            </>
+          )}
+        </div>
       </td>
     </tr>
   );

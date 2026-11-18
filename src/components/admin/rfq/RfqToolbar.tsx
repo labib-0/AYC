@@ -98,6 +98,7 @@ export default function RfqToolbar({
           <option value="PENDING">RFQ Pending</option>
           <option value="APPROVED">RFQ Approved</option>
           <option value="REJECTED">RFQ Rejected</option>
+          <option value="DELETED">Trash / Deleted</option>
         </select>
 
         {/* Sort Filter */}

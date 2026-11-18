@@ -145,6 +145,9 @@ export function mapBackendQuoteToRfq(q: any): RfqRecord {
     approvalNote: approvalNote || undefined,
     approvedBy: approvedBy || undefined,
     approvedAt: approvedAt || undefined,
+    deletedAt: q.deleted_at || q.deletedAt || null,
+    deleted_at: q.deleted_at || q.deletedAt || null,
+    is_deleted: Boolean(q.deleted_at || q.deletedAt),
   };
 }
 
@@ -375,7 +378,7 @@ export class AdminRfqService {
   }
 
   /**
-   * Permanently delete an RFQ
+   * Soft delete an RFQ (moves to Trash while preserving items, messages, and quotations)
    */
   async deleteRfq(id: string | number): Promise<boolean> {
     if (!isFrontendOnly()) {
@@ -388,6 +391,33 @@ export class AdminRfqService {
       }
     }
     return mockStore.deleteRfq(String(id));
+  }
+
+  /**
+   * Restore a soft-deleted RFQ from Trash
+   */
+  async restoreRfq(id: string | number): Promise<RfqRecord> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>(`/admin/rfqs/${id}/restore`);
+      const data = res?.data || res;
+      return mapBackendQuoteToRfq(data);
+    }
+    const rfq = mockStore.getRfqById(String(id));
+    if (!rfq) throw new Error("RFQ not found");
+    return rfq;
+  }
+
+  /**
+   * Get list of soft-deleted RFQs (Trash view)
+   */
+  async getDeletedRfqs(params?: AdminRfqQueryParams): Promise<{
+    data: RfqRecord[];
+    current_page: number;
+    last_page: number;
+    total: number;
+    per_page: number | string;
+  }> {
+    return this.getRfqs({ ...params, status: "DELETED" });
   }
 
   /**

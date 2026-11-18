@@ -293,6 +293,8 @@ class AdminUserController extends ApiController
         $validated = $request->validate([
             'name'                      => ['sometimes', 'string', 'max:255'],
             'email'                     => ['sometimes', 'email', 'max:255', Rule::unique('users')->ignore($id)],
+            'password'                  => ['nullable', 'string', 'min:8', 'same:password_confirmation'],
+            'password_confirmation'     => ['nullable', 'string'],
             'phone'                     => ['nullable', 'string', 'max:50'],
             'status'                    => ['sometimes', 'string', 'in:active,inactive,pending_activation'],
             'access_level'              => ['nullable', 'string', 'max:50'],
@@ -303,6 +305,11 @@ class AdminUserController extends ApiController
             'coupon_ids'                => ['nullable', 'array'],
             'coupon_ids.*'              => ['integer', Rule::exists('coupons', 'id')],
         ]);
+
+        // Prevent ordinary admins from modifying Super Admin passwords or accounts
+        if ($admin->is_super_admin && ! $actor->is_super_admin) {
+            return $this->forbidden('Only Super Administrators can modify credentials or settings for a Super Administrator.');
+        }
 
         // Prevent ordinary admins from assigning or reassigning coupons
         if (array_key_exists('coupon_ids', $validated) && ! $actor->isSuperAdmin()) {
@@ -403,6 +410,26 @@ class AdminUserController extends ApiController
                 }
             }
             if (isset($validated['access_level'])) $admin->access_level = $validated['access_level'];
+
+            if (! empty($validated['password'])) {
+                $admin->password = Hash::make($validated['password']);
+                $admin->remember_token = \Illuminate\Support\Str::random(60);
+
+                // Revoke sessions/tokens, preserving current token if actor is editing self
+                $preserveTokenId = ($admin->id === $actor->id) ? $actor->currentAccessToken()?->id : null;
+                if ($preserveTokenId) {
+                    $admin->tokens()->where('id', '!=', $preserveTokenId)->delete();
+                } else {
+                    $admin->tokens()->delete();
+                }
+
+                ActivityLogger::log('admin.password_changed', $admin, [
+                    'admin_id'    => $admin->id,
+                    'admin_email' => $admin->email,
+                    'changed_by'  => $actor->name,
+                    'actor_id'    => $actor->id,
+                ], $actor);
+            }
 
             $admin->save();
             $after = $admin->fresh()->only('name', 'email', 'phone', 'status', 'access_level');
