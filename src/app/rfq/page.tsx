@@ -100,7 +100,6 @@ export default function RfqPage() {
     addToRfq,
     removeFromRfq,
     updateRfqItemQuantity,
-    updateRfqItemImage,
     addRfqItemReferenceImages,
     removeRfqItemReferenceImage,
     replaceRfqItemReferenceImage,
