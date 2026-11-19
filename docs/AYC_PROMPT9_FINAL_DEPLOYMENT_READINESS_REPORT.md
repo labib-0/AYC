@@ -240,7 +240,7 @@ The consolidated regression testing across all AYC functional areas produced 100
 | **16** | `tests/storefront-featured-products-ordering-cases.test.ts` | Storefront Featured Products Sequence Cases | 10 tests | **PASS (10/10)** | 36.2ms |
 | **17** | `tests/admin-drag-drop-reorder.test.ts` | Category & Brand Table Drag-and-Drop Reordering | 14 tests | **PASS (14/14)** | 7.2ms |
 | **18** | `tests/invoice-tax-payment-commission-reconciliation.test.ts` | Invoice, Tax Engine & Commission Reconciliation | 9 tests | **PASS (9/9)** | 13.2ms |
-| **TOTAL** | **Consolidated Automated & VPS Acceptance Matrix** | **Full System Regression Suite** | **354 tests** | **PASS (354/354)** | **100% Pass** |
+| **TOTAL** | **Consolidated Automated & VPS Acceptance Matrix** | **17 Test Suites + 1 Concurrency Gate Suite** | **354 automated tests + 5 concurrency gates (359 total)** | **PASS (359/359)** | **100% Pass** |
 
 ---
 
