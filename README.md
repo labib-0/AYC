@@ -14,6 +14,27 @@ The platform operates on a single-pointer shared-release architecture hosted on 
 
 ---
 
+## ⚡ Quick Local Development Setup (Client & External Devs)
+
+For complete step-by-step instructions, see the authoritative [**Local Development Guide**](docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md) and [**Environment Variable Audit**](docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md).
+
+```bash
+# 1. Automated setup (initializes .env, installs dependencies, runs migrations & demo seeder)
+npm run setup:local
+
+# 2. Run environment doctor diagnostics
+npm run doctor
+
+# 3. Start full-stack local suite (API on :8000, Storefront on :3000, Admin on :3001)
+npm run dev:fullstack
+```
+
+- **Customer Storefront**: [http://localhost:3000](http://localhost:3000)
+- **Admin Portal**: [http://localhost:3001/ayc](http://localhost:3001/ayc) (`admin@ayaan-local.test` / `AdminLocal!12345`)
+- **Backend API**: [http://127.0.0.1:8000/api/v1](http://127.0.0.1:8000/api/v1)
+
+---
+
 ## 📚 Authoritative Project Documentation
 
 The complete, authoritative, and exhaustive technical and business knowledge base for AYAAN CLOTHING is located directly under [`/docs`](docs/README.md). It is structured into 22 canonical documents:

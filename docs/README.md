@@ -29,6 +29,8 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_LOCAL_DEVELOPMENT_GUIDE.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md): **Authoritative Local Development & Client Setup Guide**: Full-stack onboarding walkthrough, runtime prerequisites, one-command setup, demo credentials, and troubleshooting runbook.
+- [AYC_LOCAL_ENVIRONMENT_AUDIT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md): **Local Environment Variable Audit & Configuration Matrix**: Complete 261-variable inventory, component mappings, secret classifications, and error failure modes.
 - [AYC_PROMPT9_FINAL_DEPLOYMENT_READINESS_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT9_FINAL_DEPLOYMENT_READINESS_REPORT.md): **Prompt 9 Final Deployment Readiness & Regression Sign-off Report** (`fix/postrelease-prompt9-final-deployment-signoff`).
 - [AYC_PROMPT8_RELEASE_BLOCKER_CLOSURE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT8_RELEASE_BLOCKER_CLOSURE_REPORT.md): **Prompt 8 Release Blocker Closure & Final Deployment Readiness Report** (`fix/postrelease-prompt8-release-blocker-closure`).
 - [AYC_PROMPT7_PRODUCTION_ACCEPTANCE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT7_PRODUCTION_ACCEPTANCE_REPORT.md): **Prompt 7 Production Acceptance, Security Hardening & PostgreSQL 16 Verification Report** (`fix/postrelease-prompt7-production-acceptance`).
