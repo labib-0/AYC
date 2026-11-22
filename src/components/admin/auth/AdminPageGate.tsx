@@ -56,31 +56,45 @@ export function AdminPageGate({
   }
 
   // Check permission
-  const isAuthorized =
-    isSuperAdmin ||
-    (permission ? can(permission) : true) &&
-    (anyOf && anyOf.length > 0 ? canAny(anyOf) : true);
+  let isAuthorized = isSuperAdmin;
+  if (!isAuthorized) {
+    if (permission && anyOf && anyOf.length > 0) {
+      isAuthorized = can(permission) && canAny(anyOf);
+    } else if (permission) {
+      isAuthorized = can(permission);
+    } else if (anyOf && anyOf.length > 0) {
+      isAuthorized = canAny(anyOf);
+    } else {
+      isAuthorized = true;
+    }
+  }
 
   if (!isAuthorized) {
     const requiredStr = permission || anyOf?.join(" or ") || "restricted";
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-[550px] px-4 text-center">
-        <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-full flex items-center justify-center mb-6 border border-amber-200 shadow-sm">
+      <div className="flex flex-col items-center justify-center min-h-[500px] px-4 text-center">
+        <div className="w-16 h-16 bg-red-50 text-red-600 rounded-full flex items-center justify-center mb-6 border border-red-100 shadow-sm">
           <ShieldAlert size={32} />
         </div>
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-100 text-red-800 text-xs font-semibold uppercase tracking-wider mb-4">
-          HTTP 403 Forbidden
+          HTTP 403 — Access Forbidden
         </div>
         <h1 className="text-2xl font-bold text-gray-900 mb-2">
           {moduleName ? `Access to ${moduleName} Restricted` : "Access Restricted"}
         </h1>
-        <p className="text-gray-600 max-w-md mb-4 text-sm leading-relaxed">
-          Your administrator account (<span className="font-semibold text-gray-800">{adminUser.email}</span>) does not possess the effective permission required to access this module.
+        <p className="text-gray-600 max-w-md mb-8 text-sm leading-relaxed">
+          You do not have permission to access this page.
         </p>
-        <div className="bg-gray-50 border border-gray-200 rounded-lg px-4 py-2.5 text-xs text-gray-600 font-mono mb-8 max-w-md">
-          Required Permission: <span className="font-semibold text-red-600">{requiredStr}</span>
-        </div>
+
+        {/* Protected Permission Provenance Diagnostics (Strictly Super Admin / Security Managers Only) */}
+        {isSuperAdmin && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg px-4 py-2.5 text-xs text-amber-800 font-mono mb-8 max-w-md text-left">
+            <span className="font-semibold">[Super Admin Diagnostic]</span> Target requires:{" "}
+            <span className="text-red-700">{requiredStr}</span>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center justify-center gap-3">
           <Link
             href="/ayc/dashboard"

@@ -8,6 +8,7 @@ import AdminImpersonationBanner from "@/components/admin/administrators/AdminImp
 import AdminLoginPage from "./page";
 import GlobalToast from "@/components/common/GlobalToast";
 import { setFlashToast } from "@/lib/flash-toast";
+import MandatoryPasswordChangeModal from "@/components/admin/auth/MandatoryPasswordChangeModal";
 
 function AdminLayoutInner({
   children,
@@ -152,10 +153,20 @@ function AdminLayoutInner({
   }
 
   // 3. Authenticated Admin Shell
+  const requiresPasswordChange = Boolean(
+    adminUser?.password_change_required || (adminUser as any)?.requires_password_change
+  );
+
   return (
     <div className="min-h-screen bg-secondary/30 text-foreground flex flex-col justify-between">
       {/* Persistent Impersonation Banner */}
       <AdminImpersonationBanner />
+
+      {/* Mandatory Password Change Barrier for Newly Created or Reset Admins */}
+      <MandatoryPasswordChangeModal
+        isOpen={requiresPasswordChange}
+        userEmail={adminUser?.email || ""}
+      />
 
       {/* Top Admin Bar */}
       <AdminHeader

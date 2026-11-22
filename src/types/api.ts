@@ -82,6 +82,8 @@ export interface User {
   b2b_payment_terms?: "none" | "net_30" | "net_60" | "terms";
   avatar_url?: string;
   email_verified_at?: string | null;
+  password_change_required?: boolean;
+  is_super_admin?: boolean;
   created_at?: string;
   updated_at?: string;
 }

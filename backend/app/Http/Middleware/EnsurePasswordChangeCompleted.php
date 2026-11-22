@@ -23,9 +23,11 @@ class EnsurePasswordChangeCompleted
                 'api/v1/auth/change-password',
                 'api/v1/auth/logout',
                 'api/v1/auth/me',
+                'api/v1/admin/rbac/me',
                 '*/auth/change-password',
                 '*/auth/logout',
                 '*/auth/me',
+                '*/admin/rbac/me',
             ];
 
             foreach ($allowedRoutes as $allowed) {

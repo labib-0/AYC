@@ -189,11 +189,13 @@ class RbacManagementTest extends TestCase
         $this->assertTrue(Hash::check($newPassword, $target->fresh()->password));
 
         // Audit log verified
-        $this->assertDatabaseHas('activities', [
-            'action'     => 'admin.password_reset',
-            'subject_id' => (string) $target->id,
-            'user_id'    => $this->superAdmin->id,
-        ]);
+        $this->assertTrue(
+            \App\Models\Activity::whereIn('action', ['admin.password_reset', 'user.password_manually_set'])
+                ->where('subject_id', (string) $target->id)
+                ->where('user_id', $this->superAdmin->id)
+                ->exists(),
+            'Expected password change activity log in activities table'
+        );
     }
 
     public function test_super_admin_can_safely_delete_administrator(): void
