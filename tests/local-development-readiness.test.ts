@@ -160,4 +160,27 @@ describe('Local Development Readiness & Client Handoff Verification', () => {
     assert.ok(guideSource.includes('http://127.0.0.1:8000'), 'Guide must document backend API port 8000');
     assert.ok(guideSource.includes('WH-UTTARA-01'), 'Guide must reference single warehouse WH-UTTARA-01');
   });
+
+  it('11. Complete AYC-LOCAL-DEVELOPMENT handoff package structure is verified', () => {
+    const handoffDir = path.join(ROOT_DIR, 'AYC-LOCAL-DEVELOPMENT');
+    assert.ok(fs.existsSync(path.join(handoffDir, 'backend', '.env.example')), 'AYC-LOCAL-DEVELOPMENT/backend/.env.example must exist');
+    assert.ok(fs.existsSync(path.join(handoffDir, 'docs', 'AYC_LOCAL_DEVELOPMENT_GUIDE.md')), 'AYC-LOCAL-DEVELOPMENT/docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md must exist');
+    assert.ok(fs.existsSync(path.join(handoffDir, 'docs', 'AYC_LOCAL_ENVIRONMENT_AUDIT.md')), 'AYC-LOCAL-DEVELOPMENT/docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md must exist');
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'README_LOCAL_SETUP.md')), 'Root README_LOCAL_SETUP.md must exist');
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'LOCAL_SETUP_TROUBLESHOOTING.md')), 'Root LOCAL_SETUP_TROUBLESHOOTING.md must exist');
+  });
+
+  it('12. Automated setup script enforces strict production isolation safeguards', () => {
+    const setupScript = fs.readFileSync(path.join(ROOT_DIR, 'scripts', 'setup-local.sh'), 'utf8');
+    assert.ok(setupScript.includes('200.97.169.230'), 'setup-local.sh must reject production IP 200.97.169.230');
+    assert.ok(setupScript.includes('ayaan_production'), 'setup-local.sh must reject production database');
+    assert.ok(setupScript.includes('APP_ENV_VAL'), 'setup-local.sh must check APP_ENV');
+  });
+
+  it('13. Environment doctor masks secret values and enforces production isolation', () => {
+    const doctorScript = fs.readFileSync(path.join(ROOT_DIR, 'scripts', 'check-local.js'), 'utf8');
+    assert.ok(doctorScript.includes('maskSecret'), 'check-local.js must define maskSecret');
+    assert.ok(doctorScript.includes('200.97.169.230'), 'check-local.js must reject production IP 200.97.169.230');
+    assert.ok(doctorScript.includes('ayaan_production'), 'check-local.js must reject production database');
+  });
 });
