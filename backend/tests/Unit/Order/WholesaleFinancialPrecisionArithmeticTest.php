@@ -3,7 +3,7 @@
 namespace Tests\Unit\Order;
 
 use App\Services\Tax\TaxCalculationService;
-use PHPUnit\Framework\TestCase;
+use Tests\TestCase;
 
 /**
  * WholesaleFinancialPrecisionArithmeticTest

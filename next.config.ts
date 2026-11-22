@@ -39,6 +39,10 @@ const nextConfig: NextConfig = {
     const apiBase = rawApiUrl.replace(/\/api\/v1\/?$/, "/api").replace(/\/$/, "");
     return [
       {
+        source: "/api/:path*",
+        destination: `${apiBase}/:path*`,
+      },
+      {
         source: "/ayc/api/:path*",
         destination: `${apiBase}/:path*`,
       },

@@ -61,7 +61,9 @@ return new class extends Migration
             $role->permissions()->syncWithoutDetaching([$discountPerm->id]);
         }
 
-        Cache::tags(['rbac'])->flush();
+        if (Cache::supportsTags()) {
+            Cache::tags(['rbac'])->flush();
+        }
     }
 
     public function down(): void
@@ -89,6 +91,8 @@ return new class extends Migration
             $perm->delete();
         }
 
-        Cache::tags(['rbac'])->flush();
+        if (Cache::supportsTags()) {
+            Cache::tags(['rbac'])->flush();
+        }
     }
 };

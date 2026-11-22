@@ -22,13 +22,22 @@ return new class extends Migration
                 $table->timestamp('backed_up_at')->useCurrent();
             });
 
-            DB::statement("
-                INSERT INTO categories_image_url_backup (id, image_url)
-                SELECT id, image_url
-                FROM categories
-                WHERE image_url IS NOT NULL
-                ON CONFLICT (id) DO UPDATE SET image_url = EXCLUDED.image_url
-            ");
+            if (DB::getDriverName() === 'sqlite') {
+                DB::statement("
+                    INSERT OR IGNORE INTO categories_image_url_backup (id, image_url)
+                    SELECT id, image_url
+                    FROM categories
+                    WHERE image_url IS NOT NULL
+                ");
+            } else {
+                DB::statement("
+                    INSERT INTO categories_image_url_backup (id, image_url)
+                    SELECT id, image_url
+                    FROM categories
+                    WHERE image_url IS NOT NULL
+                    ON CONFLICT (id) DO UPDATE SET image_url = EXCLUDED.image_url
+                ");
+            }
         }
 
         // 2. Create homepage_hot_sale_categories_backup table if not exists
@@ -41,12 +50,20 @@ return new class extends Migration
                 $table->timestamps();
             });
 
-            DB::statement("
-                INSERT INTO homepage_hot_sale_categories_backup (id, category_id, sort_order, is_active, created_at, updated_at)
-                SELECT id, category_id, sort_order, is_active, created_at, updated_at
-                FROM homepage_hot_sale_categories
-                ON CONFLICT (id) DO NOTHING
-            ");
+            if (DB::getDriverName() === 'sqlite') {
+                DB::statement("
+                    INSERT OR IGNORE INTO homepage_hot_sale_categories_backup (id, category_id, sort_order, is_active, created_at, updated_at)
+                    SELECT id, category_id, sort_order, is_active, created_at, updated_at
+                    FROM homepage_hot_sale_categories
+                ");
+            } else {
+                DB::statement("
+                    INSERT INTO homepage_hot_sale_categories_backup (id, category_id, sort_order, is_active, created_at, updated_at)
+                    SELECT id, category_id, sort_order, is_active, created_at, updated_at
+                    FROM homepage_hot_sale_categories
+                    ON CONFLICT (id) DO NOTHING
+                ");
+            }
         }
 
         // 3. Nullify image_url on all categories and clear legacy landing flags
@@ -80,15 +97,23 @@ return new class extends Migration
         }
 
         if (Schema::hasTable('homepage_hot_sale_categories') && Schema::hasTable('homepage_hot_sale_categories_backup')) {
-            DB::statement("
-                INSERT INTO homepage_hot_sale_categories (id, category_id, sort_order, is_active, created_at, updated_at)
-                SELECT id, category_id, sort_order, is_active, created_at, updated_at
-                FROM homepage_hot_sale_categories_backup
-                ON CONFLICT (id) DO UPDATE SET
-                    sort_order = EXCLUDED.sort_order,
-                    is_active = EXCLUDED.is_active,
-                    updated_at = EXCLUDED.updated_at
-            ");
+            if (DB::getDriverName() === 'sqlite') {
+                DB::statement("
+                    INSERT OR REPLACE INTO homepage_hot_sale_categories (id, category_id, sort_order, is_active, created_at, updated_at)
+                    SELECT id, category_id, sort_order, is_active, created_at, updated_at
+                    FROM homepage_hot_sale_categories_backup
+                ");
+            } else {
+                DB::statement("
+                    INSERT INTO homepage_hot_sale_categories (id, category_id, sort_order, is_active, created_at, updated_at)
+                    SELECT id, category_id, sort_order, is_active, created_at, updated_at
+                    FROM homepage_hot_sale_categories_backup
+                    ON CONFLICT (id) DO UPDATE SET
+                        sort_order = EXCLUDED.sort_order,
+                        is_active = EXCLUDED.is_active,
+                        updated_at = EXCLUDED.updated_at
+                ");
+            }
         }
 
         Schema::dropIfExists('homepage_hot_sale_categories_backup');

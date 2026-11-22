@@ -16,6 +16,12 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 
+// Ensure ~/.local/bin is present in PATH for local runtimes
+const localBin = path.join(process.env.HOME || '', '.local', 'bin');
+if (fs.existsSync(localBin) && !process.env.PATH?.includes(localBin)) {
+  process.env.PATH = `${localBin}:${process.env.PATH || ''}`;
+}
+
 const ROOT_DIR = path.resolve(__dirname, '..');
 const BACKEND_DIR = path.join(ROOT_DIR, 'backend');
 

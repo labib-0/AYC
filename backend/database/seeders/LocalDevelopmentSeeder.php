@@ -47,12 +47,13 @@ class LocalDevelopmentSeeder extends Seeder
             throw new RuntimeException("CRITICAL: LocalDevelopmentSeeder rejected execution against production database: {$dbName}");
         }
 
-        // 4. Strict loopback requirement: Network connections must be local loopback
+        // 4. Strict loopback requirement: Network connections must be local loopback or local Unix domain socket
         $allowedLoopbackHosts = ['127.0.0.1', 'localhost', '::1'];
+        $isLocalUnixSocket = str_starts_with($dbHost, '/');
         $isSqliteMemory = ($dbDriver === 'sqlite' || $defaultConnection === 'sqlite') && $dbName === ':memory:';
 
-        if (!$isSqliteMemory && !in_array($dbHost, $allowedLoopbackHosts, true)) {
-            throw new RuntimeException("CRITICAL: LocalDevelopmentSeeder requires a local loopback database host (127.0.0.1, localhost, ::1), got: {$dbHost}");
+        if (!$isSqliteMemory && !$isLocalUnixSocket && !in_array($dbHost, $allowedLoopbackHosts, true)) {
+            throw new RuntimeException("CRITICAL: LocalDevelopmentSeeder requires a local loopback database host (127.0.0.1, localhost, ::1, or local Unix socket path), got: {$dbHost}");
         }
 
         $this->command?->info('🛡️  Safety checks passed: running safely in local development environment.');

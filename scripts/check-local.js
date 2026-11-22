@@ -16,6 +16,12 @@ const fs = require('fs');
 const path = require('path');
 const net = require('net');
 
+// Ensure ~/.local/bin is present in PATH for local runtimes
+const localBin = path.join(process.env.HOME || '', '.local', 'bin');
+if (fs.existsSync(localBin) && !process.env.PATH?.includes(localBin)) {
+  process.env.PATH = `${localBin}:${process.env.PATH || ''}`;
+}
+
 const ROOT_DIR = path.resolve(__dirname, '..');
 const BACKEND_DIR = path.join(ROOT_DIR, 'backend');
 
@@ -152,7 +158,11 @@ async function runDiagnostics() {
     const rawModules = getCliOutput('php -m');
     const modules = rawModules ? rawModules.toLowerCase().split('\n').map((m) => m.trim()) : [];
     const requiredExtensions = ['pdo_pgsql', 'mbstring', 'openssl', 'tokenizer', 'xml', 'ctype', 'json', 'bcmath', 'curl'];
-    const missingExts = requiredExtensions.filter((ext) => !modules.includes(ext));
+    const hasPdoPgsql = modules.includes('pdo_pgsql') || (modules.includes('pdo') && modules.includes('pgsql'));
+    const missingExts = requiredExtensions.filter((ext) => {
+      if (ext === 'pdo_pgsql') return !hasPdoPgsql;
+      return !modules.includes(ext);
+    });
 
     if (missingExts.length === 0) {
       pass('Required PHP extensions present', requiredExtensions.join(', '));

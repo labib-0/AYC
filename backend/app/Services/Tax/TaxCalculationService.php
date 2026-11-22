@@ -15,9 +15,13 @@ class TaxCalculationService
      */
     public function getConfiguredTaxRate(): float
     {
-        $raw = SystemSetting::get('tax_rate_percent', self::DEFAULT_TAX_RATE);
-        $rate = is_numeric($raw) ? (float) $raw : self::DEFAULT_TAX_RATE;
-        return max(0.0, min(100.0, round($rate, 2)));
+        try {
+            $raw = SystemSetting::get('tax_rate_percent', self::DEFAULT_TAX_RATE);
+            $rate = is_numeric($raw) ? (float) $raw : self::DEFAULT_TAX_RATE;
+            return max(0.0, min(100.0, round($rate, 2)));
+        } catch (\Throwable $e) {
+            return self::DEFAULT_TAX_RATE;
+        }
     }
 
     /**
@@ -25,7 +29,11 @@ class TaxCalculationService
      */
     public function getTaxLabel(): string
     {
-        return (string) SystemSetting::get('tax_display_name', self::DEFAULT_TAX_LABEL);
+        try {
+            return (string) SystemSetting::get('tax_display_name', self::DEFAULT_TAX_LABEL);
+        } catch (\Throwable $e) {
+            return self::DEFAULT_TAX_LABEL;
+        }
     }
 
     /**
@@ -36,15 +44,19 @@ class TaxCalculationService
      */
     public function isTaxEnabled(): bool
     {
-        $setting = SystemSetting::where('key', 'tax_is_enabled')->first();
-        if ($setting !== null && $setting->value !== null) {
-            return filter_var($setting->value, FILTER_VALIDATE_BOOLEAN);
+        try {
+            $setting = SystemSetting::where('key', 'tax_is_enabled')->first();
+            if ($setting !== null && $setting->value !== null) {
+                return filter_var($setting->value, FILTER_VALIDATE_BOOLEAN);
+            }
+            $raw = SystemSetting::get('tax_is_enabled', null);
+            if ($raw !== null) {
+                return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
+            }
+            return $this->getConfiguredTaxRate() > 0.0;
+        } catch (\Throwable $e) {
+            return false;
         }
-        $raw = SystemSetting::get('tax_is_enabled', null);
-        if ($raw !== null) {
-            return filter_var($raw, FILTER_VALIDATE_BOOLEAN);
-        }
-        return $this->getConfiguredTaxRate() > 0.0;
     }
 
     /**

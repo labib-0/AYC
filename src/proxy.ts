@@ -215,6 +215,12 @@ export async function proxy(request: NextRequest) {
       }
     }
 
+    // In local development or loopback testing without an upstream reverse proxy,
+    // establish loopback client IP so local developers can access the storefront.
+    if (!clientIp && (!isProd || currentHost === 'localhost' || currentHost === '127.0.0.1')) {
+      clientIp = '127.0.0.1';
+    }
+
     if (!clientIp) {
       // Inability to establish trusted client IP fails closed to protect restricted storefront
       console.warn('[proxy] Storefront access check failed: missing or unresolvable client IP');

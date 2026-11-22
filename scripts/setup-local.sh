@@ -26,6 +26,11 @@ echo -e "${BOLD}${CYAN}=========================================================
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BACKEND_DIR="${ROOT_DIR}/backend"
 
+# Ensure user-local binaries in ~/.local/bin are accessible
+if [ -d "${HOME}/.local/bin" ]; then
+  export PATH="${HOME}/.local/bin:${PATH}"
+fi
+
 cd "${ROOT_DIR}"
 
 # 2. Check Prerequisites
