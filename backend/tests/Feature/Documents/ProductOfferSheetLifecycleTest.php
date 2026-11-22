@@ -104,17 +104,19 @@ class ProductOfferSheetLifecycleTest extends TestCase
         $initialFingerprint = $this->offerSheetService->computeFingerprint($product);
 
         // Simulate existing ready record
-        ProductOfferSheet::create([
-            'product_id' => $product->id,
-            'sku' => $product->sku,
-            'status' => ProductOfferSheet::STATUS_READY,
-            'fingerprint' => $initialFingerprint,
-            'file_path' => "product_offer_sheets/{$product->id}/OFFER_SHEET_{$initialFingerprint}.pdf",
-            'filename' => "Offer-Sheet-SHO-CAR-MEN-1002.pdf",
-            'filesize_bytes' => 124500,
-            'checksum_sha256' => hash('sha256', 'mock_pdf_content'),
-            'generated_at' => now(),
-        ]);
+        ProductOfferSheet::updateOrCreate(
+            ['product_id' => $product->id],
+            [
+                'sku' => $product->sku,
+                'status' => ProductOfferSheet::STATUS_READY,
+                'fingerprint' => $initialFingerprint,
+                'file_path' => "product_offer_sheets/{$product->id}/OFFER_SHEET_{$initialFingerprint}.pdf",
+                'filename' => "Offer-Sheet-SHO-CAR-MEN-1002.pdf",
+                'filesize_bytes' => 124500,
+                'checksum_sha256' => hash('sha256', 'mock_pdf_content'),
+                'generated_at' => now(),
+            ]
+        );
 
         // Edit price and MOQ
         $updateResponse = $this->actingAs($this->admin, 'sanctum')
@@ -181,6 +183,8 @@ class ProductOfferSheetLifecycleTest extends TestCase
      */
     public function test_5_current_artifact_is_reused_while_stale_artifact_triggers_regeneration(): void
     {
+        Queue::fake([GenerateProductOfferSheetJob::class]);
+
         $product = Product::factory()->create([
             'name' => "Stretch Denim Jeans",
             'sku' => 'PAN-JEA-MEN-1005',

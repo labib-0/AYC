@@ -47,14 +47,15 @@ class AdminPreviewE2ESeeder extends Seeder
             throw new RuntimeException("AdminPreviewE2ESeeder requires an explicit allowlisted test database ('ayaan_testing' or ':memory:'), got: {$dbName}");
         }
 
-        // Loopback host requirement: Network database connections (PostgreSQL) require loopback host (127.0.0.1, localhost, ::1)
+        // Loopback host requirement: Network database connections (PostgreSQL) require loopback host (127.0.0.1, localhost, ::1) or local Unix socket
         $allowedLoopbackHosts = ['127.0.0.1', 'localhost', '::1'];
+        $isLocalUnixSocket = str_starts_with($dbHost, '/');
         if ($isAyaanTesting) {
-            if (!in_array(strtolower($dbHost), $allowedLoopbackHosts, true)) {
+            if (!$isLocalUnixSocket && !in_array(strtolower($dbHost), $allowedLoopbackHosts, true)) {
                 throw new RuntimeException("AdminPreviewE2ESeeder requires a local loopback database host (127.0.0.1, localhost, ::1), got: {$dbHost}");
             }
         } elseif ($isInMemorySqlite) {
-            if (!empty($dbHost) && !in_array(strtolower($dbHost), $allowedLoopbackHosts, true)) {
+            if (!empty($dbHost) && !$isLocalUnixSocket && !in_array(strtolower($dbHost), $allowedLoopbackHosts, true)) {
                 throw new RuntimeException("AdminPreviewE2ESeeder requires a local loopback database host (127.0.0.1, localhost, ::1), got: {$dbHost}");
             }
         }

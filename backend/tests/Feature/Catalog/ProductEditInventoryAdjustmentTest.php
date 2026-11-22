@@ -38,7 +38,7 @@ class ProductEditInventoryAdjustmentTest extends TestCase
 
         $this->operatorWithoutAdjustPermission = User::factory()->create([
             'email' => 'operator@ayaan-demo.local',
-            'role' => 'staff',
+            'role' => 'admin',
             'is_super_admin' => false,
         ]);
 

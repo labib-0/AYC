@@ -38,7 +38,7 @@ class GoogleTagsSettingsTest extends TestCase
         $this->staffAdminWithoutPermission = User::factory()->create([
             'name' => 'Staff Admin',
             'email' => 'staff@ayaanclothing.com',
-            'role' => 'staff',
+            'role' => 'admin',
             'is_super_admin' => false,
             'status' => 'active',
         ]);

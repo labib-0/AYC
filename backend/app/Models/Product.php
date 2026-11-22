@@ -332,6 +332,8 @@ class Product extends Model
 
         \Illuminate\Support\Facades\DB::afterCommit(function () use ($productId) {
             try {
+                static::$offerSheetScheduledIds = array_values(array_diff(static::$offerSheetScheduledIds, [$productId]));
+
                 $p = Product::find($productId);
                 if (!$p || $p->status !== 'published') {
                     return;

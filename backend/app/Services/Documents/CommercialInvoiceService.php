@@ -467,6 +467,7 @@ class CommercialInvoiceService
                 'payment_status' => $accounting['commercial_invoice_payment_status'],
                 'grand_total' => $totalPayable,
                 'total_payable' => $totalPayable,
+                'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $currency),
             ],
             'estimated_shipping_data' => [
                 'carrier' => $order->carrier ?: 'Aramex',
@@ -541,6 +542,11 @@ class CommercialInvoiceService
                 'receipt_reference' => $accounting['receipt_reference'],
             ],
             'document_defaults' => $docDefaults,
+            'notes' => $docDefaults['ci_notes'] ?? ($order->notes ?? null),
+            'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $currency),
+            'signatory_name' => $docDefaults['signatory_name'] ?? 'Authorized Representative',
+            'signatory_title' => $docDefaults['signatory_title'] ?? 'Managing Director / Commercial Head',
+            'signatory_division' => $docDefaults['signatory_division'] ?? 'Ayaan Clothing Export Division',
         ];
     }
 
@@ -678,6 +684,7 @@ class CommercialInvoiceService
         }
 
         $currency = $quotation->currency ?: ($docDefaults['currency'] ?? 'USD');
+        $currPrefix = ($currency === 'EUR') ? '€' : (($currency === 'GBP') ? '£' : '$');
 
         return [
             'id' => "doc_COMMERCIAL_INVOICE_QT_{$quotation->id}",
@@ -730,6 +737,7 @@ class CommercialInvoiceService
                 'balance_due' => $accounting['balance_due'],
                 'grand_total' => $totalPayable,
                 'total_payable' => $totalPayable,
+                'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $currency),
             ],
             'estimated_shipping_data' => [
                 'carrier' => 'Aramex Priority Air Express',
@@ -796,6 +804,11 @@ class CommercialInvoiceService
                 'receipt_reference' => $accounting['receipt_reference'],
             ],
             'document_defaults' => $docDefaults,
+            'notes' => $docDefaults['ci_notes'] ?? ($quotation->admin_notes ?? ($quotation->notes ?? null)),
+            'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $currency),
+            'signatory_name' => $docDefaults['signatory_name'] ?? 'Authorized Representative',
+            'signatory_title' => $docDefaults['signatory_title'] ?? 'Managing Director / Commercial Head',
+            'signatory_division' => $docDefaults['signatory_division'] ?? 'Ayaan Clothing Export Division',
         ];
     }
 

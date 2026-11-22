@@ -7,6 +7,8 @@
     $generatedDate = date('Y-m-d', strtotime($doc['date'] ?? ($date ?? now())));
     $items = $doc['items'] ?? ($items ?? []);
     $totalItems = count($items);
+    $exporter = $doc['exporter'] ?? [];
+    $companyName = strtoupper($exporter['company_name'] ?? ($exporter['name'] ?? 'AYAAN CLOTHING'));
 
     $isMissingVal = function($val) {
         if ($val === null || $val === false) return true;
@@ -445,8 +447,17 @@
             <div class="page-break"></div>
         @endif
 
-        {{-- 1. Prominent Orange Title --}}
-        <div class="os-header-title">OFFER SHEET</div>
+        {{-- 1. Prominent Orange Title with Exporter Company Name --}}
+        <table style="width: 100%; margin-bottom: 4px;">
+            <tr>
+                <td style="vertical-align: top;">
+                    <div class="os-header-title">OFFER SHEET</div>
+                </td>
+                <td style="text-align: right; vertical-align: top; font-size: 10pt; font-weight: bold; color: #172237; text-transform: uppercase;">
+                    {{ $companyName }}
+                </td>
+            </tr>
+        </table>
 
         {{-- 2. Dark Navy Product Name --}}
         <div class="product-title">{{ $productName }}</div>
