@@ -2,8 +2,8 @@
 
 **System Summary**: AYAAN CLOTHING (AYC) is an enterprise B2B wholesale garment export and manufacturing platform connecting global apparel buyers with a Dhaka-based garment factory. The system couples a Next.js 16.3.2 App Router frontend (storefront and administrative console) with a Laravel 13.x REST API on PHP 8.4, persisted in PostgreSQL 16 and cached across Redis 7 instances. It runs on a single Hostinger VPS (`200.97.169.230`) using an atomic single-pointer shared-release deployment model (`/var/www/ayaan/current -> /var/www/ayaan/releases/release_<ts>_<sha>`), delivering automated Commercial Invoices, Proforma Invoices, Offer Sheet PDFs, granular role-based access control, and native cryptographic anti-bot protections.
 
-**Pinned Deployed Release**: Commit [`80bd20d`](https://github.com/ayaanclproject26-max/ayaan/commit/80bd20dfb5347f89cef9946f7e0f16f45e5f7c8c) (`release_20261118_112827_80bd20d` active on production VPS `200.97.169.230`).
-**Documentation Date**: 2026-11-18
+**Pinned Deployed Release**: Commit [`c4aa6ba`](https://github.com/ayaanclproject26-max/ayaan/commit/c4aa6ba) (`release_20261122_143004_c4aa6ba` active on production VPS `200.97.169.230`).
+**Documentation Date**: 2026-11-22
 **Directory Topology**: 100% Flat — strictly zero subdirectories permitted under `/docs`.
 
 ---
@@ -29,6 +29,7 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_PROMPT10_RBAC_HOTFIX_AND_PRODUCTION_VERIFICATION_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT10_RBAC_HOTFIX_AND_PRODUCTION_VERIFICATION_REPORT.md): **Prompt 10 RBAC Hotfix, Role-Access Audit & Live Authorization Verification Report**: Complete forensic root-cause analysis, backend self-profile whitelist, sanitized 403 gate, mandatory password change modal, 15-role audit, and single-pointer release `release_20261122_143004_c4aa6ba` verification.
 - [AYC_CLEAN_MACHINE_LOCAL_DEVELOPMENT_ACCEPTANCE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_CLEAN_MACHINE_LOCAL_DEVELOPMENT_ACCEPTANCE_REPORT.md): **Clean-Machine Installation, Local Development Verification & Client Handoff Acceptance Report**: Complete acceptance report certifying local setup readiness, diagnostic doctor results, and client handoff packages.
 - [AYC_LOCAL_DEVELOPMENT_GUIDE.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md): **Authoritative Local Development & Client Setup Guide**: Full-stack onboarding walkthrough, runtime prerequisites, one-command setup, demo credentials, and troubleshooting runbook.
 - [AYC_LOCAL_ENVIRONMENT_AUDIT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md): **Local Environment Variable Audit & Configuration Matrix**: Complete 261-variable inventory, component mappings, secret classifications, and error failure modes.
