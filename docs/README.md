@@ -29,6 +29,7 @@
 | [15_OPEN_QUESTIONS_AND_RISKS.md](file:///Users/labibhasan/Documents/AYC/docs/15_OPEN_QUESTIONS_AND_RISKS.md) | Principal Architects, Leads | Register of unverified items, code differences between deployed SHA and audit branch, technical debt, top 10 risks, and resolved contradictions. |
 
 ### Companion Specification & Audit Files
+- [AYC_CLEAN_MACHINE_LOCAL_DEVELOPMENT_ACCEPTANCE_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_CLEAN_MACHINE_LOCAL_DEVELOPMENT_ACCEPTANCE_REPORT.md): **Clean-Machine Installation, Local Development Verification & Client Handoff Acceptance Report**: Complete acceptance report certifying local setup readiness, diagnostic doctor results, and client handoff packages.
 - [AYC_LOCAL_DEVELOPMENT_GUIDE.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md): **Authoritative Local Development & Client Setup Guide**: Full-stack onboarding walkthrough, runtime prerequisites, one-command setup, demo credentials, and troubleshooting runbook.
 - [AYC_LOCAL_ENVIRONMENT_AUDIT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md): **Local Environment Variable Audit & Configuration Matrix**: Complete 261-variable inventory, component mappings, secret classifications, and error failure modes.
 - [AYC_PROMPT9_FINAL_DEPLOYMENT_READINESS_REPORT.md](file:///Users/labibhasan/Documents/AYC/docs/AYC_PROMPT9_FINAL_DEPLOYMENT_READINESS_REPORT.md): **Prompt 9 Final Deployment Readiness & Regression Sign-off Report** (`fix/postrelease-prompt9-final-deployment-signoff`).
