@@ -4,7 +4,7 @@
  * AYAAN CLOTHING (AYC) — Local Environment Doctor & Pre-flight Validator
  *
  * Verifies system dependencies, environment configurations, secrets matching,
- * storage symlinks, and port availability before running local development.
+ * production isolation safeguards, storage symlinks, and port availability.
  *
  * Usage:
  *   npm run check:local
@@ -67,6 +67,12 @@ function getCliOutput(command) {
   }
 }
 
+function maskSecret(val) {
+  if (!val) return '(empty)';
+  if (val.length <= 8) return '********';
+  return val.slice(0, 4) + '...' + val.slice(-4);
+}
+
 async function runDiagnostics() {
   console.log('================================================================');
   console.log(`${BOLD}${CYAN}🩺 AYAAN CLOTHING — LOCAL ENVIRONMENT DOCTOR${RESET}`);
@@ -94,8 +100,12 @@ async function runDiagnostics() {
     if (fix) remediation.push({ level: 'error', title, fix });
   }
 
-  // --- 1. SYSTEM RUNTIMES ---
-  console.log(`${BOLD}[1/5] System Tools & Runtimes${RESET}`);
+  function info(title, detail = '') {
+    console.log(`  ${BLUE}ℹ${RESET} ${title}${detail ? ` (${detail})` : ''}`);
+  }
+
+  // --- 1. SYSTEM RUNTIMES & DEPENDENCIES ---
+  console.log(`${BOLD}[1/6] System Tools & Runtimes${RESET}`);
 
   // Node.js
   const nodeVer = process.version;
@@ -114,17 +124,41 @@ async function runDiagnostics() {
     fail('npm package manager not found', 'Install Node.js which includes npm');
   }
 
-  // PHP
+  // Frontend Dependencies (node_modules)
+  const nodeModulesPath = path.join(ROOT_DIR, 'node_modules');
+  if (fs.existsSync(nodeModulesPath)) {
+    pass('Frontend dependencies installed', 'node_modules directory found');
+  } else {
+    fail('Frontend node_modules missing', 'Run: npm install or npm ci');
+  }
+
+  // PHP CLI
   const phpVerOutput = getCliOutput('php -r "echo PHP_VERSION;"');
+  let hasPhp = false;
   if (phpVerOutput) {
     const phpMajorMinor = parseFloat(phpVerOutput);
     if (phpMajorMinor >= 8.2) {
       pass('PHP runtime', `v${phpVerOutput}`);
+      hasPhp = true;
     } else {
       fail(`PHP version ${phpVerOutput} is below 8.2`, 'Upgrade PHP to 8.3 or 8.4 (e.g. brew install php or apt install php8.4)');
     }
   } else {
-    fail('PHP CLI not found in PATH', 'Install PHP 8.3 or 8.4 and ensure php executable is in your PATH');
+    fail('PHP CLI not found in PATH', 'Install PHP 8.3 or 8.4 and ensure php is in your PATH');
+  }
+
+  // PHP Extensions Check (if PHP is available)
+  if (hasPhp) {
+    const rawModules = getCliOutput('php -m');
+    const modules = rawModules ? rawModules.toLowerCase().split('\n').map((m) => m.trim()) : [];
+    const requiredExtensions = ['pdo_pgsql', 'mbstring', 'openssl', 'tokenizer', 'xml', 'ctype', 'json', 'bcmath', 'curl'];
+    const missingExts = requiredExtensions.filter((ext) => !modules.includes(ext));
+
+    if (missingExts.length === 0) {
+      pass('Required PHP extensions present', requiredExtensions.join(', '));
+    } else {
+      warn(`Missing optional/recommended PHP extensions: ${missingExts.join(', ')}`, `Install missing extensions via package manager: php8.4-${missingExts.join(' php8.4-')}`);
+    }
   }
 
   // Composer
@@ -133,10 +167,18 @@ async function runDiagnostics() {
     const compMatch = composerVer.match(/Composer version ([0-9.]+)/i);
     pass('Composer dependency manager', compMatch ? `v${compMatch[1]}` : 'installed');
   } else {
-    fail('Composer not found', 'Install Composer from https://getcomposer.org');
+    fail('Composer not found in PATH', 'Install Composer from https://getcomposer.org');
   }
 
-  // PostgreSQL CLI
+  // Backend Dependencies (backend/vendor)
+  const vendorPath = path.join(BACKEND_DIR, 'vendor');
+  if (fs.existsSync(vendorPath)) {
+    pass('Backend dependencies installed', 'backend/vendor directory found');
+  } else {
+    warn('Backend dependencies missing', 'Run: cd backend && composer install');
+  }
+
+  // PostgreSQL Client
   const psqlVer = getCliOutput('psql --version');
   if (psqlVer) {
     pass('PostgreSQL client (psql)', psqlVer.split('\n')[0]);
@@ -146,8 +188,8 @@ async function runDiagnostics() {
 
   console.log();
 
-  // --- 2. ENVIRONMENT FILES ---
-  console.log(`${BOLD}[2/5] Environment Configurations${RESET}`);
+  // --- 2. ENVIRONMENT FILES & CONFIGURATIONS ---
+  console.log(`${BOLD}[2/6] Environment Configurations${RESET}`);
 
   const frontendEnvPath = path.join(ROOT_DIR, '.env.local');
   const backendEnvPath = path.join(BACKEND_DIR, '.env');
@@ -158,21 +200,21 @@ async function runDiagnostics() {
     frontEnv = parseEnvFile(frontendEnvPath);
     pass('Frontend configuration (.env.local) exists');
   } else {
-    fail('Missing .env.local in repository root', 'cp .env.local.example .env.local');
+    fail('Missing .env.local in repository root', 'Run: cp .env.local.example .env.local');
   }
 
   if (fs.existsSync(backendEnvPath)) {
     backEnv = parseEnvFile(backendEnvPath);
     pass('Backend configuration (backend/.env) exists');
   } else {
-    fail('Missing backend/.env', 'cp backend/.env.example backend/.env && (cd backend && php artisan key:generate)');
+    fail('Missing backend/.env', 'Run: cp backend/.env.example backend/.env && (cd backend && php artisan key:generate)');
   }
 
   // Backend APP_KEY check
   if (backEnv.APP_KEY && backEnv.APP_KEY.trim() !== '') {
-    pass('Backend APP_KEY is generated');
+    pass('Backend APP_KEY is generated', maskSecret(backEnv.APP_KEY));
   } else if (fs.existsSync(backendEnvPath)) {
-    fail('Backend APP_KEY is empty in backend/.env', 'cd backend && php artisan key:generate');
+    fail('Backend APP_KEY is empty in backend/.env', 'Run: cd backend && php artisan key:generate');
   }
 
   // Backend APP_ENV check
@@ -195,30 +237,64 @@ async function runDiagnostics() {
 
   console.log();
 
-  // --- 3. INTER-SERVICE SECRETS & PORT MAPPINGS ---
-  console.log(`${BOLD}[3/5] Inter-Service Secrets & URLs${RESET}`);
+  // --- 3. PRODUCTION ISOLATION SAFEGUARDS ---
+  console.log(`${BOLD}[3/6] Production Isolation Safeguards${RESET}`);
+
+  // DB_HOST Guard
+  if (backEnv.DB_HOST) {
+    const lowerHost = backEnv.DB_HOST.toLowerCase();
+    if (lowerHost === '200.97.169.230' || lowerHost.includes('ayaanclothing.com')) {
+      fail(`CRITICAL: DB_HOST points to production host (${backEnv.DB_HOST})!`, 'Set DB_HOST=127.0.0.1 in backend/.env immediately.');
+    } else {
+      pass('DB_HOST is isolated from production', backEnv.DB_HOST);
+    }
+  }
+
+  // DB_DATABASE Guard
+  if (backEnv.DB_DATABASE) {
+    const lowerDb = backEnv.DB_DATABASE.toLowerCase();
+    if (lowerDb === 'ayaan_production' || (lowerDb.includes('prod') && !lowerDb.includes('dev'))) {
+      fail(`CRITICAL: DB_DATABASE points to production database (${backEnv.DB_DATABASE})!`, 'Set DB_DATABASE=ayaan_local in backend/.env.');
+    } else {
+      pass('DB_DATABASE is isolated from production', backEnv.DB_DATABASE);
+    }
+  }
+
+  // Storage URL Guard
+  if (frontEnv.NEXT_PUBLIC_STORAGE_URL) {
+    if (frontEnv.NEXT_PUBLIC_STORAGE_URL.includes('ayaanclothing.com')) {
+      fail('NEXT_PUBLIC_STORAGE_URL points to production domain (ayaanclothing.com)!', 'Change NEXT_PUBLIC_STORAGE_URL=http://127.0.0.1:8000/storage in .env.local to avoid leaking to production');
+    } else {
+      pass('NEXT_PUBLIC_STORAGE_URL points to local storage', frontEnv.NEXT_PUBLIC_STORAGE_URL);
+    }
+  }
+
+  // Mail Mailer Guard
+  if (backEnv.MAIL_MAILER) {
+    if (backEnv.MAIL_MAILER === 'log') {
+      pass('Mail driver configured to safe local log driver (MAIL_MAILER=log)');
+    } else {
+      info(`Mail driver is set to "${backEnv.MAIL_MAILER}"`, 'Recommended for local dev is MAIL_MAILER=log');
+    }
+  }
+
+  console.log();
+
+  // --- 4. INTER-SERVICE SECRETS & URL PARITY ---
+  console.log(`${BOLD}[4/6] Inter-Service Secrets & URL Parity${RESET}`);
 
   const frontSecret = frontEnv.INTERNAL_API_SECRET;
   const backSecret = backEnv.INTERNAL_API_SECRET;
 
   if (frontSecret && backSecret) {
     if (frontSecret === backSecret) {
-      pass('INTERNAL_API_SECRET matches across frontend & backend');
+      pass('INTERNAL_API_SECRET matches across frontend & backend', maskSecret(frontSecret));
     } else {
       fail('INTERNAL_API_SECRET mismatch between .env.local and backend/.env', 'Ensure INTERNAL_API_SECRET in .env.local equals INTERNAL_API_SECRET in backend/.env');
     }
   } else {
     if (!frontSecret) fail('INTERNAL_API_SECRET is missing in .env.local', 'Set INTERNAL_API_SECRET in .env.local (copied from backend/.env)');
     if (!backSecret) fail('INTERNAL_API_SECRET is missing in backend/.env', 'Set INTERNAL_API_SECRET in backend/.env');
-  }
-
-  // Storage URL Check
-  if (frontEnv.NEXT_PUBLIC_STORAGE_URL) {
-    if (frontEnv.NEXT_PUBLIC_STORAGE_URL.includes('ayaanclothing.com')) {
-      fail('NEXT_PUBLIC_STORAGE_URL points to production domain', 'Change NEXT_PUBLIC_STORAGE_URL=http://127.0.0.1:8000/storage in .env.local to avoid leaking to production');
-    } else {
-      pass('NEXT_PUBLIC_STORAGE_URL points to local storage', frontEnv.NEXT_PUBLIC_STORAGE_URL);
-    }
   }
 
   // Admin App URL Check
@@ -230,10 +306,21 @@ async function runDiagnostics() {
     }
   }
 
+  // Optional External Integrations
+  if (!backEnv.GOOGLE_CLIENT_ID || backEnv.GOOGLE_CLIENT_ID.trim() === '') {
+    info('Google OAuth not configured', 'Email & password login remains 100% active');
+  } else {
+    info('Google OAuth configured');
+  }
+
+  if (!backEnv.MAXMIND_LICENSE_KEY || backEnv.MAXMIND_LICENSE_KEY.trim() === '') {
+    info('MaxMind GeoIP not configured', 'Loopback requests (127.0.0.1) fail-open safely without blocking storefront access');
+  }
+
   console.log();
 
-  // --- 4. STORAGE & SYMLINKS ---
-  console.log(`${BOLD}[4/5] Storage & Public Symlinks${RESET}`);
+  // --- 5. STORAGE & PUBLIC SYMLINKS ---
+  console.log(`${BOLD}[5/6] Storage & File Permissions${RESET}`);
 
   const storageSymlink = path.join(BACKEND_DIR, 'public', 'storage');
   if (fs.existsSync(storageSymlink)) {
@@ -242,10 +329,33 @@ async function runDiagnostics() {
     warn('Storage symlink missing in backend/public/storage', 'Run: cd backend && php artisan storage:link');
   }
 
+  // Storage directories check
+  const storageDirs = [
+    path.join(BACKEND_DIR, 'storage', 'framework', 'views'),
+    path.join(BACKEND_DIR, 'storage', 'framework', 'cache'),
+    path.join(BACKEND_DIR, 'storage', 'framework', 'sessions'),
+    path.join(BACKEND_DIR, 'storage', 'logs'),
+  ];
+  let storageDirsOk = true;
+  for (const dir of storageDirs) {
+    if (!fs.existsSync(dir)) {
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+      } catch (err) {
+        storageDirsOk = false;
+      }
+    }
+  }
+  if (storageDirsOk) {
+    pass('Backend storage framework directories present');
+  } else {
+    warn('Some storage framework directories could not be confirmed', 'Ensure backend/storage permissions allow writing');
+  }
+
   console.log();
 
-  // --- 5. NETWORK PORTS ---
-  console.log(`${BOLD}[5/5] Port Availability Checks${RESET}`);
+  // --- 6. NETWORK PORTS ---
+  console.log(`${BOLD}[6/6] Port Availability Checks${RESET}`);
 
   const portChecks = [
     { port: 8000, name: 'Laravel Backend API' },

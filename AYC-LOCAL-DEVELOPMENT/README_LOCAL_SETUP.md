@@ -19,11 +19,13 @@ Ensure you have the following installed on your machine:
 From the project root directory:
 
 ```bash
-# 1. Copy Frontend Environment
-cp AYC-LOCAL-DEVELOPMENT/.env.local.example .env.local
+# Option A: From Repository Root Templates (Recommended)
+cp .env.local.example .env.local
+cp backend/.env.example backend/.env
 
-# 2. Copy Backend Environment
-cp AYC-LOCAL-DEVELOPMENT/backend.env.example backend/.env
+# Option B: From Client Handoff Package
+cp AYC-LOCAL-DEVELOPMENT/.env.local.example .env.local
+cp AYC-LOCAL-DEVELOPMENT/backend/.env.example backend/.env
 ```
 
 > [!NOTE]

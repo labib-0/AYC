@@ -29,7 +29,7 @@ BACKEND_DIR="${ROOT_DIR}/backend"
 cd "${ROOT_DIR}"
 
 # 2. Check Prerequisites
-echo -e "${BOLD}[1/7] Checking System Runtimes...${RESET}"
+echo -e "${BOLD}[1/8] Checking System Runtimes...${RESET}"
 
 if ! command -v node >/dev/null 2>&1; then
   echo -e "${RED}✗ Node.js is required but not installed.${RESET}"
@@ -41,30 +41,36 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
-if ! command -v php >/dev/null 2>&1; then
-  echo -e "${RED}✗ PHP CLI is required but not installed.${RESET}"
-  exit 1
-fi
-
-if ! command -v composer >/dev/null 2>&1; then
-  echo -e "${RED}✗ Composer is required but not installed.${RESET}"
-  exit 1
-fi
-
 echo -e "  ${GREEN}✓${RESET} Node.js: $(node -v)"
 echo -e "  ${GREEN}✓${RESET} npm: v$(npm -v)"
-echo -e "  ${GREEN}✓${RESET} PHP: $(php -r "echo PHP_VERSION;")"
-echo -e "  ${GREEN}✓${RESET} Composer installed."
 
-# 3. Environment Configuration Files
-echo -e "\n${BOLD}[2/7] Initializing Environment Files...${RESET}"
+HAS_PHP=false
+if command -v php >/dev/null 2>&1; then
+  PHP_VER=$(php -r "echo PHP_VERSION;" 2>/dev/null || true)
+  echo -e "  ${GREEN}✓${RESET} PHP: v${PHP_VER}"
+  HAS_PHP=true
+else
+  echo -e "  ${YELLOW}⚠️  PHP CLI not found in PATH.${RESET}"
+  echo -e "     Install PHP 8.3 or 8.4 to run backend services."
+fi
+
+HAS_COMPOSER=false
+if command -v composer >/dev/null 2>&1; then
+  echo -e "  ${GREEN}✓${RESET} Composer installed."
+  HAS_COMPOSER=true
+else
+  echo -e "  ${YELLOW}⚠️  Composer not found in PATH.${RESET}"
+fi
+
+# 3. Environment Configuration Files (Preserve developer files)
+echo -e "\n${BOLD}[2/8] Initializing Environment Files...${RESET}"
 
 if [ ! -f "${ROOT_DIR}/.env.local" ]; then
   echo -e "  Creating .env.local from .env.local.example..."
   cp "${ROOT_DIR}/.env.local.example" "${ROOT_DIR}/.env.local"
   echo -e "  ${GREEN}✓${RESET} Created .env.local"
 else
-  echo -e "  ${GREEN}✓${RESET} .env.local already exists."
+  echo -e "  ${GREEN}✓${RESET} .env.local already exists (preserving developer settings)."
 fi
 
 if [ ! -f "${BACKEND_DIR}/.env" ]; then
@@ -72,11 +78,78 @@ if [ ! -f "${BACKEND_DIR}/.env" ]; then
   cp "${BACKEND_DIR}/.env.example" "${BACKEND_DIR}/.env"
   echo -e "  ${GREEN}✓${RESET} Created backend/.env"
 else
-  echo -e "  ${GREEN}✓${RESET} backend/.env already exists."
+  echo -e "  ${GREEN}✓${RESET} backend/.env already exists (preserving developer settings)."
 fi
 
-# 4. Install Node.js Dependencies
-echo -e "\n${BOLD}[3/7] Installing Node.js Dependencies...${RESET}"
+# 4. Critical Production Isolation Checks
+echo -e "\n${BOLD}[3/8] Validating Production Isolation Safeguards...${RESET}"
+
+BACKEND_ENV_FILE="${BACKEND_DIR}/.env"
+if [ -f "${BACKEND_ENV_FILE}" ]; then
+  DB_HOST_VAL=$(grep -E '^[[:space:]]*DB_HOST=' "${BACKEND_ENV_FILE}" | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d ' ' | tr '[:upper:]' '[:lower:]')
+  DB_NAME_VAL=$(grep -E '^[[:space:]]*DB_DATABASE=' "${BACKEND_ENV_FILE}" | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d ' ' | tr '[:upper:]' '[:lower:]')
+  APP_ENV_VAL=$(grep -E '^[[:space:]]*APP_ENV=' "${BACKEND_ENV_FILE}" | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d ' ' | tr '[:upper:]' '[:lower:]')
+
+  if [ "${DB_HOST_VAL}" = "200.97.169.230" ] || [[ "${DB_HOST_VAL}" == *"ayaanclothing.com"* ]]; then
+    echo -e "${RED}CRITICAL: backend/.env points DB_HOST to production host (${DB_HOST_VAL})! Aborting setup.${RESET}"
+    exit 1
+  fi
+
+  if [ "${DB_NAME_VAL}" = "ayaan_production" ]; then
+    echo -e "${RED}CRITICAL: backend/.env points DB_DATABASE to production database (${DB_NAME_VAL})! Aborting setup.${RESET}"
+    exit 1
+  fi
+
+  if [ "${APP_ENV_VAL}" = "production" ]; then
+    echo -e "${RED}CRITICAL: backend/.env is set to APP_ENV=production! Aborting setup.${RESET}"
+    exit 1
+  fi
+
+  echo -e "  ${GREEN}✓${RESET} Database target is isolated from production (${DB_HOST_VAL}:${DB_NAME_VAL})."
+fi
+
+# 5. Internal API Secret Synchronization & APP_KEY
+echo -e "\n${BOLD}[4/8] Cryptographic Secrets Synchronization...${RESET}"
+
+FRONT_SECRET=$(grep -E '^[[:space:]]*INTERNAL_API_SECRET=' "${ROOT_DIR}/.env.local" | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d ' ')
+BACK_SECRET=$(grep -E '^[[:space:]]*INTERNAL_API_SECRET=' "${BACKEND_DIR}/.env" | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d ' ')
+
+if [ -z "${FRONT_SECRET}" ] && [ -z "${BACK_SECRET}" ]; then
+  NEW_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+  echo "INTERNAL_API_SECRET=${NEW_SECRET}" >> "${ROOT_DIR}/.env.local"
+  echo "INTERNAL_API_SECRET=${NEW_SECRET}" >> "${BACKEND_DIR}/.env"
+  echo -e "  ${GREEN}✓${RESET} Generated and synchronized new random INTERNAL_API_SECRET."
+elif [ -z "${FRONT_SECRET}" ] && [ -n "${BACK_SECRET}" ]; then
+  echo "INTERNAL_API_SECRET=${BACK_SECRET}" >> "${ROOT_DIR}/.env.local"
+  echo -e "  ${GREEN}✓${RESET} Synchronized INTERNAL_API_SECRET to .env.local."
+elif [ -n "${FRONT_SECRET}" ] && [ -z "${BACK_SECRET}" ]; then
+  echo "INTERNAL_API_SECRET=${FRONT_SECRET}" >> "${BACKEND_DIR}/.env"
+  echo -e "  ${GREEN}✓${RESET} Synchronized INTERNAL_API_SECRET to backend/.env."
+else
+  echo -e "  ${GREEN}✓${RESET} INTERNAL_API_SECRET is already configured."
+fi
+
+# Generate Laravel APP_KEY if empty
+APP_KEY_VAL=$(grep -E '^[[:space:]]*APP_KEY=' "${BACKEND_DIR}/.env" | cut -d '=' -f2- | tr -d ' ')
+if [ -z "${APP_KEY_VAL}" ]; then
+  if [ "${HAS_PHP}" = true ]; then
+    echo -e "  Generating application encryption key (APP_KEY) via Artisan..."
+    (cd "${BACKEND_DIR}" && php artisan key:generate --ansi)
+  else
+    NEW_KEY="base64:$(node -e "console.log(require('crypto').randomBytes(32).toString('base64'))")"
+    if [[ "$OSTYPE" == "darwin"* ]]; then
+      sed -i '' "s|^APP_KEY=.*|APP_KEY=${NEW_KEY}|" "${BACKEND_DIR}/.env"
+    else
+      sed -i "s|^APP_KEY=.*|APP_KEY=${NEW_KEY}|" "${BACKEND_DIR}/.env"
+    fi
+    echo -e "  ${GREEN}✓${RESET} Generated secure 256-bit APP_KEY."
+  fi
+else
+  echo -e "  ${GREEN}✓${RESET} APP_KEY is already configured."
+fi
+
+# 6. Install Node.js Dependencies
+echo -e "\n${BOLD}[5/8] Installing Node.js Dependencies...${RESET}"
 if [ ! -d "${ROOT_DIR}/node_modules" ]; then
   echo -e "  Running npm install..."
   npm install
@@ -84,55 +157,57 @@ else
   echo -e "  ${GREEN}✓${RESET} node_modules directory already exists."
 fi
 
-# 5. Install Composer Dependencies
-echo -e "\n${BOLD}[4/7] Installing PHP Composer Dependencies...${RESET}"
-cd "${BACKEND_DIR}"
-if [ ! -d "${BACKEND_DIR}/vendor" ]; then
-  echo -e "  Running composer install..."
-  composer install --no-interaction --prefer-dist
+# 7. Install PHP Composer Dependencies & Link Storage
+echo -e "\n${BOLD}[6/8] Installing PHP Composer Dependencies...${RESET}"
+if [ "${HAS_COMPOSER}" = true ]; then
+  cd "${BACKEND_DIR}"
+  if [ ! -d "${BACKEND_DIR}/vendor" ]; then
+    echo -e "  Running composer install..."
+    composer install --no-interaction --prefer-dist
+  else
+    echo -e "  ${GREEN}✓${RESET} backend/vendor directory already exists."
+  fi
+
+  echo -e "  Linking public storage directory..."
+  php artisan storage:link --ansi 2>/dev/null || true
+  cd "${ROOT_DIR}"
 else
-  echo -e "  ${GREEN}✓${RESET} backend/vendor directory already exists."
+  echo -e "  ${YELLOW}⚠️  Skipping composer install (Composer not in PATH).${RESET}"
 fi
 
-# 6. Generate Application Key & Link Storage
-echo -e "\n${BOLD}[5/7] Backend Application Initialization...${RESET}"
+# Ensure storage directories exist
+mkdir -p "${BACKEND_DIR}/storage/framework/views" \
+         "${BACKEND_DIR}/storage/framework/cache" \
+         "${BACKEND_DIR}/storage/framework/sessions" \
+         "${BACKEND_DIR}/storage/logs"
 
-APP_KEY_VAL=$(grep -E '^APP_KEY=' "${BACKEND_DIR}/.env" | cut -d '=' -f2-)
-if [ -z "${APP_KEY_VAL}" ]; then
-  echo -e "  Generating application encryption key (APP_KEY)..."
-  php artisan key:generate --ansi
-  echo -e "  ${GREEN}✓${RESET} Application key generated."
+# 8. Database Preparation & Demo Seeding
+echo -e "\n${BOLD}[7/8] Database Preparation & Demo Seeding...${RESET}"
+
+if [ "${HAS_PHP}" = true ]; then
+  cd "${BACKEND_DIR}"
+  echo -e "  Checking database connection..."
+  if php artisan db:monitor >/dev/null 2>&1; then
+    echo -e "  ${GREEN}✓${RESET} Database connection successful."
+    echo -e "  Running migrations..."
+    php artisan migrate --force
+    echo -e "  Seeding local demo catalog and accounts..."
+    php artisan db:seed --class=LocalDevelopmentSeeder --force
+    echo -e "  ${GREEN}✓${RESET} Database seeded with demo catalog."
+  else
+    echo -e "  ${YELLOW}⚠️  Could not connect to PostgreSQL database.${RESET}"
+    echo -e "  Ensure PostgreSQL is running locally and database 'ayaan_local' exists:"
+    echo -e "    ${CYAN}createdb ayaan_local${RESET}  or  ${CYAN}psql -U postgres -c \"CREATE DATABASE ayaan_local;\"${RESET}"
+    echo -e "  Then run:"
+    echo -e "    ${CYAN}cd backend && php artisan migrate && php artisan db:seed --class=LocalDevelopmentSeeder${RESET}"
+  fi
+  cd "${ROOT_DIR}"
 else
-  echo -e "  ${GREEN}✓${RESET} APP_KEY is already configured."
+  echo -e "  ${YELLOW}⚠️  PHP is required to run database migrations and seeding.${RESET}"
 fi
 
-echo -e "  Linking public storage directory..."
-php artisan storage:link --ansi 2>/dev/null || true
-echo -e "  ${GREEN}✓${RESET} Storage link confirmed."
-
-# 7. Database Migration & Local Demo Seeding
-echo -e "\n${BOLD}[6/7] Database Preparation...${RESET}"
-echo -e "  Checking database connection..."
-
-if php artisan db:monitor >/dev/null 2>&1; then
-  echo -e "  ${GREEN}✓${RESET} Database connection successful."
-  echo -e "  Running migrations..."
-  php artisan migrate --force
-  echo -e "  Seeding local demo catalog and accounts..."
-  php artisan db:seed --class=LocalDevelopmentSeeder --force
-  echo -e "  ${GREEN}✓${RESET} Database seeded with demo catalog."
-else
-  echo -e "  ${YELLOW}⚠️  Could not connect to PostgreSQL database.${RESET}"
-  echo -e "  Please ensure PostgreSQL is running and database 'ayaan_local' exists:"
-  echo -e "    ${CYAN}createdb ayaan_local${RESET}  or  ${CYAN}psql -U postgres -c \"CREATE DATABASE ayaan_local;\"${RESET}"
-  echo -e "  After creating the database, run:"
-  echo -e "    ${CYAN}cd backend && php artisan migrate && php artisan db:seed --class=LocalDevelopmentSeeder${RESET}"
-fi
-
-cd "${ROOT_DIR}"
-
-# 8. Run Diagnostics Doctor
-echo -e "\n${BOLD}[7/7] Running Final Environment Doctor Diagnostics...${RESET}\n"
+# 9. Run Diagnostics Doctor
+echo -e "\n${BOLD}[8/8] Running Environment Doctor Diagnostics...${RESET}\n"
 node scripts/check-local.js || true
 
 echo -e "\n${BOLD}${GREEN}================================================================${RESET}"
