@@ -5,6 +5,7 @@ import { Product } from "@/types";
 import { cartService, CartItemData, CartStockViolation } from "@/services/cart.service";
 import { useAuth } from "./AuthContext";
 import { trackAddToCartConversion } from "@/lib/analytics/google-ads";
+import { trackMetaAddToCart } from "@/lib/analytics/meta-pixel";
 
 export interface CartItem {
   id?: string;
@@ -309,12 +310,19 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       applyCartData(data);
       revalidateCart();
 
-      // Google Ads Add to Cart Conversion Tracking (guarded strictly inside successful addition block)
+      // Analytics Add to Cart Tracking (guarded strictly inside successful addition block)
       try {
         trackAddToCartConversion({ value: 1.0, currency: "USD" });
+        trackMetaAddToCart({
+          id: product.id,
+          name: product.name,
+          price: Number(product.price ?? 0),
+          quantity: quantity || 1,
+          currency: "USD",
+        });
       } catch (trackErr) {
         // Non-blocking: tracking errors must never fail cart operations
-        console.warn("[Google Ads] Non-fatal add to cart tracking error:", trackErr);
+        console.warn("[Analytics] Non-fatal add to cart tracking error:", trackErr);
       }
     } catch (err: any) {
       setError(err?.message || "Failed to add item to cart");

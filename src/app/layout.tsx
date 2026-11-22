@@ -15,6 +15,7 @@ import {
   StorefrontHeadTracking,
   StorefrontBodyTracking,
 } from "@/components/analytics/StorefrontTrackingTags";
+import { MetaPixelHead } from "@/components/analytics/MetaPixel";
 import { siteSettingsService } from "@/services/site-settings.service";
 import { PublicSiteSettings } from "@/types/settings";
 import "./globals.css";
@@ -142,7 +143,10 @@ export default async function RootLayout({
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdWebSite) }}
         />
         {!isAdminRoute && (
-          <StorefrontHeadTracking snippet={publicSettings?.google_tag_head_code} />
+          <>
+            <StorefrontHeadTracking snippet={publicSettings?.google_tag_head_code} />
+            <MetaPixelHead />
+          </>
         )}
       </head>
       <body className={`${inter.variable} ${manrope.variable} font-sans bg-background text-foreground antialiased selection:bg-primary selection:text-primary-foreground`}>

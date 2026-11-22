@@ -35,6 +35,10 @@ import {
   trackOrderSuccessConversion,
 } from "@/lib/analytics/google-ads";
 import {
+  trackMetaInitiateCheckout,
+  trackMetaPurchase,
+} from "@/lib/analytics/meta-pixel";
+import {
   X,
   FileText,
   CheckCircle2,
@@ -166,8 +170,13 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         hasTrackedBeginCheckoutRef.current = idempotencyKeyRef.current;
         try {
           trackBeginCheckoutConversion({ value: 1.0, currency: "USD" });
+          trackMetaInitiateCheckout({
+            num_items: items.reduce((sum, it) => sum + (it.quantity || 1), 0),
+            value: Number(selectedSubtotal || subtotal) || 1.0,
+            currency: "USD",
+          });
         } catch (err) {
-          console.warn("[Google Ads] Non-fatal begin checkout tracking error:", err);
+          console.warn("[Analytics] Non-fatal begin checkout tracking error:", err);
         }
       }
     }
@@ -967,9 +976,15 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             value: !isNaN(totalVal) && totalVal >= 0 ? totalVal : 1.0,
             currency: curr,
           });
+          trackMetaPurchase({
+            order_number: orderNum,
+            total_amount: !isNaN(totalVal) && totalVal >= 0 ? totalVal : 0,
+            currency: curr,
+            num_items: newOrder?.items?.length || items.length,
+          });
         }
       } catch (trackErr) {
-        console.warn("[Google Ads] Non-fatal purchase conversion tracking error:", trackErr);
+        console.warn("[Analytics] Non-fatal purchase conversion tracking error:", trackErr);
       }
     } catch (err: any) {
       if (err?.status === 401 || err?.isAuthError) {

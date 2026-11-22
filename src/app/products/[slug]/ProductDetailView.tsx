@@ -41,6 +41,7 @@ import PackageAssortmentMatrix from "@/components/product/PackageAssortmentMatri
 import ProductSelectedLogisticsRow from "@/components/product/ProductSelectedLogisticsRow";
 import SpecificationCard from "@/components/product/SpecificationCard";
 import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs";
+import { trackMetaViewContent } from "@/lib/analytics/meta-pixel";
 
 interface ProductDetailViewProps {
   initialProduct?: B2BProductInput | null;
@@ -81,6 +82,34 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
       return () => clearTimeout(timer);
     }
   }, [slug]);
+
+  // Meta Pixel ViewContent tracking: Fires once per genuine product view on published products
+  const hasTrackedViewContentRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      product &&
+      product.id &&
+      product.status !== "draft" &&
+      !product.isHiddenFromStorefront &&
+      !(product as any).is_hidden_from_storefront
+    ) {
+      const prodId = String(product.id);
+      if (hasTrackedViewContentRef.current !== prodId) {
+        hasTrackedViewContentRef.current = prodId;
+        try {
+          trackMetaViewContent({
+            id: product.id,
+            name: product.name,
+            price: Number(product.price) || 0,
+            currency: "USD",
+            category: (product as any).category?.name || (product as any).category_name || "",
+          });
+        } catch (err) {
+          console.warn("[Meta Pixel] Non-fatal view content tracking error:", err);
+        }
+      }
+    }
+  }, [product]);
 
   useEffect(() => {
     async function load() {
