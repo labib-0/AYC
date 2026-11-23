@@ -21,6 +21,44 @@ class AddressController extends ApiController
     }
 
     /**
+     * Normalize an address label/entity: lowercase, trim, collapse multiple spaces.
+     */
+    protected function normalizeLabel(?string $value): string
+    {
+        if ($value === null) {
+            return '';
+        }
+        $str = mb_strtolower(trim($value), 'UTF-8');
+        return preg_replace('/\s+/', ' ', $str) ?? '';
+    }
+
+    /**
+     * Detect duplicate address entity/label for the authenticated customer.
+     * Uniqueness is strictly scoped per-customer (user_id).
+     */
+    protected function findDuplicateLabel($user, string $label, ?int $excludeId = null): ?Address
+    {
+        $normLabel = $this->normalizeLabel($label);
+        if ($normLabel === '') {
+            return null;
+        }
+
+        $query = $user->addresses();
+        if ($excludeId !== null) {
+            $query->where('id', '!=', $excludeId);
+        }
+        $existing = $query->get();
+
+        foreach ($existing as $addr) {
+            if ($this->normalizeLabel($addr->label) === $normLabel) {
+                return $addr;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Normalize an address string field: lowercase, trim, collapse multiple spaces, remove trailing punctuation.
      */
     protected function normalizeAddressField(?string $value): string
@@ -114,7 +152,22 @@ class AddressController extends ApiController
             // Concurrency protection: lock the customer's user row to serialize address creation
             User::where('id', $request->user()->id)->lockForUpdate()->first();
 
-            // Duplicate address detection for the customer
+            // 1. Customer-scoped address entity uniqueness check
+            $labelToCheck = $validated['label'] ?? 'Main Address';
+            $duplicateLabel = $this->findDuplicateLabel($request->user(), $labelToCheck);
+            if ($duplicateLabel) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'You already have an address with the entity name "' . $labelToCheck . '". Please edit your existing address or choose a different name.',
+                    'error_code' => 'DUPLICATE_ADDRESS_ENTITY',
+                    'data' => [
+                        'field' => 'label',
+                        'existing_address' => $duplicateLabel,
+                    ],
+                ], 422);
+            }
+
+            // 2. Duplicate physical address detection for the customer
             $duplicate = $this->findDuplicateAddress($request->user(), $validated);
             if ($duplicate) {
                 return response()->json([
@@ -127,7 +180,10 @@ class AddressController extends ApiController
                 ], 422);
             }
 
-            if (!empty($validated['is_default'])) {
+            $isFirst = $request->user()->addresses()->count() === 0;
+            $validated['is_default'] = !empty($validated['is_default']) || $isFirst;
+
+            if ($validated['is_default']) {
                 $request->user()->addresses()->update(['is_default' => false]);
             }
 
@@ -163,10 +219,26 @@ class AddressController extends ApiController
 
             $address = $request->user()->addresses()->findOrFail($id);
 
+            // 1. Customer-scoped address entity uniqueness check on update (excluding current address)
+            if (array_key_exists('label', $validated) && $validated['label'] !== null) {
+                $duplicateLabel = $this->findDuplicateLabel($request->user(), $validated['label'], $id);
+                if ($duplicateLabel) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'You already have an address with the entity name "' . $validated['label'] . '". Please edit your existing address or choose a different name.',
+                        'error_code' => 'DUPLICATE_ADDRESS_ENTITY',
+                        'data' => [
+                            'field' => 'label',
+                            'existing_address' => $duplicateLabel,
+                        ],
+                    ], 422);
+                }
+            }
+
             // Merge existing attributes with validated updates for full destination comparison
             $mergedData = array_merge($address->toArray(), $validated);
 
-            // Duplicate address detection (excluding current record being edited)
+            // 2. Duplicate physical address detection (excluding current record being edited)
             $duplicate = $this->findDuplicateAddress($request->user(), $mergedData, $id);
             if ($duplicate) {
                 return response()->json([
@@ -195,7 +267,16 @@ class AddressController extends ApiController
     public function destroy(Request $request, int $id): JsonResponse
     {
         $address = $request->user()->addresses()->findOrFail($id);
+        $wasDefault = (bool) $address->is_default;
         $address->delete();
+
+        // If the default address was deleted and other addresses exist, promote the newest one to default
+        if ($wasDefault) {
+            $next = $request->user()->addresses()->orderBy('id', 'desc')->first();
+            if ($next) {
+                $next->update(['is_default' => true]);
+            }
+        }
 
         return $this->success(null, 'Address deleted successfully');
     }

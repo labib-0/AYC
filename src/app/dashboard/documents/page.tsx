@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useAuth } from "@/lib/AuthContext";
+import { notify } from "@/lib/flash-toast";
 import { orderService, triggerBlobDownload } from "@/services/order.service";
 import { getCommercialDocument } from "@/lib/services/quotations";
 import {
@@ -340,14 +341,12 @@ export default function DocumentCenterPage() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
-  // Toast feedback
-  const [toastMsg, setToastMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
-
   const showToast = useCallback((text: string, type: "success" | "error" = "success") => {
-    setToastMsg({ text, type });
-    setTimeout(() => {
-      setToastMsg((cur) => (cur?.text === text ? null : cur));
-    }, 4000);
+    if (type === "success") {
+      notify.success(text);
+    } else {
+      notify.error(text);
+    }
   }, []);
 
   // Debounce search query
@@ -513,25 +512,6 @@ export default function DocumentCenterPage() {
 
   return (
     <div className="space-y-6">
-      {/* Toast Feedback */}
-      {toastMsg && (
-        <div
-          role="status"
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs font-semibold animate-in slide-in-from-bottom-3 duration-200 ${
-            toastMsg.type === "success"
-              ? "bg-slate-900 text-white border-slate-800 dark:bg-slate-800 dark:border-white/10"
-              : "bg-red-600 text-white border-red-500"
-          }`}
-        >
-          {toastMsg.type === "success" ? (
-            <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-          ) : (
-            <AlertCircle size={16} className="shrink-0" />
-          )}
-          <span>{toastMsg.text}</span>
-        </div>
-      )}
-
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

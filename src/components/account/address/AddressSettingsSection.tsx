@@ -2,6 +2,8 @@
 
 import React from "react";
 import { Star } from "lucide-react";
+import { UserAddress } from "@/types/api";
+import { findDuplicateLabel } from "@/lib/services/address.service";
 
 interface AddressSettingsSectionProps {
   label: string;
@@ -9,6 +11,8 @@ interface AddressSettingsSectionProps {
   saveToBook: boolean;
   hideDefaultCheckbox?: boolean;
   showSaveToBookCheckbox?: boolean;
+  existingAddresses?: UserAddress[];
+  editAddressId?: string | number;
   onLabelChange: (val: string) => void;
   onLabelBlur: () => void;
   onDefaultChange: (val: boolean) => void;
@@ -26,6 +30,8 @@ export default function AddressSettingsSection({
   saveToBook,
   hideDefaultCheckbox = false,
   showSaveToBookCheckbox = false,
+  existingAddresses = [],
+  editAddressId,
   onLabelChange,
   onLabelBlur,
   onDefaultChange,
@@ -34,6 +40,10 @@ export default function AddressSettingsSection({
   errors,
   disabled = false,
 }: AddressSettingsSectionProps) {
+  const isPresetInUse = (preset: string) => {
+    if (!existingAddresses || existingAddresses.length === 0) return false;
+    return Boolean(findDuplicateLabel(existingAddresses, preset, editAddressId));
+  };
   return (
     <div className="space-y-2.5">
       <div className="pb-1 border-b border-slate-100 dark:border-white/10">
@@ -62,7 +72,10 @@ export default function AddressSettingsSection({
             }`}
           />
           {isError("label") && (
-            <p className="text-[11px] text-red-600 dark:text-red-400 font-medium">
+            <p
+              className="text-[11px] text-red-600 dark:text-red-400 font-medium"
+              data-testid="address-label-error"
+            >
               {errors.label}
             </p>
           )}
@@ -70,21 +83,38 @@ export default function AddressSettingsSection({
           {/* Quick preset chips */}
           <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
             <span className="text-[11px] text-slate-400 mr-0.5">Presets:</span>
-            {PRESET_LABELS.map((p) => (
-              <button
-                key={p}
-                type="button"
-                disabled={disabled}
-                onClick={() => onLabelChange(p)}
-                className={`px-2.5 py-1 text-xs rounded-lg border transition-all cursor-pointer ${
-                  label === p
-                    ? "bg-amber-500 text-slate-900 border-amber-500 font-bold shadow-xs"
-                    : "border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
-                }`}
-              >
-                {p}
-              </button>
-            ))}
+            {PRESET_LABELS.map((p) => {
+              const inUse = isPresetInUse(p);
+              const isSelected = label.trim().toLowerCase() === p.toLowerCase();
+              return (
+                <button
+                  key={p}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => onLabelChange(p)}
+                  title={inUse ? `"${p}" is already saved in your address book` : `Select "${p}"`}
+                  data-testid={`preset-chip-${p.toLowerCase().replace(/\s+/g, "-")}`}
+                  className={`px-2.5 py-1 text-xs rounded-lg border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+                    isSelected
+                      ? inUse
+                        ? "bg-red-500 text-white border-red-500 font-bold shadow-xs"
+                        : "bg-amber-500 text-slate-900 border-amber-500 font-bold shadow-xs"
+                      : inUse
+                      ? "border-red-200 dark:border-red-900/40 text-red-600 dark:text-red-400 bg-red-50/50 dark:bg-red-950/20 hover:bg-red-100/60"
+                      : "border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.05]"
+                  }`}
+                >
+                  <span>{p}</span>
+                  {inUse && (
+                    <span className={`text-[10px] px-1 py-0.2 rounded font-medium ${
+                      isSelected ? "bg-white/20 text-white" : "bg-red-100 dark:bg-red-900/60 text-red-700 dark:text-red-300"
+                    }`}>
+                      In Use
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
         </div>
 

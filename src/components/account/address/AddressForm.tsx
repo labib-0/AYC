@@ -5,9 +5,11 @@ import { AlertCircle, Check } from "lucide-react";
 import {
   AddressFormData,
   getCountryName,
+  findDuplicateLabel,
   COUNTRIES_REQUIRING_POSTAL,
   COUNTRIES_REQUIRING_STATE,
 } from "@/lib/services/address.service";
+import { UserAddress } from "@/types/api";
 import AddressContactSection from "./AddressContactSection";
 import AddressLocationSection from "./AddressLocationSection";
 import AddressSettingsSection from "./AddressSettingsSection";
@@ -18,6 +20,8 @@ export interface AddressFormOptions {
 
 export interface AddressFormProps {
   initialData?: Partial<AddressFormData>;
+  existingAddresses?: UserAddress[];
+  editAddressId?: string | number;
   onSubmit: (data: AddressFormData, options?: AddressFormOptions) => void | Promise<void>;
   onCancel?: () => void;
   isSubmitting?: boolean;
@@ -31,6 +35,8 @@ export interface AddressFormProps {
 
 export default function AddressForm({
   initialData,
+  existingAddresses = [],
+  editAddressId,
   onSubmit,
   onCancel,
   isSubmitting = false,
@@ -75,6 +81,29 @@ export default function AddressForm({
     }
   }, [initialData]);
 
+  // Real-time address entity label uniqueness validation
+  useEffect(() => {
+    if (existingAddresses && existingAddresses.length > 0 && form.label?.trim()) {
+      const trimmed = form.label.trim();
+      const dup = findDuplicateLabel(existingAddresses, trimmed, editAddressId);
+      if (dup) {
+        setErrors((prev) => ({
+          ...prev,
+          label: `You already have an address named "${dup.label || trimmed}". Please choose a different entity name or edit that address.`,
+        }));
+      } else {
+        setErrors((prev) => {
+          if (!prev.label || !prev.label.includes("already have an address named")) {
+            return prev;
+          }
+          const next = { ...prev };
+          delete next.label;
+          return next;
+        });
+      }
+    }
+  }, [existingAddresses, editAddressId, form.label]);
+
   const updateField = (field: keyof AddressFormData, value: string | boolean) => {
     setForm((prev) => {
       const next = { ...prev, [field]: value };
@@ -87,7 +116,32 @@ export default function AddressForm({
       return next;
     });
 
-    if (errors[field]) {
+    if (field === "label" && typeof value === "string") {
+      const trimmed = value.trim();
+      if (!trimmed) {
+        setErrors((prev) => ({ ...prev, label: "Address label is required." }));
+      } else if (existingAddresses && existingAddresses.length > 0) {
+        const dup = findDuplicateLabel(existingAddresses, trimmed, editAddressId);
+        if (dup) {
+          setErrors((prev) => ({
+            ...prev,
+            label: `You already have an address named "${dup.label || trimmed}". Please choose a different entity name or edit that address.`,
+          }));
+        } else {
+          setErrors((prev) => {
+            const next = { ...prev };
+            delete next.label;
+            return next;
+          });
+        }
+      } else {
+        setErrors((prev) => {
+          const next = { ...prev };
+          delete next.label;
+          return next;
+        });
+      }
+    } else if (errors[field]) {
       setErrors((prev) => {
         const next = { ...prev };
         delete next[field];
@@ -170,10 +224,15 @@ export default function AddressForm({
       errs.state = `State / Province is required for ${getCountryName(form.country_code)}.`;
     }
 
-    // 10. Address Label Validation
+    // 10. Address Label Validation & Uniqueness
     const labelVal = form.label.trim();
     if (!labelVal) {
       errs.label = "Address label is required.";
+    } else if (existingAddresses && existingAddresses.length > 0) {
+      const dup = findDuplicateLabel(existingAddresses, labelVal, editAddressId);
+      if (dup) {
+        errs.label = `You already have an address named "${dup.label || labelVal}". Please choose a different entity name or edit that address.`;
+      }
     }
 
     setErrors(errs);
@@ -208,7 +267,8 @@ export default function AddressForm({
     onSubmit(cleanData, { saveToBook });
   };
 
-  const isError = (field: string) => Boolean(errors[field] && (touched[field] || submitAttempted));
+  const isError = (field: string) =>
+    Boolean(errors[field] && (touched[field] || submitAttempted || field === "label"));
 
   const handleSaveToBookToggle = (val: boolean) => {
     setSaveToBook(val);
@@ -271,6 +331,8 @@ export default function AddressForm({
         saveToBook={saveToBook}
         hideDefaultCheckbox={hideDefaultCheckbox}
         showSaveToBookCheckbox={showSaveToBookCheckbox}
+        existingAddresses={existingAddresses}
+        editAddressId={editAddressId}
         onLabelChange={(val) => updateField("label", val)}
         onLabelBlur={() => handleBlur("label")}
         onDefaultChange={(val) => updateField("is_default", val)}

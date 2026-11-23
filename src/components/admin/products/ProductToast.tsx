@@ -15,8 +15,13 @@ interface ProductToastProps {
 }
 
 export default function ProductToast({ toasts, onDismiss }: ProductToastProps) {
+  if (toasts.length === 0) return null;
+
   return (
-    <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 max-w-sm">
+    <div
+      className="fixed top-6 right-6 z-[9999] flex flex-col gap-2 max-w-[calc(100vw-2rem)] sm:max-w-md pointer-events-none"
+      aria-live="polite"
+    >
       {toasts.map((toast) => (
         <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
       ))}
@@ -40,7 +45,7 @@ function ToastItem({
     const timer = setTimeout(() => {
       setVisible(false);
       setTimeout(() => onDismiss(toast.id), 200);
-    }, 3000);
+    }, 3500);
 
     return () => clearTimeout(timer);
   }, [toast.id, onDismiss]);
@@ -49,8 +54,8 @@ function ToastItem({
 
   return (
     <div
-      className={`flex items-center gap-3 px-4 py-3 rounded-xl border shadow-lg transition-all duration-200 ${
-        visible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-2"
+      className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl transition-all duration-200 ${
+        visible ? "opacity-100 translate-y-0" : "opacity-0 -translate-y-2"
       } ${
         isSuccess
           ? "bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/80 dark:border-emerald-800 dark:text-emerald-200"

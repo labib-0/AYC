@@ -10,6 +10,7 @@ interface DashboardAddressModalProps {
   isOpen: boolean;
   onClose: () => void;
   editTarget?: UserAddress | null;
+  existingAddresses?: UserAddress[];
   onSubmit: (data: AddressFormData) => Promise<void>;
   isSubmitting?: boolean;
   defaultValues?: Partial<AddressFormData>;
@@ -19,6 +20,7 @@ export default function DashboardAddressModal({
   isOpen,
   onClose,
   editTarget,
+  existingAddresses = [],
   onSubmit,
   isSubmitting = false,
   defaultValues,
@@ -102,6 +104,8 @@ export default function DashboardAddressModal({
             }
             onSubmit={(data) => onSubmit(data)}
             onCancel={onClose}
+            existingAddresses={existingAddresses}
+            editAddressId={editTarget?.id}
             isSubmitting={isSubmitting}
             submitLabel={editTarget ? "Update Address" : "Save Address"}
           />

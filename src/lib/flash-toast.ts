@@ -44,6 +44,16 @@ export function setFlashToast(type: "success" | "error" | "warning" | "info", me
 }
 
 /**
+ * Global standardized notification helper (always renders in top-right corner).
+ */
+export const notify = {
+  success: (message: string) => setFlashToast("success", message),
+  error: (message: string) => setFlashToast("error", message),
+  warning: (message: string) => setFlashToast("warning", message),
+  info: (message: string) => setFlashToast("info", message),
+};
+
+/**
  * Retrieve and atomically clear the current flash toast from sessionStorage.
  * Ensures the notification is consumed exactly once.
  */

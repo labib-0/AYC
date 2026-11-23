@@ -19,6 +19,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { UserAddress } from "@/types/api";
 import { addressService, AddressFormData } from "@/lib/services/address.service";
 import { DashboardAddressModal } from "@/components/account/address";
+import { notify } from "@/lib/flash-toast";
 
 // ─── Delete Confirmation Modal ────────────────────────────────────────────────
 
@@ -251,14 +252,6 @@ export default function AddressBookPage() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [settingDefaultId, setSettingDefaultId] = useState<string | null>(null);
-  const [toastMsg, setToastMsg] = useState<{ text: string; type: "success" | "error" } | null>(null);
-
-  const showToast = (text: string, type: "success" | "error" = "success") => {
-    setToastMsg({ text, type });
-    setTimeout(() => {
-      setToastMsg((cur) => (cur?.text === text ? null : cur));
-    }, 4000);
-  };
 
   const loadData = useCallback(async () => {
     try {
@@ -266,7 +259,7 @@ export default function AddressBookPage() {
       const list = await addressService.getAddresses(userId);
       setAddresses(list);
     } catch {
-      showToast("Unable to load saved shipping addresses. Please refresh.", "error");
+      notify.error("Unable to load saved shipping addresses. Please refresh.");
     } finally {
       setLoading(false);
     }
@@ -297,12 +290,14 @@ export default function AddressBookPage() {
 
       setShowModal(false);
       setEditTarget(null);
-      showToast(isEditing ? "Shipping destination updated successfully." : "New shipping address saved.");
+      notify.success(isEditing ? "Shipping destination updated successfully." : "New shipping address saved.");
     } catch (err: any) {
-      if (err?.code === "DUPLICATE_ADDRESS" || err?.data?.error_code === "DUPLICATE_ADDRESS") {
-        showToast("This shipping address already exists in your address book.", "error");
+      if (err?.code === "DUPLICATE_ADDRESS_ENTITY" || err?.data?.error_code === "DUPLICATE_ADDRESS_ENTITY") {
+        notify.error(err?.message || "You already have an address with this entity name. Please choose a different name.");
+      } else if (err?.code === "DUPLICATE_ADDRESS" || err?.data?.error_code === "DUPLICATE_ADDRESS") {
+        notify.error("This shipping address already exists in your address book.");
       } else {
-        showToast("Failed to save address. Please check required fields.", "error");
+        notify.error("Failed to save address. Please check required fields.");
       }
     } finally {
       setIsSubmitting(false);
@@ -316,9 +311,9 @@ export default function AddressBookPage() {
       const res = await addressService.deleteAddress(userId, deleteTarget.id);
       setAddresses(res.addresses);
       setDeleteTarget(null);
-      showToast("Shipping address removed.");
+      notify.success("Shipping address removed.");
     } catch {
-      showToast("Failed to delete address.", "error");
+      notify.error("Failed to delete address.");
     } finally {
       setIsDeleting(false);
     }
@@ -329,9 +324,9 @@ export default function AddressBookPage() {
       setSettingDefaultId(String(addr.id));
       const updated = await addressService.setDefaultAddress(userId, addr.id);
       setAddresses(updated);
-      showToast(`Default destination set to "${addr.label || addr.address_line_1}".`);
+      notify.success(`Default destination set to "${addr.label || addr.address_line_1}".`);
     } catch {
-      showToast("Failed to update default address.", "error");
+      notify.error("Failed to update default address.");
     } finally {
       setSettingDefaultId(null);
     }
@@ -339,25 +334,6 @@ export default function AddressBookPage() {
 
   return (
     <div className="space-y-6">
-      {/* Toast Feedback */}
-      {toastMsg && (
-        <div
-          role="status"
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs font-semibold animate-in slide-in-from-bottom-3 duration-200 ${
-            toastMsg.type === "success"
-              ? "bg-slate-900 text-white border-slate-800 dark:bg-slate-800 dark:border-white/10"
-              : "bg-red-600 text-white border-red-500"
-          }`}
-        >
-          {toastMsg.type === "success" ? (
-            <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-          ) : (
-            <AlertCircle size={16} className="shrink-0" />
-          )}
-          <span>{toastMsg.text}</span>
-        </div>
-      )}
-
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -448,6 +424,7 @@ export default function AddressBookPage() {
           setEditTarget(null);
         }}
         editTarget={editTarget}
+        existingAddresses={addresses}
         onSubmit={handleSave}
         isSubmitting={isSubmitting}
         defaultValues={{

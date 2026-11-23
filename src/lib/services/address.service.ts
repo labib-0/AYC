@@ -137,6 +137,36 @@ export function validateAddressFields(addr: {
 }
 
 /**
+ * Normalizes an address label/entity: lowercase, trim, collapse multiple whitespace.
+ */
+export function normalizeAddressLabel(value?: string | null): string {
+  if (!value) return "";
+  return value.toLowerCase().trim().replace(/\s+/g, " ");
+}
+
+/**
+ * Detects whether an address with the same entity name/label already exists for the customer.
+ * Comparison is case-insensitive and whitespace-trimmed.
+ */
+export function findDuplicateLabel(
+  addresses: UserAddress[],
+  label?: string | null,
+  excludeId?: string | number
+): UserAddress | null {
+  const norm = normalizeAddressLabel(label);
+  if (!norm) return null;
+  for (const addr of addresses) {
+    if (excludeId && String(addr.id) === String(excludeId)) {
+      continue;
+    }
+    if (normalizeAddressLabel(addr.label) === norm) {
+      return addr;
+    }
+  }
+  return null;
+}
+
+/**
  * Normalizes an address string for comparison: lowercase, trim, collapse multiple whitespace, strip trailing punctuation.
  */
 export function normalizeAddressField(value?: string | null): string {
@@ -319,7 +349,20 @@ export class AddressService {
     let targetId = addressId ? String(addressId) : "";
     const isEditing = Boolean(targetId);
 
-    // Duplicate address check for the customer
+    // 1. Customer-scoped duplicate address entity/label check
+    const duplicateLabel = findDuplicateLabel(current, formData.label, targetId);
+    if (duplicateLabel) {
+      const labelName = formData.label?.trim() || "Main Address";
+      const err: any = new Error(
+        `You already have an address with the entity name "${labelName}". Please edit your existing address or choose a different name.`
+      );
+      err.code = "DUPLICATE_ADDRESS_ENTITY";
+      err.existingAddress = duplicateLabel;
+      err.data = { existing_address: duplicateLabel, error_code: "DUPLICATE_ADDRESS_ENTITY", field: "label" };
+      throw err;
+    }
+
+    // 2. Duplicate physical address check for the customer
     const duplicate = findDuplicateAddress(current, formData, targetId);
     if (duplicate) {
       const err: any = new Error("This shipping address already exists in your address book.");
@@ -337,18 +380,18 @@ export class AddressService {
         ...(existing || {}),
         id: targetId,
         user_id: uId,
-        label: formData.label.trim() || "Delivery Address",
+        label: formData.label?.trim() || "Delivery Address",
         name: contactName,
         contact_name: contactName,
         company_name: formData.company_name?.trim() || "",
-        email: formData.email.trim(),
-        phone: formData.phone.trim(),
-        address_line_1: formData.address_line_1.trim(),
+        email: formData.email?.trim() || "",
+        phone: formData.phone?.trim() || "",
+        address_line_1: formData.address_line_1?.trim() || "",
         address_line_2: formData.address_line_2?.trim() || "",
-        city: formData.city.trim(),
+        city: formData.city?.trim() || "",
         state: formData.state?.trim() || "",
-        postal_code: formData.postal_code.trim(),
-        country_code: formData.country_code.toUpperCase(),
+        postal_code: formData.postal_code?.trim() || "",
+        country_code: (formData.country_code || "US").toUpperCase(),
         country: countryName,
         is_default: Boolean(formData.is_default),
         updated_at: new Date().toISOString(),
@@ -361,18 +404,18 @@ export class AddressService {
       savedItem = {
         id: targetId,
         user_id: uId,
-        label: formData.label.trim() || "Main Address",
+        label: formData.label?.trim() || "Main Address",
         name: contactName,
         contact_name: contactName,
         company_name: formData.company_name?.trim() || "",
-        email: formData.email.trim(),
-        phone: formData.phone.trim(),
-        address_line_1: formData.address_line_1.trim(),
+        email: formData.email?.trim() || "",
+        phone: formData.phone?.trim() || "",
+        address_line_1: formData.address_line_1?.trim() || "",
         address_line_2: formData.address_line_2?.trim() || "",
-        city: formData.city.trim(),
+        city: formData.city?.trim() || "",
         state: formData.state?.trim() || "",
-        postal_code: formData.postal_code.trim(),
-        country_code: formData.country_code.toUpperCase(),
+        postal_code: formData.postal_code?.trim() || "",
+        country_code: (formData.country_code || "US").toUpperCase(),
         country: countryName,
         is_default: willBeDefault,
         created_at: new Date().toISOString(),

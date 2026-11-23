@@ -592,10 +592,16 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       setDuplicateExistingAddress(null);
       setError("");
     } catch (err: any) {
-      if (err?.code === "DUPLICATE_ADDRESS" || err?.data?.error_code === "DUPLICATE_ADDRESS") {
+      if (err?.code === "DUPLICATE_ADDRESS_ENTITY" || err?.data?.error_code === "DUPLICATE_ADDRESS_ENTITY") {
+        setDuplicateExistingAddress(null);
+        const msg = err?.message || "You already have an address with this entity name in your address book.";
+        setAddressFormError(msg);
+        setFlashToast("error", msg);
+      } else if (err?.code === "DUPLICATE_ADDRESS" || err?.data?.error_code === "DUPLICATE_ADDRESS") {
         const existing = err?.existingAddress || err?.data?.data?.existing_address || err?.data?.existing_address;
         setDuplicateExistingAddress(existing || null);
         setAddressFormError("This shipping address already exists in your address book.");
+        setFlashToast("error", "This shipping address already exists in your address book.");
       } else {
         setDuplicateExistingAddress(null);
         setAddressFormError(err?.message || "Could not save address. Please try again.");
@@ -2158,6 +2164,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   }
                   onSubmit={handleSaveAddress}
                   onCancel={handleCloseAddressSheet}
+                  existingAddresses={savedAddresses}
+                  editAddressId={addressFormTarget?.id}
                   isSubmitting={addressFormSaving}
                   submitLabel={addressFormMode === "edit" ? "Save Changes" : "Save & Use This Address"}
                   cancelLabel="Cancel"
