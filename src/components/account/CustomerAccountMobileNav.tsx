@@ -67,7 +67,7 @@ export function CustomerAccountMobileNav() {
       console.warn("Sign out failed:", err);
     }
     setShowSignOutConfirm(false);
-    router.push("/");
+    router.replace("/");
   };
 
   const initials = user?.name

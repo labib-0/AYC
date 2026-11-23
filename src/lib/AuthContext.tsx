@@ -194,6 +194,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = async () => {
     try {
+      if (typeof window !== "undefined") {
+        sessionStorage.setItem("ayaan_logged_out", "1");
+        sessionStorage.removeItem("ayaan_intended_destination");
+        sessionStorage.removeItem("ayaan_login_notice");
+        sessionStorage.removeItem("ayaan_session_expired_message");
+      }
       await authService.logout();
     } catch (err) {
       console.warn("Sign out error:", err);

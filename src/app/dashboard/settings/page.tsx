@@ -261,7 +261,7 @@ export default function SettingsPage() {
       await signOut();
       setFlashToast("success", "Logged out successfully.");
       setShowSignOutModal(false);
-      router.push("/login");
+      router.replace("/");
     } catch {
       setIsLoggingOut(false);
     }

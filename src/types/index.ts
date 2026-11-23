@@ -35,9 +35,14 @@ export interface Product {
   fullStockPrice?: number;
   full_stock_price?: number;
   configuredFullStockPrice?: number;
+  configured_full_stock_price?: number;
   isFullStockEligible?: boolean;
+  is_full_stock_eligible?: boolean;
   fullStockQuantity?: number;
+  full_stock_quantity?: number;
   fullStockTotal?: number;
+  full_stock_total?: number;
+  variants?: any[];
   categoryId: string;
   categoryName?: string;
   audience?: "MEN" | "WOMEN" | "BOYS" | "GIRLS" | "UNISEX" | string;
@@ -69,7 +74,9 @@ export interface Product {
   initial_stock?: number;
   availableMoqs?: number;
   maxCompletePackages?: number;
+  max_complete_packages?: number;
   completePackageStock?: number;
+  complete_package_stock?: number;
   onHandStock?: number;
   brand?: string;
   brandLogo?: string;

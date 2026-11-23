@@ -342,6 +342,9 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'stock' => 50,
         ]);
 
+        \App\Models\SystemSetting::updateOrCreate(['key' => 'tax_rate_percent'], ['value' => '5.0', 'group' => 'financials']);
+        \App\Models\SystemSetting::updateOrCreate(['key' => 'tax_is_enabled'], ['value' => 'true', 'group' => 'financials']);
+
         $response = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/checkout/validate', [
             'items' => [
                 [

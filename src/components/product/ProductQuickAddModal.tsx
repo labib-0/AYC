@@ -64,8 +64,9 @@ export default function ProductQuickAddModal() {
   const { addToCart, updateQuantity, setIsCartOpen, items: cartItems } = useCart();
   const { addToRfq } = useRfq();
 
-  const [packageCount, setPackageCount] = useState<number>(1);
+  const [quantity, setQuantity] = useState<number>(1);
   const [quantityInput, setQuantityInput] = useState<string>("1");
+  const [stockNotice, setStockNotice] = useState<string | null>(null);
   const [addedSuccess, setAddedSuccess] = useState(false);
   const [stockError, setStockError] = useState<string | null>(null);
   const [addedRfqSuccess, setAddedRfqSuccess] = useState(false);
@@ -91,11 +92,19 @@ export default function ProductQuickAddModal() {
     return moq;
   }, [packageAllocations, moq]);
 
+  const step = useMemo<number>(() => {
+    return packageSize > 0 ? packageSize : moq;
+  }, [packageSize, moq]);
+
   // Minimum complete packages required to satisfy product MOQ
   const minPackages = useMemo<number>(() => {
     if (moq <= 0 || packageSize <= 0) return 1;
     return Math.max(1, Math.ceil(moq / packageSize));
   }, [moq, packageSize]);
+
+  const minPieces = useMemo<number>(() => {
+    return Math.max(1, minPackages * packageSize);
+  }, [minPackages, packageSize]);
 
   const variantsList = useMemo<any[]>(() => {
     if (!product?.variants) return [];
@@ -156,8 +165,14 @@ export default function ProductQuickAddModal() {
     return maxCompletePackages * packageSize;
   }, [product, maxCompletePackages, packageSize, isPreorder, isSoldOut]);
 
-  // Total pieces strictly calculated as packages * pieces per package
-  const totalQuantity = packageCount * packageSize;
+  // Total pieces strictly driven by quantity state
+  const totalQuantity = quantity;
+
+  // Package count representation
+  const packageCount = useMemo<number>(() => {
+    if (step <= 0) return 1;
+    return Math.max(1, Math.ceil(totalQuantity / step));
+  }, [totalQuantity, step]);
 
   // Authoritative quantity-based tier price resolution
   const applicableUnitPrice = useMemo(() => {
@@ -195,15 +210,18 @@ export default function ProductQuickAddModal() {
     }));
   }, [packageAllocations]);
 
-  // Scaled breakdown for current package count
+  // Scaled breakdown for current quantity
   const currentOrderBreakdown = useMemo(() => {
+    if (packageAllocations.length === 0) return [];
+    const totalAllocUnits = packageAllocations.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0);
+    const mult = totalAllocUnits > 0 ? (totalQuantity / totalAllocUnits) : (totalQuantity / step);
     return packageAllocations.map((a) => ({
       product_variant_id: a.product_variant_id ? Number(a.product_variant_id) : null,
       color: a.color || "Standard",
       size: a.size || "M",
-      quantity: (Number(a.quantity) || 0) * packageCount,
+      quantity: Math.round((Number(a.quantity) || 0) * mult),
     }));
-  }, [packageAllocations, packageCount]);
+  }, [packageAllocations, totalQuantity, step]);
 
   // Derive Brand information
   const brandName = useMemo(() => {
@@ -250,40 +268,39 @@ export default function ProductQuickAddModal() {
   }, [cartItems, product]);
 
   // Remaining sellable stock available to add or update: Complete stock - other lines in cart
+  const physicalStock = useMemo(() => {
+    if (isSoldOut) return 0;
+    if (isPreorder) return 999999;
+    const rawStock = Number(product?.availableStock ?? product?.stock ?? 0);
+    return completePackageStock > 0 ? completePackageStock : rawStock;
+  }, [isSoldOut, isPreorder, completePackageStock, product]);
+
   const remainingStock = useMemo<number>(() => {
     if (isSoldOut) return 0;
     if (isPreorder) return 999999;
-    return Math.max(0, completePackageStock - otherLinesQty);
-  }, [isSoldOut, isPreorder, completePackageStock, otherLinesQty]);
+    return Math.max(0, physicalStock - otherLinesQty);
+  }, [isSoldOut, isPreorder, physicalStock, otherLinesQty]);
 
-  // Maximum complete packages permitted by remaining available stock
-  const maxAllowedPackages = useMemo<number>(() => {
-    if (isSoldOut) return 0;
-    if (isPreorder) return 9999;
-    if (packageSize <= 0) return 0;
-    return Math.max(0, Math.floor(remainingStock / packageSize));
-  }, [isSoldOut, isPreorder, remainingStock, packageSize]);
-
-  const maxAllowedQuantity = useMemo<number>(() => {
-    return maxAllowedPackages * packageSize;
-  }, [maxAllowedPackages, packageSize]);
+  // Maximum quantity permitted by remaining available stock
+  const maxAllowedQuantity = remainingStock;
 
   // Can the customer increase or decrease the quantity?
-  const canIncreasePackages = useMemo<boolean>(() => {
+  const canIncreaseQuantity = useMemo<boolean>(() => {
     if (isSoldOut) return false;
     if (isPreorder) return true;
-    if (maxAllowedPackages <= 0) return false;
-    return packageCount < maxAllowedPackages;
-  }, [isSoldOut, isPreorder, maxAllowedPackages, packageCount]);
+    if (remainingStock <= 0) return false;
+    return quantity < remainingStock;
+  }, [isSoldOut, isPreorder, remainingStock, quantity]);
 
-  const canDecreasePackages = useMemo<boolean>(() => {
-    if (isSoldOut || maxAllowedPackages <= 0) return false;
-    return packageCount > minPackages;
-  }, [isSoldOut, maxAllowedPackages, packageCount, minPackages]);
+  const canDecreaseQuantity = useMemo<boolean>(() => {
+    if (isSoldOut || remainingStock <= 0) return false;
+    const effectiveMin = (!isPreorder && remainingStock < minPieces) ? remainingStock : minPieces;
+    return quantity > effectiveMin;
+  }, [isSoldOut, remainingStock, isPreorder, minPieces, quantity]);
 
   // Authoritative client-side quantity validation against live stock and cart
   const validateQuantity = useCallback(
-    (qty: number, packages: number): string | null => {
+    (qty: number): string | null => {
       if (!product) return null;
       if (isSoldOut) {
         return "This product is sold out and cannot be purchased.";
@@ -293,19 +310,26 @@ export default function ProductQuickAddModal() {
       if (!hasValidPrice) {
         return "This product does not have a configured customer selling price. Please request a quote.";
       }
-      if (!isPreorder && maxAllowedPackages <= 0) {
+      if (!isPreorder && remainingStock <= 0) {
+        return "This product is currently out of stock.";
+      }
+      const effectiveMin = (!isPreorder && remainingStock < minPieces) ? remainingStock : minPieces;
+      if (qty < effectiveMin) {
+        return `Order quantity must be at least the minimum order quantity (${effectiveMin.toLocaleString()} pcs).`;
+      }
+      if (!isPreorder && qty > remainingStock) {
+        return `Order quantity exceeds maximum available stock (${remainingStock.toLocaleString()} pcs).`;
+      }
+      // If purchasing exact remaining stock, exempt from step multiple requirement!
+      if (!isPreorder && qty === remainingStock) {
         return null;
       }
-      const minQty = minPackages * packageSize;
-      if (packages < minPackages || qty < minQty) {
-        return `Order quantity must be at least the minimum order quantity (${moq.toLocaleString()} pcs).`;
-      }
-      if (qty % packageSize !== 0) {
-        return `Order quantity must be an exact multiple of the package size (${packageSize.toLocaleString()} pcs).`;
+      if (qty % step !== 0) {
+        return `Order quantity must be an exact multiple of the package size (${step.toLocaleString()} pcs).`;
       }
       return null;
     },
-    [product, isSoldOut, isPreorder, minPackages, packageSize, moq, maxAllowedPackages]
+    [product, isSoldOut, isPreorder, remainingStock, minPieces, step, applicableUnitPrice]
   );
 
   const prevProductIdRef = useRef<any>(null);
@@ -322,39 +346,40 @@ export default function ProductQuickAddModal() {
         setAddedRfqSuccess(false);
         setIsSubmitting(false);
         setStockError(null);
+        setStockNotice(null);
       }
 
-      if (maxAllowedPackages <= 0) {
-        setPackageCount(0);
+      if (remainingStock <= 0 && !isPreorder) {
+        setQuantity(0);
         setQuantityInput("0");
       } else if (isNewProduct) {
-        // If product is already in cart, load current line quantity into package selector
+        // If product is already in cart, load current line quantity into selector
         if (matchingCartItem && matchingCartItem.quantity > 0) {
-          const loadedPkgs = Math.max(minPackages, Math.round(matchingCartItem.quantity / packageSize));
-          const clampedPkgs = isPreorder ? loadedPkgs : Math.min(maxAllowedPackages, loadedPkgs);
-          setPackageCount(clampedPkgs);
-          setQuantityInput(String(clampedPkgs * packageSize));
+          const loadedQty = Math.max(minPieces, matchingCartItem.quantity);
+          const clampedQty = isPreorder ? loadedQty : Math.min(remainingStock, loadedQty);
+          setQuantity(clampedQty);
+          setQuantityInput(String(clampedQty));
         } else {
-          setPackageCount(minPackages);
-          setQuantityInput(String(minPackages * packageSize));
+          const initialQty = (!isPreorder && remainingStock < minPieces) ? remainingStock : minPieces;
+          setQuantity(initialQty);
+          setQuantityInput(String(initialQty));
         }
       } else {
-        setPackageCount((prev) => {
-          if (prev < minPackages) return minPackages;
-          if (prev > maxAllowedPackages) return maxAllowedPackages;
+        const effectiveMin = (!isPreorder && remainingStock < minPieces) ? remainingStock : minPieces;
+        setQuantity((prev) => {
+          if (prev < effectiveMin) return effectiveMin;
+          if (!isPreorder && prev > remainingStock) return remainingStock;
           return prev;
         });
         setQuantityInput((prev) => {
           const parsed = parseInt(prev, 10);
-          const minQty = minPackages * packageSize;
-          if (isNaN(parsed) || parsed < minQty) return String(minQty);
-          const currentPkgs = Math.max(minPackages, Math.round(parsed / packageSize));
-          const clampedPkgs = Math.min(maxAllowedPackages, currentPkgs);
-          return String(clampedPkgs * packageSize);
+          if (isNaN(parsed) || parsed < effectiveMin) return String(effectiveMin);
+          if (!isPreorder && parsed > remainingStock) return String(remainingStock);
+          return String(parsed);
         });
       }
     }
-  }, [product, maxAllowedPackages, minPackages, packageSize, matchingCartItem, isPreorder]);
+  }, [product, remainingStock, minPieces, step, matchingCartItem, isPreorder]);
 
   // Escape key closes modal
   useEffect(() => {
@@ -367,91 +392,96 @@ export default function ProductQuickAddModal() {
     }
   }, [product, closeProductModal]);
 
-  const decreasePackages = useCallback(() => {
-    if (!canDecreasePackages) return;
+  const decreaseQuantity = useCallback(() => {
+    if (!canDecreaseQuantity) return;
     activeRequestIdRef.current++;
     setAddedSuccess(false);
-    const nextPackages = Math.max(minPackages, packageCount - 1);
-    const nextQty = nextPackages * packageSize;
-    setPackageCount(nextPackages);
-    setQuantityInput(String(nextQty));
     setStockError(null);
-  }, [canDecreasePackages, packageCount, minPackages, packageSize]);
+    setStockNotice(null);
 
-  const increasePackages = useCallback(() => {
-    if (!canIncreasePackages) return;
+    const effectiveMin = (!isPreorder && remainingStock < minPieces) ? remainingStock : minPieces;
+    let prevQty: number;
+    if (!isPreorder && quantity === remainingStock && quantity % step !== 0) {
+      // Step down from non-multiple maximum stock to the nearest lower valid step multiple
+      prevQty = Math.max(effectiveMin, Math.floor((quantity - 1) / step) * step);
+    } else {
+      prevQty = Math.max(effectiveMin, quantity - step);
+    }
+    setQuantity(prevQty);
+    setQuantityInput(String(prevQty));
+  }, [canDecreaseQuantity, isPreorder, quantity, remainingStock, step, minPieces]);
+
+  const increaseQuantity = useCallback(() => {
+    if (!canIncreaseQuantity) return;
     activeRequestIdRef.current++;
     setAddedSuccess(false);
-    const nextPackages = packageCount + 1;
-    const nextQty = nextPackages * packageSize;
-    setPackageCount(nextPackages);
-    setQuantityInput(String(nextQty));
     setStockError(null);
-  }, [canIncreasePackages, packageCount, packageSize]);
+    setStockNotice(null);
+
+    const nextQty = isPreorder ? quantity + step : Math.min(remainingStock, quantity + step);
+    if (!isPreorder && nextQty === remainingStock && nextQty % step !== 0) {
+      setStockNotice(`Quantity adjusted to exact remaining stock (${remainingStock.toLocaleString()} pcs).`);
+    }
+    setQuantity(nextQty);
+    setQuantityInput(String(nextQty));
+  }, [canIncreaseQuantity, isPreorder, quantity, step, remainingStock]);
 
   const handleQuantityInputChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       activeRequestIdRef.current++;
       setAddedSuccess(false);
-      const val = e.target.value;
+      setStockNotice(null);
+      const val = e.target.value.replace(/[^\d]/g, "");
       setQuantityInput(val);
-
-      if (maxAllowedPackages <= 0) {
-        setPackageCount(0);
-        return;
-      }
-
-      const parsed = parseInt(val, 10);
-      if (isNaN(parsed) || parsed <= 0) {
-        return;
-      }
-
-      const calculatedPackages = Math.max(minPackages, Math.round(parsed / packageSize));
-      const clampedPackages = isPreorder
-        ? calculatedPackages
-        : Math.min(maxAllowedPackages, calculatedPackages);
-
-      setPackageCount(clampedPackages);
     },
-    [minPackages, packageSize, isPreorder, maxAllowedPackages]
+    []
   );
 
   const handleQuantityInputBlur = useCallback(() => {
     activeRequestIdRef.current++;
     setAddedSuccess(false);
-    if (maxAllowedPackages <= 0) {
-      setPackageCount(0);
+    if (!isPreorder && remainingStock <= 0) {
+      setQuantity(0);
       setQuantityInput("0");
       return;
     }
 
-    const minQty = minPackages * packageSize;
+    const effectiveMin = (!isPreorder && remainingStock < minPieces) ? remainingStock : minPieces;
     const parsed = parseInt(quantityInput, 10);
-    if (isNaN(parsed) || parsed < minQty) {
-      setPackageCount(minPackages);
-      setQuantityInput(String(minQty));
+    if (isNaN(parsed) || parsed < effectiveMin) {
+      setQuantity(effectiveMin);
+      setQuantityInput(String(effectiveMin));
       return;
     }
 
-    const calculatedPackages = Math.max(minPackages, Math.round(parsed / packageSize));
-    const clampedPackages = isPreorder
-      ? calculatedPackages
-      : Math.min(maxAllowedPackages, calculatedPackages);
-    const normalizedQty = clampedPackages * packageSize;
+    if (!isPreorder && parsed >= remainingStock) {
+      if (parsed > remainingStock) {
+        setStockNotice(`Quantity adjusted to maximum available stock (${remainingStock.toLocaleString()} pcs).`);
+      }
+      setQuantity(remainingStock);
+      setQuantityInput(String(remainingStock));
+      return;
+    }
 
-    setPackageCount(clampedPackages);
-    setQuantityInput(String(normalizedQty));
-  }, [quantityInput, minPackages, packageSize, isPreorder, maxAllowedPackages]);
+    // Round to nearest step multiple between effectiveMin and remainingStock
+    const rounded = Math.max(effectiveMin, Math.round(parsed / step) * step);
+    const clamped = !isPreorder ? Math.min(remainingStock, rounded) : rounded;
+    if (clamped !== parsed) {
+      setStockNotice(`Quantity rounded to nearest package multiple (${step.toLocaleString()} pcs).`);
+    }
+    setQuantity(clamped);
+    setQuantityInput(String(clamped));
+  }, [quantityInput, isPreorder, remainingStock, minPieces, step]);
 
   const handleAddToCartOrUpdate = useCallback(async () => {
     if (!product || isSubmitting) return;
 
-    if (!isPreorder && (maxAllowedPackages <= 0 || packageCount <= 0 || totalQuantity > remainingStock)) {
+    if (!isPreorder && (remainingStock <= 0 || quantity <= 0 || totalQuantity > remainingStock)) {
       return;
     }
 
     // Run authoritative client-side pre-validation
-    const clientError = validateQuantity(totalQuantity, packageCount);
+    const clientError = validateQuantity(totalQuantity);
     if (clientError) {
       setStockError(clientError);
       return;
@@ -500,15 +530,15 @@ export default function ProductQuickAddModal() {
 
       if (err instanceof InsufficientStockError || err?.data?.error_code === "INSUFFICIENT_STOCK") {
         const errorData = err?.data?.data || err?.data || (err as any)?.details;
-        const avail = Number(errorData?.available_quantity ?? (err as any)?.availableQuantity ?? completePackageStock);
-        const newlyAllowedPackages = Math.max(0, Math.floor((avail - otherLinesQty) / packageSize));
+        const avail = Number(errorData?.available_quantity ?? (err as any)?.availableQuantity ?? remainingStock);
+        const maxAvail = Math.max(0, avail - otherLinesQty);
 
-        if (newlyAllowedPackages >= minPackages) {
-          setPackageCount(newlyAllowedPackages);
-          setQuantityInput(String(newlyAllowedPackages * packageSize));
-          setStockError(`Available stock changed. Quantity adjusted to ${newlyAllowedPackages * packageSize} pcs.`);
+        if (maxAvail >= minPieces) {
+          setQuantity(maxAvail);
+          setQuantityInput(String(maxAvail));
+          setStockError(`Available stock changed. Quantity adjusted to ${maxAvail.toLocaleString()} pcs.`);
         } else {
-          setPackageCount(0);
+          setQuantity(0);
           setQuantityInput("0");
           setStockError("Available stock recently changed. No additional units can be added to your cart.");
         }
@@ -520,23 +550,20 @@ export default function ProductQuickAddModal() {
     product,
     isSubmitting,
     isPreorder,
-    maxAllowedPackages,
-    packageCount,
-    totalQuantity,
     remainingStock,
+    quantity,
+    totalQuantity,
     validateQuantity,
     isCartUpdate,
     matchingCartItem,
     updateQuantity,
     addToCart,
     currentOrderBreakdown,
+    applicableTierLabel,
     closeProductModal,
     setIsCartOpen,
-    completePackageStock,
     otherLinesQty,
-    packageSize,
-    minPackages,
-    moq,
+    minPieces,
   ]);
 
   const handleAddToRfq = useCallback(() => {
@@ -764,8 +791,8 @@ export default function ProductQuickAddModal() {
                       <div className="inline-flex items-center border border-border rounded-xl h-11 bg-card shadow-2xs">
                         <button
                           type="button"
-                          onClick={decreasePackages}
-                          disabled={!canDecreasePackages}
+                          onClick={decreaseQuantity}
+                          disabled={!canDecreaseQuantity}
                           className="w-10 sm:w-11 h-full flex items-center justify-center hover:bg-secondary rounded-l-xl transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer"
                           aria-label="Decrease quantity"
                         >
@@ -774,20 +801,20 @@ export default function ProductQuickAddModal() {
                         <input
                           id="quick-view-quantity-input"
                           type="number"
-                          min={maxAllowedPackages > 0 ? minPackages * packageSize : 0}
-                          step={packageSize}
+                          min={!isPreorder && remainingStock > 0 ? Math.min(minPieces, remainingStock) : minPieces}
+                          step={step}
                           max={isPreorder ? undefined : maxAllowedQuantity}
                           value={quantityInput}
                           onChange={handleQuantityInputChange}
                           onBlur={handleQuantityInputBlur}
-                          disabled={isSoldOut || maxAllowedPackages <= 0}
+                          disabled={isSoldOut || (!isPreorder && remainingStock <= 0)}
                           className="w-20 sm:w-24 px-2 text-center text-sm sm:text-base font-bold tabular-nums font-sans border-x border-border/50 bg-transparent text-foreground focus:outline-hidden focus:ring-1 focus:ring-primary/40 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none disabled:opacity-40 disabled:cursor-not-allowed"
                           aria-label="Order Quantity in Pieces"
                         />
                         <button
                           type="button"
-                          onClick={increasePackages}
-                          disabled={!canIncreasePackages}
+                          onClick={increaseQuantity}
+                          disabled={!canIncreaseQuantity}
                           className="w-10 sm:w-11 h-full flex items-center justify-center hover:bg-secondary rounded-r-xl transition-colors disabled:opacity-30 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer"
                           aria-label="Increase quantity"
                         >
@@ -853,6 +880,13 @@ export default function ProductQuickAddModal() {
                     )}
                   </div>
 
+                  {stockNotice && (
+                    <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+                      <AlertCircle size={15} className="shrink-0 text-amber-600 dark:text-amber-400" />
+                      <span>{stockNotice}</span>
+                    </div>
+                  )}
+
                   {stockError && (
                     <div className="p-2.5 rounded-xl bg-destructive/10 border border-destructive/20 text-destructive text-xs font-semibold flex items-center gap-2 animate-in fade-in">
                       <AlertCircle size={15} className="shrink-0" />
@@ -871,14 +905,14 @@ export default function ProductQuickAddModal() {
                         isSubmitting ||
                         !(applicableUnitPrice !== null && applicableUnitPrice > 0) ||
                         addedSuccess ||
-                        (!isPreorder && maxAllowedPackages <= 0) ||
-                        packageCount <= 0 ||
+                        (!isPreorder && remainingStock <= 0) ||
+                        quantity <= 0 ||
                         (!isPreorder && totalQuantity > remainingStock)
                       }
                       className={`w-full h-11 sm:h-12 rounded-xl text-xs sm:text-sm font-sans font-semibold uppercase tracking-wider flex items-center justify-center gap-2 transition-all shadow-xs cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                         addedSuccess
                           ? "bg-emerald-600 text-white cursor-default"
-                          : isSoldOut || (!isPreorder && maxAllowedPackages <= 0)
+                          : isSoldOut || (!isPreorder && remainingStock <= 0)
                           ? "bg-secondary text-muted-foreground cursor-not-allowed border border-border"
                           : "bg-primary text-primary-foreground hover:bg-primary/90 active:scale-[0.99]"
                       }`}
@@ -894,7 +928,7 @@ export default function ProductQuickAddModal() {
                         <span>Quote Only</span>
                       ) : isSubmitting ? (
                         <span>{isCartUpdate ? "Updating..." : "Adding..."}</span>
-                      ) : !isPreorder && maxAllowedPackages <= 0 ? (
+                      ) : !isPreorder && remainingStock <= 0 ? (
                         <span>Out of Stock</span>
                       ) : (
                         <>

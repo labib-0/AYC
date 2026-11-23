@@ -66,7 +66,7 @@ export function CustomerAccountSidebar() {
       console.warn("Sign out failed:", err);
     }
     setShowSignOutConfirm(false);
-    router.push("/");
+    router.replace("/");
   };
 
   return (

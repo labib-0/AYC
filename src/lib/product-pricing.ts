@@ -121,41 +121,44 @@ export function calculateApplicableUnitPrice(
     ? Number(product.complete_package_stock)
     : availableStock;
 
-  const eligibleFullStockQty = product.fullStockQuantity !== undefined && product.fullStockQuantity !== null
-    ? Number(product.fullStockQuantity)
-    : product.full_stock_quantity !== undefined && product.full_stock_quantity !== null
-    ? Number(product.full_stock_quantity)
-    : completeStock > 0 ? completeStock : availableStock;
+  const eligibleFullStockQty =
+    product.fullStockQuantity !== undefined && product.fullStockQuantity !== null && Number(product.fullStockQuantity) > 0
+      ? Number(product.fullStockQuantity)
+      : product.full_stock_quantity !== undefined && product.full_stock_quantity !== null && Number(product.full_stock_quantity) > 0
+      ? Number(product.full_stock_quantity)
+      : completeStock > 0
+      ? completeStock
+      : availableStock;
 
   const rawFsPrice = product.configuredFullStockPrice ?? product.fullStockPrice ?? product.full_stock_price;
   const fsPrice = rawFsPrice !== undefined && rawFsPrice !== null && !isNaN(Number(rawFsPrice)) && Number(rawFsPrice) > 0
     ? Number(rawFsPrice)
     : null;
 
-  const bulkEnabled = Boolean(product.bulkPricingEnabled ?? product.bulk_pricing_enabled);
   const rawBulkMin = product.bulkThreshold ?? product.bulk_threshold ?? product.bulkMinimumQuantity ?? product.bulk_minimum_quantity;
   const bulkMin = rawBulkMin !== undefined && rawBulkMin !== null && !isNaN(Number(rawBulkMin)) ? Number(rawBulkMin) : null;
   const rawBulkPrice = product.bulkPrice ?? product.bulk_price ?? product.bulkUnitPrice ?? product.bulk_unit_price;
   const bulkPrice = rawBulkPrice !== undefined && rawBulkPrice !== null && !isNaN(Number(rawBulkPrice)) ? Number(rawBulkPrice) : null;
-  const hasBulkTier = bulkEnabled && bulkMin !== null && bulkMin > moq && bulkPrice !== null && bulkPrice > 0;
+  const bulkExplicitlyDisabled = product.bulkPricingEnabled === false || product.bulk_pricing_enabled === false;
+  const hasBulkTier = !bulkExplicitlyDisabled && bulkMin !== null && bulkMin >= moq && bulkPrice !== null && bulkPrice > 0;
 
   // Full Stock Eligibility
   const isExplicitlyEligible = product.isFullStockEligible ?? product.is_full_stock_eligible;
   let isFullStockEligible = false;
   if (isExplicitlyEligible !== undefined) {
     isFullStockEligible = Boolean(isExplicitlyEligible) && fsPrice !== null;
-  } else if (fsPrice !== null && availableStock > 0) {
+  }
+  if (!isFullStockEligible && fsPrice !== null && availableStock > 0) {
     if (hasBulkTier && bulkMin !== null) {
-      isFullStockEligible = availableStock > bulkMin;
+      isFullStockEligible = availableStock >= bulkMin;
     } else {
       isFullStockEligible = availableStock >= moq;
     }
   }
 
-  // 1. Full-Stock Price Evaluation
-  // Applies when full-stock is eligible AND quantity matches the full stock threshold
-  const isFullStockQty = eligibleFullStockQty > 0 && (
-    quantity === eligibleFullStockQty ||
+  // 1. Full-Stock Price Evaluation (Priority 1: takes precedence over Bulk Tier)
+  const isFullStockQty = quantity > 0 && (
+    (eligibleFullStockQty > 0 && quantity === eligibleFullStockQty) ||
     (availableStock > 0 && quantity === availableStock) ||
     (completeStock > 0 && quantity === completeStock)
   );
@@ -166,8 +169,7 @@ export function calculateApplicableUnitPrice(
     }
   }
 
-  // 2. Bulk Tier Price Evaluation
-  // Applies ONLY if bulk pricing is enabled, threshold > moq, and quantity >= threshold
+  // 2. Bulk Tier Price Evaluation (Priority 2)
   if (hasBulkTier && bulkMin !== null && bulkPrice !== null) {
     if (quantity >= bulkMin || pricingMode === "bulk") {
       return bulkPrice;
@@ -193,21 +195,27 @@ export function calculateApplicableUnitPrice(
     }
   }
 
-  // 4. Default Standard Wholesale Price
+  // 4. Default Standard Wholesale Price (Priority 3)
   return standardPrice;
 }
 
 /**
  * Return friendly label for current quantity's pricing tier.
+ * Priority:
+ * 1. Full Stock Tier when purchasing full eligible inventory. Precedes Bulk Tier.
+ * 2. Bulk Tier when quantity >= bulk threshold (or matching intermediate volume tier).
+ * 3. Standard Tier otherwise.
  */
 export function getApplicableTierLabel(
   product: Product | any | null | undefined,
   quantity: number,
   pricingMode?: string
 ): "Standard Tier" | "Bulk Tier" | "Full Stock Tier" {
-  if (!product) return "Standard Tier";
+  if (!product || quantity <= 0) return "Standard Tier";
 
   const moq = Math.max(1, Number(product.moq) || 1);
+  const standardPrice = getDefaultEligibleMoqUnitPrice(product);
+
   const availableStock = product.availableStock !== undefined && product.availableStock !== null
     ? Number(product.availableStock)
     : product.available_stock !== undefined && product.available_stock !== null
@@ -220,36 +228,41 @@ export function getApplicableTierLabel(
     ? Number(product.complete_package_stock)
     : availableStock;
 
-  const eligibleFullStockQty = product.fullStockQuantity !== undefined && product.fullStockQuantity !== null
-    ? Number(product.fullStockQuantity)
-    : product.full_stock_quantity !== undefined && product.full_stock_quantity !== null
-    ? Number(product.full_stock_quantity)
-    : completeStock > 0 ? completeStock : availableStock;
+  const eligibleFullStockQty =
+    product.fullStockQuantity !== undefined && product.fullStockQuantity !== null && Number(product.fullStockQuantity) > 0
+      ? Number(product.fullStockQuantity)
+      : product.full_stock_quantity !== undefined && product.full_stock_quantity !== null && Number(product.full_stock_quantity) > 0
+      ? Number(product.full_stock_quantity)
+      : completeStock > 0
+      ? completeStock
+      : availableStock;
 
   const rawFsPrice = product.configuredFullStockPrice ?? product.fullStockPrice ?? product.full_stock_price;
   const fsPrice = rawFsPrice !== undefined && rawFsPrice !== null && !isNaN(Number(rawFsPrice)) && Number(rawFsPrice) > 0 ? Number(rawFsPrice) : null;
 
-  const bulkEnabled = Boolean(product.bulkPricingEnabled ?? product.bulk_pricing_enabled);
   const rawBulkMin = product.bulkThreshold ?? product.bulk_threshold ?? product.bulkMinimumQuantity ?? product.bulk_minimum_quantity;
   const bulkMin = rawBulkMin !== undefined && rawBulkMin !== null && !isNaN(Number(rawBulkMin)) ? Number(rawBulkMin) : null;
   const rawBulkPrice = product.bulkPrice ?? product.bulk_price ?? product.bulkUnitPrice ?? product.bulk_unit_price;
   const bulkPrice = rawBulkPrice !== undefined && rawBulkPrice !== null && !isNaN(Number(rawBulkPrice)) ? Number(rawBulkPrice) : null;
-  const hasBulkTier = bulkEnabled && bulkMin !== null && bulkMin > moq && bulkPrice !== null && bulkPrice > 0;
+  const bulkExplicitlyDisabled = product.bulkPricingEnabled === false || product.bulk_pricing_enabled === false;
+  const hasBulkTier = !bulkExplicitlyDisabled && bulkMin !== null && bulkMin >= moq && bulkPrice !== null && bulkPrice > 0;
 
   const isExplicitlyEligible = product.isFullStockEligible ?? product.is_full_stock_eligible;
   let isFullStockEligible = false;
   if (isExplicitlyEligible !== undefined) {
     isFullStockEligible = Boolean(isExplicitlyEligible) && fsPrice !== null;
-  } else if (fsPrice !== null && availableStock > 0) {
+  }
+  if (!isFullStockEligible && fsPrice !== null && availableStock > 0) {
     if (hasBulkTier && bulkMin !== null) {
-      isFullStockEligible = availableStock > bulkMin;
+      isFullStockEligible = availableStock >= bulkMin;
     } else {
       isFullStockEligible = availableStock >= moq;
     }
   }
 
-  const isFullStockQty = eligibleFullStockQty > 0 && (
-    quantity === eligibleFullStockQty ||
+  // 1. Full Stock Tier (Priority 1: takes precedence over Bulk if both qualify)
+  const isFullStockQty = quantity > 0 && (
+    (eligibleFullStockQty > 0 && quantity === eligibleFullStockQty) ||
     (availableStock > 0 && quantity === availableStock) ||
     (completeStock > 0 && quantity === completeStock)
   );
@@ -259,10 +272,31 @@ export function getApplicableTierLabel(
     }
   }
 
+  // 2. Bulk Tier (Priority 2)
   if (hasBulkTier && bulkMin !== null && bulkPrice !== null && (quantity >= bulkMin || pricingMode === "bulk")) {
     return "Bulk Tier";
   }
 
+  // Check intermediate pricing tiers for volume discount
+  const tiers = Array.isArray(product.pricingTiers)
+    ? product.pricingTiers
+    : Array.isArray(product.pricing_tiers)
+    ? product.pricing_tiers
+    : [];
+
+  if (tiers.length > 0) {
+    const matchedTier = tiers.find((t: any) => {
+      const min = Number(t.minQuantity ?? t.min_quantity ?? 0);
+      const max = t.maxQuantity ?? t.max_quantity;
+      const price = Number(t.unitPrice ?? t.unit_price ?? 0);
+      return price > 0 && quantity >= min && (max === null || max === undefined || quantity <= Number(max));
+    });
+    if (matchedTier && standardPrice !== null && Number(matchedTier.unitPrice ?? matchedTier.unit_price) < standardPrice) {
+      return "Bulk Tier";
+    }
+  }
+
+  // 3. Standard Tier (Priority 3)
   return "Standard Tier";
 }
 

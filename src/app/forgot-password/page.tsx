@@ -40,18 +40,28 @@ export default function ForgotPasswordPage() {
 
   const handleClose = () => {
     if (typeof window !== "undefined") {
+      sessionStorage.removeItem("ayaan_intended_destination");
+      sessionStorage.removeItem("ayaan_login_notice");
+      sessionStorage.removeItem("ayaan_session_expired_message");
+      sessionStorage.removeItem("ayaan_logged_out");
+
       const params = new URLSearchParams(window.location.search);
       const rawTarget = params.get("returnUrl") || params.get("redirect");
       if (rawTarget) {
-        router.push(sanitizeRedirectUrl(rawTarget, "/", false));
-        return;
-      }
-      if (window.history.length > 1) {
-        router.back();
-        return;
+        const safe = sanitizeRedirectUrl(rawTarget, "/", false);
+        if (
+          !safe.startsWith("/dashboard") &&
+          !safe.startsWith("/ayc") &&
+          !safe.startsWith("/admin") &&
+          safe !== "/login" &&
+          safe !== "/signup"
+        ) {
+          router.replace(safe);
+          return;
+        }
       }
     }
-    router.push("/");
+    router.replace("/");
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

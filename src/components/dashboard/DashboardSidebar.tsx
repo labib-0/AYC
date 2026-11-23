@@ -87,7 +87,7 @@ export function DashboardSidebar() {
       console.warn("Sign out failed:", err);
     }
     setShowSignOutConfirm(false);
-    router.push("/");
+    router.replace("/");
   };
 
   const isLinkActive = (item: NavItem) => {

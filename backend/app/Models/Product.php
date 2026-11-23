@@ -581,8 +581,8 @@ class Product extends Model
         $hasBulkTier = (bool) ($this->bulk_pricing_enabled && $this->bulk_threshold !== null && (int) $this->bulk_threshold > 0);
 
         if ($hasBulkTier) {
-            // Available inventory must be strictly greater than qualifying bulk threshold
-            if ($availableStock <= (int) $this->bulk_threshold) {
+            // When Bulk is enabled, available inventory must be at least the qualifying bulk threshold
+            if ($availableStock < (int) $this->bulk_threshold) {
                 return false;
             }
         } else {
@@ -860,13 +860,13 @@ class Product extends Model
         );
 
         $isFullStockEligible = $this->isFullStockEligible();
-        $isFullStockQuantity = $eligibleFullStockQty > 0 && (
-            $quantity === $eligibleFullStockQty ||
+        $isFullStockQuantity = ($quantity > 0) && (
+            ($eligibleFullStockQty > 0 && $quantity === $eligibleFullStockQty) ||
             ($availableStock > 0 && $quantity === $availableStock) ||
             ($completeStock > 0 && $quantity === $completeStock)
         );
 
-        // 1. Full-Stock Mode
+        // 1. Full-Stock Mode (Priority 1: takes precedence over Bulk Tier if both qualify)
         // Full Stock pricing applies ONLY when full stock is eligible AND the purchased quantity satisfies
         // the configured full-stock condition (purchasing the complete inventory / eligible full-stock package).
         if ($isFullStockEligible && ($pricingMode === 'full_stock' || $isFullStockQuantity)) {
@@ -877,7 +877,7 @@ class Product extends Model
             // fall through to normal bulk/tier/standard pricing.
         }
 
-        // 2. Explicit configured bulk threshold & price (ONLY if bulk pricing is enabled)
+        // 2. Explicit configured bulk threshold & price (Priority 2: ONLY if bulk pricing is enabled)
         if ($hasBulkTier) {
             if ($quantity >= (int) $this->bulk_threshold || ($pricingMode === 'bulk' && $quantity >= (int) $this->bulk_threshold)) {
                 return (float) $this->bulk_price;

@@ -280,7 +280,7 @@ class OrderController extends ApiController
             ?: ($request->input('shipping_country')
             ?: ($request->input('country_code')
             ?: ($request->input('country') ?: null)));
-        $shippingCountryCode = $rawCountryInput ? (\App\Services\Documents\DocumentHelper::resolveCountryCode($rawCountryInput) ?: strtoupper(trim($rawCountryInput))) : null;
+        $shippingCountryCode = $rawCountryInput ? (\App\Services\Documents\DocumentHelper::resolveCountryCode($rawCountryInput) ?: strtoupper(trim($rawCountryInput))) : 'US';
         $notes = $request->input('notes');
 
         $shippingMethodReq = $request->input('shipping_method');

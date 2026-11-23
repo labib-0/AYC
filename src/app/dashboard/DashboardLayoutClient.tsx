@@ -33,6 +33,11 @@ export default function DashboardLayoutClient({ children }: { children: React.Re
 
   useEffect(() => {
     if (!loading && (!user || user.role !== "customer")) {
+      if (typeof window !== "undefined" && sessionStorage.getItem("ayaan_logged_out")) {
+        sessionStorage.removeItem("ayaan_logged_out");
+        router.replace("/");
+        return;
+      }
       if (typeof window !== "undefined") {
         sessionStorage.setItem("ayaan_intended_destination", pathname);
         sessionStorage.setItem("ayaan_login_notice", "Please log in with a customer account to continue.");

@@ -61,20 +61,16 @@ export default function CartQuantityInput({
       // 1. Lower bound: must be at least MOQ
       let normalized = Math.max(itemMoq, parsed);
 
-      // 2. Exact multiple of MOQ rule
-      if (itemMoq > 1 && normalized % itemMoq !== 0) {
+      // 2. Exact multiple of MOQ rule (exempt if customer selects the exact available stock)
+      if (itemMoq > 1 && normalized % itemMoq !== 0 && (availableStock <= 0 || normalized !== availableStock)) {
         // Round to nearest MOQ multiple
         normalized = Math.max(itemMoq, Math.round(normalized / itemMoq) * itemMoq);
       }
 
       // 3. Upper bound: cannot exceed live available stock
       if (availableStock > 0 && normalized > availableStock) {
-        // Step down to highest valid multiple below or at available stock
-        if (itemMoq > 1) {
-          normalized = Math.max(itemMoq, Math.floor(availableStock / itemMoq) * itemMoq);
-        } else {
-          normalized = Math.min(availableStock, normalized);
-        }
+        // Clamp to exact available stock if next increment would exceed it
+        normalized = availableStock;
       }
 
       setDraftValue(String(normalized));
@@ -116,14 +112,23 @@ export default function CartQuantityInput({
       e.preventDefault();
       if (!isFullStock && !isUpdating) {
         const next = currentQty + itemMoq;
-        if (availableStock <= 0 || next <= availableStock) {
+        if (availableStock > 0 && next > availableStock) {
+          if (currentQty < availableStock) {
+            commitQuantity(String(availableStock));
+          }
+        } else {
           commitQuantity(String(next));
         }
       }
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       if (!isUpdating && currentQty > itemMoq) {
-        const next = Math.max(itemMoq, currentQty - itemMoq);
+        let next: number;
+        if (availableStock > 0 && currentQty === availableStock && currentQty % itemMoq !== 0) {
+          next = Math.max(itemMoq, Math.floor((currentQty - 1) / itemMoq) * itemMoq);
+        } else {
+          next = Math.max(itemMoq, currentQty - itemMoq);
+        }
         commitQuantity(String(next));
       }
     }
@@ -131,16 +136,26 @@ export default function CartQuantityInput({
 
   const handleDecrement = () => {
     if (isUpdating || currentQty <= itemMoq) return;
-    const nextQty = currentQty % itemMoq !== 0
-      ? Math.floor((currentQty - 1) / itemMoq) * itemMoq
-      : Math.max(itemMoq, currentQty - itemMoq);
-    commitQuantity(String(Math.max(itemMoq, nextQty)));
+    let nextQty: number;
+    if (availableStock > 0 && currentQty === availableStock && currentQty % itemMoq !== 0) {
+      // Step down from non-multiple maximum stock to the nearest lower valid step multiple
+      nextQty = Math.max(itemMoq, Math.floor((currentQty - 1) / itemMoq) * itemMoq);
+    } else {
+      nextQty = Math.max(itemMoq, currentQty - itemMoq);
+    }
+    commitQuantity(String(nextQty));
   };
 
   const handleIncrement = () => {
     if (isUpdating || isFullStock) return;
     const nextQty = currentQty + itemMoq;
-    if (availableStock > 0 && nextQty > availableStock) return;
+    if (availableStock > 0 && nextQty > availableStock) {
+      // If next step exceeds available stock but current quantity is below it, advance to exact available stock
+      if (currentQty < availableStock) {
+        commitQuantity(String(availableStock));
+      }
+      return;
+    }
     commitQuantity(String(nextQty));
   };
 

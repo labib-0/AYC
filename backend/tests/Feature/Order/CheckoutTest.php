@@ -15,6 +15,13 @@ class CheckoutTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        \App\Models\SystemSetting::updateOrCreate(['key' => 'tax_rate_percent'], ['value' => '5.0', 'group' => 'financials']);
+        \App\Models\SystemSetting::updateOrCreate(['key' => 'tax_is_enabled'], ['value' => 'true', 'group' => 'financials']);
+    }
+
     public function test_authenticated_customer_can_create_order_from_cart(): void
     {
         $user = User::factory()->create();
