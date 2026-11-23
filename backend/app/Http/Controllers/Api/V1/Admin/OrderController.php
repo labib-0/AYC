@@ -311,7 +311,7 @@ class OrderController extends ApiController
             'pending' => ['confirmed', 'processing', 'shipped', 'cancelled', 'refunded'],
             'processing' => ['confirmed', 'shipped', 'cancelled', 'refunded'],
             'confirmed' => ['processing', 'shipped', 'cancelled', 'refunded'],
-            'shipped' => ['delivered', 'cancelled', 'refunded'],
+            'shipped' => ['delivered', 'refunded'],
             'delivered' => ['returned', 'refunded', 'cancelled'],
             'cancelled' => ['pending'], // Reopen eligible cancelled orders
             'returned' => ['refunded'],
@@ -320,6 +320,13 @@ class OrderController extends ApiController
 
         if ($oldStatus === $newStatus) {
             return $this->success(new OrderResource($order->load(['items', 'payments', 'statusEvents', 'refunds'])), 'Order status unchanged');
+        }
+
+        // Shipped order cancellation safeguard (Phase 4.4 Case C):
+        // Orders that have physically left the warehouse and are in transit cannot be cancelled
+        // via general cancellation, because goods are in transit with a carrier.
+        if ($oldStatus === 'shipped' && $newStatus === 'cancelled') {
+            return $this->error("Cannot cancel an order that has already been shipped. Shipped goods are currently in transit and cannot be automatically returned to inventory. Please wait for delivery and use the return workflow upon physical receipt.", 422);
         }
 
         // Delivered order return validation
@@ -562,6 +569,9 @@ class OrderController extends ApiController
                     if ($oldStatus === 'delivered') {
                         $updateData['fulfillment_status'] = 'returned';
                         $lockedOrder->restoreInventory($admin->id, "Post-delivery return: Order #{$lockedOrder->order_number} cancelled by Super Admin ({$cancellationReason})", true);
+                    } elseif ($oldStatus === 'shipped') {
+                        // Invariant: Shipped orders represent goods in transit with carrier.
+                        // Do not restock warehouse inventory for goods in transit without certified return.
                     } else {
                         $lockedOrder->restoreInventory($admin->id, "Order #{$lockedOrder->order_number} cancelled by admin, stock restored");
                     }

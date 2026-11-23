@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
 use App\Services\Documents\DocumentHelper;
+use App\Services\Cache\CatalogCacheService;
 
 class Order extends Model
 {
@@ -980,6 +981,8 @@ class Order extends Model
         $effectiveAdminId = $adminUserId
             ?: (auth()->id() ?? User::where('role', 'admin')->value('id') ?? User::where('is_super_admin', true)->value('id') ?? ($this->user_id ?? User::first()?->id));
 
+        $affectedProducts = [];
+
         // Second pass: atomically decrement physical inventory and record audit trail
         foreach ($this->items as $item) {
             $qty = (int) $item->quantity;
@@ -990,6 +993,10 @@ class Order extends Model
             $product = $item->product_id ? Product::find($item->product_id) : null;
             if ($product?->is_preorder) {
                 continue;
+            }
+
+            if ($product) {
+                $affectedProducts[$product->id] = $product;
             }
 
             $packageBreakdown = $item->package_breakdown;
@@ -1161,6 +1168,11 @@ class Order extends Model
             }
         }
 
+        // Invalidate storefront and catalog caches immediately upon inventory decrement
+        foreach ($affectedProducts as $affectedProduct) {
+            CatalogCacheService::invalidateProduct($affectedProduct);
+        }
+
         $details['inventory_decremented'] = true;
         $details['inventory_decremented_at'] = now()->toIso8601String();
         if ($canonicalWarehouse) {
@@ -1208,6 +1220,12 @@ class Order extends Model
             return false;
         }
 
+        // Strict Invariant: Shipped orders (goods in transit) CANNOT restore inventory via general cancellation.
+        // Goods in transit must not be made sellable before physical arrival and return certification.
+        if ($this->status === 'shipped' && !$isDeliveredReturn) {
+            return false;
+        }
+
         $details = is_array($this->payment_details) ? $this->payment_details : (json_decode($this->payment_details, true) ?: []);
 
         // Guard: If inventory was never decremented, or if already restored, safely no-op (idempotent)
@@ -1226,6 +1244,9 @@ class Order extends Model
         $effectiveAdminId = $adminUserId
             ?: (auth()->id() ?? User::where('role', 'admin')->value('id') ?? User::where('is_super_admin', true)->value('id') ?? ($this->user_id ?? User::first()?->id));
 
+        $affectedProducts = [];
+        $restoredItemCount = 0;
+
         // Atomically restore physical inventory and record audit trail with pessimistic locking
         foreach ($this->items as $item) {
             $qty = (int) $item->quantity;
@@ -1233,10 +1254,22 @@ class Order extends Model
                 continue;
             }
 
+            // Case D / Shipped safeguard: If an individual item is in transit ('shipped') or already 'delivered',
+            // it physically left the warehouse and cannot be returned to warehouse inventory without certified return receipt.
+            if (!$isDeliveredReturn && in_array($item->fulfillment_status, ['shipped', 'delivered'], true)) {
+                continue;
+            }
+
             $product = $item->product_id ? Product::find($item->product_id) : null;
             if ($product?->is_preorder) {
                 continue;
             }
+
+            if ($product) {
+                $affectedProducts[$product->id] = $product;
+            }
+
+            $restoredItemCount++;
 
             $packageBreakdown = $item->package_breakdown;
             if (is_string($packageBreakdown)) {
@@ -1404,9 +1437,21 @@ class Order extends Model
             }
         }
 
+        // If no items were eligible to be restored (e.g. all items were shipped/in-transit and uncertified),
+        // safely abort restoration so inventory_restored is not falsely flagged.
+        if ($restoredItemCount === 0 && !$isDeliveredReturn) {
+            return false;
+        }
+
+        // Invalidate storefront and catalog caches immediately upon inventory restoration
+        foreach ($affectedProducts as $affectedProduct) {
+            CatalogCacheService::invalidateProduct($affectedProduct);
+        }
+
         $details['inventory_decremented'] = false;
         $details['inventory_restored'] = true;
         $details['inventory_restored_at'] = now()->toIso8601String();
+        $details['restored_items_count'] = $restoredItemCount;
         if ($isDeliveredReturn) {
             $details['delivered_return_confirmed'] = true;
             $details['delivered_return_restored_at'] = now()->toIso8601String();
