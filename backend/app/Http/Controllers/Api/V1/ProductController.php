@@ -1013,16 +1013,16 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have the 'product.archive' permission.");
         }
 
-        if (!empty($validated['pricing_tiers']) && !$this->authorization->can($user, 'product.pricing.manage')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.pricing.manage' permission.");
+        if (!empty($validated['pricing_tiers']) && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.pricing.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to configure pricing tiers.");
         }
 
-        if (!empty($validated['variants']) && !$this->authorization->can($user, 'product.variant.manage')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.variant.manage' permission.");
+        if (!empty($validated['variants']) && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.variant.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to configure product variants.");
         }
 
-        if ((!empty($validated['package_allocations']) || !empty($validated['shipping_package_profiles'])) && !$this->authorization->can($user, 'product.shipping_profile.manage')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.shipping_profile.manage' permission.");
+        if ((!empty($validated['package_allocations']) || !empty($validated['shipping_package_profiles'])) && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.shipping_profile.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to configure shipping profiles.");
         }
 
         $productData = collect($validated)->except([
@@ -1882,10 +1882,15 @@ class ProductController extends ApiController
                 if ($newStatus === 'archived' && !$this->authorization->can($user, 'product.archive')) {
                     return $this->forbidden("Forbidden: you do not have the 'product.archive' permission to archive products.");
                 }
-                if ($newStatus === 'draft' && !$this->authorization->can($user, 'product.save_draft')) {
+                if ($newStatus === 'draft' && !$this->authorization->can($user, 'product.save_draft') && !$this->authorization->can($user, 'product.publish')) {
                     return $this->forbidden("Forbidden: you do not have the 'product.save_draft' permission to save drafts.");
                 }
             }
+        }
+
+        // Editing an already published product requires product.edit
+        if ($product->status === 'published' && !$this->authorization->can($user, 'product.edit')) {
+            return $this->forbidden("Forbidden: you do not have the 'product.edit' permission to edit published products.");
         }
 
         // When publishing a draft, enforce full publication requirements
@@ -1934,18 +1939,18 @@ class ProductController extends ApiController
 
         // Pricing protection
         $hasPricingChanges = $request->hasAny(['wholesale_price', 'wholesalePrice', 'standard_price', 'standardPrice', 'bulk_price', 'bulkPrice', 'bulk_threshold', 'bulkThreshold', 'bulk_pricing_enabled', 'bulkPricingEnabled', 'cost_price', 'costPrice', 'full_stock_price', 'fullStockPrice', 'pricing_tiers']);
-        if ($hasPricingChanges && !$this->authorization->can($user, 'product.pricing.manage')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.pricing.manage' permission to update pricing.");
+        if ($hasPricingChanges && !$this->authorization->can($user, 'product.edit') && !$this->authorization->can($user, 'product.pricing.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to update pricing.");
         }
 
         // Variant protection
-        if ($request->has('variants') && !$this->authorization->can($user, 'product.variant.manage')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.variant.manage' permission.");
+        if ($request->has('variants') && !$this->authorization->can($user, 'product.edit') && !$this->authorization->can($user, 'product.variant.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to manage product variants.");
         }
 
         // Package and shipping profile protection
-        if ($request->hasAny(['shipping_package_profiles', 'package_allocations']) && !$this->authorization->can($user, 'product.shipping_profile.manage')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.shipping_profile.manage' permission.");
+        if ($request->hasAny(['shipping_package_profiles', 'package_allocations']) && !$this->authorization->can($user, 'product.edit') && !$this->authorization->can($user, 'product.shipping_profile.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to manage shipping profiles.");
         }
 
         $productData = collect($validated)->except([
@@ -3044,8 +3049,8 @@ class ProductController extends ApiController
     public function uploadImage(Request $request, string $slugOrId): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'product.image.upload')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.image.upload' permission to upload product images.");
+        if ($user && !$this->authorization->can($user, 'product.edit') && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.image.upload')) {
+            return $this->forbidden("Forbidden: you do not have permission to upload product images.");
         }
 
         $product = Product::where('slug', $slugOrId)
@@ -3157,8 +3162,8 @@ class ProductController extends ApiController
     public function deleteImage(Request $request, string $slugOrId, int $imageId): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'product.image.delete')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.image.delete' permission to delete product images.");
+        if ($user && !$this->authorization->can($user, 'product.edit') && !$this->authorization->can($user, 'product.image.delete')) {
+            return $this->forbidden("Forbidden: you do not have permission to delete product images.");
         }
 
         $product = Product::where('slug', $slugOrId)
@@ -3199,8 +3204,8 @@ class ProductController extends ApiController
     public function reorderImages(Request $request, string $slugOrId): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'product.image.reorder')) {
-            return $this->forbidden("Forbidden: you do not have the 'product.image.reorder' permission to reorder product images.");
+        if ($user && !$this->authorization->can($user, 'product.edit') && !$this->authorization->can($user, 'product.image.reorder')) {
+            return $this->forbidden("Forbidden: you do not have permission to reorder product images.");
         }
 
         $product = Product::where('slug', $slugOrId)

@@ -217,7 +217,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::post('/', [ProductController::class, 'store'])
                 ->middleware('permission:product.create');
             Route::put('/{id}', [ProductController::class, 'update'])
-                ->middleware('permission:product.edit');
+                ->middleware('permission:product.edit|product.save_draft');
             Route::patch('/{id}/toggle-storefront-visibility', [ProductController::class, 'toggleStorefrontVisibility'])
                 ->middleware('permission:product.edit');
             Route::match(['patch', 'post'], '/{id}/toggle-pin', [ProductController::class, 'togglePin'])
@@ -233,11 +233,11 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::delete('/{id}', [ProductController::class, 'destroy'])
                 ->middleware('permission:product.delete');
             Route::post('/{id}/images', [ProductController::class, 'uploadImage'])
-                ->middleware('permission:product.image.upload');
+                ->middleware('permission:product.edit|product.create|product.image.upload');
             Route::delete('/{id}/images/{imageId}', [ProductController::class, 'deleteImage'])
-                ->middleware('permission:product.image.delete');
+                ->middleware('permission:product.edit|product.image.delete');
             Route::put('/{id}/images/reorder', [ProductController::class, 'reorderImages'])
-                ->middleware('permission:product.image.reorder');
+                ->middleware('permission:product.edit|product.image.reorder');
         });
     });
 

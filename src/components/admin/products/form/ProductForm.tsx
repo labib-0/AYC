@@ -13,6 +13,7 @@ import { productDraftService } from "@/lib/services/product-draft.service";
 import AdminAuthModal from "@/components/admin/auth/AdminAuthModal";
 import { ApiError } from "@/services/api-client";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { notify } from "@/lib/flash-toast";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { generateDeterministicProductSeo } from "@/lib/seo";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
@@ -53,6 +54,8 @@ export default function ProductForm({
   const { can, isSuperAdmin } = useAdminAuth();
   const canPublish = isSuperAdmin || can("product.publish");
   const canSaveDraft = isSuperAdmin || can("product.save_draft");
+  const canEdit = isSuperAdmin || can("product.edit");
+  const canCreate = isSuperAdmin || can("product.create");
   const canCreateCategory = isSuperAdmin || can("category.create");
 
   // Navigation back link context
@@ -1395,11 +1398,12 @@ export default function ProductForm({
   };
 
   const handleSaveWithStatus = async (targetStatus: "published" | "draft") => {
+    setGeneralError(null);
+    setSuccessMessage(null);
     const isValid = targetStatus === "draft" ? validateDraft() : validatePublish();
     if (!isValid) return;
 
     setIsSubmitting(true);
-    setGeneralError(null);
 
     try {
       const activeBrand = brands.find((b) => b.name === brand || String(b.id) === String(brandId));
@@ -1692,6 +1696,7 @@ export default function ProductForm({
       productDraftService.clearDraft(draftKey);
       setStatus(targetStatus);
       showSuccessMessage(contextualMsg);
+      notify.success(contextualMsg);
       setDraftRestored(false);
       setHasUserEdited(false);
       hasUserEditedRef.current = false;
@@ -1704,6 +1709,8 @@ export default function ProductForm({
       }
     } catch (err: unknown) {
       setSuccessMessage(null);
+      setAutosaveStatus("error");
+
       // 1. Authentication Failure (401)
       const is401 =
         (err instanceof ApiError && err.status === 401) ||
@@ -1713,7 +1720,9 @@ export default function ProductForm({
         productDraftService.saveDraft(draftKey, getCurrentDraftData(), isEdit ? "edit" : "create");
         setPendingAction(targetStatus);
         setIsAuthModalOpen(true);
-        setGeneralError("Authentication required: Your session has expired. All product draft data has been preserved. Please sign in to continue.");
+        const authMsg = "Authentication required: Your session has expired. All product draft data has been preserved. Please sign in to continue.";
+        setGeneralError(authMsg);
+        notify.error(authMsg);
         return;
       }
 
@@ -1723,7 +1732,12 @@ export default function ProductForm({
         (err instanceof Error && (err.message.toLowerCase().includes("unauthorized") || err.message.toLowerCase().includes("forbidden")));
 
       if (is403) {
-        setGeneralError("Permission Denied (403): You are signed in, but your account lacks administrator permission to publish products.");
+        const errorMsg =
+          (err instanceof ApiError && err.message) ||
+          (err instanceof Error && err.message) ||
+          "Permission Denied (403): You do not have permission to perform this product operation.";
+        setGeneralError(errorMsg);
+        notify.error(errorMsg);
         return;
       }
 
@@ -1739,12 +1753,16 @@ export default function ProductForm({
           });
           setErrors((prev) => ({ ...prev, ...mapped }));
         }
-        setGeneralError(err.message || "Please check the highlighted product fields.");
+        const valMsg = err.message || "Please check the highlighted product fields.";
+        setGeneralError(valMsg);
+        notify.error(valMsg);
         return;
       }
 
       // 4. General / Server Error
-      setGeneralError(err instanceof Error ? err.message : "An error occurred while saving the product.");
+      const generalMsg = err instanceof Error ? err.message : "An error occurred while saving the product.";
+      setGeneralError(generalMsg);
+      notify.error(generalMsg);
     } finally {
       setIsSubmitting(false);
     }
@@ -1863,7 +1881,7 @@ export default function ProductForm({
             )}
           </button>
 
-          {canSaveDraft && (
+          {(canSaveDraft || (isEdit && canEdit)) && (
             <button
               type="button"
               id="save-draft-btn"
@@ -1876,7 +1894,7 @@ export default function ProductForm({
             </button>
           )}
 
-          {canPublish && (
+          {((isEdit && status === "published" && canEdit) || canPublish) && (
             <button
               type="button"
               id="publish-product-btn"

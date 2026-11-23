@@ -118,7 +118,6 @@ class RbacGranularEnforcementTest extends TestCase
             'product.view',
             'product.create',
             'product.save_draft',
-            'product.edit',
         ], 'Draft Only Product Admin');
 
         // 1. Can create draft product
