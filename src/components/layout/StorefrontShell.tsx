@@ -50,17 +50,37 @@ export default function StorefrontShell({
     return <main className="min-h-screen bg-background text-foreground">{children}</main>;
   }
 
+  // When customer is on a minimal authentication page, render storefront header/footer non-interactive and softly blurred
+  const isAuthPage =
+    !isAdminRoute &&
+    (pathname === "/login" ||
+      pathname === "/signup" ||
+      pathname === "/register" ||
+      pathname === "/forgot-password");
+
   // On Storefront routes: render full customer ecommerce layout
   return (
-    <div className="flex flex-col min-h-screen bg-background text-foreground">
+    <div className="flex flex-col min-h-screen bg-background text-foreground relative">
       <GlobalPageViewTracker />
       <MetaPixelTracker />
       {isPreviewMode && <AdminPreviewBanner adminName={previewUser} />}
-      <Header />
+      <div
+        className={isAuthPage ? "pointer-events-none select-none blur-[6px] opacity-40 transition-all duration-300" : ""}
+        inert={isAuthPage ? true : undefined}
+        aria-hidden={isAuthPage ? true : undefined}
+      >
+        <Header />
+      </div>
       <MiniCart />
       <ProductQuickAddModal />
       <main className="flex-1 min-h-[60vh] pb-safe">{children}</main>
-      <Footer />
+      <div
+        className={isAuthPage ? "pointer-events-none select-none blur-[6px] opacity-40 transition-all duration-300" : ""}
+        inert={isAuthPage ? true : undefined}
+        aria-hidden={isAuthPage ? true : undefined}
+      >
+        <Footer />
+      </div>
       <GlobalToast />
     </div>
   );

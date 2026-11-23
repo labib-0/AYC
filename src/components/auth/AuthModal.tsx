@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { X, Eye, EyeOff, Lock, Mail, User as UserIcon, AlertCircle, CheckCircle2, ShieldCheck } from "lucide-react";
+import { X, Eye, EyeOff, Lock, Mail, User as UserIcon, AlertCircle, CheckCircle2, ShieldCheck, ArrowRight } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { authService } from "@/services/auth.service";
 import { apiClient } from "@/services/api-client";
@@ -209,9 +209,9 @@ export default function AuthModal({
 
   return (
     <>
-      {/* Backdrop */}
+      {/* Backdrop with 6px blur and dimmed overlay */}
       <div
-        className="fixed inset-0 bg-ink/60 backdrop-blur-sm z-[200] transition-opacity duration-300 animate-in fade-in"
+        className="fixed inset-0 bg-black/60 backdrop-blur-[6px] z-[200] transition-opacity duration-300 animate-in fade-in"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -239,15 +239,15 @@ export default function AuthModal({
                 id="auth-modal-title"
                 className="text-2xl font-bold font-display text-slate-900 dark:text-white tracking-tight"
               >
-                {view === "signin" && "Sign In"}
+                {view === "signin" && "Login"}
                 {view === "signup" && "Create Account"}
                 {view === "forgot-password" && "Reset Password"}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-sans">
-                {view === "signin" && "Welcome back to your sourcing account"}
-                {view === "signup" && "Join for direct apparel sourcing & wholesale pricing"}
-                {view === "forgot-password" && "Enter your email or phone to reset password"}
-              </p>
+              {view === "signup" && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 font-sans leading-relaxed">
+                  Join AYAAN CLOTHING to track orders, manage purchases, and enjoy fast checkout.
+                </p>
+              )}
             </div>
             <button
               onClick={onClose}
@@ -259,7 +259,7 @@ export default function AuthModal({
           </div>
 
           {/* Body */}
-          <div className="p-6 pt-4 flex flex-col gap-4">
+          <div className="p-6 pt-3 flex flex-col gap-4">
             {/* Status Message Alert */}
             {statusMessage && (
               <div
@@ -284,9 +284,8 @@ export default function AuthModal({
                 <button
                   type="button"
                   onClick={handleGoogleAuth}
-                  className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50/50 dark:bg-white/[0.04] hover:bg-slate-100 dark:hover:bg-white/[0.08] text-slate-800 dark:text-white font-medium text-sm transition-all press-feedback focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-full flex items-center justify-center gap-3 py-2.5 px-4 rounded-xl border border-slate-200 dark:border-white/15 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-white font-semibold text-sm transition-all shadow-xs hover:shadow active:scale-[0.99] cursor-pointer"
                 >
-                  {/* Google SVG Icon */}
                   <svg className="w-4 h-4" viewBox="0 0 24 24">
                     <path
                       fill="#4285F4"
@@ -308,23 +307,26 @@ export default function AuthModal({
                   <span>Continue with Google</span>
                 </button>
 
-                <div className="flex items-center gap-3 my-1">
-                  <div className="flex-1 h-[1px] bg-slate-200 dark:bg-white/10" />
-                  <span className="text-xs uppercase tracking-wider font-semibold text-slate-400">
-                    or
-                  </span>
-                  <div className="flex-1 h-[1px] bg-slate-200 dark:bg-white/10" />
+                <div className="relative my-1">
+                  <div className="absolute inset-0 flex items-center">
+                    <div className="w-full border-t border-slate-200 dark:border-white/10" />
+                  </div>
+                  <div className="relative flex justify-center text-xs uppercase">
+                    <span className="bg-white dark:bg-slate-900 px-3 text-slate-400 font-medium tracking-wider">
+                      Or
+                    </span>
+                  </div>
                 </div>
               </>
             )}
 
             {/* Auth Form */}
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+            <form onSubmit={handleSubmit} className="flex flex-col gap-3.5">
               <HoneypotField value={honeypot} onChange={setHoneypot} />
               {/* Full Name for Sign Up */}
               {view === "signup" && (
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
                     Full Name
                   </label>
                   <div className="relative">
@@ -340,7 +342,7 @@ export default function AuthModal({
                         setFullName(e.target.value);
                         if (errors.fullName) setErrors({ ...errors, fullName: "" });
                       }}
-                      placeholder="Enter your full name"
+                      placeholder="Your Name"
                       className={`w-full pl-10 pr-4 py-2.5 rounded-xl border bg-slate-50/50 dark:bg-white/[0.04] text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none transition-colors ${
                         errors.fullName
                           ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500"
@@ -358,7 +360,7 @@ export default function AuthModal({
 
               {/* Email / Phone Field */}
               <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
                   Email or phone number
                 </label>
                 <div className="relative">
@@ -392,7 +394,7 @@ export default function AuthModal({
               {/* Password Field */}
               {view !== "forgot-password" && (
                 <div>
-                  <div className="flex items-center justify-between mb-1.5">
+                  <div className="flex items-center justify-between mb-1">
                     <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
                       Password
                     </label>
@@ -404,7 +406,7 @@ export default function AuthModal({
                           setErrors({});
                           setStatusMessage(null);
                         }}
-                        className="text-xs font-medium text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors focus-visible:outline-none underline underline-offset-2"
+                        className="text-xs font-semibold text-amber-600 hover:text-amber-700 dark:text-amber-400 dark:hover:text-amber-300 transition-colors focus-visible:outline-none cursor-pointer"
                       >
                         Forgot Password?
                       </button>
@@ -422,7 +424,7 @@ export default function AuthModal({
                         setPassword(e.target.value);
                         if (errors.password) setErrors({ ...errors, password: "" });
                       }}
-                      placeholder="Enter Password"
+                      placeholder="Enter password"
                       className={`w-full pl-10 pr-11 py-2.5 rounded-xl border bg-slate-50/50 dark:bg-white/[0.04] text-slate-900 dark:text-white placeholder:text-slate-400 text-sm focus:outline-none transition-colors ${
                         errors.password
                           ? "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500"
@@ -432,7 +434,7 @@ export default function AuthModal({
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
-                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white focus-visible:outline-none transition-colors"
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-white focus-visible:outline-none transition-colors cursor-pointer"
                       aria-label={showPassword ? "Hide password" : "Show password"}
                     >
                       {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
@@ -446,44 +448,11 @@ export default function AuthModal({
                 </div>
               )}
 
-              {/* Security guarantee & Terms for Sign Up */}
+              {/* Security message for Sign Up */}
               {view === "signup" && (
-                <div className="flex flex-col gap-2 mt-1">
-                  <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                    <ShieldCheck size={14} className="text-emerald-500 shrink-0" />
-                    <span>Protected by AYAAN CLOTHING 256-bit secure customer privacy</span>
-                  </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                    By clicking Get Started, you agree to AYAAN CLOTHING&apos;s{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setStatusMessage({
-                          type: "info",
-                          text: "AYAAN CLOTHING Terms: Wholesale B2B orders are governed by standard international export terms and AQL 2.5 quality standards.",
-                        });
-                      }}
-                      className="text-amber-600 dark:text-amber-400 underline underline-offset-2 hover:text-amber-700 cursor-pointer"
-                    >
-                      Terms of Service
-                    </button>{" "}
-                    and{" "}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.preventDefault();
-                        setStatusMessage({
-                          type: "info",
-                          text: "AYAAN CLOTHING Privacy Policy: We respect your data and never sell personal information.",
-                        });
-                      }}
-                      className="text-amber-600 dark:text-amber-400 underline underline-offset-2 hover:text-amber-700 cursor-pointer"
-                    >
-                      Privacy Policy
-                    </button>
-                    .
-                  </p>
+                <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-0.5">
+                  <ShieldCheck size={16} className="text-emerald-500 shrink-0" />
+                  <span>Secure encryption &amp; privacy guarantee</span>
                 </div>
               )}
 
@@ -491,22 +460,25 @@ export default function AuthModal({
               <button
                 type="submit"
                 disabled={isLoading}
-                className="w-full mt-2 bg-gradient-to-r from-amber-600 to-amber-700 hover:from-amber-700 hover:to-amber-800 text-white font-bold py-3 px-4 rounded-xl text-sm uppercase tracking-wider shadow-md hover:shadow-lg transition-all press-feedback disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                className="w-full mt-1 bg-amber-600 hover:bg-amber-700 text-white font-bold py-3 px-4 rounded-xl text-sm uppercase tracking-wider shadow-md hover:shadow-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
               >
                 {isLoading ? (
                   <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
                 ) : (
                   <>
-                    {view === "signin" && "Sign In"}
-                    {view === "signup" && "Get Started"}
-                    {view === "forgot-password" && "Send Reset Link"}
+                    <span>
+                      {view === "signin" && "Sign In"}
+                      {view === "signup" && "Create Account"}
+                      {view === "forgot-password" && "Send Reset Link"}
+                    </span>
+                    <ArrowRight size={16} />
                   </>
                 )}
               </button>
             </form>
 
-            {/* Bottom Switch Links */}
-            <div className="pt-2 border-t border-slate-100 dark:border-white/10 text-center text-xs text-slate-600 dark:text-slate-400">
+            {/* Bottom Switch Links — Strictly No Admin Portal Link */}
+            <div className="pt-3 border-t border-slate-100 dark:border-white/10 text-center text-xs text-slate-600 dark:text-slate-400">
               {view === "signin" && (
                 <p>
                   Don&apos;t have an account?{" "}
@@ -517,7 +489,7 @@ export default function AuthModal({
                       setErrors({});
                       setStatusMessage(null);
                     }}
-                    className="font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 underline underline-offset-2 transition-colors ml-1"
+                    className="font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 underline underline-offset-2 transition-colors ml-1 cursor-pointer"
                   >
                     Create Account
                   </button>
@@ -534,7 +506,7 @@ export default function AuthModal({
                       setErrors({});
                       setStatusMessage(null);
                     }}
-                    className="font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 underline underline-offset-2 transition-colors ml-1"
+                    className="font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 underline underline-offset-2 transition-colors ml-1 cursor-pointer"
                   >
                     Sign In
                   </button>
@@ -549,7 +521,7 @@ export default function AuthModal({
                     setErrors({});
                     setStatusMessage(null);
                   }}
-                  className="font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 underline underline-offset-2 transition-colors"
+                  className="font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 underline underline-offset-2 transition-colors cursor-pointer"
                 >
                   ← Back to Sign In
                 </button>
