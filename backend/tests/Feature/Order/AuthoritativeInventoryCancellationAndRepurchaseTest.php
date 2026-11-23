@@ -578,4 +578,456 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
         $this->assertEquals('unfulfilled', $order->fulfillment_status);
         $this->assertTrue(!empty($order->payment_details['reopened_at']));
     }
+
+    // =========================================================================
+    // NEW SCENARIOS — Partial restoration state correctness
+    // =========================================================================
+
+    /**
+     * Scenario 9: Partial order cancellation sets inventory_partially_restored,
+     * NOT inventory_restored, so the shipped goods can still be returned later.
+     *
+     * Order has 2 items: one shipped, one unfulfilled.
+     * On cancellation: unshipped item is restored → inventory_partially_restored = true.
+     * inventory_restored must remain unset so the Super Admin return workflow still applies.
+     */
+    public function test_scenario_9_partial_cancellation_sets_partially_restored_flag_not_full_restored(): void
+    {
+        $variant2 = ProductVariant::factory()->create([
+            'product_id' => $this->product->id,
+            'sku' => 'PMB-RDY-WHT-M',
+            'title' => 'White / M',
+            'size' => 'M',
+            'color' => 'White',
+            'stock' => 60,
+        ]);
+
+        $inventory2 = Inventory::create([
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'warehouse_id' => $this->warehouse->id,
+            'quantity' => 60,
+        ]);
+
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'processing',
+            'fulfillment_status' => 'partially_shipped',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0009',
+            'shipping_name' => 'Partial Restore Client',
+            'payment_details' => [
+                'inventory_decremented' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        // Item 1: in transit
+        $item1 = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 40,
+            'unit_price' => 4.00,
+            'line_total' => 160.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        // Item 2: still in warehouse
+        $item2 = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'product_name' => $this->product->name,
+            'quantity' => 25,
+            'unit_price' => 4.00,
+            'line_total' => 100.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        // Cancel via admin API
+        $response = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+                'status' => 'cancelled',
+                'reason' => 'Customer cancelled remaining unshipped portion',
+            ]);
+
+        $response->assertStatus(200);
+
+        // Unshipped item (25 PCS) restored to warehouse
+        $this->assertEquals(60 + 25, $inventory2->fresh()->quantity, 'Unshipped item must be returned to warehouse');
+
+        // Shipped item (40 PCS) must NOT be restored — goods are in transit
+        $this->assertEquals(100, $this->inventory->fresh()->quantity, 'Shipped item must NOT be restored to warehouse');
+
+        $order->refresh();
+        $details = $order->payment_details;
+
+        // CRITICAL: inventory_partially_restored must be true
+        $this->assertTrue(!empty($details['inventory_partially_restored']),
+            'inventory_partially_restored must be set after partial cancellation');
+
+        // CRITICAL: inventory_restored must NOT be true — shipped goods still need a certified return
+        $this->assertEmpty($details['inventory_restored'] ?? null,
+            'inventory_restored must NOT be set when shipped items remain outstanding');
+
+        // CRITICAL: inventory_decremented must remain true — shipped goods are still unaccounted
+        $this->assertTrue(!empty($details['inventory_decremented']),
+            'inventory_decremented must remain true when shipped items are still outstanding');
+
+        // restored_item_ids must contain item2's ID only
+        $this->assertContains($item2->id, $details['restored_item_ids'] ?? [],
+            'restored_item_ids must include the unshipped item ID');
+        $this->assertNotContains($item1->id, $details['restored_item_ids'] ?? [],
+            'restored_item_ids must NOT include the shipped item ID');
+
+        $this->assertEquals(1, $details['skipped_shipped_items_count'] ?? 0,
+            'skipped_shipped_items_count must reflect the one skipped shipped item');
+    }
+
+    /**
+     * Scenario 10: After partial restoration, a certified Super Admin physical return
+     * restores the remaining shipped goods successfully.
+     * The key invariant: inventory_partially_restored does NOT block the subsequent return.
+     */
+    public function test_scenario_10_physical_return_after_partial_restoration_completes_full_restoration(): void
+    {
+        $variant2 = ProductVariant::factory()->create([
+            'product_id' => $this->product->id,
+            'sku' => 'PMB-RDY-GRY-XL',
+            'title' => 'Grey / XL',
+            'size' => 'XL',
+            'color' => 'Grey',
+            'stock' => 50,
+        ]);
+
+        $inventory2 = Inventory::create([
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'warehouse_id' => $this->warehouse->id,
+            'quantity' => 50,
+        ]);
+
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'cancelled',
+            'fulfillment_status' => 'partially_shipped',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0010',
+            'shipping_name' => 'Full Return Client',
+            'payment_details' => [
+                // Simulate state after Scenario 9: partial restoration already done
+                'inventory_decremented' => true,         // shipped goods still unaccounted
+                'inventory_partially_restored' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+                // item2 was already restored in a prior call
+            ],
+        ]);
+
+        // Item 1: shipped (still in transit / returned physically)
+        $item1 = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 40,
+            'unit_price' => 4.00,
+            'line_total' => 160.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        // Item 2: previously unshipped, already restored — simulate by recording its ID
+        $item2 = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'product_name' => $this->product->name,
+            'quantity' => 25,
+            'unit_price' => 4.00,
+            'line_total' => 100.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        // Add item2 to already-restored list in payment_details
+        $details = $order->payment_details;
+        $details['restored_item_ids'] = [$item2->id];
+        $details['restored_items_count'] = 1;
+        $order->payment_details = $details;
+        $order->save();
+
+        $inv1Before = $this->inventory->fresh()->quantity;    // 100 (shipped goods not yet returned)
+        $inv2Before = $inventory2->fresh()->quantity;          // already reflects prior restoration
+
+        // Super Admin certifies physical receipt → triggers delivered return
+        $result = $order->restoreInventory($this->superAdmin->id,
+            "Physically received returned goods for Order #{$order->order_number}",
+            true // $isDeliveredReturn = true
+        );
+
+        $this->assertTrue($result, 'restoreInventory must return true on certified physical return');
+
+        // Item 1 (shipped, 40 PCS) must now be restored (+40)
+        $this->assertEquals($inv1Before + 40, $this->inventory->fresh()->quantity,
+            'Shipped goods must be restored on certified physical return');
+
+        // Item 2 is already-restored and in restored_item_ids — it was skipped by the already-restored guard.
+        // It must NOT be double-restored.
+        $this->assertEquals($inv2Before, $inventory2->fresh()->quantity,
+            'Already-restored item must NOT be double-restored');
+
+        $order->refresh();
+        $finalDetails = $order->payment_details;
+
+        // After certified full return, inventory_restored must be true and inventory_decremented false
+        $this->assertTrue(!empty($finalDetails['inventory_restored']),
+            'inventory_restored must be true after certified physical return');
+        $this->assertFalse(!empty($finalDetails['inventory_decremented']),
+            'inventory_decremented must be false after full restoration');
+        $this->assertTrue(!empty($finalDetails['delivered_return_confirmed']),
+            'delivered_return_confirmed must be recorded');
+
+        // inventory_partially_restored must be cleared/unset on full return certification
+        $this->assertEmpty($finalDetails['inventory_partially_restored'] ?? null,
+            'inventory_partially_restored must be cleared after full certified return');
+    }
+
+    /**
+     * Scenario 11: Partial restoration idempotency — calling restoreInventory again after
+     * partial restoration does NOT double-restore already-restored items, but correctly
+     * restores newly eligible items.
+     *
+     * Simulates: First call restores item2 (unfulfilled). Second call with item1 now delivered
+     * and $isDeliveredReturn = true restores item1 and merges restored_item_ids.
+     */
+    public function test_scenario_11_partial_restoration_does_not_double_restore_already_restored_items(): void
+    {
+        $variant2 = ProductVariant::factory()->create([
+            'product_id' => $this->product->id,
+            'sku' => 'PMB-RDY-BLK-M',
+            'title' => 'Black / M',
+            'size' => 'M',
+            'color' => 'Black',
+            'stock' => 70,
+        ]);
+
+        $inventory2 = Inventory::create([
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'warehouse_id' => $this->warehouse->id,
+            'quantity' => 70,
+        ]);
+
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'processing',
+            'fulfillment_status' => 'partially_shipped',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0011',
+            'shipping_name' => 'Idempotent Partial Return Client',
+            'payment_details' => [
+                'inventory_decremented' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        // Item 1: shipped
+        $item1 = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 35,
+            'unit_price' => 4.00,
+            'line_total' => 140.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        // Item 2: unfulfilled (still in warehouse)
+        $item2 = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'product_name' => $this->product->name,
+            'quantity' => 15,
+            'unit_price' => 4.00,
+            'line_total' => 60.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $inv1Before = $this->inventory->fresh()->quantity;  // 100
+        $inv2Before = $inventory2->fresh()->quantity;        // 70
+
+        // === FIRST CALL: Partial restoration (item2 unfulfilled restored, item1 shipped skipped) ===
+        $result1 = $order->restoreInventory($this->orderAdmin->id, "Partial cancellation call 1");
+        $this->assertTrue($result1);
+
+        // item2 (15 PCS) restored
+        $this->assertEquals($inv2Before + 15, $inventory2->fresh()->quantity);
+        // item1 (shipped) NOT restored
+        $this->assertEquals($inv1Before, $this->inventory->fresh()->quantity);
+
+        $order->refresh();
+        $this->assertTrue(!empty($order->payment_details['inventory_partially_restored']));
+        $this->assertEmpty($order->payment_details['inventory_restored'] ?? null);
+        $this->assertContains($item2->id, $order->payment_details['restored_item_ids'] ?? []);
+
+        // === SECOND CALL: Idempotent — same non-delivered call must return false (all remaining are shipped) ===
+        $result2 = $order->restoreInventory($this->orderAdmin->id, "Duplicate partial cancellation call");
+        $this->assertFalse($result2, 'Second non-certified call with all remaining items shipped must return false');
+
+        // No double-restore occurred
+        $this->assertEquals($inv2Before + 15, $inventory2->fresh()->quantity);
+        $this->assertEquals($inv1Before, $this->inventory->fresh()->quantity);
+
+        // === THIRD CALL: Certified Super Admin physical return — restores the shipped item ===
+        $result3 = $order->restoreInventory($this->superAdmin->id,
+            "Physical return certified for remaining shipped goods", true);
+        $this->assertTrue($result3, 'Certified delivered return must succeed');
+
+        // item1 (35 PCS) now restored
+        $this->assertEquals($inv1Before + 35, $this->inventory->fresh()->quantity);
+        // item2 must NOT be double-restored
+        $this->assertEquals($inv2Before + 15, $inventory2->fresh()->quantity);
+
+        $order->refresh();
+        $this->assertTrue(!empty($order->payment_details['inventory_restored']));
+        $this->assertFalse(!empty($order->payment_details['inventory_decremented']));
+    }
+
+    /**
+     * Scenario 12: End-to-end API repurchase proof.
+     * Genuine cancellation-to-cart-to-new-order flow via HTTP:
+     *   1. Decrement inventory (simulate payment approval).
+     *   2. Cancel order via admin API.
+     *   3. Verify stock restored.
+     *   4. Add to cart via POST /api/v1/cart.
+     *   5. Validate checkout.
+     *   6. Create new order via POST /api/v1/orders.
+     *   7. Assert new order created with correct quantity and price.
+     */
+    public function test_scenario_12_end_to_end_api_cancellation_and_repurchase(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'confirmed',
+            'fulfillment_status' => 'unfulfilled',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0012',
+            'shipping_name' => 'E2E Repurchase Buyer',
+            'shipping_address1' => '55 Commerce Road',
+            'shipping_city' => 'Dhaka',
+            'shipping_country_code' => 'BD',
+            'subtotal' => 200.00,
+            'total_amount' => 200.00,
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 50,
+            'unit_price' => 4.00,
+            'line_total' => 200.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        // Step 1: Decrement inventory (payment approved)
+        $order->decrementInventory($this->superAdmin->id, "Payment approved for Order #{$order->order_number}");
+
+        $this->assertEquals(50, $this->inventory->fresh()->quantity);
+        $this->assertEquals(50, $this->variant->fresh()->stock);
+
+        // Step 2: Cancel via admin API
+        $cancelResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+                'status' => 'cancelled',
+                'reason' => 'E2E test cancellation for repurchase proof',
+            ]);
+
+        $cancelResponse->assertStatus(200);
+
+        // Step 3: Verify full stock restored
+        $this->assertEquals(100, $this->inventory->fresh()->quantity);
+        $this->assertEquals(100, $this->variant->fresh()->stock);
+        $this->assertEquals(100, $this->product->fresh()->stock);
+        $this->assertFalse((bool) $this->product->fresh()->is_sold_out);
+
+        $order->refresh();
+        $this->assertTrue(!empty($order->payment_details['inventory_restored']),
+            'inventory_restored must be true after full cancellation');
+        $this->assertFalse(!empty($order->payment_details['inventory_decremented']),
+            'inventory_decremented must be false after full restoration');
+
+        // Step 4: Add to cart via POST /api/v1/cart
+        $cartResponse = $this->actingAs($this->customer, 'sanctum')
+            ->postJson('/api/v1/cart', [
+                'product_id' => $this->product->id,
+                'product_variant_id' => $this->variant->id,
+                'quantity' => 50,
+            ]);
+
+        // Cart add must succeed (2xx)
+        $this->assertContains($cartResponse->status(), [200, 201],
+            "Cart add must succeed after stock restoration. Got: {$cartResponse->status()}. Body: {$cartResponse->content()}");
+
+        // Step 5: Validate checkout
+        $checkoutValidateResponse = $this->actingAs($this->customer, 'sanctum')
+            ->postJson('/api/v1/checkout/validate', [
+                'items' => [
+                    [
+                        'product_id' => $this->product->id,
+                        'product_variant_id' => $this->variant->id,
+                        'quantity' => 50,
+                    ],
+                ],
+            ]);
+
+        $checkoutValidateResponse->assertStatus(200);
+
+        // Step 6: Create new order via POST /api/v1/orders
+        $newOrderResponse = $this->actingAs($this->customer, 'sanctum')
+            ->postJson('/api/v1/orders', [
+                'items' => [
+                    [
+                        'product_id' => $this->product->id,
+                        'product_variant_id' => $this->variant->id,
+                        'quantity' => 50,
+                        'unit_price' => 4.00,
+                        'line_total' => 200.00,
+                        'product_name' => $this->product->name,
+                    ],
+                ],
+                'shipping_name' => 'E2E Repurchase Buyer',
+                'shipping_address1' => '55 Commerce Road',
+                'shipping_city' => 'Dhaka',
+                'shipping_country_code' => 'BD',
+                'shipping_postal_code' => '1230',
+                'subtotal' => 200.00,
+                'total_amount' => 200.00,
+                'currency' => 'USD',
+                'shipping_method' => 'discuss_directly',
+                'payment_method' => 'bank_transfer', // bank_transfer is NOT auto-decremented on order creation
+            ]);
+
+        // Step 7: Assert new order created
+        $this->assertContains($newOrderResponse->status(), [200, 201],
+            "New order creation must succeed after stock restoration. Got: {$newOrderResponse->status()}. Body: {$newOrderResponse->content()}");
+
+        $newOrderData = $newOrderResponse->json();
+        $newOrder = Order::find($newOrderData['data']['id'] ?? $newOrderData['id'] ?? null);
+
+        $this->assertNotNull($newOrder, 'New order must be persisted in the database');
+        $this->assertEquals($this->customer->id, $newOrder->user_id);
+        $this->assertNotEquals($order->id, $newOrder->id, 'New order must be a distinct order from the cancelled one');
+
+        // Inventory must NOT be decremented yet (payment not yet approved)
+        $this->assertEquals(100, $this->inventory->fresh()->quantity,
+            'Inventory must not be decremented until payment is approved for the new order');
+
+        // No duplicate stock deduction
+        $this->assertEquals(100, $this->variant->fresh()->stock,
+            'Variant stock must not be changed until new order payment is approved');
+    }
 }

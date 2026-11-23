@@ -1168,10 +1168,13 @@ class Order extends Model
             }
         }
 
-        // Invalidate storefront and catalog caches immediately upon inventory decrement
-        foreach ($affectedProducts as $affectedProduct) {
-            CatalogCacheService::invalidateProduct($affectedProduct);
-        }
+        // Invalidate storefront and catalog caches after DB commit to prevent stale-cache race conditions.
+        $productsToInvalidateOnDecrement = $affectedProducts;
+        \Illuminate\Support\Facades\DB::afterCommit(function () use ($productsToInvalidateOnDecrement) {
+            foreach ($productsToInvalidateOnDecrement as $affectedProduct) {
+                CatalogCacheService::invalidateProduct($affectedProduct);
+            }
+        });
 
         $details['inventory_decremented'] = true;
         $details['inventory_decremented_at'] = now()->toIso8601String();
@@ -1228,10 +1231,22 @@ class Order extends Model
 
         $details = is_array($this->payment_details) ? $this->payment_details : (json_decode($this->payment_details, true) ?: []);
 
-        // Guard: If inventory was never decremented, or if already restored, safely no-op (idempotent)
-        if (empty($details['inventory_decremented']) || !empty($details['inventory_restored'])) {
+        // Guard: If inventory was never decremented, safely no-op (idempotent).
+        // Note: We allow re-entry when only partially restored (inventory_partially_restored = true)
+        // so that a subsequent physical return of shipped goods can still complete the restoration.
+        // Full restoration (inventory_restored = true) is strictly idempotent.
+        if (empty($details['inventory_decremented'])) {
             return false;
         }
+        if (!empty($details['inventory_restored'])) {
+            return false;
+        }
+
+        // For partial restoration idempotency: collect already-restored item IDs so we do
+        // not double-restore any item that was successfully restored in a prior partial call.
+        $alreadyRestoredItemIds = !empty($details['restored_item_ids']) && is_array($details['restored_item_ids'])
+            ? $details['restored_item_ids']
+            : [];
 
         $this->loadMissing(['items']);
 
@@ -1246,6 +1261,8 @@ class Order extends Model
 
         $affectedProducts = [];
         $restoredItemCount = 0;
+        $skippedShippedCount = 0;
+        $newlyRestoredItemIds = [];
 
         // Atomically restore physical inventory and record audit trail with pessimistic locking
         foreach ($this->items as $item) {
@@ -1254,9 +1271,15 @@ class Order extends Model
                 continue;
             }
 
+            // Skip items that were already restored in a prior partial restoration call.
+            if (in_array($item->id, $alreadyRestoredItemIds, true)) {
+                continue;
+            }
+
             // Case D / Shipped safeguard: If an individual item is in transit ('shipped') or already 'delivered',
             // it physically left the warehouse and cannot be returned to warehouse inventory without certified return receipt.
             if (!$isDeliveredReturn && in_array($item->fulfillment_status, ['shipped', 'delivered'], true)) {
+                $skippedShippedCount++;
                 continue;
             }
 
@@ -1270,6 +1293,7 @@ class Order extends Model
             }
 
             $restoredItemCount++;
+            $newlyRestoredItemIds[] = $item->id;
 
             $packageBreakdown = $item->package_breakdown;
             if (is_string($packageBreakdown)) {
@@ -1443,19 +1467,55 @@ class Order extends Model
             return false;
         }
 
-        // Invalidate storefront and catalog caches immediately upon inventory restoration
-        foreach ($affectedProducts as $affectedProduct) {
-            CatalogCacheService::invalidateProduct($affectedProduct);
+        // Invalidate storefront and catalog caches after DB commit to prevent stale-cache race conditions.
+        // Using DB::afterCommit ensures the cache is only cleared once the transaction has fully committed.
+        $productsToInvalidate = $affectedProducts;
+        \Illuminate\Support\Facades\DB::afterCommit(function () use ($productsToInvalidate) {
+            foreach ($productsToInvalidate as $affectedProduct) {
+                CatalogCacheService::invalidateProduct($affectedProduct);
+            }
+        });
+
+        // Accumulate all restored item IDs (prior + newly restored in this call)
+        $allRestoredItemIds = array_values(array_unique(array_merge($alreadyRestoredItemIds, $newlyRestoredItemIds)));
+
+        // -----------------------------------------------------------------------
+        // PARTIAL vs FULL RESTORATION STATE — the critical correctness invariant.
+        //
+        // If some items were skipped (in transit / shipped) but others were restored:
+        //   → Set inventory_partially_restored = true.
+        //   → Do NOT set inventory_restored = true (order still has shipped goods
+        //     that may require a later physical return certification).
+        //   → Do NOT set inventory_decremented = false (shipped items are still
+        //     "out" — they haven't come back to the warehouse).
+        //
+        // If ALL items were restored (none skipped, or this is a certified delivered return):
+        //   → Set inventory_restored = true (fully reconciled).
+        //   → Set inventory_decremented = false (complete accounting closure).
+        // -----------------------------------------------------------------------
+        if ($skippedShippedCount > 0 && !$isDeliveredReturn) {
+            // Partial restoration: some items in transit remain
+            $details['inventory_partially_restored'] = true;
+            $details['inventory_partially_restored_at'] = now()->toIso8601String();
+            $details['restored_item_ids'] = $allRestoredItemIds;
+            $details['restored_items_count'] = count($allRestoredItemIds);
+            $details['skipped_shipped_items_count'] = $skippedShippedCount;
+            // inventory_decremented remains true — shipped goods are still unaccounted
+            // inventory_restored remains unset — restoration is incomplete
+        } else {
+            // Full restoration: all eligible items were restored
+            $details['inventory_decremented'] = false;
+            $details['inventory_restored'] = true;
+            $details['inventory_restored_at'] = now()->toIso8601String();
+            $details['restored_items_count'] = count($allRestoredItemIds);
+            $details['restored_item_ids'] = $allRestoredItemIds;
+            if ($isDeliveredReturn) {
+                $details['delivered_return_confirmed'] = true;
+                $details['delivered_return_restored_at'] = now()->toIso8601String();
+                unset($details['inventory_partially_restored']); // clear partial flag on certified full return
+            }
         }
 
-        $details['inventory_decremented'] = false;
-        $details['inventory_restored'] = true;
-        $details['inventory_restored_at'] = now()->toIso8601String();
-        $details['restored_items_count'] = $restoredItemCount;
-        if ($isDeliveredReturn) {
-            $details['delivered_return_confirmed'] = true;
-            $details['delivered_return_restored_at'] = now()->toIso8601String();
-        }
         if ($effectiveAdminId) {
             $details['inventory_restored_by'] = $effectiveAdminId;
         }
