@@ -8,7 +8,7 @@ import { productService, SearchSuggestionsProductItem } from "@/services/product
 import { searchHistoryService } from "@/services/search-history.service";
 import { getBrandLogoUrl } from "@/lib/brand-logos";
 import { formatPrice } from "@/lib/formatters";
-import { getLowestValidCustomerUnitPrice } from "@/lib/product-pricing";
+import { getLowestValidCustomerUnitPrice, getDefaultEligibleMoqUnitPrice } from "@/lib/product-pricing";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
 
 export interface SearchOverlayProps {
@@ -435,7 +435,7 @@ export default function SearchOverlay({
                         {/* Price & MOQ */}
                         <div className="flex items-baseline justify-between gap-1 mt-auto pt-0.5">
                           {(() => {
-                            const unitPrice = getLowestValidCustomerUnitPrice(product) ?? (product.has_valid_price && product.price > 0 ? product.price : null);
+                            const unitPrice = getDefaultEligibleMoqUnitPrice(product) ?? getLowestValidCustomerUnitPrice(product) ?? (product.has_valid_price && product.price > 0 ? product.price : null);
                             return unitPrice !== null && unitPrice > 0 ? (
                               <span className="text-xs xl:text-[13px] font-bold text-foreground tabular-nums truncate">
                                 {formatPrice(unitPrice)}
@@ -634,7 +634,7 @@ export default function SearchOverlay({
                     </span>
                     <div className="flex items-baseline justify-between gap-1 mt-auto">
                       {(() => {
-                        const unitPrice = getLowestValidCustomerUnitPrice(product) ?? (product.has_valid_price && product.price > 0 ? product.price : null);
+                        const unitPrice = getDefaultEligibleMoqUnitPrice(product) ?? (product.has_valid_price && product.price > 0 ? product.price : null);
                         return unitPrice !== null && unitPrice > 0 ? (
                           <span className="text-xs font-bold text-foreground tabular-nums">
                             {formatPrice(unitPrice)}

@@ -360,6 +360,9 @@ export default function CartPage() {
                     const isFullStock = Boolean(
                       (item as any).pricing_mode === "full_stock" || (item as any).pricingMode === "full_stock"
                     );
+                    const isBulk = Boolean(
+                      (item as any).pricing_mode === "bulk" || (item as any).pricingMode === "bulk"
+                    );
                     const estDelivery =
                       item.product.estimatedDeliveryDate ||
                       (item.product as any).estimated_delivery_date;
@@ -450,6 +453,17 @@ export default function CartPage() {
                                   <div className="flex items-center gap-1.5 min-w-0">
                                     <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-sans font-bold tracking-wider uppercase bg-emerald-600 text-white leading-none shrink-0">
                                       FULL STOCK
+                                    </span>
+                                    {unitPrice > 0 && (
+                                      <span className="text-[10.5px] text-muted-foreground/80 font-medium truncate">
+                                        {formatPrice(unitPrice)}/pc
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : isBulk ? (
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-sans font-bold tracking-wider uppercase bg-blue-600 text-white leading-none shrink-0">
+                                      BULK TIER
                                     </span>
                                     {unitPrice > 0 && (
                                       <span className="text-[10.5px] text-muted-foreground/80 font-medium truncate">

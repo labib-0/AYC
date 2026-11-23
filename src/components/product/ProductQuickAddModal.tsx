@@ -13,7 +13,12 @@ import ProductGallery from "@/components/product/ProductGallery";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import { Product } from "@/types";
-import { getLowestValidCustomerUnitPrice } from "@/lib/product-pricing";
+import {
+  calculateApplicableUnitPrice,
+  getApplicableTierLabel,
+  getDefaultEligibleMoqUnitPrice,
+  getLowestValidCustomerUnitPrice,
+} from "@/lib/product-pricing";
 
 type ExtendedProduct = Product & {
   stock?: number;
@@ -154,6 +159,22 @@ export default function ProductQuickAddModal() {
   // Total pieces strictly calculated as packages * pieces per package
   const totalQuantity = packageCount * packageSize;
 
+  // Authoritative quantity-based tier price resolution
+  const applicableUnitPrice = useMemo(() => {
+    if (!product || totalQuantity <= 0) return null;
+    return calculateApplicableUnitPrice(product, totalQuantity);
+  }, [product, totalQuantity]);
+
+  const applicableTierLabel = useMemo(() => {
+    if (!product || totalQuantity <= 0) return "Standard Tier";
+    return getApplicableTierLabel(product, totalQuantity);
+  }, [product, totalQuantity]);
+
+  const applicableLineTotal = useMemo(() => {
+    if (applicableUnitPrice === null || totalQuantity <= 0) return 0;
+    return Math.round(applicableUnitPrice * totalQuantity * 100) / 100;
+  }, [applicableUnitPrice, totalQuantity]);
+
   // Group allocations by color for informational breakdown presentation
   const groupedBreakdown = useMemo(() => {
     if (packageAllocations.length === 0) return [];
@@ -267,8 +288,8 @@ export default function ProductQuickAddModal() {
       if (isSoldOut) {
         return "This product is sold out and cannot be purchased.";
       }
-      const lowestPrice = getLowestValidCustomerUnitPrice(product);
-      const hasValidPrice = lowestPrice !== null && lowestPrice > 0;
+      const unitPrice = applicableUnitPrice ?? getDefaultEligibleMoqUnitPrice(product) ?? getLowestValidCustomerUnitPrice(product);
+      const hasValidPrice = unitPrice !== null && unitPrice > 0;
       if (!hasValidPrice) {
         return "This product does not have a configured customer selling price. Please request a quote.";
       }
@@ -441,6 +462,12 @@ export default function ProductQuickAddModal() {
     setStockError(null);
 
     try {
+      const pricingMode = applicableTierLabel === "Full Stock Tier"
+        ? "full_stock"
+        : applicableTierLabel === "Bulk Tier"
+        ? "bulk"
+        : "standard";
+
       if (isCartUpdate && matchingCartItem) {
         // In-place replacement: updates existing cart line quantity directly
         await updateQuantity(
@@ -450,7 +477,7 @@ export default function ProductQuickAddModal() {
           matchingCartItem.id
         );
       } else {
-        await addToCart(product, "Assorted", totalQuantity, undefined, currentOrderBreakdown);
+        await addToCart(product, "Assorted", totalQuantity, undefined, currentOrderBreakdown, pricingMode);
       }
 
       // Check for race condition / stale request completion
@@ -599,21 +626,33 @@ export default function ProductQuickAddModal() {
             </div>
             <div className="shrink-0 text-right">
               {(() => {
-                const lowestPrice = getLowestValidCustomerUnitPrice(product);
-                return lowestPrice !== null && lowestPrice > 0 ? (
-                  <div className="text-lg sm:text-xl font-display font-extrabold text-foreground tabular-nums">
-                    ${lowestPrice.toFixed(2)}
-                    <span className="text-xs font-sans font-normal text-muted-foreground ml-1">/ pc</span>
-                  </div>
+                const displayPrice = applicableUnitPrice ?? getDefaultEligibleMoqUnitPrice(product) ?? getLowestValidCustomerUnitPrice(product);
+                return displayPrice !== null && displayPrice > 0 ? (
+                  <>
+                    <div className="text-lg sm:text-xl font-display font-extrabold text-foreground tabular-nums flex items-baseline justify-end gap-1">
+                      <span>${displayPrice.toFixed(2)}</span>
+                      <span className="text-xs font-sans font-normal text-muted-foreground">/ pc</span>
+                    </div>
+                    <div className="flex items-center justify-end gap-1.5 mt-0.5">
+                      <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-sans font-bold uppercase tracking-wider bg-primary/10 text-primary border border-primary/20">
+                        {applicableTierLabel}
+                      </span>
+                      <span className="text-[10.5px] font-sans font-semibold text-muted-foreground">
+                        MOQ: {moq} pcs
+                      </span>
+                    </div>
+                  </>
                 ) : (
-                  <div className="text-sm sm:text-base font-sans font-bold text-muted-foreground">
-                    Price on Request
-                  </div>
+                  <>
+                    <div className="text-sm sm:text-base font-sans font-bold text-muted-foreground">
+                      Price on Request
+                    </div>
+                    <span className="text-[10.5px] font-sans font-semibold text-muted-foreground block">
+                      MOQ: {moq} pcs
+                    </span>
+                  </>
                 );
               })()}
-              <span className="text-[10.5px] font-sans font-semibold text-muted-foreground block">
-                MOQ: {moq} pcs
-              </span>
             </div>
           </div>
 
@@ -780,6 +819,38 @@ export default function ProductQuickAddModal() {
                         </span>
                       )}
                     </p>
+
+                    {/* Real-time Commercial Tier & Subtotal Summary */}
+                    {applicableUnitPrice !== null && applicableUnitPrice > 0 && (
+                      <div className="mt-2.5 p-3 rounded-xl bg-secondary/40 border border-border/70 flex items-center justify-between gap-3 text-xs font-sans">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="font-bold text-foreground">
+                              ${applicableUnitPrice.toFixed(2)} USD
+                            </span>
+                            <span className="text-muted-foreground">/ pc</span>
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider bg-primary/15 text-primary border border-primary/25">
+                              {applicableTierLabel}
+                            </span>
+                          </div>
+                          <p className="text-[10.5px] text-muted-foreground">
+                            {applicableTierLabel === "Full Stock Tier"
+                              ? "Complete inventory volume rate applied"
+                              : applicableTierLabel === "Bulk Tier"
+                              ? "Wholesale bulk volume tier applied"
+                              : "Standard wholesale MOQ tier applied"}
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-sans font-semibold uppercase tracking-wider text-muted-foreground block">
+                            Calculated Subtotal
+                          </span>
+                          <span className="text-sm sm:text-base font-extrabold font-mono text-foreground tabular-nums">
+                            ${applicableLineTotal.toFixed(2)} USD
+                          </span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {stockError && (
@@ -798,7 +869,7 @@ export default function ProductQuickAddModal() {
                       disabled={
                         isSoldOut ||
                         isSubmitting ||
-                        !(getLowestValidCustomerUnitPrice(product) !== null && (getLowestValidCustomerUnitPrice(product) ?? 0) > 0) ||
+                        !(applicableUnitPrice !== null && applicableUnitPrice > 0) ||
                         addedSuccess ||
                         (!isPreorder && maxAllowedPackages <= 0) ||
                         packageCount <= 0 ||
@@ -819,7 +890,7 @@ export default function ProductQuickAddModal() {
                           <Check size={16} strokeWidth={2.5} />
                           <span>{isCartUpdate ? "Updated" : "Added to Cart"}</span>
                         </>
-                      ) : !(getLowestValidCustomerUnitPrice(product) !== null && (getLowestValidCustomerUnitPrice(product) ?? 0) > 0) ? (
+                      ) : !(applicableUnitPrice !== null && applicableUnitPrice > 0) ? (
                         <span>Quote Only</span>
                       ) : isSubmitting ? (
                         <span>{isCartUpdate ? "Updating..." : "Adding..."}</span>

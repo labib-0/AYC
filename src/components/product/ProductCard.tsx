@@ -12,7 +12,7 @@ import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import ProductBadge from "@/components/common/ProductBadge";
 
 import { generateProductImageAlt } from "@/lib/seo";
-import { getLowestValidCustomerUnitPrice } from "@/lib/product-pricing";
+import { getDefaultEligibleMoqUnitPrice, getLowestValidCustomerUnitPrice } from "@/lib/product-pricing";
 import ProductImageFrame from "./ProductImageFrame";
 
 interface ProductCardProps {
@@ -55,9 +55,10 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   const isSoldOut = Boolean(product.isSoldOut ?? (product as any).is_sold_out);
   const isOutOfStock = !isPreorder && (availableMoqs <= 0 || availableStock <= 0);
 
-  // Authoritative lowest valid customer-facing unit price across Full Stock, Bulk, and Standard tiers
-  const lowestUnitPrice = getLowestValidCustomerUnitPrice(product);
-  const hasValidPrice = lowestUnitPrice !== null && lowestUnitPrice > 0;
+  // Authoritative default eligible MOQ unit price for storefront displays
+  const displayUnitPrice = getDefaultEligibleMoqUnitPrice(product) ?? getLowestValidCustomerUnitPrice(product);
+  const lowestUnitPrice = displayUnitPrice;
+  const hasValidPrice = displayUnitPrice !== null && displayUnitPrice > 0;
 
   const estimatedDelivery = product.estimatedDeliveryDate || (product as any).estimated_delivery_date;
 
@@ -67,7 +68,7 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
       data-product-id={product.id}
       data-product-name={product.name}
       data-product-brand={typeof product.brand === "string" ? product.brand : (product.brand as any)?.name || ""}
-      data-product-price={lowestUnitPrice !== null ? String(lowestUnitPrice) : "unpriced"}
+      data-product-price={displayUnitPrice !== null ? String(displayUnitPrice) : "unpriced"}
       className={`group relative flex flex-col w-full h-full bg-card rounded-2xl border border-border/80 shadow-[0_1px_4px_rgba(0,0,0,0.04)] dark:shadow-[0_1px_4px_rgba(0,0,0,0.2)] hover:shadow-md hover:border-border transition-all duration-300 overflow-hidden font-sans ${
         isSoldOut ? "opacity-80 grayscale-[0.35]" : ""
       }`}

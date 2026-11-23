@@ -242,8 +242,12 @@ class LowestCustomerUnitPriceTest extends TestCase
         $this->assertArrayHasKey('effectiveCustomerUnitPrice', $data);
         $this->assertArrayHasKey('lowest_customer_unit_price', $data);
         $this->assertArrayHasKey('lowestCustomerUnitPrice', $data);
-        $this->assertEquals(7.80, $data['effective_customer_unit_price']);
-        $this->assertEquals(7.80, $data['price']);
+        $this->assertArrayHasKey('default_eligible_moq_unit_price', $data);
+        $this->assertArrayHasKey('defaultEligibleMoqUnitPrice', $data);
+        $this->assertEquals(7.80, $data['lowest_customer_unit_price']);
+        $this->assertEquals(7.80, $data['lowestCustomerUnitPrice']);
+        $this->assertEquals(10.00, $data['price']); // Default eligible MOQ unit price displayed on storefront
+        $this->assertEquals(10.00, $data['default_eligible_moq_unit_price']);
         $this->assertEquals(10.00, $data['wholesalePrice']); // Standard base price preserved
     }
 }

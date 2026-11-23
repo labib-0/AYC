@@ -850,29 +850,35 @@ class Product extends Model
     {
         $completeStock = $this->getCompletePackageStock();
         $availableStock = $this->getTotalAvailableStock();
-        $hasBulkTier = (bool) ($this->bulk_pricing_enabled && $this->bulk_threshold !== null && (int) $this->bulk_threshold > 0);
+        $eligibleFullStockQty = $this->getEligibleFullStockQuantity();
+        $hasBulkTier = (bool) (
+            $this->bulk_pricing_enabled &&
+            $this->bulk_threshold !== null &&
+            (int) $this->bulk_threshold > 0 &&
+            $this->bulk_price !== null &&
+            (float) $this->bulk_price > 0
+        );
+
+        $isFullStockEligible = $this->isFullStockEligible();
+        $isFullStockQuantity = $eligibleFullStockQty > 0 && (
+            $quantity === $eligibleFullStockQty ||
+            ($availableStock > 0 && $quantity === $availableStock) ||
+            ($completeStock > 0 && $quantity === $completeStock)
+        );
 
         // 1. Full-Stock Mode
-        if ($pricingMode === 'full_stock') {
-            if ($availableStock > 0 && ($quantity === $availableStock || ($completeStock > 0 && $quantity === $completeStock))) {
-                return $this->getResolvedFullStockPrice($availableStock);
+        // Full Stock pricing applies ONLY when full stock is eligible AND the purchased quantity satisfies
+        // the configured full-stock condition (purchasing the complete inventory / eligible full-stock package).
+        if ($isFullStockEligible && ($pricingMode === 'full_stock' || $isFullStockQuantity)) {
+            if ($isFullStockQuantity) {
+                return $this->getResolvedFullStockPrice($availableStock > 0 ? $availableStock : null);
             }
-            // If pricingMode is full_stock but quantity does NOT match complete package stock / available stock,
+            // If pricingMode is 'full_stock' but quantity does NOT satisfy full-stock eligibility quantity,
             // fall through to normal bulk/tier/standard pricing.
-        } elseif ($pricingMode === null && (($availableStock > 0 && $quantity === $availableStock) || ($completeStock > 0 && $quantity === $completeStock))) {
-            if ($hasBulkTier) {
-                if ($availableStock > (int) $this->bulk_threshold) {
-                    return $this->getResolvedFullStockPrice($availableStock);
-                }
-            } else {
-                if ($availableStock > max(1, (int) $this->moq)) {
-                    return $this->getResolvedFullStockPrice($availableStock);
-                }
-            }
         }
 
         // 2. Explicit configured bulk threshold & price (ONLY if bulk pricing is enabled)
-        if ($hasBulkTier && $this->bulk_price !== null) {
+        if ($hasBulkTier) {
             if ($quantity >= (int) $this->bulk_threshold || ($pricingMode === 'bulk' && $quantity >= (int) $this->bulk_threshold)) {
                 return (float) $this->bulk_price;
             }

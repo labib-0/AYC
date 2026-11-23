@@ -3,7 +3,7 @@ import { B2BProductInput } from "@/types/b2b";
 import { mockStore } from "@/lib/mock-data/mock-store";
 import { findMatchingShippingProfile, calculateTotalCbm } from "@/lib/services/shipping-package";
 import { inferProductCategory, DEFAULT_PACKAGE_ASSORTMENT_MESSAGE } from "@/lib/mock-data/mock-products";
-import { getLowestValidCustomerUnitPrice } from "@/lib/product-pricing";
+import { getLowestValidCustomerUnitPrice, getDefaultEligibleMoqUnitPrice } from "@/lib/product-pricing";
 import { apiClient } from "./api-client";
 import { isFrontendOnly } from "@/lib/frontend-mode";
 import { productDraftService } from "@/lib/services/product-draft.service";
@@ -581,9 +581,10 @@ export function toStorefrontProduct(p: any): Product {
   const rawPid = p.productId ?? p.product_id ?? undefined;
   const cleanPid = rawPid !== undefined && rawPid !== null && String(rawPid).trim() !== "" ? String(rawPid).trim() : undefined;
 
-  // Authoritative lowest valid customer-facing unit price
+  // Authoritative default eligible MOQ unit price for storefront displays
+  const defaultMoqPrice = getDefaultEligibleMoqUnitPrice(p);
   const lowestCustomerPrice = getLowestValidCustomerUnitPrice(p);
-  const resolvedLowestPrice = lowestCustomerPrice !== null ? lowestCustomerPrice : resolvedPrice;
+  const resolvedCardPrice = defaultMoqPrice !== null ? defaultMoqPrice : resolvedPrice;
 
   return {
     id: String(p.id),
@@ -593,17 +594,21 @@ export function toStorefrontProduct(p: any): Product {
     slug: p.slug,
     previousSlugs: Array.isArray(p.previousSlugs) ? p.previousSlugs : (Array.isArray(p.previous_slugs) ? p.previous_slugs : []),
     previous_slugs: Array.isArray(p.previous_slugs) ? p.previous_slugs : (Array.isArray(p.previousSlugs) ? p.previousSlugs : []),
-    price: resolvedLowestPrice,
-    effectiveCustomerUnitPrice: lowestCustomerPrice,
-    effective_customer_unit_price: lowestCustomerPrice,
+    price: resolvedCardPrice,
+    defaultEligibleMoqUnitPrice: defaultMoqPrice,
+    default_eligible_moq_unit_price: defaultMoqPrice,
+    moqUnitPrice: defaultMoqPrice,
+    moq_unit_price: defaultMoqPrice,
+    effectiveCustomerUnitPrice: defaultMoqPrice,
+    effective_customer_unit_price: defaultMoqPrice,
     lowestCustomerUnitPrice: lowestCustomerPrice,
     lowest_customer_unit_price: lowestCustomerPrice,
-    has_valid_price: Boolean(resolvedLowestPrice && resolvedLowestPrice > 0),
-    hasValidPrice: Boolean(resolvedLowestPrice && resolvedLowestPrice > 0),
-    wholesalePrice: resolvedPrice,
-    wholesale_price: resolvedPrice,
-    standardPrice: p.standardPrice && Number(p.standardPrice) > 0 ? Number(p.standardPrice) : resolvedPrice,
-    standard_price: p.standardPrice && Number(p.standardPrice) > 0 ? Number(p.standardPrice) : resolvedPrice,
+    has_valid_price: Boolean(resolvedCardPrice && resolvedCardPrice > 0),
+    hasValidPrice: Boolean(resolvedCardPrice && resolvedCardPrice > 0),
+    wholesalePrice: defaultMoqPrice ?? resolvedPrice,
+    wholesale_price: defaultMoqPrice ?? resolvedPrice,
+    standardPrice: p.standardPrice && Number(p.standardPrice) > 0 ? Number(p.standardPrice) : (defaultMoqPrice ?? resolvedPrice),
+    standard_price: p.standardPrice && Number(p.standardPrice) > 0 ? Number(p.standardPrice) : (defaultMoqPrice ?? resolvedPrice),
     bulkPricingEnabled,
     bulk_pricing_enabled: bulkPricingEnabled,
     bulkThreshold,
@@ -1612,6 +1617,10 @@ export class ProductService {
 
     // Helper to resolve authoritative numerical unit price for sorting
     const getSortPrice = (p: B2BProductInput): number | null => {
+      const moqPrice = getDefaultEligibleMoqUnitPrice(p);
+      if (moqPrice !== null && !isNaN(moqPrice) && moqPrice > 0) {
+        return moqPrice;
+      }
       const lowest = getLowestValidCustomerUnitPrice(p);
       if (lowest !== null && !isNaN(lowest) && lowest > 0) {
         return lowest;

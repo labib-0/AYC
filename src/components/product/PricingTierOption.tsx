@@ -9,6 +9,8 @@ export interface PricingTierOptionProps {
   estimatedTotal?: number;
   discountPercent?: number;
   badgeLabel?: string;
+  priceText?: string;
+  disabledText?: string;
   isSelected: boolean;
   onSelect: () => void;
   disabled?: boolean;
@@ -28,6 +30,8 @@ export default function PricingTierOption({
   estimatedTotal,
   discountPercent,
   badgeLabel,
+  priceText,
+  disabledText,
   isSelected,
   onSelect,
   disabled = false,
@@ -100,7 +104,7 @@ export default function PricingTierOption({
               isSelected ? "font-extrabold text-foreground" : "font-bold text-foreground/90"
             }`}
           >
-            {unitPrice > 0 ? formatPrice(unitPrice) : "Price on Request"}
+            {priceText ? priceText : unitPrice > 0 ? formatPrice(unitPrice) : (disabledText || "Price on Request")}
           </span>
         </div>
         {estimatedTotal !== undefined && estimatedTotal > 0 && (

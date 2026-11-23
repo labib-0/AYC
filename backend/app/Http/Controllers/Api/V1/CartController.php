@@ -47,7 +47,7 @@ class CartController extends ApiController
     public function index(Request $request): JsonResponse
     {
         $cart = $this->getActiveCart($request);
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
 
         return $this->success(new CartResource($cart), 'Cart retrieved successfully');
     }
@@ -358,7 +358,7 @@ class CartController extends ApiController
             ]);
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
 
         return $this->success(new CartResource($cart), 'Item added to cart', 200);
     }
@@ -582,8 +582,12 @@ class CartController extends ApiController
                     ];
                     if ($request->has('pricing_mode') || $request->has('pricingMode')) {
                         $updatePayload['pricing_mode'] = $pricingMode;
+                    } elseif ($quantity === $eligibleFullStock && $product->isFullStockEligible()) {
+                        $updatePayload['pricing_mode'] = 'full_stock';
                     } elseif ($cartItem->pricing_mode === 'full_stock' && $quantity < $availableStock) {
                         $updatePayload['pricing_mode'] = ($product->bulk_pricing_enabled && $product->bulk_threshold && $quantity >= $product->bulk_threshold) ? 'bulk' : 'standard';
+                    } elseif ($product->bulk_pricing_enabled && $product->bulk_threshold && $quantity >= $product->bulk_threshold) {
+                        $updatePayload['pricing_mode'] = 'bulk';
                     }
                     $cartItem->update($updatePayload);
                 } else {
@@ -619,8 +623,12 @@ class CartController extends ApiController
                     $updatePayload = ['quantity' => $quantity];
                     if ($request->has('pricing_mode') || $request->has('pricingMode')) {
                         $updatePayload['pricing_mode'] = $pricingMode;
+                    } elseif ($quantity === $eligibleFullStock && $product->isFullStockEligible()) {
+                        $updatePayload['pricing_mode'] = 'full_stock';
                     } elseif ($cartItem->pricing_mode === 'full_stock' && $quantity < $availableStock) {
                         $updatePayload['pricing_mode'] = ($product->bulk_pricing_enabled && $product->bulk_threshold && $quantity >= $product->bulk_threshold) ? 'bulk' : 'standard';
+                    } elseif ($product->bulk_pricing_enabled && $product->bulk_threshold && $quantity >= $product->bulk_threshold) {
+                        $updatePayload['pricing_mode'] = 'bulk';
                     }
                     $cartItem->update($updatePayload);
                 }
@@ -633,7 +641,7 @@ class CartController extends ApiController
             }
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
 
         return $this->success(new CartResource($cart), 'Cart updated successfully');
     }
@@ -661,7 +669,7 @@ class CartController extends ApiController
         // Strictly delete ONLY items belonging to this cart (ownership isolation)
         $deletedCount = $cart->items()->whereIn('id', $itemIds)->delete();
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
 
         return $this->success(
             new CartResource($cart),
@@ -704,7 +712,7 @@ class CartController extends ApiController
             $cartItem->delete();
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
 
         return $this->success(new CartResource($cart), 'Item removed from cart');
     }
@@ -716,7 +724,7 @@ class CartController extends ApiController
     {
         $cart = $this->getActiveCart($request);
         $cart->items()->delete();
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
 
         return $this->success(new CartResource($cart), 'Cart cleared successfully');
     }
@@ -797,7 +805,7 @@ class CartController extends ApiController
             }
         }
 
-        $userCart->load(['items.product.images', 'items.product.brand', 'items.variant']);
+        $userCart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
 
         return $this->success(new CartResource($userCart), 'Cart merged successfully');
     }

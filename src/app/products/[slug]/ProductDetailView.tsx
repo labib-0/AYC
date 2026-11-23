@@ -1091,20 +1091,30 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                 {/* STANDARD TIER */}
                 <PricingTierOption
                   name="Standard"
-                  quantityRange={hasBulkTier && bulkThreshold !== undefined ? `${moq}–${bulkThreshold - 1} pcs` : `${moq}+ pcs`}
+                  quantityRange={hasBulkTier && bulkThreshold !== undefined ? `${moq}–${bulkThreshold - 1} pcs` : isFullStockEligible && fullStockQuantity > moq ? `${moq}–${(fullStockQuantity - 1).toLocaleString()} pcs` : `${moq}+ pcs`}
                   unitPrice={standardPrice}
                   isSelected={isStandard}
                   onSelect={handleSelectStandard}
                 />
 
                 {/* BULK TIER (OPTIONAL) */}
-                {hasBulkTier && bulkThreshold !== undefined && bulkPrice !== undefined && (
+                {hasBulkTier && bulkThreshold !== undefined && bulkPrice !== undefined ? (
                   <PricingTierOption
                     name="Bulk"
                     quantityRange={`${bulkThreshold}+ pcs`}
                     unitPrice={bulkPrice}
                     isSelected={isBulk}
                     onSelect={handleSelectBulk}
+                  />
+                ) : (
+                  <PricingTierOption
+                    name="Bulk"
+                    quantityRange="Optional, disabled"
+                    unitPrice={0}
+                    disabledText="Not configured"
+                    isSelected={false}
+                    onSelect={() => {}}
+                    disabled={true}
                   />
                 )}
 

@@ -9,6 +9,10 @@ export interface Product {
   price?: number;
   has_valid_price?: boolean;
   hasValidPrice?: boolean;
+  defaultEligibleMoqUnitPrice?: number | null;
+  default_eligible_moq_unit_price?: number | null;
+  moqUnitPrice?: number | null;
+  moq_unit_price?: number | null;
   effectiveCustomerUnitPrice?: number | null;
   effective_customer_unit_price?: number | null;
   lowestCustomerUnitPrice?: number | null;

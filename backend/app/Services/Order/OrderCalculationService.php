@@ -167,6 +167,20 @@ class OrderCalculationService
 
             // 3. Authoritative unit price resolution (USD)
             $unitPrice = $product->getUnitPriceForQuantity($quantity, $pricingMode);
+
+            // Reject client-manipulated or stale frontend unit prices
+            $claimedPrice = $item['unit_price'] ?? $item['unitPrice'] ?? $item['price'] ?? null;
+            if ($claimedPrice !== null && is_numeric($claimedPrice)) {
+                $clientPrice = (float) $claimedPrice;
+                if (abs($clientPrice - $unitPrice) > 0.01) {
+                    $authFormatted = number_format($unitPrice, 2);
+                    $clientFormatted = number_format($clientPrice, 2);
+                    throw new InvalidArgumentException(
+                        "Price mismatch for '{$product->name}'. Authoritative price for {$quantity} pcs is \${$authFormatted}, but received \${$clientFormatted}. Please refresh your cart."
+                    );
+                }
+            }
+
             $lineTotal = round($unitPrice * $quantity, 2);
             $subtotal += $lineTotal;
             $totalQuantity += $quantity;

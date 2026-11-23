@@ -2,6 +2,7 @@ import { Product } from "@/types";
 import { isFrontendOnly } from "@/lib/frontend-mode";
 import { apiClient } from "./api-client";
 import { mockStore } from "@/lib/mock-data/mock-store";
+import { calculateApplicableUnitPrice } from "@/lib/product-pricing";
 
 export class InsufficientStockError extends Error {
   errorCode: string = "INSUFFICIENT_STOCK";
@@ -129,57 +130,17 @@ export class CartService {
   }
 
   /**
-   * Determine exact unit price based on three-tier wholesale pricing model:
-   * FULL STOCK OPTION:
-   *   Available Inventory > Minimum Bulk Order Quantity
-   *     ├── YES -> full_stock_price
-   *     └── NO  -> normal MOQ / standard applicable price
+   * Determine authoritative unit price based on unified quantity-tier pricing model:
+   * - FULL STOCK: available stock / complete package quantity -> full_stock_price (when eligible)
+   * - BULK: enabled bulk tier with quantity >= threshold -> bulk_price
+   * - STANDARD: base wholesale / MOQ price
    */
   public calculateTierUnitPrice(product: Product, quantity: number, pricingMode?: string): number {
-    const basePrice = product.wholesalePrice || product.price || 15;
-    const hasBulkTier = Boolean(
-      (product as any).bulkPricingEnabled ?? (product as any).bulk_pricing_enabled ?? (product.bulkThreshold && product.bulkPrice)
-    );
-    const bulkThreshold = hasBulkTier && product.bulkThreshold ? Number(product.bulkThreshold) : null;
-    const bulkPrice = hasBulkTier && product.bulkPrice ? Number(product.bulkPrice) : null;
-    const configuredFullStockPrice = product.configuredFullStockPrice ?? product.fullStockPrice;
-    const availableStock = product.availableStock ?? 0;
-    const moqVal = product.moq || 1;
-    const maxCompletePackages = product.maxCompletePackages ?? Math.floor(availableStock / moqVal);
-    const completeStock = product.completePackageStock ?? (maxCompletePackages * moqVal);
-
-    // Full Stock price resolution
-    const isFullStockQualified = hasBulkTier && bulkThreshold !== null
-      ? availableStock > bulkThreshold
-      : availableStock >= moqVal;
-
-    const resolvedFullStockPrice = (isFullStockQualified && configuredFullStockPrice !== undefined && configuredFullStockPrice !== null && configuredFullStockPrice > 0)
-      ? Math.min(configuredFullStockPrice, basePrice)
-      : basePrice;
-
-    // 1. Full-Stock Mode
-    if (pricingMode === "full_stock") {
-      if (availableStock > 0 && (quantity === availableStock || (completeStock > 0 && quantity === completeStock))) {
-        return resolvedFullStockPrice;
-      }
-    } else if (pricingMode === null || pricingMode === undefined) {
-      if (availableStock > 0 && (quantity === availableStock || (completeStock > 0 && quantity === completeStock))) {
-        if (hasBulkTier && bulkThreshold !== null && availableStock > bulkThreshold) {
-          return resolvedFullStockPrice;
-        }
-        if (!hasBulkTier && availableStock > moqVal) {
-          return resolvedFullStockPrice;
-        }
-      }
+    const computed = calculateApplicableUnitPrice(product, quantity, pricingMode);
+    if (computed !== null && computed > 0) {
+      return computed;
     }
-
-    // 2. Bulk Mode
-    if (hasBulkTier && bulkThreshold !== null && bulkPrice !== null && (quantity >= bulkThreshold || pricingMode === "bulk")) {
-      return bulkPrice;
-    }
-
-    // 3. Standard
-    return basePrice;
+    return product.wholesalePrice || product.price || 15;
   }
 
   /**
@@ -395,9 +356,19 @@ export class CartService {
           size: targetItem.size,
           quantity: quantity,
         };
-        if (targetItem.pricing_mode) {
-          payload.pricing_mode = targetItem.pricing_mode;
-        }
+        const prod = targetItem.product;
+        const availStock = Number(prod.availableStock ?? (prod as any).available_stock ?? prod.stock ?? 0);
+        const completeStock = Number(prod.completePackageStock ?? (prod as any).complete_package_stock ?? availStock);
+        const fullStockQty = Number(prod.fullStockQuantity ?? (prod as any).full_stock_quantity ?? (completeStock > 0 ? completeStock : availStock));
+        const isFullStockQty = fullStockQty > 0 && (quantity === fullStockQty || (availStock > 0 && quantity === availStock) || (completeStock > 0 && quantity === completeStock));
+        const bulkEnabled = Boolean(prod.bulkPricingEnabled ?? (prod as any).bulk_pricing_enabled);
+        const bulkThreshold = Number(prod.bulkThreshold ?? (prod as any).bulk_threshold ?? 0);
+        const calculatedMode = isFullStockQty
+          ? "full_stock"
+          : (bulkEnabled && bulkThreshold > 0 && quantity >= bulkThreshold)
+          ? "bulk"
+          : "standard";
+        payload.pricing_mode = calculatedMode;
         await apiClient.put("/cart/items", payload);
       } catch (err: any) {
         const errorData = err?.data?.data || err?.data;
@@ -460,25 +431,32 @@ export class CartService {
         : items.findIndex((item) => item.id === itemId || String(item.product.id) === itemId);
       if (idx > -1) {
         const product = items[idx].product;
-        const currentPricingMode = items[idx].pricing_mode;
-        const availableStock = product.availableStock ?? 0;
-        const newPricingMode = currentPricingMode === "full_stock" && quantity === availableStock
+        const availableStock = Number(product.availableStock ?? (product as any).available_stock ?? product.stock ?? 0);
+        const completeStock = Number(product.completePackageStock ?? (product as any).complete_package_stock ?? availableStock);
+        const eligibleFullStockQty = Number(product.fullStockQuantity ?? (product as any).full_stock_quantity ?? (completeStock > 0 ? completeStock : availableStock));
+        const isFullStockQty = eligibleFullStockQty > 0 && (quantity === eligibleFullStockQty || (availableStock > 0 && quantity === availableStock) || (completeStock > 0 && quantity === completeStock));
+        const bulkEnabled = Boolean(product.bulkPricingEnabled ?? (product as any).bulk_pricing_enabled);
+        const bulkThreshold = Number(product.bulkThreshold ?? (product as any).bulk_threshold ?? 0);
+
+        const newPricingMode = isFullStockQty
           ? "full_stock"
-          : (product.bulkPricingEnabled && product.bulkThreshold && quantity >= product.bulkThreshold)
+          : (bulkEnabled && bulkThreshold > 0 && quantity >= bulkThreshold)
           ? "bulk"
           : "standard";
         items[idx].pricing_mode = newPricingMode;
         const newUnitPrice = this.calculateTierUnitPrice(product, quantity, newPricingMode);
         items[idx].quantity = quantity;
         items[idx].unit_price = newUnitPrice;
-        items[idx].line_total = newUnitPrice * quantity;
+        items[idx].line_total = Math.round(newUnitPrice * quantity * 100) / 100;
       }
     }
 
     this.saveLocal(items);
     const total_items = items.length;
     const total_units = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
-    const subtotal = items.reduce((sum, item) => sum + (((item.unit_price ?? item.product?.price) || 0) * item.quantity), 0);
+    const subtotal = Math.round(
+      items.reduce((sum, item) => sum + (Number(item.line_total) || ((Number(item.unit_price) || 0) * item.quantity)), 0) * 100
+    ) / 100;
     return { items, total_items, total_units, subtotal, currency: "USD" };
   }
 

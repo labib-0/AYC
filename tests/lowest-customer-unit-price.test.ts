@@ -234,13 +234,13 @@ const rawApiProduct = {
 const storefrontProduct = toStorefrontProduct(rawApiProduct);
 assert.strictEqual(
   storefrontProduct.price,
-  4.8,
-  "toStorefrontProduct sets .price to lowest valid unit price ($4.80)"
+  6.0,
+  "toStorefrontProduct sets .price to default eligible MOQ unit price ($6.00)"
 );
 assert.strictEqual(
-  storefrontProduct.effectiveCustomerUnitPrice,
+  storefrontProduct.lowestCustomerUnitPrice,
   4.8,
-  "toStorefrontProduct sets .effectiveCustomerUnitPrice to 4.80"
+  "toStorefrontProduct preserves .lowestCustomerUnitPrice at 4.80"
 );
 assert.strictEqual(
   storefrontProduct.standardPrice,

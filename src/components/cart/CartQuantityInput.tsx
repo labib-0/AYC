@@ -52,8 +52,8 @@ export default function CartQuantityInput({
         return;
       }
 
-      // If item is full stock, prevent manual modification
-      if (isFullStock) {
+      // If item is at full stock, prevent manual modification above available stock
+      if (isFullStock && parsed > currentQty) {
         setDraftValue(String(currentQty));
         return;
       }
@@ -145,7 +145,7 @@ export default function CartQuantityInput({
   };
 
   const isAtMin = currentQty <= itemMoq;
-  const isAtMax = isFullStock || (availableStock > 0 && currentQty + itemMoq > availableStock);
+  const isAtMax = availableStock > 0 && currentQty >= availableStock;
 
   const isSmall = size === "sm";
 
