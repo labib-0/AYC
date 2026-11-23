@@ -1206,7 +1206,8 @@ class Order extends Model
     public function restoreInventory(
         int|bool|null $adminUserId = null,
         string|bool|null $reason = null,
-        bool $isDeliveredReturn = false
+        bool $isDeliveredReturn = false,
+        string $disposition = 'restock_sellable'
     ): bool {
         // Polymorphic parameter resolution
         if (is_bool($adminUserId)) {
@@ -1216,6 +1217,11 @@ class Order extends Model
             $isDeliveredReturn = $reason;
             $reason = null;
         }
+
+        $disposition = in_array(strtolower($disposition), ['restock_sellable', 'quarantine_damaged', 'inspection_pending'], true)
+            ? strtolower($disposition)
+            : 'restock_sellable';
+        $shouldRestockSellable = $disposition === 'restock_sellable';
 
         // Strict Invariant: Delivered orders CANNOT restore inventory via general cancellation.
         // They strictly require an authorized Super Admin return certification ($isDeliveredReturn = true).
@@ -1288,7 +1294,7 @@ class Order extends Model
                 continue;
             }
 
-            if ($product) {
+            if ($product && $shouldRestockSellable) {
                 $affectedProducts[$product->id] = $product;
             }
 
@@ -1308,7 +1314,9 @@ class Order extends Model
                     if ($vId) {
                         $variant = ProductVariant::where('id', $vId)->lockForUpdate()->first();
                         if ($variant) {
-                            $variant->increment('stock', $subQty);
+                            if ($shouldRestockSellable) {
+                                $variant->increment('stock', $subQty);
+                            }
 
                             $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
                             $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
@@ -1324,7 +1332,9 @@ class Order extends Model
 
                             if ($inv) {
                                 $prevQty = (int) $inv->quantity;
-                                $inv->increment('quantity', $subQty);
+                                if ($shouldRestockSellable) {
+                                    $inv->increment('quantity', $subQty);
+                                }
                                 $newQty = (int) $inv->fresh()->quantity;
 
                                 if ($effectiveAdminId) {
@@ -1332,22 +1342,24 @@ class Order extends Model
                                         'inventory_id' => $inv->id,
                                         'admin_user_id' => $effectiveAdminId,
                                         'previous_quantity' => $prevQty,
-                                        'adjustment_amount' => $subQty,
+                                        'adjustment_amount' => $shouldRestockSellable ? $subQty : 0,
                                         'resulting_quantity' => $newQty,
-                                        'reason' => $auditReason,
+                                        'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
                                     ]);
                                 }
                             }
                         }
                     }
                 }
-                if ($product && $product->stock !== null) {
+                if ($shouldRestockSellable && $product && $product->stock !== null) {
                     $product->increment('stock', $qty);
                 }
             } elseif ($item->product_variant_id) {
                 $variant = ProductVariant::where('id', $item->product_variant_id)->lockForUpdate()->first();
                 if ($variant) {
-                    $variant->increment('stock', $qty);
+                    if ($shouldRestockSellable) {
+                        $variant->increment('stock', $qty);
+                    }
 
                     $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
                     $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
@@ -1363,7 +1375,9 @@ class Order extends Model
 
                     if ($inv) {
                         $prevQty = (int) $inv->quantity;
-                        $inv->increment('quantity', $qty);
+                        if ($shouldRestockSellable) {
+                            $inv->increment('quantity', $qty);
+                        }
                         $newQty = (int) $inv->fresh()->quantity;
 
                         if ($effectiveAdminId) {
@@ -1371,21 +1385,23 @@ class Order extends Model
                                 'inventory_id' => $inv->id,
                                 'admin_user_id' => $effectiveAdminId,
                                 'previous_quantity' => $prevQty,
-                                'adjustment_amount' => $qty,
+                                'adjustment_amount' => $shouldRestockSellable ? $qty : 0,
                                 'resulting_quantity' => $newQty,
-                                'reason' => $auditReason,
+                                'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
                             ]);
                         }
                     }
                 }
-                if ($product && $product->stock !== null) {
+                if ($shouldRestockSellable && $product && $product->stock !== null) {
                     $product->increment('stock', $qty);
                 }
             } elseif ($item->product_id) {
                 $variants = ProductVariant::where('product_id', $item->product_id)->lockForUpdate()->get();
                 if ($variants->count() === 1) {
                     $v = $variants->first();
-                    $v->increment('stock', $qty);
+                    if ($shouldRestockSellable) {
+                        $v->increment('stock', $qty);
+                    }
 
                     $invQuery = Inventory::where('product_variant_id', $v->id)->lockForUpdate();
                     $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
@@ -1401,7 +1417,9 @@ class Order extends Model
 
                     if ($inv) {
                         $prevQty = (int) $inv->quantity;
-                        $inv->increment('quantity', $qty);
+                        if ($shouldRestockSellable) {
+                            $inv->increment('quantity', $qty);
+                        }
                         $newQty = (int) $inv->fresh()->quantity;
 
                         if ($effectiveAdminId) {
@@ -1409,14 +1427,14 @@ class Order extends Model
                                 'inventory_id' => $inv->id,
                                 'admin_user_id' => $effectiveAdminId,
                                 'previous_quantity' => $prevQty,
-                                'adjustment_amount' => $qty,
+                                'adjustment_amount' => $shouldRestockSellable ? $qty : 0,
                                 'resulting_quantity' => $newQty,
-                                'reason' => $auditReason,
+                                'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
                             ]);
                         }
                     }
 
-                    if ($product && $product->stock !== null) {
+                    if ($shouldRestockSellable && $product && $product->stock !== null) {
                         $product->increment('stock', $qty);
                     }
                 } else {
@@ -1434,7 +1452,9 @@ class Order extends Model
 
                     if ($inv) {
                         $prevQty = (int) $inv->quantity;
-                        $inv->increment('quantity', $qty);
+                        if ($shouldRestockSellable) {
+                            $inv->increment('quantity', $qty);
+                        }
                         $newQty = (int) $inv->fresh()->quantity;
 
                         if ($effectiveAdminId) {
@@ -1442,21 +1462,21 @@ class Order extends Model
                                 'inventory_id' => $inv->id,
                                 'admin_user_id' => $effectiveAdminId,
                                 'previous_quantity' => $prevQty,
-                                'adjustment_amount' => $qty,
+                                'adjustment_amount' => $shouldRestockSellable ? $qty : 0,
                                 'resulting_quantity' => $newQty,
-                                'reason' => $auditReason,
+                                'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
                             ]);
                         }
                     }
 
-                    if ($product && $product->stock !== null) {
+                    if ($shouldRestockSellable && $product && $product->stock !== null) {
                         $product->increment('stock', $qty);
                     }
                 }
             }
 
             // If product was sold out, recheck available stock and restore purchasability
-            if ($product && $product->is_sold_out && $product->fresh()->getTotalAvailableStock() > 0) {
+            if ($shouldRestockSellable && $product && $product->is_sold_out && $product->fresh()->getTotalAvailableStock() > 0) {
                 $product->update(['is_sold_out' => false]);
             }
         }
@@ -1503,12 +1523,13 @@ class Order extends Model
             // inventory_decremented remains true — shipped goods are still unaccounted
             // inventory_restored remains unset — restoration is incomplete
         } else {
-            // Full restoration: all eligible items were restored
+            // Full restoration: all eligible items were restored or quarantined
             $details['inventory_decremented'] = false;
             $details['inventory_restored'] = true;
             $details['inventory_restored_at'] = now()->toIso8601String();
             $details['restored_items_count'] = count($allRestoredItemIds);
             $details['restored_item_ids'] = $allRestoredItemIds;
+            $details['inventory_disposition'] = $disposition;
             if ($isDeliveredReturn) {
                 $details['delivered_return_confirmed'] = true;
                 $details['delivered_return_restored_at'] = now()->toIso8601String();
@@ -1523,6 +1544,35 @@ class Order extends Model
         $this->save();
 
         return true;
+    }
+
+    /**
+     * Check if this order is in a partially restored inventory state.
+     */
+    public function isPartiallyRestored(): bool
+    {
+        $details = is_array($this->payment_details) ? $this->payment_details : (json_decode($this->payment_details, true) ?: []);
+        return !empty($details['inventory_partially_restored']);
+    }
+
+    /**
+     * Check if order has any unreconciled shipped/delivered items that were skipped during cancellation.
+     */
+    public function hasUnreconciledShippedItems(): bool
+    {
+        $details = is_array($this->payment_details) ? $this->payment_details : (json_decode($this->payment_details, true) ?: []);
+        $restoredIds = !empty($details['restored_item_ids']) && is_array($details['restored_item_ids'])
+            ? $details['restored_item_ids']
+            : [];
+
+        return $this->items()
+            ->whereIn('fulfillment_status', ['shipped', 'delivered'])
+            ->where(function ($q) use ($restoredIds) {
+                if (!empty($restoredIds)) {
+                    $q->whereNotIn('id', $restoredIds);
+                }
+            })
+            ->exists();
     }
 
     /**

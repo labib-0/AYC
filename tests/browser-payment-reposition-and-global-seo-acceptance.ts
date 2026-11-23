@@ -413,7 +413,7 @@ async function runBrowserAcceptance(): Promise<void> {
     // =========================================================================
     console.log("\n--- JOURNEY A: Verifying Order Details Section Ordering Invariant ---");
 
-    const sectionPositions = await page.evaluate(`(() => {
+    const sectionPositions: any = await page.evaluate(`(() => {
       var getPos = function(id) {
         var el = document.getElementById(id);
         if (!el) return null;
