@@ -314,13 +314,12 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::delete('/', [CartController::class, 'clear']);
     });
 
-    // Checkout & Orders (Customer)
+    // Checkout & Orders (Customer & Guest Checkout Preparation)
     Route::post('/coupons/validate', [CouponController::class, 'validateCoupon'])
         ->middleware(['throttle:coupons-validate', 'storefront.country.access']);
 
-    Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->group(function () {
-        Route::post('/checkout/validate', [OrderController::class, 'validateCheckout'])->middleware('throttle:checkout-order');
-    });
+    Route::post('/checkout/validate', [OrderController::class, 'validateCheckout'])
+        ->middleware(['throttle:checkout-order', 'storefront.country.access']);
 
     Route::prefix('orders')->group(function () {
         Route::get('/{id}/tracking', [OrderController::class, 'tracking'])

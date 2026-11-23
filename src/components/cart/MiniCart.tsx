@@ -150,17 +150,6 @@ export default function MiniCart() {
 
   const handleProceedToCheckout = () => {
     if (selectedKeys.length === 0) return;
-    if (!user) {
-      setIsCartOpen(false);
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem("ayaan_open_checkout", "true");
-        sessionStorage.setItem("ayaan_login_notice", "Please log in to continue to checkout.");
-        const currentPath = window.location.pathname + window.location.search;
-        const returnUrl = currentPath.startsWith("/login") || currentPath.startsWith("/signup") ? "/cart?openCheckout=true" : (currentPath === "/cart" ? "/cart?openCheckout=true" : currentPath);
-        router.push(`/login?returnUrl=${encodeURIComponent(returnUrl)}&notice=${encodeURIComponent("Please log in to continue to checkout.")}`);
-      }
-      return;
-    }
     setIsCartOpen(false);
     setIsCheckoutOpen(true);
   };

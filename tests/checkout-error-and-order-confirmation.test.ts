@@ -26,8 +26,8 @@ describe("AYC Prompt 3 — Checkout Error Handling, Order Confirmation & Refund 
     // Verify top-right positioning
     assert.match(
       toastSource,
-      /fixed top-6 right-6 z-\[9999\]/,
-      "GlobalToast must be positioned at top-6 right-6 with z-[9999]"
+      /fixed (?:top-6 right-6|top-4 right-4 sm:top-6 sm:right-6) z-\[9999\]/,
+      "GlobalToast must be positioned at top-6 right-6 (or responsive sm:top-6 sm:right-6) with z-[9999]"
     );
 
     // Verify support for multiple alert types

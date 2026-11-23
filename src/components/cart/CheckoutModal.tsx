@@ -29,6 +29,12 @@ import { sanitizeRedirectUrl } from "@/lib/safe-redirect";
 import { securityService } from "@/services/security.service";
 import { authService } from "@/services/auth.service";
 import { setFlashToast } from "@/lib/flash-toast";
+import {
+  saveCheckoutDraft,
+  getCheckoutDraft,
+  clearCheckoutDraft,
+} from "@/lib/checkout/checkout-draft";
+import CheckoutAuthGateModal from "./CheckoutAuthGateModal";
 import HoneypotField from "@/components/common/HoneypotField";
 import {
   trackBeginCheckoutConversion,
@@ -89,6 +95,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const subtotal = selectedItems.length > 0 ? selectedSubtotal : allSubtotal;
   const { user, loading: authLoading, refreshSession } = useAuth();
   const userId = String(user?.id || "guest");
+  const [isAuthGateOpen, setIsAuthGateOpen] = useState(false);
+  const hasRestoredDraftRef = useRef(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -101,22 +109,16 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         return;
       }
 
-      if (!user || user.role !== "customer") {
+      // Administrative accounts are prevented from performing customer checkout
+      if (user && user.role !== "customer") {
         onClose();
-        if (typeof window !== "undefined") {
-          sessionStorage.setItem("ayaan_open_checkout", "true");
-          sessionStorage.setItem("ayaan_login_notice", "Please log in with a customer account to continue to checkout.");
-          const rawReturnUrl = currentPath.startsWith("/login") || currentPath.startsWith("/signup") || currentPath.startsWith("/auth/")
-            ? "/cart?openCheckout=true"
-            : (currentPath === "/cart" ? "/cart?openCheckout=true" : currentPath);
-          const returnUrl = sanitizeRedirectUrl(rawReturnUrl, "/cart?openCheckout=true", false);
-          router.push(`/login?returnUrl=${encodeURIComponent(returnUrl)}&notice=${encodeURIComponent("Please log in with a customer account to continue to checkout.")}`);
-        }
+        setFlashToast("error", "Administrative accounts cannot perform customer checkout.");
         return;
       }
+
       revalidateCart();
     }
-  }, [isOpen, user, authLoading, onClose, router, revalidateCart]);
+  }, [isOpen, user, authLoading, onClose, revalidateCart]);
 
   // Stable ref to the latest authenticated user — used in submit handler and address mapping
   // so we never read stale user data regardless of when React batches the state update.
@@ -405,33 +407,57 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   }, []);
 
   // Load customer's saved addresses when modal opens
-  const loadCustomerAddresses = useCallback(async () => {
+  const loadCustomerAddresses = useCallback(async (hasDraftDestination = false) => {
+    if (!user || user.role !== "customer") return;
     try {
       setLoadingAddresses(true);
       const list = await addressService.getAddresses(userId);
       setSavedAddresses(list);
 
       if (list.length > 0) {
+        if (hasDraftDestination && selectedAddressRef.current) {
+          const match = list.find(
+            (a) =>
+              a.address_line_1?.trim().toLowerCase() === selectedAddressRef.current?.address_line_1?.trim().toLowerCase() &&
+              a.postal_code?.trim().toLowerCase() === selectedAddressRef.current?.postal_code?.trim().toLowerCase()
+          );
+          if (match) {
+            setSelectedAddressId(String(match.id));
+            applyAddressToState(match);
+            setAddressFormMode(null);
+            return;
+          }
+          // Preserve draft destination alongside saved addresses
+          setSavedAddresses((prev) => [selectedAddressRef.current!, ...prev]);
+          setSelectedAddressId(String(selectedAddressRef.current.id));
+          setAddressFormMode(null);
+          return;
+        }
+
         // Select default address or first address
         const defaultAddr = list.find((a) => a.is_default) || list[0];
         setSelectedAddressId(String(defaultAddr.id));
         applyAddressToState(defaultAddr);
         setAddressFormMode(null); // ensure sheet is closed
       } else {
-        // No saved addresses: open add sheet automatically
-        setAddressFormMode("add");
-        setAddressFormTarget(null);
+        // No saved addresses in account
+        if (!hasDraftDestination) {
+          setAddressFormMode("add");
+          setAddressFormTarget(null);
+        }
       }
     } catch {
       // Fallback
     } finally {
       setLoadingAddresses(false);
     }
-  }, [userId, applyAddressToState]);
+  }, [user, userId, applyAddressToState]);
 
   useEffect(() => {
     if (isOpen) {
       setError("");
+      setIsAuthGateOpen(false);
+
       if (typeof window !== "undefined") {
         const stored = sessionStorage.getItem("ayaan_test_confirmed_order");
         if (stored) {
@@ -444,7 +470,94 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           }
         }
       }
-      loadCustomerAddresses();
+
+      // 1. Check and restore checkout draft
+      const draft = getCheckoutDraft();
+      let hasDraftDestination = false;
+
+      if (draft) {
+        if (draft.destination && draft.destination.name) {
+          hasDraftDestination = true;
+          setShippingName(draft.destination.name || "");
+          setShippingCompany(draft.destination.company || "");
+          setEmail(draft.destination.email || "");
+          setPhone(draft.destination.phone || "");
+          setAddress(draft.destination.address || "");
+          setAddress2(draft.destination.address2 || "");
+          setCity(draft.destination.city || "");
+          setState(draft.destination.state || "");
+          setPostalCode(draft.destination.postalCode || "");
+          setCountry(draft.destination.country || "");
+
+          const draftAddr: UserAddress = {
+            id: "draft_dest",
+            user_id: user?.id ? String(user.id) : "guest",
+            name: draft.destination.name,
+            contact_name: draft.destination.name,
+            company_name: draft.destination.company,
+            email: draft.destination.email,
+            phone: draft.destination.phone,
+            address_line_1: draft.destination.address,
+            address_line_2: draft.destination.address2,
+            city: draft.destination.city,
+            state: draft.destination.state,
+            postal_code: draft.destination.postalCode,
+            country_code: draft.destination.country,
+            country: getCountryName(draft.destination.country),
+            label: draft.destination.label || "Delivery Destination",
+            is_default: true,
+          };
+          selectedAddressRef.current = draftAddr;
+          setSelectedAddressId("draft_dest");
+          setSavedAddresses([draftAddr]);
+        }
+
+        if (draft.shippingMode) {
+          setShippingMode(draft.shippingMode);
+        }
+        if (draft.specialInstructions) {
+          setSpecialInstructions(draft.specialInstructions);
+        }
+        if (draft.appliedCouponCode) {
+          setPromoInput(draft.appliedCouponCode);
+          couponValidationService
+            .validate(draft.appliedCouponCode, subtotal)
+            .then((res) => {
+              if (res.isValid) {
+                setAppliedCoupon(res.coupon);
+              }
+            })
+            .catch(() => {});
+        }
+      }
+
+      // 2. If authenticated customer, load customer addresses
+      if (user && user.role === "customer") {
+        loadCustomerAddresses(hasDraftDestination);
+
+        if (draft && !hasRestoredDraftRef.current) {
+          hasRestoredDraftRef.current = true;
+          const firstName = user.name ? user.name.split(" ")[0] : "Customer";
+          setFlashToast("success", `Welcome ${firstName}! Your checkout details have been restored.`);
+
+          if (draft.appliedCouponCode) {
+            couponValidationService.validate(draft.appliedCouponCode, subtotal).then((res) => {
+              if (res.isValid) {
+                setAppliedCoupon(res.coupon);
+              } else {
+                setAppliedCoupon(null);
+                setPromoError(res.error);
+                setFlashToast("warning", `Promo code '${draft.appliedCouponCode}' is no longer applicable: ${res.error}`);
+              }
+            }).catch(() => {});
+          }
+        }
+      } else if (!hasDraftDestination) {
+        setSavedAddresses([]);
+        setSelectedAddressId(null);
+        selectedAddressRef.current = null;
+      }
+
       setConfirmedOrder(null);
       setIsSubmitAttempted(false);
     } else {
@@ -455,8 +568,9 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       setConfirmedOrder(null);
       setError("");
       setIsSubmitAttempted(false);
+      setIsAuthGateOpen(false);
     }
-  }, [isOpen, loadCustomerAddresses]);
+  }, [isOpen, user, loadCustomerAddresses, subtotal]);
 
   // Prevent background page scrolling while modal is open
   useEffect(() => {
@@ -562,6 +676,54 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     setAddressFormSaving(true);
     setAddressFormError("");
     try {
+      if (!user || user.role !== "customer") {
+        // Guest mode: create in-memory address record without making unauthenticated API calls
+        const guestAddrId = addressFormMode === "edit" && addressFormTarget ? addressFormTarget.id : "guest_dest_" + Date.now();
+        const guestAddr: UserAddress = {
+          id: guestAddrId,
+          user_id: user?.id ? String(user.id) : "guest",
+          name: (formData.name || formData.contact_name || "").trim(),
+          contact_name: (formData.contact_name || formData.name || "").trim(),
+          company_name: formData.company_name,
+          email: formData.email,
+          phone: formData.phone,
+          address_line_1: formData.address_line_1,
+          address_line_2: formData.address_line_2,
+          city: formData.city,
+          state: formData.state,
+          postal_code: formData.postal_code,
+          country_code: formData.country_code,
+          country: formData.country || getCountryName(formData.country_code),
+          label: formData.label || "Delivery Destination",
+          is_default: true,
+        };
+        setSavedAddresses([guestAddr]);
+        setSelectedAddressId(String(guestAddr.id));
+        selectedAddressRef.current = guestAddr;
+        applyAddressToState(guestAddr);
+        setAddressFormMode(null);
+        setAddressFormTarget(null);
+        setDuplicateExistingAddress(null);
+        setError("");
+
+        saveCheckoutDraft({
+          destination: {
+            name: guestAddr.name || "",
+            company: guestAddr.company_name,
+            email: guestAddr.email || "",
+            phone: guestAddr.phone || "",
+            address: guestAddr.address_line_1 || "",
+            address2: guestAddr.address_line_2,
+            city: guestAddr.city || "",
+            state: guestAddr.state,
+            postalCode: guestAddr.postal_code || "",
+            country: guestAddr.country_code || "",
+            label: guestAddr.label,
+          },
+        });
+        return;
+      }
+
       if (addressFormMode === "edit" && addressFormTarget) {
         // UPDATE existing address
         const updated = await addressService.saveAddress(
@@ -718,6 +880,15 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     addressSheetMouseDownRef.current = false;
   };
 
+  // Synchronize applied promo code with checkout draft
+  useEffect(() => {
+    if (appliedCoupon?.code) {
+      saveCheckoutDraft({ appliedCouponCode: appliedCoupon.code });
+    } else if (appliedCoupon === null) {
+      saveCheckoutDraft({ appliedCouponCode: null });
+    }
+  }, [appliedCoupon]);
+
   if (!isOpen) return null;
 
   // Coupon discount calculation: reads validated discount amount from state, strictly capped at merchandise subtotal
@@ -848,16 +1019,41 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     setLoading(true);
 
     try {
-      if (!user) {
-        notifyCheckoutError("Please log in to continue to checkout.");
+      if (!user || user.role !== "customer") {
+        saveCheckoutDraft({
+          destination: {
+            name: dest.name,
+            company: dest.company,
+            email: dest.email,
+            phone: dest.phone,
+            address: dest.address,
+            address2: dest.address2,
+            city: dest.city,
+            state: dest.state,
+            postalCode: dest.postalCode,
+            country: dest.country,
+          },
+          shippingMode,
+          transportMethod,
+          shippingServiceType,
+          specialInstructions,
+          appliedCouponCode: finalCouponCode || null,
+          lastCalculatedSubtotal: subtotal,
+          lastCalculatedTotal: total,
+          returnUrl: "/cart?openCheckout=true",
+        });
+
         if (typeof window !== "undefined") {
           sessionStorage.setItem("ayaan_open_checkout", "true");
-          sessionStorage.setItem("ayaan_login_notice", "Please log in to continue to checkout.");
+          sessionStorage.setItem(
+            "ayaan_login_notice",
+            "Sign in or create an account to confirm your order. Your checkout details will be saved."
+          );
         }
-        onClose();
-        const currentPath = typeof window !== "undefined" ? (window.location.pathname + window.location.search) : "/cart?openCheckout=true";
-        const returnUrl = currentPath.startsWith("/login") || currentPath.startsWith("/signup") ? "/cart?openCheckout=true" : (currentPath === "/cart" ? "/cart?openCheckout=true" : currentPath);
-        router.push(`/login?returnUrl=${encodeURIComponent(returnUrl)}&notice=${encodeURIComponent("Please log in to continue to checkout.")}`);
+
+        setIsAuthGateOpen(true);
+        isSubmittingRef.current = false;
+        setLoading(false);
         return;
       }
 
@@ -1010,6 +1206,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       if (typeof window !== "undefined") {
         sessionStorage.removeItem("ayaan_test_confirmed_order");
       }
+      clearCheckoutDraft();
       setConfirmedOrder(null);
       onClose();
 
@@ -1022,15 +1219,37 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       }
     } catch (err: any) {
       if (err?.status === 401 || err?.isAuthError) {
-        notifyCheckoutError("Please log in to continue to checkout.");
+        saveCheckoutDraft({
+          destination: {
+            name: dest.name,
+            company: dest.company,
+            email: dest.email,
+            phone: dest.phone,
+            address: dest.address,
+            address2: dest.address2,
+            city: dest.city,
+            state: dest.state,
+            postalCode: dest.postalCode,
+            country: dest.country,
+          },
+          shippingMode,
+          transportMethod,
+          shippingServiceType,
+          specialInstructions,
+          appliedCouponCode: finalCouponCode || null,
+          lastCalculatedSubtotal: subtotal,
+          lastCalculatedTotal: total,
+          returnUrl: "/cart?openCheckout=true",
+        });
+
         if (typeof window !== "undefined") {
           sessionStorage.setItem("ayaan_open_checkout", "true");
-          sessionStorage.setItem("ayaan_login_notice", "Please log in to continue to checkout.");
+          sessionStorage.setItem(
+            "ayaan_login_notice",
+            "Sign in or create an account to confirm your order. Your checkout details will be saved."
+          );
         }
-        onClose();
-        const currentPath = typeof window !== "undefined" ? (window.location.pathname + window.location.search) : "/cart?openCheckout=true";
-        const returnUrl = currentPath.startsWith("/login") || currentPath.startsWith("/signup") ? "/cart?openCheckout=true" : (currentPath === "/cart" ? "/cart?openCheckout=true" : currentPath);
-        router.push(`/login?returnUrl=${encodeURIComponent(returnUrl)}&notice=${encodeURIComponent("Please log in to continue to checkout.")}`);
+        setIsAuthGateOpen(true);
         return;
       }
       const errData = err?.data?.data || err?.data;
@@ -2152,13 +2371,18 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                           is_default: addressFormTarget.is_default,
                         }
                       : {
-                          name: user?.name || "",
-                          contact_name: user?.name || "",
-                          company_name: (user as any)?.company_name || "",
-                          email: user?.email || "",
-                          phone: user?.phone || "",
-                          label: "Office",
-                          country_code: "US",
+                          name: shippingName || user?.name || "",
+                          contact_name: shippingName || user?.name || "",
+                          company_name: shippingCompany || (user as any)?.company_name || "",
+                          email: email || user?.email || "",
+                          phone: phone || user?.phone || "",
+                          address_line_1: address || "",
+                          address_line_2: address2 || "",
+                          city: city || "",
+                          state: state || "",
+                          postal_code: postalCode || "",
+                          country_code: country || "US",
+                          label: "Delivery Destination",
                           is_default: savedAddresses.length === 0,
                         }
                   }
@@ -2175,6 +2399,22 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             </div>
           </div>
       )}
+
+      {/* ─── DEFERRED AUTHENTICATION GATE MODAL ──────────────────────────────
+           Triggered ONLY when an unauthenticated guest clicks Confirm Order.
+           Preserves all entered checkout data and offers Sign In / Create Account / Return.
+      ──────────────────────────────────────────────────────────────────────── */}
+      <CheckoutAuthGateModal
+        isOpen={isAuthGateOpen}
+        onClose={() => setIsAuthGateOpen(false)}
+        consigneeName={shippingName}
+        consigneeDestination={[city, getCountryName(country)].filter(Boolean).join(", ")}
+        totalUnits={shipmentSpecs?.package_quantity || items.reduce((s, i) => s + i.quantity, 0)}
+        subtotal={subtotal}
+        total={total}
+        couponCode={appliedCoupon?.code}
+        discountAmount={discountAmount}
+      />
     </>
   );
 }

@@ -95,12 +95,9 @@ class OrderController extends ApiController
      */
     public function validateCheckout(Request $request, OrderCalculationService $calculationService): JsonResponse
     {
-        $user = $request->user() ?: auth('sanctum')->user();
-        if (!$user) {
-            return $this->unauthorized('Please log in to continue to checkout.');
-        }
+        $user = $request->user('sanctum') ?? $request->user();
 
-        if ($user->isAdmin() || !$user->isCustomer()) {
+        if ($user && ($user->isAdmin() || !$user->isCustomer())) {
             return $this->forbidden('Only customer accounts may perform checkout.');
         }
 
@@ -109,10 +106,22 @@ class OrderController extends ApiController
         if ($request->filled('items') && is_array($request->input('items'))) {
             $itemsToProcess = $request->input('items');
         } else {
-            $activeCart = Cart::where('user_id', $user->id)
-                ->where('status', 'active')
-                ->with(['items.product', 'items.variant'])
-                ->first();
+            $activeCart = null;
+            if ($user) {
+                $activeCart = Cart::where('user_id', $user->id)
+                    ->where('status', 'active')
+                    ->with(['items.product', 'items.variant'])
+                    ->first();
+            } else {
+                $sessionId = (string) ($request->header('X-Session-Id') ?? $request->input('session_id') ?? session()->getId());
+                if (!empty($sessionId)) {
+                    $activeCart = Cart::where('session_id', $sessionId)
+                        ->where('status', 'active')
+                        ->with(['items.product', 'items.variant'])
+                        ->first();
+                }
+            }
+
             if ($activeCart && $activeCart->items->isNotEmpty()) {
                 foreach ($activeCart->items as $cartItem) {
                     $itemsToProcess[] = [

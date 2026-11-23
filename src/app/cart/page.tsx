@@ -54,9 +54,9 @@ export default function CartPage() {
 
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
-  // Resume checkout flow seamlessly after guest logs in
+  // Resume checkout flow seamlessly after guest logs in or when returning with openCheckout
   useEffect(() => {
-    if (user && typeof window !== "undefined") {
+    if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       if (sessionStorage.getItem("ayaan_open_checkout") === "true" || params.get("openCheckout") === "true") {
         sessionStorage.removeItem("ayaan_open_checkout");
@@ -154,16 +154,6 @@ export default function CartPage() {
 
   const handleProceedToCheckout = () => {
     if (selectedKeys.length === 0) return;
-    if (!user) {
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem("ayaan_open_checkout", "true");
-        sessionStorage.setItem("ayaan_login_notice", "Please log in to continue to checkout.");
-        router.push(
-          `/login?returnUrl=${encodeURIComponent("/cart?openCheckout=true")}&notice=${encodeURIComponent("Please log in to continue to checkout.")}`
-        );
-      }
-      return;
-    }
     setIsCheckoutOpen(true);
   };
 
