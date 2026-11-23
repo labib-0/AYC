@@ -19,7 +19,7 @@ import { generateDeterministicProductSeo } from "@/lib/seo";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 
 import ProductBasicInfoSection from "./ProductBasicInfoSection";
-import ProductInventorySection from "./ProductInventorySection";
+import ProductBasicSpecificationsSection from "./ProductBasicSpecificationsSection";
 import ProductImagesSection from "./ProductImagesSection";
 import ProductPricingSection from "./ProductPricingSection";
 import ProductPackageBreakdownSection, { DEFAULT_PACKAGE_ASSORTMENT_MESSAGE } from "./ProductPackageBreakdownSection";
@@ -1372,14 +1372,6 @@ export default function ProductForm({
       errs.fullStockPrice = "Full Stock Price is required and must be greater than $0.00.";
     }
 
-    if (stock === undefined || stock < 0) {
-      errs.stock = "Initial stock quantity is required and cannot be negative.";
-    }
-
-    if (!isEdit && !warehouseId) {
-      errs.warehouse_id = "Please select a warehouse location for initial stock allocation.";
-    }
-
     if (isPreorder && !estimatedDeliveryDate) {
       errs.estimatedDeliveryDate = "Estimated delivery date is required when publishing a Preorder product.";
     }
@@ -1586,11 +1578,11 @@ export default function ProductForm({
         full_stock_price: fullStockPrice !== undefined ? fullStockPrice : (isEdit ? (initialData?.fullStockPrice ?? undefined) : undefined),
         costPrice: costPrice !== undefined ? costPrice : (isEdit ? ((initialData as any)?.costPrice ?? (initialData as any)?.cost_price ?? undefined) : undefined),
         moq: (moq && moq >= 1) ? moq : (isDraftTarget ? (undefined as any) : 1),
-        stock: isEdit ? (availableStockState ?? stock ?? initialData?.stock ?? 0) : (stock !== undefined ? stock : (isDraftTarget ? (undefined as any) : 0)),
-        initialStock: !isEdit ? (stock !== undefined ? stock : (isDraftTarget ? (undefined as any) : 0)) : undefined,
-        initial_stock: !isEdit ? (stock !== undefined ? stock : (isDraftTarget ? (undefined as any) : 0)) : undefined,
-        warehouseId: !isEdit ? (warehouseId || undefined) : undefined,
-        warehouse_id: !isEdit ? (warehouseId || undefined) : undefined,
+        stock: isEdit ? (initialData?.stock ?? 0) : 0,
+        initialStock: undefined,
+        initial_stock: undefined,
+        warehouseId: undefined,
+        warehouse_id: undefined,
         status: targetStatus,
         isNew: isNew,
         newUntil: isNew ? newUntil : null,
@@ -2113,72 +2105,59 @@ export default function ProductForm({
             }}
           />
 
-          {/* Section 1.5: Dedicated Inventory & MOQ Management */}
-          <ProductInventorySection
-            isEdit={isEdit}
-            moq={moq}
-            stock={stock}
-            warehouseId={warehouseId}
-            onMoqChange={setCustomMoq}
-            onStockChange={(newStock) => {
-              setStock(newStock);
-              syncDescriptionWithForm({
-                quantity: newStock !== undefined && Number(newStock) > 0 ? Number(newStock) : undefined,
+          {/* Section 2: Basic Specifications */}
+          <ProductBasicSpecificationsSection
+            designType={designType}
+            material={material}
+            sizeDescription={sizeDescription}
+            colourDescription={colourDescription}
+            description={description}
+            errors={errors}
+            onDesignTypeChange={(val) => {
+              setDesignType(val);
+            }}
+            onMaterialChange={(val) => {
+              setMaterial(val);
+              syncDescriptionWithForm({ materials: val, material: val });
+              if (!isEdit) {
+                autoPopulateSeoDefaults(name, brand, categoryName, audience, val);
+              }
+            }}
+            onSizeDescriptionChange={(val) => {
+              setSizeDescription(val);
+              syncDescriptionWithForm({ sizes: val || sizes });
+            }}
+            onColourDescriptionChange={(val) => {
+              setColourDescription(val);
+              syncDescriptionWithForm({ colors: val || colors });
+            }}
+            onDescriptionChange={(val) => {
+              setDescription(val);
+              setHasUserEdited(true);
+              hasUserEditedRef.current = true;
+            }}
+            onRegenerateTemplate={() => {
+              const regenerated = regenerateProductDescriptionTemplate(description, {
+                brand: brand || undefined,
+                materials: material || undefined,
+                material: material || undefined,
+                colors: colourDescription || (colors.length > 0 ? colors : undefined),
+                sizes: sizeDescription || (sizes.length > 0 ? sizes : undefined),
+                quantity: stock !== undefined && stock > 0 ? stock : (moq > 0 ? moq : undefined),
               });
+              setDescription(regenerated);
             }}
-            onWarehouseChange={setWarehouseId}
-            errors={errors}
-            onHandStock={onHandStockState}
-            availableStock={availableStockState}
-            warehouseBreakdown={warehouseBreakdownState}
-            productId={initialData?.id}
-            productName={name}
-            productSku={sku}
-            variants={currentVariants}
-            onStockAdjusted={(newStock) => {
-              setStock(newStock.stock);
-              setOnHandStockState(newStock.onHandStock);
-              setAvailableStockState(newStock.availableStock);
-              setWarehouseBreakdownState(newStock.warehouseBreakdown);
-              setSuccessMessage(`Inventory adjusted successfully. Authoritative stock: ${newStock.availableStock.toLocaleString()} PCS.`);
-            }}
+            isAutoGenerated={isProductDescriptionTemplate(description)}
           />
 
-          {/* Section 2: Package Assortment */}
-          <ProductPackageBreakdownSection
-            packageAssortmentVisible={packageAssortmentVisible}
-            onPackageAssortmentVisibleChange={setPackageAssortmentVisible}
-            packageAssortmentMessage={packageAssortmentMessage}
-            onPackageAssortmentMessageChange={setPackageAssortmentMessage}
-            colors={colors}
-            sizes={sizes}
-            allocations={packageAllocations}
-            stock={stock !== undefined ? stock : 0}
-            errors={errors}
-            onColorsChange={(nextColors) => {
-              setColors(nextColors);
-              syncDescriptionWithForm({ colors: colourDescription || nextColors });
-            }}
-            onSizesChange={(nextSizes) => {
-              setSizes(nextSizes);
-              syncDescriptionWithForm({ sizes: sizeDescription || nextSizes });
-            }}
-            onAllocationsChange={(nextAllocs) => {
-              handlePackageAllocationsChange(nextAllocs);
-            }}
-          />
-
-          {/* Section 3: Shipping Logistics */}
+          {/* Section 3: Packaging (Immediately after Basic Specifications) */}
           <ProductShippingSection
             profiles={shippingProfiles}
             moq={moq}
             onChange={setShippingProfiles}
           />
-        </div>
 
-        {/* Right Column (Publishing, Pricing, Media, SEO) - 5 cols on desktop */}
-        <div className="lg:col-span-5 space-y-6">
-          {/* Section 5: Pricing & Volume Tiers */}
+          {/* Section 4: Pricing & Volume Tiers */}
           <ProductPricingSection
             wholesalePrice={wholesalePrice}
             standardPrice={wholesalePrice}
@@ -2278,6 +2257,34 @@ export default function ProductForm({
               setFeaturedUntil(val ? (until ?? null) : null);
             }}
           />
+
+          {/* Section 5: Package Assortment (Collapsible, Collapsed by Default) */}
+          <ProductPackageBreakdownSection
+            packageAssortmentVisible={packageAssortmentVisible}
+            onPackageAssortmentVisibleChange={setPackageAssortmentVisible}
+            packageAssortmentMessage={packageAssortmentMessage}
+            onPackageAssortmentMessageChange={setPackageAssortmentMessage}
+            colors={colors}
+            sizes={sizes}
+            allocations={packageAllocations}
+            stock={stock !== undefined ? stock : 0}
+            errors={errors}
+            onColorsChange={(nextColors) => {
+              setColors(nextColors);
+              syncDescriptionWithForm({ colors: colourDescription || nextColors });
+            }}
+            onSizesChange={(nextSizes) => {
+              setSizes(nextSizes);
+              syncDescriptionWithForm({ sizes: sizeDescription || nextSizes });
+            }}
+            onAllocationsChange={(nextAllocs) => {
+              handlePackageAllocationsChange(nextAllocs);
+            }}
+          />
+        </div>
+
+        {/* Right Column (Publishing, Pricing, Media, SEO) - 5 cols on desktop */}
+        <div className="lg:col-span-5 space-y-6">
 
           {/* Section 6: Product Images & Media */}
           <ProductImagesSection

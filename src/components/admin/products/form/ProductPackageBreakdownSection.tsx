@@ -82,8 +82,8 @@ export default function ProductPackageBreakdownSection({
   onSizesChange,
   onAllocationsChange,
 }: ProductPackageBreakdownSectionProps) {
-  // Collapse UI state (convenience only, never affects product visibility or publishing)
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  // Collapse UI state (collapsed by default; convenience only, never affects product visibility or publishing)
+  const [isCollapsed, setIsCollapsed] = useState(true);
   const [showMessageEditor, setShowMessageEditor] = useState(false);
 
   // Custom Color Names List (saved to localStorage for reuse)
@@ -366,17 +366,28 @@ export default function ProductPackageBreakdownSection({
             )}
           </button>
 
-          {/* COLLAPSE */}
+          {/* Summary Pill when Collapsed */}
+          {isCollapsed && summaries.totalPackageUnits > 0 && (
+            <span
+              id="package-assortment-summary-pill"
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 text-xs font-mono font-bold text-primary tabular-nums"
+            >
+              {summaries.totalPackageUnits} PCS / package
+            </span>
+          )}
+
+          {/* COLLAPSE / EXPAND TOGGLE */}
           <button
             type="button"
             id="collapse-package-assortment-btn"
             onClick={() => setIsCollapsed(!isCollapsed)}
-            className="p-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-secondary hover:bg-secondary/80 text-foreground text-xs font-semibold transition-colors cursor-pointer"
             title={isCollapsed ? "Expand section" : "Collapse section"}
             aria-label={isCollapsed ? "Expand Package Assortment section" : "Collapse Package Assortment section"}
             aria-expanded={!isCollapsed}
           >
-            {isCollapsed ? <ChevronDown size={16} /> : <ChevronUp size={16} />}
+            <span>{isCollapsed ? "Expand" : "Collapse"}</span>
+            {isCollapsed ? <ChevronDown size={14} /> : <ChevronUp size={14} />}
           </button>
         </div>
       </div>

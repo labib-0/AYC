@@ -127,7 +127,7 @@ export default function ProductPricingSection({
   const hasCostPrice = costPrice !== undefined && costPrice !== null && !isNaN(costPrice) && costPrice > 0;
 
   return (
-    <div className="bg-card border border-border/80 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs">
+    <div className="bg-card border border-border/80 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs" id="section-pricing">
       {/* Header */}
       <div className="border-b border-border/60 pb-3 flex items-center justify-between">
         <h2 className="text-sm font-bold text-foreground tracking-tight uppercase">
@@ -167,41 +167,29 @@ export default function ProductPricingSection({
                   <label className="block min-[860px]:hidden text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
                     MINIMUM QTY
                   </label>
-                  {isMoqDerived ? (
-                    <div className="relative">
-                      <input
-                        type="text"
-                        readOnly
-                        disabled
-                        value={moq && moq > 0 ? `${moq} PCS` : ""}
-                        placeholder=""
-                        className="w-full h-10 px-3.5 rounded-xl border border-border bg-secondary/30 text-xs font-mono font-bold text-foreground cursor-not-allowed tabular-nums"
-                      />
-                      {moq && moq > 0 && (
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[9px] font-sans font-bold uppercase tracking-wider text-muted-foreground bg-background px-1.5 py-0.5 rounded border border-border/60">
-                          Auto-derived
-                        </span>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="relative">
-                      <input
-                        type="number"
-                        min="1"
-                        step="1"
-                        value={moq && moq > 0 ? moq : ""}
-                        onWheel={handleNumberInputWheel}
-                        onChange={(e) => {
-                          const val = e.target.value ? parseInt(e.target.value, 10) : undefined;
-                          onMoqChange?.(val !== undefined && !isNaN(val) ? Math.max(1, val) : undefined);
-                        }}
-                        placeholder=""
-                        className={plainInputClass(Boolean(errors.moq))}
-                      />
-                      <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        PCS
-                      </span>
-                    </div>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      min="1"
+                      step="1"
+                      id="pricing-standard-moq-input"
+                      value={moq && moq > 0 ? moq : ""}
+                      onWheel={handleNumberInputWheel}
+                      onChange={(e) => {
+                        const val = e.target.value ? parseInt(e.target.value, 10) : undefined;
+                        onMoqChange?.(val !== undefined && !isNaN(val) ? Math.max(1, val) : undefined);
+                      }}
+                      placeholder="e.g. 200"
+                      className={plainInputClass(Boolean(errors.moq))}
+                    />
+                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                      PCS
+                    </span>
+                  </div>
+                  {isMoqDerived && moq && moq > 0 && (
+                    <p className="text-[10px] text-muted-foreground mt-1">
+                      Package breakdown: {moq} PCS per package
+                    </p>
                   )}
                   {errors.moq && (
                     <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium">
@@ -224,6 +212,7 @@ export default function ProductPricingSection({
                       type="number"
                       step="0.01"
                       min="0.01"
+                      id="pricing-standard-unit-price-input"
                       value={currentStandardPrice ?? ""}
                       onWheel={handleNumberInputWheel}
                       onChange={(e) => {
@@ -282,6 +271,7 @@ export default function ProductPricingSection({
                           type="number"
                           step="1"
                           min={moq && moq > 0 ? moq + 1 : 1}
+                          id="pricing-bulk-threshold-input"
                           value={bulkThreshold ?? ""}
                           onWheel={handleNumberInputWheel}
                           onChange={(e) => onBulkThresholdChange(e.target.value ? parseInt(e.target.value, 10) : undefined)}
@@ -321,6 +311,7 @@ export default function ProductPricingSection({
                           type="number"
                           step="0.01"
                           min="0.01"
+                          id="pricing-bulk-price-input"
                           value={bulkPrice ?? ""}
                           onWheel={handleNumberInputWheel}
                           onChange={(e) => onBulkPriceChange(e.target.value ? parseFloat(e.target.value) : undefined)}
@@ -387,6 +378,7 @@ export default function ProductPricingSection({
                       type="number"
                       step="0.01"
                       min="0.01"
+                      id="pricing-full-stock-unit-price-input"
                       value={fullStockPrice ?? ""}
                       onWheel={handleNumberInputWheel}
                       onChange={(e) => onFullStockPriceChange(e.target.value ? parseFloat(e.target.value) : undefined)}

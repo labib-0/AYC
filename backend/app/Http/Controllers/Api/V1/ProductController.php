@@ -924,7 +924,7 @@ class ProductController extends ApiController
             'moq' => ['nullable', 'integer', 'min:1'],
             'initial_stock' => ['nullable', 'integer', 'min:0'],
             'stock' => ['nullable', 'integer', 'min:0'],
-            'warehouse_id' => [$isPublished ? 'required_without:initial_inventory.warehouse_id' : 'nullable', 'nullable', 'exists:warehouses,id'],
+            'warehouse_id' => ['nullable', 'exists:warehouses,id'],
             'initial_inventory' => ['nullable', 'array'],
             'initial_inventory.warehouse_id' => ['nullable', 'exists:warehouses,id'],
             'initial_inventory.quantity' => ['nullable', 'integer', 'min:0'],
@@ -1231,16 +1231,10 @@ class ProductController extends ApiController
         $moq = $effectiveMoq !== null ? (int) $effectiveMoq : ($isPublished ? 1 : null);
         $productData['moq'] = $moq;
 
-        // Resolve target warehouse: for draft, initial warehouse is NEVER auto-selected!
+        // Resolve target warehouse: physical inventory is managed via the dedicated Inventory module
         $warehouseId = $validated['warehouse_id'] ?? $validated['initial_inventory']['warehouse_id'] ?? null;
         $targetWarehouseId = null;
-        if (!$warehouseId) {
-            if ($isPublished) {
-                return $this->error("Initial warehouse is required.", 422);
-            }
-            // For drafts: starts unselected (NULL) — do NOT auto-assign warehouse
-            $targetWarehouseId = null;
-        } else {
+        if ($warehouseId) {
             $whCheck = \App\Models\Warehouse::where('id', $warehouseId)->first();
             if (!$whCheck || !$whCheck->is_active) {
                 return $this->error("The selected warehouse is inactive or does not exist.", 422);
@@ -1917,15 +1911,6 @@ class ProductController extends ApiController
 
             if ($effectiveStandard === null || (float)$effectiveStandard <= 0) {
                 return $this->error("Standard unit price must be greater than $0.00 to publish.", 422);
-            }
-
-            $hasWh = !empty($request->input('warehouse_id'))
-                || !empty($request->input('warehouseId'))
-                || !empty($request->input('initial_inventory.warehouse_id'))
-                || $product->directInventories()->exists()
-                || $product->inventories()->exists();
-            if (!$hasWh) {
-                return $this->error("Initial warehouse is required.", 422);
             }
         }
 

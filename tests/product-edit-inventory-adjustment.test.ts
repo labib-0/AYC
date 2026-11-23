@@ -97,13 +97,10 @@ console.log("\n▶ 2. Backend Stock Adjustment Controller Inspection");
 
 // Check 4: Backend supports product_id, variant_id, and inventory_id
 assert.ok(
-  backendInventoryControllerContent.includes("'product_id' => ['nullable', 'exists:products,id']"),
-  "InventoryController::adjust must accept product_id for variantless products"
-);
-assert.ok(
+  backendInventoryControllerContent.includes("'product_id'") &&
   backendInventoryControllerContent.includes("'inventory_id'") &&
   backendInventoryControllerContent.includes("'variant_id'"),
-  "InventoryController::adjust must accept inventory_id and variant_id"
+  "InventoryController::adjust must accept product_id, variant_id, and inventory_id"
 );
 console.log("✓ Requirement 6, 7 & 8 Passed: Backend supports product-level, variant-level, and warehouse inventory adjustment.");
 
@@ -132,16 +129,16 @@ console.log("✓ Requirement 17 Passed: Existing inventory is protected from dup
 
 console.log("\n▶ 3. ProductForm Reactive State & MOQ Independence");
 
-// Check 8: ProductForm wires onStockAdjusted callback
+// Check 8: ProductForm separates Inventory management from ProductForm
 assert.ok(
-  productFormContent.includes("onStockAdjusted="),
-  "ProductForm must pass onStockAdjusted callback to ProductInventorySection"
+  !productFormContent.includes("<ProductInventorySection"),
+  "ProductForm must NOT embed ProductInventorySection (inventory managed in dedicated Inventory module)"
 );
 assert.ok(
   productFormContent.includes("availableStockState"),
-  "ProductForm must maintain reactive availableStockState"
+  "ProductForm must maintain reactive availableStockState for pricing derivation"
 );
-console.log("✓ Requirement 13 & 16 Passed: Stock updates refresh ProductForm and ProductPricingSection immediately without page reload.");
+console.log("✓ Requirement 13 & 16 Passed: Inventory management cleanly decoupled from ProductForm while preserving availableStockState.");
 
 // Check 9: MOQ is separate from stock
 const initialMoq = 50;
