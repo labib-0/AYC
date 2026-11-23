@@ -77,7 +77,7 @@ describe("Product RBAC Authorization & Save/Publish Consistency", () => {
 
   it("3. Button visibility rules: draft Publish Product requires product.publish", () => {
     const isEdit = true;
-    const status = "draft";
+    const status: string = "draft";
 
     // Scenario A: User 176 (has product.publish)
     const showPublish176 = (isEdit && status === "published" && hasPerm(productUploadUser, "product.edit")) || hasPerm(productUploadUser, "product.publish");

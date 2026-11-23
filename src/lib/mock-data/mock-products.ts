@@ -117,8 +117,8 @@ export function normalizeProductData(p: any): B2BProductInput {
   const allocSum = packageAllocations.reduce((sum, a) => sum + (Number(a.quantity) || 0), 0);
   const moq = allocSum > 0 ? allocSum : (p.moq ? Number(p.moq) : 10);
   const bulkThreshold = p.bulkThreshold ? Number(p.bulkThreshold) : Math.max(200, moq + 50);
-  const bulkPrice = p.bulkPrice ? Number(p.bulkPrice) : Math.round(wholesalePrice * 0.8 * 100) / 100;
-  const fullStockPrice = p.fullStockPrice ? Number(p.fullStockPrice) : Math.round(wholesalePrice * 0.7 * 100) / 100;
+  const bulkPrice = p.bulkPrice ? Number(p.bulkPrice) : undefined;
+  const fullStockPrice = p.fullStockPrice ? Number(p.fullStockPrice) : undefined;
 
   const sizes = Array.isArray(p.sizes) && p.sizes.length > 0 ? p.sizes : ["S", "M", "L", "XL", "2XL"];
   const colors = Array.isArray(p.colors) && p.colors.length > 0 ? p.colors : [p.color_name || p.color || "Black"];
@@ -216,8 +216,8 @@ export function normalizeProductData(p: any): B2BProductInput {
     variants: [],
     pricingTiers: [
       { min_quantity: moq, max_quantity: bulkThreshold - 1, unit_price: wholesalePrice },
-      { min_quantity: bulkThreshold, max_quantity: stock - 1, unit_price: bulkPrice },
-      { min_quantity: stock, max_quantity: null, unit_price: fullStockPrice },
+      ...(bulkPrice !== undefined ? [{ min_quantity: bulkThreshold, max_quantity: stock - 1, unit_price: bulkPrice }] : []),
+      ...(fullStockPrice !== undefined ? [{ min_quantity: stock, max_quantity: null, unit_price: fullStockPrice }] : []),
     ],
     packageAllocations: packageAllocations,
     shippingPackageProfiles: shippingPackageProfiles,

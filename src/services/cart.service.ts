@@ -147,6 +147,25 @@ export class CartService {
    * Get user's active cart
    */
   async getCart(): Promise<CartData> {
+    if (!isFrontendOnly() && typeof window !== "undefined") {
+      try {
+        const res = await apiClient.get<any>("/cart");
+        const cartData = res?.data || res;
+        if (cartData && Array.isArray(cartData.items) && cartData.items.length > 0) {
+          const normalizedItems = cartData.items.map((i: any) => this.normalizeCartItem(i));
+          this.saveLocal(normalizedItems);
+          const total_items = normalizedItems.length;
+          const total_units = normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
+          const subtotal = Math.round(
+            normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.line_total) || ((Number(item.unit_price) || 0) * item.quantity)), 0) * 100
+          ) / 100;
+          return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
+        }
+      } catch {
+        // Fallback to local storage if API call fails or offline
+      }
+    }
+
     if (typeof window !== "undefined") {
       try {
         const saved = localStorage.getItem(this.localKey);
@@ -369,7 +388,18 @@ export class CartService {
           ? "bulk"
           : "standard";
         payload.pricing_mode = calculatedMode;
-        await apiClient.put("/cart/items", payload);
+        const res = await apiClient.put<any>("/cart/items", payload);
+        const cartData = res?.data || res;
+        if (cartData && Array.isArray(cartData.items)) {
+          const normalizedItems = cartData.items.map((i: any) => this.normalizeCartItem(i));
+          this.saveLocal(normalizedItems);
+          const total_items = normalizedItems.length;
+          const total_units = normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
+          const subtotal = Math.round(
+            normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.line_total) || ((Number(item.unit_price) || 0) * item.quantity)), 0) * 100
+          ) / 100;
+          return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
+        }
       } catch (err: any) {
         const errorData = err?.data?.data || err?.data;
         if (err?.data?.error_code === "INSUFFICIENT_STOCK" || errorData?.available_quantity !== undefined) {
@@ -666,7 +696,39 @@ export class CartService {
       bulk_minimum_quantity: bulkThreshold !== undefined ? Number(bulkThreshold) : undefined,
       bulkUnitPrice: bulkPrice !== undefined ? Number(bulkPrice) : undefined,
       bulk_unit_price: bulkPrice !== undefined ? Number(bulkPrice) : undefined,
-      fullStockPrice: rawProd.fullStockPrice ?? rawProd.full_stock_price ?? Math.round(price * 0.7 * 100) / 100,
+      fullStockPrice: rawProd.fullStockPrice !== undefined && rawProd.fullStockPrice !== null
+        ? Number(rawProd.fullStockPrice)
+        : rawProd.full_stock_price !== undefined && rawProd.full_stock_price !== null
+        ? Number(rawProd.full_stock_price)
+        : rawProd.configuredFullStockPrice !== undefined && rawProd.configuredFullStockPrice !== null
+        ? Number(rawProd.configuredFullStockPrice)
+        : undefined,
+      full_stock_price: rawProd.fullStockPrice !== undefined && rawProd.fullStockPrice !== null
+        ? Number(rawProd.fullStockPrice)
+        : rawProd.full_stock_price !== undefined && rawProd.full_stock_price !== null
+        ? Number(rawProd.full_stock_price)
+        : rawProd.configuredFullStockPrice !== undefined && rawProd.configuredFullStockPrice !== null
+        ? Number(rawProd.configuredFullStockPrice)
+        : undefined,
+      configuredFullStockPrice: rawProd.configuredFullStockPrice !== undefined && rawProd.configuredFullStockPrice !== null
+        ? Number(rawProd.configuredFullStockPrice)
+        : rawProd.fullStockPrice !== undefined && rawProd.fullStockPrice !== null
+        ? Number(rawProd.fullStockPrice)
+        : rawProd.full_stock_price !== undefined && rawProd.full_stock_price !== null
+        ? Number(rawProd.full_stock_price)
+        : undefined,
+      isFullStockEligible: rawProd.isFullStockEligible ?? rawProd.is_full_stock_eligible,
+      fullStockQuantity: rawProd.fullStockQuantity !== undefined && rawProd.fullStockQuantity !== null
+        ? Number(rawProd.fullStockQuantity)
+        : rawProd.full_stock_quantity !== undefined && rawProd.full_stock_quantity !== null
+        ? Number(rawProd.full_stock_quantity)
+        : undefined,
+      completePackageStock: rawProd.completePackageStock !== undefined && rawProd.completePackageStock !== null
+        ? Number(rawProd.completePackageStock)
+        : rawProd.complete_package_stock !== undefined && rawProd.complete_package_stock !== null
+        ? Number(rawProd.complete_package_stock)
+        : undefined,
+      pricingTiers: rawProd.pricingTiers ?? rawProd.pricing_tiers,
       categoryId: rawProd.categoryId || "c_sweaters",
       images: images,
       brand: rawProd.brand || "Ayaan",
@@ -679,7 +741,7 @@ export class CartService {
 
     const quantity = Number(raw.quantity) || 1;
     const pricingMode = raw.pricing_mode || raw.pricingMode || undefined;
-    const unitPrice = raw.unit_price !== undefined
+    const unitPrice = raw.unit_price !== undefined && Number(raw.unit_price) > 0
       ? Number(raw.unit_price)
       : this.calculateTierUnitPrice(product, quantity, pricingMode);
 
@@ -694,7 +756,7 @@ export class CartService {
       quantity,
       pricing_mode: pricingMode,
       unit_price: unitPrice,
-      line_total: raw.line_total !== undefined ? Number(raw.line_total) : unitPrice * quantity,
+      line_total: raw.line_total !== undefined && Number(raw.line_total) > 0 ? Number(raw.line_total) : Math.round(unitPrice * quantity * 100) / 100,
       package_breakdown: raw.package_breakdown,
     };
   }

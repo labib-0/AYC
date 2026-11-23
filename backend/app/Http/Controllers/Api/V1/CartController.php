@@ -47,7 +47,7 @@ class CartController extends ApiController
     public function index(Request $request): JsonResponse
     {
         $cart = $this->getActiveCart($request);
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations']);
 
         return $this->success(new CartResource($cart), 'Cart retrieved successfully');
     }
@@ -80,6 +80,10 @@ class CartController extends ApiController
         }
         $variantId = $request->input('variant_id') ?? $request->input('product_variant_id');
         $pricingMode = $request->input('pricing_mode') ?? $request->input('pricingMode');
+        $eligibleFullStock = (int) $product->getEligibleFullStockQuantity();
+        if ($pricingMode === null && $quantity === $eligibleFullStock && $product->isFullStockEligible()) {
+            $pricingMode = 'full_stock';
+        }
 
         if ($product->status !== 'published') {
             return $this->error('This product is currently unavailable', 422);
@@ -358,7 +362,7 @@ class CartController extends ApiController
             ]);
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations']);
 
         return $this->success(new CartResource($cart), 'Item added to cart', 200);
     }
@@ -641,7 +645,7 @@ class CartController extends ApiController
             }
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations']);
 
         return $this->success(new CartResource($cart), 'Cart updated successfully');
     }

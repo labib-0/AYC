@@ -674,17 +674,8 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
       } else {
         await addToCart(
           {
-            id: product.id,
-            name: product.name,
-            slug: product.slug,
-            brand: product.brand,
-            categoryId: product.categoryId || "c_tops",
+            ...product,
             price: currentPrice,
-            images: product.images,
-            badge: product.isHot ? "Hot" : undefined,
-            sizes: sizesList,
-            color: colorsList.join(", "),
-            isNew: product.isNew,
             isPreorder: isPreorder,
             is_preorder: isPreorder,
             isSoldOut: isSoldOut,
