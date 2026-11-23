@@ -8,6 +8,11 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       {
+        source: "/register",
+        destination: "/signup",
+        permanent: false,
+      },
+      {
         source: "/orders",
         destination: "/dashboard/orders",
         permanent: false,

@@ -100,9 +100,25 @@ export class AuthService {
     }
 
     // Storefront public registration is strictly customer only
+    const normalizedEmail = (data.email || "").trim().toLowerCase();
+    const existing = mockStore.getUsers().find(
+      (u) => (u.email || "").trim().toLowerCase() === normalizedEmail
+    );
+    if (existing) {
+      throw new ApiError(
+        422,
+        "This email cannot be used for a new registration. Try signing in to your existing account, use password recovery, or register with another email address.",
+        {
+          email: [
+            "This email cannot be used for a new registration. Try signing in to your existing account, use password recovery, or register with another email address.",
+          ],
+        }
+      );
+    }
+
     const newUser = mockStore.saveUser({
       name: data.name,
-      email: data.email,
+      email: normalizedEmail,
       password: data.password,
       phone: data.phone,
       company_name: data.company_name,
@@ -281,28 +297,13 @@ export class AuthService {
         payload.website_url_hp = security.honeypot;
       }
       const res = await apiClient.post<any>("/auth/forgot-password", payload, { headers });
-      return res?.data || res || { message: "If an eligible customer account exists for this email address, a secure password reset link has been sent. Please check your inbox." };
+      return res?.data || res || { message: "If an eligible account exists for this email address, password recovery instructions will be sent. Please check your inbox and spam folder." };
     }
 
-    const user = mockStore.getUserByEmail(email);
-    if (!user || user.role === "admin") {
-      throw new ApiError(
-        404,
-        "No customer account exists with this email address. Please check your email or create a new account.",
-        undefined,
-        { error_code: "ACCOUNT_NOT_FOUND" }
-      );
-    }
-    if ((user as any).status && ["suspended", "banned", "inactive"].includes((user as any).status)) {
-      throw new ApiError(
-        403,
-        "This customer account is not eligible for password recovery. Please contact customer support.",
-        undefined,
-        { error_code: "ACCOUNT_INELIGIBLE" }
-      );
-    }
+    // In mockStore / demo mode:
+    // Always return neutral message to prevent account enumeration
     return {
-      message: "If an eligible customer account exists for this email address, a secure password reset link has been sent. Please check your inbox.",
+      message: "If an eligible account exists for this email address, password recovery instructions will be sent. Please check your inbox and spam folder.",
     };
   }
 
@@ -346,36 +347,13 @@ export class AuthService {
         payload.website_url_hp = security.honeypot;
       }
       const res = await apiClient.post<any>("/auth/admin/forgot-password", payload, { headers });
-      return res?.data || res || { message: "A secure password reset link has been sent to your registered administrator email address." };
+      return res?.data || res || { message: "If an eligible administrator account exists for this email address, password recovery instructions will be sent. Please check your inbox." };
     }
 
-    const admin = mockStore.getUserByEmail(email);
-    if (!admin || admin.role !== "admin") {
-      throw new ApiError(
-        404,
-        "No eligible administrator account exists with this email address. Check your email or contact the system administrator.",
-        undefined,
-        { error_code: "ADMIN_NOT_FOUND" }
-      );
-    }
-    if ((admin as any).status === "pending_activation" || (admin as any).invitation_status === "pending") {
-      throw new ApiError(
-        403,
-        "This administrator account is pending activation. Please use the original activation invitation link sent to your email to complete setup.",
-        undefined,
-        { error_code: "ACCOUNT_PENDING_ACTIVATION" }
-      );
-    }
-    if ((admin as any).status === "inactive" || (admin as any).status === "suspended") {
-      throw new ApiError(
-        403,
-        "This administrator account is inactive. Please contact the system administrator for assistance.",
-        undefined,
-        { error_code: "ADMIN_INACTIVE" }
-      );
-    }
+    // In mockStore / demo mode:
+    // Always return neutral message to prevent account enumeration
     return {
-      message: "A secure password reset link has been sent to your registered administrator email address.",
+      message: "If an eligible administrator account exists for this email address, password recovery instructions will be sent. Please check your inbox.",
     };
   }
 

@@ -134,7 +134,7 @@ export default function AdminForgotPasswordPage() {
                 <CheckCircle2 size={32} className="mx-auto" />
                 <h2 className="text-sm font-bold uppercase tracking-wider">Recovery Link Dispatched</h2>
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  A secure password reset link has been sent to your registered administrator email address: <strong className="text-foreground">{email}</strong>.
+                  If an eligible administrator account exists for this email address, a secure password reset link has been sent. Please check your inbox.
                 </p>
               </div>
 

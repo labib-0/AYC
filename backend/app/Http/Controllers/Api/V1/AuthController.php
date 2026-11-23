@@ -37,6 +37,18 @@ class AuthController extends ApiController
             return $this->error($botError, 422);
         }
 
+        // Normalize email: trim and lowercase before validation to guarantee case-insensitive duplicate prevention
+        $rawEmail = (string) $request->input('email', '');
+        $normalizedEmail = strtolower(trim($rawEmail));
+        $request->merge(['email' => $normalizedEmail]);
+
+        // Explicit case-insensitive duplicate check across entire users table
+        if (! empty($normalizedEmail) && User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->exists()) {
+            throw ValidationException::withMessages([
+                'email' => ['This email cannot be used for a new registration. Try signing in to your existing account, use password recovery, or register with another email address.'],
+            ]);
+        }
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
@@ -46,11 +58,13 @@ class AuthController extends ApiController
             'company_name' => ['nullable', 'string', 'max:255'],
             'tax_id' => ['nullable', 'string', 'max:100'],
             'role' => ['nullable', 'string', 'in:customer'],
+        ], [
+            'email.unique' => 'This email cannot be used for a new registration. Try signing in to your existing account, use password recovery, or register with another email address.',
         ]);
 
         $user = User::create([
             'name' => $validated['name'],
-            'email' => $validated['email'],
+            'email' => $normalizedEmail,
             'password' => Hash::make($validated['password']),
             'phone' => $validated['phone'] ?? null,
             'company_name' => $validated['company_name'] ?? null,
@@ -286,60 +300,49 @@ class AuthController extends ApiController
      */
     public function forgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
+        $neutralMessage = 'If an eligible account exists for this email address, password recovery instructions will be sent. Please check your inbox and spam folder.';
+
         $botError = app(\App\Services\Security\NativeBotProtectionService::class)
             ->validateSubmission($request, 'forgot-password', minSeconds: 2, requireToken: true);
         if ($botError !== null) {
-            // Silently return generic message without triggering outbound email
-            return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
+            // Silently return generic neutral message without triggering outbound email
+            return $this->success(null, $neutralMessage);
         }
 
         $email = strtolower(trim((string) $request->input('email')));
 
         // Strictly target customer accounts only. Do NOT allow resetting administrator accounts via customer recovery.
-        $user = User::where('email', $email)->where('role', User::ROLE_CUSTOMER)->first();
+        $user = User::whereRaw('LOWER(email) = ?', [$email])
+            ->where('role', User::ROLE_CUSTOMER)
+            ->first();
 
-        // Case B: No existing customer account
-        if (! $user) {
-            return response()->json([
-                'success'    => false,
-                'error_code' => 'ACCOUNT_NOT_FOUND',
-                'message'    => 'No customer account exists with this email address. Please check your email or create a new account.',
-            ], 404);
-        }
+        // Only dispatch email if active, non-suspended customer exists
+        if ($user && ! in_array($user->status, ['suspended', 'banned', 'inactive'])) {
+            $cooldownKey = "pwd_reset_cooldown:customer:{$user->id}";
+            if (! Cache::has($cooldownKey)) {
+                $token = Password::broker('users')->createToken($user);
+                Cache::put($cooldownKey, true, 60);
 
-        // Case C: Ineligible customer account
-        if (in_array($user->status, ['suspended', 'banned', 'inactive'])) {
-            return response()->json([
-                'success'    => false,
-                'error_code' => 'ACCOUNT_INELIGIBLE',
-                'message'    => 'This customer account is not eligible for password recovery. Please contact customer support.',
-            ], 403);
-        }
+                $frontendUrl = rtrim(config('app.frontend_url', config('app.url', 'https://ayaanclothing.com')), '/');
+                $resetUrl = "{$frontendUrl}/reset-password?token=" . urlencode($token) . "&email=" . urlencode($user->email);
+                $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
 
-        // Case A: Existing eligible customer account
-        $cooldownKey = "pwd_reset_cooldown:customer:{$user->id}";
-        if (! Cache::has($cooldownKey)) {
-            $token = Password::broker('users')->createToken($user);
-            Cache::put($cooldownKey, true, 60);
-
-            $frontendUrl = rtrim(config('app.frontend_url', config('app.url', 'https://ayaanclothing.com')), '/');
-            $resetUrl = "{$frontendUrl}/reset-password?token=" . urlencode($token) . "&email=" . urlencode($user->email);
-            $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
-
-            try {
-                Mail::to($user->email)->send(
-                    new CustomerPasswordResetMail($user, $resetUrl, $expiresMinutes)
-                );
-            } catch (\Throwable $e) {
-                Log::error('Failed to dispatch customer password reset email', [
-                    'user_id' => $user->id,
-                    'email'   => $user->email,
-                    'error'   => $e->getMessage(),
-                ]);
+                try {
+                    Mail::to($user->email)->send(
+                        new CustomerPasswordResetMail($user, $resetUrl, $expiresMinutes)
+                    );
+                } catch (\Throwable $e) {
+                    Log::error('Failed to dispatch customer password reset email', [
+                        'user_id' => $user->id,
+                        'email'   => $user->email,
+                        'error'   => $e->getMessage(),
+                    ]);
+                }
             }
         }
 
-        return $this->success(null, 'If an eligible customer account exists for this email address, a secure password reset link has been sent. Please check your inbox.');
+        // Always return generic neutral response: prevents account enumeration (ACCOUNT_NOT_FOUND) across customer, admin, unknown, or inactive accounts
+        return $this->success(null, $neutralMessage);
     }
 
     /**
@@ -395,76 +398,49 @@ class AuthController extends ApiController
      */
     public function adminForgotPassword(ForgotPasswordRequest $request): JsonResponse
     {
+        $neutralAdminMessage = 'If an eligible administrator account exists for this email address, password recovery instructions will be sent. Please check your inbox.';
+
         $botError = app(\App\Services\Security\NativeBotProtectionService::class)
             ->validateSubmission($request, 'forgot-password', minSeconds: 2, requireToken: true);
         if ($botError !== null) {
-            return $this->success(null, 'If an account exists with this email address, a password reset link has been sent.');
+            // Always return generic neutral response: prevents account enumeration (ADMIN_NOT_FOUND) across admin, customer, unknown, or inactive accounts
+        return $this->success(null, $neutralAdminMessage);
         }
 
         $email = strtolower(trim((string) $request->input('email')));
 
         // Strictly target administrator accounts only. Customer accounts are ignored.
-        $admin = User::where('email', $email)->where('role', User::ROLE_ADMIN)->first();
+        $admin = User::whereRaw('LOWER(email) = ?', [$email])
+            ->where('role', User::ROLE_ADMIN)
+            ->first();
 
-        // Case B: No existing administrator account
-        if (! $admin) {
-            return response()->json([
-                'success'    => false,
-                'error_code' => 'ADMIN_NOT_FOUND',
-                'message'    => 'No eligible administrator account exists with this email address. Check your email or contact the system administrator.',
-            ], 404);
-        }
+        // Only dispatch for active, fully activated administrators
+        if ($admin && $admin->status === 'active' && $admin->status !== 'pending_activation' && $admin->invitation_status !== 'pending') {
+            $cooldownKey = "pwd_reset_cooldown:admin:{$admin->id}";
+            if (! Cache::has($cooldownKey)) {
+                $token = Password::broker('users')->createToken($admin);
+                Cache::put($cooldownKey, true, 60);
 
-        // Case C: Administrator account is pending activation
-        if ($admin->status === 'pending_activation' || $admin->invitation_status === 'pending') {
-            Log::info('Pending administrator requested self-service password reset; onboarding flow required', [
-                'admin_id' => $admin->id,
-                'email'    => $admin->email,
-            ]);
-            return response()->json([
-                'success'    => false,
-                'error_code' => 'ACCOUNT_PENDING_ACTIVATION',
-                'message'    => 'This administrator account is pending activation. Please use the original activation invitation link sent to your email to complete setup.',
-            ], 403);
-        }
+                $frontendUrl = rtrim(config('app.frontend_url', config('app.url', 'https://ayaanclothing.com')), '/');
+                $resetUrl = "{$frontendUrl}/ayc/reset-password?token=" . urlencode($token) . "&email=" . urlencode($admin->email);
+                $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
 
-        // Case D: Administrator account is inactive or suspended
-        if ($admin->status === 'inactive' || $admin->status === 'suspended') {
-            Log::warning('Inactive administrator requested password reset', [
-                'admin_id' => $admin->id,
-                'email'    => $admin->email,
-            ]);
-            return response()->json([
-                'success'    => false,
-                'error_code' => 'ADMIN_INACTIVE',
-                'message'    => 'This administrator account is inactive. Please contact the system administrator for assistance.',
-            ], 403);
-        }
-
-        // Case A: Existing eligible active administrator
-        $cooldownKey = "pwd_reset_cooldown:admin:{$admin->id}";
-        if (! Cache::has($cooldownKey)) {
-            $token = Password::broker('users')->createToken($admin);
-            Cache::put($cooldownKey, true, 60);
-
-            $frontendUrl = rtrim(config('app.frontend_url', config('app.url', 'https://ayaanclothing.com')), '/');
-            $resetUrl = "{$frontendUrl}/ayc/reset-password?token=" . urlencode($token) . "&email=" . urlencode($admin->email);
-            $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
-
-            try {
-                Mail::to($admin->email)->send(
-                    new AdminInitiatedPasswordResetMail($admin, $resetUrl, $expiresMinutes)
-                );
-            } catch (\Throwable $e) {
-                Log::error('Failed to dispatch administrator password reset email', [
-                    'admin_id' => $admin->id,
-                    'email'    => $admin->email,
-                    'error'    => $e->getMessage(),
-                ]);
+                try {
+                    Mail::to($admin->email)->send(
+                        new AdminInitiatedPasswordResetMail($admin, $resetUrl, $expiresMinutes)
+                    );
+                } catch (\Throwable $e) {
+                    Log::error('Failed to dispatch administrator password reset email', [
+                        'admin_id' => $admin->id,
+                        'email'    => $admin->email,
+                        'error'    => $e->getMessage(),
+                    ]);
+                }
             }
         }
 
-        return $this->success(null, 'A secure password reset link has been sent to your registered administrator email address.');
+        // Always return generic neutral response: prevents account enumeration (ADMIN_NOT_FOUND) across admin, customer, unknown, or inactive accounts
+        return $this->success(null, $neutralAdminMessage);
     }
 
     /**

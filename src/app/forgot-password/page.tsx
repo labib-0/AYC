@@ -4,10 +4,9 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { authService } from "@/services/auth.service";
 import { securityService } from "@/services/security.service";
-import { ApiError } from "@/services/api-client";
 import HoneypotField from "@/components/common/HoneypotField";
 import BrandName from "@/components/common/BrandName";
-import { Mail, ArrowRight, ArrowLeft, Loader2, AlertCircle, CheckCircle2, KeyRound } from "lucide-react";
+import { Mail, ArrowRight, ArrowLeft, Loader2, AlertCircle, CheckCircle2, KeyRound, ShieldCheck } from "lucide-react";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -16,8 +15,6 @@ export default function ForgotPasswordPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
-  const [notFound, setNotFound] = useState(false);
-  const [ineligibleMessage, setIneligibleMessage] = useState<string | null>(null);
 
   useEffect(() => {
     securityService.getFormToken("forgot-password").then(setFormToken).catch(() => {});
@@ -26,36 +23,22 @@ export default function ForgotPasswordPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    setNotFound(false);
-    setIneligibleMessage(null);
 
-    if (!email.trim() || !email.includes("@")) {
+    const trimmed = email.trim();
+    if (!trimmed || !trimmed.includes("@")) {
       setError("Please enter a valid email address.");
       return;
     }
 
     setSubmitting(true);
     try {
-      await authService.forgotPassword(email.trim().toLowerCase(), {
+      await authService.forgotPassword(trimmed.toLowerCase(), {
         formToken,
         honeypot,
       });
+      // Always show neutral confirmation to prevent account enumeration
       setSubmitted(true);
     } catch (err: unknown) {
-      if (err instanceof ApiError) {
-        const errorCode = (err.data as any)?.error_code;
-        if (err.status === 404 || errorCode === "ACCOUNT_NOT_FOUND") {
-          setNotFound(true);
-          return;
-        }
-        if (err.status === 403 || errorCode === "ACCOUNT_INELIGIBLE") {
-          setIneligibleMessage(
-            err.message ||
-              "This customer account is not eligible for password recovery. Please contact customer support."
-          );
-          return;
-        }
-      }
       const message =
         err instanceof Error
           ? err.message
@@ -64,6 +47,12 @@ export default function ForgotPasswordPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleTryAnother = () => {
+    setSubmitted(false);
+    setError(null);
+    setEmail("");
   };
 
   return (
@@ -85,103 +74,64 @@ export default function ForgotPasswordPage() {
           </p>
         </div>
 
-        {/* Case A: Success State */}
+        {/* Neutral Success / Result State */}
         {submitted ? (
           <div className="space-y-5 text-center animate-in fade-in zoom-in-95">
-            <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 space-y-2">
-              <CheckCircle2 size={32} className="mx-auto" />
-              <h2 className="text-sm font-bold uppercase tracking-wider">Password Reset Link Sent</h2>
+            <div className="p-5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-400 space-y-2.5">
+              <CheckCircle2 size={36} className="mx-auto text-emerald-600 dark:text-emerald-400" />
+              <h2 className="text-base font-bold uppercase tracking-wider text-slate-900 dark:text-white">
+                Check Your Email
+              </h2>
               <span className="sr-only">Reset Link Dispatched</span>
               <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                If an eligible customer account exists for <strong className="text-slate-900 dark:text-white">{email}</strong>, a secure password reset link has been sent. Please check your inbox.
+                If an eligible account exists for this email address, password recovery instructions will be sent. Please check your inbox and spam folder.
               </p>
+              {email && (
+                <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 break-all pt-1">
+                  {email.trim().toLowerCase()}
+                </p>
+              )}
             </div>
 
-            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Didn&apos;t receive an email? Check your spam folder or ensure the email address matches your account.
-            </p>
-
-            <Link
-              href="/login"
-              className="w-full inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md cursor-pointer"
-            >
-              <ArrowLeft size={14} />
-              <span>Return to Customer Sign In</span>
-            </Link>
-          </div>
-        ) : notFound ? (
-          /* Case B: Account Not Found State */
-          <div className="space-y-5 text-center animate-in fade-in zoom-in-95">
-            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 space-y-2">
-              <AlertCircle size={32} className="mx-auto text-amber-600 dark:text-amber-400" />
-              <h2 className="text-sm font-bold uppercase tracking-wider">No Account Found</h2>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                No customer account exists with this email address. Please check your email or create a new account.
-              </p>
-              <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 break-all">
-                {email}
-              </p>
+            <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-white/[0.04] border border-slate-200 dark:border-white/10 text-xs text-slate-500 dark:text-slate-400 text-left space-y-1.5">
+              <div className="flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300">
+                <ShieldCheck size={14} className="text-emerald-500" />
+                <span>Security &amp; Privacy Notice</span>
+              </div>
+              <p>• Password reset links expire after 60 minutes for your security.</p>
+              <p>• For safety reasons, we do not disclose whether an account is registered or its role.</p>
             </div>
 
-            <div className="space-y-2.5">
-              <Link
-                href="/signup"
-                className="w-full inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md cursor-pointer"
-              >
-                <span>Create an Account</span>
-                <ArrowRight size={14} />
-              </Link>
-
+            {/* Clear Navigation Options */}
+            <div className="space-y-2.5 pt-1">
               <Link
                 href="/login"
+                id="btn-return-customer-login"
+                className="w-full inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md cursor-pointer"
+              >
+                <ArrowLeft size={14} />
+                <span>Return to Customer Sign In</span>
+              </Link>
+
+              <button
+                type="button"
+                onClick={handleTryAnother}
                 className="w-full inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-50 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 text-xs font-semibold transition-all cursor-pointer"
               >
-                <ArrowLeft size={14} />
-                <span>Return to Customer Sign In</span>
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setNotFound(false);
-                  setError(null);
-                }}
-                className="text-xs text-amber-600 dark:text-amber-400 hover:underline cursor-pointer pt-1"
-              >
-                Try Another Email
+                <span>Try Another Email</span>
               </button>
-            </div>
-          </div>
-        ) : ineligibleMessage ? (
-          /* Case C: Account Ineligible State */
-          <div className="space-y-5 text-center animate-in fade-in zoom-in-95">
-            <div className="p-4 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-700 dark:text-rose-400 space-y-2">
-              <AlertCircle size={32} className="mx-auto text-rose-600 dark:text-rose-400" />
-              <h2 className="text-sm font-bold uppercase tracking-wider">Account Not Eligible</h2>
-              <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                {ineligibleMessage}
-              </p>
-            </div>
 
-            <div className="space-y-2.5">
-              <Link
-                href="/login"
-                className="w-full inline-flex items-center justify-center gap-2 py-3 px-5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold uppercase tracking-wider transition-all shadow-md cursor-pointer"
-              >
-                <ArrowLeft size={14} />
-                <span>Return to Customer Sign In</span>
-              </Link>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setIneligibleMessage(null);
-                  setError(null);
-                }}
-                className="text-xs text-amber-600 dark:text-amber-400 hover:underline cursor-pointer pt-1"
-              >
-                Try Another Email
-              </button>
+              <div className="pt-3 border-t border-slate-100 dark:border-white/10 text-center">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Are you an AYC team member?{" "}
+                  <Link
+                    href="/ayc"
+                    className="font-semibold text-amber-600 dark:text-amber-400 hover:underline"
+                  >
+                    Admin Sign In
+                  </Link>
+                </p>
+              </div>
             </div>
           </div>
         ) : (
@@ -245,11 +195,19 @@ export default function ForgotPasswordPage() {
           </form>
         )}
 
-        <div className="pt-4 border-t border-slate-100 dark:border-white/10 text-center text-xs text-slate-500 dark:text-slate-400">
-          Need an account?{" "}
-          <Link href="/signup" className="font-semibold text-amber-600 dark:text-amber-400 hover:underline">
-            Create an Account
-          </Link>
+        <div className="pt-4 border-t border-slate-100 dark:border-white/10 space-y-2 text-center text-xs text-slate-500 dark:text-slate-400">
+          <div>
+            Need an account?{" "}
+            <Link href="/signup" className="font-semibold text-amber-600 dark:text-amber-400 hover:underline">
+              Create an Account
+            </Link>
+          </div>
+          <div>
+            AYAAN staff member?{" "}
+            <Link href="/ayc" className="font-semibold text-slate-600 dark:text-slate-300 hover:underline">
+              Admin Portal
+            </Link>
+          </div>
         </div>
       </div>
     </div>

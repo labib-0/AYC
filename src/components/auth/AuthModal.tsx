@@ -156,6 +156,7 @@ export default function AuthModal({
           form_token: formToken || undefined,
         });
         if (res.error) {
+          setPassword("");
           const errMsg = typeof res.error === "string" ? res.error : res.error.message || "Could not complete registration. Please try again.";
           setStatusMessage({
             type: "error",
@@ -188,7 +189,7 @@ export default function AuthModal({
         });
         setStatusMessage({
           type: "success",
-          text: `A password reset link has been dispatched to ${identifier.trim()}.`,
+          text: "If an eligible account exists for this email address, password recovery instructions will be sent. Please check your inbox and spam folder.",
         });
       }
     } catch (err: any) {

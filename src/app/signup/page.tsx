@@ -22,6 +22,7 @@ export default function SignUpPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [emailConflict, setEmailConflict] = useState(false);
   const [verificationSentEmail, setVerificationSentEmail] = useState<string | null>(null);
 
   React.useEffect(() => {
@@ -63,7 +64,12 @@ export default function SignUpPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
-    if (!fullName || !email || !password) {
+    setEmailConflict(false);
+
+    const trimmedName = fullName.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName || !trimmedEmail || !password) {
       setError("Please fill in all required fields");
       return;
     }
@@ -73,18 +79,33 @@ export default function SignUpPage() {
     }
 
     setLoading(true);
-    const res = await signUp(email, password, fullName, {
-      phone: phone ? phone : undefined,
+    const res = await signUp(trimmedEmail, password, trimmedName, {
+      phone: phone ? phone.trim() : undefined,
       website_url_hp: honeypot,
       form_token: formToken || undefined,
     });
     setLoading(false);
 
     if (res.error) {
+      // Security best practice: Never retain password input in memory or form after submission failure
+      setPassword("");
+
       const errMsg = typeof res.error === "string" ? res.error : res.error.message || "Failed to create account. Please try again.";
-      setError(errMsg);
+      const isConflict =
+        errMsg.toLowerCase().includes("cannot be used for a new registration") ||
+        errMsg.toLowerCase().includes("already been taken") ||
+        errMsg.toLowerCase().includes("already registered") ||
+        Boolean((res as any)?.errors?.email);
+
+      if (isConflict) {
+        setEmailConflict(true);
+        setError("This email cannot be used for a new registration. Try signing in to your existing account, use password recovery, or register with another email address.");
+      } else {
+        setEmailConflict(false);
+        setError(errMsg);
+      }
     } else if ((res as any)?.requires_verification) {
-      const registeredEmail = (res as any)?.email || email;
+      const registeredEmail = (res as any)?.email || trimmedEmail;
       const targetReturn = getRedirectUrl(res.user);
       router.push(`/auth/verify-email?email=${encodeURIComponent(registeredEmail)}&pending=1&returnUrl=${encodeURIComponent(targetReturn)}`);
     } else {
@@ -154,12 +175,66 @@ export default function SignUpPage() {
           </p>
         </div>
 
-        {error && (
+        {/* Dedicated Privacy-Conscious Registration Conflict Notification */}
+        {emailConflict ? (
+          <div className="mb-6 p-5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-slate-900 dark:text-white space-y-3 animate-in fade-in">
+            <div className="flex items-start gap-3">
+              <AlertCircle size={22} className="text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              <div>
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                  This email cannot be used for a new registration.
+                </h2>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
+                  Try signing in to your existing account, use password recovery, or register with another email address.
+                </p>
+                <p className="text-[11px] font-mono text-slate-500 dark:text-slate-400 break-all mt-1">
+                  {email.trim().toLowerCase()}
+                </p>
+              </div>
+            </div>
+
+            <div className="pt-2 border-t border-amber-500/20 grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-semibold">
+              <Link
+                href={`/login?email=${encodeURIComponent(email.trim().toLowerCase())}`}
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-amber-600 hover:bg-amber-700 text-white transition-colors"
+              >
+                <span>Customer Sign In</span>
+                <ArrowRight size={13} />
+              </Link>
+              <Link
+                href="/forgot-password"
+                className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl border border-slate-200 dark:border-white/10 hover:bg-slate-100 dark:hover:bg-white/5 text-slate-700 dark:text-slate-300 transition-colors"
+              >
+                <span>Forgot Password</span>
+              </Link>
+            </div>
+
+            <div className="flex items-center justify-between text-xs pt-1 border-t border-amber-500/10">
+              <button
+                type="button"
+                onClick={() => {
+                  setEmailConflict(false);
+                  setError("");
+                  setEmail("");
+                }}
+                className="text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+              >
+                Try Another Email
+              </button>
+              <Link
+                href="/ayc"
+                className="text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:underline"
+              >
+                Admin Sign In
+              </Link>
+            </div>
+          </div>
+        ) : error ? (
           <div className="mb-6 p-4 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-red-700 dark:text-red-300 text-sm flex items-start gap-2.5">
             <AlertCircle size={18} className="shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
-        )}
+        ) : null}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <HoneypotField value={honeypot} onChange={setHoneypot} />
@@ -190,7 +265,13 @@ export default function SignUpPage() {
                 type="email"
                 required
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value);
+                  if (emailConflict) {
+                    setEmailConflict(false);
+                    setError("");
+                  }
+                }}
                 placeholder="you@example.com"
                 className="w-full pl-10 pr-4 py-3 rounded-xl border border-slate-200 dark:border-white/15 bg-slate-50/50 dark:bg-white/[0.04] text-slate-900 dark:text-white text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
               />
@@ -223,13 +304,13 @@ export default function SignUpPage() {
 
           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 py-1">
             <ShieldCheck size={16} className="text-emerald-500 shrink-0" />
-            <span>Secure encryption & privacy guarantee</span>
+            <span>Secure encryption &amp; privacy guarantee</span>
           </div>
 
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3.5 px-4 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-sm uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+            className="w-full py-3.5 px-4 bg-amber-600 hover:bg-amber-700 text-white font-bold rounded-xl text-sm uppercase tracking-wider shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
           >
             {loading ? (
               <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -242,14 +323,22 @@ export default function SignUpPage() {
           </button>
         </form>
 
-        <div className="mt-8 pt-6 border-t border-slate-100 dark:border-white/10 text-center text-sm text-slate-500 dark:text-slate-400">
-          Already have an account?{" "}
-          <Link
-            href={typeof window !== "undefined" && window.location.search ? `/login${window.location.search}` : "/login"}
-            className="font-bold text-amber-600 dark:text-amber-400 hover:underline"
-          >
-            Sign In
-          </Link>
+        <div className="mt-8 pt-6 border-t border-slate-100 dark:border-white/10 text-center text-sm text-slate-500 dark:text-slate-400 space-y-2">
+          <div>
+            Already have an account?{" "}
+            <Link
+              href={typeof window !== "undefined" && window.location.search ? `/login${window.location.search}` : "/login"}
+              className="font-bold text-amber-600 dark:text-amber-400 hover:underline"
+            >
+              Sign In
+            </Link>
+          </div>
+          <div className="text-xs">
+            Administrator?{" "}
+            <Link href="/ayc" className="font-semibold text-slate-600 dark:text-slate-300 hover:underline">
+              Admin Portal
+            </Link>
+          </div>
         </div>
       </div>
     </div>
