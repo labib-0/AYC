@@ -41,6 +41,7 @@ export interface NavItem {
   exact?: boolean;
   badge?: string;
   permission?: string;
+  requiredPermissions?: string[];
   fallbackPermission?: string;
   fallbackHref?: string;
 }
@@ -54,31 +55,80 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
   {
     title: "OVERVIEW",
     items: [
-      { label: "Dashboard", href: "/ayc/dashboard", icon: LayoutDashboard, exact: true, permission: ADMIN_PERMISSIONS.ANALYTICS_DASHBOARD_VIEW },
+      {
+        label: "Dashboard",
+        href: "/ayc/dashboard",
+        icon: LayoutDashboard,
+        exact: true,
+        permission: ADMIN_PERMISSIONS.ANALYTICS_DASHBOARD_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.ANALYTICS_DASHBOARD_VIEW],
+      },
     ],
   },
   {
     title: "CATALOG",
     items: [
-      { label: "Products", href: "/ayc/products", icon: Package, permission: ADMIN_PERMISSIONS.PRODUCT_VIEW },
+      {
+        label: "Products",
+        href: "/ayc/products",
+        icon: Package,
+        permission: ADMIN_PERMISSIONS.PRODUCT_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.PRODUCT_VIEW],
+      },
       {
         label: "Inventory",
         href: "/ayc/inventory",
         icon: Boxes,
         permission: ADMIN_PERMISSIONS.INVENTORY_VIEW,
-        fallbackPermission: ADMIN_PERMISSIONS.PRODUCT_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.INVENTORY_VIEW],
       },
-      { label: "Categories", href: "/ayc/categories", icon: Layers, permission: ADMIN_PERMISSIONS.CATEGORY_VIEW },
-      { label: "Brands", href: "/ayc/brands", icon: Tag, permission: ADMIN_PERMISSIONS.BRAND_VIEW },
+      {
+        label: "Categories",
+        href: "/ayc/categories",
+        icon: Layers,
+        permission: ADMIN_PERMISSIONS.CATEGORY_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.CATEGORY_VIEW],
+      },
+      {
+        label: "Brands",
+        href: "/ayc/brands",
+        icon: Tag,
+        permission: ADMIN_PERMISSIONS.BRAND_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.BRAND_VIEW],
+      },
     ],
   },
   {
     title: "COMMERCE",
     items: [
-      { label: "Orders", href: "/ayc/orders", icon: ShoppingBag, permission: ADMIN_PERMISSIONS.ORDER_VIEW },
-      { label: "RFQs", href: "/ayc/rfq", icon: FileText, permission: ADMIN_PERMISSIONS.RFQ_VIEW },
-      { label: "POS", href: "/ayc/pos", icon: Store, permission: ADMIN_PERMISSIONS.POS_VIEW },
-      { label: "Customers", href: "/ayc/customers", icon: Users, permission: ADMIN_PERMISSIONS.CUSTOMER_VIEW },
+      {
+        label: "Orders",
+        href: "/ayc/orders",
+        icon: ShoppingBag,
+        permission: ADMIN_PERMISSIONS.ORDER_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.ORDER_VIEW],
+      },
+      {
+        label: "RFQs",
+        href: "/ayc/rfq",
+        icon: FileText,
+        permission: ADMIN_PERMISSIONS.RFQ_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.RFQ_VIEW],
+      },
+      {
+        label: "POS",
+        href: "/ayc/pos",
+        icon: Store,
+        permission: ADMIN_PERMISSIONS.POS_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.POS_VIEW],
+      },
+      {
+        label: "Customers",
+        href: "/ayc/customers",
+        icon: Users,
+        permission: ADMIN_PERMISSIONS.CUSTOMER_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.CUSTOMER_VIEW],
+      },
     ],
   },
   {
@@ -89,13 +139,21 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
         href: "/ayc/marketing",
         icon: Megaphone,
         permission: ADMIN_PERMISSIONS.MARKETING_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.MARKETING_VIEW],
       },
-      { label: "Coupons", href: "/ayc/coupons", icon: Percent, permission: ADMIN_PERMISSIONS.COUPON_VIEW },
+      {
+        label: "Coupons",
+        href: "/ayc/coupons",
+        icon: Percent,
+        permission: ADMIN_PERMISSIONS.COUPON_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.COUPON_VIEW],
+      },
       {
         label: "Coupon Sales",
         href: "/ayc/coupon-sales",
         icon: TrendingUp,
         permission: ADMIN_PERMISSIONS.COUPON_SALES_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.COUPON_SALES_VIEW],
         fallbackPermission: ADMIN_PERMISSIONS.ANALYTICS_SALES_VIEW,
       },
     ],
@@ -103,31 +161,74 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
   {
     title: "STOREFRONT",
     items: [
-      { label: "Homepage", href: "/ayc/homepage", icon: PanelTop, permission: ADMIN_PERMISSIONS.HOMEPAGE_VIEW },
-      { label: "Pages (CMS)", href: "/ayc/pages", icon: LayoutTemplate, permission: ADMIN_PERMISSIONS.PAGE_VIEW },
-      { label: "Form Responses", href: "/ayc/form-submissions", icon: Inbox, permission: ADMIN_PERMISSIONS.PAGE_VIEW },
+      {
+        label: "Homepage",
+        href: "/ayc/homepage",
+        icon: PanelTop,
+        permission: ADMIN_PERMISSIONS.HOMEPAGE_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.HOMEPAGE_VIEW],
+      },
+      {
+        label: "Pages (CMS)",
+        href: "/ayc/pages",
+        icon: LayoutTemplate,
+        permission: ADMIN_PERMISSIONS.PAGE_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.PAGE_VIEW],
+      },
+      {
+        label: "Form Responses",
+        href: "/ayc/form-submissions",
+        icon: Inbox,
+        permission: ADMIN_PERMISSIONS.PAGE_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.PAGE_VIEW],
+      },
     ],
   },
   {
     title: "DOCUMENTS",
     items: [
-      { label: "Commercial Documents", href: "/ayc/documents", icon: Files, permission: ADMIN_PERMISSIONS.DOCUMENT_VIEW },
-      { label: "Document Management", href: "/ayc/document-management", icon: FileCog, permission: ADMIN_PERMISSIONS.DOCUMENT_MANAGE },
+      {
+        label: "Commercial Documents",
+        href: "/ayc/documents",
+        icon: Files,
+        permission: ADMIN_PERMISSIONS.DOCUMENT_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.DOCUMENT_VIEW],
+      },
+      {
+        label: "Document Management",
+        href: "/ayc/document-management",
+        icon: FileCog,
+        permission: ADMIN_PERMISSIONS.DOCUMENT_MANAGE,
+        requiredPermissions: [ADMIN_PERMISSIONS.DOCUMENT_MANAGE],
+      },
     ],
   },
   {
     title: "ADMINISTRATION",
     items: [
-      { label: "Administrators", href: "/ayc/administrators", icon: ShieldCheck, permission: ADMIN_PERMISSIONS.ADMIN_VIEW },
+      {
+        label: "Administrators",
+        href: "/ayc/administrators",
+        icon: ShieldCheck,
+        permission: ADMIN_PERMISSIONS.ADMIN_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.ADMIN_VIEW],
+      },
       {
         label: "Roles & Permissions",
         href: "/ayc/roles",
         icon: KeyRound,
         permission: ADMIN_PERMISSIONS.ROLE_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.ROLE_VIEW],
         fallbackPermission: ADMIN_PERMISSIONS.PERMISSION_VIEW,
         fallbackHref: "/ayc/permissions",
       },
-      { label: "Settings & Config", href: "/ayc/settings", icon: Settings, permission: ADMIN_PERMISSIONS.SETTINGS_VIEW },
+      {
+        label: "Settings & Config",
+        href: "/ayc/settings",
+        icon: Settings,
+        permission: ADMIN_PERMISSIONS.SETTINGS_VIEW,
+        requiredPermissions: [ADMIN_PERMISSIONS.SETTINGS_VIEW],
+      },
     ],
   },
 ];

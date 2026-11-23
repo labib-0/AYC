@@ -162,25 +162,17 @@ export default function AuthModal({
             type: "error",
             text: errMsg,
           });
-        } else if ((res as any)?.requires_verification) {
-          const registeredEmail = (res as any)?.email || identifier.trim();
-          setStatusMessage({
-            type: "success",
-            text: "Account created! Redirecting to email verification...",
-          });
-          setTimeout(() => {
-            onClose();
-            const returnTarget = pathname && pathname !== "/login" && pathname !== "/signup" ? pathname : "/cart?openCheckout=true";
-            router.push(`/auth/verify-email?email=${encodeURIComponent(registeredEmail)}&pending=1&returnUrl=${encodeURIComponent(returnTarget)}`);
-          }, 600);
         } else {
           setStatusMessage({
             type: "success",
             text: "Account created successfully! Welcome to AYAAN CLOTHING.",
           });
+          setFlashToast("success", "Welcome to Ayaan Clothing! Your account is ready.");
           setTimeout(() => {
             onClose();
-          }, 800);
+            const returnTarget = pathname && pathname !== "/login" && pathname !== "/signup" ? pathname : "/dashboard";
+            router.push(returnTarget);
+          }, 600);
         }
       } else if (view === "forgot-password") {
         await authService.forgotPassword(identifier.trim(), {

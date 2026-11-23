@@ -814,22 +814,24 @@ class RbacGranularEnforcementTest extends TestCase
         $resCreate->assertStatus(201);
         $newCouponId = $resCreate->json('data.id');
 
-        // Admin with coupon.deactivate
+        // Admin with coupon.deactivate (must own the coupon per data-scoping invariant)
         $couponDeactivator = $this->createAdminWithPermissions([
             'coupon.view',
             'coupon.edit',
             'coupon.deactivate',
         ], 'Coupon Deactivator');
+        Coupon::where('id', $newCouponId)->update(['commission_owner_user_id' => $couponDeactivator->id]);
 
         $this->actingAs($couponDeactivator, 'sanctum')
             ->patchJson("/api/v1/admin/coupons/{$newCouponId}/deactivate")
             ->assertStatus(200);
 
-        // Admin with coupon.delete
+        // Admin with coupon.delete (must own the coupon per data-scoping invariant)
         $couponDeleter = $this->createAdminWithPermissions([
             'coupon.view',
             'coupon.delete',
         ], 'Coupon Deleter');
+        Coupon::where('id', $newCouponId)->update(['commission_owner_user_id' => $couponDeleter->id]);
 
         $this->actingAs($couponDeleter, 'sanctum')
             ->deleteJson("/api/v1/admin/coupons/{$newCouponId}")

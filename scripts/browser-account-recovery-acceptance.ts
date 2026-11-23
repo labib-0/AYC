@@ -21,7 +21,7 @@ async function runBrowserAcceptanceTests() {
   try {
     const page = await browser.newPage();
     page.on('console', msg => console.log('PAGE LOG:', msg.text()));
-    page.on('pageerror', err => console.log('PAGE ERROR:', err.message));
+    page.on('pageerror', (err: any) => console.log('PAGE ERROR:', err?.message || err));
     page.on('response', res => {
       if (res.url().includes('/auth/')) {
         console.log(`PAGE RESPONSE: ${res.status()} ${res.url()}`);

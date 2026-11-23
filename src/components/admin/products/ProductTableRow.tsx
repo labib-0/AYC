@@ -34,11 +34,11 @@ interface ProductTableRowProps {
   product: B2BProductInput;
   selected: boolean;
   onSelect: (id: string, selected: boolean) => void;
-  onTogglePublish: (product: B2BProductInput) => void;
+  onTogglePublish?: (product: B2BProductInput) => void;
   onToggleStorefrontVisibility?: (product: B2BProductInput) => void;
   onToggleFeatured?: (product: B2BProductInput) => void;
   isPinLoading?: boolean;
-  onDelete: (product: B2BProductInput) => void;
+  onDelete?: (product: B2BProductInput) => void;
   onAdjustStock?: (product: B2BProductInput) => void;
   onViewStockHistory?: (product: B2BProductInput) => void;
   onMarkSoldOut?: (product: B2BProductInput) => void;
@@ -109,9 +109,10 @@ export default function ProductTableRow({
 
   const pathname = usePathname();
   const { can, isSuperAdmin } = useAdminAuth();
-  const canReorder = can("product.edit") || can("product.manage");
-  const canAdjustStock = isSuperAdmin || can("inventory.adjust") || can("product.edit");
-  const canViewHistory = isSuperAdmin || can("inventory.audit") || can("inventory.view") || can("product.view");
+  const canReorder = isSuperAdmin || can("product.edit") || can("product.manage");
+  const canAdjustStock = isSuperAdmin || can("inventory.adjust");
+  const canViewHistory = isSuperAdmin || can("inventory.audit");
+  const canMarkSoldOut = isSuperAdmin || can("product.edit");
   const [menuOpen, setMenuOpen] = useState(initialMenuOpen);
   const [storefrontBase, setStorefrontBase] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -673,7 +674,7 @@ export default function ProductTableRow({
                   </button>
                 )}
 
-                {canAdjustStock && onMarkSoldOut && (
+                {canMarkSoldOut && onMarkSoldOut && (
                   <button
                     type="button"
                     role="menuitem"
@@ -743,7 +744,7 @@ export default function ProductTableRow({
                   </button>
                 )}
 
-                {onToggleStorefrontVisibility && (
+                {(isSuperAdmin || can("product.edit")) && onToggleStorefrontVisibility && (
                   <button
                     type="button"
                     role="menuitem"
@@ -767,7 +768,7 @@ export default function ProductTableRow({
                   </button>
                 )}
 
-                {onToggleFeatured && (
+                {(isSuperAdmin || can("product.edit")) && onToggleFeatured && (
                   <button
                     type="button"
                     role="menuitem"
@@ -795,7 +796,7 @@ export default function ProductTableRow({
                   </button>
                 )}
 
-                {can("product.publish") && (
+                {(isSuperAdmin || can("product.publish")) && onTogglePublish && (
                   <>
                     <div className="h-px bg-border/60 my-1" />
                     <button
@@ -822,7 +823,7 @@ export default function ProductTableRow({
                   </>
                 )}
 
-                {can("product.delete") && (
+                {(isSuperAdmin || can("product.delete")) && onDelete && (
                   <>
                     <div className="h-px bg-border/60 my-1" />
                     <button

@@ -107,9 +107,11 @@ function AdminProductsContent() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { can, isSuperAdmin } = useAdminAuth();
-  const canAdjustStock = isSuperAdmin || can("inventory.adjust") || can("product.edit");
-  const canViewHistory = isSuperAdmin || can("inventory.audit") || can("inventory.view") || can("product.view");
-  const canMarkSoldOut = isSuperAdmin || can("inventory.adjust") || can("product.edit");
+  const canAdjustStock = isSuperAdmin || can("inventory.adjust");
+  const canViewHistory = isSuperAdmin || can("inventory.audit");
+  const canMarkSoldOut = isSuperAdmin || can("product.edit");
+  const canPublish = isSuperAdmin || can("product.publish");
+  const canDeleteOrRestore = isSuperAdmin || can("product.delete") || can("product.restore");
 
   // Read initial status filter from URL if present
   const initialStatusParam = searchParams.get("status");
@@ -1136,16 +1138,18 @@ function AdminProductsContent() {
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            onClick={() => setIsTrashModalOpen(true)}
-            id="btn-view-trashed-products"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer shadow-2xs"
-            title="View soft-deleted products and restore them"
-          >
-            <Trash2 size={13} className="text-destructive/80" />
-            <span>Trash</span>
-          </button>
+          {canDeleteOrRestore && (
+            <button
+              type="button"
+              onClick={() => setIsTrashModalOpen(true)}
+              id="btn-view-trashed-products"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer shadow-2xs"
+              title="View soft-deleted products and restore them"
+            >
+              <Trash2 size={13} className="text-destructive/80" />
+              <span>Trash</span>
+            </button>
+          )}
 
           <PermissionGate permission="product.create">
             <Link
@@ -1226,8 +1230,8 @@ function AdminProductsContent() {
         selectedCount={selectedIds.size}
         onBulkOfferSheet={handleBulkOfferSheet}
         offerSheetLoading={bulkOfferSheetLoading}
-        onBulkPublish={handleBulkPublish}
-        onBulkUnpublish={handleBulkUnpublish}
+        onBulkPublish={canPublish ? handleBulkPublish : undefined}
+        onBulkUnpublish={canPublish ? handleBulkUnpublish : undefined}
         onBulkAdjustStock={canAdjustStock ? handleOpenBulkAdjust : undefined}
         onClearSelection={() => setSelectedIds(new Set())}
       />
@@ -1250,11 +1254,11 @@ function AdminProductsContent() {
         selectedIds={selectedIds}
         onSelect={handleSelect}
         onSelectAll={handleSelectAll}
-        onTogglePublish={handleTogglePublish}
-        onToggleStorefrontVisibility={handleToggleStorefrontVisibility}
-        onToggleFeatured={handleToggleFeatured}
+        onTogglePublish={canPublish ? handleTogglePublish : undefined}
+        onToggleStorefrontVisibility={can("product.edit") ? handleToggleStorefrontVisibility : undefined}
+        onToggleFeatured={can("product.edit") ? handleToggleFeatured : undefined}
         pinningIds={pinningIds}
-        onDelete={(p) => setDeleteTarget(p)}
+        onDelete={canDeleteOrRestore ? (p) => setDeleteTarget(p) : undefined}
         onMarkSoldOut={canMarkSoldOut ? (p) => setSoldOutTarget(p) : undefined}
         onAdjustStock={canAdjustStock ? handleOpenRowAdjust : undefined}
         onViewStockHistory={canViewHistory ? handleOpenRowHistory : undefined}

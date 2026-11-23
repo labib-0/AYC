@@ -346,6 +346,15 @@ class RbacPermissionCatalogSeeder extends Seeder
                     'coupon.sales.view',
                 ],
             ],
+            [
+                'name'        => 'Product Upload',
+                'slug'        => 'product_upload',
+                'description' => 'View product catalog for upload verification without inventory access.',
+                'is_system'   => false,
+                'permissions' => [
+                    'product.view',
+                ],
+            ],
         ];
 
         foreach ($systemRoles as $roleData) {

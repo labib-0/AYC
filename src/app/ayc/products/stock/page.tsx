@@ -56,7 +56,7 @@ function FullPageStockManagementContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { can, isSuperAdmin } = useAdminAuth();
-  const canAdjustStock = isSuperAdmin || can("inventory.adjust") || can("product.edit");
+  const canAdjustStock = isSuperAdmin || can("inventory.adjust");
 
   // ── Reference Data ──
   const [brandsList, setBrandsList] = useState<Array<{ id: string; name: string }>>([]);
@@ -1288,7 +1288,7 @@ function FullPageStockManagementContent() {
 
 export default function AdminStockManagementPage() {
   return (
-    <AdminPageGate anyOf={["inventory.view", "product.view"]} moduleName="Inventory">
+    <AdminPageGate permission="inventory.view" moduleName="Inventory">
       <Suspense fallback={<div className="p-6 text-xs text-muted-foreground">Loading inventory workspace...</div>}>
         <FullPageStockManagementContent />
       </Suspense>

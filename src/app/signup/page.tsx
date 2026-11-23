@@ -9,6 +9,7 @@ import BrandName from "@/components/common/BrandName";
 import { sanitizeRedirectUrl } from "@/lib/safe-redirect";
 import { securityService } from "@/services/security.service";
 import HoneypotField from "@/components/common/HoneypotField";
+import { setFlashToast } from "@/lib/flash-toast";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -104,11 +105,8 @@ export default function SignUpPage() {
         setEmailConflict(false);
         setError(errMsg);
       }
-    } else if ((res as any)?.requires_verification) {
-      const registeredEmail = (res as any)?.email || trimmedEmail;
-      const targetReturn = getRedirectUrl(res.user);
-      router.push(`/auth/verify-email?email=${encodeURIComponent(registeredEmail)}&pending=1&returnUrl=${encodeURIComponent(targetReturn)}`);
     } else {
+      setFlashToast("success", "Welcome to Ayaan Clothing! Your account is ready.");
       router.push(getRedirectUrl(res.user));
     }
   };

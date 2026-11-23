@@ -2695,7 +2695,7 @@ class ProductController extends ApiController
     public function trashed(Request $request): JsonResponse
     {
         $user = $request->user();
-        if ($user && !$this->authorization->can($user, 'product.view')) {
+        if ($user && ! $this->authorization->can($user, 'product.delete') && ! $this->authorization->can($user, 'product.restore')) {
             return $this->forbidden("Forbidden: you do not have permission to view deleted products.");
         }
 

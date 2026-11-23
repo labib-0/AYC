@@ -4,8 +4,8 @@ import { CheckSquare, ArrowUpCircle, ArrowDownCircle, SlidersHorizontal, FileTex
 
 interface ProductBulkActionsProps {
   selectedCount: number;
-  onBulkPublish: () => void;
-  onBulkUnpublish: () => void;
+  onBulkPublish?: () => void;
+  onBulkUnpublish?: () => void;
   onBulkAdjustStock?: () => void;
   onBulkOfferSheet?: () => void;
   onClearSelection: () => void;
@@ -55,23 +55,27 @@ export default function ProductBulkActions({
         </button>
       )}
 
-      <button
-        onClick={onBulkPublish}
-        disabled={loading}
-        className="h-7 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
-      >
-        <ArrowUpCircle size={12} />
-        Publish
-      </button>
+      {onBulkPublish && (
+        <button
+          onClick={onBulkPublish}
+          disabled={loading}
+          className="h-7 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-emerald-600 text-white hover:bg-emerald-700 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+        >
+          <ArrowUpCircle size={12} />
+          Publish
+        </button>
+      )}
 
-      <button
-        onClick={onBulkUnpublish}
-        disabled={loading}
-        className="h-7 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-amber-600 text-white hover:bg-amber-700 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
-      >
-        <ArrowDownCircle size={12} />
-        Unpublish
-      </button>
+      {onBulkUnpublish && (
+        <button
+          onClick={onBulkUnpublish}
+          disabled={loading}
+          className="h-7 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-amber-600 text-white hover:bg-amber-700 transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
+        >
+          <ArrowDownCircle size={12} />
+          Unpublish
+        </button>
+      )}
 
       {onBulkAdjustStock && (
         <button

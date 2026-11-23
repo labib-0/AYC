@@ -12,11 +12,11 @@ interface ProductTableProps {
   selectedIds: Set<string>;
   onSelect: (id: string, selected: boolean) => void;
   onSelectAll: (selected: boolean) => void;
-  onTogglePublish: (product: B2BProductInput) => void;
+  onTogglePublish?: (product: B2BProductInput) => void;
   onToggleStorefrontVisibility?: (product: B2BProductInput) => void;
   onToggleFeatured?: (product: B2BProductInput) => void;
   pinningIds?: Set<string>;
-  onDelete: (product: B2BProductInput) => void;
+  onDelete?: (product: B2BProductInput) => void;
   onAdjustStock?: (product: B2BProductInput) => void;
   onViewStockHistory?: (product: B2BProductInput) => void;
   onMarkSoldOut?: (product: B2BProductInput) => void;

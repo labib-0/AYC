@@ -93,7 +93,7 @@ export class AuthService {
       if (authData?.token) {
         apiClient.setToken(authData.token);
       }
-      if (authData?.user && !authData?.requires_verification) {
+      if (authData?.user) {
         mockStore.setActiveUser(authData.user);
       }
       return authData;

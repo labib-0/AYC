@@ -80,8 +80,11 @@ class AuthController extends ApiController
                 $request->cookie($verificationService->getCookieName())
             );
 
+            $token = $user->createToken('auth_token')->plainTextToken;
+
             $response = $this->success([
                 'user' => $user,
+                'token' => $token,
                 'requires_verification' => true,
                 'email' => $user->email,
             ], 'Registration successful. A verification link has been sent to your email address.', 201);
@@ -101,6 +104,7 @@ class AuthController extends ApiController
         return $this->success([
             'user' => $user,
             'token' => $token,
+            'requires_verification' => false,
         ], 'Registration successful', 201);
     }
 
