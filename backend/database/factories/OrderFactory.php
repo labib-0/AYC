@@ -25,7 +25,7 @@ class OrderFactory extends Factory
             'order_number' => 'AYN-' . date('Ymd') . '-' . strtoupper(Str::random(6)),
             'user_id' => User::factory(),
             'status' => fake()->randomElement(['pending', 'processing', 'shipped', 'delivered', 'cancelled']),
-            'payment_status' => fake()->randomElement(['pending', 'paid', 'refunded']),
+            'payment_status' => fake()->randomElement(['pending', 'paid']),
             'fulfillment_status' => fake()->randomElement(['unfulfilled', 'processing', 'shipped', 'delivered']),
             'currency' => 'USD',
             'subtotal' => $subtotal,

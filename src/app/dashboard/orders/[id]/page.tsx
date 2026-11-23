@@ -419,7 +419,15 @@ export default function CustomerOrderDetailPage({ params }: Props) {
   const paymentPres = getPaymentPresentation(order.payment_status);
   const StatusIcon = statusPres.icon;
   const activeStep = getCanonicalStepIndex(canonicalStatus);
+  const isRefunded =
+    canonicalStatus === "REFUNDED" ||
+    order.payment_status === "refunded" ||
+    order.status === "refunded";
+  const isPartiallyRefunded =
+    order.payment_status === "partially_refunded" ||
+    order.payment_status === "partial_refund";
   const isPendingPayment =
+    !isRefunded &&
     canonicalStatus !== "CANCELLED" &&
     canonicalStatus !== "DELIVERED" &&
     (order.payment_status === "pending" ||
@@ -476,6 +484,24 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                   </span>
                 </>
               )}
+              {isRefunded && (
+                <>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-purple-700 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800/40">
+                    <RotateCcw size={12} className="shrink-0" />
+                    <span>Order Fully Refunded</span>
+                  </span>
+                </>
+              )}
+              {isPartiallyRefunded && !isRefunded && (
+                <>
+                  <span>•</span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-purple-700 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/40 px-2 py-0.5 rounded-md border border-purple-200 dark:border-purple-800/40">
+                    <RotateCcw size={12} className="shrink-0" />
+                    <span>Partially Refunded: ${Number(order.total_refunded || (order.refunds?.reduce((s, r) => s + Number(r.amount), 0) || 0)).toFixed(2)} refunded</span>
+                  </span>
+                </>
+              )}
               {isPendingPayment && (
                 <>
                   <span>•</span>
@@ -510,7 +536,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           <div className="flex items-center gap-2.5">
             <div
               className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                canonicalStatus === "RETURNED"
+                canonicalStatus === "RETURNED" || canonicalStatus === "REFUNDED"
                   ? "bg-purple-500/10 text-purple-600 dark:text-purple-400"
                   : canonicalStatus === "CANCELLED"
                   ? "bg-rose-500/10 text-rose-600 dark:text-rose-400"
@@ -519,7 +545,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                   : "bg-amber-500/10 text-amber-600 dark:text-amber-400"
               }`}
             >
-              {canonicalStatus === "RETURNED" ? (
+              {canonicalStatus === "RETURNED" || canonicalStatus === "REFUNDED" ? (
                 <RotateCcw size={15} />
               ) : canonicalStatus === "CANCELLED" ? (
                 <Ban size={15} />
@@ -534,7 +560,9 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 Canonical Order Lifecycle
               </h2>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {canonicalStatus === "RETURNED"
+                {canonicalStatus === "REFUNDED"
+                  ? "Terminal status · Wholesale order refunded"
+                  : canonicalStatus === "RETURNED"
                   ? "Terminal status · Delivered order returned to warehouse"
                   : canonicalStatus === "CANCELLED"
                   ? "Terminal status · This order has been cancelled"
@@ -553,7 +581,29 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           </span>
         </div>
 
-        {canonicalStatus === "RETURNED" ? (
+        {canonicalStatus === "REFUNDED" ? (
+          /* Dedicated Terminal Refunded State Banner */
+          <div className="rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/50 dark:bg-purple-950/20 p-4 sm:p-5 text-purple-950 dark:text-purple-200">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 rounded-lg bg-purple-100 dark:bg-purple-900/40 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0 mt-0.5">
+                <RotateCcw size={18} />
+              </div>
+              <div className="space-y-1">
+                <h3 className="text-sm font-bold font-heading text-purple-900 dark:text-purple-200">
+                  Wholesale Order Refunded
+                </h3>
+                <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed">
+                  This order has been fully refunded. Your refund remittance and transaction records are summarized below.
+                </p>
+                {Boolean(order.payment_details?.inventory_restored) && (
+                  <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed font-medium">
+                    Merchandise stock has been reconciled and restored to warehouse inventory.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        ) : canonicalStatus === "RETURNED" ? (
           /* Dedicated Terminal Returned State Banner */
           <div className="rounded-xl border border-purple-200 dark:border-purple-900/50 bg-purple-50/50 dark:bg-purple-950/20 p-4 sm:p-5 text-purple-950 dark:text-purple-200">
             <div className="flex items-start gap-3">
@@ -1232,6 +1282,19 @@ export default function CustomerOrderDetailPage({ params }: Props) {
               </div>
             </div>
           </div>
+        ) : isRefunded ? (
+          /* 6.3 FULLY REFUNDED STATE */
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 text-xs space-y-1.5">
+              <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300 font-bold uppercase text-xs">
+                <RotateCcw size={16} />
+                <span>Full Refund Completed</span>
+              </div>
+              <p className="text-slate-600 dark:text-slate-400 text-xs leading-relaxed">
+                This order has been fully refunded. No outstanding balance or payment action is required.
+              </p>
+            </div>
+          </div>
         ) : (
           /* 6.3 PAYMENT PENDING & WIRE INSTRUCTIONS */
           <div className="space-y-4">
@@ -1293,7 +1356,8 @@ export default function CustomerOrderDetailPage({ params }: Props) {
         )}
 
         {/* 6.4 STRUCTURED PAYMENT SUBMISSION FORM */}
-        {(showSubmitForm || order.payment_status === "pending" || order.payment_status === "failed") &&
+        {!isRefunded &&
+          (showSubmitForm || order.payment_status === "pending" || order.payment_status === "failed") &&
           order.payment_status !== "paid" && (
             <form
               onSubmit={handleSubmitPaymentDetails}

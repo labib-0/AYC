@@ -30,6 +30,7 @@ const FILTER_TABS: { key: OrderFilter; label: string }[] = [
   { key: "DELIVERED", label: "Delivered" },
   { key: "CANCELLED", label: "Cancelled" },
   { key: "RETURNED", label: "Returned" },
+  { key: "REFUNDED", label: "Refunded" },
 ];
 
 function formatUSD(amount: number): string {
@@ -71,6 +72,9 @@ function CustomerOrdersContent() {
     }
     if (normalized === "RETURNED") {
       return "RETURNED";
+    }
+    if (normalized === "REFUNDED") {
+      return "REFUNDED";
     }
     return "all";
   }, [statusParam]);
@@ -160,6 +164,7 @@ function CustomerOrdersContent() {
       DELIVERED: 0,
       CANCELLED: 0,
       RETURNED: 0,
+      REFUNDED: 0,
     };
 
     for (const order of orders) {

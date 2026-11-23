@@ -308,9 +308,9 @@ class OrderController extends ApiController
         // Note: Direct transition from pending/confirmed/processing directly to delivered is strictly forbidden.
         // Orders must be dispatched on shipment (Stage 05) before delivery can be confirmed.
         $validTransitions = [
-            'pending' => ['confirmed', 'processing', 'shipped', 'cancelled'],
-            'processing' => ['confirmed', 'shipped', 'cancelled'],
-            'confirmed' => ['processing', 'shipped', 'cancelled'],
+            'pending' => ['confirmed', 'processing', 'shipped', 'cancelled', 'refunded'],
+            'processing' => ['confirmed', 'shipped', 'cancelled', 'refunded'],
+            'confirmed' => ['processing', 'shipped', 'cancelled', 'refunded'],
             'shipped' => ['delivered', 'cancelled', 'refunded'],
             'delivered' => ['returned', 'refunded', 'cancelled'],
             'cancelled' => ['pending'], // Reopen eligible cancelled orders
@@ -1938,10 +1938,11 @@ class OrderController extends ApiController
             'transaction_id' => ['nullable', 'string', 'max:100'],
             'refund_date' => ['nullable', 'date'],
             'reason' => ['required', 'string', 'min:3', 'max:1000'],
-            'status' => ['required', 'string', 'in:completed,manual_recorded,pending,failed'],
+            'status' => ['required', 'string', 'in:completed,manual_recorded,pending,failed,rejected'],
             'proof' => ['nullable', 'file', 'mimes:jpg,jpeg,png,webp,pdf', 'max:5120'],
             'admin_notes' => ['nullable', 'string', 'max:1000'],
             'customer_notes' => ['nullable', 'string', 'max:1000'],
+            'restock_inventory' => ['nullable', 'boolean'],
         ]);
 
         $requestedAmount = round((float) $request->input('amount'), 2);
@@ -2053,11 +2054,20 @@ class OrderController extends ApiController
 
                     if ($newTotalRefunded >= ($effectivePaid - 0.001)) {
                         $lockedOrder->payment_status = 'refunded';
+                        $lockedOrder->status = 'refunded';
                     } else {
-                        $lockedOrder->payment_status = 'partial_refund';
+                        $lockedOrder->payment_status = 'partially_refunded';
                     }
                     $lockedOrder->payment_details = $details;
                     $lockedOrder->save();
+
+                    // Optional stock restoration upon verified refund
+                    if ($request->boolean('restock_inventory')) {
+                        $lockedOrder->restoreInventory(
+                            $admin->id,
+                            "Refund #{$refundRecord->id} processed: stock restored by Admin {$admin->name}. Reason: {$refundRecord->reason}"
+                        );
+                    }
                 }
 
                 // Audit Event

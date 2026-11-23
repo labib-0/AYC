@@ -24,6 +24,7 @@ class Order extends Model
     public const CUSTOMER_STATUS_DELIVERED = 'DELIVERED';
     public const CUSTOMER_STATUS_CANCELLED = 'CANCELLED';
     public const CUSTOMER_STATUS_RETURNED = 'RETURNED';
+    public const CUSTOMER_STATUS_REFUNDED = 'REFUNDED';
 
     protected static function booted(): void
     {
@@ -689,6 +690,11 @@ class Order extends Model
             return self::CUSTOMER_STATUS_RETURNED;
         }
 
+        // 0.5. REFUNDED: Terminal full refund state
+        if ($status === 'refunded' || strtolower((string) $this->payment_status) === 'refunded') {
+            return self::CUSTOMER_STATUS_REFUNDED;
+        }
+
         // 1. CANCELLED: Terminal cancellation state
         if (in_array($status, ['cancelled', 'void', 'canceled'], true)) {
             return self::CUSTOMER_STATUS_CANCELLED;
@@ -851,6 +857,7 @@ class Order extends Model
             self::CUSTOMER_STATUS_DELIVERED => "Your order has been delivered and signed by consignee.",
             self::CUSTOMER_STATUS_CANCELLED => "Your order has been cancelled.",
             self::CUSTOMER_STATUS_RETURNED => "Your delivered order has been returned and processed at warehouse.",
+            self::CUSTOMER_STATUS_REFUNDED => "A refund has been processed for your order.",
         ];
 
         $message = $customMessage ?: ($canonicalMessages[$stage] ?? "Your order status has been updated.");

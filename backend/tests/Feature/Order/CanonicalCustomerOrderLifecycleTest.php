@@ -338,6 +338,8 @@ class CanonicalCustomerOrderLifecycleTest extends TestCase
             Order::CUSTOMER_STATUS_ON_SHIPMENT,
             Order::CUSTOMER_STATUS_DELIVERED,
             Order::CUSTOMER_STATUS_CANCELLED,
+            Order::CUSTOMER_STATUS_RETURNED,
+            Order::CUSTOMER_STATUS_REFUNDED,
         ];
 
         // Create 5 orders covering each lifecycle state

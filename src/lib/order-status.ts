@@ -31,7 +31,8 @@ export type CanonicalCustomerStatus =
   | "ON_SHIPMENT"
   | "DELIVERED"
   | "CANCELLED"
-  | "RETURNED";
+  | "RETURNED"
+  | "REFUNDED";
 
 export type OrderStatusKey =
   | CanonicalCustomerStatus
@@ -128,6 +129,15 @@ const CANONICAL_STATUS_MAP: Record<CanonicalCustomerStatus, OrderStatusPresentat
     iconClass: "text-purple-600 dark:text-purple-400",
     description: "Order has been returned and verified by warehouse.",
   },
+  REFUNDED: {
+    key: "REFUNDED",
+    label: "Refunded",
+    icon: RotateCcw,
+    badgeClass:
+      "bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/50",
+    iconClass: "text-purple-600 dark:text-purple-400",
+    description: "Order has been refunded.",
+  },
 };
 
 /**
@@ -147,7 +157,8 @@ export function getCanonicalCustomerStatus(order: OrderRecord): CanonicalCustome
       raw === "ON_SHIPMENT" ||
       raw === "DELIVERED" ||
       raw === "CANCELLED" ||
-      raw === "RETURNED"
+      raw === "RETURNED" ||
+      raw === "REFUNDED"
     ) {
       return raw as CanonicalCustomerStatus;
     }
@@ -158,6 +169,11 @@ export function getCanonicalCustomerStatus(order: OrderRecord): CanonicalCustome
   const status = String(order.status || "").toLowerCase();
   const payment = String(order.payment_status || "").toLowerCase();
   const paymentMethod = String(order.payment_method || "").toLowerCase();
+
+  // REFUNDED: Terminal full refund state
+  if (["refunded"].includes(status) || ["refunded"].includes(payment)) {
+    return "REFUNDED";
+  }
 
   // RETURNED: Terminal return after delivery
   if (
@@ -296,6 +312,8 @@ export function getCanonicalStepIndex(status: CanonicalCustomerStatus): number {
       return -1;
     case "RETURNED":
       return -2;
+    case "REFUNDED":
+      return -3;
     default:
       return 1;
   }
@@ -327,11 +345,18 @@ export function getPaymentPresentation(paymentStatus: string): PaymentPresentati
         badgeClass:
           "bg-red-50 text-red-700 border border-red-200 dark:bg-red-950/40 dark:text-red-300 dark:border-red-800/50",
       };
+    case "partially_refunded":
+    case "partial_refund":
+      return {
+        label: "Partially Refunded",
+        badgeClass:
+          "bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/50",
+      };
     case "refunded":
       return {
         label: "Refunded",
         badgeClass:
-          "bg-slate-100 text-slate-600 border border-slate-200 dark:bg-white/5 dark:text-slate-400 dark:border-white/10",
+          "bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800/50",
       };
     default:
       return {

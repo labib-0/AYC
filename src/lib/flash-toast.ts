@@ -8,7 +8,7 @@
 
 export interface FlashToast {
   id: string;
-  type: "success" | "error";
+  type: "success" | "error" | "warning" | "info";
   message: string;
   timestamp: number;
 }
@@ -19,7 +19,7 @@ export const FLASH_TOAST_EVENT_NAME = "ayaan:flash_toast";
 /**
  * Stage a flash toast to be displayed on the next page (or current page).
  */
-export function setFlashToast(type: "success" | "error", message: string): FlashToast | null {
+export function setFlashToast(type: "success" | "error" | "warning" | "info", message: string): FlashToast | null {
   if (typeof window === "undefined") return null;
 
   try {
@@ -58,7 +58,7 @@ export function consumeFlashToast(): FlashToast | null {
     sessionStorage.removeItem(FLASH_TOAST_STORAGE_KEY);
 
     const parsed = JSON.parse(raw) as FlashToast;
-    if (parsed && typeof parsed.message === "string" && (parsed.type === "success" || parsed.type === "error")) {
+    if (parsed && typeof parsed.message === "string" && ["success", "error", "warning", "info"].includes(parsed.type)) {
       return parsed;
     }
     return null;

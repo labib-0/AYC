@@ -28,6 +28,7 @@ import {
 import { sanitizeRedirectUrl } from "@/lib/safe-redirect";
 import { securityService } from "@/services/security.service";
 import { authService } from "@/services/auth.service";
+import { setFlashToast } from "@/lib/flash-toast";
 import HoneypotField from "@/components/common/HoneypotField";
 import {
   trackBeginCheckoutConversion,
@@ -222,6 +223,12 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [isSubmitAttempted, setIsSubmitAttempted] = useState(false);
+
+  // Dispatch top-right notification toast and sync inline error
+  const notifyCheckoutError = (message: string) => {
+    setError(message);
+    setFlashToast("error", message);
+  };
 
   // Email Verification States (Strictly Status Checking only — NEVER dispatches or resends email from Checkout)
   const [checkingVerification, setCheckingVerification] = useState(false);
@@ -779,7 +786,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
     if (missingFields.length > 0) {
       const fieldList = missingFields.join(", ");
-      setError(
+      notifyCheckoutError(
         missingFields.length === 1
           ? `Please complete the required field: ${fieldList}.`
           : `Please complete the following required shipping destination fields: ${fieldList}.`
@@ -789,7 +796,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     }
 
     if (items.length === 0) {
-      setError("Your cart is empty.");
+      notifyCheckoutError("Your cart is empty.");
       isSubmittingRef.current = false;
       return;
     }
@@ -806,28 +813,28 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           finalCouponCode = valResult.coupon.code;
           setAppliedCoupon(valResult.coupon);
         } else {
-          setError(`Promo code error: ${valResult.error}`);
+          notifyCheckoutError(`Promo code error: ${valResult.error}`);
           setAppliedCoupon(null);
           setPromoError(valResult.error);
           isSubmittingRef.current = false;
           return;
         }
       } catch {
-        setError("Unable to re-verify promo code eligibility. Please try again.");
+        notifyCheckoutError("Unable to re-verify promo code eligibility. Please try again.");
         isSubmittingRef.current = false;
         return;
       }
     }
 
     if (shippingMode === "aramex" && !aramexEnabled) {
-      setError("Aramex Priority Air Express is currently unavailable. Please select Discuss Directly to proceed.");
+      notifyCheckoutError("Aramex Priority Air Express is currently unavailable. Please select Discuss Directly to proceed.");
       isSubmittingRef.current = false;
       return;
     }
 
     const liveViolations = await revalidateCart();
     if (liveViolations.length > 0) {
-      setError(liveViolations[0].message || "Some items exceed available stock. Please reduce the quantity.");
+      notifyCheckoutError(liveViolations[0].message || "Some items exceed available stock. Please reduce the quantity.");
       isSubmittingRef.current = false;
       return;
     }
@@ -836,7 +843,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
     try {
       if (!user) {
-        setError("Please log in to continue to checkout.");
+        notifyCheckoutError("Please log in to continue to checkout.");
         if (typeof window !== "undefined") {
           sessionStorage.setItem("ayaan_open_checkout", "true");
           sessionStorage.setItem("ayaan_login_notice", "Please log in to continue to checkout.");
@@ -961,7 +968,6 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       }
       setAppliedCoupon(null);
       setPromoInput("");
-      setConfirmedOrder(newOrder);
 
       // Google Ads Purchase Conversion Tracking (Canonical order success state)
       // Destination: AW-18504838697/60nhCPWW56YdEKnc5fdE
@@ -986,9 +992,31 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       } catch (trackErr) {
         console.warn("[Analytics] Non-fatal purchase conversion tracking error:", trackErr);
       }
+
+      // Stage persistent success toast
+      const orderRef = newOrder?.order_number || newOrder?.id || "Order";
+      setFlashToast(
+        "success",
+        `Order #${orderRef} placed successfully! Please review wire transfer instructions below.`
+      );
+
+      // Close modal and clear temporary state
+      if (typeof window !== "undefined") {
+        sessionStorage.removeItem("ayaan_test_confirmed_order");
+      }
+      setConfirmedOrder(null);
+      onClose();
+
+      // Direct post-order navigation flow: Redirect customer immediately to canonical order details view
+      const targetOrderId = newOrder?.id || newOrder?.order_number;
+      if (targetOrderId) {
+        router.push(`/dashboard/orders/${targetOrderId}`);
+      } else {
+        router.push("/dashboard/orders");
+      }
     } catch (err: any) {
       if (err?.status === 401 || err?.isAuthError) {
-        setError("Please log in to continue to checkout.");
+        notifyCheckoutError("Please log in to continue to checkout.");
         if (typeof window !== "undefined") {
           sessionStorage.setItem("ayaan_open_checkout", "true");
           sessionStorage.setItem("ayaan_login_notice", "Please log in to continue to checkout.");
@@ -1005,31 +1033,42 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         const sz = errData?.size && errData.size !== "Assorted" ? ` — Size ${errData.size}` : "";
         const req = errData?.requested_quantity;
         const av = errData?.available_quantity;
-        setError(`Insufficient stock for ${prod}${sz}. Requested: ${req}, Available: ${av}. Please reduce the quantity.`);
+        notifyCheckoutError(`Insufficient stock for ${prod}${sz}. Requested: ${req}, Available: ${av}. Please reduce the quantity.`);
         revalidateCart();
       } else if (err?.data?.error_code === "INVALID_MOQ_MULTIPLE" || errData?.code === "INVALID_MOQ_MULTIPLE") {
         const prod = errData?.product_name || "item";
         const req = errData?.requested_quantity;
         const moq = errData?.moq;
-        setError(`Order quantity for ${prod} (${req} pcs) must be an exact multiple of the MOQ (${moq} pcs).`);
+        notifyCheckoutError(`Order quantity for ${prod} (${req} pcs) must be an exact multiple of the MOQ (${moq} pcs).`);
         revalidateCart();
       } else if (err?.data?.error_code === "BELOW_MOQ" || errData?.code === "BELOW_MOQ") {
         const prod = errData?.product_name || "item";
         const moq = errData?.moq;
-        setError(`Order quantity for ${prod} is below the minimum order quantity (${moq} pcs).`);
+        notifyCheckoutError(`Order quantity for ${prod} is below the minimum order quantity (${moq} pcs).`);
+        revalidateCart();
+      } else if (
+        err?.data?.error_code === "PRICE_CHANGED" ||
+        errData?.code === "PRICE_CHANGED" ||
+        (err?.message && err.message.toLowerCase().includes("price has changed"))
+      ) {
+        notifyCheckoutError("One or more item prices have changed. Your cart has been updated with current prices. Please review before proceeding.");
         revalidateCart();
       } else if (
         err?.data?.error_code === "EMAIL_VERIFICATION_REQUIRED" ||
         err?.error_code === "EMAIL_VERIFICATION_REQUIRED" ||
         (err?.status === 403 && (err?.message?.includes("verification") || err?.data?.message?.includes("verification")))
       ) {
-        setError("Please verify your email address before placing your order. Check your inbox for the verification email. Once your email is verified, return to checkout to continue.");
+        notifyCheckoutError("Please verify your email address before placing your order. Check your inbox for the verification email. Once your email is verified, return to checkout to continue.");
+      } else if (err?.status === 429) {
+        notifyCheckoutError("Too many order requests. Please wait a moment and try again.");
+      } else if (err?.status >= 500) {
+        notifyCheckoutError("The export server encountered a temporary issue. Your cart has been preserved. Please try again shortly.");
       } else {
-        const rawErr = err?.message || "Failed to confirm order. Please try again.";
+        const rawErr = err?.message || err?.data?.message || "Failed to confirm order. Please try again.";
         const displayErr = rawErr.includes("Automated form submission detected")
           ? "Your order submission could not be verified. Please ensure browser autofill is not modifying security fields, or refresh the page and try again."
           : rawErr;
-        setError(displayErr);
+        notifyCheckoutError(displayErr);
       }
     } finally {
       setLoading(false);
