@@ -53,33 +53,41 @@ function getProductLastmod(p: any): Date | undefined {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = getCanonicalBaseUrl();
+  let publicSettings: any = null;
+  try {
+    publicSettings = await siteSettingsService.getPublicSettings();
+  } catch (err) {
+    console.warn("Sitemap public settings fetch notice:", err);
+  }
+
+  const globalCanonical = publicSettings?.seo?.canonical_domain || getCanonicalBaseUrl();
+  const baseUrl = globalCanonical.replace(/\/$/, "");
+
+  // If global search engine indexing is explicitly disabled, do not expose public URLs in sitemap
+  if (publicSettings?.seo?.robots_index === false) {
+    return [];
+  }
 
   // 1. Resolve authoritative timestamps for legal static pages
   let privacyPolicyDate: Date | undefined = undefined;
   let termsConditionsDate: Date | undefined = undefined;
 
-  try {
-    const publicSettings = await siteSettingsService.getPublicSettings();
-    if (publicSettings?.legal_pages && Array.isArray(publicSettings.legal_pages)) {
-      for (const page of publicSettings.legal_pages) {
-        if (!page?.updated_at) continue;
-        const parsed = parseAuthoritativeDate(page.updated_at);
-        if (!parsed) continue;
+  if (publicSettings?.legal_pages && Array.isArray(publicSettings.legal_pages)) {
+    for (const page of publicSettings.legal_pages) {
+      if (!page?.updated_at) continue;
+      const parsed = parseAuthoritativeDate(page.updated_at);
+      if (!parsed) continue;
 
-        if (page.type === "privacy_policy" || (page.url && page.url.includes("privacy-policy"))) {
-          privacyPolicyDate = parsed;
-        } else if (
-          page.type === "terms_conditions" ||
-          page.type === "terms-and-conditions" ||
-          (page.url && page.url.includes("terms-and-conditions"))
-        ) {
-          termsConditionsDate = parsed;
-        }
+      if (page.type === "privacy_policy" || (page.url && page.url.includes("privacy-policy"))) {
+        privacyPolicyDate = parsed;
+      } else if (
+        page.type === "terms_conditions" ||
+        page.type === "terms-and-conditions" ||
+        (page.url && page.url.includes("terms-and-conditions"))
+      ) {
+        termsConditionsDate = parsed;
       }
     }
-  } catch (err) {
-    console.warn("Sitemap legal pages fetch notice:", err);
   }
 
   // 2. Static Core Public Canonical Routes

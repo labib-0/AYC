@@ -11,7 +11,7 @@ import FeaturedProducts from "@/components/home/FeaturedProducts";
 import BrandTrust from "@/components/home/BrandTrust";
 import { siteSettingsService } from "@/services/site-settings.service";
 import { homepageService } from "@/services/homepage.service";
-import { CANONICAL_DOMAIN, SITE_CONFIG } from "@/lib/seo/config";
+import { CANONICAL_DOMAIN, SITE_CONFIG } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 

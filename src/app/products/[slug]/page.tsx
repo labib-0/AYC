@@ -7,7 +7,9 @@ import {
   generateProductJsonLd,
   generateBreadcrumbJsonLd,
   buildProductBreadcrumbs,
+  getAuthoritativeGlobalSeo,
 } from "@/lib/seo";
+import { siteSettingsService } from "@/services/site-settings.service";
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
@@ -18,6 +20,20 @@ export async function generateMetadata({
 }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
 
+  let publicSettings = null;
+  try {
+    publicSettings = await siteSettingsService.getPublicSettings();
+  } catch {
+    publicSettings = null;
+  }
+
+  const globalSeo = getAuthoritativeGlobalSeo(publicSettings);
+  const seoOptions = {
+    globalOgImage: globalSeo.ogImage,
+    globalRobotsIndex: globalSeo.robotsIndex,
+    canonicalDomain: globalSeo.canonicalDomain,
+  };
+
   try {
     const product = await getProductBySlugOrId(slug);
     if (
@@ -26,11 +42,11 @@ export async function generateMetadata({
       product.isHiddenFromStorefront ||
       (product as any).is_hidden_from_storefront
     ) {
-      return generateProductMetadata(null, slug);
+      return generateProductMetadata(null, slug, seoOptions);
     }
-    return generateProductMetadata(product, product.slug || slug);
+    return generateProductMetadata(product, product.slug || slug, seoOptions);
   } catch {
-    return generateProductMetadata(null, slug);
+    return generateProductMetadata(null, slug, seoOptions);
   }
 }
 

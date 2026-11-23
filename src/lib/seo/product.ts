@@ -10,8 +10,8 @@ import { Product } from "@/types";
  * social media crawlers (WhatsApp, Facebook, Twitter/X, LinkedIn, Telegram, etc.)
  * without login, browser cookies, expiring tokens, or localhost/private IP bleed.
  */
-export function resolveAbsolutePublicImageUrl(url?: string | null): string {
-  const defaultFallback = `${getCanonicalBaseUrl()}/og-image.jpg`;
+export function resolveAbsolutePublicImageUrl(url?: string | null, customFallback?: string): string {
+  const defaultFallback = customFallback || `${getCanonicalBaseUrl()}/og-image.jpg`;
   if (!url || typeof url !== "string") {
     return defaultFallback;
   }
@@ -227,10 +227,20 @@ export function getCanonicalProductUrl(
  */
 export function generateProductMetadata(
   product: B2BProductInput | Product | null,
-  slug: string
+  slug: string,
+  options?: {
+    globalOgImage?: string;
+    globalRobotsIndex?: boolean;
+    canonicalDomain?: string;
+  }
 ): Metadata {
+  const canonicalBase = options?.canonicalDomain?.replace(/\/$/, "") || getCanonicalBaseUrl();
   const canonical = getCanonicalProductUrl(product, slug);
-  const fallbackImage = `${getCanonicalBaseUrl()}/og-image.jpg`;
+  const fallbackImage = options?.globalOgImage
+    ? (options.globalOgImage.startsWith("http://") || options.globalOgImage.startsWith("https://")
+        ? options.globalOgImage
+        : `${canonicalBase}${options.globalOgImage.startsWith("/") ? "" : "/"}${options.globalOgImage}`)
+    : `${canonicalBase}/og-image.jpg`;
 
   if (!product) {
     const notFoundTitle = `Product Not Found | ${SITE_CONFIG.name}`;
@@ -278,12 +288,16 @@ export function generateProductMetadata(
 
   // Authoritatively resolve primary product thumbnail using all available fields
   const resolvedThumb = resolveProductThumbnail(product);
-  const primaryImage = resolveAbsolutePublicImageUrl(resolvedThumb);
+  const primaryImage = resolveAbsolutePublicImageUrl(resolvedThumb, fallbackImage);
   const imageAlt = generateProductImageAlt(product, 0);
-  const isFallback = primaryImage.includes("og-image.jpg");
+  const isFallback = primaryImage.includes("og-image.jpg") || primaryImage === fallbackImage;
   const imageWidth = isFallback ? 1200 : 800;
   const imageHeight = isFallback ? 630 : 1000;
   const imageMime = inferImageMimeType(primaryImage);
+
+  const globalIndexAllowed = options?.globalRobotsIndex !== false;
+  const isPublished = product.status !== "draft" && product.status !== "unpublished";
+  const shouldIndex = globalIndexAllowed && isPublished;
 
   return {
     // title: { absolute: ... } ensures root layout's template "%s | Ayaan Clothing" does not duplicate the brand
@@ -318,11 +332,11 @@ export function generateProductMetadata(
       images: [primaryImage],
     },
     robots: {
-      index: product.status !== "draft" && product.status !== "unpublished",
-      follow: true,
+      index: shouldIndex,
+      follow: globalIndexAllowed,
       googleBot: {
-        index: product.status !== "draft" && product.status !== "unpublished",
-        follow: true,
+        index: shouldIndex,
+        follow: globalIndexAllowed,
         "max-image-preview": "large",
         "max-snippet": -1,
       },

@@ -1,9 +1,10 @@
 import { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { cmsPageService } from "@/services/cms-page.service";
+import { siteSettingsService } from "@/services/site-settings.service";
 import CmsPageView from "@/components/cms/CmsPageView";
 import { CmsPage, RESERVED_SLUGS } from "@/types/cms";
-import { canonicalUrl } from "@/lib/seo/config";
+import { generateStorefrontRouteMetadata } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -37,26 +38,27 @@ export async function generateMetadata({
     const description =
       page.meta_description ||
       `Learn more about ${page.title} at Ayaan Clothing, manufacturer and exporter of ready-made garments.`;
-    const pageCanonical = page.canonical_url || canonicalUrl(`/${page.slug}`);
 
-    return {
-      title,
-      description,
-      alternates: {
-        canonical: pageCanonical,
-      },
-      openGraph: {
+    let publicSettings = null;
+    try {
+      publicSettings = await siteSettingsService.getPublicSettings();
+    } catch {
+      publicSettings = null;
+    }
+
+    return generateStorefrontRouteMetadata(
+      {
         title,
         description,
-        url: pageCanonical,
-        type: "website",
-        images: page.og_image_url ? [{ url: page.og_image_url }] : undefined,
+        canonicalPath: page.canonical_url || `/${page.slug}`,
+        ogImage: page.og_image_url || undefined,
+        customRobots: {
+          index: page.is_indexable !== false,
+          follow: page.is_indexable !== false,
+        },
       },
-      robots: {
-        index: page.is_indexable !== false,
-        follow: page.is_indexable !== false,
-      },
-    };
+      publicSettings
+    );
   } catch (err) {
     console.warn(`[SEO] Failed to generate metadata for CMS slug /${slug}:`, err);
     return {};

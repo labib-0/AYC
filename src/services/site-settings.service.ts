@@ -50,6 +50,26 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSiteSettings = {
       url: "/terms-and-conditions",
     },
   ],
+  seo: {
+    meta_title: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
+    meta_description:
+      "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.",
+    og_title: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
+    og_description:
+      "Wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production.",
+    og_image: "/og-image.jpg",
+    canonical_domain: "https://ayaanclothing.com",
+    robots_index: true,
+  },
+  homepage_seo: {
+    meta_title: null,
+    meta_description: null,
+    og_title: null,
+    og_description: null,
+    og_image: null,
+    canonical_url: null,
+    robots_index: true,
+  },
 };
 
 const DEFAULT_LEGAL_PAGES: Record<string, LegalPage> = {

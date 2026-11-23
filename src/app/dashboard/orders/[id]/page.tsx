@@ -713,374 +713,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
         )}
       </div>
 
-      {/* ─── 2.5 PARTIAL DELIVERY INFORMATIVE BANNER ──────────────────────── */}
-      {order.delivery_summary?.is_partially_delivered && canonicalStatus !== "CANCELLED" && (
-        <div className="rounded-2xl border border-sky-200 dark:border-sky-800/50 bg-sky-50/60 dark:bg-sky-950/25 p-5 text-sky-950 dark:text-sky-200 shadow-xs">
-          <div className="flex items-start gap-3.5">
-            <div className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 mt-0.5">
-              <PackageCheck size={20} />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-bold font-heading text-sky-900 dark:text-sky-200">
-                  Partial Shipment Delivered
-                </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-200/70 dark:bg-sky-900/60 text-sky-800 dark:text-sky-300">
-                  {order.delivery_summary.delivered_items} of {order.delivery_summary.total_items} styles delivered
-                  {order.delivery_summary.total_units ? ` (${order.delivery_summary.delivered_units} of ${order.delivery_summary.total_units} pcs)` : ""}
-                </span>
-              </div>
-              <p className="text-xs text-sky-700 dark:text-sky-300 leading-relaxed">
-                Part of your order has arrived at your consignee destination. The remaining {order.delivery_summary.remaining_items} product style(s) are actively in transit.
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ─── 3. PURCHASED PRODUCTS SECTION ─────────────────────────────────── */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5 gap-1.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Package size={15} />
-            </div>
-            <div>
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white font-heading">
-                Purchased Export Products ({order.items?.length || 0} styles)
-              </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Authoritative line item details with locked wholesale prices
-              </p>
-            </div>
-          </div>
-          <span className="text-[11px] text-slate-400 font-medium">
-            Historical contract pricing locked
-          </span>
-        </div>
-
-        <div className="divide-y divide-slate-100 dark:divide-white/5">
-          {order.items && order.items.length > 0 ? (
-            order.items.map((item, idx) => {
-              const breakdown =
-                typeof item.package_breakdown === "string"
-                  ? (() => {
-                      try {
-                        return JSON.parse(item.package_breakdown);
-                      } catch {
-                        return null;
-                      }
-                    })()
-                  : item.package_breakdown;
-
-              return (
-                <div
-                  key={item.id || idx}
-                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
-                >
-                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-                    {/* Thumbnail */}
-                    <div className="w-16 aspect-[3/4] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 shrink-0 p-1 flex items-center justify-center shadow-2xs">
-                      {item.product_image_url ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          src={item.product_image_url}
-                          alt={item.product_name}
-                          className="w-full h-full object-contain"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-slate-300 dark:text-slate-600">
-                          <Package size={22} />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="min-w-0 space-y-1">
-                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate font-heading">
-                        {item.product_name}
-                      </h3>
-                      {item.variant_title && (
-                        <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
-                          {item.variant_title}
-                        </p>
-                      )}
-                      {item.sku && (
-                        <p className="text-xs font-mono text-slate-400">
-                          SKU: {item.sku}
-                        </p>
-                      )}
-
-                      {/* Package assortment tags */}
-                      {Array.isArray(breakdown) && breakdown.length > 0 && (
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
-                          {breakdown.map((bd: any, i: number) => (
-                            <span
-                              key={i}
-                              className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-white/5"
-                            >
-                              {bd.color ? `${bd.color} ` : ""}
-                              {bd.size}: {bd.quantity} pcs
-                            </span>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Line Item Fulfillment & Delivery Tracking Badge */}
-                      {(() => {
-                        const isDelivered =
-                          item.fulfillment_status === "delivered" ||
-                          item.delivery_status === "delivered" ||
-                          Boolean(item.delivered_at);
-                        const isShipped =
-                          !isDelivered &&
-                          (item.fulfillment_status === "shipped" ||
-                            (item.fulfillment_status !== "unfulfilled" &&
-                              (order.status === "shipped" || canonicalStatus === "ON_SHIPMENT")));
-                        const isAwaitingShipment =
-                          !isDelivered &&
-                          !isShipped &&
-                          (order.status === "shipped" ||
-                            order.fulfillment_status === "partial" ||
-                            canonicalStatus === "ON_SHIPMENT");
-
-                        if (isDelivered) {
-                          return (
-                            <div className="pt-1">
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/40">
-                                <CheckCircle2 size={11} className="text-emerald-600 dark:text-emerald-400" />
-                                <span>
-                                  Delivered {item.delivered_at ? `• ${formatOrderDate(item.delivered_at)}` : ""}
-                                </span>
-                              </span>
-                            </div>
-                          );
-                        }
-
-                        if (isShipped) {
-                          return (
-                            <div className="pt-1">
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/40">
-                                <PackageCheck size={11} className="text-sky-600 dark:text-sky-400" />
-                                <span>On Shipment</span>
-                              </span>
-                            </div>
-                          );
-                        }
-
-                        if (isAwaitingShipment) {
-                          return (
-                            <div className="pt-1">
-                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/80 dark:border-white/10">
-                                <Clock size={11} className="text-slate-400" />
-                                <span>Awaiting Dispatch</span>
-                              </span>
-                            </div>
-                          );
-                        }
-
-                        return null;
-                      })()}
-                    </div>
-                  </div>
-
-                  {/* Pricing and quantities - strictly historical contract values */}
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center text-right shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-white/5">
-                    <div className="text-xs text-slate-500 dark:text-slate-400">
-                      <span>{item.quantity} pcs × </span>
-                      <span className="font-semibold text-slate-900 dark:text-white font-mono">
-                        {formatUSD(item.unit_price)}
-                      </span>
-                    </div>
-                    <div className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white">
-                      {formatUSD(item.line_total || item.unit_price * item.quantity)}
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          ) : (
-            <p className="text-xs text-slate-400 py-6 text-center">No product line items found.</p>
-          )}
-        </div>
-      </div>
-
-      {/* ─── 4 & 5. FINANCIAL SUMMARY & CONSIGNEE/SHIPPING (2-COLUMN GRID) ─── */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* 4. CONSIGNEE & SHIPPING DESTINATION */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2.5 pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5">
-              <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <MapPin size={15} />
-              </div>
-              <div>
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white font-heading">
-                  Consignee &amp; Shipping Destination
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Delivery location &amp; export freight arrangement
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-4 text-xs">
-              {/* Consignee Block */}
-              <div className="p-3.5 rounded-xl bg-slate-50/75 dark:bg-slate-800/35 border border-slate-200/70 dark:border-white/5 space-y-1">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                  Consignee Details
-                </span>
-                <p className="font-bold text-slate-900 dark:text-white text-sm font-heading">
-                  {order.shipping_name}
-                </p>
-                {order.shipping_company && (
-                  <p className="text-slate-700 dark:text-slate-300 font-semibold">
-                    {order.shipping_company}
-                  </p>
-                )}
-                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
-                  {order.shipping_address1}
-                  {order.shipping_address2 ? `, ${order.shipping_address2}` : ""}
-                </p>
-                <p className="text-slate-600 dark:text-slate-400 font-medium">
-                  {order.shipping_city}
-                  {order.shipping_region ? `, ${order.shipping_region}` : ""}{" "}
-                  {order.shipping_postal_code}
-                </p>
-                <p className="text-slate-700 dark:text-slate-300 font-bold">
-                  {order.shipping_country_code}
-                </p>
-                {order.shipping_phone && (
-                  <p className="text-slate-500 dark:text-slate-400 pt-1 flex items-center gap-1.5">
-                    <Phone size={11} className="text-slate-400" />
-                    <span>Tel: {order.shipping_phone}</span>
-                  </p>
-                )}
-              </div>
-
-              {/* Shipping Specifications */}
-              <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
-                  <span className="text-slate-500">Method:</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">
-                    {order.shipping_method || "Air Freight Express"}
-                  </span>
-                </div>
-                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
-                  <span className="text-slate-500">Assigned Carrier:</span>
-                  <span className="font-semibold text-slate-900 dark:text-white">
-                    {order.carrier || "DHL / Aramex International"}
-                  </span>
-                </div>
-                {order.shipping_snapshot && (
-                  <>
-                    {order.shipping_snapshot.carton_count != null && (
-                      <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
-                        <span className="text-slate-500">Carton Count:</span>
-                        <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                          {order.shipping_snapshot.carton_count} ctn
-                        </span>
-                      </div>
-                    )}
-                    {order.shipping_snapshot.gross_weight != null && (
-                      <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
-                        <span className="text-slate-500">Gross Weight:</span>
-                        <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                          {order.shipping_snapshot.gross_weight} kg
-                        </span>
-                      </div>
-                    )}
-                    {order.shipping_snapshot.cbm != null && (
-                      <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
-                        <span className="text-slate-500">CBM Volume:</span>
-                        <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                          {order.shipping_snapshot.cbm} m³
-                        </span>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 5. COMMERCIAL FINANCIAL SUMMARY */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between">
-          <div>
-            <div className="flex items-center gap-2.5 pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5">
-              <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                <CreditCard size={15} />
-              </div>
-              <div>
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white font-heading">
-                  Commercial Financial Summary
-                </h2>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Itemized charges, discounts &amp; authoritative settlement total
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5 text-xs">
-              <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
-                <span>FOB Products Subtotal</span>
-                <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                  {formatUSD(order.subtotal)}
-                </span>
-              </div>
-
-              <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
-                <span>Shipping &amp; Freight Charges ({order.carrier || "Export Freight"})</span>
-                <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                  {formatUSD(order.shipping_cost)}
-                </span>
-              </div>
-
-              {Number(order.tax_amount) > 0 && (
-                <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
-                  <span>Export Duties &amp; Taxes</span>
-                  <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                    {formatUSD(order.tax_amount)}
-                  </span>
-                </div>
-              )}
-
-              {Number(order.discount_amount) > 0 && (
-                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium py-1">
-                  <span>
-                    {order.coupon_code || order.promo_code
-                      ? `Discount (${order.coupon_code || order.promo_code})`
-                      : "Volume Discount / Concession"}
-                  </span>
-                  <span className="font-bold font-mono">-{formatUSD(order.discount_amount)}</span>
-                </div>
-              )}
-
-              <div className="pt-3.5 mt-2 border-t-2 border-slate-200 dark:border-white/10 flex justify-between items-baseline">
-                <div>
-                  <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white font-heading block">
-                    Grand Total (USD)
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono">
-                    All prices quoted in USD
-                  </span>
-                </div>
-                <span className="text-xl sm:text-2xl font-black font-mono text-amber-600 dark:text-amber-400">
-                  {formatUSD(order.total_amount)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-6 pt-3 border-t border-slate-100 dark:border-white/5 text-[11px] text-slate-400 flex items-center justify-between">
-            <span>Currency: {order.currency || "USD"}</span>
-            <span>Terms: Wire Transfer (TT)</span>
-          </div>
-        </div>
-      </div>
-
-      {/* ─── 6. PAYMENT & SETTLEMENT DETAILS (PRIMARY ACTIONABLE SECTION) ───── */}
+      {/* ─── 3. PAYMENT & SETTLEMENT DETAILS (PRIMARY ACTIONABLE SECTION) ───── */}
       <div
         className={`bg-white dark:bg-slate-900 border rounded-2xl p-5 sm:p-6 shadow-xs space-y-5 transition-all ${
           isPendingPayment
@@ -1110,7 +743,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           </span>
         </div>
 
-        {/* 6.0 CUSTOMER REFUND SUMMARY CARD */}
+        {/* 3.0 CUSTOMER REFUND SUMMARY CARD */}
         {((order.refunds && order.refunds.length > 0) || Number(order.total_refunded || 0) > 0) && (
           <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 text-xs space-y-3">
             <div className="flex items-center justify-between flex-wrap gap-2">
@@ -1158,7 +791,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           </div>
         )}
 
-        {/* 6.1 CONFIRMED PAID STATE */}
+        {/* 3.1 CONFIRMED PAID STATE */}
         {order.payment_status === "paid" ? (
           <div className="space-y-4">
             <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-200/80 dark:border-emerald-800/40 text-xs space-y-1">
@@ -1226,7 +859,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
             </div>
           </div>
         ) : canonicalStatus === "WAITING_FOR_APPROVAL" || order.payment_status === "payment_submitted" ? (
-          /* 6.2 WAITING FOR APPROVAL STATE */
+          /* 3.2 WAITING FOR APPROVAL STATE */
           <div className="space-y-4">
             <div className="p-4 rounded-xl bg-sky-50 dark:bg-sky-950/20 border border-sky-200/80 dark:border-sky-800/40 text-xs space-y-1">
               <div className="flex items-center gap-2 text-sky-700 dark:text-sky-400 font-bold uppercase text-xs">
@@ -1283,7 +916,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
             </div>
           </div>
         ) : isRefunded ? (
-          /* 6.3 FULLY REFUNDED STATE */
+          /* 3.3 FULLY REFUNDED STATE */
           <div className="space-y-4">
             <div className="p-4 rounded-xl bg-purple-50 dark:bg-purple-950/20 border border-purple-200/80 dark:border-purple-800/40 text-xs space-y-1.5">
               <div className="flex items-center gap-2 text-purple-700 dark:text-purple-300 font-bold uppercase text-xs">
@@ -1296,7 +929,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
             </div>
           </div>
         ) : (
-          /* 6.3 PAYMENT PENDING & WIRE INSTRUCTIONS */
+          /* 3.4 PAYMENT PENDING & WIRE INSTRUCTIONS */
           <div className="space-y-4">
             {order.payment_status === "failed" && (
               <div className="p-4 rounded-xl bg-red-50 dark:bg-red-950/20 border border-red-200/80 dark:border-red-800/40 text-xs space-y-1.5">
@@ -1355,7 +988,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
           </div>
         )}
 
-        {/* 6.4 STRUCTURED PAYMENT SUBMISSION FORM */}
+        {/* 3.5 STRUCTURED PAYMENT SUBMISSION FORM */}
         {!isRefunded &&
           (showSubmitForm || order.payment_status === "pending" || order.payment_status === "failed") &&
           order.payment_status !== "paid" && (
@@ -1619,7 +1252,374 @@ export default function CustomerOrderDetailPage({ params }: Props) {
         )}
       </div>
 
-      {/* ─── 7. COMMERCIAL EXPORT DOCUMENTS ─────────────────────────────────── */}
+      {/* ─── 4. PARTIAL DELIVERY INFORMATIVE BANNER ──────────────────────── */}
+      {order.delivery_summary?.is_partially_delivered && canonicalStatus !== "CANCELLED" && (
+        <div className="rounded-2xl border border-sky-200 dark:border-sky-800/50 bg-sky-50/60 dark:bg-sky-950/25 p-5 text-sky-950 dark:text-sky-200 shadow-xs">
+          <div className="flex items-start gap-3.5">
+            <div className="w-9 h-9 rounded-xl bg-sky-100 dark:bg-sky-900/40 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0 mt-0.5">
+              <PackageCheck size={20} />
+            </div>
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold font-heading text-sky-900 dark:text-sky-200">
+                  Partial Shipment Delivered
+                </h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-sky-200/70 dark:bg-sky-900/60 text-sky-800 dark:text-sky-300">
+                  {order.delivery_summary.delivered_items} of {order.delivery_summary.total_items} styles delivered
+                  {order.delivery_summary.total_units ? ` (${order.delivery_summary.delivered_units} of ${order.delivery_summary.total_units} pcs)` : ""}
+                </span>
+              </div>
+              <p className="text-xs text-sky-700 dark:text-sky-300 leading-relaxed">
+                Part of your order has arrived at your consignee destination. The remaining {order.delivery_summary.remaining_items} product style(s) are actively in transit.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ─── 5. PURCHASED PRODUCTS SECTION ─────────────────────────────────── */}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5 gap-1.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <Package size={15} />
+            </div>
+            <div>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white font-heading">
+                Purchased Export Products ({order.items?.length || 0} styles)
+              </h2>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Authoritative line item details with locked wholesale prices
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] text-slate-400 font-medium">
+            Historical contract pricing locked
+          </span>
+        </div>
+
+        <div className="divide-y divide-slate-100 dark:divide-white/5">
+          {order.items && order.items.length > 0 ? (
+            order.items.map((item, idx) => {
+              const breakdown =
+                typeof item.package_breakdown === "string"
+                  ? (() => {
+                      try {
+                        return JSON.parse(item.package_breakdown);
+                      } catch {
+                        return null;
+                      }
+                    })()
+                  : item.package_breakdown;
+
+              return (
+                <div
+                  key={item.id || idx}
+                  className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 group"
+                >
+                  <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+                    {/* Thumbnail */}
+                    <div className="w-16 aspect-[3/4] rounded-xl overflow-hidden bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-white/10 shrink-0 p-1 flex items-center justify-center shadow-2xs">
+                      {item.product_image_url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.product_image_url}
+                          alt={item.product_name}
+                          className="w-full h-full object-contain"
+                        />
+                      ) : (
+                        <div className="w-full h-full flex items-center justify-center text-slate-300 dark:text-slate-600">
+                          <Package size={22} />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="min-w-0 space-y-1">
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate font-heading">
+                        {item.product_name}
+                      </h3>
+                      {item.variant_title && (
+                        <p className="text-xs text-slate-600 dark:text-slate-300 font-medium">
+                          {item.variant_title}
+                        </p>
+                      )}
+                      {item.sku && (
+                        <p className="text-xs font-mono text-slate-400">
+                          SKU: {item.sku}
+                        </p>
+                      )}
+
+                      {/* Package assortment tags */}
+                      {Array.isArray(breakdown) && breakdown.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {/* eslint-disable-next-line @typescript-eslint/no-explicit-any */}
+                          {breakdown.map((bd: any, i: number) => (
+                            <span
+                              key={i}
+                              className="px-2 py-0.5 rounded-md text-[11px] font-mono bg-slate-100 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 border border-slate-200/60 dark:border-white/5"
+                            >
+                              {bd.color ? `${bd.color} ` : ""}
+                              {bd.size}: {bd.quantity} pcs
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Line Item Fulfillment & Delivery Tracking Badge */}
+                      {(() => {
+                        const isDelivered =
+                          item.fulfillment_status === "delivered" ||
+                          item.delivery_status === "delivered" ||
+                          Boolean(item.delivered_at);
+                        const isShipped =
+                          !isDelivered &&
+                          (item.fulfillment_status === "shipped" ||
+                            (item.fulfillment_status !== "unfulfilled" &&
+                              (order.status === "shipped" || canonicalStatus === "ON_SHIPMENT")));
+                        const isAwaitingShipment =
+                          !isDelivered &&
+                          !isShipped &&
+                          (order.status === "shipped" ||
+                            order.fulfillment_status === "partial" ||
+                            canonicalStatus === "ON_SHIPMENT");
+
+                        if (isDelivered) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/40">
+                                <CheckCircle2 size={11} className="text-emerald-600 dark:text-emerald-400" />
+                                <span>
+                                  Delivered {item.delivered_at ? `• ${formatOrderDate(item.delivered_at)}` : ""}
+                                </span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (isShipped) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 border border-sky-200/80 dark:border-sky-800/40">
+                                <PackageCheck size={11} className="text-sky-600 dark:text-sky-400" />
+                                <span>On Shipment</span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        if (isAwaitingShipment) {
+                          return (
+                            <div className="pt-1">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 border border-slate-200/80 dark:border-white/10">
+                                <Clock size={11} className="text-slate-400" />
+                                <span>Awaiting Dispatch</span>
+                              </span>
+                            </div>
+                          );
+                        }
+
+                        return null;
+                      })()}
+                    </div>
+                  </div>
+
+                  {/* Pricing and quantities - strictly historical contract values */}
+                  <div className="flex sm:flex-col items-center sm:items-end justify-between sm:justify-center text-right shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100 dark:border-white/5">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">
+                      <span>{item.quantity} pcs × </span>
+                      <span className="font-semibold text-slate-900 dark:text-white font-mono">
+                        {formatUSD(item.unit_price)}
+                      </span>
+                    </div>
+                    <div className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white">
+                      {formatUSD(item.line_total || item.unit_price * item.quantity)}
+                    </div>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <p className="text-xs text-slate-400 py-6 text-center">No product line items found.</p>
+          )}
+        </div>
+      </div>
+
+      {/* ─── 6 & 7. CONSIGNEE/SHIPPING & FINANCIAL SUMMARY (2-COLUMN GRID) ─── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* 6. CONSIGNEE & SHIPPING DESTINATION */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-2.5 pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5">
+              <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <MapPin size={15} />
+              </div>
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white font-heading">
+                  Consignee &amp; Shipping Destination
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Delivery location &amp; export freight arrangement
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4 text-xs">
+              {/* Consignee Block */}
+              <div className="p-3.5 rounded-xl bg-slate-50/75 dark:bg-slate-800/35 border border-slate-200/70 dark:border-white/5 space-y-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">
+                  Consignee Details
+                </span>
+                <p className="font-bold text-slate-900 dark:text-white text-sm font-heading">
+                  {order.shipping_name}
+                </p>
+                {order.shipping_company && (
+                  <p className="text-slate-700 dark:text-slate-300 font-semibold">
+                    {order.shipping_company}
+                  </p>
+                )}
+                <p className="text-slate-600 dark:text-slate-400 leading-relaxed">
+                  {order.shipping_address1}
+                  {order.shipping_address2 ? `, ${order.shipping_address2}` : ""}
+                </p>
+                <p className="text-slate-600 dark:text-slate-400 font-medium">
+                  {order.shipping_city}
+                  {order.shipping_region ? `, ${order.shipping_region}` : ""}{" "}
+                  {order.shipping_postal_code}
+                </p>
+                <p className="text-slate-700 dark:text-slate-300 font-bold">
+                  {order.shipping_country_code}
+                </p>
+                {order.shipping_phone && (
+                  <p className="text-slate-500 dark:text-slate-400 pt-1 flex items-center gap-1.5">
+                    <Phone size={11} className="text-slate-400" />
+                    <span>Tel: {order.shipping_phone}</span>
+                  </p>
+                )}
+              </div>
+
+              {/* Shipping Specifications */}
+              <div className="space-y-1.5 text-slate-700 dark:text-slate-300">
+                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
+                  <span className="text-slate-500">Method:</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {order.shipping_method || "Air Freight Express"}
+                  </span>
+                </div>
+                <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
+                  <span className="text-slate-500">Assigned Carrier:</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">
+                    {order.carrier || "DHL / Aramex International"}
+                  </span>
+                </div>
+                {order.shipping_snapshot && (
+                  <>
+                    {order.shipping_snapshot.carton_count != null && (
+                      <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
+                        <span className="text-slate-500">Carton Count:</span>
+                        <span className="font-semibold font-mono text-slate-900 dark:text-white">
+                          {order.shipping_snapshot.carton_count} ctn
+                        </span>
+                      </div>
+                    )}
+                    {order.shipping_snapshot.gross_weight != null && (
+                      <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
+                        <span className="text-slate-500">Gross Weight:</span>
+                        <span className="font-semibold font-mono text-slate-900 dark:text-white">
+                          {order.shipping_snapshot.gross_weight} kg
+                        </span>
+                      </div>
+                    )}
+                    {order.shipping_snapshot.cbm != null && (
+                      <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
+                        <span className="text-slate-500">CBM Volume:</span>
+                        <span className="font-semibold font-mono text-slate-900 dark:text-white">
+                          {order.shipping_snapshot.cbm} m³
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* 7. COMMERCIAL FINANCIAL SUMMARY */}
+        <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col justify-between">
+          <div>
+            <div className="flex items-center gap-2.5 pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5">
+              <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                <CreditCard size={15} />
+              </div>
+              <div>
+                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white font-heading">
+                  Commercial Financial Summary
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Itemized charges, discounts &amp; authoritative settlement total
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 text-xs">
+              <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
+                <span>FOB Products Subtotal</span>
+                <span className="font-semibold font-mono text-slate-900 dark:text-white">
+                  {formatUSD(order.subtotal)}
+                </span>
+              </div>
+
+              <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
+                <span>Shipping &amp; Freight Charges ({order.carrier || "Export Freight"})</span>
+                <span className="font-semibold font-mono text-slate-900 dark:text-white">
+                  {formatUSD(order.shipping_cost)}
+                </span>
+              </div>
+
+              {Number(order.tax_amount) > 0 && (
+                <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
+                  <span>Export Duties &amp; Taxes</span>
+                  <span className="font-semibold font-mono text-slate-900 dark:text-white">
+                    {formatUSD(order.tax_amount)}
+                  </span>
+                </div>
+              )}
+
+              {Number(order.discount_amount) > 0 && (
+                <div className="flex justify-between text-emerald-600 dark:text-emerald-400 font-medium py-1">
+                  <span>
+                    {order.coupon_code || order.promo_code
+                      ? `Discount (${order.coupon_code || order.promo_code})`
+                      : "Volume Discount / Concession"}
+                  </span>
+                  <span className="font-bold font-mono">-{formatUSD(order.discount_amount)}</span>
+                </div>
+              )}
+
+              <div className="pt-3.5 mt-2 border-t-2 border-slate-200 dark:border-white/10 flex justify-between items-baseline">
+                <div>
+                  <span className="text-sm sm:text-base font-bold text-slate-900 dark:text-white font-heading block">
+                    Grand Total (USD)
+                  </span>
+                  <span className="text-[10px] text-slate-400 font-mono">
+                    All prices quoted in USD
+                  </span>
+                </div>
+                <span className="text-xl sm:text-2xl font-black font-mono text-amber-600 dark:text-amber-400">
+                  {formatUSD(order.total_amount)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div className="mt-6 pt-3 border-t border-slate-100 dark:border-white/5 text-[11px] text-slate-400 flex items-center justify-between">
+            <span>Currency: {order.currency || "USD"}</span>
+            <span>Terms: Wire Transfer (TT)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── 8. COMMERCIAL EXPORT DOCUMENTS ─────────────────────────────────── */}
       <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-white/10 rounded-2xl p-5 sm:p-6 shadow-xs">
         <div className="flex items-center justify-between pb-3.5 mb-4 border-b border-slate-100 dark:border-white/5">
           <div className="flex items-center gap-2.5">

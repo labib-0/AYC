@@ -10,7 +10,7 @@ import { SiteSettingsProvider } from "@/lib/SiteSettingsContext";
 import { headers } from "next/headers";
 import StorefrontShell from "@/components/layout/StorefrontShell";
 import GlobalNumberInputWheelGuard from "@/components/common/GlobalNumberInputWheelGuard";
-import { generateOrganizationJsonLd, generateWebSiteJsonLd, SITE_URL } from "@/lib/seo";
+import { generateOrganizationJsonLd, generateWebSiteJsonLd, SITE_URL, generateGlobalRootMetadata } from "@/lib/seo";
 import {
   StorefrontHeadTracking,
   StorefrontBodyTracking,
@@ -34,74 +34,15 @@ const inter = Inter({
 
 const siteUrl = SITE_URL;
 
-export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
-  title: {
-    default: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
-    template: "%s | Ayaan Clothing",
-  },
-  description:
-    "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.",
-  icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/icon-48x48.png", sizes: "48x48", type: "image/png" },
-      { url: "/icon-96x96.png", sizes: "96x96", type: "image/png" },
-      { url: "/icon-192x192.png", sizes: "192x192", type: "image/png" },
-      { url: "/icon-256x256.png", sizes: "256x256", type: "image/png" },
-    ],
-    apple: [
-      { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
-    ],
-    shortcut: "/favicon.ico",
-  },
-  authors: [{ name: "Ayaan Clothing" }],
-  creator: "Ayaan Clothing",
-  publisher: "Ayaan Clothing",
-  formatDetection: {
-    email: false,
-    address: false,
-    telephone: false,
-  },
-  alternates: {
-    canonical: "./",
-  },
-  openGraph: {
-    type: "website",
-    locale: "en_US",
-    url: siteUrl,
-    siteName: "Ayaan Clothing",
-    title: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
-    description:
-      "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.",
-    images: [
-      {
-        url: "/og-image.jpg",
-        width: 1200,
-        height: 630,
-        alt: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
-    description:
-      "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.",
-    images: ["/og-image.jpg"],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
-      index: true,
-      follow: true,
-      "max-video-preview": -1,
-      "max-image-preview": "large",
-      "max-snippet": -1,
-    },
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let publicSettings: PublicSiteSettings | null = null;
+  try {
+    publicSettings = await siteSettingsService.getPublicSettings();
+  } catch (err) {
+    console.warn("Notice: Root layout metadata fetch failed, using fallback:", err);
+  }
+  return generateGlobalRootMetadata(publicSettings);
+}
 
 export default async function RootLayout({
   children,

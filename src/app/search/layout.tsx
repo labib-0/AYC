@@ -1,42 +1,25 @@
 import type { Metadata } from "next";
-import { SITE_CONFIG, absoluteUrl, canonicalUrl } from "@/lib/seo";
+import { generateStorefrontRouteMetadata } from "@/lib/seo";
+import { siteSettingsService } from "@/services/site-settings.service";
 
-export const metadata: Metadata = {
-  title: "Wholesale Apparel Catalog & B2B Sourcing",
-  description:
-    "Explore our complete B2B wholesale clothing catalog from Bangladesh. Ready-made garments, t-shirts, sweaters, hoodies, trousers, and custom apparel manufacturing.",
-  alternates: {
-    canonical: canonicalUrl("/search"),
-  },
-  openGraph: {
-    title: "Wholesale Apparel Catalog & B2B Sourcing | Ayaan Clothing",
-    description:
-      "Explore our complete B2B wholesale clothing catalog from Bangladesh. Ready-made garments, t-shirts, sweaters, hoodies, trousers, and custom apparel manufacturing.",
-    url: canonicalUrl("/search"),
-    siteName: SITE_CONFIG.name,
-    locale: SITE_CONFIG.locale,
-    type: "website",
-    images: [
-      {
-        url: SITE_CONFIG.ogImage,
-        width: 1200,
-        height: 630,
-        alt: "Ayaan Clothing B2B Apparel Catalog",
-      },
-    ],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "Wholesale Apparel Catalog & B2B Sourcing | Ayaan Clothing",
-    description:
-      "Explore our complete B2B wholesale clothing catalog from Bangladesh.",
-    images: [SITE_CONFIG.ogImage],
-  },
-  robots: {
-    index: true,
-    follow: true,
-  },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  let publicSettings = null;
+  try {
+    publicSettings = await siteSettingsService.getPublicSettings();
+  } catch {
+    publicSettings = null;
+  }
+
+  return generateStorefrontRouteMetadata(
+    {
+      title: "Wholesale Apparel Catalog & B2B Sourcing",
+      description:
+        "Explore our complete B2B wholesale clothing catalog from Bangladesh. Ready-made garments, t-shirts, sweaters, hoodies, trousers, and custom apparel manufacturing.",
+      canonicalPath: "/search",
+    },
+    publicSettings
+  );
+}
 
 export default function SearchLayout({
   children,

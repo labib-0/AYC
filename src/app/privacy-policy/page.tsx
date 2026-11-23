@@ -1,14 +1,12 @@
 import { Metadata } from "next";
 import LegalPageContent from "@/components/legal/LegalPageContent";
-import { canonicalUrl } from "@/lib/seo";
+import { generateStorefrontRouteMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = generateStorefrontRouteMetadata({
   title: "Privacy Policy",
   description: "Review our privacy policy, commercial data protection standards, and buyer confidentiality principles.",
-  alternates: {
-    canonical: canonicalUrl("/privacy-policy"),
-  },
-};
+  canonicalPath: "/privacy-policy",
+});
 
 export default function PrivacyPolicyPage() {
   return <LegalPageContent type="privacy_policy" initialTitle="Privacy Policy" />;
