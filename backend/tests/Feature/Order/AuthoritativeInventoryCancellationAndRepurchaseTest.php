@@ -6,6 +6,7 @@ use App\Models\AdminInventoryAdjustment;
 use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderItem;
+use App\Models\OrderStatusEvent;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -687,9 +688,22 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
     }
 
     /**
-     * Scenario 10: After partial restoration, a certified Super Admin physical return
-     * restores the remaining shipped goods successfully.
-     * The key invariant: inventory_partially_restored does NOT block the subsequent return.
+     * Scenario 10: Real HTTP administrative physical-return workflow for partially cancelled orders.
+     * Replaces direct model calls with end-to-end HTTP feature testing against /api/v1/admin/orders/{id}/return.
+     *
+     * Tests all 12 mandatory steps:
+     * 1. Create a mixed shipped/unshipped order.
+     * 2. Cancel the order using the existing admin endpoint.
+     * 3. Verify that only unshipped quantities are restored.
+     * 4. Confirm that the order enters partial-restoration state.
+     * 5. Attempt the physical-return workflow without authorization.
+     * 6. Confirm the request is rejected (403/401).
+     * 7. Attempt certification without explicit physical receipt confirmation.
+     * 8. Confirm the request is rejected (422).
+     * 9. Submit a valid authorized physical-return certification.
+     * 10. Confirm only outstanding shipped quantities are restored.
+     * 11. Confirm previously restored quantities are not added twice.
+     * 12. Confirm the complete inventory reconciliation state and audit trail.
      */
     public function test_scenario_10_physical_return_after_partial_restoration_completes_full_restoration(): void
     {
@@ -709,23 +723,21 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
             'quantity' => 50,
         ]);
 
+        // Step 1: Create a mixed shipped/unshipped order
         $order = Order::factory()->create([
             'user_id' => $this->customer->id,
-            'status' => 'cancelled',
+            'status' => 'processing',
             'fulfillment_status' => 'partially_shipped',
             'payment_status' => 'paid',
             'order_number' => 'ORD-TEST-0010',
             'shipping_name' => 'Full Return Client',
             'payment_details' => [
-                // Simulate state after Scenario 9: partial restoration already done
-                'inventory_decremented' => true,         // shipped goods still unaccounted
-                'inventory_partially_restored' => true,
+                'inventory_decremented' => true,
                 'inventory_warehouse_id' => $this->warehouse->id,
-                // item2 was already restored in a prior call
             ],
         ]);
 
-        // Item 1: shipped (still in transit / returned physically)
+        // Item 1: shipped (40 PCS in transit)
         $item1 = OrderItem::create([
             'order_id' => $order->id,
             'product_id' => $this->product->id,
@@ -737,7 +749,7 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
             'fulfillment_status' => 'shipped',
         ]);
 
-        // Item 2: previously unshipped, already restored — simulate by recording its ID
+        // Item 2: unshipped (25 PCS in warehouse)
         $item2 = OrderItem::create([
             'order_id' => $order->id,
             'product_id' => $this->product->id,
@@ -749,47 +761,89 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
             'fulfillment_status' => 'unfulfilled',
         ]);
 
-        // Add item2 to already-restored list in payment_details
+        $inv1Initial = $this->inventory->fresh()->quantity; // 100
+        $inv2Initial = $inventory2->fresh()->quantity;       // 50
+
+        // Step 2: Cancel order using the existing admin endpoint
+        $cancelResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$order->id}/status", [
+                'status' => 'cancelled',
+                'reason' => 'Customer cancelled remaining portion of partially shipped order',
+            ]);
+        $cancelResponse->assertStatus(200);
+
+        // Step 3: Verify that only unshipped quantities are restored
+        $this->assertEquals($inv2Initial + 25, $inventory2->fresh()->quantity, 'Unshipped item (25 PCS) must be restored');
+        $this->assertEquals($inv1Initial, $this->inventory->fresh()->quantity, 'Shipped item (40 PCS) must NOT be restored yet');
+
+        // Step 4: Confirm that the order enters partial-restoration state
+        $order->refresh();
         $details = $order->payment_details;
-        $details['restored_item_ids'] = [$item2->id];
-        $details['restored_items_count'] = 1;
-        $order->payment_details = $details;
-        $order->save();
+        $this->assertTrue(!empty($details['inventory_partially_restored']), 'Order must have inventory_partially_restored = true');
+        $this->assertTrue(!empty($details['inventory_decremented']), 'inventory_decremented must remain true');
+        $this->assertEmpty($details['inventory_restored'] ?? null, 'inventory_restored must be empty');
+        $this->assertEquals([$item2->id], $details['restored_item_ids']);
 
-        $inv1Before = $this->inventory->fresh()->quantity;    // 100 (shipped goods not yet returned)
-        $inv2Before = $inventory2->fresh()->quantity;          // already reflects prior restoration
+        // Step 5: Attempt the physical-return workflow without authorization
+        $unauthorizedResponse = $this->actingAs($this->customer, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/return", [
+                'reason' => 'Customer trying to trigger return',
+                'confirm_physical_receipt' => true,
+            ]);
 
-        // Super Admin certifies physical receipt → triggers delivered return
-        $result = $order->restoreInventory($this->superAdmin->id,
-            "Physically received returned goods for Order #{$order->order_number}",
-            true // $isDeliveredReturn = true
-        );
+        // Step 6: Confirm the request is rejected
+        $this->assertContains($unauthorizedResponse->status(), [401, 403], 'Unauthorized user must be rejected');
 
-        $this->assertTrue($result, 'restoreInventory must return true on certified physical return');
+        // Step 7: Attempt certification without explicit physical receipt confirmation
+        $unconfirmedResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/return", [
+                'reason' => 'Goods reported at port',
+                'confirm_physical_receipt' => false,
+            ]);
 
-        // Item 1 (shipped, 40 PCS) must now be restored (+40)
-        $this->assertEquals($inv1Before + 40, $this->inventory->fresh()->quantity,
-            'Shipped goods must be restored on certified physical return');
+        // Step 8: Confirm the request is rejected
+        $unconfirmedResponse->assertStatus(422);
 
-        // Item 2 is already-restored and in restored_item_ids — it was skipped by the already-restored guard.
-        // It must NOT be double-restored.
-        $this->assertEquals($inv2Before, $inventory2->fresh()->quantity,
-            'Already-restored item must NOT be double-restored');
+        // Step 9: Submit a valid authorized physical-return certification
+        $certifyResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/return", [
+                'reason' => 'Returned shipment physically received and inspected at warehouse dock',
+                'confirm_physical_receipt' => true,
+                'inventory_disposition' => 'restock_sellable',
+            ]);
+        $certifyResponse->assertStatus(200);
 
+        // Step 10: Confirm only outstanding shipped quantities are restored
+        $this->assertEquals($inv1Initial + 40, $this->inventory->fresh()->quantity, 'Outstanding shipped item (40 PCS) must now be restored');
+
+        // Step 11: Confirm previously restored quantities are not added twice
+        $this->assertEquals($inv2Initial + 25, $inventory2->fresh()->quantity, 'Previously restored item (25 PCS) must not be restored twice');
+
+        // Step 12: Confirm the complete inventory reconciliation state and audit trail
         $order->refresh();
         $finalDetails = $order->payment_details;
+        $this->assertTrue(!empty($finalDetails['inventory_restored']), 'inventory_restored must be true');
+        $this->assertFalse(!empty($finalDetails['inventory_decremented']), 'inventory_decremented must be false');
+        $this->assertEmpty($finalDetails['inventory_partially_restored'] ?? null, 'inventory_partially_restored must be cleared');
+        $this->assertTrue(!empty($finalDetails['physical_return_confirmed']), 'physical_return_confirmed must be true');
+        $this->assertEquals('restock_sellable', $finalDetails['inventory_disposition'] ?? null);
+        $this->assertEquals('cancelled', $order->status, 'Order status must preserve original cancelled status');
+        $this->assertEquals('returned', $order->fulfillment_status, 'Order fulfillment status must be returned');
 
-        // After certified full return, inventory_restored must be true and inventory_decremented false
-        $this->assertTrue(!empty($finalDetails['inventory_restored']),
-            'inventory_restored must be true after certified physical return');
-        $this->assertFalse(!empty($finalDetails['inventory_decremented']),
-            'inventory_decremented must be false after full restoration');
-        $this->assertTrue(!empty($finalDetails['delivered_return_confirmed']),
-            'delivered_return_confirmed must be recorded');
+        // Verify child items marked returned
+        $this->assertEquals('returned', $item1->fresh()->fulfillment_status);
 
-        // inventory_partially_restored must be cleared/unset on full return certification
-        $this->assertEmpty($finalDetails['inventory_partially_restored'] ?? null,
-            'inventory_partially_restored must be cleared after full certified return');
+        // Verify audit event
+        $statusEvent = OrderStatusEvent::where('order_id', $order->id)
+            ->where('event_type', 'physical_return_certified')
+            ->first();
+        $this->assertNotNull($statusEvent, 'physical_return_certified event must be logged');
+
+        // Verify AdminInventoryAdjustment record for item 1 (+40)
+        $adjustment = AdminInventoryAdjustment::where('inventory_id', $this->inventory->id)
+            ->where('adjustment_amount', 40)
+            ->first();
+        $this->assertNotNull($adjustment, 'AdminInventoryAdjustment for +40 must be created');
     }
 
     /**
@@ -1029,5 +1083,392 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
         // No duplicate stock deduction
         $this->assertEquals(100, $this->variant->fresh()->stock,
             'Variant stock must not be changed until new order payment is approved');
+    }
+
+    /**
+     * Scenario 13: Reopening protection for partially restored cancelled orders.
+     *
+     * 1. Fully restored order can be reopened with correct stock reservation.
+     * 2. Partially restored order with shipped goods outstanding cannot be reopened.
+     * 3. No inventory quantities change when the partial reopen is rejected.
+     */
+    public function test_scenario_13_reopening_protection_for_partially_restored_orders(): void
+    {
+        $variant2 = ProductVariant::factory()->create([
+            'product_id' => $this->product->id,
+            'sku' => 'PMB-RDY-BLU-L',
+            'title' => 'Blue / L',
+            'size' => 'L',
+            'color' => 'Blue',
+            'stock' => 80,
+        ]);
+
+        $inventory2 = Inventory::create([
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'warehouse_id' => $this->warehouse->id,
+            'quantity' => 80,
+        ]);
+
+        // Part A: Partially restored order with shipped goods outstanding
+        $partialOrder = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'cancelled',
+            'fulfillment_status' => 'partially_shipped',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0013-PARTIAL',
+            'shipping_name' => 'Partial Reopen Client',
+            'payment_details' => [
+                'inventory_decremented' => true,
+                'inventory_partially_restored' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        $shippedItem = OrderItem::create([
+            'order_id' => $partialOrder->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 30,
+            'unit_price' => 4.00,
+            'line_total' => 120.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        $restoredItem = OrderItem::create([
+            'order_id' => $partialOrder->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $variant2->id,
+            'product_name' => $this->product->name,
+            'quantity' => 20,
+            'unit_price' => 4.00,
+            'line_total' => 80.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $details = $partialOrder->payment_details;
+        $details['restored_item_ids'] = [$restoredItem->id];
+        $partialOrder->payment_details = $details;
+        $partialOrder->save();
+
+        $inv1Before = $this->inventory->fresh()->quantity; // 100
+        $inv2Before = $inventory2->fresh()->quantity;      // 80
+
+        // Attempt 1: Reopen via POST /api/v1/admin/orders/{id}/reopen
+        $reopenResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$partialOrder->id}/reopen", [
+                'reason' => 'Attempting to reopen partially restored order',
+            ]);
+
+        $reopenResponse->assertStatus(422);
+        $this->assertStringContainsString('partially reconciled inventory', $reopenResponse->json('message'));
+
+        // Attempt 2: Reopen via PATCH /api/v1/admin/orders/{id}/status with status: 'pending'
+        $statusReopenResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->patchJson("/api/v1/admin/orders/{$partialOrder->id}/status", [
+                'status' => 'pending',
+                'note' => 'Attempting status update reopen on partially restored order',
+            ]);
+
+        $statusReopenResponse->assertStatus(422);
+        $this->assertStringContainsString('partially reconciled inventory', $statusReopenResponse->json('message'));
+
+        // Requirement 3: No inventory quantities change when the partial reopen is rejected
+        $this->assertEquals($inv1Before, $this->inventory->fresh()->quantity, 'Inventory 1 must not change on rejected reopen');
+        $this->assertEquals($inv2Before, $inventory2->fresh()->quantity, 'Inventory 2 must not change on rejected reopen');
+
+        $partialOrder->refresh();
+        $this->assertEquals('cancelled', $partialOrder->status, 'Order status must remain cancelled');
+
+        // Part B: Fully restored order CAN be reopened with correct stock reservation
+        $fullyRestoredOrder = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'cancelled',
+            'fulfillment_status' => 'cancelled',
+            'payment_status' => 'pending',
+            'order_number' => 'ORD-TEST-0013-FULL',
+            'shipping_name' => 'Fully Restored Reopen Client',
+            'payment_details' => [
+                'inventory_decremented' => false,
+                'inventory_restored' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        OrderItem::create([
+            'order_id' => $fullyRestoredOrder->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 15,
+            'unit_price' => 4.00,
+            'line_total' => 60.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $invBeforeFullReopen = $this->inventory->fresh()->quantity; // 100
+
+        $fullReopenResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$fullyRestoredOrder->id}/reopen", [
+                'reason' => 'Customer confirmed commercial wire slip, reopening order',
+            ]);
+
+        $fullReopenResponse->assertStatus(200);
+
+        // Inventory must be re-reserved (-15)
+        $this->assertEquals($invBeforeFullReopen - 15, $this->inventory->fresh()->quantity);
+
+        $fullyRestoredOrder->refresh();
+        $this->assertEquals('pending', $fullyRestoredOrder->status);
+        $this->assertEquals('unfulfilled', $fullyRestoredOrder->fulfillment_status);
+        $this->assertTrue(!empty($fullyRestoredOrder->payment_details['reopened_at']));
+    }
+
+    /**
+     * Scenario 14: Reopening fully reconciled returns and duplicate deduction prevention.
+     *
+     * 4. A fully reconciled order follows the appropriate existing reopening policy.
+     * 5. Repeated reopening attempts do not duplicate inventory deductions.
+     */
+    public function test_scenario_14_fully_reconciled_return_reopen_prevention_and_idempotency(): void
+    {
+        // Order that was cancelled, had shipped goods, and completed physical return certification
+        $reconciledOrder = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'cancelled',
+            'fulfillment_status' => 'returned',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0014',
+            'shipping_name' => 'Reconciled Return Client',
+            'payment_details' => [
+                'inventory_decremented' => false,
+                'inventory_restored' => true,
+                'physical_return_confirmed' => true,
+                'delivered_return_confirmed' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        OrderItem::create([
+            'order_id' => $reconciledOrder->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 20,
+            'unit_price' => 4.00,
+            'line_total' => 80.00,
+            'fulfillment_status' => 'returned',
+        ]);
+
+        $invBefore = $this->inventory->fresh()->quantity;
+
+        // Reopening an order that has physical_return_confirmed or delivered_return_confirmed must be rejected (422)
+        $reopenResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$reconciledOrder->id}/reopen", [
+                'reason' => 'Attempting to reopen certified returned order',
+            ]);
+
+        $reopenResponse->assertStatus(422);
+        $this->assertStringContainsString('Delivered or returned orders cannot be reopened', $reopenResponse->json('message'));
+
+        // Inventory must remain unchanged
+        $this->assertEquals($invBefore, $this->inventory->fresh()->quantity);
+
+        // Now test requirement 5: Repeated reopening attempts do not duplicate inventory deductions
+        // Using an active pending order that was already reopened
+        $pendingOrder = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'pending',
+            'fulfillment_status' => 'unfulfilled',
+            'payment_status' => 'pending',
+            'order_number' => 'ORD-TEST-0014-PENDING',
+            'shipping_name' => 'Pending Client',
+            'payment_details' => [
+                'inventory_decremented' => true, // Already decremented
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        OrderItem::create([
+            'order_id' => $pendingOrder->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 10,
+            'unit_price' => 4.00,
+            'line_total' => 40.00,
+            'fulfillment_status' => 'unfulfilled',
+        ]);
+
+        $invBeforeSecondReopen = $this->inventory->fresh()->quantity;
+
+        // Reopen attempt on already pending order must fail with 422 (Only cancelled orders can be reopened)
+        $secondReopenResponse = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$pendingOrder->id}/reopen", [
+                'reason' => 'Reopening again',
+            ]);
+
+        $secondReopenResponse->assertStatus(422);
+        $this->assertEquals($invBeforeSecondReopen, $this->inventory->fresh()->quantity, 'Inventory must not be deducted twice');
+    }
+
+    /**
+     * Scenario 15: Physical return with quarantine or inspection disposition does not inflate sellable stock.
+     */
+    public function test_scenario_15_physical_return_quarantine_disposition_does_not_inflate_sellable_stock(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'cancelled',
+            'fulfillment_status' => 'partially_shipped',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0015',
+            'shipping_name' => 'Quarantine Return Client',
+            'payment_details' => [
+                'inventory_decremented' => true,
+                'inventory_partially_restored' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+                'restored_item_ids' => [99999], // Dummy unshipped item already restored
+            ],
+        ]);
+
+        $shippedItem = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 30,
+            'unit_price' => 4.00,
+            'line_total' => 120.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        $invBefore = $this->inventory->fresh()->quantity; // 100
+
+        // Submit physical return certification with quarantine disposition via dedicated endpoint alias
+        $response = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/physical-return", [
+                'reason' => 'Goods arrived water-damaged during ocean transit, held in quarantine',
+                'confirm_physical_receipt' => true,
+                'inventory_disposition' => 'quarantine_damaged',
+            ]);
+
+        $response->assertStatus(200);
+
+        // Sellable inventory must NOT increase (+0, not +30)
+        $this->assertEquals($invBefore, $this->inventory->fresh()->quantity, 'Quarantined goods must not be added to sellable stock');
+
+        // Audit adjustment record must exist with adjustment_amount = 0
+        $adjustment = AdminInventoryAdjustment::where('inventory_id', $this->inventory->id)
+            ->where('reason', 'like', '%quarantine_damaged%')
+            ->first();
+        $this->assertNotNull($adjustment, 'Quarantine inventory adjustment record must be logged');
+        $this->assertEquals(0, $adjustment->adjustment_amount);
+
+        $order->refresh();
+        $this->assertEquals('quarantine_damaged', $order->payment_details['inventory_disposition'] ?? null);
+        $this->assertTrue(!empty($order->payment_details['physical_return_confirmed']));
+        $this->assertEmpty($order->payment_details['inventory_partially_restored'] ?? null);
+
+        // Also test inspection_pending disposition on another partially restored order
+        $order2 = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'cancelled',
+            'fulfillment_status' => 'partially_shipped',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0015-INSPECT',
+            'shipping_name' => 'Inspection Client',
+            'payment_details' => [
+                'inventory_decremented' => true,
+                'inventory_partially_restored' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        OrderItem::create([
+            'order_id' => $order2->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 15,
+            'unit_price' => 4.00,
+            'line_total' => 60.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        $invBeforeInspect = $this->inventory->fresh()->quantity;
+
+        $responseInspect = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order2->id}/return", [
+                'reason' => 'Goods returned for technical quality inspection',
+                'confirm_physical_receipt' => true,
+                'inventory_disposition' => 'inspection_pending',
+            ]);
+
+        $responseInspect->assertStatus(200);
+
+        // Sellable inventory must NOT increase (+0, not +15)
+        $this->assertEquals($invBeforeInspect, $this->inventory->fresh()->quantity, 'Inspection-pending goods must not be added to sellable stock');
+
+        $order2->refresh();
+        $this->assertEquals('inspection_pending', $order2->payment_details['inventory_disposition'] ?? null);
+        $this->assertTrue(!empty($order2->payment_details['physical_return_confirmed']));
+    }
+
+    /**
+     * Scenario 16: Repeated physical return certification is strictly idempotent.
+     */
+    public function test_scenario_16_repeated_physical_return_certification_is_strictly_idempotent(): void
+    {
+        $order = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'status' => 'cancelled',
+            'fulfillment_status' => 'partially_shipped',
+            'payment_status' => 'paid',
+            'order_number' => 'ORD-TEST-0016',
+            'shipping_name' => 'Idempotent Return Client',
+            'payment_details' => [
+                'inventory_decremented' => true,
+                'inventory_partially_restored' => true,
+                'inventory_warehouse_id' => $this->warehouse->id,
+            ],
+        ]);
+
+        $item = OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $this->product->id,
+            'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
+            'quantity' => 20,
+            'unit_price' => 4.00,
+            'line_total' => 80.00,
+            'fulfillment_status' => 'shipped',
+        ]);
+
+        $invBefore = $this->inventory->fresh()->quantity;
+
+        // First certification: restores 20 PCS to warehouse
+        $response1 = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/return", [
+                'reason' => 'First return certification call',
+                'confirm_physical_receipt' => true,
+                'inventory_disposition' => 'restock_sellable',
+            ]);
+        $response1->assertStatus(200);
+
+        $this->assertEquals($invBefore + 20, $this->inventory->fresh()->quantity);
+
+        // Second certification: repeated request must be an idempotent no-op
+        $response2 = $this->actingAs($this->orderAdmin, 'sanctum')
+            ->postJson("/api/v1/admin/orders/{$order->id}/return", [
+                'reason' => 'Repeated return certification call',
+                'confirm_physical_receipt' => true,
+                'inventory_disposition' => 'restock_sellable',
+            ]);
+        $response2->assertStatus(200);
+
+        // Inventory must NOT increase again
+        $this->assertEquals($invBefore + 20, $this->inventory->fresh()->quantity, 'Second call must not duplicate stock restoration');
     }
 }

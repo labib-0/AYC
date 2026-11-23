@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Api\ApiController;
 use App\Http\Resources\Api\V1\OrderResource;
+use App\Models\AdminInventoryAdjustment;
+use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\OrderEmailDispatch;
 use App\Models\OrderItem;
@@ -448,6 +450,37 @@ class OrderController extends ApiController
             return $this->error("Invalid status transition from '{$oldStatus}' to '{$newStatus}'.", 422);
         }
 
+        // Guard against reopening cancelled orders with partially restored inventory or outstanding shipped goods
+        if ($oldStatus === 'cancelled' && $newStatus === 'pending') {
+            $details = is_array($order->payment_details)
+                ? $order->payment_details
+                : (json_decode($order->payment_details, true) ?: []);
+
+            $hasOutstandingShippedGoods = $order->items()
+                ->whereIn('fulfillment_status', ['shipped', 'delivered'])
+                ->where(function ($q) use ($details) {
+                    $restoredIds = $details['restored_item_ids'] ?? [];
+                    if (!empty($restoredIds)) {
+                        $q->whereNotIn('id', $restoredIds);
+                    }
+                })
+                ->exists();
+
+            if (!empty($details['inventory_partially_restored']) || ($hasOutstandingShippedGoods && empty($details['inventory_restored']))) {
+                return $this->error(
+                    "Cannot reopen order #{$order->order_number}: This order has partially reconciled inventory with outstanding shipped goods. Please complete physical-return or inventory-reconciliation handling before reopening.",
+                    422
+                );
+            }
+
+            $isDeliveredOrReturned = $order->fulfillment_status === 'returned'
+                || !empty($details['delivered_return_confirmed'])
+                || !empty($details['physical_return_confirmed']);
+            if ($isDeliveredOrReturned) {
+                return $this->error("Cannot reopen order #{$order->order_number}: Delivered or returned orders cannot be reopened to pending.", 422);
+            }
+        }
+
         // Optional Admin Receipt Attachment during order confirmation / status update
         $adminReceiptPath = null;
 
@@ -545,10 +578,32 @@ class OrderController extends ApiController
                     $updateData['payment_details'] = $details;
                     $lockedOrder->restoreInventory($admin->id, "Post-delivery return: Order #{$lockedOrder->order_number} returned ({$cancellationReason})", true);
                 } elseif ($oldStatus === 'cancelled' && $newStatus === 'pending') {
-                    // Reopening cancelled order: re-reserve inventory if it was previously restored
+                    // Reopening cancelled order: verify eligibility and re-reserve inventory
                     $details = is_array($lockedOrder->payment_details)
                         ? $lockedOrder->payment_details
                         : (json_decode($lockedOrder->payment_details, true) ?: []);
+
+                    $hasOutstandingShippedGoods = $lockedOrder->items()
+                        ->whereIn('fulfillment_status', ['shipped', 'delivered'])
+                        ->where(function ($q) use ($details) {
+                            $restoredIds = $details['restored_item_ids'] ?? [];
+                            if (!empty($restoredIds)) {
+                                $q->whereNotIn('id', $restoredIds);
+                            }
+                        })
+                        ->exists();
+
+                    if (!empty($details['inventory_partially_restored']) || ($hasOutstandingShippedGoods && empty($details['inventory_restored']))) {
+                        throw new \DomainException("Cannot reopen order #{$lockedOrder->order_number}: This order has partially reconciled inventory with outstanding shipped goods. Please complete physical-return or inventory-reconciliation handling before reopening.");
+                    }
+
+                    $isDeliveredOrReturned = $lockedOrder->fulfillment_status === 'returned'
+                        || !empty($details['delivered_return_confirmed'])
+                        || !empty($details['physical_return_confirmed']);
+                    if ($isDeliveredOrReturned) {
+                        throw new \DomainException("Cannot reopen order #{$lockedOrder->order_number}: Delivered or returned orders cannot be reopened to pending.");
+                    }
+
                     $needsStockReservation = !empty($details['inventory_restored']) || empty($details['inventory_decremented']);
                     if ($needsStockReservation) {
                         $lockedOrder->decrementInventory($admin->id, "Order #{$lockedOrder->order_number} reopened from cancelled by Admin {$admin->name}");
@@ -1684,7 +1739,8 @@ class OrderController extends ApiController
 
     /**
      * POST /api/v1/admin/orders/{id}/return
-     * Administrative action to mark an eligible delivered order as Returned.
+     * Administrative action to mark an eligible delivered order as Returned,
+     * or certify physical return for a cancelled order with partially restored inventory.
      */
     public function markReturned(Request $request, int|string $id): JsonResponse
     {
@@ -1704,7 +1760,7 @@ class OrderController extends ApiController
 
         $confirmPhysicalReceipt = filter_var($request->input('confirm_physical_receipt'), FILTER_VALIDATE_BOOLEAN);
         if (!$confirmPhysicalReceipt) {
-            return $this->error("Delivered orders require explicit confirmation that returned goods have been physically received (confirm_physical_receipt: true).", 422);
+            return $this->error("Physical return certification requires explicit confirmation that returned goods have been physically received (confirm_physical_receipt: true).", 422);
         }
 
         $reason = trim((string) $request->input('reason'));
@@ -1721,85 +1777,217 @@ class OrderController extends ApiController
             }
         })->firstOrFail();
 
-        // Check if already returned (prevent duplicate return records)
-        if ($order->status === 'returned' || $order->fulfillment_status === 'returned') {
-            return $this->error("Order #{$order->order_number} has already been marked as Returned.", 422);
-        }
+        $details = is_array($order->payment_details)
+            ? $order->payment_details
+            : (json_decode($order->payment_details, true) ?: []);
 
-        // Only delivered orders are eligible
         $isDelivered = $order->status === 'delivered'
             || $order->fulfillment_status === 'delivered'
             || $order->customer_status === Order::CUSTOMER_STATUS_DELIVERED;
 
-        if (!$isDelivered) {
-            return $this->error("Only delivered orders can be marked as Returned. Current status is '{$order->status}'.", 422);
+        $hasUnreconciledShippedGoods = $order->status === 'cancelled'
+            && $order->items()
+                ->whereIn('fulfillment_status', ['shipped', 'delivered'])
+                ->where(function ($q) use ($details) {
+                    $restoredIds = $details['restored_item_ids'] ?? [];
+                    if (!empty($restoredIds)) {
+                        $q->whereNotIn('id', $restoredIds);
+                    }
+                })
+                ->exists();
+
+        $isCancelledWithPartialRestoration = $order->status === 'cancelled'
+            && (!empty($details['inventory_partially_restored']) || $hasUnreconciledShippedGoods || !empty($details['physical_return_confirmed']));
+
+        if (!$isDelivered && !$isCancelledWithPartialRestoration) {
+            return $this->error("Only delivered orders or cancelled orders with partially restored inventory and outstanding shipped goods are eligible for return certification. Current status is '{$order->status}'.", 422);
         }
 
-        DB::transaction(function () use ($order, $admin, $reason, $disposition) {
-            $lockedOrder = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+        // Idempotency check for cancelled orders: if physical return was already certified, safely return success without mutating state
+        if ($isCancelledWithPartialRestoration && !empty($details['physical_return_confirmed'])) {
+            return $this->success(
+                new OrderResource($order->fresh(['items', 'payments', 'statusEvents', 'refunds'])),
+                "Physical return has already been certified for Order #{$order->order_number} (idempotent no-op)."
+            );
+        }
 
-            if ($lockedOrder->status === 'returned') {
-                throw new \DomainException("Order #{$lockedOrder->order_number} has already been marked as Returned.");
-            }
+        // Delivered orders: check if already returned
+        if ($isDelivered && ($order->status === 'returned' || $order->fulfillment_status === 'returned')) {
+            return $this->error("Order #{$order->order_number} has already been marked as Returned.", 422);
+        }
 
-            // Restore inventory only if verified and disposition is restock_sellable
-            if ($disposition === 'restock_sellable') {
-                $lockedOrder->restoreInventory(
-                    $admin->id,
-                    "Post-delivery return: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
-                    true
-                );
-            }
+        DB::transaction(function () use ($order, $admin, $reason, $disposition, $isCancelledWithPartialRestoration) {
+            $lockedOrder = Order::with('items')->where('id', $order->id)->lockForUpdate()->firstOrFail();
 
             $details = is_array($lockedOrder->payment_details)
                 ? $lockedOrder->payment_details
                 : (json_decode($lockedOrder->payment_details, true) ?: []);
 
-            $details['delivered_return_confirmed'] = true;
-            $details['returned_at'] = now()->toIso8601String();
-            $details['returned_by'] = $admin->id;
-            $details['returned_by_name'] = $admin->name;
-            $details['return_reason'] = $reason;
-            $details['inventory_disposition'] = $disposition;
+            if ($isCancelledWithPartialRestoration) {
+                if (!empty($details['physical_return_confirmed'])) {
+                    return; // Idempotent inside transaction
+                }
 
-            $lockedOrder->update([
-                'status' => 'returned',
-                'fulfillment_status' => 'returned',
-                'payment_details' => $details,
-            ]);
+                // Restore only remaining unreconciled items if restock_sellable
+                if ($disposition === 'restock_sellable') {
+                    $lockedOrder->restoreInventory(
+                        $admin->id,
+                        "Physical return certified: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
+                        true,
+                        'restock_sellable'
+                    );
+                    $details = is_array($lockedOrder->fresh()->payment_details)
+                        ? $lockedOrder->fresh()->payment_details
+                        : (json_decode($lockedOrder->fresh()->payment_details, true) ?: []);
+                } else {
+                    // Quarantine or inspection: do not add to sellable inventory, but record audit trail
+                    $alreadyRestoredIds = $details['restored_item_ids'] ?? [];
+                    $quarantinedIds = [];
+                    foreach ($lockedOrder->items as $item) {
+                        if (in_array($item->id, $alreadyRestoredIds, true)) {
+                            continue;
+                        }
+                        if (in_array($item->fulfillment_status, ['shipped', 'delivered'], true)) {
+                            $quarantinedIds[] = $item->id;
+                            $inv = Inventory::where('product_id', $item->product_id)->first();
+                            if ($inv) {
+                                AdminInventoryAdjustment::create([
+                                    'inventory_id' => $inv->id,
+                                    'admin_user_id' => $admin->id,
+                                    'previous_quantity' => (int) $inv->quantity,
+                                    'adjustment_amount' => 0,
+                                    'resulting_quantity' => (int) $inv->quantity,
+                                    'reason' => "Physical return quarantined ({$disposition}): Order #{$lockedOrder->order_number} by Admin {$admin->name}. Reason: {$reason}",
+                                ]);
+                            }
+                        }
+                    }
 
-            $dispositionMsg = match ($disposition) {
-                'restock_sellable' => 'Inventory disposition: Restocked to sellable warehouse stock.',
-                'quarantine_damaged' => 'Inventory disposition: Damaged/Defective — Quarantined (not added to sellable stock).',
-                'inspection_pending' => 'Inventory disposition: Hold in quarantine pending technical inspection (not added to sellable stock).',
-                default => 'Inventory disposition: Recorded.',
-            };
+                    $allReconciledIds = array_values(array_unique(array_merge($alreadyRestoredIds, $quarantinedIds)));
+                    $details['inventory_decremented'] = false;
+                    $details['inventory_quarantined'] = true;
+                    $details['restored_item_ids'] = $allReconciledIds;
+                    $details['restored_items_count'] = count($allReconciledIds);
+                    unset($details['inventory_partially_restored']);
+                }
 
-            OrderStatusEvent::create([
-                'order_id' => $lockedOrder->id,
-                'user_id' => $admin->id,
-                'event_type' => 'delivered_order_returned',
-                'message' => "Delivered order marked as Returned by Admin {$admin->name}. Physical return confirmed. {$dispositionMsg} Reason: {$reason}",
-            ]);
+                $details['physical_return_confirmed'] = true;
+                $details['physical_return_at'] = now()->toIso8601String();
+                $details['physical_return_by'] = $admin->id;
+                $details['physical_return_by_name'] = $admin->name;
+                $details['physical_return_reason'] = $reason;
+                $details['inventory_disposition'] = $disposition;
 
-            ActivityLogger::log('order.returned', $lockedOrder, [
-                'order_number' => $lockedOrder->order_number,
-                'reason' => $reason,
-                'returned_by' => $admin->id,
-                'inventory_disposition' => $disposition,
-            ], $admin);
+                // Mark child shipped items as returned
+                $lockedOrder->items()->whereIn('fulfillment_status', ['shipped', 'delivered'])->update([
+                    'fulfillment_status' => 'returned',
+                ]);
+
+                // Order status remains 'cancelled', fulfillment status updated to 'returned'
+                $lockedOrder->update([
+                    'fulfillment_status' => 'returned',
+                    'payment_details' => $details,
+                ]);
+
+                $dispositionMsg = match ($disposition) {
+                    'restock_sellable' => 'Inventory disposition: Restocked to sellable warehouse stock.',
+                    'quarantine_damaged' => 'Inventory disposition: Damaged/Defective — Quarantined (not added to sellable stock).',
+                    'inspection_pending' => 'Inventory disposition: Hold in quarantine pending technical inspection (not added to sellable stock).',
+                    default => 'Inventory disposition: Recorded.',
+                };
+
+                OrderStatusEvent::create([
+                    'order_id' => $lockedOrder->id,
+                    'user_id' => $admin->id,
+                    'event_type' => 'physical_return_certified',
+                    'message' => "Physical return of shipped goods certified for cancelled order #{$lockedOrder->order_number} by Admin {$admin->name}. Physical receipt confirmed. {$dispositionMsg} Reason: {$reason}",
+                ]);
+
+                ActivityLogger::log('order.physical_return_certified', $lockedOrder, [
+                    'order_number' => $lockedOrder->order_number,
+                    'reason' => $reason,
+                    'certified_by' => $admin->id,
+                    'inventory_disposition' => $disposition,
+                ], $admin);
+            } else {
+                // Delivered order return
+                if ($lockedOrder->status === 'returned') {
+                    throw new \DomainException("Order #{$lockedOrder->order_number} has already been marked as Returned.");
+                }
+
+                // Restore inventory only if verified and disposition is restock_sellable
+                if ($disposition === 'restock_sellable') {
+                    $lockedOrder->restoreInventory(
+                        $admin->id,
+                        "Post-delivery return: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
+                        true,
+                        'restock_sellable'
+                    );
+                }
+
+                $details = is_array($lockedOrder->fresh()->payment_details)
+                    ? $lockedOrder->fresh()->payment_details
+                    : (json_decode($lockedOrder->fresh()->payment_details, true) ?: []);
+
+                $details['delivered_return_confirmed'] = true;
+                $details['returned_at'] = now()->toIso8601String();
+                $details['returned_by'] = $admin->id;
+                $details['returned_by_name'] = $admin->name;
+                $details['return_reason'] = $reason;
+                $details['inventory_disposition'] = $disposition;
+
+                $lockedOrder->update([
+                    'status' => 'returned',
+                    'fulfillment_status' => 'returned',
+                    'payment_details' => $details,
+                ]);
+
+                $dispositionMsg = match ($disposition) {
+                    'restock_sellable' => 'Inventory disposition: Restocked to sellable warehouse stock.',
+                    'quarantine_damaged' => 'Inventory disposition: Damaged/Defective — Quarantined (not added to sellable stock).',
+                    'inspection_pending' => 'Inventory disposition: Hold in quarantine pending technical inspection (not added to sellable stock).',
+                    default => 'Inventory disposition: Recorded.',
+                };
+
+                OrderStatusEvent::create([
+                    'order_id' => $lockedOrder->id,
+                    'user_id' => $admin->id,
+                    'event_type' => 'delivered_order_returned',
+                    'message' => "Delivered order marked as Returned by Admin {$admin->name}. Physical return confirmed. {$dispositionMsg} Reason: {$reason}",
+                ]);
+
+                ActivityLogger::log('order.returned', $lockedOrder, [
+                    'order_number' => $lockedOrder->order_number,
+                    'reason' => $reason,
+                    'returned_by' => $admin->id,
+                    'inventory_disposition' => $disposition,
+                ], $admin);
+            }
         });
+
+        $successMsg = $isCancelledWithPartialRestoration
+            ? "Physical return certified successfully for cancelled order."
+            : "Order marked as Returned successfully.";
 
         // Notify customer
         $order->notifyCustomerOfLifecycleTransition(
             Order::CUSTOMER_STATUS_RETURNED,
-            "Your delivered order #{$order->order_number} has been returned. Reason: {$reason}"
+            "Your order #{$order->order_number} return has been processed. Reason: {$reason}"
         );
 
         return $this->success(
             new OrderResource($order->fresh(['items', 'payments', 'statusEvents', 'refunds'])),
-            "Order marked as Returned successfully."
+            $successMsg
         );
+    }
+
+    /**
+     * POST /api/v1/admin/orders/{id}/physical-return
+     * Dedicated endpoint alias for physical-return certification.
+     */
+    public function certifyPhysicalReturn(Request $request, int|string $id): JsonResponse
+    {
+        return $this->markReturned($request, $id);
     }
 
     /**
@@ -1840,11 +2028,34 @@ class OrderController extends ApiController
         }
 
         // Eligibility check 3: Cannot reopen if previously delivered or returned
+        $details = is_array($order->payment_details)
+            ? $order->payment_details
+            : (json_decode($order->payment_details, true) ?: []);
+
         $isDeliveredOrReturned = $order->fulfillment_status === 'returned'
-            || !empty($order->payment_details['delivered_return_confirmed'])
+            || !empty($details['delivered_return_confirmed'])
+            || !empty($details['physical_return_confirmed'])
             || $order->status === 'returned';
         if ($isDeliveredOrReturned) {
             return $this->error("Cannot reopen order #{$order->order_number}: Delivered or returned orders cannot be reopened to pending.", 422);
+        }
+
+        // Eligibility check 4: Cannot reopen if partially restored with outstanding shipped goods
+        $hasOutstandingShippedGoods = $order->items()
+            ->whereIn('fulfillment_status', ['shipped', 'delivered'])
+            ->where(function ($q) use ($details) {
+                $restoredIds = $details['restored_item_ids'] ?? [];
+                if (!empty($restoredIds)) {
+                    $q->whereNotIn('id', $restoredIds);
+                }
+            })
+            ->exists();
+
+        if (!empty($details['inventory_partially_restored']) || ($hasOutstandingShippedGoods && empty($details['inventory_restored']))) {
+            return $this->error(
+                "Cannot reopen order #{$order->order_number}: This order has partially reconciled inventory with outstanding shipped goods. Please complete physical-return or inventory-reconciliation handling before reopening.",
+                422
+            );
         }
 
         try {
@@ -1855,31 +2066,53 @@ class OrderController extends ApiController
                     throw new \DomainException("Order #{$lockedOrder->order_number} is no longer in cancelled status.");
                 }
 
-                $details = is_array($lockedOrder->payment_details)
+                $lockedDetails = is_array($lockedOrder->payment_details)
                     ? $lockedOrder->payment_details
                     : (json_decode($lockedOrder->payment_details, true) ?: []);
 
+                $lockedHasOutstanding = $lockedOrder->items()
+                    ->whereIn('fulfillment_status', ['shipped', 'delivered'])
+                    ->where(function ($q) use ($lockedDetails) {
+                        $restoredIds = $lockedDetails['restored_item_ids'] ?? [];
+                        if (!empty($restoredIds)) {
+                            $q->whereNotIn('id', $restoredIds);
+                        }
+                    })
+                    ->exists();
+
+                if (!empty($lockedDetails['inventory_partially_restored']) || ($lockedHasOutstanding && empty($lockedDetails['inventory_restored']))) {
+                    throw new \DomainException("Cannot reopen order #{$lockedOrder->order_number}: This order has partially reconciled inventory with outstanding shipped goods. Please complete physical-return or inventory-reconciliation handling before reopening.");
+                }
+
+                $lockedIsDeliveredOrReturned = $lockedOrder->fulfillment_status === 'returned'
+                    || !empty($lockedDetails['delivered_return_confirmed'])
+                    || !empty($lockedDetails['physical_return_confirmed'])
+                    || $lockedOrder->status === 'returned';
+                if ($lockedIsDeliveredOrReturned) {
+                    throw new \DomainException("Cannot reopen order #{$lockedOrder->order_number}: Delivered or returned orders cannot be reopened to pending.");
+                }
+
                 // Re-reserve inventory if stock was previously restored upon cancellation
-                $needsStockReservation = !empty($details['inventory_restored']) || empty($details['inventory_decremented']);
+                $needsStockReservation = !empty($lockedDetails['inventory_restored']) || empty($lockedDetails['inventory_decremented']);
 
                 if ($needsStockReservation) {
                     $lockedOrder->decrementInventory(
                         $admin->id,
                         "Order #{$lockedOrder->order_number} reopened by Admin {$admin->name}, stock re-reserved"
                     );
-                    $details = is_array($lockedOrder->payment_details)
+                    $lockedDetails = is_array($lockedOrder->payment_details)
                         ? $lockedOrder->payment_details
                         : (json_decode($lockedOrder->payment_details, true) ?: []);
                 }
 
-                $details['reopened_at'] = now()->toIso8601String();
-                $details['reopened_by'] = $admin->id;
-                $details['reopened_by_name'] = $admin->name;
-                $details['reopen_reason'] = $reason;
+                $lockedDetails['reopened_at'] = now()->toIso8601String();
+                $lockedDetails['reopened_by'] = $admin->id;
+                $lockedDetails['reopened_by_name'] = $admin->name;
+                $lockedDetails['reopen_reason'] = $reason;
 
                 $updateData = [
                     'status' => 'pending',
-                    'payment_details' => $details,
+                    'payment_details' => $lockedDetails,
                 ];
 
                 if ($lockedOrder->fulfillment_status === 'cancelled') {

@@ -608,6 +608,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:order.update_status');
         Route::post('/orders/{id}/return', [AdminOrderController::class, 'markReturned'])
             ->middleware('permission:order.update_status');
+        Route::post('/orders/{id}/physical-return', [AdminOrderController::class, 'certifyPhysicalReturn'])
+            ->middleware('permission:order.update_status');
         Route::post('/orders/{id}/reopen', [AdminOrderController::class, 'reopenOrder'])
             ->middleware('permission:order.update_status');
         Route::post('/orders/{id}/refund', [AdminOrderController::class, 'processRefund'])
