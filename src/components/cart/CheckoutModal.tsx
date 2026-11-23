@@ -1664,7 +1664,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               </h3>
 
               {/* Two-option selector: ARAMEX | DISCUSS DIRECTLY */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
 
                 {/* Option 1 — ARAMEX */}
                 <button
@@ -1673,7 +1673,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   data-shipping-mode="aramex"
                   disabled={!aramexEnabled}
                   onClick={() => aramexEnabled && setShippingMode("aramex")}
-                  className={`p-3.5 rounded-xl text-left transition-all relative flex flex-col justify-between ${
+                  className={`p-3.5 rounded-xl text-left transition-all relative flex flex-col justify-between w-full min-w-0 h-full ${
                     !aramexEnabled
                       ? "border border-slate-200 dark:border-white/10 bg-slate-100/60 dark:bg-white/[0.02] text-slate-400 dark:text-slate-500 cursor-not-allowed select-none"
                       : shippingMode === "aramex"
@@ -1682,8 +1682,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   }`}
                 >
                   <div className="w-full space-y-1">
-                    <div className="flex items-center justify-between w-full">
-                      <div className="flex items-center gap-1.5">
+                    <div className="flex items-center justify-between w-full gap-2">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <Plane size={15} className={aramexEnabled && shippingMode === "aramex" ? "text-foreground" : "text-slate-400 dark:text-slate-500"} />
                         <span className={`font-bold text-xs uppercase tracking-wide ${
                           aramexEnabled && shippingMode === "aramex" ? "text-foreground" : "text-slate-400 dark:text-slate-500"
@@ -1692,7 +1692,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                         </span>
                       </div>
                       {!aramexEnabled ? (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-400">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-400 shrink-0">
                           Currently Unavailable
                         </span>
                       ) : shippingMode === "aramex" && (
@@ -1734,18 +1734,18 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   id="shipping-option-manual"
                   data-shipping-mode="manual"
                   onClick={() => setShippingMode("manual")}
-                  className={`p-3.5 rounded-xl text-left transition-all cursor-pointer relative flex flex-col justify-between ${
+                  className={`p-3.5 rounded-xl text-left transition-all cursor-pointer relative flex flex-col justify-between w-full min-w-0 h-full ${
                     shippingMode === "manual"
                       ? "border-2 border-foreground bg-secondary/30"
                       : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10"
                   }`}
                 >
                   <div className="w-full space-y-1.5">
-                    <div className="flex items-center justify-between w-full">
+                    <div className="flex items-center justify-between w-full gap-2">
                       <span className={`font-bold text-xs uppercase tracking-wide ${
                         shippingMode === "manual" ? "text-foreground" : "text-foreground/80"
                       }`}>
-                        Discuss Directly
+                        DISCUSS DIRECTLY
                       </span>
                       {shippingMode === "manual" && <CheckCircle2 size={15} className="text-foreground shrink-0" />}
                     </div>
@@ -1763,9 +1763,9 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#25D366]/10 text-[#25D366] text-[10px] font-bold uppercase tracking-wider hover:bg-[#25D366]/20 transition-colors"
+                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#25D366]/10 text-[#25D366] text-[10px] font-bold uppercase tracking-wider hover:bg-[#25D366]/20 transition-colors shrink-0"
                       >
-                        Inquire
+                        INQUIRE
                       </a>
                     )}
                   </div>
