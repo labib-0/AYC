@@ -16,46 +16,106 @@ import { CANONICAL_DOMAIN, SITE_CONFIG } from "@/lib/seo/config";
 export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
-  let googleVerification: string | null = null;
+  let publicSettings: any = null;
   try {
-    const settings = await siteSettingsService.getPublicSettings(true);
-    googleVerification = settings.google_search_console_verification || null;
+    publicSettings = await siteSettingsService.getPublicSettings(true);
   } catch (err) {
     console.warn("Notice: Homepage metadata fetch failed, using fallback:", err);
   }
 
+  const globalCanonical = publicSettings?.seo?.canonical_domain || CANONICAL_DOMAIN;
+  const canonicalDomain = (globalCanonical ? globalCanonical.replace(/\/$/, "") : CANONICAL_DOMAIN);
+
+  // 1. Meta Title Precedence: Homepage Title -> Global Default Meta Title -> Fallback
+  const resolvedTitle =
+    publicSettings?.homepage_seo?.meta_title?.trim() ||
+    publicSettings?.seo?.meta_title?.trim() ||
+    "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh";
+
+  // 2. Meta Description Precedence: Homepage Description -> Global Default Meta Description -> Fallback
+  const resolvedDescription =
+    publicSettings?.homepage_seo?.meta_description?.trim() ||
+    publicSettings?.seo?.meta_description?.trim() ||
+    "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.";
+
+  // 3. Open Graph Title Precedence: Homepage OG Title -> Homepage Meta Title -> Global OG Title -> Global Meta Title -> Resolved Title
+  const resolvedOgTitle =
+    publicSettings?.homepage_seo?.og_title?.trim() ||
+    publicSettings?.homepage_seo?.meta_title?.trim() ||
+    publicSettings?.seo?.og_title?.trim() ||
+    publicSettings?.seo?.meta_title?.trim() ||
+    resolvedTitle;
+
+  // 4. Open Graph Description Precedence: Homepage OG Description -> Homepage Meta Description -> Global OG Description -> Global Meta Description -> Resolved Description
+  const resolvedOgDescription =
+    publicSettings?.homepage_seo?.og_description?.trim() ||
+    publicSettings?.homepage_seo?.meta_description?.trim() ||
+    publicSettings?.seo?.og_description?.trim() ||
+    publicSettings?.seo?.meta_description?.trim() ||
+    resolvedDescription;
+
+  // 5. Open Graph Image Precedence: Homepage Image Override -> Uploaded Global SEO OG Image -> Application Default /og-image.jpg
+  const rawOgImage =
+    publicSettings?.homepage_seo?.og_image?.trim() ||
+    publicSettings?.seo?.og_image?.trim() ||
+    "/og-image.jpg";
+
+  // Construct absolute public URL for social sharing bots
+  const absoluteOgImage = rawOgImage.startsWith("http://") || rawOgImage.startsWith("https://")
+    ? rawOgImage
+    : `${canonicalDomain}${rawOgImage.startsWith("/") ? "" : "/"}${rawOgImage}`;
+
+  // 6. Canonical URL
+  const resolvedCanonical =
+    publicSettings?.homepage_seo?.canonical_url?.trim() ||
+    canonicalDomain;
+
+  // 7. Robots Indexing: Global indexing restriction is authoritative
+  const globalIndex = publicSettings?.seo?.robots_index !== false;
+  const homepageIndexSetting = publicSettings?.homepage_seo?.robots_index;
+  const effectiveIndex = globalIndex && (homepageIndexSetting !== false);
+
+  const googleVerification = publicSettings?.google_search_console_verification || null;
   const cleanToken = googleVerification ? googleVerification.trim() : null;
 
   return {
-    title: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
-    description:
-      "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.",
+    title: resolvedTitle,
+    description: resolvedDescription,
     alternates: {
-      canonical: CANONICAL_DOMAIN,
+      canonical: resolvedCanonical,
     },
     openGraph: {
       type: "website",
       locale: "en_US",
-      url: CANONICAL_DOMAIN,
+      url: resolvedCanonical,
       siteName: SITE_CONFIG.name,
-      title: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
-      description:
-        "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.",
+      title: resolvedOgTitle,
+      description: resolvedOgDescription,
       images: [
         {
-          url: `${CANONICAL_DOMAIN}/og-image.jpg`,
+          url: absoluteOgImage,
           width: 1200,
           height: 630,
-          alt: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
+          alt: resolvedOgTitle,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: "Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh",
-      description:
-        "Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.",
-      images: [`${CANONICAL_DOMAIN}/og-image.jpg`],
+      title: resolvedOgTitle,
+      description: resolvedOgDescription,
+      images: [absoluteOgImage],
+    },
+    robots: {
+      index: effectiveIndex,
+      follow: effectiveIndex,
+      googleBot: {
+        index: effectiveIndex,
+        follow: effectiveIndex,
+        "max-video-preview": -1,
+        "max-image-preview": "large",
+        "max-snippet": -1,
+      },
     },
     ...(cleanToken ? { verification: { google: cleanToken } } : {}),
   };

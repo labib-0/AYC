@@ -30,11 +30,62 @@ export interface GlobalSeoData {
   seo_og_title: string;
   seo_og_description: string;
   seo_og_image: string;
+  seo_og_image_filename?: string | null;
+  seo_og_image_dimensions?: { width: number; height: number } | null;
+  seo_og_image_size?: number | null;
+  seo_og_image_is_default?: boolean;
   seo_canonical_domain: string;
   seo_robots_index: boolean;
   google_search_console_verification?: string;
   google_tag_head_code?: string;
   google_tag_body_code?: string;
+}
+
+export interface HomepageSeoData {
+  homepage_seo_meta_title: string;
+  homepage_seo_meta_description: string;
+  homepage_seo_og_title: string;
+  homepage_seo_og_description: string;
+  homepage_seo_og_image: string | null;
+  homepage_seo_og_image_filename?: string | null;
+  homepage_seo_og_image_dimensions?: { width: number; height: number } | null;
+  homepage_seo_og_image_size?: number | null;
+  homepage_seo_canonical_url: string;
+  homepage_seo_robots_index: boolean;
+  resolved: {
+    title: string;
+    description: string;
+    og_title: string;
+    og_description: string;
+    og_image: string;
+    canonical_url: string;
+    robots_index: boolean;
+    is_og_image_overridden: boolean;
+    inherited_og_image: string;
+    global_robots_index: boolean;
+  };
+  global_defaults: {
+    meta_title: string;
+    meta_description: string;
+    og_title: string;
+    og_description: string;
+    og_image: string;
+    og_image_filename?: string;
+    og_image_dimensions?: { width: number; height: number } | null;
+    canonical_domain: string;
+    robots_index: boolean;
+  };
+}
+
+export interface OgImageUploadResult {
+  url: string;
+  filename: string;
+  width?: number;
+  height?: number;
+  size?: number;
+  mime?: string;
+  is_default?: boolean;
+  is_overridden?: boolean;
 }
 
 export interface MarketingOverviewData {
@@ -125,5 +176,39 @@ export const marketingService = {
       is_head_configured: Boolean(data?.head_code && data.head_code.trim().length > 0),
       is_body_configured: Boolean(data?.body_code && data.body_code.trim().length > 0),
     };
+  },
+
+  async uploadGlobalOgImage(file: File): Promise<OgImageUploadResult> {
+    const formData = new FormData();
+    formData.append("image", file);
+    const res = await apiClient.post<any>("/admin/marketing/seo/og-image", formData);
+    return res?.data || res;
+  },
+
+  async removeGlobalOgImage(): Promise<{ url: string; filename: string; width: number; height: number; is_default: boolean }> {
+    const res = await apiClient.delete<any>("/admin/marketing/seo/og-image");
+    return res?.data || res;
+  },
+
+  async getHomepageSeoSettings(): Promise<HomepageSeoData> {
+    const res = await apiClient.get<any>("/admin/marketing/homepage-seo");
+    return res?.data || res;
+  },
+
+  async updateHomepageSeoSettings(data: Partial<HomepageSeoData>): Promise<HomepageSeoData> {
+    const res = await apiClient.put<any>("/admin/marketing/homepage-seo", data);
+    return res?.data || res;
+  },
+
+  async uploadHomepageOgImage(file: File): Promise<OgImageUploadResult> {
+    const formData = new FormData();
+    formData.append("image", file);
+    const res = await apiClient.post<any>("/admin/marketing/homepage-seo/og-image", formData);
+    return res?.data || res;
+  },
+
+  async removeHomepageOgImage(): Promise<{ url: string; is_overridden: boolean; inherited_og_image: string }> {
+    const res = await apiClient.delete<any>("/admin/marketing/homepage-seo/og-image");
+    return res?.data || res;
   },
 };

@@ -13,6 +13,8 @@ use App\Services\Seo\GoogleVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class MarketingController extends Controller
 {
@@ -101,6 +103,12 @@ class MarketingController extends Controller
             ], 403);
         }
 
+        $ogImage = SystemSetting::get('seo_og_image', '/og-image.jpg');
+        $ogDimensions = SystemSetting::get('seo_og_image_dimensions', null);
+        if (is_string($ogDimensions)) {
+            $ogDimensions = json_decode($ogDimensions, true);
+        }
+
         return response()->json([
             'status' => 'success',
             'data' => [
@@ -108,7 +116,11 @@ class MarketingController extends Controller
                 'seo_meta_description' => SystemSetting::get('seo_meta_description', 'Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.'),
                 'seo_og_title' => SystemSetting::get('seo_og_title', 'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh'),
                 'seo_og_description' => SystemSetting::get('seo_og_description', 'Wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production.'),
-                'seo_og_image' => SystemSetting::get('seo_og_image', '/og-image.jpg'),
+                'seo_og_image' => $ogImage,
+                'seo_og_image_filename' => SystemSetting::get('seo_og_image_filename', 'og-image.jpg'),
+                'seo_og_image_dimensions' => $ogDimensions,
+                'seo_og_image_size' => SystemSetting::get('seo_og_image_size', null),
+                'seo_og_image_is_default' => ($ogImage === '/og-image.jpg' || empty($ogImage)),
                 'seo_canonical_domain' => SystemSetting::get('seo_canonical_domain', 'https://ayaanclothing.com'),
                 'seo_robots_index' => filter_var(SystemSetting::get('seo_robots_index', 'true'), FILTER_VALIDATE_BOOLEAN),
                 'google_search_console_verification' => SystemSetting::get('google_search_console_verification', ''),
@@ -356,5 +368,416 @@ class MarketingController extends Controller
             ],
             'message' => 'Google tracking tags updated successfully.',
         ]);
+    }
+
+    /**
+     * POST /api/v1/admin/marketing/seo/og-image
+     * Uploads and stores the website-wide default Open Graph image.
+     */
+    public function uploadGlobalOgImage(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$this->authorization->can($user, 'marketing.manage')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Forbidden: you do not have permission to upload Global SEO images.',
+            ], 403);
+        }
+
+        $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:10240'],
+        ], [
+            'image.required' => 'Please select an image file to upload.',
+            'image.image' => 'The uploaded file must be an image (JPEG, PNG, WebP).',
+            'image.mimes' => 'Supported image formats are JPG, JPEG, PNG, and WebP.',
+            'image.max' => 'The image file size must not exceed 10 MB.',
+        ]);
+
+        $file = $request->file('image');
+        $imageInfo = @getimagesize($file->getRealPath());
+        if (!$imageInfo) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The uploaded file is corrupted or not a valid image.',
+                'errors' => ['image' => ['The file content could not be verified as a valid image.']],
+            ], 422);
+        }
+
+        $width = $imageInfo[0] ?? null;
+        $height = $imageInfo[1] ?? null;
+        $mime = $imageInfo['mime'] ?? $file->getMimeType();
+        $originalFilename = $file->getClientOriginalName();
+        $filesize = $file->getSize();
+
+        $extension = $file->getClientOriginalExtension() ?: 'jpg';
+        $storedFilename = 'global-og-' . time() . '-' . Str::random(10) . '.' . strtolower($extension);
+        $relativePath = 'seo/' . $storedFilename;
+
+        Storage::disk('public')->putFileAs('seo', $file, $storedFilename);
+
+        if (!Storage::disk('public')->exists($relativePath)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Failed to store the uploaded image.',
+            ], 500);
+        }
+
+        $publicUrl = '/storage/' . $relativePath;
+        $previousImage = SystemSetting::get('seo_og_image');
+        SystemSetting::set('seo_og_image', $publicUrl, 'string', 'seo');
+        SystemSetting::set('seo_og_image_filename', $originalFilename, 'string', 'seo');
+        SystemSetting::set('seo_og_image_dimensions', ['width' => $width, 'height' => $height], 'json', 'seo');
+        SystemSetting::set('seo_og_image_size', $filesize, 'integer', 'seo');
+
+        // Delete previous global custom image if it exists and is managed
+        $this->deleteManagedSeoFile($previousImage);
+
+        Cache::forget('site_settings_public');
+        Cache::forget('homepage_config');
+
+        ActivityLogger::log('marketing.global_og_image_uploaded', null, [
+            'admin_id' => $user?->id,
+            'filename' => $originalFilename,
+            'dimensions' => "{$width}x{$height}",
+            'url' => $publicUrl,
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Default Open Graph image uploaded successfully.',
+            'data' => [
+                'url' => $publicUrl,
+                'filename' => $originalFilename,
+                'width' => $width,
+                'height' => $height,
+                'size' => $filesize,
+                'mime' => $mime,
+                'is_default' => false,
+            ],
+        ]);
+    }
+
+    /**
+     * DELETE /api/v1/admin/marketing/seo/og-image
+     * Removes the custom uploaded Global OG image and restores the application default.
+     */
+    public function removeGlobalOgImage(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$this->authorization->can($user, 'marketing.manage')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Forbidden: you do not have permission to remove Global SEO images.',
+            ], 403);
+        }
+
+        $previousImage = SystemSetting::get('seo_og_image');
+        SystemSetting::set('seo_og_image', '/og-image.jpg', 'string', 'seo');
+        SystemSetting::set('seo_og_image_filename', 'og-image.jpg', 'string', 'seo');
+        SystemSetting::set('seo_og_image_dimensions', ['width' => 1200, 'height' => 630], 'json', 'seo');
+        SystemSetting::set('seo_og_image_size', null, 'integer', 'seo');
+
+        $this->deleteManagedSeoFile($previousImage);
+
+        Cache::forget('site_settings_public');
+        Cache::forget('homepage_config');
+
+        ActivityLogger::log('marketing.global_og_image_removed', null, [
+            'admin_id' => $user?->id,
+            'fallback' => '/og-image.jpg',
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Default Open Graph image reset to application default (/og-image.jpg).',
+            'data' => [
+                'url' => '/og-image.jpg',
+                'filename' => 'og-image.jpg',
+                'width' => 1200,
+                'height' => 630,
+                'is_default' => true,
+            ],
+        ]);
+    }
+
+    /**
+     * GET /api/v1/admin/marketing/homepage-seo
+     * Retrieves dedicated Homepage SEO configuration and resolved metadata.
+     */
+    public function getHomepageSeoSettings(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$this->authorization->can($user, 'marketing.view')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Forbidden: you do not have permission to view Homepage SEO settings.',
+            ], 403);
+        }
+
+        $resolved = SystemSetting::getResolvedHomepageSeo();
+        $hpOgDimensions = SystemSetting::get('homepage_seo_og_image_dimensions');
+        if (is_string($hpOgDimensions)) {
+            $hpOgDimensions = json_decode($hpOgDimensions, true);
+        }
+
+        $globalOgDimensions = SystemSetting::get('seo_og_image_dimensions');
+        if (is_string($globalOgDimensions)) {
+            $globalOgDimensions = json_decode($globalOgDimensions, true);
+        }
+
+        $globalOgImage = SystemSetting::get('seo_og_image', '/og-image.jpg');
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'homepage_seo_meta_title' => SystemSetting::get('homepage_seo_meta_title', ''),
+                'homepage_seo_meta_description' => SystemSetting::get('homepage_seo_meta_description', ''),
+                'homepage_seo_og_title' => SystemSetting::get('homepage_seo_og_title', ''),
+                'homepage_seo_og_description' => SystemSetting::get('homepage_seo_og_description', ''),
+                'homepage_seo_og_image' => SystemSetting::get('homepage_seo_og_image', null),
+                'homepage_seo_og_image_filename' => SystemSetting::get('homepage_seo_og_image_filename', null),
+                'homepage_seo_og_image_dimensions' => $hpOgDimensions,
+                'homepage_seo_og_image_size' => SystemSetting::get('homepage_seo_og_image_size', null),
+                'homepage_seo_canonical_url' => SystemSetting::get('homepage_seo_canonical_url', ''),
+                'homepage_seo_robots_index' => SystemSetting::get('homepage_seo_robots_index') !== null
+                    ? filter_var(SystemSetting::get('homepage_seo_robots_index'), FILTER_VALIDATE_BOOLEAN)
+                    : true,
+                
+                // Effective resolved metadata
+                'resolved' => $resolved,
+                'global_defaults' => [
+                    'meta_title' => SystemSetting::get('seo_meta_title', 'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh'),
+                    'meta_description' => SystemSetting::get('seo_meta_description', 'Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.'),
+                    'og_title' => SystemSetting::get('seo_og_title', 'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh'),
+                    'og_description' => SystemSetting::get('seo_og_description', 'Wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production.'),
+                    'og_image' => $globalOgImage,
+                    'og_image_filename' => SystemSetting::get('seo_og_image_filename', 'og-image.jpg'),
+                    'og_image_dimensions' => $globalOgDimensions,
+                    'canonical_domain' => SystemSetting::get('seo_canonical_domain', 'https://ayaanclothing.com'),
+                    'robots_index' => filter_var(SystemSetting::get('seo_robots_index', 'true'), FILTER_VALIDATE_BOOLEAN),
+                ],
+            ],
+            'message' => 'Homepage SEO settings retrieved successfully.',
+        ]);
+    }
+
+    /**
+     * PUT /api/v1/admin/marketing/homepage-seo
+     * Updates dedicated Homepage SEO configuration.
+     */
+    public function updateHomepageSeoSettings(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$this->authorization->can($user, 'marketing.manage')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Forbidden: you do not have permission to modify Homepage SEO settings.',
+            ], 403);
+        }
+
+        $validated = $request->validate([
+            'homepage_seo_meta_title' => ['nullable', 'string', 'max:255'],
+            'homepage_seo_meta_description' => ['nullable', 'string', 'max:1000'],
+            'homepage_seo_og_title' => ['nullable', 'string', 'max:255'],
+            'homepage_seo_og_description' => ['nullable', 'string', 'max:1000'],
+            'homepage_seo_canonical_url' => ['nullable', 'string', 'max:255'],
+            'homepage_seo_robots_index' => ['nullable', 'boolean'],
+        ]);
+
+        if (array_key_exists('homepage_seo_canonical_url', $validated) && !empty($validated['homepage_seo_canonical_url'])) {
+            $canonical = rtrim(trim($validated['homepage_seo_canonical_url']), '/');
+            $parsed = parse_url($canonical);
+            if (!isset($parsed['scheme']) || !in_array(strtolower($parsed['scheme']), ['http', 'https'], true)) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'The canonical URL must use http or https scheme.',
+                    'errors' => ['homepage_seo_canonical_url' => ['The canonical URL must use http or https scheme.']],
+                ], 422);
+            }
+            SystemSetting::set('homepage_seo_canonical_url', $canonical, 'string', 'seo');
+        } else {
+            SystemSetting::set('homepage_seo_canonical_url', null, 'string', 'seo');
+        }
+
+        SystemSetting::set('homepage_seo_meta_title', !empty(trim($validated['homepage_seo_meta_title'] ?? '')) ? trim($validated['homepage_seo_meta_title']) : null, 'string', 'seo');
+        SystemSetting::set('homepage_seo_meta_description', !empty(trim($validated['homepage_seo_meta_description'] ?? '')) ? trim($validated['homepage_seo_meta_description']) : null, 'text', 'seo');
+        SystemSetting::set('homepage_seo_og_title', !empty(trim($validated['homepage_seo_og_title'] ?? '')) ? trim($validated['homepage_seo_og_title']) : null, 'string', 'seo');
+        SystemSetting::set('homepage_seo_og_description', !empty(trim($validated['homepage_seo_og_description'] ?? '')) ? trim($validated['homepage_seo_og_description']) : null, 'text', 'seo');
+        SystemSetting::set('homepage_seo_robots_index', ($validated['homepage_seo_robots_index'] ?? true) ? 'true' : 'false', 'boolean', 'seo');
+
+        Cache::forget('site_settings_public');
+        Cache::forget('homepage_config');
+
+        ActivityLogger::log('marketing.homepage_seo_updated', null, [
+            'admin_id' => $user?->id,
+            'meta_title' => $validated['homepage_seo_meta_title'] ?? null,
+        ]);
+
+        return $this->getHomepageSeoSettings($request);
+    }
+
+    /**
+     * POST /api/v1/admin/marketing/homepage-seo/og-image
+     * Uploads and stores a dedicated custom Open Graph image override for the homepage.
+     */
+    public function uploadHomepageOgImage(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$this->authorization->can($user, 'marketing.manage')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Forbidden: you do not have permission to upload Homepage SEO images.',
+            ], 403);
+        }
+
+        $request->validate([
+            'image' => ['required', 'file', 'image', 'mimes:jpeg,jpg,png,webp', 'max:10240'],
+        ], [
+            'image.required' => 'Please select an image file to upload.',
+            'image.image' => 'The uploaded file must be an image (JPEG, PNG, WebP).',
+            'image.mimes' => 'Supported image formats are JPG, JPEG, PNG, and WebP.',
+            'image.max' => 'The image file size must not exceed 10 MB.',
+        ]);
+
+        $file = $request->file('image');
+        $imageInfo = @getimagesize($file->getRealPath());
+        if (!$imageInfo) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'The uploaded file is corrupted or not a valid image.',
+                'errors' => ['image' => ['The file content could not be verified as a valid image.']],
+            ], 422);
+        }
+
+        $width = $imageInfo[0] ?? null;
+        $height = $imageInfo[1] ?? null;
+        $mime = $imageInfo['mime'] ?? $file->getMimeType();
+        $originalFilename = $file->getClientOriginalName();
+        $filesize = $file->getSize();
+
+        $extension = $file->getClientOriginalExtension() ?: 'jpg';
+        $storedFilename = 'homepage-og-' . time() . '-' . Str::random(10) . '.' . strtolower($extension);
+        $relativePath = 'seo/' . $storedFilename;
+
+        Storage::disk('public')->putFileAs('seo', $file, $storedFilename);
+
+        if (!Storage::disk('public')->exists($relativePath)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Failed to store the uploaded image.',
+            ], 500);
+        }
+
+        $publicUrl = '/storage/' . $relativePath;
+        $previousImage = SystemSetting::get('homepage_seo_og_image');
+        SystemSetting::set('homepage_seo_og_image', $publicUrl, 'string', 'seo');
+        SystemSetting::set('homepage_seo_og_image_filename', $originalFilename, 'string', 'seo');
+        SystemSetting::set('homepage_seo_og_image_dimensions', ['width' => $width, 'height' => $height], 'json', 'seo');
+        SystemSetting::set('homepage_seo_og_image_size', $filesize, 'integer', 'seo');
+
+        // Delete previous homepage custom override if it exists and is managed
+        $this->deleteManagedSeoFile($previousImage);
+
+        Cache::forget('site_settings_public');
+        Cache::forget('homepage_config');
+
+        ActivityLogger::log('marketing.homepage_og_image_uploaded', null, [
+            'admin_id' => $user?->id,
+            'filename' => $originalFilename,
+            'dimensions' => "{$width}x{$height}",
+            'url' => $publicUrl,
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Homepage Open Graph image override uploaded successfully.',
+            'data' => [
+                'url' => $publicUrl,
+                'filename' => $originalFilename,
+                'width' => $width,
+                'height' => $height,
+                'size' => $filesize,
+                'mime' => $mime,
+                'is_overridden' => true,
+            ],
+        ]);
+    }
+
+    /**
+     * DELETE /api/v1/admin/marketing/homepage-seo/og-image
+     * Removes the custom homepage Open Graph image override and restores inheritance from Global SEO.
+     */
+    public function removeHomepageOgImage(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (!$this->authorization->can($user, 'marketing.manage')) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Forbidden: you do not have permission to remove Homepage SEO images.',
+            ], 403);
+        }
+
+        $previousImage = SystemSetting::get('homepage_seo_og_image');
+        SystemSetting::set('homepage_seo_og_image', null, 'string', 'seo');
+        SystemSetting::set('homepage_seo_og_image_filename', null, 'string', 'seo');
+        SystemSetting::set('homepage_seo_og_image_dimensions', null, 'json', 'seo');
+        SystemSetting::set('homepage_seo_og_image_size', null, 'integer', 'seo');
+
+        $this->deleteManagedSeoFile($previousImage);
+
+        Cache::forget('site_settings_public');
+        Cache::forget('homepage_config');
+
+        ActivityLogger::log('marketing.homepage_og_image_override_removed', null, [
+            'admin_id' => $user?->id,
+            'restored_inheritance' => SystemSetting::get('seo_og_image', '/og-image.jpg'),
+        ]);
+
+        $resolved = SystemSetting::getResolvedHomepageSeo();
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Homepage custom override removed. Inheriting Global SEO Open Graph image.',
+            'data' => [
+                'url' => $resolved['og_image'],
+                'is_overridden' => false,
+                'inherited_og_image' => $resolved['inherited_og_image'],
+            ],
+        ]);
+    }
+
+    /**
+     * Safely deletes an obsolete custom managed SEO image file.
+     * Prevents ever deleting the default fallback asset or shared references.
+     */
+    private function deleteManagedSeoFile(?string $path): void
+    {
+        if (empty($path)) {
+            return;
+        }
+
+        // NEVER delete the default asset
+        if (str_contains($path, 'og-image.jpg') || $path === '/og-image.jpg') {
+            return;
+        }
+
+        $relativePath = $path;
+        if (str_starts_with($relativePath, '/storage/')) {
+            $relativePath = substr($relativePath, strlen('/storage/'));
+        } elseif (str_starts_with($relativePath, 'storage/')) {
+            $relativePath = substr($relativePath, strlen('storage/'));
+        }
+
+        // Only delete files strictly inside seo/ on public disk
+        if (str_starts_with($relativePath, 'seo/') && Storage::disk('public')->exists($relativePath)) {
+            $globalImg = SystemSetting::get('seo_og_image');
+            $hpImg = SystemSetting::get('homepage_seo_og_image');
+            $matchesGlobal = !empty($globalImg) && str_ends_with($globalImg, $relativePath);
+            $matchesHp = !empty($hpImg) && str_ends_with($hpImg, $relativePath);
+
+            if (!$matchesGlobal && !$matchesHp) {
+                Storage::disk('public')->delete($relativePath);
+            }
+        }
     }
 }

@@ -111,6 +111,16 @@ class PublicSettingsController extends Controller
                 usort($activeFaqs, fn($a, $b) => ($a['sort_order'] ?? 0) <=> ($b['sort_order'] ?? 0));
             }
 
+            $globalCanonical = SystemSetting::get('seo_canonical_domain', 'https://ayaanclothing.com');
+            $globalTitle = SystemSetting::get('seo_meta_title', 'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh');
+            $globalDesc = SystemSetting::get('seo_meta_description', 'Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.');
+            $globalOgTitle = SystemSetting::get('seo_og_title', $globalTitle);
+            $globalOgDesc = SystemSetting::get('seo_og_description', 'Wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production.');
+            $globalOgImage = SystemSetting::get('seo_og_image', '/og-image.jpg');
+            $globalRobotsIndex = filter_var(SystemSetting::get('seo_robots_index', 'true'), FILTER_VALIDATE_BOOLEAN);
+
+            $resolvedHomepage = SystemSetting::getResolvedHomepageSeo();
+
             return [
                 'site_title' => $siteTitle,
                 'company_name' => SystemSetting::get('company_name', $siteTitle),
@@ -133,6 +143,27 @@ class PublicSettingsController extends Controller
                 'google_search_console_verification' => SystemSetting::getGoogleSearchConsoleVerification(),
                 'google_tag_head_code' => SystemSetting::getGoogleTagHeadCode(),
                 'google_tag_body_code' => SystemSetting::getGoogleTagBodyCode(),
+                'seo' => [
+                    'meta_title' => $globalTitle,
+                    'meta_description' => $globalDesc,
+                    'og_title' => $globalOgTitle,
+                    'og_description' => $globalOgDesc,
+                    'og_image' => $globalOgImage,
+                    'canonical_domain' => $globalCanonical,
+                    'robots_index' => $globalRobotsIndex,
+                ],
+                'homepage_seo' => [
+                    'meta_title' => SystemSetting::get('homepage_seo_meta_title'),
+                    'meta_description' => SystemSetting::get('homepage_seo_meta_description'),
+                    'og_title' => SystemSetting::get('homepage_seo_og_title'),
+                    'og_description' => SystemSetting::get('homepage_seo_og_description'),
+                    'og_image' => SystemSetting::get('homepage_seo_og_image'),
+                    'canonical_url' => SystemSetting::get('homepage_seo_canonical_url'),
+                    'robots_index' => SystemSetting::get('homepage_seo_robots_index') !== null
+                        ? filter_var(SystemSetting::get('homepage_seo_robots_index'), FILTER_VALIDATE_BOOLEAN)
+                        : true,
+                    'resolved' => $resolvedHomepage,
+                ],
             ];
         });
 
@@ -199,6 +230,46 @@ class PublicSettingsController extends Controller
                 'title' => $page->title,
                 'content' => $page->content,
                 'updated_at' => $page->updated_at?->toIso8601String(),
+            ],
+        ]);
+    }
+
+    /**
+     * Get resolved Homepage SEO metadata for storefront.
+     */
+    public function getHomepageSeo(): JsonResponse
+    {
+        $resolved = SystemSetting::getResolvedHomepageSeo();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $resolved,
+        ]);
+    }
+
+    /**
+     * Get global SEO metadata for storefront.
+     */
+    public function getGlobalSeo(): JsonResponse
+    {
+        $globalTitle = SystemSetting::get('seo_meta_title', 'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh');
+        $globalDesc = SystemSetting::get('seo_meta_description', 'Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.');
+        $globalOgTitle = SystemSetting::get('seo_og_title', $globalTitle);
+        $globalOgDesc = SystemSetting::get('seo_og_description', 'Wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production.');
+        $globalOgImage = SystemSetting::get('seo_og_image', '/og-image.jpg');
+        $globalCanonical = SystemSetting::get('seo_canonical_domain', 'https://ayaanclothing.com');
+        $globalRobotsIndex = filter_var(SystemSetting::get('seo_robots_index', 'true'), FILTER_VALIDATE_BOOLEAN);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'meta_title' => $globalTitle,
+                'meta_description' => $globalDesc,
+                'og_title' => $globalOgTitle,
+                'og_description' => $globalOgDesc,
+                'og_image' => $globalOgImage,
+                'canonical_domain' => $globalCanonical,
+                'robots_index' => $globalRobotsIndex,
             ],
         ]);
     }

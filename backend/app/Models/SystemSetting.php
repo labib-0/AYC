@@ -39,7 +39,7 @@ class SystemSetting extends Model
     {
         $serialized = match (true) {
             $value === null => null,
-            $type === 'boolean' => $value ? '1' : '0',
+            $type === 'boolean' => filter_var($value, FILTER_VALIDATE_BOOLEAN) ? '1' : '0',
             $type === 'json' => json_encode($value),
             default => (string) $value,
         };
@@ -147,5 +147,73 @@ class SystemSetting extends Model
     public static function setGoogleTagBodyCode(?string $bodyCode): void
     {
         static::set('google_tag_body_code', !empty(trim((string)$bodyCode)) ? trim((string)$bodyCode) : null, 'string', 'seo');
+    }
+
+    /**
+     * Get resolved Homepage SEO metadata following exact precedence rules:
+     * Meta Title: Homepage-specific title -> Global default Meta Title -> fallback
+     * Meta Description: Homepage-specific description -> Global default Meta Description -> fallback
+     * OG Title: Homepage OG Title -> Homepage Meta Title -> Global OG Title -> Global Meta Title
+     * OG Description: Homepage OG Description -> Homepage Meta Description -> Global OG Description -> Global Meta Description
+     * OG Image: Homepage-specific override -> Uploaded Global SEO OG image -> Default /og-image.jpg
+     * Canonical: Homepage canonical -> Global canonical domain -> fallback
+     * Robots Index: Global indexing restriction is authoritative; if global is true, use homepage setting
+     */
+    public static function getResolvedHomepageSeo(): array
+    {
+        $globalCanonical = static::get('seo_canonical_domain', 'https://ayaanclothing.com');
+        $cleanCanonical = rtrim((string)$globalCanonical, '/');
+
+        $globalTitle = static::get('seo_meta_title', 'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh');
+        $globalDesc = static::get('seo_meta_description', 'Bangladesh garment manufacturer and exporter supplying wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production to international buyers.');
+        $globalOgTitle = static::get('seo_og_title', $globalTitle);
+        $globalOgDesc = static::get('seo_og_description', 'Wholesale apparel, original-branded stock lots, factory surplus, and custom OEM production.');
+        $globalOgImage = static::get('seo_og_image', '/og-image.jpg');
+        $globalRobotsIndex = filter_var(static::get('seo_robots_index', 'true'), FILTER_VALIDATE_BOOLEAN);
+
+        $hpTitle = static::get('homepage_seo_meta_title');
+        $hpDesc = static::get('homepage_seo_meta_description');
+        $hpOgTitle = static::get('homepage_seo_og_title');
+        $hpOgDesc = static::get('homepage_seo_og_description');
+        $hpOgImage = static::get('homepage_seo_og_image');
+        $hpCanonical = static::get('homepage_seo_canonical_url');
+        $hpRobotsIndex = static::get('homepage_seo_robots_index');
+
+        $resolvedTitle = !empty(trim((string)$hpTitle)) ? trim((string)$hpTitle) : (string)$globalTitle;
+        $resolvedDesc = !empty(trim((string)$hpDesc)) ? trim((string)$hpDesc) : (string)$globalDesc;
+
+        $resolvedOgTitle = !empty(trim((string)$hpOgTitle))
+            ? trim((string)$hpOgTitle)
+            : (!empty(trim((string)$hpTitle))
+                ? trim((string)$hpTitle)
+                : (!empty(trim((string)$globalOgTitle)) ? trim((string)$globalOgTitle) : (string)$globalTitle));
+
+        $resolvedOgDesc = !empty(trim((string)$hpOgDesc))
+            ? trim((string)$hpOgDesc)
+            : (!empty(trim((string)$hpDesc))
+                ? trim((string)$hpDesc)
+                : (!empty(trim((string)$globalOgDesc)) ? trim((string)$globalOgDesc) : (string)$globalDesc));
+
+        $isOgOverridden = !empty(trim((string)$hpOgImage));
+        $resolvedOgImage = $isOgOverridden
+            ? trim((string)$hpOgImage)
+            : (!empty(trim((string)$globalOgImage)) ? trim((string)$globalOgImage) : '/og-image.jpg');
+
+        $resolvedCanonical = !empty(trim((string)$hpCanonical)) ? trim((string)$hpCanonical) : $cleanCanonical;
+
+        $effectiveRobotsIndex = $globalRobotsIndex && ($hpRobotsIndex === null || filter_var($hpRobotsIndex, FILTER_VALIDATE_BOOLEAN));
+
+        return [
+            'title' => $resolvedTitle,
+            'description' => $resolvedDesc,
+            'og_title' => $resolvedOgTitle,
+            'og_description' => $resolvedOgDesc,
+            'og_image' => $resolvedOgImage,
+            'canonical_url' => $resolvedCanonical,
+            'robots_index' => $effectiveRobotsIndex,
+            'is_og_image_overridden' => $isOgOverridden,
+            'inherited_og_image' => !empty(trim((string)$globalOgImage)) ? trim((string)$globalOgImage) : '/og-image.jpg',
+            'global_robots_index' => $globalRobotsIndex,
+        ];
     }
 }

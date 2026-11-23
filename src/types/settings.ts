@@ -49,6 +49,36 @@ export interface PublicSiteSettings {
   google_search_console_verification?: string | null;
   google_tag_head_code?: string | null;
   google_tag_body_code?: string | null;
+  seo?: {
+    meta_title: string;
+    meta_description: string;
+    og_title: string;
+    og_description: string;
+    og_image: string;
+    canonical_domain: string;
+    robots_index: boolean;
+  };
+  homepage_seo?: {
+    meta_title?: string | null;
+    meta_description?: string | null;
+    og_title?: string | null;
+    og_description?: string | null;
+    og_image?: string | null;
+    canonical_url?: string | null;
+    robots_index?: boolean;
+    resolved?: {
+      title: string;
+      description: string;
+      og_title: string;
+      og_description: string;
+      og_image: string;
+      canonical_url: string;
+      robots_index: boolean;
+      is_og_image_overridden: boolean;
+      inherited_og_image: string;
+      global_robots_index: boolean;
+    };
+  };
 }
 
 export interface GoogleTagsPayload {

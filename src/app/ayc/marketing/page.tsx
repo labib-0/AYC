@@ -25,6 +25,11 @@ import {
   GoogleTagsManager,
 } from "@/components/admin/homepage";
 import {
+  OgImageUploader,
+  SeoPreviewCards,
+  HomepageSeoTab,
+} from "@/components/admin/seo";
+import {
   marketingService,
   MarketingOverviewData,
   GlobalSeoData,
@@ -35,7 +40,7 @@ export default function AdminMarketingPage() {
   const canManage = isSuperAdmin || can(ADMIN_PERMISSIONS.MARKETING_MANAGE);
   const canEditTags = isSuperAdmin || can(ADMIN_PERMISSIONS.SETTINGS_EDIT);
 
-  const [activeTab, setActiveTab] = useState<"overview" | "global_seo" | "gsc" | "tracking">("overview");
+  const [activeTab, setActiveTab] = useState<"overview" | "global_seo" | "homepage_seo" | "gsc" | "tracking">("overview");
   const [overview, setOverview] = useState<MarketingOverviewData | null>(null);
   const [seoSettings, setSeoSettings] = useState<GlobalSeoData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -51,6 +56,18 @@ export default function AdminMarketingPage() {
   const [ogImage, setOgImage] = useState("");
   const [canonicalDomain, setCanonicalDomain] = useState("https://ayaanclothing.com");
   const [robotsIndex, setRobotsIndex] = useState(true);
+
+  const handleUploadGlobalOg = async (file: File) => {
+    const res = await marketingService.uploadGlobalOgImage(file);
+    setOgImage(res.url);
+    await loadData();
+  };
+
+  const handleRemoveGlobalOg = async () => {
+    const res = await marketingService.removeGlobalOgImage();
+    setOgImage(res.url);
+    await loadData();
+  };
 
   const addToast = useCallback((type: "success" | "error", message: string) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -175,6 +192,18 @@ export default function AdminMarketingPage() {
             }`}
           >
             Global SEO
+          </button>
+          <button
+            type="button"
+            data-testid="tab-homepage-seo"
+            onClick={() => setActiveTab("homepage_seo")}
+            className={`px-4 py-2.5 text-xs font-bold uppercase tracking-wider border-b-2 transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "homepage_seo"
+                ? "border-amber-500 text-amber-500"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            Homepage SEO
           </button>
           <button
             type="button"
@@ -444,6 +473,25 @@ export default function AdminMarketingPage() {
               </div>
             )}
 
+            {/* DEFAULT OPEN GRAPH IMAGE UPLOADER */}
+            <OgImageUploader
+              imageUrl={ogImage || "/og-image.jpg"}
+              filename={seoSettings?.seo_og_image_filename}
+              dimensions={seoSettings?.seo_og_image_dimensions}
+              filesize={seoSettings?.seo_og_image_size}
+              isDefault={!seoSettings?.seo_og_image || ogImage === "/og-image.jpg" || seoSettings?.seo_og_image_is_default}
+              sourceBadgeText={(!seoSettings?.seo_og_image || ogImage === "/og-image.jpg") ? "Application Default" : "Custom Global Image"}
+              sourceBadgeType={(!seoSettings?.seo_og_image || ogImage === "/og-image.jpg") ? "default" : "custom"}
+              title="DEFAULT OPEN GRAPH IMAGE"
+              subtitle="Website-wide default Open Graph image. Automatically inherited by the Homepage and other storefront pages unless a page-specific image is configured."
+              onUpload={handleUploadGlobalOg}
+              onRemove={handleRemoveGlobalOg}
+              disabled={!canManage || saving || loading}
+              removeButtonLabel="Restore Default Image"
+              testIdPrefix="global-og-image"
+              showToast={addToast}
+            />
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {/* Meta Title */}
               <div className="space-y-1.5 md:col-span-2">
@@ -505,19 +553,19 @@ export default function AdminMarketingPage() {
                 />
               </div>
 
-              {/* Open Graph Image URL */}
+              {/* Open Graph Image Reference */}
               <div className="space-y-1.5">
                 <label htmlFor="seo-og-image" className="text-xs font-bold uppercase tracking-wider text-foreground">
-                  Open Graph Image Path or URL
+                  Active OG Image Reference
                 </label>
                 <input
                   id="seo-og-image"
                   type="text"
+                  readOnly
                   value={ogImage}
                   disabled={!canManage || saving}
-                  onChange={(e) => setOgImage(e.target.value)}
-                  placeholder="/og-image.jpg or https://..."
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-background text-foreground text-xs focus:ring-2 focus:ring-amber-500 outline-none disabled:opacity-60 disabled:cursor-not-allowed"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-border bg-secondary/40 text-muted-foreground font-mono text-xs cursor-default outline-none select-all"
+                  title="Managed via Open Graph Image Uploader above"
                 />
               </div>
 
@@ -575,6 +623,18 @@ export default function AdminMarketingPage() {
               </div>
             </div>
 
+            {/* Live Search and Social Preview */}
+            <SeoPreviewCards
+              title={metaTitle}
+              description={metaDescription}
+              ogTitle={ogTitle}
+              ogDescription={ogDescription}
+              ogImageUrl={ogImage || "/og-image.jpg"}
+              canonicalDomain={canonicalDomain}
+              routePath="/"
+              badgeLabel="Global Default"
+            />
+
             {/* Actions */}
             <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
               <PermissionGate permission={ADMIN_PERMISSIONS.MARKETING_MANAGE}>
@@ -591,7 +651,12 @@ export default function AdminMarketingPage() {
           </form>
         )}
 
-        {/* TAB 3: GOOGLE SEARCH CONSOLE */}
+        {/* TAB 3: HOMEPAGE SEO */}
+        {activeTab === "homepage_seo" && (
+          <HomepageSeoTab onDataChanged={loadData} showToast={addToast} />
+        )}
+
+        {/* TAB 4: GOOGLE SEARCH CONSOLE */}
         {activeTab === "gsc" && (
           <div className="space-y-4" data-testid="marketing-gsc-pane">
             <HomepageSeoManager

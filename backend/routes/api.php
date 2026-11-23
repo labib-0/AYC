@@ -70,6 +70,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
     // Public Storefront Settings & Legal Pages
     Route::get('/settings/public', [PublicSettingsController::class, 'getPublicSettings']);
+    Route::get('/seo/homepage', [PublicSettingsController::class, 'getHomepageSeo']);
+    Route::get('/seo/global', [PublicSettingsController::class, 'getGlobalSeo']);
     Route::get('/legal/{type}', [PublicSettingsController::class, 'getLegalPage']);
     Route::get('/faqs', [PublicSettingsController::class, 'getFaqs']);
 
@@ -800,6 +802,18 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/seo', [MarketingController::class, 'getSeoSettings'])
                 ->middleware('permission:marketing.view');
             Route::put('/seo', [MarketingController::class, 'updateSeoSettings'])
+                ->middleware('permission:marketing.manage');
+            Route::post('/seo/og-image', [MarketingController::class, 'uploadGlobalOgImage'])
+                ->middleware('permission:marketing.manage');
+            Route::delete('/seo/og-image', [MarketingController::class, 'removeGlobalOgImage'])
+                ->middleware('permission:marketing.manage');
+            Route::get('/homepage-seo', [MarketingController::class, 'getHomepageSeoSettings'])
+                ->middleware('permission:marketing.view');
+            Route::put('/homepage-seo', [MarketingController::class, 'updateHomepageSeoSettings'])
+                ->middleware('permission:marketing.manage');
+            Route::post('/homepage-seo/og-image', [MarketingController::class, 'uploadHomepageOgImage'])
+                ->middleware('permission:marketing.manage');
+            Route::delete('/homepage-seo/og-image', [MarketingController::class, 'removeHomepageOgImage'])
                 ->middleware('permission:marketing.manage');
             Route::get('/google-verification', [MarketingController::class, 'getGoogleVerification'])
                 ->middleware('permission:marketing.view');
