@@ -91,18 +91,6 @@ export default function InventoryRow({
         </div>
       </td>
 
-      {/* Warehouse */}
-      <td className="py-3 px-3 whitespace-nowrap">
-        <div className="flex flex-col">
-          <span className="font-bold text-foreground">
-            {warehouse?.name || "Uttara"}
-          </span>
-          <span className="text-[10px] text-muted-foreground font-mono uppercase tracking-wider">
-            {warehouse?.code || "WH-UTT-01"} • {warehouse?.city || "Dhaka"}
-          </span>
-        </div>
-      </td>
-
       {/* Current Stock */}
       <td className="py-3 px-3 text-right font-display font-bold text-foreground text-sm tabular-nums whitespace-nowrap">
         {totalStock.toLocaleString()}

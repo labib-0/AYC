@@ -509,10 +509,6 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:inventory.audit');
         Route::post('/inventory/adjust', [AdminInventoryController::class, 'adjust'])
             ->middleware('permission:inventory.adjust');
-        Route::get('/warehouses', [AdminInventoryController::class, 'warehouses'])
-            ->middleware('permission:inventory.view_warehouse');
-        Route::post('/warehouses', [AdminInventoryController::class, 'storeWarehouse'])
-            ->middleware('permission:inventory.adjust');
 
         // Supplier Master & Search (Admin Only)
         Route::get('/suppliers', [AdminSupplierController::class, 'index'])
@@ -650,8 +646,6 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/customers', [AdminPosController::class, 'customers'])
                 ->middleware('permission:pos.view');
             Route::get('/products', [AdminPosController::class, 'products'])
-                ->middleware('permission:pos.view');
-            Route::get('/warehouses', [AdminPosController::class, 'warehouses'])
                 ->middleware('permission:pos.view');
             Route::post('/calculate', [AdminPosController::class, 'calculate'])
                 ->middleware('permission:pos.view');

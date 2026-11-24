@@ -19,7 +19,7 @@ export default function InventoryHeader({
           Inventory &amp; Stock
         </h1>
         <p className="text-xs sm:text-sm text-muted-foreground mt-0.5 leading-relaxed">
-          Monitor real-time stock levels and inventory adjustments at Uttara Warehouse.
+          Monitor real-time stock levels and inventory adjustments.
         </p>
       </div>
 

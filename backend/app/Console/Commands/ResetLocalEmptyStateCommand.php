@@ -117,21 +117,6 @@ class ResetLocalEmptyStateCommand extends Command
                 }
             }
 
-            // Ensure canonical warehouse facility exists with 0 inventories
-            if (Schema::hasTable('warehouses')) {
-                DB::table('warehouses')->where('code', '!=', 'WH-UTTARA-01')->delete();
-                DB::table('warehouses')->updateOrInsert(
-                    ['code' => 'WH-UTTARA-01'],
-                    [
-                        'name' => 'Uttara Warehouse',
-                        'address_line_1' => 'House #33 (2nd floor), Road #12, Sector #11, Uttara',
-                        'city' => 'Dhaka',
-                        'country_code' => 'BD',
-                        'is_active' => true,
-                    ]
-                );
-                $this->line(" [✓] Canonical warehouse configuration preserved: WH-UTTARA-01 (0 inventory records)");
-            }
         });
 
         // 2. Clear Redis / Application Cache
@@ -179,7 +164,6 @@ class ResetLocalEmptyStateCommand extends Command
             ['roles (System role templates)', Schema::hasTable('roles') ? DB::table('roles')->count() : 0, '12 (Preserved)'],
             ['role_permissions (Default mappings)', Schema::hasTable('role_permissions') ? DB::table('role_permissions')->count() : 0, '122 (Preserved)'],
             ['system_settings (Platform configuration)', Schema::hasTable('system_settings') ? DB::table('system_settings')->count() : 0, '2 (Preserved)'],
-            ['warehouses (Canonical facility configuration)', Schema::hasTable('warehouses') ? DB::table('warehouses')->count() : 0, '1 (Preserved)'],
         ];
         $this->table($sysHeaders, $sysRows);
 

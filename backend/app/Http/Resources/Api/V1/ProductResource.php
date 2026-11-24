@@ -39,8 +39,8 @@ class ProductResource extends JsonResource
         $lowestCustomerPrice = $this->getLowestCustomerUnitPrice();
         $hasValidPrice = ($lowestCustomerPrice !== null && $lowestCustomerPrice > 0) || ($effectivePrice !== null && $effectivePrice > 0);
 
-        $warehouseBreakdown = $this->getWarehouseStockBreakdown();
-        $primaryWarehouseId = !empty($warehouseBreakdown) ? $warehouseBreakdown[0]['warehouse_id'] : null;
+        $warehouseBreakdown = [];
+        $primaryWarehouseId = null;
         $totalAvailableStock = (int) $this->getTotalAvailableStock();
         $onHandStock = (int) $this->getOnHandStock();
         $availableMoqs = (int) $this->getAvailableMoqs();

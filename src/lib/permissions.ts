@@ -89,12 +89,10 @@ export const ADMIN_PERMISSIONS = {
   PAYMENT_RECEIPT_REJECT: "payment.receipt.reject",
   PAYMENT_MARK_CONFIRMED: "payment.mark_confirmed",
 
-  // ── Inventory (5) ──────────────────────────────────────────
+  // ── Inventory (3) ──────────────────────────────────────────
   INVENTORY_VIEW: "inventory.view",
-  INVENTORY_VIEW_WAREHOUSE: "inventory.view_warehouse",
   INVENTORY_ADJUST: "inventory.adjust",
   INVENTORY_AUDIT: "inventory.audit",
-  INVENTORY_TRANSFER: "inventory.transfer",
 
   // ── Shipping (7) ──────────────────────────────────────────
   ORDER_SHIPPING_VIEW: "order.shipping.view",

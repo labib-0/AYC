@@ -21,16 +21,6 @@ class DevelopmentProductSeeder extends Seeder
      */
     public function run(): void
     {
-        $warehouse = Warehouse::where('code', 'WH-UTTARA-01')->first() 
-            ?? Warehouse::create([
-                'code' => 'WH-UTTARA-01',
-                'name' => 'Uttara Warehouse',
-                'address_line_1' => 'House #33, Road #12, Sector #11, Uttara',
-                'city' => 'Dhaka',
-                'country_code' => 'BD',
-                'is_active' => true,
-            ]);
-
         // Define 32 comprehensive fashion export products
         $catalog = [
             // MEN (10)
@@ -991,10 +981,10 @@ class DevelopmentProductSeeder extends Seeder
                     ]
                 );
 
-                // Single Warehouse: Uttara
+                // Single-pool physical inventory
                 Inventory::updateOrCreate(
-                    ['product_variant_id' => $variant->id, 'warehouse_id' => $warehouse->id],
-                    ['quantity' => $stockQty]
+                    ['product_variant_id' => $variant->id],
+                    ['product_id' => $product->id, 'quantity' => $stockQty]
                 );
 
                 // Package Allocation

@@ -3,7 +3,6 @@
 namespace App\Console\Commands;
 
 use App\Models\User;
-use App\Models\Warehouse;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
@@ -97,22 +96,6 @@ class ProductionDatabaseCleanupCommand extends Command
                     $deleted = DB::table($table)->delete();
                     $this->line(" [✓] Purged {$deleted} records from `{$table}`");
                 }
-            }
-
-            // Clean demo warehouses (preserve only the single active Uttara facility)
-            if (Schema::hasTable('warehouses')) {
-                DB::table('warehouses')->where('code', '!=', 'WH-UTTARA-01')->delete();
-                DB::table('warehouses')->updateOrInsert(
-                    ['code' => 'WH-UTTARA-01'],
-                    [
-                        'name' => 'Uttara Warehouse',
-                        'address_line_1' => 'House #33 (2nd floor), Road #12, Sector #11, Uttara',
-                        'city' => 'Dhaka',
-                        'country_code' => 'BD',
-                        'is_active' => true,
-                    ]
-                );
-                $this->line(" [✓] Preserved single production warehouse: WH-UTTARA-01 (Uttara Warehouse)");
             }
 
             // Remove all users EXCEPT the 2 target production demo accounts

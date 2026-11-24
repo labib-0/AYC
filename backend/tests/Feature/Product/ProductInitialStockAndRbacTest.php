@@ -24,8 +24,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     protected User $inventoryManagerUser;
     protected Brand $brand;
     protected Category $category;
-    protected Warehouse $activeWarehouse;
-    protected Warehouse $inactiveWarehouse;
 
     protected function setUp(): void
     {
@@ -53,7 +51,7 @@ class ProductInitialStockAndRbacTest extends TestCase
             $this->publisherUser->rbacRoles()->attach($publisherRole->id);
         }
 
-        // Inventory Manager has inventory.adjust, inventory.view_warehouse but LACKS product.create
+        // Inventory Manager has inventory.adjust but LACKS product.create
         $inventoryRole = Role::where('slug', 'inventory_manager')->first();
         $this->inventoryManagerUser = User::factory()->create([
             'role' => User::ROLE_ADMIN,
@@ -75,18 +73,6 @@ class ProductInitialStockAndRbacTest extends TestCase
             'name' => 'Polos',
             'slug' => 'polos',
             'is_active' => true,
-        ]);
-
-        $this->activeWarehouse = Warehouse::create([
-            'name' => 'Uttara Hub',
-            'code' => 'WH-UTTARA-01',
-            'is_active' => true,
-        ]);
-
-        $this->inactiveWarehouse = Warehouse::create([
-            'name' => 'Old Inactive Depot',
-            'code' => 'WH-DEPOT-OLD',
-            'is_active' => false,
         ]);
     }
 
@@ -119,7 +105,9 @@ class ProductInitialStockAndRbacTest extends TestCase
 
         $product = Product::find($productId);
         $this->assertEquals(0, $product->stock);
-        $this->assertFalse(Inventory::where('product_id', $product->id)->exists());
+        $inventory = Inventory::where('product_id', $product->id)->whereNull('product_variant_id')->first();
+        $this->assertNotNull($inventory);
+        $this->assertEquals(0, $inventory->quantity);
     }
 
     /**
@@ -143,7 +131,6 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 500,
             'initial_stock' => 500,
-            'warehouse_id' => $this->activeWarehouse->id,
         ]);
 
         $response->assertStatus(403);
@@ -153,16 +140,15 @@ class ProductInitialStockAndRbacTest extends TestCase
     }
 
     /**
-     * 3. Setting initial stock > 0 with inventory.adjust permission but omitting warehouse
-     * returns HTTP 422.
+     * 3. Setting initial stock > 0 with inventory.adjust permission succeeds without requiring warehouse.
      */
-    public function test_setting_initial_stock_without_warehouse_returns_422(): void
+    public function test_authorized_user_creates_initial_stock_without_warehouse(): void
     {
         $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
             'product_id' => 'AY-INIT-003',
-            'name' => 'Missing Warehouse Polo',
-            'slug' => 'missing-warehouse-polo',
-            'sku' => 'MISSING-WH-003',
+            'name' => 'Single Pool Stock Polo',
+            'slug' => 'single-pool-stock-polo',
+            'sku' => 'SINGLE-POOL-003',
             'brand_id' => $this->brand->id,
             'category_id' => $this->category->id,
             'audience' => 'MEN',
@@ -173,42 +159,20 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 300,
             'initial_stock' => 300,
-            // Omitted warehouse_id
         ]);
 
-        $response->assertStatus(422);
-        $this->assertStringContainsString('warehouse must be selected', $response->json('message'));
+        $response->assertStatus(201);
+        $productId = $response->json('data.id') ?? $response->json('id');
+        $product = Product::find($productId);
+        $this->assertEquals(300, $product->stock);
+
+        $inventory = Inventory::where('product_id', $product->id)->first();
+        $this->assertNotNull($inventory);
+        $this->assertEquals(300, $inventory->quantity);
     }
 
     /**
-     * 4. Setting initial stock > 0 with an inactive warehouse returns HTTP 422.
-     */
-    public function test_setting_initial_stock_with_inactive_warehouse_returns_422(): void
-    {
-        $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-004',
-            'name' => 'Inactive Warehouse Polo',
-            'slug' => 'inactive-warehouse-polo',
-            'sku' => 'INACT-WH-004',
-            'brand_id' => $this->brand->id,
-            'category_id' => $this->category->id,
-            'audience' => 'MEN',
-            'wholesale_price' => 5.00,
-            'standard_price' => 5.00,
-            'moq' => 100,
-            'full_stock_price' => 4.50,
-            'status' => 'published',
-            'stock' => 200,
-            'initial_stock' => 200,
-            'warehouse_id' => $this->inactiveWarehouse->id,
-        ]);
-
-        $response->assertStatus(422);
-        $this->assertStringContainsString('inactive or does not exist', $response->json('message'));
-    }
-
-    /**
-     * 5. Setting negative initial stock returns HTTP 422.
+     * 4. Setting negative initial stock returns HTTP 422.
      */
     public function test_negative_initial_stock_returns_422(): void
     {
@@ -227,15 +191,14 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => -50,
             'initial_stock' => -50,
-            'warehouse_id' => $this->activeWarehouse->id,
         ]);
 
         $response->assertStatus(422);
     }
 
     /**
-     * 6. Valid initial stock creation (single product, no variants) creates Product,
-     * Inventory record with product_id and warehouse_id, and AdminInventoryAdjustment record.
+     * 5. Valid initial stock creation (single product, no variants) creates Product,
+     * single-pool Inventory record with product_id, and AdminInventoryAdjustment record.
      */
     public function test_authorized_user_creates_initial_stock_for_simple_product(): void
     {
@@ -254,7 +217,6 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 750,
             'initial_stock' => 750,
-            'warehouse_id' => $this->activeWarehouse->id,
         ]);
 
         $response->assertStatus(201);
@@ -269,7 +231,6 @@ class ProductInitialStockAndRbacTest extends TestCase
             ->first();
         $this->assertNotNull($inventory, 'Inventory record must be created');
         $this->assertEquals(750, $inventory->quantity);
-        $this->assertEquals($this->activeWarehouse->id, $inventory->warehouse_id);
 
         $adjustment = AdminInventoryAdjustment::where('inventory_id', $inventory->id)->first();
         $this->assertNotNull($adjustment, 'Adjustment audit record must be created');
@@ -280,7 +241,7 @@ class ProductInitialStockAndRbacTest extends TestCase
     }
 
     /**
-     * 7. Creating product with variants and initial stock (no explicit variant stock)
+     * 6. Creating product with variants and initial stock (no explicit variant stock)
      * distributes initial stock across variants with exact remainder distribution:
      * e.g. 100 stock across 3 variants distributes as 34, 33, 33.
      * Product-level stock is updated to sum of variants (100).
@@ -302,7 +263,6 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 100,
             'initial_stock' => 100,
-            'warehouse_id' => $this->activeWarehouse->id,
             'variants' => [
                 ['title' => 'Black / S', 'color' => 'Black', 'size' => 'S', 'price' => 4.00],
                 ['title' => 'Black / M', 'color' => 'Black', 'size' => 'M', 'price' => 4.00],
@@ -325,14 +285,14 @@ class ProductInitialStockAndRbacTest extends TestCase
         // Product stock must equal sum of variants exactly (100)
         $this->assertEquals(100, $product->stock);
 
-        // Inventories created for each variant with product_id and warehouse_id
+        // Inventories created for each variant in single-pool inventory
         $inventories = Inventory::where('product_id', $product->id)->get();
         $this->assertCount(3, $inventories);
         $this->assertEquals(100, $inventories->sum('quantity'));
     }
 
     /**
-     * 8. Creating product with explicit variant stock sums to the exact total and creates inventory rows.
+     * 7. Creating product with explicit variant stock sums to the exact total and creates inventory rows.
      */
     public function test_explicit_variant_stock_creation(): void
     {
@@ -349,7 +309,6 @@ class ProductInitialStockAndRbacTest extends TestCase
             'moq' => 50,
             'full_stock_price' => 4.00,
             'status' => 'published',
-            'warehouse_id' => $this->activeWarehouse->id,
             'variants' => [
                 ['title' => 'Navy / M', 'color' => 'Navy', 'size' => 'M', 'price' => 4.50, 'stock' => 150],
                 ['title' => 'Navy / L', 'color' => 'Navy', 'size' => 'L', 'price' => 4.50, 'stock' => 250],
@@ -368,9 +327,9 @@ class ProductInitialStockAndRbacTest extends TestCase
     }
 
     /**
-     * 9. Editing product does not alter physical warehouse inventory.
+     * 8. Editing product does not alter physical single-pool inventory.
      */
-    public function test_updating_product_preserves_warehouse_inventory(): void
+    public function test_updating_product_preserves_single_pool_inventory(): void
     {
         $createRes = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
             'product_id' => 'AY-INIT-009',
@@ -387,7 +346,6 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 500,
             'initial_stock' => 500,
-            'warehouse_id' => $this->activeWarehouse->id,
         ]);
         $createRes->assertStatus(201);
         $productId = $createRes->json('data.id') ?? $createRes->json('id');

@@ -448,7 +448,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     });
 
     if (isFullStock && variants.length > 0) {
-      // Authoritative live warehouse inventory breakdown for Full Stock
+      // Authoritative live physical inventory breakdown for Full Stock
       variants.forEach(v => {
         const c = v.color || colors[0];
         const s = v.size || sizes[0];

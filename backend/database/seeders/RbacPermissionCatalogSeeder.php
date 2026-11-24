@@ -197,10 +197,9 @@ class RbacPermissionCatalogSeeder extends Seeder
             [
                 'name'        => 'Inventory Manager',
                 'slug'        => 'inventory_manager',
-                'description' => 'Full inventory and warehouse management.',
+                'description' => 'Full inventory management.',
                 'permissions' => [
                     'inventory.view',
-                    'inventory.view_warehouse',
                     'inventory.adjust',
                     'inventory.audit',
                     'product.view',
@@ -295,10 +294,9 @@ class RbacPermissionCatalogSeeder extends Seeder
             [
                 'name'        => 'Inventory Viewer',
                 'slug'        => 'inventory_viewer',
-                'description' => 'View inventory balances and warehouse allocations. Cannot perform stock adjustments.',
+                'description' => 'View inventory balances. Cannot perform stock adjustments.',
                 'permissions' => [
                     'inventory.view',
-                    'inventory.view_warehouse',
                     'product.view',
                 ],
             ],

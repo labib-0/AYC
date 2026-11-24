@@ -586,7 +586,7 @@ export default function CartPage() {
                 {stockViolations.length > 0 && (
                   <div className="p-3 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-semibold flex items-center gap-2">
                     <AlertCircle size={15} className="shrink-0" />
-                    <span>Some items exceed warehouse inventory. Adjust quantities to proceed.</span>
+                    <span>Some items exceed available inventory. Adjust quantities to proceed.</span>
                   </div>
                 )}
 

@@ -1861,7 +1861,7 @@ class OrderController extends ApiController
                 ]);
 
                 $dispositionMsg = match ($disposition) {
-                    'restock_sellable' => 'Inventory disposition: Restocked to sellable warehouse stock.',
+                    'restock_sellable' => 'Inventory disposition: Restocked to sellable physical inventory.',
                     'quarantine_damaged' => 'Inventory disposition: Damaged/Defective — Quarantined (not added to sellable stock).',
                     'inspection_pending' => 'Inventory disposition: Hold in quarantine pending technical inspection (not added to sellable stock).',
                     default => 'Inventory disposition: Recorded.',
@@ -1915,7 +1915,7 @@ class OrderController extends ApiController
                 ]);
 
                 $dispositionMsg = match ($disposition) {
-                    'restock_sellable' => 'Inventory disposition: Restocked to sellable warehouse stock.',
+                    'restock_sellable' => 'Inventory disposition: Restocked to sellable physical inventory.',
                     'quarantine_damaged' => 'Inventory disposition: Damaged/Defective — Quarantined (not added to sellable stock).',
                     'inspection_pending' => 'Inventory disposition: Hold in quarantine pending technical inspection (not added to sellable stock).',
                     default => 'Inventory disposition: Recorded.',

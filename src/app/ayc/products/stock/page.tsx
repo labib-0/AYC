@@ -396,7 +396,7 @@ function FullPageStockManagementContent() {
             Inventory Management
           </h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Search products, inspect real-time warehouse inventory, record verified adjustments, and audit movement history.
+            Search products, inspect real-time inventory, record verified adjustments, and audit movement history.
           </p>
         </div>
 
@@ -487,7 +487,7 @@ function FullPageStockManagementContent() {
         ) : loading && allProducts.length === 0 ? (
           <div className="p-12 text-center space-y-3">
             <Loader2 size={24} className="animate-spin text-primary mx-auto" />
-            <p className="text-xs text-muted-foreground">Loading catalog products and warehouse stock...</p>
+            <p className="text-xs text-muted-foreground">Loading catalog products and inventory stock...</p>
           </div>
         ) : allProducts.length === 0 ? (
           <div className="p-12 text-center space-y-3">
@@ -506,7 +506,6 @@ function FullPageStockManagementContent() {
                   <th className="px-3 py-3 w-32">SKU</th>
                   <th className="px-3 py-3 w-28">Brand</th>
                   <th className="px-3 py-3 w-28">Category</th>
-                  <th className="px-3 py-3 w-36">Location</th>
                   <th className="px-3 py-3 w-24 text-right">Physical</th>
                   <th className="px-3 py-3 w-28 text-right">Available</th>
                   <th className="px-3 py-3 w-20 text-right">MOQ</th>
@@ -581,14 +580,6 @@ function FullPageStockManagementContent() {
                       {/* Category */}
                       <td className="px-3 py-2.5 text-muted-foreground">
                         <span title={p.categoryName}>{p.categoryName || "—"}</span>
-                      </td>
-
-                      {/* Location */}
-                      <td className="px-3 py-2.5 text-muted-foreground">
-                        <span className="flex items-center gap-1 text-[11px]" title={warehouseName}>
-                          <Warehouse size={12} className="shrink-0 text-muted-foreground/70" />
-                          <span className="truncate max-w-[120px]">{warehouseName}</span>
-                        </span>
                       </td>
 
                       {/* Physical Stock */}
@@ -729,10 +720,6 @@ function FullPageStockManagementContent() {
                     </h4>
                     <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
                       SKU: {selectedProduct.sku || "—"} | PID: {selectedProduct.productId || selectedProduct.id}
-                    </div>
-                    <div className="text-[11px] text-muted-foreground flex items-center gap-1 mt-0.5">
-                      <Warehouse size={11} className="text-muted-foreground/70" />
-                      <span>{selectedProduct.warehouseBreakdown?.[0]?.warehouse_name || "Uttara Warehouse (WH-UTT-01)"}</span>
                     </div>
                   </div>
                 </div>

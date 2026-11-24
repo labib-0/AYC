@@ -77,7 +77,6 @@ function mapProductToInventoryRecord(product: B2BProductInput): InventoryRecord 
   return {
     id: parsedId,
     product_id: typeof product.id === "number" ? product.id : (parsedId || null),
-    warehouse_id: 1,
     quantity: stock,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -90,13 +89,6 @@ function mapProductToInventoryRecord(product: B2BProductInput): InventoryRecord 
       brand: product.brand,
       category: product.categoryName,
       images: product.images,
-    },
-    warehouse: {
-      id: 1,
-      name: "Uttara Warehouse",
-      code: "WH-UTTARA-01",
-      city: "Dhaka",
-      country_code: "BD",
     },
   };
 }
@@ -1134,7 +1126,7 @@ function AdminProductsContent() {
         <div>
           <h1 className="text-lg font-bold text-foreground tracking-tight">Products</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Manage your wholesale product catalog and warehouse inventory.
+            Manage your wholesale product catalog and physical inventory.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">

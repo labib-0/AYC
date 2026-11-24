@@ -402,7 +402,7 @@ export default function OrderPaymentInventoryCard({
               Payment Details &amp; Inventory Gate
             </h2>
             <p className="text-xs text-muted-foreground">
-              Verification audit trail, receipt proof inspection, and warehouse stock allocation.
+              Verification audit trail, receipt proof inspection, and stock allocation.
             </p>
           </div>
         </div>
@@ -503,7 +503,7 @@ export default function OrderPaymentInventoryCard({
                       Review the attached receipt against bank transactions.
                     </>
                   ) : (
-                    "The customer submitted proof of bank transfer. Review the attached document against bank accounts and confirm order to decrement warehouse stock."
+                    "The customer submitted proof of bank transfer. Review the attached document against bank accounts and confirm order to decrement inventory stock."
                   )}
                 </p>
               </div>
@@ -1204,7 +1204,7 @@ export default function OrderPaymentInventoryCard({
               <span>✓ Inventory Allocated &amp; Decremented</span>
             </div>
             <p className="text-[11px] opacity-90 leading-relaxed text-foreground/80">
-              Ordered line items were atomically decremented from warehouse inventory upon payment verification. Current warehouse numbers below represent post-deduction available stock balance.
+              Ordered line items were atomically decremented from physical inventory upon payment verification. Current numbers below represent post-deduction available stock balance.
             </p>
           </div>
         ) : isPaid && !isDecremented ? (
@@ -1215,7 +1215,7 @@ export default function OrderPaymentInventoryCard({
               <span>Data Integrity Notice: Decrement Record Pending</span>
             </div>
             <p className="text-[11px] leading-relaxed">
-              Order status is marked paid, but inventory decrement flag is not recorded. Please cross-reference warehouse ledger.
+              Order status is marked paid, but inventory decrement flag is not recorded. Please cross-reference inventory ledger.
             </p>
           </div>
         ) : hasStockConflict ? (
@@ -1226,7 +1226,7 @@ export default function OrderPaymentInventoryCard({
               <span>Stock Conflict Detected — Confirmation Blocked</span>
             </div>
             <p className="text-[11px] leading-relaxed opacity-95">
-              Required inventory is not currently available in warehouse WH-UTTARA-01. Payment approval will not decrement negative stock. Replenish inventory before confirming.
+              Required inventory is not currently available. Payment approval will not decrement negative stock. Replenish inventory before confirming.
             </p>
           </div>
         ) : (
@@ -1234,7 +1234,7 @@ export default function OrderPaymentInventoryCard({
           <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-2 text-xs text-emerald-700 dark:text-emerald-400">
             <CheckCircle2 size={15} className="shrink-0" />
             <span className="font-bold">
-              ✓ All required line items verified available in warehouse inventory.
+              ✓ All required line items verified available in physical inventory.
             </span>
           </div>
         )}

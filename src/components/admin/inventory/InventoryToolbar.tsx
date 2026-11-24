@@ -60,13 +60,8 @@ export default function InventoryToolbar({
           )}
         </div>
 
-        {/* Single Warehouse Badge & Reset */}
+        {/* Action Controls & Reset */}
         <div className="flex items-center gap-2 shrink-0">
-          <div className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary/50 border border-border/80 text-xs font-semibold text-foreground">
-            <MapPin size={13} className="text-primary shrink-0" />
-            <span>Uttara Warehouse</span>
-          </div>
-
           {hasActiveFilters && (
             <button
               type="button"

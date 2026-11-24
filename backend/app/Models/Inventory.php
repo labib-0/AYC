@@ -13,7 +13,6 @@ class Inventory extends Model
     protected $fillable = [
         'product_id',
         'product_variant_id',
-        'warehouse_id',
         'quantity',
     ];
 
@@ -29,11 +28,6 @@ class Inventory extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'product_variant_id');
-    }
-
-    public function warehouse(): BelongsTo
-    {
-        return $this->belongsTo(Warehouse::class);
     }
 
     public function adjustments()

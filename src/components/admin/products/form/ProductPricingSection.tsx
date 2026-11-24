@@ -477,48 +477,6 @@ export default function ProductPricingSection({
                 </div>
               </div>
             </div>
-
-            {/* WAREHOUSE SELECTOR (FOR INITIAL STOCK IN CREATE MODE) */}
-            {!isEdit && canAdjustInventory && (
-              <div className="p-4 sm:p-4.5 bg-secondary/20 border-t border-border/60">
-                <div className="min-[860px]:grid min-[860px]:grid-cols-[135px_1fr] gap-3.5 items-center space-y-2 min-[860px]:space-y-0">
-                  <div className="flex items-center gap-1.5">
-                    <label htmlFor="pricing-warehouse-select" className="text-xs font-bold uppercase tracking-wider text-foreground">
-                      WAREHOUSE {Number(stock ?? 0) > 0 && <span className="text-red-500">*</span>}
-                    </label>
-                  </div>
-                  <div>
-                    {loadingWarehouses ? (
-                      <div className="h-9 px-3 rounded-xl border border-border bg-secondary/30 flex items-center text-xs text-muted-foreground">
-                        Loading warehouses...
-                      </div>
-                    ) : (
-                      <select
-                        id="pricing-warehouse-select"
-                        value={selectedWarehouseId ? String(selectedWarehouseId) : ""}
-                        onChange={(e) => onWarehouseChange?.(e.target.value)}
-                        className={`w-full h-9 px-3 rounded-xl border bg-background text-xs font-medium text-foreground focus:outline-hidden focus:ring-2 ${
-                          errors.warehouse_id || errors.warehouseId ? "border-red-500 focus:ring-red-500/30" : "border-border focus:ring-ring/40"
-                        }`}
-                      >
-                        <option value="">Select target warehouse...</option>
-                        {warehouses.map((wh) => (
-                          <option key={wh.id} value={wh.id}>
-                            {wh.name} ({wh.code})
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                    {(errors.warehouse_id || errors.warehouseId) && (
-                      <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium">
-                        <AlertCircle size={12} />
-                        {errors.warehouse_id || errors.warehouseId}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
         </div>
 

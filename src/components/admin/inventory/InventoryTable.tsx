@@ -207,11 +207,8 @@ export default function InventoryTable({
                 </div>
               </div>
 
-              {/* Warehouse & Actions */}
-              <div className="flex items-center justify-between gap-2 pt-1">
-                <span className="text-[11px] text-muted-foreground font-medium truncate">
-                  📍 {warehouse?.name || "Uttara"} ({warehouse?.code || "WH-UTT-01"})
-                </span>
+              {/* Actions */}
+              <div className="flex items-center justify-end gap-2 pt-1">
                 <div className="flex items-center gap-1.5 shrink-0">
                   {can("inventory.adjust") && (
                     <button
@@ -248,7 +245,6 @@ export default function InventoryTable({
               <th className="py-3 px-4">Product &amp; Variant</th>
               <th className="py-3 px-3">SKU</th>
               <th className="py-3 px-3">Brand / Cat</th>
-              <th className="py-3 px-3">Warehouse</th>
               <th className="py-3 px-3 text-right">Current Stock</th>
               <th className="py-3 px-3 text-right">Available Stock</th>
               <th className="py-3 px-3">Status</th>

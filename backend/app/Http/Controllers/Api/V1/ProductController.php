@@ -730,7 +730,7 @@ class ProductController extends ApiController
         // For public/customer requests, serve safely from tier-specific cache
         if (!$isAdmin) {
             $cached = CatalogCacheService::rememberProduct($slugOrId, (bool) $isCustomer, function () use ($slugOrId) {
-                $p = Product::with(['brand', 'categories', 'images', 'variants.inventories.warehouse', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles'])
+                $p = Product::with(['brand', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles'])
                     ->where('is_hidden_from_storefront', false)
                     ->where(function ($q) use ($slugOrId) {
                         $q->where('slug', $slugOrId);
@@ -752,7 +752,7 @@ class ProductController extends ApiController
             return $this->success($cached, 'Product retrieved');
         }
 
-        $product = Product::with(['brand', 'supplier', 'categories', 'images', 'variants.inventories.warehouse', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles'])
+        $product = Product::with(['brand', 'supplier', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles'])
             ->where(function ($q) use ($slugOrId) {
                 $q->where('slug', $slugOrId);
                 $q->orWhere('sku', $slugOrId);
@@ -925,11 +925,6 @@ class ProductController extends ApiController
             'initial_stock' => ['nullable', 'integer', 'min:0'],
             'initialStock' => ['nullable', 'integer', 'min:0'],
             'stock' => ['nullable', 'integer', 'min:0'],
-            'warehouse_id' => ['nullable', 'exists:warehouses,id'],
-            'warehouseId' => ['nullable', 'exists:warehouses,id'],
-            'initial_inventory' => ['nullable', 'array'],
-            'initial_inventory.warehouse_id' => ['nullable', 'exists:warehouses,id'],
-            'initial_inventory.quantity' => ['nullable', 'integer', 'min:0'],
             'status' => ['nullable', 'string', 'in:draft,published,archived'],
             'is_hidden_from_storefront' => ['nullable', 'boolean'],
             'is_featured' => ['nullable', 'boolean'],
@@ -986,7 +981,6 @@ class ProductController extends ApiController
             'wholesale_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
             'standard_price.required' => 'Standard unit price is required to publish.',
             'standard_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
-            'warehouse_id.required_without' => 'Initial warehouse is required.',
             'full_stock_price.required' => 'Full stock price is required.',
             'full_stock_price.gt' => 'Full stock price must be greater than 0.',
         ]);
@@ -1036,7 +1030,7 @@ class ProductController extends ApiController
             'featured_duration_days', 'hot_duration_days', 'new_duration_days',
             'standardPrice', 'standard_price', 'wholesalePrice',
             'fullStockPrice', 'costPrice',
-            'initial_stock', 'initialStock', 'stock', 'warehouse_id', 'warehouseId', 'initial_inventory',
+            'initial_stock', 'initialStock', 'stock',
             'supplierName', 'supplierId',
         ])->toArray();
 
@@ -1264,24 +1258,6 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to adjust inventory or set initial stock.");
         }
 
-        // Resolve target warehouse: physical inventory is managed via the dedicated Inventory module
-        $warehouseId = $validated['warehouse_id'] ?? $validated['warehouseId'] ?? $request->input('warehouse_id') ?? $request->input('warehouseId') ?? $validated['initial_inventory']['warehouse_id'] ?? null;
-        $targetWarehouseId = null;
-        if (!empty($warehouseId)) {
-            $whCheck = \App\Models\Warehouse::where('id', $warehouseId)->first();
-            if (!$whCheck || !$whCheck->is_active) {
-                return $this->error("The selected warehouse is inactive or does not exist.", 422);
-            }
-            if (!$this->authorization->can($user, 'inventory.view_warehouse') && !$this->authorization->can($user, 'inventory.adjust')) {
-                return $this->forbidden("Forbidden: you do not have permission to access warehouse inventory.");
-            }
-            $targetWarehouseId = $whCheck->id;
-        }
-
-        if ($effectiveInitialStock > 0 && empty($targetWarehouseId)) {
-            return $this->error("A warehouse must be selected when setting initial stock.", 422);
-        }
-
         $hasPricingTiers = $request->has('pricing_tiers') && is_array($request->input('pricing_tiers')) && count($request->input('pricing_tiers')) > 0;
 
         // Validate bulk tier pricing: only validated when Bulk Pricing is ENABLED
@@ -1339,7 +1315,7 @@ class ProductController extends ApiController
         while ($attempts < $maxAttempts) {
             try {
                 $product = DB::transaction(function () use (
-                    &$productData, $validated, $request, $moq, $user, $targetWarehouseId, $initialStock, $shippingProfiles
+                    &$productData, $validated, $request, $moq, $user, $initialStock, $shippingProfiles
                 ) {
             // Set purchase_price_updated_at when cost_price > 0 is provided
             if (isset($productData['cost_price']) && (float) $productData['cost_price'] > 0) {
@@ -1398,7 +1374,7 @@ class ProductController extends ApiController
                 }
             }
 
-            // Sync variants & allocate initial stock to the selected warehouse
+            // Sync variants & allocate initial stock to single-pool inventory
             $createdVariantsMap = []; // key: "color-size" => ProductVariant
             if ($request->has('variants') && is_array($request->input('variants')) && count($request->input('variants')) > 0) {
                 $variantsInput = $request->input('variants');
@@ -1445,26 +1421,23 @@ class ProductController extends ApiController
 
                     $createdVariantsMap["{$vColor}-{$vSize}"] = $createdVariant;
 
-                    // Create warehouse inventory row ONLY if a target warehouse was selected
-                    if ($targetWarehouseId !== null) {
-                        $inv = \App\Models\Inventory::create([
-                            'product_id' => $product->id,
-                            'product_variant_id' => $createdVariant->id,
-                            'warehouse_id' => $targetWarehouseId,
-                            'quantity' => $varStock,
-                        ]);
+                    // Create single-pool variant inventory record
+                    $inv = \App\Models\Inventory::create([
+                        'product_id' => $product->id,
+                        'product_variant_id' => $createdVariant->id,
+                        'quantity' => $varStock,
+                    ]);
 
-                        // Audit log for stock initialization
-                        if ($varStock > 0) {
-                            \App\Models\AdminInventoryAdjustment::create([
-                                'inventory_id' => $inv->id,
-                                'admin_user_id' => $user->id,
-                                'previous_quantity' => 0,
-                                'adjustment_amount' => $varStock,
-                                'resulting_quantity' => $varStock,
-                                'reason' => 'Initial stock on product creation',
-                            ]);
-                        }
+                    // Audit log for stock initialization
+                    if ($varStock > 0) {
+                        \App\Models\AdminInventoryAdjustment::create([
+                            'inventory_id' => $inv->id,
+                            'admin_user_id' => $user->id,
+                            'previous_quantity' => 0,
+                            'adjustment_amount' => $varStock,
+                            'resulting_quantity' => $varStock,
+                            'reason' => 'Initial stock on product creation',
+                        ]);
                     }
                 }
 
@@ -1477,26 +1450,23 @@ class ProductController extends ApiController
                 $product->stock = $resolvedStock;
                 $product->save();
 
-                // Create product-level warehouse inventory row ONLY if target warehouse was selected
-                if ($targetWarehouseId !== null) {
-                    $inv = \App\Models\Inventory::create([
-                        'product_id' => $product->id,
-                        'product_variant_id' => null,
-                        'warehouse_id' => $targetWarehouseId,
-                        'quantity' => $resolvedStock,
-                    ]);
+                // Create single-pool product inventory record
+                $inv = \App\Models\Inventory::create([
+                    'product_id' => $product->id,
+                    'product_variant_id' => null,
+                    'quantity' => $resolvedStock,
+                ]);
 
-                    // Audit log for stock initialization
-                    if ($resolvedStock > 0) {
-                        \App\Models\AdminInventoryAdjustment::create([
-                            'inventory_id' => $inv->id,
-                            'admin_user_id' => $user->id,
-                            'previous_quantity' => 0,
-                            'adjustment_amount' => $resolvedStock,
-                            'resulting_quantity' => $resolvedStock,
-                            'reason' => 'Initial stock on product creation',
-                        ]);
-                    }
+                // Audit log for stock initialization
+                if ($resolvedStock > 0) {
+                    \App\Models\AdminInventoryAdjustment::create([
+                        'inventory_id' => $inv->id,
+                        'admin_user_id' => $user->id,
+                        'previous_quantity' => 0,
+                        'adjustment_amount' => $resolvedStock,
+                        'resulting_quantity' => $resolvedStock,
+                        'reason' => 'Initial stock on product creation',
+                    ]);
                 }
             }
 
@@ -1609,7 +1579,7 @@ class ProductController extends ApiController
             'supplier',
             'categories',
             'images',
-            'variants.inventories.warehouse',
+            'variants.inventories',
             'pricingTiers',
             'packageAllocations',
             'shippingPackageProfiles'
@@ -1622,7 +1592,6 @@ class ProductController extends ApiController
             'wholesale_price' => $product->wholesale_price,
             'cost_price' => $product->cost_price,
             'initial_stock' => $initialStock,
-            'warehouse_id' => $targetWarehouseId,
         ]);
 
         // Automatically initiate Offer Sheet generation and persistence for every newly created product
@@ -2349,15 +2318,10 @@ class ProductController extends ApiController
                             $product->stock = $stockVal;
                             $product->save();
 
-                            $targetWhId = $request->input('warehouse_id') ?? $request->input('warehouseId') ?? $request->input('initial_inventory.warehouse_id');
-                            $wh = !empty($targetWhId) ? \App\Models\Warehouse::where('id', $targetWhId)->where('is_active', true)->first() : null;
-                            $mainWh = $wh ?: ($product->directInventories()->first()?->warehouse ?? $product->inventories()->first()?->warehouse ?? null);
-                            if ($mainWh) {
-                                \App\Models\Inventory::updateOrCreate(
-                                    ['product_id' => $product->id, 'product_variant_id' => null, 'warehouse_id' => $mainWh->id],
-                                    ['quantity' => $stockVal]
-                                );
-                            }
+                            \App\Models\Inventory::updateOrCreate(
+                                ['product_id' => $product->id, 'product_variant_id' => null],
+                                ['quantity' => $stockVal]
+                            );
                         } else {
                             foreach ($inputVariants as $var) {
                                 $vColor = $var['color'] ?? $product->color_name ?? 'Standard';
@@ -2404,22 +2368,18 @@ class ProductController extends ApiController
 
                                     $variantsMap["{$vColor}-{$vSize}"] = $newVar;
 
-                                    $targetWhId = $request->input('warehouse_id') ?? $request->input('warehouseId') ?? $request->input('initial_inventory.warehouse_id');
-                                    $wh = !empty($targetWhId) ? \App\Models\Warehouse::where('id', $targetWhId)->where('is_active', true)->first() : null;
-                                    $mainWh = $wh ?: ($product->directInventories()->first()?->warehouse ?? $product->inventories()->first()?->warehouse ?? null);
-                                    if ($mainWh) {
-                                        \App\Models\Inventory::create([
-                                            'product_variant_id' => $newVar->id,
-                                            'warehouse_id' => $mainWh->id,
+                                    \App\Models\Inventory::firstOrCreate(
+                                        ['product_variant_id' => $newVar->id],
+                                        [
+                                            'product_id' => $product->id,
                                             'quantity' => $newVar->stock,
-                                        ]);
-                                    }
+                                        ]
+                                    );
                                 }
                             }
                         }
                     } else {
                         $hasExistingInventory = $product->directInventories()->exists() || $product->inventories()->exists();
-                        $whInputId = $request->input('warehouse_id') ?? $request->input('warehouseId') ?? $request->input('initial_inventory.warehouse_id');
                         $hasStockInput = $request->has('stock') || $request->has('initial_stock') || $request->has('initialStock');
                         $requestedStock = $hasStockInput ? (int) ($request->input('stock') ?? $request->input('initial_stock') ?? $request->input('initialStock') ?? 0) : null;
 
@@ -2436,50 +2396,41 @@ class ProductController extends ApiController
                                 $product->save();
                             }
 
-                            if (!empty($whInputId)) {
-                                $wh = \App\Models\Warehouse::where('id', $whInputId)->where('is_active', true)->first();
-                                if ($wh && !$product->variants()->where('is_active', true)->exists()) {
-                                    $inv = \App\Models\Inventory::create([
-                                        'product_id' => $product->id,
-                                        'product_variant_id' => null,
-                                        'warehouse_id' => $wh->id,
-                                        'quantity' => $product->stock ?? 0,
+                            if (!$product->variants()->where('is_active', true)->exists()) {
+                                $inv = \App\Models\Inventory::create([
+                                    'product_id' => $product->id,
+                                    'product_variant_id' => null,
+                                    'quantity' => $product->stock ?? 0,
+                                ]);
+                                if (($product->stock ?? 0) > 0 && $user) {
+                                    \App\Models\AdminInventoryAdjustment::create([
+                                        'inventory_id' => $inv->id,
+                                        'admin_user_id' => $user->id,
+                                        'previous_quantity' => 0,
+                                        'adjustment_amount' => (int) $product->stock,
+                                        'resulting_quantity' => (int) $product->stock,
+                                        'reason' => 'Initial stock on product publication',
                                     ]);
-                                    if (($product->stock ?? 0) > 0 && $user) {
-                                        \App\Models\AdminInventoryAdjustment::create([
-                                            'inventory_id' => $inv->id,
-                                            'admin_user_id' => $user->id,
-                                            'previous_quantity' => 0,
-                                            'adjustment_amount' => (int) $product->stock,
-                                            'resulting_quantity' => (int) $product->stock,
-                                            'reason' => 'Initial stock on product publication',
-                                        ]);
-                                    }
                                 }
                             }
-                        } elseif ($product->status === 'draft' && !empty($whInputId) && !$product->variants()->where('is_active', true)->exists()) {
-                            $wh = \App\Models\Warehouse::where('id', $whInputId)->where('is_active', true)->first();
-                            if ($wh) {
-                                $stockVal = $hasStockInput ? (int) ($request->input('stock') ?? $request->input('initial_stock') ?? 0) : ($product->stock ?? 0);
-                                $product->stock = $stockVal;
-                                $product->save();
+                        } elseif ($product->status === 'draft' && !$product->variants()->where('is_active', true)->exists()) {
+                            $stockVal = $hasStockInput ? (int) ($request->input('stock') ?? $request->input('initial_stock') ?? 0) : ($product->stock ?? 0);
+                            $product->stock = $stockVal;
+                            $product->save();
 
-                                $existingInv = \App\Models\Inventory::where('product_id', $product->id)
-                                    ->whereNull('product_variant_id')
-                                    ->first();
-                                if ($existingInv) {
-                                    $existingInv->update([
-                                        'warehouse_id' => $wh->id,
-                                        'quantity' => $stockVal,
-                                    ]);
-                                } else {
-                                    \App\Models\Inventory::create([
-                                        'product_id' => $product->id,
-                                        'product_variant_id' => null,
-                                        'warehouse_id' => $wh->id,
-                                        'quantity' => $stockVal,
-                                    ]);
-                                }
+                            $existingInv = \App\Models\Inventory::where('product_id', $product->id)
+                                ->whereNull('product_variant_id')
+                                ->first();
+                            if ($existingInv) {
+                                $existingInv->update([
+                                    'quantity' => $stockVal,
+                                ]);
+                            } else {
+                                \App\Models\Inventory::create([
+                                    'product_id' => $product->id,
+                                    'product_variant_id' => null,
+                                    'quantity' => $stockVal,
+                                ]);
                             }
                         }
                     }
@@ -2968,18 +2919,12 @@ class ProductController extends ApiController
                     }
                 })->lockForUpdate()->get();
 
-                $canonicalWarehouse = \App\Models\Warehouse::firstOrCreate(
-                    ['code' => 'WH-UTTARA-01'],
-                    ['name' => 'Uttara Warehouse', 'country_code' => 'BD', 'is_active' => true]
-                );
-
                 // If no inventories existed, create one with 0 quantity so audit & inventory record exist
                 if ($inventories->isEmpty()) {
                     $directInv = \App\Models\Inventory::firstOrCreate(
                         [
                             'product_id' => $lockedProduct->id,
                             'product_variant_id' => null,
-                            'warehouse_id' => $canonicalWarehouse->id,
                         ],
                         [
                             'quantity' => (int) ($lockedProduct->stock ?? 0),
@@ -3053,7 +2998,7 @@ class ProductController extends ApiController
                 'supplier',
                 'categories',
                 'images',
-                'variants.inventories.warehouse',
+                'variants.inventories',
                 'pricingTiers',
                 'packageAllocations',
                 'shippingPackageProfiles'

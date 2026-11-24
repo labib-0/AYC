@@ -136,9 +136,6 @@ export default function InventoryHistoryModal({
               <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
                 SKU: {sku}
               </div>
-              <div className="text-[11px] text-muted-foreground">
-                {warehouse?.name || "Uttara"} ({warehouse?.code || "WH-UTT-01"})
-              </div>
             </div>
           </div>
 

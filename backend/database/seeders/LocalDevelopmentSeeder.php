@@ -62,11 +62,7 @@ class LocalDevelopmentSeeder extends Seeder
         $this->command?->info('📦 Seeding RBAC roles and permissions...');
         $this->call(RbacPermissionCatalogSeeder::class);
 
-        // 6. Seed Operational Warehouse (Uttara Warehouse)
-        $this->command?->info('🏬 Seeding operational warehouse standard...');
-        $this->call(DevelopmentWarehouseSeeder::class);
-
-        // 7. Seed Local Super Admin Account
+        // 6. Seed Local Super Admin Account
         $adminEmail = env('LOCAL_ADMIN_EMAIL', self::DEFAULT_ADMIN_EMAIL);
         $adminPassword = env('LOCAL_ADMIN_PASSWORD', self::DEFAULT_ADMIN_PASSWORD);
 

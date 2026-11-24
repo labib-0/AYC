@@ -158,7 +158,6 @@ export default function StockAdjustmentModal({
         inventory_id: activeRecord.id,
         product_id: activeRecord.product_id || activeRecord.product?.id,
         variant_id: activeRecord.product_variant_id || activeRecord.variant?.id,
-        warehouse_id: activeRecord.warehouse_id || activeRecord.warehouse?.id,
         adjustment_amount: signedDelta,
         reason: reason.trim(),
         notes: notes.trim() || undefined,
@@ -270,10 +269,6 @@ export default function StockAdjustmentModal({
                       <span>{variant.title || variant.size || variant.color || "Standard Variant"}</span>
                     </span>
                   )}
-                  <span className="inline-flex items-center gap-1 text-[10px]">
-                    <Warehouse size={10} className="text-muted-foreground" />
-                    <span>{warehouse?.name || "Uttara Warehouse"}</span>
-                  </span>
                 </div>
               </div>
             </div>

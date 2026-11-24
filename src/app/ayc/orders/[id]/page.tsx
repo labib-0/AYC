@@ -148,7 +148,7 @@ export default function AdminOrderDetailPage({
         ? "and quarantined (damaged stock not added to sellable inventory)."
         : disposition === "inspection_pending"
         ? "and held in quarantine pending inspection."
-        : "and restocked to warehouse.";
+        : "and restocked to inventory.";
       addToast(
         "success",
         `Delivered order #${order.order_number} marked as RETURNED ${dispositionNotice}`

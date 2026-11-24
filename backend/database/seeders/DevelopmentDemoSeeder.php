@@ -41,12 +41,8 @@ class DevelopmentDemoSeeder extends Seeder
             $this->command?->info('[3/9] Seeding product categories...');
             $this->call(DevelopmentCategorySeeder::class);
 
-            // 4. Single Warehouse Standard (Uttara Warehouse)
-            $this->command?->info('[4/9] Verifying single warehouse (Uttara Warehouse)...');
-            $this->call(DevelopmentWarehouseSeeder::class);
-
-            // 5. Products, 3-Tier Wholesale Pricing, Variants, and Inventory
-            $this->command?->info('[5/9] Seeding 32 realistic export fashion products & inventory...');
+            // 4. Products, 3-Tier Wholesale Pricing, Variants, and Inventory
+            $this->command?->info('[4/9] Seeding 32 realistic export fashion products & inventory...');
             $this->call(DevelopmentProductSeeder::class);
 
             // 6. Customer Delivery Addresses

@@ -54,7 +54,7 @@ export default function OrderCancelModal({
             <span>Destructive Administrative Action</span>
           </div>
           <p className="leading-relaxed opacity-95 text-[11px]">
-            Cancelling this order stops production and fulfillment. If warehouse inventory was previously decremented upon payment confirmation, cancelling will automatically restore stock to the warehouse inventory.
+            Cancelling this order stops production and fulfillment. If physical inventory was previously decremented upon payment confirmation, cancelling will automatically restore stock to inventory.
           </p>
         </div>
 

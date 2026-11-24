@@ -278,60 +278,39 @@ CREATE INDEX IF NOT EXISTS idx_product_variants_product_id ON product_variants (
 CREATE INDEX IF NOT EXISTS idx_product_variants_sku ON product_variants (sku);
 
 -- -----------------------------------------------------------------------------
--- Table: warehouses
--- -----------------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS warehouses (
-    id BIGSERIAL PRIMARY KEY,
-    name VARCHAR(255) NOT NULL,
-    code VARCHAR(50) UNIQUE NOT NULL,
-    address TEXT,
-    city VARCHAR(100),
-    country VARCHAR(100) DEFAULT 'Bangladesh',
-    is_active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ,
-    updated_at TIMESTAMPTZ
-);
-
--- -----------------------------------------------------------------------------
--- Table: inventories
+-- Table: inventories (Single-Pool Physical Stock)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS inventories (
     id BIGSERIAL PRIMARY KEY,
     product_id BIGINT,
     product_variant_id BIGINT,
-    warehouse_id BIGINT NOT NULL,
-    quantity INTEGER NOT NULL DEFAULT 0 CHECK (quantity >= 0),
-    low_stock_threshold INTEGER NOT NULL DEFAULT 10 CHECK (low_stock_threshold >= 0),
+    quantity INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ,
     CONSTRAINT fk_inventories_product_id FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
-    CONSTRAINT fk_inventories_product_variant_id FOREIGN KEY (product_variant_id) REFERENCES product_variants (id) ON DELETE CASCADE,
-    CONSTRAINT fk_inventories_warehouse_id FOREIGN KEY (warehouse_id) REFERENCES warehouses (id) ON DELETE CASCADE
+    CONSTRAINT fk_inventories_product_variant_id FOREIGN KEY (product_variant_id) REFERENCES product_variants (id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_inventories_product_id ON inventories (product_id);
 CREATE INDEX IF NOT EXISTS idx_inventories_product_variant_id ON inventories (product_variant_id);
-CREATE INDEX IF NOT EXISTS idx_inventories_warehouse_id ON inventories (warehouse_id);
+CREATE UNIQUE INDEX IF NOT EXISTS inventories_product_direct_unique ON inventories (product_id) WHERE product_variant_id IS NULL AND product_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS inventories_variant_unique ON inventories (product_variant_id) WHERE product_variant_id IS NOT NULL;
 
 -- -----------------------------------------------------------------------------
 -- Table: admin_inventory_adjustments
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS admin_inventory_adjustments (
     id BIGSERIAL PRIMARY KEY,
-    product_id BIGINT NOT NULL,
-    product_variant_id BIGINT,
-    warehouse_id BIGINT NOT NULL,
-    admin_id BIGINT NOT NULL,
-    adjustment_type VARCHAR(50) NOT NULL,
-    quantity INTEGER NOT NULL,
-    reason TEXT NOT NULL,
-    reference_number VARCHAR(100),
+    inventory_id BIGINT NOT NULL,
+    admin_user_id BIGINT NOT NULL,
+    previous_quantity INTEGER NOT NULL,
+    adjustment_amount INTEGER NOT NULL,
+    resulting_quantity INTEGER NOT NULL,
+    reason VARCHAR(255),
     created_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ,
-    CONSTRAINT fk_inventory_adj_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE,
-    CONSTRAINT fk_inventory_adj_variant FOREIGN KEY (product_variant_id) REFERENCES product_variants (id) ON DELETE SET NULL,
-    CONSTRAINT fk_inventory_adj_warehouse FOREIGN KEY (warehouse_id) REFERENCES warehouses (id) ON DELETE CASCADE,
-    CONSTRAINT fk_inventory_adj_admin FOREIGN KEY (admin_id) REFERENCES users (id) ON DELETE RESTRICT
+    CONSTRAINT admin_inventory_adjustments_inventory_id_foreign FOREIGN KEY (inventory_id) REFERENCES inventories (id) ON DELETE CASCADE,
+    CONSTRAINT admin_inventory_adjustments_admin_user_id_foreign FOREIGN KEY (admin_user_id) REFERENCES users (id) ON DELETE CASCADE
 );
 
 -- -----------------------------------------------------------------------------

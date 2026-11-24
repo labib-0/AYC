@@ -133,25 +133,25 @@ describe("Product Form Restructuring, Inventory Separation & Pricing Tiers Suite
       );
     });
 
-    it("does not submit initialStock or warehouseId in edit mode that could overwrite physical inventory", () => {
+    it("does not submit initialStock in edit mode and has zero warehouse references", () => {
       assert.ok(
         formContent.includes("initialStock: isEdit ? undefined :"),
         "ProductForm must not submit initialStock in edit mode"
       );
       assert.ok(
-        formContent.includes("warehouseId: isEdit ? undefined :"),
-        "ProductForm must not submit warehouseId in edit mode"
+        !formContent.includes("warehouse_id") && !formContent.includes("warehouseId"),
+        "ProductForm must have zero warehouse parameters under single-pool architecture"
       );
     });
 
-    it("renders editable initial stock input and warehouse selector in create mode", () => {
+    it("renders editable initial stock input without warehouse selector in create mode", () => {
       assert.ok(
         pricingContent.includes('id="pricing-full-stock-initial-stock-input"'),
         "Full stock row must render editable initial stock input in create mode"
       );
       assert.ok(
-        pricingContent.includes('id="pricing-warehouse-select"'),
-        "Create mode must render warehouse selector"
+        !pricingContent.includes('id="pricing-warehouse-select"'),
+        "Single-pool inventory must not render any warehouse selector"
       );
     });
 

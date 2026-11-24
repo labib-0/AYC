@@ -84,24 +84,12 @@ class PosController extends ApiController
     public function products(Request $request): JsonResponse
     {
         $query = (string) $request->input('search', '');
-        $warehouseId = $request->filled('warehouse_id') ? (int) $request->input('warehouse_id') : null;
         $categoryId = $request->filled('category_id') ? (int) $request->input('category_id') : null;
         $limit = (int) $request->input('limit', 25);
 
-        $results = $this->posSaleService->searchProducts($query, $warehouseId, $limit, $categoryId);
+        $results = $this->posSaleService->searchProducts($query, null, $limit, $categoryId);
 
         return $this->success($results, 'Products retrieved successfully');
-    }
-
-    /**
-     * GET /api/v1/admin/pos/warehouses
-     * List active warehouses for inventory fulfillment selection.
-     */
-    public function warehouses(): JsonResponse
-    {
-        $warehouses = $this->posSaleService->getActiveWarehouses();
-
-        return $this->success($warehouses, 'Warehouses retrieved successfully');
     }
 
     /**
@@ -210,7 +198,6 @@ class PosController extends ApiController
             'items.*.size' => ['nullable', 'string', 'max:50'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.pricing_mode' => ['nullable', 'string'],
-            'warehouse_id' => ['nullable', 'integer', 'exists:warehouses,id'],
             'coupon_code' => ['nullable', 'string', 'max:50'],
             'manual_discount' => ['nullable', 'array'],
             'manual_discount.type' => ['required_with:manual_discount', 'string', 'in:percentage,fixed,flat'],
@@ -260,7 +247,6 @@ class PosController extends ApiController
                 customer: $customer,
                 items: $validated['items'],
                 options: [
-                    'warehouse_id' => $validated['warehouse_id'] ?? null,
                     'coupon_code' => $validated['coupon_code'] ?? null,
                     'manual_discount' => $validated['manual_discount'] ?? null,
                     'shipping_cost' => $validated['shipping_cost'] ?? 0.00,

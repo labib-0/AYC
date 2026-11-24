@@ -857,7 +857,7 @@ class Order extends Model
             self::CUSTOMER_STATUS_ON_SHIPMENT => "Your order has been shipped.",
             self::CUSTOMER_STATUS_DELIVERED => "Your order has been delivered and signed by consignee.",
             self::CUSTOMER_STATUS_CANCELLED => "Your order has been cancelled.",
-            self::CUSTOMER_STATUS_RETURNED => "Your delivered order has been returned and processed at warehouse.",
+            self::CUSTOMER_STATUS_RETURNED => "Your delivered order has been returned and processed.",
             self::CUSTOMER_STATUS_REFUNDED => "A refund has been processed for your order.",
         ];
 
@@ -961,21 +961,6 @@ class Order extends Model
             }
         }
 
-        $targetWarehouseId = $warehouseId
-            ?: (!empty($details['warehouse_id']) ? (int) $details['warehouse_id'] : null);
-
-        $canonicalWarehouse = ($targetWarehouseId ? Warehouse::find($targetWarehouseId) : null)
-            ?: Warehouse::firstOrCreate(
-                ['code' => 'WH-UTTARA-01'],
-                [
-                    'name' => 'Uttara Warehouse',
-                    'address' => 'House #33 (2nd floor), Road #12, Sector #11, Uttara',
-                    'city' => 'Dhaka',
-                    'country_code' => 'BD',
-                    'is_active' => true,
-                ]
-            );
-
         $auditReason = $reason ?: "Order #{$this->order_number} payment approved";
 
         $effectiveAdminId = $adminUserId
@@ -1014,16 +999,13 @@ class Order extends Model
                         if ($variant) {
                             $variant->decrement('stock', $subQty);
 
-                            $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
-                            $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                            $inv = Inventory::where('product_variant_id', $variant->id)->lockForUpdate()->first();
                             if (!$inv) {
-                                $inv = $invQuery->first();
-                            }
-                            if (!$inv && $canonicalWarehouse) {
-                                $inv = Inventory::firstOrCreate(
-                                    ['product_variant_id' => $variant->id, 'warehouse_id' => $canonicalWarehouse->id],
-                                    ['quantity' => (int) $variant->fresh()->stock + $subQty]
-                                );
+                                $inv = Inventory::create([
+                                    'product_variant_id' => $variant->id,
+                                    'product_id' => $variant->product_id,
+                                    'quantity' => (int) $variant->fresh()->stock + $subQty,
+                                ]);
                             }
 
                             if ($inv) {
@@ -1054,16 +1036,13 @@ class Order extends Model
                 if ($variant) {
                     $variant->decrement('stock', $qty);
 
-                    $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
-                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    $inv = Inventory::where('product_variant_id', $variant->id)->lockForUpdate()->first();
                     if (!$inv) {
-                        $inv = $invQuery->first();
-                    }
-                    if (!$inv && $canonicalWarehouse) {
-                        $inv = Inventory::firstOrCreate(
-                            ['product_variant_id' => $variant->id, 'warehouse_id' => $canonicalWarehouse->id],
-                            ['quantity' => (int) $variant->fresh()->stock + $qty]
-                        );
+                        $inv = Inventory::create([
+                            'product_variant_id' => $variant->id,
+                            'product_id' => $variant->product_id,
+                            'quantity' => (int) $variant->fresh()->stock + $qty,
+                        ]);
                     }
 
                     if ($inv) {
@@ -1093,16 +1072,13 @@ class Order extends Model
                     $v = $variants->first();
                     $v->decrement('stock', $qty);
 
-                    $invQuery = Inventory::where('product_variant_id', $v->id)->lockForUpdate();
-                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    $inv = Inventory::where('product_variant_id', $v->id)->lockForUpdate()->first();
                     if (!$inv) {
-                        $inv = $invQuery->first();
-                    }
-                    if (!$inv && $canonicalWarehouse) {
-                        $inv = Inventory::firstOrCreate(
-                            ['product_variant_id' => $v->id, 'warehouse_id' => $canonicalWarehouse->id],
-                            ['quantity' => (int) $v->fresh()->stock + $qty]
-                        );
+                        $inv = Inventory::create([
+                            'product_variant_id' => $v->id,
+                            'product_id' => $v->product_id,
+                            'quantity' => (int) $v->fresh()->stock + $qty,
+                        ]);
                     }
 
                     if ($inv) {
@@ -1127,16 +1103,13 @@ class Order extends Model
                         $product->decrement('stock', min((int) $product->stock, $qty));
                     }
                 } else {
-                    $invQuery = Inventory::where('product_id', $item->product_id)->lockForUpdate();
-                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    $inv = Inventory::where('product_id', $item->product_id)->whereNull('product_variant_id')->lockForUpdate()->first();
                     if (!$inv) {
-                        $inv = $invQuery->first();
-                    }
-                    if (!$inv && $canonicalWarehouse) {
-                        $inv = Inventory::firstOrCreate(
-                            ['product_id' => $item->product_id, 'warehouse_id' => $canonicalWarehouse->id],
-                            ['quantity' => (int) ($product?->stock ?? 0) + $qty]
-                        );
+                        $inv = Inventory::create([
+                            'product_id' => $item->product_id,
+                            'product_variant_id' => null,
+                            'quantity' => (int) ($product?->stock ?? 0) + $qty,
+                        ]);
                     }
 
                     if ($inv) {
@@ -1178,9 +1151,6 @@ class Order extends Model
 
         $details['inventory_decremented'] = true;
         $details['inventory_decremented_at'] = now()->toIso8601String();
-        if ($canonicalWarehouse) {
-            $details['inventory_warehouse_id'] = $canonicalWarehouse->id;
-        }
         $this->payment_details = $details;
         $this->save();
 
@@ -1256,10 +1226,6 @@ class Order extends Model
 
         $this->loadMissing(['items']);
 
-        $canonicalWarehouseId = !empty($details['inventory_warehouse_id']) ? (int) $details['inventory_warehouse_id'] : null;
-        $canonicalWarehouse = ($canonicalWarehouseId ? Warehouse::find($canonicalWarehouseId) : null)
-            ?: Warehouse::where('is_active', true)->first();
-
         $auditReason = $reason ?: "Order #{$this->order_number} cancelled, stock restored";
 
         $effectiveAdminId = $adminUserId
@@ -1286,7 +1252,7 @@ class Order extends Model
             }
 
             // Case D / Shipped safeguard: If an individual item is in transit ('shipped') or already 'delivered',
-            // it physically left the warehouse and cannot be returned to warehouse inventory without certified return receipt.
+            // it physically left the inventory and cannot be returned without certified return receipt.
             if (!$isDeliveredReturn && in_array($item->fulfillment_status, ['shipped', 'delivered'], true)) {
                 $skippedShippedCount++;
                 continue;
@@ -1323,16 +1289,13 @@ class Order extends Model
                                 $variant->increment('stock', $subQty);
                             }
 
-                            $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
-                            $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                            $inv = Inventory::where('product_variant_id', $variant->id)->lockForUpdate()->first();
                             if (!$inv) {
-                                $inv = $invQuery->first();
-                            }
-                            if (!$inv && $canonicalWarehouse) {
-                                $inv = Inventory::firstOrCreate(
-                                    ['product_variant_id' => $variant->id, 'warehouse_id' => $canonicalWarehouse->id],
-                                    ['quantity' => 0]
-                                );
+                                $inv = Inventory::create([
+                                    'product_variant_id' => $variant->id,
+                                    'product_id' => $variant->product_id,
+                                    'quantity' => 0,
+                                ]);
                             }
 
                             if ($inv) {
@@ -1346,7 +1309,7 @@ class Order extends Model
                                 if ($effectiveAdminId) {
                                     $adjReason = $shouldRestockSellable
                                         ? $auditReason
-                                        : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$variant->id}, Warehouse: {$inv->warehouse_id}, Qty: {$subQty}]: {$auditReason}";
+                                        : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$variant->id}, Qty: {$subQty}]: {$auditReason}";
 
                                     AdminInventoryAdjustment::create([
                                         'inventory_id' => $inv->id,
@@ -1371,16 +1334,13 @@ class Order extends Model
                         $variant->increment('stock', $qty);
                     }
 
-                    $invQuery = Inventory::where('product_variant_id', $variant->id)->lockForUpdate();
-                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    $inv = Inventory::where('product_variant_id', $variant->id)->lockForUpdate()->first();
                     if (!$inv) {
-                        $inv = $invQuery->first();
-                    }
-                    if (!$inv && $canonicalWarehouse) {
-                        $inv = Inventory::firstOrCreate(
-                            ['product_variant_id' => $variant->id, 'warehouse_id' => $canonicalWarehouse->id],
-                            ['quantity' => 0]
-                        );
+                        $inv = Inventory::create([
+                            'product_variant_id' => $variant->id,
+                            'product_id' => $variant->product_id,
+                            'quantity' => 0,
+                        ]);
                     }
 
                     if ($inv) {
@@ -1394,7 +1354,7 @@ class Order extends Model
                         if ($effectiveAdminId) {
                             $adjReason = $shouldRestockSellable
                                 ? $auditReason
-                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$variant->id}, Warehouse: {$inv->warehouse_id}, Qty: {$qty}]: {$auditReason}";
+                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$variant->id}, Qty: {$qty}]: {$auditReason}";
 
                             AdminInventoryAdjustment::create([
                                 'inventory_id' => $inv->id,
@@ -1418,16 +1378,13 @@ class Order extends Model
                         $v->increment('stock', $qty);
                     }
 
-                    $invQuery = Inventory::where('product_variant_id', $v->id)->lockForUpdate();
-                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    $inv = Inventory::where('product_variant_id', $v->id)->lockForUpdate()->first();
                     if (!$inv) {
-                        $inv = $invQuery->first();
-                    }
-                    if (!$inv && $canonicalWarehouse) {
-                        $inv = Inventory::firstOrCreate(
-                            ['product_variant_id' => $v->id, 'warehouse_id' => $canonicalWarehouse->id],
-                            ['quantity' => 0]
-                        );
+                        $inv = Inventory::create([
+                            'product_variant_id' => $v->id,
+                            'product_id' => $v->product_id,
+                            'quantity' => 0,
+                        ]);
                     }
 
                     if ($inv) {
@@ -1441,7 +1398,7 @@ class Order extends Model
                         if ($effectiveAdminId) {
                             $adjReason = $shouldRestockSellable
                                 ? $auditReason
-                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$v->id}, Warehouse: {$inv->warehouse_id}, Qty: {$qty}]: {$auditReason}";
+                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$v->id}, Qty: {$qty}]: {$auditReason}";
 
                             AdminInventoryAdjustment::create([
                                 'inventory_id' => $inv->id,
@@ -1458,16 +1415,13 @@ class Order extends Model
                         $product->increment('stock', $qty);
                     }
                 } else {
-                    $invQuery = Inventory::where('product_id', $item->product_id)->lockForUpdate();
-                    $inv = $canonicalWarehouse ? (clone $invQuery)->where('warehouse_id', $canonicalWarehouse->id)->first() : null;
+                    $inv = Inventory::where('product_id', $item->product_id)->whereNull('product_variant_id')->lockForUpdate()->first();
                     if (!$inv) {
-                        $inv = $invQuery->first();
-                    }
-                    if (!$inv && $canonicalWarehouse) {
-                        $inv = Inventory::firstOrCreate(
-                            ['product_id' => $item->product_id, 'warehouse_id' => $canonicalWarehouse->id],
-                            ['quantity' => 0]
-                        );
+                        $inv = Inventory::create([
+                            'product_id' => $item->product_id,
+                            'product_variant_id' => null,
+                            'quantity' => 0,
+                        ]);
                     }
 
                     if ($inv) {
@@ -1481,7 +1435,7 @@ class Order extends Model
                         if ($effectiveAdminId) {
                             $adjReason = $shouldRestockSellable
                                 ? $auditReason
-                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: none, Warehouse: {$inv->warehouse_id}, Qty: {$qty}]: {$auditReason}";
+                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: none, Qty: {$qty}]: {$auditReason}";
 
                             AdminInventoryAdjustment::create([
                                 'inventory_id' => $inv->id,
@@ -1508,8 +1462,6 @@ class Order extends Model
                     'product_id' => $item->product_id,
                     'product_variant_id' => $item->product_variant_id,
                     'product_name' => $item->product_name ?? ($product?->name),
-                    'warehouse_id' => $invRecordForAudit?->warehouse_id ?? $canonicalWarehouse?->id,
-                    'warehouse_name' => $invRecordForAudit?->warehouse?->name ?? $canonicalWarehouse?->name,
                     'quantity' => $qty,
                     'disposition' => $disposition,
                     'admin_user_id' => $effectiveAdminId,

@@ -6,7 +6,6 @@ use App\Http\Controllers\Api\ApiController;
 use App\Models\AdminInventoryAdjustment;
 use App\Models\Inventory;
 use App\Models\ProductVariant;
-use App\Models\Warehouse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -19,32 +18,21 @@ class InventoryController extends ApiController
     public const LOW_STOCK_THRESHOLD = 200;
 
     /**
-     * Helper to guarantee canonical warehouse and sync active product variants
+     * Helper to guarantee single-pool inventory records for all active products and variants
      */
     protected function ensureInventorySync(): void
     {
-        $canonicalWarehouse = Warehouse::firstOrCreate(
-            ['code' => 'WH-UTTARA-01'],
-            [
-                'name' => 'Uttara Warehouse',
-                'address' => 'House #33 (2nd floor), Road #12, Sector #11, Uttara',
-                'city' => 'Dhaka',
-                'country_code' => 'BD',
-                'is_active' => true,
-            ]
-        );
-
         $untrackedVariants = ProductVariant::whereHas('product')
             ->whereDoesntHave('inventories')
-            ->get(['id', 'stock']);
+            ->get(['id', 'product_id', 'stock']);
 
         foreach ($untrackedVariants as $var) {
             Inventory::firstOrCreate(
                 [
                     'product_variant_id' => $var->id,
-                    'warehouse_id' => $canonicalWarehouse->id,
                 ],
                 [
+                    'product_id' => $var->product_id,
                     'quantity' => (int) ($var->stock ?? 0),
                 ]
             );
@@ -58,7 +46,7 @@ class InventoryController extends ApiController
             Inventory::firstOrCreate(
                 [
                     'product_id' => $prod->id,
-                    'warehouse_id' => $canonicalWarehouse->id,
+                    'product_variant_id' => null,
                 ],
                 [
                     'quantity' => (int) ($prod->stock ?? 0),
@@ -69,8 +57,7 @@ class InventoryController extends ApiController
 
     /**
      * GET /api/v1/admin/inventory/summary
-     * Dynamically derive all inventory statistics directly from the database.
-     * When database contains no records, all values are strictly 0.
+     * Dynamically derive all inventory statistics directly from the single-pool database.
      */
     public function summary(Request $request): JsonResponse
     {
@@ -82,21 +69,10 @@ class InventoryController extends ApiController
             $q->whereHas('variant.product')->orWhereHas('product');
         });
 
-        if ($request->filled('warehouse_id')) {
-            $base->where('warehouse_id', $request->input('warehouse_id'));
-        }
-
         // 1. UNIQUE Products in inventory (COUNT DISTINCT products.id)
-        $productQuery = \App\Models\Product::where(function ($pq) use ($request) {
-            $pq->whereHas('variants.inventories', function ($q) use ($request) {
-                if ($request->filled('warehouse_id')) {
-                    $q->where('warehouse_id', $request->input('warehouse_id'));
-                }
-            })->orWhereHas('directInventories', function ($q) use ($request) {
-                if ($request->filled('warehouse_id')) {
-                    $q->where('warehouse_id', $request->input('warehouse_id'));
-                }
-            });
+        $productQuery = \App\Models\Product::where(function ($pq) {
+            $pq->whereHas('variants.inventories')
+               ->orWhereHas('directInventories');
         });
 
         $totalProducts = (clone $productQuery)->distinct()->count('products.id');
@@ -137,7 +113,6 @@ class InventoryController extends ApiController
             'variant.product.brand',
             'variant.product.categories',
             'variant.product.images',
-            'warehouse',
             'adjustments.adminUser',
         ]);
 
@@ -158,11 +133,6 @@ class InventoryController extends ApiController
                        ->orWhere('sku', $likeOp, "%{$search}%");
                 });
             });
-        }
-
-        // Filter by warehouse
-        if ($request->filled('warehouse_id')) {
-            $query->where('warehouse_id', $request->input('warehouse_id'));
         }
 
         // Filter by stock status
@@ -204,7 +174,7 @@ class InventoryController extends ApiController
 
         $inventory = is_numeric($id) ? Inventory::find((int) $id) : null;
         if ($inventory) {
-            $adjustments = AdminInventoryAdjustment::with(['adminUser', 'inventory.warehouse', 'inventory.variant'])
+            $adjustments = AdminInventoryAdjustment::with(['adminUser', 'inventory.variant'])
                 ->where('inventory_id', $inventory->id)
                 ->orderByDesc('created_at')
                 ->get();
@@ -226,7 +196,7 @@ class InventoryController extends ApiController
 
     /**
      * GET /api/v1/admin/inventory/products/{productId}/history
-     * Retrieve all stock adjustments for a specific product across all variants and warehouses.
+     * Retrieve all stock adjustments for a specific product across all variants.
      */
     public function productHistory(Request $request, string $productId): JsonResponse
     {
@@ -246,7 +216,7 @@ class InventoryController extends ApiController
         }
         $inventoryIds = $inventoryQuery->pluck('id');
 
-        $adjustments = AdminInventoryAdjustment::with(['adminUser', 'inventory.warehouse', 'inventory.variant'])
+        $adjustments = AdminInventoryAdjustment::with(['adminUser', 'inventory.variant'])
             ->whereIn('inventory_id', $inventoryIds)
             ->orderByDesc('created_at')
             ->get();
@@ -256,7 +226,7 @@ class InventoryController extends ApiController
 
     /**
      * POST /api/v1/admin/inventory/adjust
-     * Safely adjust inventory quantity with locking, audit recording, and variant stock sync.
+     * Safely adjust single-pool inventory quantity with locking, audit recording, and variant stock sync.
      */
     public function adjust(Request $request): JsonResponse
     {
@@ -264,7 +234,6 @@ class InventoryController extends ApiController
             'inventory_id' => ['nullable'],
             'variant_id' => ['nullable'],
             'product_id' => ['nullable'],
-            'warehouse_id' => ['nullable'],
             'adjustment_amount' => ['nullable', 'integer'], // e.g. +50 or -20
             'new_quantity' => ['nullable', 'integer', 'min:0'], // or absolute new quantity
             'reason' => ['required', 'string', 'max:255'],
@@ -278,21 +247,6 @@ class InventoryController extends ApiController
 
         try {
             $result = DB::transaction(function () use ($validated, $admin) {
-                // Resolve warehouse safely
-                $targetWarehouse = null;
-                if (!empty($validated['warehouse_id'])) {
-                    $targetWarehouse = Warehouse::find($validated['warehouse_id']);
-                }
-                if (!$targetWarehouse) {
-                    $targetWarehouse = Warehouse::where('is_active', true)->first()
-                        ?? Warehouse::first()
-                        ?? Warehouse::firstOrCreate(
-                            ['code' => 'WH-UTTARA-01'],
-                            ['name' => 'Uttara Warehouse', 'country_code' => 'BD', 'is_active' => true]
-                        );
-                }
-                $warehouseId = $targetWarehouse->id;
-
                 $inventory = null;
                 $variant = null;
                 $targetProductId = $validated['product_id'] ?? null;
@@ -321,14 +275,13 @@ class InventoryController extends ApiController
                     if ($variant) {
                         $targetProductId = $variant->product_id;
                         $inventory = Inventory::where('product_variant_id', $variant->id)
-                            ->where('warehouse_id', $warehouseId)
                             ->lockForUpdate()
                             ->first();
 
                         if (!$inventory) {
                             $inventory = Inventory::create([
                                 'product_variant_id' => $variant->id,
-                                'warehouse_id' => $warehouseId,
+                                'product_id' => $variant->product_id,
                                 'quantity' => (int) ($variant->stock ?? 0),
                             ]);
                         }
@@ -345,9 +298,9 @@ class InventoryController extends ApiController
                 if (!$inventory && !empty($targetProductId)) {
                     $product = \App\Models\Product::where('id', $targetProductId)->lockForUpdate()->first();
                     if ($product) {
-                        // Check if direct inventory exists for product in warehouse
+                        // Check if direct inventory exists for product
                         $inventory = Inventory::where('product_id', $product->id)
-                            ->where('warehouse_id', $warehouseId)
+                            ->whereNull('product_variant_id')
                             ->lockForUpdate()
                             ->first();
 
@@ -357,14 +310,13 @@ class InventoryController extends ApiController
                             if ($firstVariant) {
                                 $variant = $firstVariant;
                                 $inventory = Inventory::where('product_variant_id', $firstVariant->id)
-                                    ->where('warehouse_id', $warehouseId)
                                     ->lockForUpdate()
                                     ->first();
 
                                 if (!$inventory) {
                                     $inventory = Inventory::create([
                                         'product_variant_id' => $firstVariant->id,
-                                        'warehouse_id' => $warehouseId,
+                                        'product_id' => $product->id,
                                         'quantity' => (int) ($firstVariant->stock ?? 0),
                                     ]);
                                 }
@@ -372,7 +324,6 @@ class InventoryController extends ApiController
                                 $inventory = Inventory::create([
                                     'product_id' => $product->id,
                                     'product_variant_id' => null,
-                                    'warehouse_id' => $warehouseId,
                                     'quantity' => (int) ($product->stock ?? 0),
                                 ]);
                             }
@@ -435,7 +386,7 @@ class InventoryController extends ApiController
                 // Update inventory quantity
                 $inventory->update(['quantity' => $resultingQuantity]);
 
-                // Update variant or product total stock to reflect actual sum of all warehouse inventory
+                // Update variant or product total stock to reflect actual single-pool inventory
                 if ($variant) {
                     $totalStock = Inventory::where('product_variant_id', $variant->id)->sum('quantity');
                     $variant->update(['stock' => $totalStock]);
@@ -482,7 +433,7 @@ class InventoryController extends ApiController
 
                 // Invalidate catalog cache for the affected product
                 $targetProductId = $variant ? $variant->product_id : $inventory->product_id;
-                $targetProduct = $targetProductId ? \App\Models\Product::with(['variants.inventories.warehouse', 'directInventories.warehouse'])->find($targetProductId) : null;
+                $targetProduct = $targetProductId ? \App\Models\Product::find($targetProductId) : null;
                 if ($targetProduct) {
                     \App\Services\Cache\CatalogCacheService::invalidateProduct($targetProduct);
                 }
@@ -495,7 +446,6 @@ class InventoryController extends ApiController
                         'variant.product.brand',
                         'variant.product.categories',
                         'variant.product.images',
-                        'warehouse',
                     ]),
                     'adjustment' => $adjustment->load('adminUser'),
                     'variant_total_stock' => $totalStock ?? null,
@@ -503,7 +453,6 @@ class InventoryController extends ApiController
                     'on_hand_stock' => $targetProduct ? $targetProduct->getOnHandStock() : null,
                     'available_stock' => $targetProduct ? $targetProduct->getTotalAvailableStock() : null,
                     'available_moqs' => $targetProduct ? $targetProduct->getAvailableMoqs() : null,
-                    'warehouse_breakdown' => $targetProduct ? $targetProduct->getWarehouseStockBreakdown() : null,
                 ];
             });
 
@@ -512,36 +461,5 @@ class InventoryController extends ApiController
             $code = $e->getCode() >= 400 && $e->getCode() < 500 ? $e->getCode() : 422;
             return $this->error($e->getMessage(), $code);
         }
-    }
-
-    /**
-     * GET /api/v1/admin/warehouses
-     */
-    public function warehouses(): JsonResponse
-    {
-        $warehouses = Warehouse::withCount('inventories')
-            ->orderBy('name', 'asc')
-            ->get();
-
-        return $this->success($warehouses, 'Warehouses retrieved');
-    }
-
-    /**
-     * POST /api/v1/admin/warehouses
-     */
-    public function storeWarehouse(Request $request): JsonResponse
-    {
-        $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'code' => ['required', 'string', 'max:50', 'unique:warehouses,code'],
-            'address' => ['nullable', 'string'],
-            'city' => ['nullable', 'string'],
-            'country_code' => ['required', 'string', 'max:10'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
-
-        $warehouse = Warehouse::create($validated);
-
-        return $this->success($warehouse, 'Warehouse created successfully', 201);
     }
 }

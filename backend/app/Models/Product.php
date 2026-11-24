@@ -1023,71 +1023,11 @@ class Product extends Model
     }
 
     /**
-     * Return warehouse inventory breakdown with on-hand and available quantities.
+     * Return warehouse inventory breakdown (deprecated under single-pool architecture).
      */
     public function getWarehouseStockBreakdown(): array
     {
-        $variants = $this->relationLoaded('variants')
-            ? $this->variants
-            : $this->variants()->with('inventories.warehouse')->get();
-
-        $warehouses = [];
-
-        if ($variants->isEmpty()) {
-            if ($this->relationLoaded('directInventories')) {
-                $directInvs = $this->directInventories;
-            } else {
-                $directInvs = Inventory::where('product_id', $this->id)->with('warehouse')->get();
-                $this->setRelation('directInventories', $directInvs);
-            }
-            foreach ($directInvs as $inv) {
-                $whId = $inv->warehouse_id;
-                $whName = $inv->warehouse?->name ?? "Warehouse #{$whId}";
-                $whCode = $inv->warehouse?->code ?? "WH-{$whId}";
-
-                if (!isset($warehouses[$whId])) {
-                    $warehouses[$whId] = [
-                        'warehouse_id' => $whId,
-                        'warehouse_name' => $whName,
-                        'warehouse_code' => $whCode,
-                        'on_hand_quantity' => 0,
-                        'available_quantity' => 0,
-                        'inventory_id' => $inv->id,
-                    ];
-                }
-
-                $warehouses[$whId]['on_hand_quantity'] += (int) $inv->quantity;
-                $warehouses[$whId]['available_quantity'] += (int) $inv->quantity;
-            }
-            return array_values($warehouses);
-        }
-
-        foreach ($variants as $variant) {
-            $invs = $variant->relationLoaded('inventories')
-                ? $variant->inventories
-                : $variant->inventories()->with('warehouse')->get();
-
-            foreach ($invs as $inv) {
-                $whId = $inv->warehouse_id;
-                $whName = $inv->warehouse?->name ?? "Warehouse #{$whId}";
-                $whCode = $inv->warehouse?->code ?? "WH-{$whId}";
-
-                if (!isset($warehouses[$whId])) {
-                    $warehouses[$whId] = [
-                        'warehouse_id' => $whId,
-                        'warehouse_name' => $whName,
-                        'warehouse_code' => $whCode,
-                        'on_hand_quantity' => 0,
-                        'available_quantity' => 0,
-                    ];
-                }
-
-                $warehouses[$whId]['on_hand_quantity'] += (int) $inv->quantity;
-                $warehouses[$whId]['available_quantity'] += (int) $inv->quantity;
-            }
-        }
-
-        return array_values($warehouses);
+        return [];
     }
 
     /**

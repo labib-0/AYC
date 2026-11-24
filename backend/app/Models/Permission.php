@@ -214,12 +214,10 @@ class Permission extends Model
             'payment.receipt.reject'      => ['name' => 'Reject Payment Receipt',  'module' => 'Payment', 'action' => 'receipt.reject',     'description' => 'Reject a payment receipt',              'requires' => ['payment.view', 'payment.receipt.view']],
             'payment.mark_confirmed'      => ['name' => 'Mark Payment Confirmed',  'module' => 'Payment', 'action' => 'mark_confirmed',     'description' => 'Manually confirm a payment',            'requires' => ['payment.view']],
 
-            // ── Inventory & Warehouses ─────────────────────────────────────
+            // ── Inventory ───────────────────────────────────────────────────
             'inventory.view'          => ['name' => 'View Inventory',        'module' => 'Inventory', 'action' => 'view',            'description' => 'View inventory levels and summary',     'requires' => []],
-            'inventory.view_warehouse'=> ['name' => 'View Warehouse Details','module' => 'Inventory', 'action' => 'view_warehouse',  'description' => 'View warehouse-level inventory details','requires' => ['inventory.view']],
             'inventory.adjust'        => ['name' => 'Adjust Inventory',      'module' => 'Inventory', 'action' => 'adjust',          'description' => 'Add or remove stock with audit trail', 'requires' => ['inventory.view']],
             'inventory.audit'         => ['name' => 'Audit Inventory',       'module' => 'Inventory', 'action' => 'audit',           'description' => 'View inventory adjustment history',    'requires' => ['inventory.view']],
-            'inventory.transfer'      => ['name' => 'Transfer Inventory',    'module' => 'Inventory', 'action' => 'transfer',        'description' => 'Transfer stock between warehouses',    'requires' => ['inventory.view', 'inventory.view_warehouse']],
 
             // ── Shipping & Fulfillment ─────────────────────────────────────
             'order.shipping.view'     => ['name' => 'View Order Shipping',   'module' => 'Shipping', 'action' => 'view',            'description' => 'View shipping details for orders',      'requires' => ['order.view']],

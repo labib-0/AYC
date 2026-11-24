@@ -563,7 +563,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 {canonicalStatus === "REFUNDED"
                   ? "Terminal status · Wholesale order refunded"
                   : canonicalStatus === "RETURNED"
-                  ? "Terminal status · Delivered order returned to warehouse"
+                  ? "Terminal status · Delivered order returned"
                   : canonicalStatus === "CANCELLED"
                   ? "Terminal status · This order has been cancelled"
                   : canonicalStatus === "DELIVERED"
@@ -597,7 +597,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 </p>
                 {Boolean(order.payment_details?.inventory_restored) && (
                   <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed font-medium">
-                    Merchandise stock has been reconciled and restored to warehouse inventory.
+                    Merchandise stock has been reconciled and restored to physical inventory.
                   </p>
                 )}
               </div>
@@ -615,7 +615,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                   Wholesale Order Returned
                 </h3>
                 <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed">
-                  This delivered order has been returned. Our warehouse facility has physically received and verified the merchandise.
+                  This delivered order has been returned. Our team has physically received and verified the merchandise.
                 </p>
                 <p className="text-xs text-purple-700 dark:text-purple-300 leading-relaxed font-medium">
                   Returned products have been checked and restocked. Your delivery and settlement history remains intact below.
@@ -644,7 +644,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 </p>
                 {Boolean(order.payment_details?.inventory_restored) && (
                   <p className="text-xs text-rose-700 dark:text-rose-300 leading-relaxed font-medium">
-                    Reserved inventory allocations have been restored to warehouse stock.
+                    Reserved inventory allocations have been restored to physical stock.
                   </p>
                 )}
                 {order.notes && (

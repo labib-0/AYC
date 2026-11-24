@@ -12,7 +12,6 @@ use App\Models\Payment;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
-use App\Models\Warehouse;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Order\OrderCalculationService;
 use App\Services\Rbac\AdminAuthorizationService;
@@ -222,8 +221,8 @@ class AdminPosSaleService
             ->with([
                 'brand',
                 'images',
-                'directInventories.warehouse',
-                'variants.inventories.warehouse',
+                'directInventories',
+                'variants.inventories',
                 'packageAllocations.variant',
                 'pricingTiers',
             ]);
@@ -280,29 +279,6 @@ class AdminPosSaleService
             $totalStock = $product->getTotalAvailableStock();
             $isSoldOut = (bool) ($product->is_sold_out || $totalStock <= 0);
 
-            // Warehouse stock breakdown
-            $rawBreakdown = $product->getWarehouseStockBreakdown();
-            $breakdown = array_map(function ($wh) {
-                $avail = (int) ($wh['available_quantity'] ?? $wh['available'] ?? 0);
-                $onHand = (int) ($wh['on_hand_quantity'] ?? $wh['on_hand'] ?? 0);
-                return array_merge($wh, [
-                    'available' => $avail,
-                    'available_quantity' => $avail,
-                    'on_hand' => $onHand,
-                    'on_hand_quantity' => $onHand,
-                ]);
-            }, $rawBreakdown);
-
-            $selectedWarehouseStock = null;
-            if ($warehouseId !== null) {
-                foreach ($breakdown as $wh) {
-                    if ((int) $wh['warehouse_id'] === $warehouseId) {
-                        $selectedWarehouseStock = (int) ($wh['available'] ?? $wh['available_quantity'] ?? 0);
-                        break;
-                    }
-                }
-            }
-
             return [
                 'id' => $product->id,
                 'name' => $product->name,
@@ -316,7 +292,7 @@ class AdminPosSaleService
                 'has_package_allocations' => $hasAllocations,
                 'package_assortment_message' => $hasAllocations ? ($product->package_assortment_message ?: Product::DEFAULT_PACKAGE_ASSORTMENT_MESSAGE) : null,
                 'total_available_stock' => $totalStock,
-                'selected_warehouse_stock' => $selectedWarehouseStock,
+                'selected_warehouse_stock' => $totalStock,
                 'is_sold_out' => $isSoldOut,
                 'unit_price' => (float) ($product->wholesale_price ?? $product->getEffectiveCustomerPrice() ?? 0),
                 'pricing_tiers' => $product->pricingTiers->map(fn($t) => [
@@ -334,20 +310,17 @@ class AdminPosSaleService
                     'price' => $v->price !== null ? (float) $v->price : (float) ($product->wholesale_price ?? 0),
                     'is_active' => (bool) $v->is_active,
                 ])->values()->all() : [],
-                'warehouse_breakdown' => $breakdown,
+                'warehouse_breakdown' => [],
             ];
         })->all();
     }
 
     /**
-     * Get active warehouses.
+     * Get active warehouses (empty in single-pool architecture).
      */
     public function getActiveWarehouses(): array
     {
-        return Warehouse::where('is_active', true)
-            ->orderBy('name', 'asc')
-            ->get(['id', 'name', 'code', 'city', 'country_code'])
-            ->toArray();
+        return [];
     }
 
     /**
@@ -698,7 +671,6 @@ class AdminPosSaleService
                 }
 
                 // 2. Strict Inventory Re-Validation & Locking (pessimistic lock)
-                $warehouseId = !empty($options['warehouse_id']) ? (int) $options['warehouse_id'] : null;
 
                 foreach ($calc['lines'] as $line) {
                     $product = Product::where('id', $line['product_id'])->lockForUpdate()->first();
@@ -817,7 +789,6 @@ class AdminPosSaleService
                         'paid_amount' => round($actualPaid, 2),
                         'balance_due' => $balanceDue,
                         'status' => $paymentStatus,
-                        'warehouse_id' => $warehouseId,
                         'payment_note' => $paymentNote ?: null,
                         'bank_name' => $bankName ?: null,
                         'bank_profile_id' => $bankProfileId ?: null,
@@ -851,7 +822,7 @@ class AdminPosSaleService
 
                 // If payment is confirmed at counter, decrement inventory atomically via canonical Order service
                 if ($paymentStatus === 'paid' || $actualPaid > 0) {
-                    $order->decrementInventory($admin->id, "POS Order #{$orderNumber}", $warehouseId);
+                    $order->decrementInventory($admin->id, "POS Order #{$orderNumber}");
                 }
 
                 // 6. Record Authoritative Payment record

@@ -212,16 +212,11 @@ export default function AdminPosPage() {
     let mounted = true;
     (async () => {
       try {
-        const [whs, cats, bizSettings] = await Promise.all([
-          posService.getWarehouses(),
+        const [cats, bizSettings] = await Promise.all([
           categoryService.getCategories({ all: true }).catch(() => []),
           siteSettingsService.getBusinessSettings().catch(() => DEFAULT_BUSINESS_SETTINGS),
         ]);
         if (mounted) {
-          if (whs.length > 0) {
-            setWarehouses(whs);
-            setSelectedWarehouseId(whs[0].id);
-          }
           if (Array.isArray(cats)) {
             setCategories(cats);
           }
@@ -238,7 +233,7 @@ export default function AdminPosPage() {
             }
           }
         }
-        const initialProducts = await posService.searchProducts("", whs[0]?.id || null, 50);
+        const initialProducts = await posService.searchProducts("", null, 50);
         if (mounted) {
           setProductResults(initialProducts);
         }
@@ -867,7 +862,6 @@ export default function AdminPosPage() {
       const order = await posService.completeSale({
         customer_id: selectedCustomer.id,
         items: payloadItems,
-        warehouse_id: selectedWarehouseId,
         payment_method: paymentMethod,
         tax_amount: effectiveTaxAmount,
         paid_amount: isCash ? grandTotal : 0.00,
@@ -1019,24 +1013,6 @@ export default function AdminPosPage() {
                 {adminUser?.name || "Admin"}
               </span>
             </div>
-
-            {warehouses.length > 0 && (
-              <div className="flex items-center gap-1.5 text-xs bg-secondary/50 border border-border/80 px-2 sm:px-2.5 py-1.5 rounded-xl min-w-0 max-w-full">
-                <WarehouseIcon size={14} className="text-muted-foreground shrink-0" />
-                <select
-                  value={selectedWarehouseId || ""}
-                  onChange={(e) => setSelectedWarehouseId(Number(e.target.value))}
-                  className="bg-transparent text-foreground font-medium text-xs focus:outline-none cursor-pointer truncate max-w-[140px] sm:max-w-[200px]"
-                  aria-label="Select Warehouse"
-                >
-                  {warehouses.map((wh) => (
-                    <option key={wh.id} value={wh.id} className="bg-background text-foreground">
-                      {wh.name} ({wh.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
           </div>
         </div>
 

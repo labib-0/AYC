@@ -16,20 +16,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // 1. Single Operational Warehouse Standard (Uttara Warehouse)
-        Warehouse::where('code', '!=', 'WH-UTTARA-01')->delete();
-        Warehouse::updateOrCreate(
-            ['code' => 'WH-UTTARA-01'],
-            [
-                'name' => 'Uttara Warehouse',
-                'address_line_1' => 'House #33 (2nd floor), Road #12, Sector #11, Uttara',
-                'city' => 'Dhaka',
-                'country_code' => 'BD',
-                'is_active' => true,
-            ]
-        );
-
-        // 2. Production Admin Account (Exactly 1)
+        // 1. Production Admin Account (Exactly 1)
         User::withTrashed()->updateOrCreate(
             ['email' => 'admin@ayaan-demo.local'],
             [
