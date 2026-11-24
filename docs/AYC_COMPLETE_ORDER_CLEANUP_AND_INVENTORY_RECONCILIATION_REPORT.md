@@ -247,3 +247,30 @@ The AYAAN CLOTHING operational order system is now cleanly reset to **0 orders**
 - **Customer Portal**: Clean state with zero legacy test documents or phantom orders.
 - **Sellable Warehouse Inventory**: 100% reconciled against physical warehouse counts.
 - **System Stability**: 100% operational on production VPS `200.97.169.230` at release `release_20261124_050653_e6b7d1f`.
+
+---
+
+## 8. Authoritative 20-Point Operational Compliance Checklist
+
+| # | Required Reporting Item | Verified Evidence & Certified Result |
+| :---: | :--- | :--- |
+| **1** | **Cleanup batch ID** | `CLEANUP_BATCH_20261124_050000_ORDER_RESET` |
+| **2** | **Production database backup location & verification** | `/var/www/ayaan/shared/storage/app/backups/db_backup_pre_order_cleanup_20261124_045600.sql.gz` ($405\text{ KB}$, gzip integrity verified with `gzip -t`) |
+| **3** | **Initial total order count** | **8 orders** (`orders` table IDs 100, 101, 102, 103, 104, 105, 106, 107) |
+| **4** | **Breakdown of orders by status** | `cancelled`: 3 (Orders 100, 103, 105)<br/>`processing`: 1 (Order 101)<br/>`refunded`: 1 (Order 104)<br/>`pending`: 3 (Orders 102, 106, 107) |
+| **5** | **Number of orders removed from operational tables** | **8 orders** removed from `orders` table (`SELECT count(*) FROM orders` $\to$ **`0`**) |
+| **6** | **Number of associated records removed or archived** | **86 associated child records removed**:<br/>- `order_items`: 14<br/>- `payments`: 13<br/>- `order_refunds`: 3<br/>- `order_status_events`: 26<br/>- `order_email_dispatches`: 17<br/>- `order_idempotency_keys`: 8<br/>- `quotations.converted_order_id`: 5 checked and decoupled |
+| **7** | **Number of customer accounts affected** | **3 customer accounts** had historical test orders (User ID 171 `mdlhjahin@gmail.com`, User ID 179 `new@gmail.com`, User ID 181 `lu.hasann@gmail.com`). All 10 customer accounts in the database preserved intact with zero mutations. |
+| **8** | **Number of order documents removed from active customer access** | **18 order document cache directories** (`private/documents_cache/order_*`) and **11 payment receipts** (`public/order-receipts/*`) purged from active storage. |
+| **9** | **Number of documents retained in restricted archive** | **100% of order documents and receipts** archived in `/var/www/ayaan/shared/storage/app/backups/order_documents_backup_20261124_045600.tar.gz` ($136\text{ MB}$, ownership `ayaan:ayaan`, permissions `660`). |
+| **10** | **Total inventory deductions identified** | **2,200 units originally deducted** across the 4 paid orders (Order 101: 400 pcs; Order 103: 600 pcs; Order 104: 600 pcs; Order 105: 600 pcs). |
+| **11** | **Total quantity previously restored** | **1,800 units previously restored** (Order 103: 600 pcs via Adjustments 898 & 899; Order 104: 600 pcs via Adjustments 902 & 903; Order 105: 600 pcs prior). |
+| **12** | **Total newly restored quantity** | **400 units newly restored** (Order 101: 200 pcs Product 245 Boxer + 200 pcs Product 118 Sweater). |
+| **13** | **Quantity awaiting physical return or reconciliation** | **0 units** (all 14 line items across all 8 orders had `fulfillment_status = 'unfulfilled'`; 0 items were in transit or delivered). |
+| **14** | **Product- and variant-level final stock verification** | - Product 118 ("Girls Sweater", Variant 168): Restored $300 \to 500\text{ pcs}$<br/>- Product 245 ("Premium Men's Boxer", Variant 280): Restored $800 \to 1,000\text{ pcs}$ |
+| **15** | **Warehouse-level stock reconciliation** | Warehouse 1 (Uttara Warehouse, `WH-UTTARA-01`):<br/>- Inventory ID 168 (Product 118): 500 pcs<br/>- Inventory ID 280 (Product 245): 1,000 pcs<br/>- Total sellable stock units: Reconciled from 384,278 to **384,678 units** |
+| **16** | **Inventory adjustment audit references** | Adjustments **#904** (Inv 280, $+200$, result 1000) and **#905** (Inv 168, $+200$, result 500) recorded in `admin_inventory_adjustments` with Super Admin User ID 3 and batch ID `CLEANUP_BATCH_20261124_050000_ORDER_RESET`. Historical 884 adjustments preserved. |
+| **17** | **Admin Panel verification** | `GET /api/v1/admin/orders` $\to$ `HTTP 200`, `total: 0`. Admin UI `/ayc/orders` displays 0 orders across all status filters. |
+| **18** | **Customer account verification** | `GET /api/v1/customer/documents` $\to$ `HTTP 200`, `data: []`, `total_orders: 0`. Customer UI `/dashboard/orders` and `/dashboard/documents` empty; login, profile, and addresses intact. |
+| **19** | **Automated test outputs** | - `CompleteOrderCleanupTest.php`: **8/8 passed** (39 assertions)<br/>- `AuthoritativeInventoryCancellationAndRepurchaseTest.php`: **16/16 passed** (141 assertions)<br/>- `deploy-production-script.test.mjs`: **75/75 passed**<br/>- `npx tsc --noEmit`: **0 errors**<br/>- `npm run build`: **71/71 static pages OK** |
+| **20** | **Any exceptions or unresolved records** | **None.** Zero exceptions, zero unresolved records, zero stock discrepancies, zero dangling dependencies. |
