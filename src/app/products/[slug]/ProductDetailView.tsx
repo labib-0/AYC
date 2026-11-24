@@ -2,8 +2,6 @@
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useAuth } from "@/lib/AuthContext";
 import { getProductBySlugOrId, getBrandProducts, toStorefrontProduct } from "@/lib/services/products";
 import { useCart } from "@/lib/CartContext";
 import { useWishlist } from "@/lib/WishlistContext";
@@ -31,7 +29,6 @@ import {
 import { getCanonicalBaseUrl } from "@/lib/seo/config";
 import { getCanonicalProductUrl } from "@/lib/seo";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { useRfq } from "@/lib/RfqContext";
 import BUSINESS_PROFILE, { getWhatsAppUrl, getProductWhatsAppUrl } from "@/config/business-profile";
 import CommerceSectionHeader from "@/components/product/CommerceSectionHeader";
 import PricingTierOption from "@/components/product/PricingTierOption";
@@ -49,12 +46,8 @@ interface ProductDetailViewProps {
 }
 
 export default function ProductDetailView({ initialProduct, slug }: ProductDetailViewProps) {
-  const router = useRouter();
-  const { user } = useAuth();
   const { addToCart, updateQuantity, setIsCartOpen, items: cartItems } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
-  const { addToRfq } = useRfq();
-  const [addedRfqSuccess, setAddedRfqSuccess] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const [product, setProduct] = useState<B2BProductInput | null>(initialProduct || null);
@@ -615,7 +608,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     setFeedbackMsg("");
 
     if (currentPrice <= 0) {
-      setErrorMessage("This product does not have a configured customer selling price. Please request a quote.");
+      setErrorMessage("This product does not have a configured customer selling price. Please contact our sales team.");
       return;
     }
 
@@ -704,30 +697,6 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  // Handle Add to RFQ (Wholesale Quotation Request)
-  const handleAddToRfq = () => {
-    if (!product) return;
-    const tierName = isFullStock ? "Full Stock" : isBulk ? "Bulk" : "Standard";
-    addToRfq(product, quantity, {
-      color: colorsList.length > 0 ? colorsList[0] : "",
-      size: sizesList.length > 0 ? sizesList[0] : "",
-      targetPrice: currentPrice,
-      buyerNotes: `Tier: ${tierName}, Quantity: ${quantity} pcs`,
-    });
-    if (!user) {
-      if (typeof window !== "undefined") {
-        sessionStorage.setItem("ayaan_intended_destination", "/rfq");
-        sessionStorage.setItem("ayaan_login_notice", "Please log in to submit an RFQ.");
-      }
-      router.push(`/login?returnUrl=${encodeURIComponent("/rfq")}&notice=${encodeURIComponent("Please log in to submit an RFQ.")}`);
-      return;
-    }
-    setAddedRfqSuccess(true);
-    setTimeout(() => {
-      setAddedRfqSuccess(false);
-    }, 2500);
   };
 
   // ── 1. Dedicated Copy Product Link Action ──────────────────────────────
@@ -1263,31 +1232,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                   </span>
                 </button>
 
-                <button
-                  type="button"
-                  id="add-to-rfq-button"
-                  onClick={handleAddToRfq}
-                  className={`w-full sm:flex-1 h-10 lg:h-11 px-5 rounded-xl font-display font-extrabold text-[13px] sm:text-[14px] uppercase tracking-wider transition-all duration-150 cursor-pointer shadow-md flex items-center justify-center gap-2 border ${
-                    addedRfqSuccess
-                      ? "bg-emerald-600 text-white border-emerald-600"
-                      : "bg-card text-foreground border-border hover:bg-secondary/60 active:scale-[0.99]"
-                  }`}
-                  title="Add to Request for Quotation"
-                >
-                  {addedRfqSuccess ? (
-                    <>
-                      <Check size={17} />
-                      <span>Added to RFQ</span>
-                    </>
-                  ) : (
-                    <>
-                      <FileText size={17} className="text-amber-500" />
-                      <span>Request Quote (RFQ)</span>
-                    </>
-                  )}
-                </button>
-
-                <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                <div className="w-full sm:w-auto flex items-center gap-2 shrink-0">
                   <button
                     type="button"
                     id="wishlist-toggle-button"
@@ -1313,7 +1258,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                     id="copy-product-link-button"
                     onClick={handleCopyProductLink}
                     disabled={isCopying}
-                    className={`h-10 lg:h-11 px-3 sm:px-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 active:scale-95 shadow-2xs font-sans text-xs font-semibold ${
+                    className={`flex-1 sm:flex-initial h-10 lg:h-11 px-3 sm:px-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 active:scale-95 shadow-2xs font-sans text-xs font-semibold whitespace-nowrap ${
                       copyStatus === "copied"
                         ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-300"
                         : copyStatus === "error"
@@ -1326,12 +1271,12 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                     {copyStatus === "copied" ? (
                       <>
                         <Check size={18} className="text-emerald-600 dark:text-emerald-400" />
-                        <span className="hidden sm:inline text-[11px] font-bold">Link copied</span>
+                        <span className="text-[11px] font-bold">Link copied</span>
                       </>
                     ) : (
                       <>
                         <Link2 size={18} />
-                        <span className="hidden sm:inline text-[11px] font-bold">Copy Link</span>
+                        <span className="text-[11px] font-bold">Copy Link</span>
                       </>
                     )}
                   </button>
@@ -1342,7 +1287,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                     id="share-product-button"
                     onClick={handleShareProduct}
                     disabled={isSharing}
-                    className={`h-10 lg:h-11 px-3 sm:px-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 active:scale-95 shadow-2xs font-sans text-xs font-semibold ${
+                    className={`flex-1 sm:flex-initial h-10 lg:h-11 px-3 sm:px-3.5 rounded-xl border transition-all cursor-pointer flex items-center justify-center gap-1.5 shrink-0 active:scale-95 shadow-2xs font-sans text-xs font-semibold whitespace-nowrap ${
                       shareStatus === "copied" || shareStatus === "success"
                         ? "bg-emerald-50 border-emerald-300 text-emerald-700 dark:bg-emerald-950/40 dark:border-emerald-700 dark:text-emerald-300"
                         : shareStatus === "error"
@@ -1355,14 +1300,14 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                     {shareStatus === "copied" || shareStatus === "success" ? (
                       <>
                         <Check size={18} className="text-emerald-600 dark:text-emerald-400" />
-                        <span className="hidden sm:inline text-[11px] font-bold">
+                        <span className="text-[11px] font-bold">
                           {shareStatus === "copied" ? "Link copied" : "Shared"}
                         </span>
                       </>
                     ) : (
                       <>
                         <Share2 size={18} />
-                        <span className="hidden sm:inline text-[11px] font-bold">Share</span>
+                        <span className="text-[11px] font-bold">Share</span>
                       </>
                     )}
                   </button>

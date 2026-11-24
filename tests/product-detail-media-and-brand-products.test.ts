@@ -166,8 +166,14 @@ test("2.2 Right-side purchasing hierarchy remains intact", () => {
     "Right column must preserve Add to Cart button"
   );
   assert(
-    detailViewContent.includes("id=\"add-to-rfq-button\""),
-    "Right column must preserve Add to RFQ button"
+    !detailViewContent.includes("id=\"add-to-rfq-button\""),
+    "Right column must NOT render Request Quote (RFQ) button"
+  );
+  assert(
+    detailViewContent.includes("id=\"wishlist-toggle-button\"") &&
+    detailViewContent.includes("id=\"copy-product-link-button\"") &&
+    detailViewContent.includes("id=\"share-product-button\""),
+    "Right column must preserve Wishlist, Copy Link, and Share actions"
   );
 });
 

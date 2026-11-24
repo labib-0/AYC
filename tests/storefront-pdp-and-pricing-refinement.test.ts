@@ -181,9 +181,11 @@ test("Add to Cart button dominates as primary full-width action", () => {
   assert(productDetailSrc.includes("bg-foreground text-background"), "Must use dominant primary styling");
 });
 
-test("Request Quote (RFQ) is available as secondary commercial action", () => {
-  assert(productDetailSrc.includes('id="add-to-rfq-button"'), "Must have add-to-rfq-button id");
-  assert(productDetailSrc.includes("handleAddToRfq"), "Must have handleAddToRfq handler");
+test("Request Quote (RFQ) CTA is removed from ProductDetailView while Copy Link and Share remain available", () => {
+  assert(!productDetailSrc.includes('id="add-to-rfq-button"'), "Must NOT render add-to-rfq-button on ProductDetailView");
+  assert(!productDetailSrc.includes("handleAddToRfq"), "Must NOT contain handleAddToRfq handler in ProductDetailView");
+  assert(productDetailSrc.includes('id="copy-product-link-button"'), "Must preserve Copy Product Link button");
+  assert(productDetailSrc.includes('id="share-product-button"'), "Must preserve Share Product button");
 });
 
 test("Wishlist toggle is subordinate and accessible", () => {

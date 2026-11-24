@@ -170,16 +170,38 @@ test("Add to Cart button visually dominates as the primary full-width action", (
   expect(productDetailSrc).toContain("<ShoppingCart");
 });
 
-test("Wishlist toggle button is clearly subordinate and secondary", () => {
+test("Wishlist, Copy Link, and Share toggle buttons are subordinate and secondary", () => {
   expect(productDetailSrc).toContain('id="wishlist-toggle-button"');
   expect(productDetailSrc).toContain("<Heart");
+  expect(productDetailSrc).toContain('id="copy-product-link-button"');
+  expect(productDetailSrc).toContain("<Link2");
+  expect(productDetailSrc).toContain('id="share-product-button"');
+  expect(productDetailSrc).toContain("<Share2");
 });
 
-test("Strictly preserves Add to Cart only: no Buy Now, direct checkout, or RFQ triggers", () => {
+test("Strictly preserves Add to Cart only: no Buy Now, direct checkout, or Request Quote (RFQ) CTA on product detail", () => {
   expect(productDetailSrc).notToContain("Buy Now");
   expect(productDetailSrc).notToContain("buy-now");
   expect(productDetailSrc).notToContain("direct-checkout");
   expect(productDetailSrc).notToContain("Request RFQ");
+  expect(productDetailSrc).notToContain("add-to-rfq-button");
+  expect(productDetailSrc).notToContain("handleAddToRfq");
+  expect(productDetailSrc).notToContain("addedRfqSuccess");
+  expect(productDetailSrc).notToContain("useRfq()");
+  expect(productDetailSrc).notToContain("useRfq");
+  expect(productDetailSrc).notToContain("Request Quote (RFQ)");
+  expect(productDetailSrc).notToContain('returnUrl=${encodeURIComponent("/rfq")}');
+  expect(productDetailSrc).toContain("This product does not have a configured customer selling price. Please contact our sales team.");
+});
+
+test("Purchasing controls remain intact: QuantityStepper, Pricing tiers, and Package assortment", () => {
+  expect(productDetailSrc).toContain("handleIncrement");
+  expect(productDetailSrc).toContain("handleDecrement");
+  expect(productDetailSrc).toContain("<QuantityStepper");
+  expect(productDetailSrc).toContain('name="Standard"');
+  expect(productDetailSrc).toContain('name="Bulk"');
+  expect(productDetailSrc).toContain('name="Full Stock"');
+  expect(productDetailSrc).toContain("PackageAssortmentMatrix");
 });
 
 // ▶ Suite 6: Level 5 — Supporting Information (Specifications)
@@ -198,6 +220,25 @@ console.log("\n▶ Suite 7: Media Gallery Interaction Affordances");
 test("ProductGallery contains Back to Photos control and refined interactive thumbnail states", () => {
   expect(productGallerySrc).toContain("← Back to Photos");
   expect(productGallerySrc).toContain("border-foreground ring-2 ring-foreground/25");
+});
+
+// ▶ Suite 8: Global RFQ System Preservation Regression Check
+console.log("\n▶ Suite 8: Global RFQ System Preservation");
+test("Global RFQ page, RfqProvider, Header navigation, and backend RFQ APIs remain operational", () => {
+  const rfqContextSrc = fs.readFileSync(path.resolve(__dirname, "../src/lib/RfqContext.tsx"), "utf-8");
+  const rootLayoutSrc = fs.readFileSync(path.resolve(__dirname, "../src/app/layout.tsx"), "utf-8");
+  const rfqPageSrc = fs.readFileSync(path.resolve(__dirname, "../src/app/rfq/page.tsx"), "utf-8");
+  const headerSrc = fs.readFileSync(path.resolve(__dirname, "../src/components/layout/Header.tsx"), "utf-8");
+  const apiRoutesSrc = fs.readFileSync(path.resolve(__dirname, "../backend/routes/api.php"), "utf-8");
+
+  expect(rfqContextSrc).toContain("export function RfqProvider");
+  expect(rfqContextSrc).toContain("export function useRfq()");
+  expect(rfqContextSrc).toContain("addToRfq");
+  expect(rootLayoutSrc).toContain("<RfqProvider>");
+  expect(rfqPageSrc).toContain("export default function RfqPage()");
+  expect(rfqPageSrc).toContain("createRfq");
+  expect(headerSrc).toContain("/rfq");
+  expect(apiRoutesSrc).toContain("/rfqs");
 });
 
 console.log("\n==================================================");
