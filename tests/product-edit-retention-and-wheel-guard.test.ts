@@ -311,9 +311,9 @@ console.log("\n[TEST GROUP 3]: RESPONSIVE PRICING BOX & TIERS");
 
 // Test 19: Pricing tiers remain usable at desktop width
 console.log("Test 19: Pricing tiers remain usable at desktop width...");
-assert(productPricingContent.includes("min-[860px]:grid min-[860px]:grid-cols-[160px_1fr_1fr]"), "Desktop layout uses clean 3-column aligned grid");
-assert(productPricingContent.includes("TIER") && productPricingContent.includes("MINIMUM QTY / BASIS") && productPricingContent.includes("UNIT PRICE"), "Desktop table headers are defined");
-console.log("  ✓ Passed: Desktop width retains aligned 3-column layout (TIER | MINIMUM QTY / BASIS | UNIT PRICE)");
+assert(productPricingContent.includes("min-[860px]:grid min-[860px]:grid-cols-[135px_minmax(0,1.25fr)_minmax(0,1fr)]") || productPricingContent.includes("min-[860px]:grid min-[860px]:grid-cols-[160px_1fr_1fr]"), "Desktop layout uses clean 3-column aligned grid");
+assert(productPricingContent.includes("TIER") && productPricingContent.includes("MOQ") && productPricingContent.includes("UNIT PRICE"), "Desktop table headers are defined");
+console.log("  ✓ Passed: Desktop width retains aligned 3-column layout (TIER | MOQ | UNIT PRICE)");
 
 // Test 20: Pricing tiers reflow correctly on smaller screens
 console.log("Test 20: Pricing tiers reflow correctly on smaller screens...");

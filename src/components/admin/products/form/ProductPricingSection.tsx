@@ -144,7 +144,7 @@ export default function ProductPricingSection({
           {/* Table Column Headers (Desktop >= 860px) */}
           <div className="hidden min-[860px]:grid min-[860px]:grid-cols-[135px_minmax(0,1.25fr)_minmax(0,1fr)] gap-3.5 px-4 py-2.5 bg-secondary/40 border-b border-border/80 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
             <div>TIER</div>
-            <div>MINIMUM QTY / BASIS</div>
+            <div>MOQ</div>
             <div>UNIT PRICE</div>
           </div>
 

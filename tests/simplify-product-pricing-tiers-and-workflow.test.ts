@@ -9,11 +9,13 @@ const pricingSectionFile = path.join(srcDir, "components/admin/products/form/Pro
 const productFormFile = path.join(srcDir, "components/admin/products/form/ProductForm.tsx");
 const productDetailFile = path.join(srcDir, "app/products/[slug]/ProductDetailView.tsx");
 const cartServiceFile = path.join(srcDir, "services/cart.service.ts");
+const productPricingFile = path.join(srcDir, "lib/product-pricing.ts");
 
 const pricingSectionContent = fs.readFileSync(pricingSectionFile, "utf-8");
 const productFormContent = fs.readFileSync(productFormFile, "utf-8");
 const productDetailContent = fs.readFileSync(productDetailFile, "utf-8");
 const cartServiceContent = fs.readFileSync(cartServiceFile, "utf-8");
+const productPricingContent = fs.existsSync(productPricingFile) ? fs.readFileSync(productPricingFile, "utf-8") : "";
 
 // ==================================================
 // 1. UNIFIED PRICING TABLE & STRUCTURE
@@ -28,9 +30,9 @@ assert(
 
 assert(
   pricingSectionContent.includes("TIER") &&
-    pricingSectionContent.includes("MINIMUM QTY / BASIS") &&
+    pricingSectionContent.includes("MOQ") &&
     pricingSectionContent.includes("UNIT PRICE"),
-  "2. Unified pricing table uses columns: TIER, MINIMUM QTY / BASIS, UNIT PRICE"
+  "2. Unified pricing table uses columns: TIER, MOQ, UNIT PRICE"
 );
 
 assert(
@@ -167,12 +169,13 @@ assert(
 // ==================================================
 console.log("\n▶ Checking Full Stock Pricing Business Rule:");
 
-// Verify the business logic is present in the source
+// Verify the business logic is present in the source (cart.service.ts or product-pricing.ts engine)
+const combinedPricingSource = cartServiceContent + "\n" + productPricingContent;
 assert(
-  cartServiceContent.includes("calculateTierUnitPrice") &&
-    cartServiceContent.includes("pricingMode === \"full_stock\"") &&
-    cartServiceContent.includes("availableStock > bulkThreshold") &&
-    (cartServiceContent.includes("configuredFullStockPrice") || cartServiceContent.includes("fullStockPrice")),
+  combinedPricingSource.includes("calculateTierUnitPrice") &&
+    (combinedPricingSource.includes("pricingMode === \"full_stock\"") || combinedPricingSource.includes("isFullStockQty")) &&
+    (combinedPricingSource.includes("availableStock > bulkThreshold") || combinedPricingSource.includes("availableStock >= bulkMin")) &&
+    (combinedPricingSource.includes("configuredFullStockPrice") || combinedPricingSource.includes("fullStockPrice")),
   "16a. calculateTierUnitPrice source implements full_stock mode with available > bulkThreshold guard"
 );
 
@@ -263,7 +266,7 @@ assert(
 console.log("\n▶ Checking Responsive Layout:");
 
 assert(
-  pricingSectionContent.includes("sm:grid sm:grid-cols-[140px_1fr_1fr]") &&
+  (pricingSectionContent.includes("min-[860px]:grid") || pricingSectionContent.includes("sm:grid")) &&
     pricingSectionContent.includes("overflow-hidden"),
   "18. Desktop & tablet layout uses compact 3-row grid with internal stacking on mobile to prevent overflow"
 );

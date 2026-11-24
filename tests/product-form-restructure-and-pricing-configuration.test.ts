@@ -41,30 +41,55 @@ describe("Product Form Restructuring, Inventory Separation & Pricing Tiers Suite
       assert.ok(basicSpecsContent.includes("id=\"product-spec-colour-input\""), "Colour input must be present");
     });
 
-    it("places Packaging as Section 3 immediately after Basic Specifications", () => {
+    it("places Packaging as Section 3 immediately after Basic Specifications and Assortment as Section 4 in the left column", () => {
       const basicSpecsIdx = formContent.indexOf("<ProductBasicSpecificationsSection");
       const packagingIdx = formContent.indexOf("<ProductShippingSection");
-      const pricingIdx = formContent.indexOf("<ProductPricingSection");
       const assortmentIdx = formContent.indexOf("<ProductPackageBreakdownSection");
 
       assert.ok(basicSpecsIdx !== -1, "Basic Specifications section must exist");
       assert.ok(packagingIdx !== -1, "Packaging section must exist");
-      assert.ok(pricingIdx !== -1, "Pricing section must exist");
       assert.ok(assortmentIdx !== -1, "Package Assortment section must exist");
 
-      // Verify strict relative ordering: Basic Specs < Packaging < Pricing < Package Assortment
+      // Verify strict relative ordering in left column: Basic Specs < Packaging < Package Assortment
       assert.ok(
         basicSpecsIdx < packagingIdx,
         "Packaging must appear immediately after Basic Specifications"
       );
       assert.ok(
-        packagingIdx < pricingIdx,
-        "Pricing must appear after Packaging"
+        packagingIdx < assortmentIdx,
+        "Package Assortment must appear after Packaging in left column"
+      );
+    });
+
+    it("places Pricing & Volume Tiers at the top of the right column before Media & Gallery and SEO", () => {
+      const rightColIdx = formContent.indexOf('className="lg:col-span-5 space-y-6"');
+      const pricingIdx = formContent.indexOf("<ProductPricingSection");
+      const imagesIdx = formContent.indexOf("<ProductImagesSection");
+      const seoIdx = formContent.indexOf("<ProductSeoSection");
+
+      assert.ok(rightColIdx !== -1, "Right column container (lg:col-span-5) must exist");
+      assert.ok(pricingIdx !== -1, "Pricing section must exist");
+      assert.ok(imagesIdx !== -1, "Product Media & Gallery section must exist");
+      assert.ok(seoIdx !== -1, "SEO section must exist");
+
+      // Verify Pricing is at the top of the right column
+      assert.ok(
+        rightColIdx < pricingIdx,
+        "Pricing section must reside inside the right column container"
       );
       assert.ok(
-        pricingIdx < assortmentIdx,
-        "Package Assortment must appear after Pricing"
+        pricingIdx < imagesIdx,
+        "Pricing & Volume Tiers must appear before Product Media & Gallery"
       );
+      assert.ok(
+        imagesIdx < seoIdx,
+        "Product Media & Gallery must appear before SEO"
+      );
+    });
+
+    it("renders MOQ column header instead of MINIMUM QTY / BASIS in desktop pricing table", () => {
+      assert.ok(pricingContent.includes("<div>MOQ</div>"), "Desktop table header must render 'MOQ'");
+      assert.ok(!pricingContent.includes("MINIMUM QTY / BASIS"), "Desktop table header must not contain 'MINIMUM QTY / BASIS'");
     });
 
     it("does not duplicate sections in the form", () => {

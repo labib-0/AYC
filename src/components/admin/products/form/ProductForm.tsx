@@ -2157,7 +2157,34 @@ export default function ProductForm({
             onChange={setShippingProfiles}
           />
 
-          {/* Section 4: Pricing & Volume Tiers */}
+          {/* Section 4: Package Assortment (Collapsible, Collapsed by Default) */}
+          <ProductPackageBreakdownSection
+            packageAssortmentVisible={packageAssortmentVisible}
+            onPackageAssortmentVisibleChange={setPackageAssortmentVisible}
+            packageAssortmentMessage={packageAssortmentMessage}
+            onPackageAssortmentMessageChange={setPackageAssortmentMessage}
+            colors={colors}
+            sizes={sizes}
+            allocations={packageAllocations}
+            stock={stock !== undefined ? stock : 0}
+            errors={errors}
+            onColorsChange={(nextColors) => {
+              setColors(nextColors);
+              syncDescriptionWithForm({ colors: colourDescription || nextColors });
+            }}
+            onSizesChange={(nextSizes) => {
+              setSizes(nextSizes);
+              syncDescriptionWithForm({ sizes: sizeDescription || nextSizes });
+            }}
+            onAllocationsChange={(nextAllocs) => {
+              handlePackageAllocationsChange(nextAllocs);
+            }}
+          />
+        </div>
+
+        {/* Right Column (Publishing, Pricing, Media, SEO) - 5 cols on desktop */}
+        <div className="lg:col-span-5 space-y-6">
+          {/* Section 4: Pricing & Volume Tiers (Promoted to Top of Right Column, immediately before Product Media & Gallery) */}
           <ProductPricingSection
             wholesalePrice={wholesalePrice}
             standardPrice={wholesalePrice}
@@ -2258,35 +2285,7 @@ export default function ProductForm({
             }}
           />
 
-          {/* Section 5: Package Assortment (Collapsible, Collapsed by Default) */}
-          <ProductPackageBreakdownSection
-            packageAssortmentVisible={packageAssortmentVisible}
-            onPackageAssortmentVisibleChange={setPackageAssortmentVisible}
-            packageAssortmentMessage={packageAssortmentMessage}
-            onPackageAssortmentMessageChange={setPackageAssortmentMessage}
-            colors={colors}
-            sizes={sizes}
-            allocations={packageAllocations}
-            stock={stock !== undefined ? stock : 0}
-            errors={errors}
-            onColorsChange={(nextColors) => {
-              setColors(nextColors);
-              syncDescriptionWithForm({ colors: colourDescription || nextColors });
-            }}
-            onSizesChange={(nextSizes) => {
-              setSizes(nextSizes);
-              syncDescriptionWithForm({ sizes: sizeDescription || nextSizes });
-            }}
-            onAllocationsChange={(nextAllocs) => {
-              handlePackageAllocationsChange(nextAllocs);
-            }}
-          />
-        </div>
-
-        {/* Right Column (Publishing, Pricing, Media, SEO) - 5 cols on desktop */}
-        <div className="lg:col-span-5 space-y-6">
-
-          {/* Section 6: Product Images & Media */}
+          {/* Section 5: Product Images & Media */}
           <ProductImagesSection
             images={images}
             videoUrl={videoUrl}
