@@ -99,6 +99,10 @@ export interface B2BProductInput {
   warehouse_id?: number | string;
   initialStock?: number;
   initial_stock?: number;
+  initial_inventory?: {
+    warehouse_id: number;
+    quantity: number;
+  };
   onHandStock?: number;
   on_hand_stock?: number;
   availableStock?: number;
