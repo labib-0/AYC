@@ -45,6 +45,7 @@ interface ProductBasicInfoSectionProps {
   isEdit?: boolean;
   errors: Record<string, string>;
   canCreateCategory?: boolean;
+  canCreateBrand?: boolean;
   slugNotice?: string | null;
   skuNotice?: string | null;
   onProductIdChange: (val: string) => void;
@@ -109,6 +110,7 @@ export default function ProductBasicInfoSection({
   isEdit,
   errors,
   canCreateCategory,
+  canCreateBrand,
   slugNotice,
   skuNotice,
   onProductIdChange,
@@ -365,13 +367,15 @@ export default function ProductBasicInfoSection({
               }}
               hasError={Boolean(errors.brand)}
               actionButton={
-                <button
-                  type="button"
-                  onClick={() => setIsBrandModalOpen(true)}
-                  className="text-[11px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus size={12} /> Add Brand
-                </button>
+                canCreateBrand ? (
+                  <button
+                    type="button"
+                    onClick={() => setIsBrandModalOpen(true)}
+                    className="text-[11px] font-bold text-primary hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus size={12} /> Add Brand
+                  </button>
+                ) : undefined
               }
             />
             {errors.brand && (

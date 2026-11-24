@@ -923,8 +923,10 @@ class ProductController extends ApiController
             'costPrice' => ['nullable', 'numeric'],
             'moq' => ['nullable', 'integer', 'min:1'],
             'initial_stock' => ['nullable', 'integer', 'min:0'],
+            'initialStock' => ['nullable', 'integer', 'min:0'],
             'stock' => ['nullable', 'integer', 'min:0'],
             'warehouse_id' => ['nullable', 'exists:warehouses,id'],
+            'warehouseId' => ['nullable', 'exists:warehouses,id'],
             'initial_inventory' => ['nullable', 'array'],
             'initial_inventory.warehouse_id' => ['nullable', 'exists:warehouses,id'],
             'initial_inventory.quantity' => ['nullable', 'integer', 'min:0'],
@@ -1034,7 +1036,7 @@ class ProductController extends ApiController
             'featured_duration_days', 'hot_duration_days', 'new_duration_days',
             'standardPrice', 'standard_price', 'wholesalePrice',
             'fullStockPrice', 'costPrice',
-            'initial_stock', 'stock', 'warehouse_id', 'initial_inventory',
+            'initial_stock', 'initialStock', 'stock', 'warehouse_id', 'warehouseId', 'initial_inventory',
             'supplierName', 'supplierId',
         ])->toArray();
 
@@ -1231,25 +1233,53 @@ class ProductController extends ApiController
         $moq = $effectiveMoq !== null ? (int) $effectiveMoq : ($isPublished ? 1 : null);
         $productData['moq'] = $moq;
 
+        // Resolve initial stock (>= 0)
+        $initialStock = isset($validated['initial_stock'])
+            ? (int) $validated['initial_stock']
+            : (isset($validated['initialStock'])
+                ? (int) $validated['initialStock']
+                : (isset($validated['initial_inventory']['quantity'])
+                    ? (int) $validated['initial_inventory']['quantity']
+                    : (isset($validated['stock']) || $request->has('stock') ? (int) $request->input('stock') : null)));
+        if ($initialStock !== null && $initialStock < 0) {
+            return $this->error("Initial stock cannot be negative.", 422);
+        }
+
+        // Check if explicit variant stock was provided
+        $hasExplicitVariantStock = false;
+        $variantStockSum = 0;
+        if ($request->has('variants') && is_array($request->input('variants'))) {
+            foreach ($request->input('variants') as $v) {
+                if (isset($v['stock']) && (int) $v['stock'] > 0) {
+                    $hasExplicitVariantStock = true;
+                    $variantStockSum += (int) $v['stock'];
+                }
+            }
+        }
+
+        $effectiveInitialStock = $hasExplicitVariantStock ? $variantStockSum : ($initialStock ?? 0);
+
+        // RBAC enforcement: nonzero initial stock requires 'inventory.adjust'
+        if ($effectiveInitialStock > 0 && !$this->authorization->can($user, 'inventory.adjust')) {
+            return $this->forbidden("Forbidden: you do not have permission to adjust inventory or set initial stock.");
+        }
+
         // Resolve target warehouse: physical inventory is managed via the dedicated Inventory module
-        $warehouseId = $validated['warehouse_id'] ?? $validated['initial_inventory']['warehouse_id'] ?? null;
+        $warehouseId = $validated['warehouse_id'] ?? $validated['warehouseId'] ?? $request->input('warehouse_id') ?? $request->input('warehouseId') ?? $validated['initial_inventory']['warehouse_id'] ?? null;
         $targetWarehouseId = null;
-        if ($warehouseId) {
+        if (!empty($warehouseId)) {
             $whCheck = \App\Models\Warehouse::where('id', $warehouseId)->first();
             if (!$whCheck || !$whCheck->is_active) {
                 return $this->error("The selected warehouse is inactive or does not exist.", 422);
             }
+            if (!$this->authorization->can($user, 'inventory.view_warehouse') && !$this->authorization->can($user, 'inventory.adjust')) {
+                return $this->forbidden("Forbidden: you do not have permission to access warehouse inventory.");
+            }
             $targetWarehouseId = $whCheck->id;
         }
 
-        // Resolve initial stock (>= 0)
-        $initialStock = isset($validated['initial_stock'])
-            ? (int) $validated['initial_stock']
-            : (isset($validated['initial_inventory']['quantity'])
-                ? (int) $validated['initial_inventory']['quantity']
-                : (isset($validated['stock']) || $request->has('stock') ? (int) $request->input('stock') : null));
-        if ($initialStock !== null && $initialStock < 0) {
-            return $this->error("Initial stock cannot be negative.", 422);
+        if ($effectiveInitialStock > 0 && empty($targetWarehouseId)) {
+            return $this->error("A warehouse must be selected when setting initial stock.", 422);
         }
 
         $hasPricingTiers = $request->has('pricing_tiers') && is_array($request->input('pricing_tiers')) && count($request->input('pricing_tiers')) > 0;
@@ -1389,7 +1419,7 @@ class ProductController extends ApiController
                     $baseStock = (int) floor($initialStock / $variantCount);
                     $remainder = $initialStock % $variantCount;
                     for ($i = 0; $i < $variantCount; $i++) {
-                        $distributedStock[$i] = $baseStock + ($i === 0 ? $remainder : 0);
+                        $distributedStock[$i] = $baseStock + ($i < $remainder ? 1 : 0);
                     }
                 }
 
@@ -1418,6 +1448,7 @@ class ProductController extends ApiController
                     // Create warehouse inventory row ONLY if a target warehouse was selected
                     if ($targetWarehouseId !== null) {
                         $inv = \App\Models\Inventory::create([
+                            'product_id' => $product->id,
                             'product_variant_id' => $createdVariant->id,
                             'warehouse_id' => $targetWarehouseId,
                             'quantity' => $varStock,
@@ -1436,6 +1467,10 @@ class ProductController extends ApiController
                         }
                     }
                 }
+
+                // Synchronize product-level stock to the exact sum of variant stocks
+                $product->stock = (int) \App\Models\ProductVariant::where('product_id', $product->id)->sum('stock');
+                $product->save();
             } else {
                 // Product has zero variants: store stock at product level
                 $resolvedStock = $initialStock !== null ? $initialStock : 0;
@@ -2385,7 +2420,14 @@ class ProductController extends ApiController
                     } else {
                         $hasExistingInventory = $product->directInventories()->exists() || $product->inventories()->exists();
                         $whInputId = $request->input('warehouse_id') ?? $request->input('warehouseId') ?? $request->input('initial_inventory.warehouse_id');
-                        $hasStockInput = $request->has('stock') || $request->has('initial_stock');
+                        $hasStockInput = $request->has('stock') || $request->has('initial_stock') || $request->has('initialStock');
+                        $requestedStock = $hasStockInput ? (int) ($request->input('stock') ?? $request->input('initial_stock') ?? $request->input('initialStock') ?? 0) : null;
+
+                        if ($hasStockInput && $requestedStock !== (int) ($product->stock ?? 0)) {
+                            if (!$this->authorization->can($user, 'inventory.adjust')) {
+                                return $this->forbidden("Forbidden: you do not have permission to adjust inventory or modify stock.");
+                            }
+                        }
 
                         if (!$hasExistingInventory) {
                             if ($hasStockInput) {

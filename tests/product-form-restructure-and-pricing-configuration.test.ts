@@ -133,14 +133,25 @@ describe("Product Form Restructuring, Inventory Separation & Pricing Tiers Suite
       );
     });
 
-    it("does not submit initialStock or warehouseId that could overwrite physical inventory", () => {
+    it("does not submit initialStock or warehouseId in edit mode that could overwrite physical inventory", () => {
       assert.ok(
-        formContent.includes("initialStock: undefined"),
-        "ProductForm must not submit initialStock"
+        formContent.includes("initialStock: isEdit ? undefined :"),
+        "ProductForm must not submit initialStock in edit mode"
       );
       assert.ok(
-        formContent.includes("warehouseId: undefined"),
-        "ProductForm must not submit warehouseId"
+        formContent.includes("warehouseId: isEdit ? undefined :"),
+        "ProductForm must not submit warehouseId in edit mode"
+      );
+    });
+
+    it("renders editable initial stock input and warehouse selector in create mode", () => {
+      assert.ok(
+        pricingContent.includes('id="pricing-full-stock-initial-stock-input"'),
+        "Full stock row must render editable initial stock input in create mode"
+      );
+      assert.ok(
+        pricingContent.includes('id="pricing-warehouse-select"'),
+        "Create mode must render warehouse selector"
       );
     });
 

@@ -17,6 +17,7 @@ import { notify } from "@/lib/flash-toast";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { generateDeterministicProductSeo } from "@/lib/seo";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
+import { adminInventoryService, type Warehouse } from "@/services/admin/inventory.service";
 
 import ProductBasicInfoSection from "./ProductBasicInfoSection";
 import ProductBasicSpecificationsSection from "./ProductBasicSpecificationsSection";
@@ -57,6 +58,9 @@ export default function ProductForm({
   const canEdit = isSuperAdmin || can("product.edit");
   const canCreate = isSuperAdmin || can("product.create");
   const canCreateCategory = isSuperAdmin || can("category.create");
+  const canCreateBrand = isSuperAdmin || can("brand.create");
+  const canAdjustInventory = isSuperAdmin || can("inventory.adjust");
+  const canViewWarehouse = isSuperAdmin || can("inventory.view_warehouse") || can("inventory.adjust");
 
   // Navigation back link context
   const isUnderAdminPath = pathname.startsWith("/ayc") || pathname.startsWith("/admin");
@@ -65,6 +69,8 @@ export default function ProductForm({
   // Reference Data State
   const [brands, setBrands] = useState<Array<{ id: string; name: string; logo_url?: string }>>([]);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [loadingWarehouses, setLoadingWarehouses] = useState<boolean>(false);
 
   // Form State
   const [productId, setProductId] = useState(initialData?.productId || (initialData as any)?.product_id || "");
@@ -845,8 +851,11 @@ export default function ProductForm({
         moq: moq || 1,
         colors: colors,
         sizes: sizes,
-        stock: (stock !== undefined && stock >= 0) ? stock : 0,
-        warehouseId: warehouseId || undefined,
+        stock: isEdit ? (initialData?.stock ?? 0) : ((stock !== undefined && stock >= 0) ? stock : 0),
+        initialStock: isEdit ? undefined : ((stock !== undefined && stock >= 0) ? stock : 0),
+        initial_stock: isEdit ? undefined : ((stock !== undefined && stock >= 0) ? stock : 0),
+        warehouseId: isEdit ? undefined : (warehouseId ? Number(warehouseId) : undefined),
+        warehouse_id: isEdit ? undefined : (warehouseId ? Number(warehouseId) : undefined),
         images: images.length > 0 ? images : ["/placeholder.jpg"],
         packageAllocations: colors.length > 0 && sizes.length > 0 ? packageAllocations : [],
         shippingPackageProfiles: shippingProfiles,
@@ -1084,6 +1093,20 @@ export default function ProductForm({
       } catch {
         // Fallback
       }
+
+      try {
+        setLoadingWarehouses(true);
+        const whList = await adminInventoryService.getWarehouses();
+        const activeWh = Array.isArray(whList) ? whList.filter((w) => w.is_active !== false) : [];
+        setWarehouses(activeWh);
+        if (activeWh.length === 1 && !warehouseId && !initialData?.warehouseId && !(initialData as any)?.warehouse_id) {
+          setWarehouseId(activeWh[0].id);
+        }
+      } catch {
+        // Fallback
+      } finally {
+        setLoadingWarehouses(false);
+      }
     }
     loadRefs();
   }, []);
@@ -1307,6 +1330,10 @@ export default function ProductForm({
       }
     }
 
+    if (!isEdit && stock !== undefined && stock > 0 && !warehouseId) {
+      errs.warehouse_id = "A warehouse must be selected when setting initial stock.";
+    }
+
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       setGeneralError("Please review the highlighted fields before saving draft.");
@@ -1378,6 +1405,10 @@ export default function ProductForm({
 
     if (isPreorder && isSoldOut) {
       errs.is_sold_out = "A product cannot be marked as both Pre-Order and Sold Out. Please choose either Pre-Order or Sold Out.";
+    }
+
+    if (!isEdit && stock !== undefined && stock > 0 && !warehouseId) {
+      errs.warehouse_id = "A warehouse must be selected when setting initial stock.";
     }
 
     setErrors(errs);
@@ -1578,11 +1609,15 @@ export default function ProductForm({
         full_stock_price: fullStockPrice !== undefined ? fullStockPrice : (isEdit ? (initialData?.fullStockPrice ?? undefined) : undefined),
         costPrice: costPrice !== undefined ? costPrice : (isEdit ? ((initialData as any)?.costPrice ?? (initialData as any)?.cost_price ?? undefined) : undefined),
         moq: (moq && moq >= 1) ? moq : (isDraftTarget ? (undefined as any) : 1),
-        stock: isEdit ? (initialData?.stock ?? 0) : 0,
-        initialStock: undefined,
-        initial_stock: undefined,
-        warehouseId: undefined,
-        warehouse_id: undefined,
+        stock: isEdit ? (initialData?.stock ?? 0) : (stock !== undefined && stock >= 0 ? stock : 0),
+        initialStock: isEdit ? undefined : (stock !== undefined && stock >= 0 ? stock : 0),
+        initial_stock: isEdit ? undefined : (stock !== undefined && stock >= 0 ? stock : 0),
+        warehouseId: isEdit ? undefined : (warehouseId ? Number(warehouseId) : undefined),
+        warehouse_id: isEdit ? undefined : (warehouseId ? Number(warehouseId) : undefined),
+        initial_inventory: isEdit ? undefined : (warehouseId ? {
+          warehouse_id: Number(warehouseId),
+          quantity: stock !== undefined && stock >= 0 ? stock : 0,
+        } : undefined),
         status: targetStatus,
         isNew: isNew,
         newUntil: isNew ? newUntil : null,
@@ -1997,6 +2032,7 @@ export default function ProductForm({
             isEdit={isEdit}
             errors={errors}
             canCreateCategory={canCreateCategory}
+            canCreateBrand={canCreateBrand}
             slugNotice={slugNotice}
             skuNotice={skuNotice}
             suggestedSlug={suggestedSlug}
@@ -2186,6 +2222,36 @@ export default function ProductForm({
         <div className="lg:col-span-5 space-y-6">
           {/* Section 4: Pricing & Volume Tiers (Promoted to Top of Right Column, immediately before Product Media & Gallery) */}
           <ProductPricingSection
+            isEdit={isEdit}
+            stock={stock}
+            onStockChange={(val) => {
+              setStock(val);
+              if (errors.stock || errors.initial_stock || errors.initialStock) {
+                setErrors((prev) => {
+                  const next = { ...prev };
+                  delete next.stock;
+                  delete next.initial_stock;
+                  delete next.initialStock;
+                  return next;
+                });
+              }
+            }}
+            warehouses={warehouses}
+            selectedWarehouseId={warehouseId}
+            onWarehouseChange={(val) => {
+              setWarehouseId(val);
+              if (errors.warehouse_id || errors.warehouseId) {
+                setErrors((prev) => {
+                  const next = { ...prev };
+                  delete next.warehouse_id;
+                  delete next.warehouseId;
+                  return next;
+                });
+              }
+            }}
+            canAdjustInventory={canAdjustInventory}
+            canViewWarehouse={canViewWarehouse}
+            loadingWarehouses={loadingWarehouses}
             wholesalePrice={wholesalePrice}
             standardPrice={wholesalePrice}
             moq={moq}

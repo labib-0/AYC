@@ -2,8 +2,18 @@
 
 import { AlertCircle, Sparkles, Flame, Star, Clock, Ban } from "lucide-react";
 import { handleNumberInputWheel } from "@/components/common/GlobalNumberInputWheelGuard";
+import type { Warehouse } from "@/services/admin/inventory.service";
 
 interface ProductPricingSectionProps {
+  isEdit?: boolean;
+  stock?: number;
+  onStockChange?: (val: number | undefined) => void;
+  warehouses?: Warehouse[];
+  selectedWarehouseId?: string | number;
+  onWarehouseChange?: (val: string | number) => void;
+  canAdjustInventory?: boolean;
+  canViewWarehouse?: boolean;
+  loadingWarehouses?: boolean;
   wholesalePrice?: number;
   standardPrice?: number;
   moq?: number;
@@ -41,6 +51,15 @@ interface ProductPricingSectionProps {
 }
 
 export default function ProductPricingSection({
+  isEdit = false,
+  stock,
+  onStockChange,
+  warehouses = [],
+  selectedWarehouseId,
+  onWarehouseChange,
+  canAdjustInventory = true,
+  canViewWarehouse = true,
+  loadingWarehouses = false,
   wholesalePrice,
   standardPrice,
   moq = 0,
@@ -348,21 +367,84 @@ export default function ProductPricingSection({
 
               {/* Grid for Inputs on Mobile/Tablet */}
               <div className="grid grid-cols-1 sm:grid-cols-2 min-[860px]:contents gap-3.5">
-                {/* Minimum Qty / Basis: Authoritative Inventory Value */}
+                {/* Minimum Qty / Basis: Authoritative Inventory Value / Editable Initial Stock */}
                 <div>
-                  <label className="block min-[860px]:hidden text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                    AVAILABLE STOCK
-                  </label>
-                  <div className="h-10 px-3 rounded-xl border border-border bg-secondary/30 flex items-center justify-between gap-2 overflow-hidden">
-                    <span className="text-[11px] font-medium text-foreground truncate shrink">
-                      Available Stock:
-                    </span>
-                    <span className="text-[11px] font-mono font-bold text-muted-foreground tabular-nums shrink-0 whitespace-nowrap">
-                      {availableStock !== undefined && availableStock !== null
-                        ? `${Number(availableStock).toLocaleString()} PCS`
-                        : "0 PCS"}
-                    </span>
-                  </div>
+                  {!isEdit ? (
+                    canAdjustInventory ? (
+                      <div>
+                        <label className="block min-[860px]:hidden text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                          INITIAL STOCK / AVAILABLE STOCK
+                        </label>
+                        <div className="relative">
+                          <input
+                            type="number"
+                            min="0"
+                            step="1"
+                            id="pricing-full-stock-initial-stock-input"
+                            value={stock !== undefined && stock !== null ? stock : ""}
+                            onWheel={handleNumberInputWheel}
+                            onChange={(e) => {
+                              const val = e.target.value === "" ? undefined : parseInt(e.target.value, 10);
+                              onStockChange?.(val !== undefined && !isNaN(val) ? Math.max(0, val) : undefined);
+                            }}
+                            placeholder="e.g. 500"
+                            className={plainInputClass(Boolean(errors.stock || errors.initial_stock || errors.initialStock))}
+                          />
+                          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                            PCS
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between text-[11px] mt-1 px-1">
+                          <span className="text-muted-foreground">Available Stock:</span>
+                          <span className="font-mono font-bold text-foreground tabular-nums">
+                            {Number(stock ?? 0).toLocaleString()} PCS
+                          </span>
+                        </div>
+                        {(errors.stock || errors.initial_stock || errors.initialStock) && (
+                          <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium">
+                            <AlertCircle size={12} />
+                            {errors.stock || errors.initial_stock || errors.initialStock}
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block min-[860px]:hidden text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                          AVAILABLE STOCK
+                        </label>
+                        <div className="h-10 px-3 rounded-xl border border-border bg-secondary/30 flex items-center justify-between gap-2 overflow-hidden">
+                          <span className="text-[11px] font-medium text-foreground truncate shrink">
+                            Available Stock:
+                          </span>
+                          <span className="text-[11px] font-mono font-bold text-muted-foreground tabular-nums shrink-0 whitespace-nowrap">
+                            0 PCS
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-amber-600 dark:text-amber-400 font-medium mt-1">
+                          Initial stock setup requires the Inventory Adjust permission.
+                        </p>
+                      </div>
+                    )
+                  ) : (
+                    <div>
+                      <label className="block min-[860px]:hidden text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                        AVAILABLE STOCK
+                      </label>
+                      <div className="h-10 px-3 rounded-xl border border-border bg-secondary/30 flex items-center justify-between gap-2 overflow-hidden">
+                        <span className="text-[11px] font-medium text-foreground truncate shrink">
+                          Available Stock:
+                        </span>
+                        <span className="text-[11px] font-mono font-bold text-muted-foreground tabular-nums shrink-0 whitespace-nowrap">
+                          {availableStock !== undefined && availableStock !== null
+                            ? `${Number(availableStock).toLocaleString()} PCS`
+                            : "0 PCS"}
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-muted-foreground mt-1">
+                        Managed via dedicated Inventory module
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Unit Price */}
@@ -395,6 +477,48 @@ export default function ProductPricingSection({
                 </div>
               </div>
             </div>
+
+            {/* WAREHOUSE SELECTOR (FOR INITIAL STOCK IN CREATE MODE) */}
+            {!isEdit && canAdjustInventory && (
+              <div className="p-4 sm:p-4.5 bg-secondary/20 border-t border-border/60">
+                <div className="min-[860px]:grid min-[860px]:grid-cols-[135px_1fr] gap-3.5 items-center space-y-2 min-[860px]:space-y-0">
+                  <div className="flex items-center gap-1.5">
+                    <label htmlFor="pricing-warehouse-select" className="text-xs font-bold uppercase tracking-wider text-foreground">
+                      WAREHOUSE {Number(stock ?? 0) > 0 && <span className="text-red-500">*</span>}
+                    </label>
+                  </div>
+                  <div>
+                    {loadingWarehouses ? (
+                      <div className="h-9 px-3 rounded-xl border border-border bg-secondary/30 flex items-center text-xs text-muted-foreground">
+                        Loading warehouses...
+                      </div>
+                    ) : (
+                      <select
+                        id="pricing-warehouse-select"
+                        value={selectedWarehouseId ? String(selectedWarehouseId) : ""}
+                        onChange={(e) => onWarehouseChange?.(e.target.value)}
+                        className={`w-full h-9 px-3 rounded-xl border bg-background text-xs font-medium text-foreground focus:outline-hidden focus:ring-2 ${
+                          errors.warehouse_id || errors.warehouseId ? "border-red-500 focus:ring-red-500/30" : "border-border focus:ring-ring/40"
+                        }`}
+                      >
+                        <option value="">Select target warehouse...</option>
+                        {warehouses.map((wh) => (
+                          <option key={wh.id} value={wh.id}>
+                            {wh.name} ({wh.code})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {(errors.warehouse_id || errors.warehouseId) && (
+                      <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium">
+                        <AlertCircle size={12} />
+                        {errors.warehouse_id || errors.warehouseId}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
