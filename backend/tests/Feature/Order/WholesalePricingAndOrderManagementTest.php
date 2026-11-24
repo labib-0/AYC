@@ -420,6 +420,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
+            'shipping_country_code' => 'US',
             'payment_method' => 'card',
         ]);
 
@@ -481,6 +482,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_address1' => '742 Evergreen Terrace',
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
+            'shipping_country_code' => 'US',
             'payment_method' => 'card',
         ]);
         $orderRes->assertStatus(201);
@@ -567,6 +569,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_address1' => '742 Evergreen Terrace',
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
+            'shipping_country_code' => 'US',
             'payment_method' => 'card',
         ]);
 
@@ -619,6 +622,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_address1' => '742 Evergreen Terrace',
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
+            'shipping_country_code' => 'US',
             'payment_method' => 'card', // paid order so inventory is decremented and can be restored upon cancellation
         ]);
         $orderRes->assertStatus(201);
@@ -672,6 +676,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_address1' => '742 Evergreen Terrace',
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
+            'shipping_country_code' => 'US',
             'payment_method' => 'card',
         ]);
         $orderRes->assertStatus(201);

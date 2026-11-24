@@ -280,7 +280,37 @@ class OrderController extends ApiController
             ?: ($request->input('shipping_country')
             ?: ($request->input('country_code')
             ?: ($request->input('country') ?: null)));
-        $shippingCountryCode = $rawCountryInput ? (\App\Services\Documents\DocumentHelper::resolveCountryCode($rawCountryInput) ?: strtoupper(trim($rawCountryInput))) : 'US';
+
+        // If country is omitted but customer has an existing saved address with a valid country, restore and use that value
+        if ((empty($rawCountryInput) || trim((string) $rawCountryInput) === '') && $user) {
+            $userAddr = \App\Models\Address::where('user_id', $user->id)
+                ->whereNotNull('country_code')
+                ->where('country_code', '!=', '')
+                ->orderByDesc('is_default')
+                ->first();
+            if ($userAddr && !empty($userAddr->country_code)) {
+                $rawCountryInput = $userAddr->country_code;
+            }
+        }
+
+        if (empty($rawCountryInput) || trim((string) $rawCountryInput) === '') {
+            return response()->json([
+                'success' => false,
+                'message' => 'A valid shipping destination country is required.',
+                'error_code' => 'SHIPPING_COUNTRY_REQUIRED',
+            ], 422);
+        }
+
+        $resolvedCountryCode = \App\Services\Documents\DocumentHelper::resolveCountryCode(trim((string) $rawCountryInput));
+        if (!$resolvedCountryCode || !isset(\App\Services\Documents\DocumentHelper::ISO_COUNTRY_NAMES[$resolvedCountryCode])) {
+            return response()->json([
+                'success' => false,
+                'message' => "The selected country '{$rawCountryInput}' is invalid.",
+                'error_code' => 'INVALID_SHIPPING_COUNTRY',
+            ], 422);
+        }
+
+        $shippingCountryCode = $resolvedCountryCode;
         $notes = $request->input('notes');
 
         $shippingMethodReq = $request->input('shipping_method');

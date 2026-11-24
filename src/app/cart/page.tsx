@@ -54,6 +54,15 @@ export default function CartPage() {
 
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
 
+  const handleCloseCheckout = () => {
+    setIsCheckoutOpen(false);
+    if (typeof window !== "undefined" && window.location.search.includes("openCheckout")) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("openCheckout");
+      window.history.replaceState({}, "", url.pathname + (url.search ? url.search : ""));
+    }
+  };
+
   // Resume checkout flow seamlessly after guest logs in or when returning with openCheckout
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -627,7 +636,7 @@ export default function CartPage() {
 
       <CheckoutModal
         isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
+        onClose={handleCloseCheckout}
       />
     </div>
   );

@@ -16,7 +16,7 @@ import { useCart, CartItem, getCartItemKey } from "@/lib/CartContext";
 import { useRfq } from "@/lib/RfqContext";
 import { useAuth } from "@/lib/AuthContext";
 import { formatPrice } from "@/lib/formatters";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 import CheckoutModal from "./CheckoutModal";
 import CartQuantityInput from "./CartQuantityInput";
 
@@ -42,14 +42,32 @@ export default function MiniCart() {
   const { addToRfq } = useRfq();
   const { user } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+
+  const isAuthRoute = Boolean(
+    pathname?.startsWith("/login") ||
+    pathname?.startsWith("/signup") ||
+    pathname?.startsWith("/register") ||
+    pathname?.startsWith("/forgot-password") ||
+    pathname?.startsWith("/auth")
+  );
+  const isCartPage = pathname === "/cart";
+
+  // When on an authentication page or the dedicated cart page,
+  // close MiniCart and its CheckoutModal to prevent stacked modals and double mounting.
+  useEffect(() => {
+    if (isAuthRoute || isCartPage) {
+      setIsCheckoutOpen(false);
+      setIsCartOpen(false);
+    }
+  }, [isAuthRoute, isCartPage, setIsCartOpen]);
 
   // Resume checkout flow seamlessly after guest logs in
   useEffect(() => {
     if (user && typeof window !== "undefined") {
-      const path = window.location.pathname;
-      // Do not open checkout modal while on transient authentication or login routes
-      if (path.startsWith("/auth/") || path.startsWith("/login") || path.startsWith("/signup")) {
+      // Do not open checkout modal while on transient authentication or login routes, or on /cart
+      if (isAuthRoute || isCartPage) {
         return;
       }
       if (sessionStorage.getItem("ayaan_open_checkout") === "true") {
@@ -58,7 +76,7 @@ export default function MiniCart() {
         setIsCheckoutOpen(true);
       }
     }
-  }, [user, setIsCartOpen]);
+  }, [user, isAuthRoute, isCartPage, setIsCartOpen]);
 
   // Handle Escape key dismissal when cart drawer is open
   useEffect(() => {
@@ -533,10 +551,12 @@ export default function MiniCart() {
         )}
       </div>
 
-      <CheckoutModal
-        isOpen={isCheckoutOpen}
-        onClose={() => setIsCheckoutOpen(false)}
-      />
+      {!isCartPage && !isAuthRoute && (
+        <CheckoutModal
+          isOpen={isCheckoutOpen}
+          onClose={() => setIsCheckoutOpen(false)}
+        />
+      )}
     </>
   );
 }

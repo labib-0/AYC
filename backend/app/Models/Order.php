@@ -1269,6 +1269,9 @@ class Order extends Model
         $restoredItemCount = 0;
         $skippedShippedCount = 0;
         $newlyRestoredItemIds = [];
+        $quarantineLedger = !empty($details['quarantine_ledger']) && is_array($details['quarantine_ledger'])
+            ? $details['quarantine_ledger']
+            : [];
 
         // Atomically restore physical inventory and record audit trail with pessimistic locking
         foreach ($this->items as $item) {
@@ -1301,6 +1304,8 @@ class Order extends Model
             $restoredItemCount++;
             $newlyRestoredItemIds[] = $item->id;
 
+            $invRecordForAudit = null;
+
             $packageBreakdown = $item->package_breakdown;
             if (is_string($packageBreakdown)) {
                 $packageBreakdown = json_decode($packageBreakdown, true);
@@ -1331,6 +1336,7 @@ class Order extends Model
                             }
 
                             if ($inv) {
+                                $invRecordForAudit = $inv;
                                 $prevQty = (int) $inv->quantity;
                                 if ($shouldRestockSellable) {
                                     $inv->increment('quantity', $subQty);
@@ -1338,13 +1344,17 @@ class Order extends Model
                                 $newQty = (int) $inv->fresh()->quantity;
 
                                 if ($effectiveAdminId) {
+                                    $adjReason = $shouldRestockSellable
+                                        ? $auditReason
+                                        : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$variant->id}, Warehouse: {$inv->warehouse_id}, Qty: {$subQty}]: {$auditReason}";
+
                                     AdminInventoryAdjustment::create([
                                         'inventory_id' => $inv->id,
                                         'admin_user_id' => $effectiveAdminId,
                                         'previous_quantity' => $prevQty,
                                         'adjustment_amount' => $shouldRestockSellable ? $subQty : 0,
                                         'resulting_quantity' => $newQty,
-                                        'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
+                                        'reason' => \Illuminate\Support\Str::limit($adjReason, 250, '...'),
                                     ]);
                                 }
                             }
@@ -1374,6 +1384,7 @@ class Order extends Model
                     }
 
                     if ($inv) {
+                        $invRecordForAudit = $inv;
                         $prevQty = (int) $inv->quantity;
                         if ($shouldRestockSellable) {
                             $inv->increment('quantity', $qty);
@@ -1381,13 +1392,17 @@ class Order extends Model
                         $newQty = (int) $inv->fresh()->quantity;
 
                         if ($effectiveAdminId) {
+                            $adjReason = $shouldRestockSellable
+                                ? $auditReason
+                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$variant->id}, Warehouse: {$inv->warehouse_id}, Qty: {$qty}]: {$auditReason}";
+
                             AdminInventoryAdjustment::create([
                                 'inventory_id' => $inv->id,
                                 'admin_user_id' => $effectiveAdminId,
                                 'previous_quantity' => $prevQty,
                                 'adjustment_amount' => $shouldRestockSellable ? $qty : 0,
                                 'resulting_quantity' => $newQty,
-                                'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
+                                'reason' => \Illuminate\Support\Str::limit($adjReason, 250, '...'),
                             ]);
                         }
                     }
@@ -1416,6 +1431,7 @@ class Order extends Model
                     }
 
                     if ($inv) {
+                        $invRecordForAudit = $inv;
                         $prevQty = (int) $inv->quantity;
                         if ($shouldRestockSellable) {
                             $inv->increment('quantity', $qty);
@@ -1423,13 +1439,17 @@ class Order extends Model
                         $newQty = (int) $inv->fresh()->quantity;
 
                         if ($effectiveAdminId) {
+                            $adjReason = $shouldRestockSellable
+                                ? $auditReason
+                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: {$v->id}, Warehouse: {$inv->warehouse_id}, Qty: {$qty}]: {$auditReason}";
+
                             AdminInventoryAdjustment::create([
                                 'inventory_id' => $inv->id,
                                 'admin_user_id' => $effectiveAdminId,
                                 'previous_quantity' => $prevQty,
                                 'adjustment_amount' => $shouldRestockSellable ? $qty : 0,
                                 'resulting_quantity' => $newQty,
-                                'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
+                                'reason' => \Illuminate\Support\Str::limit($adjReason, 250, '...'),
                             ]);
                         }
                     }
@@ -1451,6 +1471,7 @@ class Order extends Model
                     }
 
                     if ($inv) {
+                        $invRecordForAudit = $inv;
                         $prevQty = (int) $inv->quantity;
                         if ($shouldRestockSellable) {
                             $inv->increment('quantity', $qty);
@@ -1458,13 +1479,17 @@ class Order extends Model
                         $newQty = (int) $inv->fresh()->quantity;
 
                         if ($effectiveAdminId) {
+                            $adjReason = $shouldRestockSellable
+                                ? $auditReason
+                                : "Physical return quarantined ({$disposition}) [Order: #{$this->order_number}, Item: {$item->id}, Product: {$item->product_id}, Variant: none, Warehouse: {$inv->warehouse_id}, Qty: {$qty}]: {$auditReason}";
+
                             AdminInventoryAdjustment::create([
                                 'inventory_id' => $inv->id,
                                 'admin_user_id' => $effectiveAdminId,
                                 'previous_quantity' => $prevQty,
                                 'adjustment_amount' => $shouldRestockSellable ? $qty : 0,
                                 'resulting_quantity' => $newQty,
-                                'reason' => $shouldRestockSellable ? $auditReason : "Physical return quarantined ({$disposition}): {$auditReason}",
+                                'reason' => \Illuminate\Support\Str::limit($adjReason, 250, '...'),
                             ]);
                         }
                     }
@@ -1473,6 +1498,24 @@ class Order extends Model
                         $product->increment('stock', $qty);
                     }
                 }
+            }
+
+            if (!$shouldRestockSellable) {
+                $quarantineLedger[] = [
+                    'order_id' => $this->id,
+                    'order_number' => $this->order_number,
+                    'order_item_id' => $item->id,
+                    'product_id' => $item->product_id,
+                    'product_variant_id' => $item->product_variant_id,
+                    'product_name' => $item->product_name ?? ($product?->name),
+                    'warehouse_id' => $invRecordForAudit?->warehouse_id ?? $canonicalWarehouse?->id,
+                    'warehouse_name' => $invRecordForAudit?->warehouse?->name ?? $canonicalWarehouse?->name,
+                    'quantity' => $qty,
+                    'disposition' => $disposition,
+                    'admin_user_id' => $effectiveAdminId,
+                    'certified_at' => now()->toIso8601String(),
+                    'reason' => (string) $auditReason,
+                ];
             }
 
             // If product was sold out, recheck available stock and restore purchasability
@@ -1530,6 +1573,10 @@ class Order extends Model
             $details['restored_items_count'] = count($allRestoredItemIds);
             $details['restored_item_ids'] = $allRestoredItemIds;
             $details['inventory_disposition'] = $disposition;
+            if (!$shouldRestockSellable) {
+                $details['inventory_quarantined'] = true;
+                $details['quarantine_ledger'] = $quarantineLedger;
+            }
             if ($isDeliveredReturn) {
                 $details['delivered_return_confirmed'] = true;
                 $details['delivered_return_restored_at'] = now()->toIso8601String();

@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
       const params = new URLSearchParams(window.location.search);
       const rawTarget = params.get("returnUrl") || params.get("redirect");
       if (rawTarget) {
-        const safe = sanitizeRedirectUrl(rawTarget, "/", false);
+        let safe = sanitizeRedirectUrl(rawTarget, "/", false);
         if (
           !safe.startsWith("/dashboard") &&
           !safe.startsWith("/ayc") &&
@@ -56,6 +56,10 @@ export default function ForgotPasswordPage() {
           safe !== "/login" &&
           safe !== "/signup"
         ) {
+          if (safe.includes("openCheckout=true")) {
+            safe = safe.replace(/[?&]openCheckout=true/, "").replace(/\?$/, "");
+            if (safe === "") safe = "/cart";
+          }
           router.replace(safe);
           return;
         }

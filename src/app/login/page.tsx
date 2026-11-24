@@ -97,7 +97,7 @@ export default function LoginPage() {
       const params = new URLSearchParams(window.location.search);
       const rawTarget = params.get("returnUrl") || params.get("redirect");
       if (rawTarget) {
-        const safe = sanitizeRedirectUrl(rawTarget, "/", false);
+        let safe = sanitizeRedirectUrl(rawTarget, "/", false);
         // Do NOT redirect unauthenticated users back to protected routes (like /dashboard, /ayc, /admin, /login, /signup)
         // because that will trigger the auth guard and bounce straight back to /login!
         if (
@@ -107,6 +107,10 @@ export default function LoginPage() {
           safe !== "/login" &&
           safe !== "/signup"
         ) {
+          if (safe.includes("openCheckout=true")) {
+            safe = safe.replace(/[?&]openCheckout=true/, "").replace(/\?$/, "");
+            if (safe === "") safe = "/cart";
+          }
           router.replace(safe);
           return;
         }

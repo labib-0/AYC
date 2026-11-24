@@ -91,7 +91,7 @@ class AddressController extends ApiController
         $normLine2 = $this->normalizeAddressField($data['address_line_2'] ?? '');
         $normCity = $this->normalizeAddressField($data['city'] ?? '');
         $normPostal = $this->normalizePostalCode($data['postal_code'] ?? '');
-        $normCountry = strtoupper(trim($data['country_code'] ?? 'US'));
+        $normCountry = strtoupper(trim($data['country_code'] ?? ''));
 
         $query = $user->addresses();
         if ($excludeId !== null) {
@@ -104,7 +104,7 @@ class AddressController extends ApiController
             $existingLine2 = $this->normalizeAddressField($addr->address_line_2);
             $existingCity = $this->normalizeAddressField($addr->city);
             $existingPostal = $this->normalizePostalCode($addr->postal_code);
-            $existingCountry = strtoupper(trim($addr->country_code ?? 'US'));
+            $existingCountry = strtoupper(trim($addr->country_code ?? ''));
 
             if (
                 $normLine1 === $existingLine1 &&

@@ -1371,6 +1371,13 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
         $this->assertTrue(!empty($order->payment_details['physical_return_confirmed']));
         $this->assertEmpty($order->payment_details['inventory_partially_restored'] ?? null);
 
+        $quarantineLedger = $order->payment_details['quarantine_ledger'] ?? [];
+        $this->assertNotEmpty($quarantineLedger, 'Quarantine ledger entries must be preserved in payment details');
+        $this->assertEquals($this->product->id, $quarantineLedger[0]['product_id']);
+        $this->assertEquals($this->variant->id, $quarantineLedger[0]['product_variant_id']);
+        $this->assertEquals(30, $quarantineLedger[0]['quantity']);
+        $this->assertEquals('quarantine_damaged', $quarantineLedger[0]['disposition']);
+
         // Also test inspection_pending disposition on another partially restored order
         $order2 = Order::factory()->create([
             'user_id' => $this->customer->id,

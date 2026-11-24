@@ -59,8 +59,8 @@ export default function AddressForm({
     city: initialData?.city || "",
     state: initialData?.state || "",
     postal_code: initialData?.postal_code || "",
-    country_code: initialData?.country_code || "US",
-    country: initialData?.country || getCountryName(initialData?.country_code || "US"),
+    country_code: initialData?.country_code || "",
+    country: initialData?.country || (initialData?.country_code ? getCountryName(initialData.country_code) : ""),
     is_default: Boolean(initialData?.is_default),
   });
 

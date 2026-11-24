@@ -24,6 +24,7 @@ export interface CheckoutDestinationDraft {
   state?: string;
   postalCode: string;
   country: string;
+  country_code?: string;
   label?: string;
 }
 
@@ -32,6 +33,7 @@ export interface CheckoutDraftState {
   createdAt: number;
   expiresAt: number;
   destination: CheckoutDestinationDraft | null;
+  selectedAddressId?: string | number | null;
   shippingMode: "aramex" | "manual";
   transportMethod: "air" | "sea" | "land";
   shippingServiceType: string;
@@ -64,6 +66,7 @@ export function saveCheckoutDraft(
       createdAt: existing?.createdAt || now,
       expiresAt: now + CHECKOUT_DRAFT_TTL_MS,
       destination: data.destination !== undefined ? data.destination : (existing?.destination || null),
+      selectedAddressId: data.selectedAddressId !== undefined ? data.selectedAddressId : (existing?.selectedAddressId || null),
       shippingMode: data.shippingMode || existing?.shippingMode || "manual",
       transportMethod: data.transportMethod || existing?.transportMethod || "air",
       shippingServiceType: data.shippingServiceType || existing?.shippingServiceType || "door_to_door",

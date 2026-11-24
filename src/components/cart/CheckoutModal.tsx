@@ -98,6 +98,16 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const [isAuthGateOpen, setIsAuthGateOpen] = useState(false);
   const hasRestoredDraftRef = useRef(false);
 
+  const handleNavigateToAuth = useCallback(
+    (targetRoute: "/login" | "/signup" | "/forgot-password") => {
+      setIsAuthGateOpen(false);
+      onClose();
+      const returnUrl = encodeURIComponent("/cart?openCheckout=true");
+      router.push(`${targetRoute}?returnUrl=${returnUrl}`);
+    },
+    [onClose, router]
+  );
+
   useEffect(() => {
     if (isOpen) {
       // Do not redirect while auth state is resolving or hydrating
@@ -412,9 +422,24 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     try {
       setLoadingAddresses(true);
       const list = await addressService.getAddresses(userId);
-      setSavedAddresses(list);
+      const draft = getCheckoutDraft();
+      const draftAddressId = draft?.selectedAddressId;
 
       if (list.length > 0) {
+        // Priority 1: Match by saved address ID from draft state
+        if (draftAddressId) {
+          const matchById = list.find((a) => String(a.id) === String(draftAddressId));
+          if (matchById) {
+            setSavedAddresses(list);
+            setSelectedAddressId(String(matchById.id));
+            selectedAddressRef.current = matchById;
+            applyAddressToState(matchById);
+            setAddressFormMode(null);
+            return;
+          }
+        }
+
+        // Priority 2: Match by address line / postal code content from guest draft
         if (hasDraftDestination && selectedAddressRef.current) {
           const match = list.find(
             (a) =>
@@ -422,26 +447,84 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               a.postal_code?.trim().toLowerCase() === selectedAddressRef.current?.postal_code?.trim().toLowerCase()
           );
           if (match) {
+            setSavedAddresses(list);
             setSelectedAddressId(String(match.id));
+            selectedAddressRef.current = match;
             applyAddressToState(match);
             setAddressFormMode(null);
             return;
           }
           // Preserve draft destination alongside saved addresses
-          setSavedAddresses((prev) => [selectedAddressRef.current!, ...prev]);
+          setSavedAddresses([selectedAddressRef.current, ...list]);
           setSelectedAddressId(String(selectedAddressRef.current.id));
+          applyAddressToState(selectedAddressRef.current);
           setAddressFormMode(null);
           return;
         }
 
-        // Select default address or first address
+        // Priority 3: Select default address or first address in customer's address book
+        setSavedAddresses(list);
         const defaultAddr = list.find((a) => a.is_default) || list[0];
         setSelectedAddressId(String(defaultAddr.id));
+        selectedAddressRef.current = defaultAddr;
         applyAddressToState(defaultAddr);
         setAddressFormMode(null); // ensure sheet is closed
       } else {
-        // No saved addresses in account
-        if (!hasDraftDestination) {
+        // Customer has no saved addresses yet (e.g. newly registered account from guest checkout)
+        if (hasDraftDestination && selectedAddressRef.current) {
+          const draftAddr = selectedAddressRef.current;
+          try {
+            const formData: AddressFormData = {
+              label: draftAddr.label || "Primary Shipping Address",
+              name: draftAddr.name || draftAddr.contact_name || user.name || "Customer",
+              contact_name: draftAddr.contact_name || draftAddr.name || user.name || "Customer",
+              company_name: draftAddr.company_name || "",
+              email: draftAddr.email || user.email || "",
+              phone: draftAddr.phone || user.phone || "",
+              address_line_1: draftAddr.address_line_1 || "",
+              address_line_2: draftAddr.address_line_2 || "",
+              city: draftAddr.city || "",
+              state: draftAddr.state || "",
+              postal_code: draftAddr.postal_code || "",
+              country_code: draftAddr.country_code || "",
+              country: draftAddr.country || getCountryName(draftAddr.country_code),
+              is_default: true,
+            };
+            const created = await addressService.saveAddress(userId, formData);
+            setSavedAddresses([created]);
+            setSelectedAddressId(String(created.id));
+            selectedAddressRef.current = created;
+            applyAddressToState(created);
+            saveCheckoutDraft({
+              selectedAddressId: String(created.id),
+              destination: {
+                name: created.name || created.contact_name || "",
+                company: created.company_name,
+                email: created.email || "",
+                phone: created.phone || "",
+                address: created.address_line_1,
+                address2: created.address_line_2,
+                city: created.city,
+                state: created.state,
+                postalCode: created.postal_code,
+                country: created.country_code,
+                country_code: created.country_code,
+                label: created.label,
+              },
+            });
+            setAddressFormMode(null);
+            return;
+          } catch (persistErr) {
+            console.error("Auto-persisting draft address failed:", persistErr);
+            setSavedAddresses([draftAddr]);
+            setSelectedAddressId(String(draftAddr.id));
+            applyAddressToState(draftAddr);
+            setAddressFormMode(null);
+            return;
+          }
+        } else {
+          setSavedAddresses([]);
+          setSelectedAddressId(null);
           setAddressFormMode("add");
           setAddressFormTarget(null);
         }
@@ -652,6 +735,24 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     selectedAddressRef.current = addr;
     applyAddressToState(addr);
     setError("");
+
+    saveCheckoutDraft({
+      selectedAddressId: String(addr.id),
+      destination: {
+        name: addr.name || addr.contact_name || "",
+        company: addr.company_name,
+        email: addr.email || "",
+        phone: addr.phone || "",
+        address: addr.address_line_1 || "",
+        address2: addr.address_line_2,
+        city: addr.city || "",
+        state: addr.state,
+        postalCode: addr.postal_code || "",
+        country: addr.country_code || "",
+        country_code: addr.country_code || "",
+        label: addr.label,
+      },
+    });
   };
 
   // Open the address sheet in Edit mode for the given address
@@ -707,6 +808,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         setError("");
 
         saveCheckoutDraft({
+          selectedAddressId: String(guestAddr.id),
           destination: {
             name: guestAddr.name || "",
             company: guestAddr.company_name,
@@ -718,6 +820,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             state: guestAddr.state,
             postalCode: guestAddr.postal_code || "",
             country: guestAddr.country_code || "",
+            country_code: guestAddr.country_code || "",
             label: guestAddr.label,
           },
         });
@@ -739,6 +842,24 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           setSelectedAddressId(String(updated.id));
           applyAddressToState(updated);
         }
+
+        saveCheckoutDraft({
+          selectedAddressId: String(updated.id),
+          destination: {
+            name: updated.name || updated.contact_name || "",
+            company: updated.company_name,
+            email: updated.email || "",
+            phone: updated.phone || "",
+            address: updated.address_line_1 || "",
+            address2: updated.address_line_2,
+            city: updated.city || "",
+            state: updated.state,
+            postalCode: updated.postal_code || "",
+            country: updated.country_code || "",
+            country_code: updated.country_code || "",
+            label: updated.label,
+          },
+        });
       } else {
         // CREATE new address
         const created = await addressService.saveAddress(userId, formData);
@@ -747,6 +868,24 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         // Auto-select the new address
         setSelectedAddressId(String(created.id));
         applyAddressToState(created);
+
+        saveCheckoutDraft({
+          selectedAddressId: String(created.id),
+          destination: {
+            name: created.name || created.contact_name || "",
+            company: created.company_name,
+            email: created.email || "",
+            phone: created.phone || "",
+            address: created.address_line_1 || "",
+            address2: created.address_line_2,
+            city: created.city || "",
+            state: created.state,
+            postalCode: created.postal_code || "",
+            country: created.country_code || "",
+            country_code: created.country_code || "",
+            label: created.label,
+          },
+        });
       }
 
       setAddressFormMode(null);
@@ -1032,7 +1171,9 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             state: dest.state,
             postalCode: dest.postalCode,
             country: dest.country,
+            country_code: dest.country,
           },
+          selectedAddressId: selectedAddressId ? String(selectedAddressId) : null,
           shippingMode,
           transportMethod,
           shippingServiceType,
@@ -1231,7 +1372,9 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             state: dest.state,
             postalCode: dest.postalCode,
             country: dest.country,
+            country_code: dest.country,
           },
+          selectedAddressId: selectedAddressId ? String(selectedAddressId) : null,
           shippingMode,
           transportMethod,
           shippingServiceType,
@@ -2381,7 +2524,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                           city: city || "",
                           state: state || "",
                           postal_code: postalCode || "",
-                          country_code: country || "US",
+                          country_code: country || "",
                           label: "Delivery Destination",
                           is_default: savedAddresses.length === 0,
                         }
@@ -2407,6 +2550,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       <CheckoutAuthGateModal
         isOpen={isAuthGateOpen}
         onClose={() => setIsAuthGateOpen(false)}
+        onNavigateToAuth={handleNavigateToAuth}
         consigneeName={shippingName}
         consigneeDestination={[city, getCountryName(country)].filter(Boolean).join(", ")}
         totalUnits={shipmentSpecs?.package_quantity || items.reduce((s, i) => s + i.quantity, 0)}

@@ -1,4 +1,5 @@
 import { UserAddress } from "@/types/api";
+import { apiClient } from "@/services/api-client";
 
 export const ADDR_STORAGE_KEY = "ayaan_customer_addresses_v1";
 
@@ -198,7 +199,7 @@ export function findDuplicateAddress(
   const normLine2 = normalizeAddressField(formData.address_line_2);
   const normCity = normalizeAddressField(formData.city);
   const normPostal = normalizePostalCode(formData.postal_code);
-  const normCountry = (formData.country_code || "US").trim().toUpperCase();
+  const normCountry = (formData.country_code || "").trim().toUpperCase();
 
   for (const addr of addresses) {
     if (excludeId && String(addr.id) === String(excludeId)) {
@@ -208,7 +209,7 @@ export function findDuplicateAddress(
     const existingLine2 = normalizeAddressField(addr.address_line_2);
     const existingCity = normalizeAddressField(addr.city);
     const existingPostal = normalizePostalCode(addr.postal_code);
-    const existingCountry = (addr.country_code || "US").trim().toUpperCase();
+    const existingCountry = (addr.country_code || "").trim().toUpperCase();
 
     if (
       normLine1 === existingLine1 &&
@@ -265,6 +266,40 @@ export class AddressService {
   async getAddresses(userId: string | number): Promise<UserAddress[]> {
     const uId = String(userId || "guest");
     let list = readLocal(uId);
+
+    // If authenticated customer (not guest), attempt to load latest addresses from backend API
+    if (uId !== "guest" && typeof window !== "undefined") {
+      try {
+        const response: any = await apiClient.get<any>("/addresses");
+        const apiData = Array.isArray(response?.data) ? response.data : Array.isArray(response) ? response : null;
+        if (apiData && apiData.length > 0) {
+          const mapped: UserAddress[] = apiData.map((a: any) => ({
+            id: String(a.id),
+            user_id: uId,
+            label: a.label || "Delivery Address",
+            name: a.name || a.contact_name || "",
+            contact_name: a.contact_name || a.name || "",
+            company_name: a.company_name || "",
+            email: a.email || "",
+            phone: a.phone || "",
+            address_line_1: a.address_line_1 || "",
+            address_line_2: a.address_line_2 || "",
+            city: a.city || "",
+            state: a.state || "",
+            postal_code: a.postal_code || "",
+            country_code: (a.country_code || "").toUpperCase(),
+            country: a.country || getCountryName(a.country_code),
+            is_default: Boolean(a.is_default),
+            created_at: a.created_at,
+            updated_at: a.updated_at,
+          }));
+          writeLocal(uId, mapped);
+          return mapped;
+        }
+      } catch {
+        // Fallback to local
+      }
+    }
 
     // If user is a seeded test user and has no addresses yet, seed initial realistic address
     if (list.length === 0 && (uId === "102" || uId === "buyer@ayaanclothing.com")) {
@@ -372,9 +407,69 @@ export class AddressService {
       throw err;
     }
 
+    // 3. If authenticated customer, persist to backend PostgreSQL API
+    let apiSavedItem: UserAddress | null = null;
+    if (uId !== "guest" && typeof window !== "undefined") {
+      try {
+        const apiPayload = {
+          type: "shipping",
+          label: formData.label?.trim() || "Main Address",
+          name: contactName,
+          company_name: formData.company_name?.trim() || null,
+          email: formData.email?.trim() || null,
+          phone: formData.phone?.trim() || null,
+          address_line_1: formData.address_line_1?.trim() || "",
+          address_line_2: formData.address_line_2?.trim() || null,
+          city: formData.city?.trim() || "",
+          state: formData.state?.trim() || null,
+          postal_code: formData.postal_code?.trim() || "",
+          country_code: (formData.country_code || "").toUpperCase(),
+          is_default: Boolean(formData.is_default || current.length === 0),
+        };
+
+        let res: any;
+        if (isEditing && /^\d+$/.test(targetId)) {
+          res = await apiClient.put<any>(`/addresses/${targetId}`, apiPayload);
+        } else {
+          res = await apiClient.post<any>("/addresses", apiPayload);
+        }
+
+        const savedData = res?.data || res;
+        if (savedData && savedData.id) {
+          apiSavedItem = {
+            id: String(savedData.id),
+            user_id: uId,
+            label: savedData.label || formData.label,
+            name: savedData.name || contactName,
+            contact_name: savedData.name || contactName,
+            company_name: savedData.company_name || "",
+            email: savedData.email || "",
+            phone: savedData.phone || "",
+            address_line_1: savedData.address_line_1,
+            address_line_2: savedData.address_line_2 || "",
+            city: savedData.city,
+            state: savedData.state || "",
+            postal_code: savedData.postal_code,
+            country_code: (savedData.country_code || "").toUpperCase(),
+            country: countryName,
+            is_default: Boolean(savedData.is_default),
+            created_at: savedData.created_at || new Date().toISOString(),
+            updated_at: savedData.updated_at || new Date().toISOString(),
+          };
+          targetId = String(savedData.id);
+        }
+      } catch (apiErr: any) {
+        if (apiErr?.status === 422 || apiErr?.isValidationError) {
+          throw apiErr;
+        }
+      }
+    }
+
     let savedItem: UserAddress;
 
-    if (isEditing) {
+    if (apiSavedItem) {
+      savedItem = apiSavedItem;
+    } else if (isEditing) {
       const existing = current.find((a) => String(a.id) === targetId);
       savedItem = {
         ...(existing || {}),
@@ -391,7 +486,7 @@ export class AddressService {
         city: formData.city?.trim() || "",
         state: formData.state?.trim() || "",
         postal_code: formData.postal_code?.trim() || "",
-        country_code: (formData.country_code || "US").toUpperCase(),
+        country_code: (formData.country_code || "").toUpperCase(),
         country: countryName,
         is_default: Boolean(formData.is_default),
         updated_at: new Date().toISOString(),
@@ -415,7 +510,7 @@ export class AddressService {
         city: formData.city?.trim() || "",
         state: formData.state?.trim() || "",
         postal_code: formData.postal_code?.trim() || "",
-        country_code: (formData.country_code || "US").toUpperCase(),
+        country_code: (formData.country_code || "").toUpperCase(),
         country: countryName,
         is_default: willBeDefault,
         created_at: new Date().toISOString(),
@@ -466,6 +561,14 @@ export class AddressService {
       is_default: String(a.id) === targetStr,
     }));
 
+    if (uId !== "guest" && typeof window !== "undefined" && /^\d+$/.test(targetStr)) {
+      try {
+        await apiClient.put(`/addresses/${targetStr}`, { is_default: true });
+      } catch {
+        // Fallback to local
+      }
+    }
+
     writeLocal(uId, nextList);
     return nextList;
   }
@@ -496,6 +599,15 @@ export class AddressService {
         is_default: idx === 0,
       }));
       promotedDefaultId = nextList[0].id;
+    }
+
+    // If authenticated customer and numeric database ID, delete from backend PostgreSQL API
+    if (uId !== "guest" && typeof window !== "undefined" && /^\d+$/.test(targetStr)) {
+      try {
+        await apiClient.delete(`/addresses/${targetStr}`);
+      } catch {
+        // Fallback to local deletion
+      }
     }
 
     writeLocal(uId, nextList);

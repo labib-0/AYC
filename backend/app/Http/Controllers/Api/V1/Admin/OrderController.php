@@ -1828,48 +1828,19 @@ class OrderController extends ApiController
                     return; // Idempotent inside transaction
                 }
 
-                // Restore only remaining unreconciled items if restock_sellable
-                if ($disposition === 'restock_sellable') {
-                    $lockedOrder->restoreInventory(
-                        $admin->id,
-                        "Physical return certified: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
-                        true,
-                        'restock_sellable'
-                    );
-                    $details = is_array($lockedOrder->fresh()->payment_details)
-                        ? $lockedOrder->fresh()->payment_details
-                        : (json_decode($lockedOrder->fresh()->payment_details, true) ?: []);
-                } else {
-                    // Quarantine or inspection: do not add to sellable inventory, but record audit trail
-                    $alreadyRestoredIds = $details['restored_item_ids'] ?? [];
-                    $quarantinedIds = [];
-                    foreach ($lockedOrder->items as $item) {
-                        if (in_array($item->id, $alreadyRestoredIds, true)) {
-                            continue;
-                        }
-                        if (in_array($item->fulfillment_status, ['shipped', 'delivered'], true)) {
-                            $quarantinedIds[] = $item->id;
-                            $inv = Inventory::where('product_id', $item->product_id)->first();
-                            if ($inv) {
-                                AdminInventoryAdjustment::create([
-                                    'inventory_id' => $inv->id,
-                                    'admin_user_id' => $admin->id,
-                                    'previous_quantity' => (int) $inv->quantity,
-                                    'adjustment_amount' => 0,
-                                    'resulting_quantity' => (int) $inv->quantity,
-                                    'reason' => "Physical return quarantined ({$disposition}): Order #{$lockedOrder->order_number} by Admin {$admin->name}. Reason: {$reason}",
-                                ]);
-                            }
-                        }
-                    }
-
-                    $allReconciledIds = array_values(array_unique(array_merge($alreadyRestoredIds, $quarantinedIds)));
-                    $details['inventory_decremented'] = false;
-                    $details['inventory_quarantined'] = true;
-                    $details['restored_item_ids'] = $allReconciledIds;
-                    $details['restored_items_count'] = count($allReconciledIds);
-                    unset($details['inventory_partially_restored']);
+                // Restore or quarantine remaining unreconciled items
+                $restorationResult = $lockedOrder->restoreInventory(
+                    $admin->id,
+                    "Physical return certified: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
+                    true,
+                    $disposition
+                );
+                if (!$restorationResult) {
+                    throw new \DomainException("Physical return certification failed: Unable to reconcile order items.");
                 }
+                $details = is_array($lockedOrder->fresh()->payment_details)
+                    ? $lockedOrder->fresh()->payment_details
+                    : (json_decode($lockedOrder->fresh()->payment_details, true) ?: []);
 
                 $details['physical_return_confirmed'] = true;
                 $details['physical_return_at'] = now()->toIso8601String();
@@ -1915,14 +1886,15 @@ class OrderController extends ApiController
                     throw new \DomainException("Order #{$lockedOrder->order_number} has already been marked as Returned.");
                 }
 
-                // Restore inventory only if verified and disposition is restock_sellable
-                if ($disposition === 'restock_sellable') {
-                    $lockedOrder->restoreInventory(
-                        $admin->id,
-                        "Post-delivery return: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
-                        true,
-                        'restock_sellable'
-                    );
+                // Restore or quarantine inventory with verified disposition
+                $restorationResult = $lockedOrder->restoreInventory(
+                    $admin->id,
+                    "Post-delivery return: Order #{$lockedOrder->order_number} returned by Admin {$admin->name}. Reason: {$reason}",
+                    true,
+                    $disposition
+                );
+                if (!$restorationResult) {
+                    throw new \DomainException("Return certification failed: Unable to reconcile order items.");
                 }
 
                 $details = is_array($lockedOrder->fresh()->payment_details)

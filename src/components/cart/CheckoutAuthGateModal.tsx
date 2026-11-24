@@ -21,6 +21,7 @@ import { formatPrice } from "@/lib/formatters";
 interface CheckoutAuthGateModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onNavigateToAuth?: (targetRoute: "/login" | "/signup" | "/forgot-password") => void;
   consigneeName?: string;
   consigneeDestination?: string;
   totalUnits?: number;
@@ -33,6 +34,7 @@ interface CheckoutAuthGateModalProps {
 export default function CheckoutAuthGateModal({
   isOpen,
   onClose,
+  onNavigateToAuth,
   consigneeName,
   consigneeDestination,
   totalUnits,
@@ -48,15 +50,30 @@ export default function CheckoutAuthGateModal({
   const returnUrl = encodeURIComponent("/cart?openCheckout=true");
 
   const handleSignIn = () => {
-    router.push(`/login?returnUrl=${returnUrl}`);
+    if (onNavigateToAuth) {
+      onNavigateToAuth("/login");
+    } else {
+      onClose();
+      router.push(`/login?returnUrl=${returnUrl}`);
+    }
   };
 
   const handleSignUp = () => {
-    router.push(`/signup?returnUrl=${returnUrl}`);
+    if (onNavigateToAuth) {
+      onNavigateToAuth("/signup");
+    } else {
+      onClose();
+      router.push(`/signup?returnUrl=${returnUrl}`);
+    }
   };
 
   const handleForgotPassword = () => {
-    router.push(`/forgot-password?returnUrl=${returnUrl}`);
+    if (onNavigateToAuth) {
+      onNavigateToAuth("/forgot-password");
+    } else {
+      onClose();
+      router.push(`/forgot-password?returnUrl=${returnUrl}`);
+    }
   };
 
   return (

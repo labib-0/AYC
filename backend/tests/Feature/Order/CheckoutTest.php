@@ -101,6 +101,7 @@ class CheckoutTest extends TestCase
             'shipping_address1' => '456 Market St',
             'shipping_city' => 'Chicago',
             'shipping_postal_code' => '60601',
+            'shipping_country_code' => 'US',
             'payment_method' => 'cod',
             'items' => [
                 [
@@ -179,6 +180,7 @@ class CheckoutTest extends TestCase
             'shipping_address1' => '123 St',
             'shipping_city' => 'City',
             'shipping_postal_code' => '12345',
+            'shipping_country_code' => 'US',
             'items' => [
                 ['product_id' => $product->id, 'size' => 'M', 'quantity' => 1],
             ],
@@ -237,6 +239,7 @@ class CheckoutTest extends TestCase
             'shipping_address1' => '123 St',
             'shipping_city' => 'City',
             'shipping_postal_code' => '12345',
+            'shipping_country_code' => 'US',
             'items' => [
                 ['product_id' => $product->id, 'size' => 'M', 'quantity' => 3],
             ],
