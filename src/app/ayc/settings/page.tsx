@@ -67,7 +67,6 @@ function SettingsContent() {
   };
 
   return (
-    <AdminPageGate permission="settings.view" moduleName="System Settings">
       <div className="space-y-6 w-full max-w-full min-w-0 pb-12">
         {/* Header */}
         <SettingsHeader activeTab={activeTab} />
@@ -93,20 +92,21 @@ function SettingsContent() {
         {/* Toasts */}
         <ProductToast toasts={toasts} onDismiss={removeToast} />
       </div>
-    </AdminPageGate>
   );
 }
 
 export default function AdminSettingsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="p-8 flex items-center justify-center">
-          <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
-        </div>
-      }
-    >
-      <SettingsContent />
-    </Suspense>
+    <AdminPageGate permission="settings.view" moduleName="System Settings">
+      <Suspense
+        fallback={
+          <div className="p-8 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+          </div>
+        }
+      >
+        <SettingsContent />
+      </Suspense>
+    </AdminPageGate>
   );
 }

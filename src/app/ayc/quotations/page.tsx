@@ -2,8 +2,9 @@
 
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 
-export default function AdminQuotationsRedirect() {
+function QuotationsRedirectContent() {
   const router = useRouter();
 
   useEffect(() => {
@@ -19,5 +20,13 @@ export default function AdminQuotationsRedirect() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function AdminQuotationsRedirect() {
+  return (
+    <AdminPageGate permission="quotation.view" moduleName="Quotations">
+      <QuotationsRedirectContent />
+    </AdminPageGate>
   );
 }

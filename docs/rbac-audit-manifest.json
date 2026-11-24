@@ -1,0 +1,3700 @@
+{
+  "metadata": {
+    "generated_at": "2026-11-24T12:02:02.041Z",
+    "total_active_permissions": 157,
+    "total_modules": 19,
+    "architecture_status": "Active Single-Pool Physical Inventory (Legacy warehouse perms retired)",
+    "unmapped_permissions_count": 0
+  },
+  "modules": {
+    "Catalog": {
+      "name": "Catalog",
+      "permissions_count": 41
+    },
+    "Merchandising": {
+      "name": "Merchandising",
+      "permissions_count": 7
+    },
+    "Storefront": {
+      "name": "Storefront",
+      "permissions_count": 6
+    },
+    "Orders": {
+      "name": "Orders",
+      "permissions_count": 10
+    },
+    "POS": {
+      "name": "POS",
+      "permissions_count": 3
+    },
+    "Payment": {
+      "name": "Payment",
+      "permissions_count": 6
+    },
+    "Inventory": {
+      "name": "Inventory",
+      "permissions_count": 3
+    },
+    "Shipping": {
+      "name": "Shipping",
+      "permissions_count": 7
+    },
+    "Integrations": {
+      "name": "Integrations",
+      "permissions_count": 5
+    },
+    "RFQ": {
+      "name": "RFQ",
+      "permissions_count": 7
+    },
+    "Quotations": {
+      "name": "Quotations",
+      "permissions_count": 9
+    },
+    "Documents": {
+      "name": "Documents",
+      "permissions_count": 9
+    },
+    "Customers": {
+      "name": "Customers",
+      "permissions_count": 5
+    },
+    "Marketing": {
+      "name": "Marketing",
+      "permissions_count": 9
+    },
+    "Analytics": {
+      "name": "Analytics",
+      "permissions_count": 5
+    },
+    "Audit": {
+      "name": "Audit",
+      "permissions_count": 2
+    },
+    "Settings": {
+      "name": "Settings",
+      "permissions_count": 5
+    },
+    "AdminManagement": {
+      "name": "AdminManagement",
+      "permissions_count": 10
+    },
+    "RBAC": {
+      "name": "RBAC",
+      "permissions_count": 8
+    }
+  },
+  "permissions": [
+    {
+      "slug": "product.view",
+      "name": "View Products",
+      "module": "Catalog",
+      "action": "view",
+      "description": "View product list and details in admin",
+      "dependencies": [],
+      "admin_page": "/ayc/products",
+      "navigation_item": "Products",
+      "relevant_frontend_controls": "Product Table, Search, Filter, View button",
+      "relevant_api_endpoints": [
+        "GET /api/v1/products/statistics"
+      ],
+      "read_operations": [
+        "GET /api/v1/products/statistics"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "product.create",
+      "name": "Create Product",
+      "module": "Catalog",
+      "action": "create",
+      "description": "Create new product records",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Add Product Button",
+      "relevant_frontend_controls": "Product Create Form",
+      "relevant_api_endpoints": [
+        "POST /api/v1/",
+        "POST /api/v1/{id}/images"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/",
+        "POST /api/v1/{id}/images"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.save_draft",
+      "name": "Save Product Draft",
+      "module": "Catalog",
+      "action": "save_draft",
+      "description": "Save product in draft state",
+      "dependencies": [
+        "product.view",
+        "product.create"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Save Draft Button",
+      "relevant_frontend_controls": "Save Draft action button",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.edit",
+      "name": "Edit Product",
+      "module": "Catalog",
+      "action": "edit",
+      "description": "Edit existing product details",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products/[id]/edit",
+      "navigation_item": "Edit Product Action",
+      "relevant_frontend_controls": "Product Edit Form",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "PUT /api/v1/{id}",
+        "PATCH /api/v1/{id}/toggle-storefront-visibility",
+        "PATCH /api/v1/{id}/toggle-storefront-visibility",
+        "POST /api/v1/{id}/pin",
+        "POST /api/v1/{id}/unpin",
+        "POST /api/v1/{id}/mark-sold-out",
+        "POST /api/v1/{id}/images",
+        "DELETE /api/v1/{id}/images/{imageId}",
+        "PUT /api/v1/{id}/images/reorder"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "PUT /api/v1/{id}",
+        "PATCH /api/v1/{id}/toggle-storefront-visibility",
+        "PATCH /api/v1/{id}/toggle-storefront-visibility",
+        "POST /api/v1/{id}/pin",
+        "POST /api/v1/{id}/unpin",
+        "POST /api/v1/{id}/mark-sold-out",
+        "POST /api/v1/{id}/images",
+        "DELETE /api/v1/{id}/images/{imageId}",
+        "PUT /api/v1/{id}/images/reorder"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/[id]/edit, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/[id]/edit, button hidden or disabled"
+    },
+    {
+      "slug": "product.publish",
+      "name": "Publish Product",
+      "module": "Catalog",
+      "action": "publish",
+      "description": "Publish a product to the storefront",
+      "dependencies": [
+        "product.view",
+        "product.save_draft"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Publish Button",
+      "relevant_frontend_controls": "Publish action button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.archive",
+      "name": "Archive Product",
+      "module": "Catalog",
+      "action": "archive",
+      "description": "Archive (hide) a published product",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products",
+      "navigation_item": "Archive Action",
+      "relevant_frontend_controls": "Archive product button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "product.delete",
+      "name": "Delete Product",
+      "module": "Catalog",
+      "action": "delete",
+      "description": "Permanently delete a product",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products",
+      "navigation_item": "Delete Action",
+      "relevant_frontend_controls": "Delete product modal button",
+      "relevant_api_endpoints": [
+        "GET /api/v1/trashed",
+        "POST /api/v1/{id}/restore",
+        "DELETE /api/v1/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/trashed"
+      ],
+      "mutation_operations": [
+        "POST /api/v1/{id}/restore",
+        "DELETE /api/v1/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "product.restore",
+      "name": "Restore Product",
+      "module": "Catalog",
+      "action": "restore",
+      "description": "Restore a soft-deleted product",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products",
+      "navigation_item": "Trashed Modal",
+      "relevant_frontend_controls": "Restore product button",
+      "relevant_api_endpoints": [
+        "GET /api/v1/trashed",
+        "POST /api/v1/{id}/restore"
+      ],
+      "read_operations": [
+        "GET /api/v1/trashed"
+      ],
+      "mutation_operations": [
+        "POST /api/v1/{id}/restore"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "product.image.view",
+      "name": "View Product Images",
+      "module": "Catalog",
+      "action": "image.view",
+      "description": "View product image gallery",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products/[id]/edit",
+      "navigation_item": "Media Gallery",
+      "relevant_frontend_controls": "Image Gallery grid",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/[id]/edit, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/[id]/edit, button hidden or disabled"
+    },
+    {
+      "slug": "product.image.upload",
+      "name": "Upload Product Image",
+      "module": "Catalog",
+      "action": "image.upload",
+      "description": "Upload new product images",
+      "dependencies": [
+        "product.view",
+        "product.image.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Media Uploader",
+      "relevant_frontend_controls": "Dropzone / Upload button",
+      "relevant_api_endpoints": [
+        "POST /api/v1/{id}/images"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/{id}/images"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.image.replace",
+      "name": "Replace Product Image",
+      "module": "Catalog",
+      "action": "image.replace",
+      "description": "Replace existing product image",
+      "dependencies": [
+        "product.view",
+        "product.image.view"
+      ],
+      "admin_page": "/ayc/products/[id]/edit",
+      "navigation_item": "Replace Image",
+      "relevant_frontend_controls": "Image Replace button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/[id]/edit, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/[id]/edit, button hidden or disabled"
+    },
+    {
+      "slug": "product.image.delete",
+      "name": "Delete Product Image",
+      "module": "Catalog",
+      "action": "image.delete",
+      "description": "Remove a product image",
+      "dependencies": [
+        "product.view",
+        "product.image.view"
+      ],
+      "admin_page": "/ayc/products/[id]/edit",
+      "navigation_item": "Delete Image",
+      "relevant_frontend_controls": "Image Delete button",
+      "relevant_api_endpoints": [
+        "DELETE /api/v1/{id}/images/{imageId}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "DELETE /api/v1/{id}/images/{imageId}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/[id]/edit, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/[id]/edit, button hidden or disabled"
+    },
+    {
+      "slug": "product.image.reorder",
+      "name": "Reorder Product Images",
+      "module": "Catalog",
+      "action": "image.reorder",
+      "description": "Reorder product image gallery",
+      "dependencies": [
+        "product.view",
+        "product.image.view"
+      ],
+      "admin_page": "/ayc/products/[id]/edit",
+      "navigation_item": "Reorder Images",
+      "relevant_frontend_controls": "Image drag handle",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/{id}/images/reorder"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/{id}/images/reorder"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/[id]/edit, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/[id]/edit, button hidden or disabled"
+    },
+    {
+      "slug": "product.variant.view",
+      "name": "View Product Variants",
+      "module": "Catalog",
+      "action": "variant.view",
+      "description": "View product size/color variants",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products/[id]/edit",
+      "navigation_item": "Variants Section",
+      "relevant_frontend_controls": "Variant table",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/[id]/edit, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/[id]/edit, button hidden or disabled"
+    },
+    {
+      "slug": "product.variant.manage",
+      "name": "Manage Product Variants",
+      "module": "Catalog",
+      "action": "variant.manage",
+      "description": "Add, edit, delete product variants",
+      "dependencies": [
+        "product.view",
+        "product.variant.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Manage Variants",
+      "relevant_frontend_controls": "Add/Remove Variant controls",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.pricing.view",
+      "name": "View Product Pricing",
+      "module": "Catalog",
+      "action": "pricing.view",
+      "description": "View wholesale/tier/buying prices",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Pricing Card",
+      "relevant_frontend_controls": "Pricing summary table",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.pricing.manage",
+      "name": "Manage Product Pricing",
+      "module": "Catalog",
+      "action": "pricing.manage",
+      "description": "Edit wholesale, tier and buying prices",
+      "dependencies": [
+        "product.view",
+        "product.pricing.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Pricing Inputs",
+      "relevant_frontend_controls": "Price, MOQ, Tier inputs",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.package.view",
+      "name": "View Product Packages",
+      "module": "Catalog",
+      "action": "package.view",
+      "description": "View package/assortment configuration",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Package Assortment",
+      "relevant_frontend_controls": "Package view toggle",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.package.manage",
+      "name": "Manage Product Packages",
+      "module": "Catalog",
+      "action": "package.manage",
+      "description": "Edit package assortment allocations",
+      "dependencies": [
+        "product.view",
+        "product.package.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Package Editor",
+      "relevant_frontend_controls": "Package allocation inputs",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.shipping_profile.view",
+      "name": "View Shipping Profiles",
+      "module": "Catalog",
+      "action": "shipping_profile.view",
+      "description": "View product shipping package profiles",
+      "dependencies": [
+        "product.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Shipping Profiles",
+      "relevant_frontend_controls": "Carton spec display",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "product.shipping_profile.manage",
+      "name": "Manage Shipping Profiles",
+      "module": "Catalog",
+      "action": "shipping_profile.manage",
+      "description": "Edit product shipping package profiles",
+      "dependencies": [
+        "product.view",
+        "product.shipping_profile.view"
+      ],
+      "admin_page": "/ayc/products/new",
+      "navigation_item": "Shipping Profile Editor",
+      "relevant_frontend_controls": "Carton dimensions & weight",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products/new, button hidden or disabled"
+    },
+    {
+      "slug": "category.view",
+      "name": "View Categories",
+      "module": "Catalog",
+      "action": "view",
+      "description": "View category list and details",
+      "dependencies": [],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "Categories",
+      "relevant_frontend_controls": "Category table, Serial No.",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "category.create",
+      "name": "Create Category",
+      "module": "Catalog",
+      "action": "create",
+      "description": "Create new categories",
+      "dependencies": [
+        "category.view"
+      ],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "New Category",
+      "relevant_frontend_controls": "Create Category Modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "category.edit",
+      "name": "Edit Category",
+      "module": "Catalog",
+      "action": "edit",
+      "description": "Edit category name, image, metadata",
+      "dependencies": [
+        "category.view"
+      ],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "Edit Category",
+      "relevant_frontend_controls": "Edit Category Modal",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "PUT /api/v1/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "PUT /api/v1/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "category.delete",
+      "name": "Delete Category",
+      "module": "Catalog",
+      "action": "delete",
+      "description": "Delete categories",
+      "dependencies": [
+        "category.view"
+      ],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "Delete Category",
+      "relevant_frontend_controls": "Delete Category confirmation",
+      "relevant_api_endpoints": [
+        "DELETE /api/v1/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "DELETE /api/v1/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "category.activate",
+      "name": "Activate Category",
+      "module": "Catalog",
+      "action": "activate",
+      "description": "Activate a category on storefront",
+      "dependencies": [
+        "category.view"
+      ],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "Status Toggle",
+      "relevant_frontend_controls": "Active status switch",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "category.deactivate",
+      "name": "Deactivate Category",
+      "module": "Catalog",
+      "action": "deactivate",
+      "description": "Deactivate a category from storefront",
+      "dependencies": [
+        "category.view"
+      ],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "Status Toggle",
+      "relevant_frontend_controls": "Deactivate status switch",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "category.feature",
+      "name": "Feature Category",
+      "module": "Catalog",
+      "action": "feature",
+      "description": "Mark a category as featured/hot sale",
+      "dependencies": [
+        "category.view"
+      ],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "Feature Toggle",
+      "relevant_frontend_controls": "Hot sale / Featured badge toggle",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "category.reorder",
+      "name": "Reorder Categories",
+      "module": "Catalog",
+      "action": "reorder",
+      "description": "Change display order of categories",
+      "dependencies": [
+        "category.view"
+      ],
+      "admin_page": "/ayc/categories",
+      "navigation_item": "Reorder Modal",
+      "relevant_frontend_controls": "Category sort order modal / drag",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/categories, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/categories, button hidden or disabled"
+    },
+    {
+      "slug": "brand.view",
+      "name": "View Brands",
+      "module": "Catalog",
+      "action": "view",
+      "description": "View brand list and details",
+      "dependencies": [],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "Brands",
+      "relevant_frontend_controls": "Brand table, Serial No.",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "brand.create",
+      "name": "Create Brand",
+      "module": "Catalog",
+      "action": "create",
+      "description": "Create new brands",
+      "dependencies": [
+        "brand.view"
+      ],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "New Brand",
+      "relevant_frontend_controls": "Create Brand Modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "brand.edit",
+      "name": "Edit Brand",
+      "module": "Catalog",
+      "action": "edit",
+      "description": "Edit brand name, logo, metadata",
+      "dependencies": [
+        "brand.view"
+      ],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "Edit Brand",
+      "relevant_frontend_controls": "Edit Brand Modal",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "PUT /api/v1/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "POST /api/v1/reorder",
+        "PUT /api/v1/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "brand.delete",
+      "name": "Delete Brand",
+      "module": "Catalog",
+      "action": "delete",
+      "description": "Delete brands",
+      "dependencies": [
+        "brand.view"
+      ],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "Delete Brand",
+      "relevant_frontend_controls": "Delete Brand confirmation",
+      "relevant_api_endpoints": [
+        "DELETE /api/v1/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "DELETE /api/v1/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "brand.activate",
+      "name": "Activate Brand",
+      "module": "Catalog",
+      "action": "activate",
+      "description": "Activate brand on storefront",
+      "dependencies": [
+        "brand.view"
+      ],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "Status Toggle",
+      "relevant_frontend_controls": "Active status switch",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "brand.deactivate",
+      "name": "Deactivate Brand",
+      "module": "Catalog",
+      "action": "deactivate",
+      "description": "Deactivate brand from storefront",
+      "dependencies": [
+        "brand.view"
+      ],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "Status Toggle",
+      "relevant_frontend_controls": "Deactivate status switch",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "brand.feature",
+      "name": "Feature Brand",
+      "module": "Catalog",
+      "action": "feature",
+      "description": "Mark a brand as featured on homepage",
+      "dependencies": [
+        "brand.view"
+      ],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "Feature Toggle",
+      "relevant_frontend_controls": "Featured on homepage switch",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "brand.reorder",
+      "name": "Reorder Brands",
+      "module": "Catalog",
+      "action": "reorder",
+      "description": "Change display order of brands",
+      "dependencies": [
+        "brand.view"
+      ],
+      "admin_page": "/ayc/brands",
+      "navigation_item": "Reorder Modal",
+      "relevant_frontend_controls": "Brand sort order modal / drag",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/brands, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/brands, button hidden or disabled"
+    },
+    {
+      "slug": "supplier.view",
+      "name": "View Suppliers",
+      "module": "Catalog",
+      "action": "view",
+      "description": "View supplier directory, contact details, and procurement profiles",
+      "dependencies": [],
+      "admin_page": "/ayc/products",
+      "navigation_item": "Suppliers Filter",
+      "relevant_frontend_controls": "Supplier dropdown in product forms",
+      "relevant_api_endpoints": [
+        "GET /api/v1/suppliers",
+        "GET /api/v1/suppliers/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/suppliers",
+        "GET /api/v1/suppliers/{id}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "supplier.create",
+      "name": "Create Supplier",
+      "module": "Catalog",
+      "action": "create",
+      "description": "Register new manufacturing suppliers and factory sources",
+      "dependencies": [
+        "supplier.view"
+      ],
+      "admin_page": "/ayc/products",
+      "navigation_item": "New Supplier",
+      "relevant_frontend_controls": "Quick add supplier modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/suppliers"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/suppliers"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "supplier.edit",
+      "name": "Edit Supplier",
+      "module": "Catalog",
+      "action": "edit",
+      "description": "Edit supplier profiles, contact details, and notes",
+      "dependencies": [
+        "supplier.view"
+      ],
+      "admin_page": "/ayc/products",
+      "navigation_item": "Edit Supplier",
+      "relevant_frontend_controls": "Supplier details editor",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "supplier.delete",
+      "name": "Delete Supplier",
+      "module": "Catalog",
+      "action": "delete",
+      "description": "Deactivate or delete suppliers",
+      "dependencies": [
+        "supplier.view"
+      ],
+      "admin_page": "/ayc/products",
+      "navigation_item": "Delete Supplier",
+      "relevant_frontend_controls": "Delete supplier button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/products, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/products, button hidden or disabled"
+    },
+    {
+      "slug": "homepage.view",
+      "name": "View Homepage Config",
+      "module": "Merchandising",
+      "action": "view",
+      "description": "View homepage configuration",
+      "dependencies": [],
+      "admin_page": "/ayc/homepage",
+      "navigation_item": "Homepage",
+      "relevant_frontend_controls": "Homepage merchandising tabs",
+      "relevant_api_endpoints": [
+        "GET /api/v1/",
+        "GET /api/v1/search-products",
+        "GET /api/v1/search-brands",
+        "GET /api/v1/search-categories",
+        "GET /api/v1/faqs",
+        "GET /api/v1/bangladesh-storefront-access",
+        "GET /api/v1/google-tags"
+      ],
+      "read_operations": [
+        "GET /api/v1/",
+        "GET /api/v1/search-products",
+        "GET /api/v1/search-brands",
+        "GET /api/v1/search-categories",
+        "GET /api/v1/faqs",
+        "GET /api/v1/bangladesh-storefront-access",
+        "GET /api/v1/google-tags"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/homepage, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/homepage, button hidden or disabled"
+    },
+    {
+      "slug": "homepage.banner.view",
+      "name": "View Banner",
+      "module": "Merchandising",
+      "action": "banner.view",
+      "description": "View homepage promotional banner",
+      "dependencies": [
+        "homepage.view"
+      ],
+      "admin_page": "/ayc/homepage",
+      "navigation_item": "Hero Banner",
+      "relevant_frontend_controls": "Hero banner preview",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/homepage, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/homepage, button hidden or disabled"
+    },
+    {
+      "slug": "homepage.banner.edit",
+      "name": "Edit Banner",
+      "module": "Merchandising",
+      "action": "banner.edit",
+      "description": "Edit homepage banner content and styling",
+      "dependencies": [
+        "homepage.view",
+        "homepage.banner.view"
+      ],
+      "admin_page": "/ayc/homepage",
+      "navigation_item": "Edit Banner",
+      "relevant_frontend_controls": "Hero banner rich text editor",
+      "relevant_api_endpoints": [
+        "POST /api/v1/banner",
+        "POST /api/v1/ticker",
+        "POST /api/v1/hot-sale-visibility",
+        "POST /api/v1/settings",
+        "POST /api/v1/beneficiary",
+        "POST /api/v1/faqs",
+        "POST /api/v1/seo",
+        "PATCH /api/v1/bangladesh-storefront-access"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/banner",
+        "POST /api/v1/ticker",
+        "POST /api/v1/hot-sale-visibility",
+        "POST /api/v1/settings",
+        "POST /api/v1/beneficiary",
+        "POST /api/v1/faqs",
+        "POST /api/v1/seo",
+        "PATCH /api/v1/bangladesh-storefront-access"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/homepage, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/homepage, button hidden or disabled"
+    },
+    {
+      "slug": "homepage.banner.publish",
+      "name": "Publish Banner",
+      "module": "Merchandising",
+      "action": "banner.publish",
+      "description": "Publish/activate homepage banner changes",
+      "dependencies": [
+        "homepage.view",
+        "homepage.banner.view",
+        "homepage.banner.edit"
+      ],
+      "admin_page": "/ayc/homepage",
+      "navigation_item": "Publish Banner",
+      "relevant_frontend_controls": "Save & Publish banner button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/homepage, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/homepage, button hidden or disabled"
+    },
+    {
+      "slug": "homepage.brand.manage",
+      "name": "Manage Featured Brands",
+      "module": "Merchandising",
+      "action": "brand.manage",
+      "description": "Set and reorder featured brands on homepage",
+      "dependencies": [
+        "homepage.view",
+        "brand.view"
+      ],
+      "admin_page": "/ayc/homepage",
+      "navigation_item": "Featured Brands Tab",
+      "relevant_frontend_controls": "Add/Remove featured brands",
+      "relevant_api_endpoints": [
+        "POST /api/v1/brands",
+        "POST /api/v1/featured-brands",
+        "POST /api/v1/shop-by-brand"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/brands",
+        "POST /api/v1/featured-brands",
+        "POST /api/v1/shop-by-brand"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/homepage, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/homepage, button hidden or disabled"
+    },
+    {
+      "slug": "homepage.category.manage",
+      "name": "Manage Hot Sale Categories",
+      "module": "Merchandising",
+      "action": "category.manage",
+      "description": "Set and reorder hot sale categories",
+      "dependencies": [
+        "homepage.view",
+        "category.view"
+      ],
+      "admin_page": "/ayc/homepage",
+      "navigation_item": "Hot Categories Tab",
+      "relevant_frontend_controls": "Add/Remove hot categories",
+      "relevant_api_endpoints": [
+        "POST /api/v1/hot-sale-categories",
+        "POST /api/v1/hot-sale-visibility"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/hot-sale-categories",
+        "POST /api/v1/hot-sale-visibility"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/homepage, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/homepage, button hidden or disabled"
+    },
+    {
+      "slug": "homepage.product.manage",
+      "name": "Manage Featured Products",
+      "module": "Merchandising",
+      "action": "product.manage",
+      "description": "Set and reorder featured products on homepage",
+      "dependencies": [
+        "homepage.view",
+        "product.view"
+      ],
+      "admin_page": "/ayc/homepage",
+      "navigation_item": "Featured Products Tab",
+      "relevant_frontend_controls": "Featured products reorder list",
+      "relevant_api_endpoints": [
+        "POST /api/v1/featured-products",
+        "POST /api/v1/hot-sale-visibility"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/featured-products",
+        "POST /api/v1/hot-sale-visibility"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/homepage, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/homepage, button hidden or disabled"
+    },
+    {
+      "slug": "page.view",
+      "name": "View CMS Pages",
+      "module": "Storefront",
+      "action": "view",
+      "description": "View list and details of CMS storefront pages",
+      "dependencies": [],
+      "admin_page": "/ayc/pages",
+      "navigation_item": "Pages (CMS)",
+      "relevant_frontend_controls": "CMS pages table, Form responses",
+      "relevant_api_endpoints": [
+        "GET /api/v1/",
+        "GET /api/v1/search-products",
+        "GET /api/v1/search-brands",
+        "GET /api/v1/search-categories",
+        "GET /api/v1/faqs",
+        "GET /api/v1/bangladesh-storefront-access",
+        "GET /api/v1/google-tags",
+        "GET /api/v1/",
+        "GET /api/v1/{id}",
+        "GET /api/v1/{id}/preview",
+        "GET /api/v1/",
+        "GET /api/v1/forms",
+        "GET /api/v1/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/",
+        "GET /api/v1/search-products",
+        "GET /api/v1/search-brands",
+        "GET /api/v1/search-categories",
+        "GET /api/v1/faqs",
+        "GET /api/v1/bangladesh-storefront-access",
+        "GET /api/v1/google-tags",
+        "GET /api/v1/",
+        "GET /api/v1/{id}",
+        "GET /api/v1/{id}/preview",
+        "GET /api/v1/",
+        "GET /api/v1/forms",
+        "GET /api/v1/{id}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pages, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pages, button hidden or disabled"
+    },
+    {
+      "slug": "page.create",
+      "name": "Create CMS Page",
+      "module": "Storefront",
+      "action": "create",
+      "description": "Create new storefront CMS pages and drafts",
+      "dependencies": [
+        "page.view"
+      ],
+      "admin_page": "/ayc/pages/new",
+      "navigation_item": "Create Page",
+      "relevant_frontend_controls": "Page builder / editor",
+      "relevant_api_endpoints": [
+        "POST /api/v1/"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pages/new, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pages/new, button hidden or disabled"
+    },
+    {
+      "slug": "page.edit",
+      "name": "Edit CMS Page",
+      "module": "Storefront",
+      "action": "edit",
+      "description": "Edit page sections, styling, and metadata",
+      "dependencies": [
+        "page.view"
+      ],
+      "admin_page": "/ayc/pages/[id]",
+      "navigation_item": "Edit Page",
+      "relevant_frontend_controls": "CMS page content editor",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/{id}",
+        "PATCH /api/v1/{id}/status"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/{id}",
+        "PATCH /api/v1/{id}/status"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pages/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pages/[id], button hidden or disabled"
+    },
+    {
+      "slug": "page.publish",
+      "name": "Publish CMS Page",
+      "module": "Storefront",
+      "action": "publish",
+      "description": "Publish, unpublish, or schedule CMS pages",
+      "dependencies": [
+        "page.view",
+        "page.edit"
+      ],
+      "admin_page": "/ayc/pages/[id]",
+      "navigation_item": "Publish Page",
+      "relevant_frontend_controls": "Publish / Schedule page switch",
+      "relevant_api_endpoints": [
+        "POST /api/v1/{id}/publish",
+        "POST /api/v1/{id}/unpublish"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/{id}/publish",
+        "POST /api/v1/{id}/unpublish"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pages/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pages/[id], button hidden or disabled"
+    },
+    {
+      "slug": "page.delete",
+      "name": "Delete CMS Page",
+      "module": "Storefront",
+      "action": "delete",
+      "description": "Archive or soft-delete CMS pages",
+      "dependencies": [
+        "page.view"
+      ],
+      "admin_page": "/ayc/pages",
+      "navigation_item": "Delete Page",
+      "relevant_frontend_controls": "Delete page modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/{id}/archive",
+        "POST /api/v1/{id}/restore",
+        "DELETE /api/v1/{id}",
+        "DELETE /api/v1/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/{id}/archive",
+        "POST /api/v1/{id}/restore",
+        "DELETE /api/v1/{id}",
+        "DELETE /api/v1/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pages, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pages, button hidden or disabled"
+    },
+    {
+      "slug": "page.footer.manage",
+      "name": "Manage Footer Pages",
+      "module": "Storefront",
+      "action": "footer.manage",
+      "description": "Control page visibility and order in the footer",
+      "dependencies": [
+        "page.view"
+      ],
+      "admin_page": "/ayc/pages",
+      "navigation_item": "Footer Position",
+      "relevant_frontend_controls": "Footer column and order selector",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/reorder-footer",
+        "PATCH /api/v1/{id}/footer"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/reorder-footer",
+        "PATCH /api/v1/{id}/footer"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pages, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pages, button hidden or disabled"
+    },
+    {
+      "slug": "order.view",
+      "name": "View Orders",
+      "module": "Orders",
+      "action": "view",
+      "description": "View order list and order details",
+      "dependencies": [],
+      "admin_page": "/ayc/orders",
+      "navigation_item": "Orders",
+      "relevant_frontend_controls": "Order table, filter, search, view link",
+      "relevant_api_endpoints": [
+        "GET /api/v1/orders",
+        "GET /api/v1/orders/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/orders",
+        "GET /api/v1/orders/{id}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders, button hidden or disabled"
+    },
+    {
+      "slug": "order.view_customer",
+      "name": "View Order Customer",
+      "module": "Orders",
+      "action": "view_customer",
+      "description": "View customer PII on orders",
+      "dependencies": [
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Customer Details",
+      "relevant_frontend_controls": "Customer PII, shipping address",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.view_items",
+      "name": "View Order Items",
+      "module": "Orders",
+      "action": "view_items",
+      "description": "View individual line items of orders",
+      "dependencies": [
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Order Items Card",
+      "relevant_frontend_controls": "Line items table, quantities, prices",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.update_status",
+      "name": "Update Order Status",
+      "module": "Orders",
+      "action": "update_status",
+      "description": "Change general order status",
+      "dependencies": [
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Status Dropdown",
+      "relevant_frontend_controls": "Lifecycle stage selector",
+      "relevant_api_endpoints": [
+        "GET /api/v1/orders/{id}/documents/{docType}/pdf",
+        "POST /api/v1/orders/{id}/return",
+        "POST /api/v1/orders/{id}/physical-return",
+        "POST /api/v1/orders/{id}/reopen",
+        "POST /api/v1/orders/{id}/refund",
+        "POST /api/v1/orders/{id}/handover",
+        "PATCH /api/v1/orders/{id}/items/{itemId}/delivery"
+      ],
+      "read_operations": [
+        "GET /api/v1/orders/{id}/documents/{docType}/pdf"
+      ],
+      "mutation_operations": [
+        "POST /api/v1/orders/{id}/return",
+        "POST /api/v1/orders/{id}/physical-return",
+        "POST /api/v1/orders/{id}/reopen",
+        "POST /api/v1/orders/{id}/refund",
+        "POST /api/v1/orders/{id}/handover",
+        "PATCH /api/v1/orders/{id}/items/{itemId}/delivery"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.confirm",
+      "name": "Confirm Order",
+      "module": "Orders",
+      "action": "confirm",
+      "description": "Confirm a pending order",
+      "dependencies": [
+        "order.view",
+        "order.update_status"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Confirm Action",
+      "relevant_frontend_controls": "Confirm Order button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.cancel",
+      "name": "Cancel Order",
+      "module": "Orders",
+      "action": "cancel",
+      "description": "Cancel an order",
+      "dependencies": [
+        "order.view",
+        "order.update_status"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Cancel Action",
+      "relevant_frontend_controls": "Cancel Order modal & reason input",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.update_fulfillment",
+      "name": "Update Fulfillment",
+      "module": "Orders",
+      "action": "update_fulfillment",
+      "description": "Update fulfillment/shipping status",
+      "dependencies": [
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Fulfillment Stage",
+      "relevant_frontend_controls": "Fulfillment status transition",
+      "relevant_api_endpoints": [
+        "PATCH /api/v1/orders/{id}/fulfillment"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PATCH /api/v1/orders/{id}/fulfillment"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.mark_processing",
+      "name": "Mark Order Processing",
+      "module": "Orders",
+      "action": "mark_processing",
+      "description": "Set order to processing state",
+      "dependencies": [
+        "order.view",
+        "order.update_status"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Processing Action",
+      "relevant_frontend_controls": "Mark Processing button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.mark_shipped",
+      "name": "Mark Order Shipped",
+      "module": "Orders",
+      "action": "mark_shipped",
+      "description": "Mark order as shipped",
+      "dependencies": [
+        "order.view",
+        "order.update_fulfillment"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Shipment Action",
+      "relevant_frontend_controls": "Mark Shipped & tracking input",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.mark_delivered",
+      "name": "Mark Order Delivered",
+      "module": "Orders",
+      "action": "mark_delivered",
+      "description": "Mark order as delivered",
+      "dependencies": [
+        "order.view",
+        "order.update_fulfillment"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Delivered Action",
+      "relevant_frontend_controls": "Mark Delivered button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "pos.view",
+      "name": "View POS",
+      "module": "POS",
+      "action": "view",
+      "description": "Access Point of Sale interface and view POS data",
+      "dependencies": [],
+      "admin_page": "/ayc/pos",
+      "navigation_item": "POS",
+      "relevant_frontend_controls": "POS counter register interface",
+      "relevant_api_endpoints": [
+        "GET /api/v1/customers/walkin",
+        "GET /api/v1/customers",
+        "GET /api/v1/products",
+        "POST /api/v1/calculate"
+      ],
+      "read_operations": [
+        "GET /api/v1/customers/walkin",
+        "GET /api/v1/customers",
+        "GET /api/v1/products"
+      ],
+      "mutation_operations": [
+        "POST /api/v1/calculate"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pos, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pos, button hidden or disabled"
+    },
+    {
+      "slug": "pos.create",
+      "name": "Create POS Sale",
+      "module": "POS",
+      "action": "create",
+      "description": "Create and confirm Point of Sale orders",
+      "dependencies": [
+        "pos.view"
+      ],
+      "admin_page": "/ayc/pos",
+      "navigation_item": "Checkout Action",
+      "relevant_frontend_controls": "Complete POS sale & tender cash/card",
+      "relevant_api_endpoints": [
+        "POST /api/v1/customers",
+        "POST /api/v1/orders"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/customers",
+        "POST /api/v1/orders"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pos, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pos, button hidden or disabled"
+    },
+    {
+      "slug": "pos.discount",
+      "name": "Apply Manual POS Discount",
+      "module": "POS",
+      "action": "discount",
+      "description": "Apply manual discounts and price overrides on POS sales",
+      "dependencies": [
+        "pos.view",
+        "pos.create"
+      ],
+      "admin_page": "/ayc/pos",
+      "navigation_item": "Manual Discount",
+      "relevant_frontend_controls": "Manual order discount input",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/pos, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/pos, button hidden or disabled"
+    },
+    {
+      "slug": "payment.view",
+      "name": "View Payments",
+      "module": "Payment",
+      "action": "view",
+      "description": "View payment records",
+      "dependencies": [],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Payment Card",
+      "relevant_frontend_controls": "Payment & Settlement details card",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "payment.receipt.view",
+      "name": "View Payment Receipt",
+      "module": "Payment",
+      "action": "receipt.view",
+      "description": "View uploaded payment proof/receipt",
+      "dependencies": [
+        "payment.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Proof of Payment",
+      "relevant_frontend_controls": "Bank transfer receipt preview modal",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "payment.receipt.download",
+      "name": "Download Payment Receipt",
+      "module": "Payment",
+      "action": "receipt.download",
+      "description": "Download payment receipt file",
+      "dependencies": [
+        "payment.view",
+        "payment.receipt.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Download Receipt",
+      "relevant_frontend_controls": "Download receipt document button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "payment.receipt.verify",
+      "name": "Verify Payment Receipt",
+      "module": "Payment",
+      "action": "receipt.verify",
+      "description": "Mark payment receipt as verified",
+      "dependencies": [
+        "payment.view",
+        "payment.receipt.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Approve Proof",
+      "relevant_frontend_controls": "Approve Payment button",
+      "relevant_api_endpoints": [
+        "POST /api/v1/quotations/{id}/payment",
+        "POST /api/v1/orders/{id}/payment-proof/review",
+        "POST /api/v1/orders/{id}/payment/verify"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/quotations/{id}/payment",
+        "POST /api/v1/orders/{id}/payment-proof/review",
+        "POST /api/v1/orders/{id}/payment/verify"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "payment.receipt.reject",
+      "name": "Reject Payment Receipt",
+      "module": "Payment",
+      "action": "receipt.reject",
+      "description": "Reject a payment receipt",
+      "dependencies": [
+        "payment.view",
+        "payment.receipt.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Reject Proof",
+      "relevant_frontend_controls": "Reject Payment modal & rejection note",
+      "relevant_api_endpoints": [
+        "POST /api/v1/orders/{id}/payment/reject"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/orders/{id}/payment/reject"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "payment.mark_confirmed",
+      "name": "Mark Payment Confirmed",
+      "module": "Payment",
+      "action": "mark_confirmed",
+      "description": "Manually confirm a payment",
+      "dependencies": [
+        "payment.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Manual Payment",
+      "relevant_frontend_controls": "Mark as Paid manual override",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "inventory.view",
+      "name": "View Inventory",
+      "module": "Inventory",
+      "action": "view",
+      "description": "View inventory levels and summary",
+      "dependencies": [],
+      "admin_page": "/ayc/inventory",
+      "navigation_item": "Inventory",
+      "relevant_frontend_controls": "Inventory stock table, KPI cards, search",
+      "relevant_api_endpoints": [
+        "GET /api/v1/inventory/summary",
+        "GET /api/v1/inventory"
+      ],
+      "read_operations": [
+        "GET /api/v1/inventory/summary",
+        "GET /api/v1/inventory"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/inventory, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/inventory, button hidden or disabled"
+    },
+    {
+      "slug": "inventory.adjust",
+      "name": "Adjust Inventory",
+      "module": "Inventory",
+      "action": "adjust",
+      "description": "Add or remove stock with audit trail",
+      "dependencies": [
+        "inventory.view"
+      ],
+      "admin_page": "/ayc/inventory",
+      "navigation_item": "Adjust Stock",
+      "relevant_frontend_controls": "Stock Adjustment Modal (add/sub/set)",
+      "relevant_api_endpoints": [
+        "POST /api/v1/inventory/adjust"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/inventory/adjust"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/inventory, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/inventory, button hidden or disabled"
+    },
+    {
+      "slug": "inventory.audit",
+      "name": "Audit Inventory",
+      "module": "Inventory",
+      "action": "audit",
+      "description": "View inventory adjustment history",
+      "dependencies": [
+        "inventory.view"
+      ],
+      "admin_page": "/ayc/inventory",
+      "navigation_item": "History Action",
+      "relevant_frontend_controls": "Inventory audit adjustment history modal",
+      "relevant_api_endpoints": [
+        "GET /api/v1/{id}/stock-history",
+        "GET /api/v1/inventory/{id}/history",
+        "GET /api/v1/inventory/products/{productId}/history"
+      ],
+      "read_operations": [
+        "GET /api/v1/{id}/stock-history",
+        "GET /api/v1/inventory/{id}/history",
+        "GET /api/v1/inventory/products/{productId}/history"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/inventory, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/inventory, button hidden or disabled"
+    },
+    {
+      "slug": "order.shipping.view",
+      "name": "View Order Shipping",
+      "module": "Shipping",
+      "action": "view",
+      "description": "View shipping details for orders",
+      "dependencies": [
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Shipping Details",
+      "relevant_frontend_controls": "Shipping method and cost display",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "order.shipping.update",
+      "name": "Update Order Shipping",
+      "module": "Shipping",
+      "action": "update",
+      "description": "Update shipping quote on orders",
+      "dependencies": [
+        "order.view",
+        "order.shipping.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Update Shipping",
+      "relevant_frontend_controls": "Shipping fee adjustment input",
+      "relevant_api_endpoints": [
+        "PATCH /api/v1/orders/{id}/shipping-quote"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PATCH /api/v1/orders/{id}/shipping-quote"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "shipment.view",
+      "name": "View Shipments",
+      "module": "Shipping",
+      "action": "view",
+      "description": "View shipment records",
+      "dependencies": [],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Consignments",
+      "relevant_frontend_controls": "Shipment summary card",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "shipment.create",
+      "name": "Create Shipment",
+      "module": "Shipping",
+      "action": "create",
+      "description": "Create a new shipment",
+      "dependencies": [
+        "order.view",
+        "order.shipping.view",
+        "shipment.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Create Shipment",
+      "relevant_frontend_controls": "New shipment consignment modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/orders/{id}/shipment/aramex"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/orders/{id}/shipment/aramex"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "shipment.label.view",
+      "name": "View Shipping Label",
+      "module": "Shipping",
+      "action": "label.view",
+      "description": "View/download shipping labels",
+      "dependencies": [
+        "shipment.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Print Label",
+      "relevant_frontend_controls": "Shipping AWB label viewer & print",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "tracking.view",
+      "name": "View Tracking",
+      "module": "Shipping",
+      "action": "view",
+      "description": "View shipment tracking status",
+      "dependencies": [
+        "shipment.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Tracking Card",
+      "relevant_frontend_controls": "Courier tracking progress bar",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "tracking.refresh",
+      "name": "Refresh Tracking",
+      "module": "Shipping",
+      "action": "refresh",
+      "description": "Trigger a live tracking refresh",
+      "dependencies": [
+        "shipment.view",
+        "tracking.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Refresh Tracking",
+      "relevant_frontend_controls": "Sync courier status button",
+      "relevant_api_endpoints": [
+        "POST /api/v1/orders/{id}/tracking/refresh"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/orders/{id}/tracking/refresh"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "aramex.settings.view",
+      "name": "View Aramex Settings",
+      "module": "Integrations",
+      "action": "settings.view",
+      "description": "View Aramex API credentials and config",
+      "dependencies": [],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Aramex Tab",
+      "relevant_frontend_controls": "Aramex account number, entity, pin display",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "aramex.settings.edit",
+      "name": "Edit Aramex Settings",
+      "module": "Integrations",
+      "action": "settings.edit",
+      "description": "Edit Aramex API credentials and config",
+      "dependencies": [
+        "aramex.settings.view"
+      ],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Edit Aramex",
+      "relevant_frontend_controls": "Aramex credentials form",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "aramex.connection.test",
+      "name": "Test Aramex Connection",
+      "module": "Integrations",
+      "action": "connection.test",
+      "description": "Send test ping to Aramex API",
+      "dependencies": [
+        "aramex.settings.view"
+      ],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Test Aramex",
+      "relevant_frontend_controls": "Test API Connection button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "aramex.shipment.create",
+      "name": "Create Aramex Shipment",
+      "module": "Integrations",
+      "action": "shipment.create",
+      "description": "Create shipment via Aramex API",
+      "dependencies": [
+        "shipment.create",
+        "aramex.settings.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Dispatch Aramex",
+      "relevant_frontend_controls": "Generate Aramex AWB button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "aramex.tracking.view",
+      "name": "View Aramex Tracking",
+      "module": "Integrations",
+      "action": "tracking.view",
+      "description": "Retrieve tracking from Aramex API",
+      "dependencies": [
+        "tracking.view",
+        "aramex.settings.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Aramex Tracking",
+      "relevant_frontend_controls": "Live Aramex tracking events",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "rfq.view",
+      "name": "View RFQs",
+      "module": "RFQ",
+      "action": "view",
+      "description": "View RFQ list and details",
+      "dependencies": [],
+      "admin_page": "/ayc/rfq",
+      "navigation_item": "RFQs",
+      "relevant_frontend_controls": "RFQ list, search, status filters",
+      "relevant_api_endpoints": [
+        "GET /api/v1/rfqs/summary",
+        "GET /api/v1/rfqs/deleted",
+        "GET /api/v1/rfqs",
+        "GET /api/v1/rfqs/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/rfqs/summary",
+        "GET /api/v1/rfqs/deleted",
+        "GET /api/v1/rfqs",
+        "GET /api/v1/rfqs/{id}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/rfq, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/rfq, button hidden or disabled"
+    },
+    {
+      "slug": "rfq.assign",
+      "name": "Assign RFQ",
+      "module": "RFQ",
+      "action": "assign",
+      "description": "Assign RFQ to admin staff",
+      "dependencies": [
+        "rfq.view"
+      ],
+      "admin_page": "/ayc/rfq/[id]",
+      "navigation_item": "Assign Staff",
+      "relevant_frontend_controls": "Assign administrator dropdown",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/rfq/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/rfq/[id], button hidden or disabled"
+    },
+    {
+      "slug": "rfq.update_status",
+      "name": "Update RFQ Status",
+      "module": "RFQ",
+      "action": "update_status",
+      "description": "Change RFQ workflow state",
+      "dependencies": [
+        "rfq.view"
+      ],
+      "admin_page": "/ayc/rfq/[id]",
+      "navigation_item": "Status Actions",
+      "relevant_frontend_controls": "RFQ workflow status transitions",
+      "relevant_api_endpoints": [
+        "PATCH /api/v1/rfqs/{id}/status",
+        "POST /api/v1/rfqs/{id}/approve",
+        "POST /api/v1/rfqs/{id}/restore",
+        "DELETE /api/v1/rfqs/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PATCH /api/v1/rfqs/{id}/status",
+        "POST /api/v1/rfqs/{id}/approve",
+        "POST /api/v1/rfqs/{id}/restore",
+        "DELETE /api/v1/rfqs/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/rfq/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/rfq/[id], button hidden or disabled"
+    },
+    {
+      "slug": "rfq.message.view",
+      "name": "View RFQ Messages",
+      "module": "RFQ",
+      "action": "message.view",
+      "description": "Read internal RFQ messages",
+      "dependencies": [
+        "rfq.view"
+      ],
+      "admin_page": "/ayc/rfq/[id]",
+      "navigation_item": "Messages Thread",
+      "relevant_frontend_controls": "Internal & buyer message thread",
+      "relevant_api_endpoints": [
+        "GET /api/v1/rfqs/{id}/messages"
+      ],
+      "read_operations": [
+        "GET /api/v1/rfqs/{id}/messages"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/rfq/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/rfq/[id], button hidden or disabled"
+    },
+    {
+      "slug": "rfq.message.send",
+      "name": "Send RFQ Message",
+      "module": "RFQ",
+      "action": "message.send",
+      "description": "Send message in RFQ thread",
+      "dependencies": [
+        "rfq.view",
+        "rfq.message.view"
+      ],
+      "admin_page": "/ayc/rfq/[id]",
+      "navigation_item": "Send Message",
+      "relevant_frontend_controls": "Send message composer",
+      "relevant_api_endpoints": [
+        "POST /api/v1/rfqs/{id}/messages"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/rfqs/{id}/messages"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/rfq/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/rfq/[id], button hidden or disabled"
+    },
+    {
+      "slug": "rfq.accept",
+      "name": "Accept RFQ",
+      "module": "RFQ",
+      "action": "accept",
+      "description": "Accept an RFQ and proceed to quotation",
+      "dependencies": [
+        "rfq.view",
+        "rfq.update_status"
+      ],
+      "admin_page": "/ayc/rfq/[id]",
+      "navigation_item": "Accept RFQ",
+      "relevant_frontend_controls": "Accept RFQ button",
+      "relevant_api_endpoints": [
+        "POST /api/v1/rfqs/{id}/accept"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/rfqs/{id}/accept"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/rfq/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/rfq/[id], button hidden or disabled"
+    },
+    {
+      "slug": "rfq.reject",
+      "name": "Reject RFQ",
+      "module": "RFQ",
+      "action": "reject",
+      "description": "Reject an RFQ",
+      "dependencies": [
+        "rfq.view",
+        "rfq.update_status"
+      ],
+      "admin_page": "/ayc/rfq/[id]",
+      "navigation_item": "Reject RFQ",
+      "relevant_frontend_controls": "Reject RFQ modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/rfqs/{id}/reject"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/rfqs/{id}/reject"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/rfq/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/rfq/[id], button hidden or disabled"
+    },
+    {
+      "slug": "quotation.view",
+      "name": "View Quotations",
+      "module": "Quotations",
+      "action": "view",
+      "description": "View commercial quotation list and details",
+      "dependencies": [],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Quotations",
+      "relevant_frontend_controls": "Quotation registry, view quotation",
+      "relevant_api_endpoints": [
+        "GET /api/v1/quotations",
+        "GET /api/v1/quotations/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/quotations",
+        "GET /api/v1/quotations/{id}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.create",
+      "name": "Create Quotation",
+      "module": "Quotations",
+      "action": "create",
+      "description": "Create formal commercial quotation",
+      "dependencies": [
+        "quotation.view",
+        "rfq.view"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "New Quotation",
+      "relevant_frontend_controls": "Create formal quotation form",
+      "relevant_api_endpoints": [
+        "POST /api/v1/quotations"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/quotations"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.edit",
+      "name": "Edit Quotation",
+      "module": "Quotations",
+      "action": "edit",
+      "description": "Edit quotation line items and pricing",
+      "dependencies": [
+        "quotation.view"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Edit Quotation",
+      "relevant_frontend_controls": "Quotation pricing and terms editor",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/quotations/{id}",
+        "PATCH /api/v1/quotations/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/quotations/{id}",
+        "PATCH /api/v1/quotations/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.revise",
+      "name": "Revise Quotation",
+      "module": "Quotations",
+      "action": "revise",
+      "description": "Issue revised version of a quotation",
+      "dependencies": [
+        "quotation.view",
+        "quotation.edit"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Revise Quotation",
+      "relevant_frontend_controls": "Issue new revision button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.send",
+      "name": "Send Quotation",
+      "module": "Quotations",
+      "action": "send",
+      "description": "Send quotation to customer",
+      "dependencies": [
+        "quotation.view",
+        "quotation.create"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Send Quotation",
+      "relevant_frontend_controls": "Send Quotation to buyer button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.accept",
+      "name": "Accept Quotation",
+      "module": "Quotations",
+      "action": "accept",
+      "description": "Mark quotation as accepted",
+      "dependencies": [
+        "quotation.view",
+        "quotation.update_status"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Accept Action",
+      "relevant_frontend_controls": "Mark Quotation accepted",
+      "relevant_api_endpoints": [
+        "POST /api/v1/quotations/{id}/approve"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/quotations/{id}/approve"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.reject",
+      "name": "Reject Quotation",
+      "module": "Quotations",
+      "action": "reject",
+      "description": "Mark quotation as rejected",
+      "dependencies": [
+        "quotation.view",
+        "quotation.update_status"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Reject Action",
+      "relevant_frontend_controls": "Mark Quotation rejected",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.update_status",
+      "name": "Update Quotation Status",
+      "module": "Quotations",
+      "action": "update_status",
+      "description": "Change quotation workflow status",
+      "dependencies": [
+        "quotation.view"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Status Workflow",
+      "relevant_frontend_controls": "Quotation status update control",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "quotation.convert_to_order",
+      "name": "Convert to Order",
+      "module": "Quotations",
+      "action": "convert_to_order",
+      "description": "Convert accepted quotation to order",
+      "dependencies": [
+        "quotation.view",
+        "order.view"
+      ],
+      "admin_page": "/ayc/quotations",
+      "navigation_item": "Convert Action",
+      "relevant_frontend_controls": "Convert Quotation to Order button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/quotations, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/quotations, button hidden or disabled"
+    },
+    {
+      "slug": "document.view",
+      "name": "View Documents",
+      "module": "Documents",
+      "action": "view",
+      "description": "View generated commercial documents",
+      "dependencies": [],
+      "admin_page": "/ayc/documents",
+      "navigation_item": "Commercial Documents",
+      "relevant_frontend_controls": "Document repository table, search",
+      "relevant_api_endpoints": [
+        "GET /api/v1/quotations/{id}/documents/{docType}",
+        "GET /api/v1/quotations/{id}/document/{docType}",
+        "GET /api/v1/orders/{id}/documents/{docType}"
+      ],
+      "read_operations": [
+        "GET /api/v1/quotations/{id}/documents/{docType}",
+        "GET /api/v1/quotations/{id}/document/{docType}",
+        "GET /api/v1/orders/{id}/documents/{docType}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/documents, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/documents, button hidden or disabled"
+    },
+    {
+      "slug": "document.generate",
+      "name": "Generate Document",
+      "module": "Documents",
+      "action": "generate",
+      "description": "Generate commercial documents",
+      "dependencies": [
+        "document.view"
+      ],
+      "admin_page": "/ayc/documents",
+      "navigation_item": "Generate Action",
+      "relevant_frontend_controls": "Generate document button",
+      "relevant_api_endpoints": [
+        "POST /api/v1/quotations/{id}/generate-document-async"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/quotations/{id}/generate-document-async"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/documents, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/documents, button hidden or disabled"
+    },
+    {
+      "slug": "document.download",
+      "name": "Download Document",
+      "module": "Documents",
+      "action": "download",
+      "description": "Download generated documents",
+      "dependencies": [
+        "document.view"
+      ],
+      "admin_page": "/ayc/documents",
+      "navigation_item": "Download Action",
+      "relevant_frontend_controls": "Download PDF button",
+      "relevant_api_endpoints": [
+        "GET /api/v1/quotations/{id}/documents/{docType}/pdf",
+        "GET /api/v1/orders/{id}/documents/{docType}/pdf"
+      ],
+      "read_operations": [
+        "GET /api/v1/quotations/{id}/documents/{docType}/pdf",
+        "GET /api/v1/orders/{id}/documents/{docType}/pdf"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/documents, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/documents, button hidden or disabled"
+    },
+    {
+      "slug": "document.invoice.generate",
+      "name": "Generate Sales Invoice",
+      "module": "Documents",
+      "action": "invoice.generate",
+      "description": "Generate and download sales invoice document",
+      "dependencies": [
+        "document.view",
+        "document.generate",
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Sales Invoice",
+      "relevant_frontend_controls": "Generate Invoice PDF button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "document.proforma.generate",
+      "name": "Generate Proforma Invoice",
+      "module": "Documents",
+      "action": "proforma.generate",
+      "description": "Generate proforma invoice document",
+      "dependencies": [
+        "document.view",
+        "document.generate",
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Proforma Invoice",
+      "relevant_frontend_controls": "Generate PI PDF button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "document.commercial_invoice.generate",
+      "name": "Generate Commercial Invoice",
+      "module": "Documents",
+      "action": "ci.generate",
+      "description": "Generate commercial invoice document",
+      "dependencies": [
+        "document.view",
+        "document.generate",
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Commercial Invoice",
+      "relevant_frontend_controls": "Generate CI PDF button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "document.delivery_challan.generate",
+      "name": "Generate Delivery Challan",
+      "module": "Documents",
+      "action": "challan.generate",
+      "description": "Generate delivery challan document",
+      "dependencies": [
+        "document.view",
+        "document.generate",
+        "order.view"
+      ],
+      "admin_page": "/ayc/orders/[id]",
+      "navigation_item": "Delivery Challan",
+      "relevant_frontend_controls": "Generate Challan PDF button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/orders/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/orders/[id], button hidden or disabled"
+    },
+    {
+      "slug": "document.offer_sheet.generate",
+      "name": "Generate Offer Sheet",
+      "module": "Documents",
+      "action": "offer.generate",
+      "description": "Generate offer sheet document",
+      "dependencies": [
+        "document.view",
+        "document.generate",
+        "quotation.view"
+      ],
+      "admin_page": "/ayc/documents",
+      "navigation_item": "Offer Sheet",
+      "relevant_frontend_controls": "Generate Offer Sheet PDF button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/documents, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/documents, button hidden or disabled"
+    },
+    {
+      "slug": "documents.manage",
+      "name": "Manage Document Settings",
+      "module": "Documents",
+      "action": "manage",
+      "description": "Configure Exporter info, Beneficiary Banking, and Tax settings for commercial documents",
+      "dependencies": [
+        "document.view",
+        "settings.view"
+      ],
+      "admin_page": "/ayc/document-management",
+      "navigation_item": "Document Management",
+      "relevant_frontend_controls": "Exporter, Banking, Tax settings form",
+      "relevant_api_endpoints": [
+        "GET /api/v1/document-settings",
+        "PUT /api/v1/document-settings",
+        "POST /api/v1/document-settings/preview"
+      ],
+      "read_operations": [
+        "GET /api/v1/document-settings"
+      ],
+      "mutation_operations": [
+        "PUT /api/v1/document-settings",
+        "POST /api/v1/document-settings/preview"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/document-management, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/document-management, button hidden or disabled"
+    },
+    {
+      "slug": "customer.view",
+      "name": "View Customers",
+      "module": "Customers",
+      "action": "view",
+      "description": "View customer account list and profiles",
+      "dependencies": [],
+      "admin_page": "/ayc/customers",
+      "navigation_item": "Customers",
+      "relevant_frontend_controls": "Customer list table, search, profiles",
+      "relevant_api_endpoints": [
+        "GET /api/v1/customers/summary",
+        "GET /api/v1/customers/deleted",
+        "GET /api/v1/customers",
+        "GET /api/v1/customers/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/customers/summary",
+        "GET /api/v1/customers/deleted",
+        "GET /api/v1/customers",
+        "GET /api/v1/customers/{id}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/customers, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/customers, button hidden or disabled"
+    },
+    {
+      "slug": "customer.view_orders",
+      "name": "View Customer Orders",
+      "module": "Customers",
+      "action": "view_orders",
+      "description": "View a customer's order history",
+      "dependencies": [
+        "customer.view",
+        "order.view"
+      ],
+      "admin_page": "/ayc/customers/[id]",
+      "navigation_item": "Order History",
+      "relevant_frontend_controls": "Customer orders tab & order links",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/customers/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/customers/[id], button hidden or disabled"
+    },
+    {
+      "slug": "customer.view_spending",
+      "name": "View Customer Spending",
+      "module": "Customers",
+      "action": "view_spending",
+      "description": "View customer spending analytics",
+      "dependencies": [
+        "customer.view"
+      ],
+      "admin_page": "/ayc/customers/[id]",
+      "navigation_item": "Spending Stats",
+      "relevant_frontend_controls": "Lifetime value, average order stats",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/customers/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/customers/[id], button hidden or disabled"
+    },
+    {
+      "slug": "customer.edit",
+      "name": "Edit Customer",
+      "module": "Customers",
+      "action": "edit",
+      "description": "Edit customer profile details",
+      "dependencies": [
+        "customer.view"
+      ],
+      "admin_page": "/ayc/customers/[id]",
+      "navigation_item": "Edit Customer",
+      "relevant_frontend_controls": "Customer details editor",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/customers/{id}",
+        "POST /api/v1/customers/{id}/suspend",
+        "POST /api/v1/customers/{id}/unsuspend",
+        "POST /api/v1/customers/{id}/set-password",
+        "POST /api/v1/customers/{id}/send-reset-link"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/customers/{id}",
+        "POST /api/v1/customers/{id}/suspend",
+        "POST /api/v1/customers/{id}/unsuspend",
+        "POST /api/v1/customers/{id}/set-password",
+        "POST /api/v1/customers/{id}/send-reset-link"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/customers/[id], authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/customers/[id], button hidden or disabled"
+    },
+    {
+      "slug": "customer.delete",
+      "name": "Delete Customer",
+      "module": "Customers",
+      "action": "delete",
+      "description": "Delete customer accounts",
+      "dependencies": [
+        "customer.view"
+      ],
+      "admin_page": "/ayc/customers",
+      "navigation_item": "Delete Customer",
+      "relevant_frontend_controls": "Delete customer account button",
+      "relevant_api_endpoints": [
+        "POST /api/v1/customers/{id}/restore",
+        "DELETE /api/v1/customers/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/customers/{id}/restore",
+        "DELETE /api/v1/customers/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/customers, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/customers, button hidden or disabled"
+    },
+    {
+      "slug": "coupon.view",
+      "name": "View Coupons",
+      "module": "Marketing",
+      "action": "view",
+      "description": "View coupon list and details",
+      "dependencies": [],
+      "admin_page": "/ayc/coupons",
+      "navigation_item": "Coupons",
+      "relevant_frontend_controls": "Coupons table, search, code details",
+      "relevant_api_endpoints": [
+        "GET /api/v1/coupons",
+        "GET /api/v1/coupons/{id}",
+        "GET /api/v1/coupon-bindings"
+      ],
+      "read_operations": [
+        "GET /api/v1/coupons",
+        "GET /api/v1/coupons/{id}",
+        "GET /api/v1/coupon-bindings"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/coupons, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/coupons, button hidden or disabled"
+    },
+    {
+      "slug": "coupon.sales.view",
+      "name": "View Coupon Sales",
+      "module": "Marketing",
+      "action": "sales.view",
+      "description": "View exclusive coupon sales, orders, and commissions for assigned coupons",
+      "dependencies": [],
+      "admin_page": "/ayc/coupon-sales",
+      "navigation_item": "Coupon Sales",
+      "relevant_frontend_controls": "Attributed orders, commissions table",
+      "relevant_api_endpoints": [
+        "GET /api/v1/coupon-sales/summary",
+        "GET /api/v1/coupon-sales/coupons-overview",
+        "GET /api/v1/coupon-sales/orders",
+        "GET /api/v1/coupon-sales/export",
+        "GET /api/v1/coupon-sales/orders/{id}"
+      ],
+      "read_operations": [
+        "GET /api/v1/coupon-sales/summary",
+        "GET /api/v1/coupon-sales/coupons-overview",
+        "GET /api/v1/coupon-sales/orders",
+        "GET /api/v1/coupon-sales/export",
+        "GET /api/v1/coupon-sales/orders/{id}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/coupon-sales, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/coupon-sales, button hidden or disabled"
+    },
+    {
+      "slug": "coupon.create",
+      "name": "Create Coupon",
+      "module": "Marketing",
+      "action": "create",
+      "description": "Create new discount coupons",
+      "dependencies": [
+        "coupon.view"
+      ],
+      "admin_page": "/ayc/coupons",
+      "navigation_item": "New Coupon",
+      "relevant_frontend_controls": "Create Coupon Modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/coupons"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/coupons"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/coupons, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/coupons, button hidden or disabled"
+    },
+    {
+      "slug": "coupon.edit",
+      "name": "Edit Coupon",
+      "module": "Marketing",
+      "action": "edit",
+      "description": "Edit existing coupon configuration",
+      "dependencies": [
+        "coupon.view"
+      ],
+      "admin_page": "/ayc/coupons",
+      "navigation_item": "Edit Coupon",
+      "relevant_frontend_controls": "Edit Coupon Modal",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/coupons/{id}",
+        "POST /api/v1/coupon-bindings",
+        "PUT /api/v1/coupon-bindings/{couponId}/commission-owner",
+        "DELETE /api/v1/coupon-bindings/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/coupons/{id}",
+        "POST /api/v1/coupon-bindings",
+        "PUT /api/v1/coupon-bindings/{couponId}/commission-owner",
+        "DELETE /api/v1/coupon-bindings/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/coupons, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/coupons, button hidden or disabled"
+    },
+    {
+      "slug": "coupon.delete",
+      "name": "Delete Coupon",
+      "module": "Marketing",
+      "action": "delete",
+      "description": "Delete coupons",
+      "dependencies": [
+        "coupon.view"
+      ],
+      "admin_page": "/ayc/coupons",
+      "navigation_item": "Delete Coupon",
+      "relevant_frontend_controls": "Delete coupon confirmation modal",
+      "relevant_api_endpoints": [
+        "DELETE /api/v1/coupons/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "DELETE /api/v1/coupons/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/coupons, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/coupons, button hidden or disabled"
+    },
+    {
+      "slug": "coupon.activate",
+      "name": "Activate Coupon",
+      "module": "Marketing",
+      "action": "activate",
+      "description": "Activate a coupon code",
+      "dependencies": [
+        "coupon.view"
+      ],
+      "admin_page": "/ayc/coupons",
+      "navigation_item": "Activate Toggle",
+      "relevant_frontend_controls": "Activate coupon toggle",
+      "relevant_api_endpoints": [
+        "PATCH /api/v1/coupons/{id}/activate"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PATCH /api/v1/coupons/{id}/activate"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/coupons, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/coupons, button hidden or disabled"
+    },
+    {
+      "slug": "coupon.deactivate",
+      "name": "Deactivate Coupon",
+      "module": "Marketing",
+      "action": "deactivate",
+      "description": "Deactivate a coupon code",
+      "dependencies": [
+        "coupon.view"
+      ],
+      "admin_page": "/ayc/coupons",
+      "navigation_item": "Deactivate Toggle",
+      "relevant_frontend_controls": "Deactivate coupon toggle",
+      "relevant_api_endpoints": [
+        "PATCH /api/v1/coupons/{id}/deactivate"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PATCH /api/v1/coupons/{id}/deactivate"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/coupons, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/coupons, button hidden or disabled"
+    },
+    {
+      "slug": "marketing.view",
+      "name": "View Marketing & SEO",
+      "module": "Marketing",
+      "action": "marketing.view",
+      "description": "View marketing overview and SEO configurations",
+      "dependencies": [],
+      "admin_page": "/ayc/marketing",
+      "navigation_item": "Marketing & SEO",
+      "relevant_frontend_controls": "Marketing overview & global SEO panel",
+      "relevant_api_endpoints": [
+        "GET /api/v1/overview",
+        "GET /api/v1/seo",
+        "GET /api/v1/homepage-seo",
+        "GET /api/v1/google-verification",
+        "GET /api/v1/google-tags"
+      ],
+      "read_operations": [
+        "GET /api/v1/overview",
+        "GET /api/v1/seo",
+        "GET /api/v1/homepage-seo",
+        "GET /api/v1/google-verification",
+        "GET /api/v1/google-tags"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/marketing, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/marketing, button hidden or disabled"
+    },
+    {
+      "slug": "marketing.manage",
+      "name": "Manage Marketing & SEO",
+      "module": "Marketing",
+      "action": "marketing.manage",
+      "description": "Manage global SEO settings and marketing controls",
+      "dependencies": [
+        "marketing.view"
+      ],
+      "admin_page": "/ayc/marketing",
+      "navigation_item": "Manage SEO",
+      "relevant_frontend_controls": "Save Global SEO settings button",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/seo",
+        "POST /api/v1/seo/og-image",
+        "DELETE /api/v1/seo/og-image",
+        "PUT /api/v1/homepage-seo",
+        "POST /api/v1/homepage-seo/og-image",
+        "DELETE /api/v1/homepage-seo/og-image",
+        "GET /api/v1/google-verification"
+      ],
+      "read_operations": [
+        "GET /api/v1/google-verification"
+      ],
+      "mutation_operations": [
+        "PUT /api/v1/seo",
+        "POST /api/v1/seo/og-image",
+        "DELETE /api/v1/seo/og-image",
+        "PUT /api/v1/homepage-seo",
+        "POST /api/v1/homepage-seo/og-image",
+        "DELETE /api/v1/homepage-seo/og-image"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/marketing, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/marketing, button hidden or disabled"
+    },
+    {
+      "slug": "analytics.dashboard.view",
+      "name": "View Dashboard Analytics",
+      "module": "Analytics",
+      "action": "dashboard.view",
+      "description": "View dashboard summary metrics",
+      "dependencies": [],
+      "admin_page": "/ayc/dashboard",
+      "navigation_item": "Dashboard",
+      "relevant_frontend_controls": "Executive KPI metric cards & charts",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/dashboard, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/dashboard, button hidden or disabled"
+    },
+    {
+      "slug": "analytics.sales.view",
+      "name": "View Sales Analytics",
+      "module": "Analytics",
+      "action": "sales.view",
+      "description": "View sales revenue data",
+      "dependencies": [],
+      "admin_page": "/ayc/dashboard",
+      "navigation_item": "Sales Analytics",
+      "relevant_frontend_controls": "Revenue trends & sales charts",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/dashboard, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/dashboard, button hidden or disabled"
+    },
+    {
+      "slug": "analytics.orders.view",
+      "name": "View Order Analytics",
+      "module": "Analytics",
+      "action": "orders.view",
+      "description": "View order volume analytics",
+      "dependencies": [],
+      "admin_page": "/ayc/dashboard",
+      "navigation_item": "Order Analytics",
+      "relevant_frontend_controls": "Order velocity & volume graphs",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/dashboard, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/dashboard, button hidden or disabled"
+    },
+    {
+      "slug": "analytics.profit.view",
+      "name": "View Profit Analytics",
+      "module": "Analytics",
+      "action": "profit.view",
+      "description": "View profit and margin analytics",
+      "dependencies": [],
+      "admin_page": "/ayc/dashboard",
+      "navigation_item": "Profit Analytics",
+      "relevant_frontend_controls": "Gross profit & net margin metrics",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/dashboard, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/dashboard, button hidden or disabled"
+    },
+    {
+      "slug": "analytics.cogs.view",
+      "name": "View COGS Analytics",
+      "module": "Analytics",
+      "action": "cogs.view",
+      "description": "View cost-of-goods analytics",
+      "dependencies": [],
+      "admin_page": "/ayc/dashboard",
+      "navigation_item": "COGS Analytics",
+      "relevant_frontend_controls": "Cost of Goods Sold breakdown",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/dashboard, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/dashboard, button hidden or disabled"
+    },
+    {
+      "slug": "audit.view",
+      "name": "View Audit Logs",
+      "module": "Audit",
+      "action": "view",
+      "description": "View system activity audit trail",
+      "dependencies": [],
+      "admin_page": "/ayc/dashboard",
+      "navigation_item": "Activity Trail",
+      "relevant_frontend_controls": "System activity logs card",
+      "relevant_api_endpoints": [
+        "GET /api/v1/activities"
+      ],
+      "read_operations": [
+        "GET /api/v1/activities"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/dashboard, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/dashboard, button hidden or disabled"
+    },
+    {
+      "slug": "audit.view_sensitive",
+      "name": "View Sensitive Audit",
+      "module": "Audit",
+      "action": "view_sensitive",
+      "description": "View sensitive audit entries (IP, PII)",
+      "dependencies": [
+        "audit.view"
+      ],
+      "admin_page": "/ayc/dashboard",
+      "navigation_item": "Sensitive Audit",
+      "relevant_frontend_controls": "IP address and admin provenance logs",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/dashboard, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/dashboard, button hidden or disabled"
+    },
+    {
+      "slug": "settings.view",
+      "name": "View Settings",
+      "module": "Settings",
+      "action": "view",
+      "description": "View application settings",
+      "dependencies": [],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Settings & Config",
+      "relevant_frontend_controls": "General store settings, tax, currency",
+      "relevant_api_endpoints": [
+        "GET /api/v1/settings/shipping",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings/business",
+        "GET /api/v1/legal",
+        "GET /api/v1/legal/{type}"
+      ],
+      "read_operations": [
+        "GET /api/v1/settings/shipping",
+        "GET /api/v1/settings",
+        "GET /api/v1/settings/business",
+        "GET /api/v1/legal",
+        "GET /api/v1/legal/{type}"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "settings.edit",
+      "name": "Edit Settings",
+      "module": "Settings",
+      "action": "edit",
+      "description": "Edit application settings",
+      "dependencies": [
+        "settings.view"
+      ],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Save Settings",
+      "relevant_frontend_controls": "Update store configuration button",
+      "relevant_api_endpoints": [
+        "PATCH /api/v1/settings/shipping",
+        "POST /api/v1/settings/shipping",
+        "PUT /api/v1/settings",
+        "POST /api/v1/settings/logo",
+        "DELETE /api/v1/settings/logo",
+        "PUT /api/v1/settings/business",
+        "PUT /api/v1/legal/{type}",
+        "POST /api/v1/google-tags"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PATCH /api/v1/settings/shipping",
+        "POST /api/v1/settings/shipping",
+        "PUT /api/v1/settings",
+        "POST /api/v1/settings/logo",
+        "DELETE /api/v1/settings/logo",
+        "PUT /api/v1/settings/business",
+        "PUT /api/v1/legal/{type}",
+        "POST /api/v1/google-tags"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "integration.view",
+      "name": "View Integrations",
+      "module": "Settings",
+      "action": "integration.view",
+      "description": "View configured external integrations",
+      "dependencies": [
+        "settings.view"
+      ],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Integrations Tab",
+      "relevant_frontend_controls": "External service connectors panel",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "integration.manage",
+      "name": "Manage Integrations",
+      "module": "Settings",
+      "action": "integration.manage",
+      "description": "Edit external integration configuration",
+      "dependencies": [
+        "settings.view",
+        "integration.view"
+      ],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Save Integrations",
+      "relevant_frontend_controls": "Update integration credentials button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "integration.test",
+      "name": "Test Integrations",
+      "module": "Settings",
+      "action": "integration.test",
+      "description": "Test external integration connectivity",
+      "dependencies": [
+        "settings.view",
+        "integration.view"
+      ],
+      "admin_page": "/ayc/settings",
+      "navigation_item": "Test Connection",
+      "relevant_frontend_controls": "Test integration webhook/ping button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/settings, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/settings, button hidden or disabled"
+    },
+    {
+      "slug": "admin.view",
+      "name": "View Administrators",
+      "module": "AdminManagement",
+      "action": "view",
+      "description": "View list of admin accounts",
+      "dependencies": [],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Administrators",
+      "relevant_frontend_controls": "Admin directory, email, role badges",
+      "relevant_api_endpoints": [
+        "GET /api/v1/users",
+        "GET /api/v1/users/{id}",
+        "GET /api/v1/users/{id}/permissions",
+        "GET /api/v1/administrators",
+        "GET /api/v1/administrators/{id}",
+        "GET /api/v1/administrators/{id}/permissions"
+      ],
+      "read_operations": [
+        "GET /api/v1/users",
+        "GET /api/v1/users/{id}",
+        "GET /api/v1/users/{id}/permissions",
+        "GET /api/v1/administrators",
+        "GET /api/v1/administrators/{id}",
+        "GET /api/v1/administrators/{id}/permissions"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.create",
+      "name": "Create Administrator",
+      "module": "AdminManagement",
+      "action": "create",
+      "description": "Create new admin accounts",
+      "dependencies": [
+        "admin.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "New Administrator",
+      "relevant_frontend_controls": "Create Admin Modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/users",
+        "POST /api/v1/administrators"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/users",
+        "POST /api/v1/administrators"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.edit",
+      "name": "Edit Administrator",
+      "module": "AdminManagement",
+      "action": "edit",
+      "description": "Edit admin account details",
+      "dependencies": [
+        "admin.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Edit Administrator",
+      "relevant_frontend_controls": "Edit admin details modal",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/users/{id}",
+        "PATCH /api/v1/users/{id}/status",
+        "PUT /api/v1/administrators/{id}",
+        "PATCH /api/v1/administrators/{id}/status",
+        "PUT /api/v1/administrators/{id}/permissions"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/users/{id}",
+        "PATCH /api/v1/users/{id}/status",
+        "PUT /api/v1/administrators/{id}",
+        "PATCH /api/v1/administrators/{id}/status",
+        "PUT /api/v1/administrators/{id}/permissions"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.activate",
+      "name": "Activate Administrator",
+      "module": "AdminManagement",
+      "action": "activate",
+      "description": "Activate suspended admin account",
+      "dependencies": [
+        "admin.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Activate Admin",
+      "relevant_frontend_controls": "Activate administrator switch",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.deactivate",
+      "name": "Deactivate Administrator",
+      "module": "AdminManagement",
+      "action": "deactivate",
+      "description": "Deactivate admin account",
+      "dependencies": [
+        "admin.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Deactivate Admin",
+      "relevant_frontend_controls": "Suspend administrator switch",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.delete",
+      "name": "Delete Administrator",
+      "module": "AdminManagement",
+      "action": "delete",
+      "description": "Permanently delete admin account",
+      "dependencies": [
+        "admin.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Delete Admin",
+      "relevant_frontend_controls": "Delete administrator button",
+      "relevant_api_endpoints": [
+        "DELETE /api/v1/users/{id}",
+        "DELETE /api/v1/administrators/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "DELETE /api/v1/users/{id}",
+        "DELETE /api/v1/administrators/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.reset_password",
+      "name": "Reset Admin Password",
+      "module": "AdminManagement",
+      "action": "reset_password",
+      "description": "Reset administrator password",
+      "dependencies": [
+        "admin.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Reset Password",
+      "relevant_frontend_controls": "Send password reset email button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.assign_role",
+      "name": "Assign Admin Role",
+      "module": "AdminManagement",
+      "action": "assign_role",
+      "description": "Assign RBAC roles to administrators",
+      "dependencies": [
+        "admin.view",
+        "role.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Assign Roles",
+      "relevant_frontend_controls": "Role assignment multi-select",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.remove_role",
+      "name": "Remove Admin Role",
+      "module": "AdminManagement",
+      "action": "remove_role",
+      "description": "Remove RBAC roles from administrators",
+      "dependencies": [
+        "admin.view",
+        "role.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Remove Roles",
+      "relevant_frontend_controls": "Role detachment button",
+      "relevant_api_endpoints": [],
+      "read_operations": [],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "admin.impersonate",
+      "name": "Impersonate Administrator",
+      "module": "AdminManagement",
+      "action": "impersonate",
+      "description": "Impersonate an active administrator account (Super Admin only)",
+      "dependencies": [
+        "admin.view"
+      ],
+      "admin_page": "/ayc/administrators",
+      "navigation_item": "Impersonate",
+      "relevant_frontend_controls": "Impersonate admin account button",
+      "relevant_api_endpoints": [
+        "POST /api/v1/admin/administrators/{id}/impersonate",
+        "POST /api/v1/admin/impersonation/exit",
+        "GET /api/v1/admin/impersonation/status"
+      ],
+      "read_operations": [
+        "GET /api/v1/admin/impersonation/status"
+      ],
+      "mutation_operations": [
+        "POST /api/v1/admin/administrators/{id}/impersonate",
+        "POST /api/v1/admin/impersonation/exit"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/administrators, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/administrators, button hidden or disabled"
+    },
+    {
+      "slug": "role.view",
+      "name": "View Roles",
+      "module": "RBAC",
+      "action": "view",
+      "description": "View RBAC role list and assignments",
+      "dependencies": [],
+      "admin_page": "/ayc/roles",
+      "navigation_item": "Roles & Permissions",
+      "relevant_frontend_controls": "Role listing, permission matrix view",
+      "relevant_api_endpoints": [
+        "GET /api/v1/roles",
+        "GET /api/v1/roles/{id}",
+        "GET /api/v1/admins/{adminId}/roles"
+      ],
+      "read_operations": [
+        "GET /api/v1/roles",
+        "GET /api/v1/roles/{id}",
+        "GET /api/v1/admins/{adminId}/roles"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/roles, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/roles, button hidden or disabled"
+    },
+    {
+      "slug": "role.create",
+      "name": "Create Role",
+      "module": "RBAC",
+      "action": "create",
+      "description": "Create new RBAC roles",
+      "dependencies": [
+        "role.view"
+      ],
+      "admin_page": "/ayc/roles",
+      "navigation_item": "New Role",
+      "relevant_frontend_controls": "Create Custom Role modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/roles"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/roles"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/roles, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/roles, button hidden or disabled"
+    },
+    {
+      "slug": "role.edit",
+      "name": "Edit Role",
+      "module": "RBAC",
+      "action": "edit",
+      "description": "Edit RBAC role name and description",
+      "dependencies": [
+        "role.view"
+      ],
+      "admin_page": "/ayc/roles",
+      "navigation_item": "Edit Role",
+      "relevant_frontend_controls": "Role edit & permission checklist",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/roles/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/roles/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/roles, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/roles, button hidden or disabled"
+    },
+    {
+      "slug": "role.delete",
+      "name": "Delete Role",
+      "module": "RBAC",
+      "action": "delete",
+      "description": "Delete non-system RBAC roles",
+      "dependencies": [
+        "role.view"
+      ],
+      "admin_page": "/ayc/roles",
+      "navigation_item": "Delete Role",
+      "relevant_frontend_controls": "Delete custom role button",
+      "relevant_api_endpoints": [
+        "DELETE /api/v1/roles/{id}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "DELETE /api/v1/roles/{id}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/roles, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/roles, button hidden or disabled"
+    },
+    {
+      "slug": "role.assign",
+      "name": "Assign Role",
+      "module": "RBAC",
+      "action": "assign",
+      "description": "Assign roles to administrators",
+      "dependencies": [
+        "role.view",
+        "admin.view"
+      ],
+      "admin_page": "/ayc/roles",
+      "navigation_item": "Assign Members",
+      "relevant_frontend_controls": "Add members to role modal",
+      "relevant_api_endpoints": [
+        "POST /api/v1/admins/{adminId}/roles"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "POST /api/v1/admins/{adminId}/roles"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/roles, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/roles, button hidden or disabled"
+    },
+    {
+      "slug": "role.unassign",
+      "name": "Unassign Role",
+      "module": "RBAC",
+      "action": "unassign",
+      "description": "Remove roles from administrators",
+      "dependencies": [
+        "role.view",
+        "admin.view"
+      ],
+      "admin_page": "/ayc/roles",
+      "navigation_item": "Remove Members",
+      "relevant_frontend_controls": "Remove member from role action",
+      "relevant_api_endpoints": [
+        "DELETE /api/v1/admins/{adminId}/roles/{roleId}"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "DELETE /api/v1/admins/{adminId}/roles/{roleId}"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/roles, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/roles, button hidden or disabled"
+    },
+    {
+      "slug": "permission.view",
+      "name": "View Permissions",
+      "module": "RBAC",
+      "action": "permission.view",
+      "description": "View permission catalog",
+      "dependencies": [
+        "role.view"
+      ],
+      "admin_page": "/ayc/permissions",
+      "navigation_item": "Permission Catalog",
+      "relevant_frontend_controls": "Permission dependency graph & viewer",
+      "relevant_api_endpoints": [
+        "GET /api/v1/permissions"
+      ],
+      "read_operations": [
+        "GET /api/v1/permissions"
+      ],
+      "mutation_operations": [],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/permissions, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/permissions, button hidden or disabled"
+    },
+    {
+      "slug": "permission.manage",
+      "name": "Manage Permissions",
+      "module": "RBAC",
+      "action": "permission.manage",
+      "description": "Assign/remove permissions from roles. Super Admin only by default.",
+      "dependencies": [
+        "permission.view",
+        "role.view",
+        "role.edit"
+      ],
+      "admin_page": "/ayc/permissions",
+      "navigation_item": "Manage Permissions",
+      "relevant_frontend_controls": "Role permission toggles (Super Admin)",
+      "relevant_api_endpoints": [
+        "PUT /api/v1/roles/{id}/permissions"
+      ],
+      "read_operations": [],
+      "mutation_operations": [
+        "PUT /api/v1/roles/{id}/permissions"
+      ],
+      "is_connected": true,
+      "expected_allowed_outcome": "HTTP 200/201, frontend control accessible at /ayc/permissions, authorized execution",
+      "expected_denied_outcome": "HTTP 403 Forbidden, page gate blocks direct URL /ayc/permissions, button hidden or disabled"
+    }
+  ]
+}

@@ -1857,6 +1857,10 @@ if [[ "$1" == "status" ]]; then
 fi
 `, { mode: 0o755 });
 
+    fs.writeFileSync(path.join(binDir, 'ps'), `#!/usr/bin/env bash
+echo "php /var/www/ayaan/current/backend/artisan queue:work redis"
+`, { mode: 0o755 });
+
     // API reports: Worker 1 adopted candidate SHA, but Worker 2 is STILL running old SHA
     const server = http.createServer((req, res) => {
       if (req.url === '/api/v1/health') {
@@ -1939,6 +1943,10 @@ if [[ "$1" == "status" ]]; then
   echo "ayaan-worker:ayaan-worker_00 RUNNING pid ${workerPid1}, uptime 0:02:00"
   echo "ayaan-worker:ayaan-worker_01 RUNNING pid ${workerPid2}, uptime 0:02:00"
 fi
+`, { mode: 0o755 });
+
+    fs.writeFileSync(path.join(binDir, 'ps'), `#!/usr/bin/env bash
+echo "php /var/www/ayaan/current/backend/artisan queue:work redis"
 `, { mode: 0o755 });
 
     // API reports: BOTH workers adopted candidate commit and are active

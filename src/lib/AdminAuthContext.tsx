@@ -40,6 +40,9 @@ export function AdminAuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const fetchSession = useCallback(async () => {
+    setLoading(true);
+    setAdminUser(null);
+    setRbacProfile(null);
     try {
       const user = await adminAuthService.verifyAdminSession();
       if (user && user.role === "admin") {

@@ -25,7 +25,7 @@ import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 
-export default function AdministratorsPage() {
+function AdministratorsContent() {
   const { adminUser: currentUser, isSuperAdmin: isCurrentUserSuperAdmin } = useAdminAuth();
 
   const [admins, setAdmins] = useState<AdminUserRecord[]>([]);
@@ -261,8 +261,7 @@ export default function AdministratorsPage() {
   };
 
   return (
-    <AdminPageGate permission="admin.view" moduleName="Administrator Accounts">
-      <div className="space-y-6 w-full max-w-full pb-16">
+    <div className="space-y-6 w-full max-w-full pb-16">
       {/* Header with stats */}
       <AdminHeader
         stats={stats}
@@ -379,7 +378,14 @@ export default function AdministratorsPage() {
 
       {/* Toast notifications */}
       <ProductToast toasts={toasts} onDismiss={dismissToast} />
-      </div>
+    </div>
+  );
+}
+
+export default function AdministratorsPage() {
+  return (
+    <AdminPageGate permission="admin.view" moduleName="Administrator Accounts">
+      <AdministratorsContent />
     </AdminPageGate>
   );
 }

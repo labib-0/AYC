@@ -23,7 +23,7 @@ import {
   SalesProfitOverview,
 } from "@/components/admin/dashboard";
 
-export default function AdminDashboardPage() {
+function AdminDashboardContent() {
   const { can } = useAdminAuth();
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -54,20 +54,7 @@ export default function AdminDashboardPage() {
   }, [fetchMetrics]);
 
   return (
-    <AdminPageGate
-      anyOf={[
-        "analytics.dashboard.view",
-        "product.view",
-        "order.view",
-        "customer.view",
-        "inventory.view",
-        "rfq.view",
-        "analytics.sales.view",
-        "analytics.profit.view",
-        "analytics.cogs.view",
-      ]}
-      moduleName="Executive Dashboard"
-    >
+    <div className="space-y-6 w-full max-w-full">
       {/* ── Loading Skeleton State ─────────────────────────────────────────────── */}
       {loading ? (
         <div className="space-y-6 w-full max-w-full">
@@ -242,6 +229,27 @@ export default function AdminDashboardPage() {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+export default function AdminDashboardPage() {
+  return (
+    <AdminPageGate
+      anyOf={[
+        "analytics.dashboard.view",
+        "product.view",
+        "order.view",
+        "customer.view",
+        "inventory.view",
+        "rfq.view",
+        "analytics.sales.view",
+        "analytics.profit.view",
+        "analytics.cogs.view",
+      ]}
+      moduleName="Executive Dashboard"
+    >
+      <AdminDashboardContent />
     </AdminPageGate>
   );
 }

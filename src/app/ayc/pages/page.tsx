@@ -27,7 +27,7 @@ import { cmsPageService } from "@/services/cms-page.service";
 import { CmsPage, CmsPageStatus } from "@/types/cms";
 import { PagePreviewModal } from "@/components/admin/pages/PagePreviewModal";
 
-export default function AdminCmsPagesPage() {
+function AdminCmsPagesContent() {
   const [pages, setPages] = useState<CmsPage[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -163,8 +163,7 @@ export default function AdminCmsPagesPage() {
   }, [pages, statusFilter, footerFilter, search]);
 
   return (
-    <AdminPageGate permission={ADMIN_PERMISSIONS.PAGE_VIEW} moduleName="CMS Pages">
-      <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
@@ -511,6 +510,13 @@ export default function AdminCmsPagesPage() {
         {/* Toast notifications */}
         <ProductToast toasts={toasts} onDismiss={dismissToast} />
       </div>
+  );
+}
+
+export default function AdminCmsPagesPage() {
+  return (
+    <AdminPageGate permission={ADMIN_PERMISSIONS.PAGE_VIEW} moduleName="CMS Pages">
+      <AdminCmsPagesContent />
     </AdminPageGate>
   );
 }

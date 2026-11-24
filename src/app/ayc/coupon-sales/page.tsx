@@ -244,11 +244,7 @@ function CouponSalesDashboardContent() {
   const isSuperAdmin = Boolean(summary?.is_super_admin);
 
   return (
-    <AdminPageGate
-      anyOf={["coupon.sales.view", "analytics.sales.view"]}
-      moduleName="Coupon Sales Dashboard"
-    >
-      <div className="space-y-6">
+    <div className="space-y-6">
         {/* Page Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-border/80">
           <div className="flex items-center gap-3">
@@ -441,27 +437,31 @@ function CouponSalesDashboardContent() {
         {/* Toasts */}
         <ProductToast toasts={toasts} onDismiss={dismissToast} />
       </div>
-    </AdminPageGate>
   );
 }
 
 export default function CouponSalesPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="space-y-6 animate-pulse">
-          <div className="h-10 w-64 bg-secondary/50 rounded-xl" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-28 bg-secondary/40 rounded-2xl" />
-            ))}
-          </div>
-          <div className="h-16 bg-secondary/30 rounded-2xl" />
-          <div className="h-80 bg-secondary/20 rounded-2xl" />
-        </div>
-      }
+    <AdminPageGate
+      anyOf={["coupon.sales.view", "analytics.sales.view"]}
+      moduleName="Coupon Sales Dashboard"
     >
-      <CouponSalesDashboardContent />
-    </Suspense>
+      <Suspense
+        fallback={
+          <div className="space-y-6 animate-pulse">
+            <div className="h-10 w-64 bg-secondary/50 rounded-xl" />
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="h-28 bg-secondary/40 rounded-2xl" />
+              ))}
+            </div>
+            <div className="h-16 bg-secondary/30 rounded-2xl" />
+            <div className="h-80 bg-secondary/20 rounded-2xl" />
+          </div>
+        }
+      >
+        <CouponSalesDashboardContent />
+      </Suspense>
+    </AdminPageGate>
   );
 }

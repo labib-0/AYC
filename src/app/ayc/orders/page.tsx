@@ -19,7 +19,7 @@ import ProductToast, { ToastMessage } from "@/components/admin/products/ProductT
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
 
-export default function AdminOrdersPage() {
+function AdminOrdersContent() {
   // Data State
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [metrics, setMetrics] = useState<OrderSummaryMetrics | null>(null);
@@ -255,8 +255,7 @@ export default function AdminOrdersPage() {
     Boolean(dateTo);
 
   return (
-    <AdminPageGate permission="order.view" moduleName="Orders">
-      <div className="space-y-6 w-full max-w-full">
+    <div className="space-y-6 w-full max-w-full">
         {/* 1. Header */}
         <OrderListHeader onRefresh={handleRefresh} isLoading={isRefreshing} />
 
@@ -336,6 +335,13 @@ export default function AdminOrdersPage() {
         {/* 7. Toast Alerts */}
         <ProductToast toasts={toasts} onDismiss={removeToast} />
       </div>
+  );
+}
+
+export default function AdminOrdersPage() {
+  return (
+    <AdminPageGate permission="order.view" moduleName="Orders">
+      <AdminOrdersContent />
     </AdminPageGate>
   );
 }

@@ -21,7 +21,7 @@ import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 
-export default function PermissionsPage() {
+function PermissionsContent() {
   const [permissions, setPermissions] = useState<RbacPermission[]>([]);
   const [roles, setRoles] = useState<RbacRole[]>([]);
   const [loading, setLoading] = useState(true);
@@ -171,8 +171,7 @@ export default function PermissionsPage() {
   }, [paginatedPermissions]);
 
   return (
-    <AdminPageGate permission="permission.view" moduleName="Permission Catalog">
-      <div className="space-y-6 w-full max-w-full pb-16">
+    <div className="space-y-6 w-full max-w-full pb-16">
       {/* Top Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
@@ -492,7 +491,14 @@ export default function PermissionsPage() {
 
       {/* Toast notifications */}
       <ProductToast toasts={toasts} onDismiss={dismissToast} />
-      </div>
+    </div>
+  );
+}
+
+export default function PermissionsPage() {
+  return (
+    <AdminPageGate permission="permission.view" moduleName="Permission Catalog">
+      <PermissionsContent />
     </AdminPageGate>
   );
 }

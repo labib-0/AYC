@@ -367,7 +367,7 @@ class RbacManagementTest extends TestCase
                 'name'             => 'Custom Inventory Reviewer',
                 'slug'             => $slug,
                 'description'      => 'Reviews stock levels',
-                'permission_slugs' => ['inventory.view', 'inventory.view_warehouse'],
+                'permission_slugs' => ['inventory.view', 'inventory.audit'],
             ]);
 
         $response->assertStatus(201)

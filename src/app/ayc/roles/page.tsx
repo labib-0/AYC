@@ -22,7 +22,7 @@ import { DEFAULT_ADMIN_PAGE_SIZE, AdminPageSize } from "@/types/admin-listing";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 
-export default function RolesPage() {
+function RolesContent() {
   const [roles, setRoles] = useState<RbacRole[]>([]);
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -180,8 +180,7 @@ export default function RolesPage() {
   };
 
   return (
-    <AdminPageGate permission="role.view" moduleName="Roles & Permissions">
-      <div className="space-y-6 w-full max-w-full pb-16">
+    <div className="space-y-6 w-full max-w-full pb-16">
       {/* Header */}
       <RolesHeader
         stats={stats}
@@ -286,7 +285,14 @@ export default function RolesPage() {
 
       {/* Toast notifications */}
       <ProductToast toasts={toasts} onDismiss={dismissToast} />
-      </div>
+    </div>
+  );
+}
+
+export default function RolesPage() {
+  return (
+    <AdminPageGate permission="role.view" moduleName="Roles & Permissions">
+      <RolesContent />
     </AdminPageGate>
   );
 }

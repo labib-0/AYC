@@ -37,7 +37,7 @@ interface BannerFormState {
   buttonTarget: string;
 }
 
-export default function AdminHomepageManagement() {
+function AdminHomepageManagementContent() {
   // Admin Data State
   const [siteLogo, setSiteLogo] = useState<string | null>(null);
   const [activeBanner, setActiveBanner] = useState<HomepageBannerModel | null>(null);
@@ -348,51 +348,42 @@ export default function AdminHomepageManagement() {
     }
   };
 
-  // Loading State
-  if (loading) {
-    return (
-      <div className="space-y-6 animate-pulse w-full max-w-full">
-        <div className="h-10 bg-secondary rounded-xl w-1/3" />
-        <div className="h-20 bg-secondary rounded-2xl w-full" />
-        <div className="h-44 bg-secondary rounded-2xl w-full" />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div className="h-40 bg-secondary rounded-2xl" />
-          <div className="h-40 bg-secondary rounded-2xl" />
-        </div>
-      </div>
-    );
-  }
-
-  // Error State
-  if (loadError) {
-    return (
-      <div className="max-w-2xl mx-auto my-12 p-8 bg-card rounded-2xl border border-red-500/20 text-center space-y-4 shadow-2xs">
-        <div className="p-3 bg-red-500/10 text-red-600 dark:text-red-400 rounded-full w-fit mx-auto">
-          <AlertCircle size={28} />
-        </div>
-        <div className="space-y-1">
-          <h2 className="text-base font-bold text-foreground">
-            Failed to Load Homepage Configuration
-          </h2>
-          <p className="text-xs text-muted-foreground">{loadError}</p>
-        </div>
-        <button
-          type="button"
-          onClick={loadHomepageData}
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer"
-        >
-          <RefreshCw size={13} />
-          <span>Retry Loading</span>
-        </button>
-      </div>
-    );
-  }
-
   return (
-    <AdminPageGate permission="homepage.view" moduleName="Homepage Merchandising">
-      <div className="space-y-6 w-full max-w-full pb-12">
-        {/* Toast Notification Container */}
-        <ProductToast toasts={toasts} onDismiss={dismissToast} />
+    <>
+      {loading ? (
+        <div className="space-y-6 animate-pulse w-full max-w-full">
+          <div className="h-10 bg-secondary rounded-xl w-1/3" />
+          <div className="h-20 bg-secondary rounded-2xl w-full" />
+          <div className="h-44 bg-secondary rounded-2xl w-full" />
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="h-40 bg-secondary rounded-2xl" />
+            <div className="h-40 bg-secondary rounded-2xl" />
+          </div>
+        </div>
+      ) : loadError ? (
+        <div className="max-w-2xl mx-auto my-12 p-8 bg-card rounded-2xl border border-red-500/20 text-center space-y-4 shadow-2xs">
+          <div className="p-3 bg-red-500/10 text-red-600 dark:text-red-400 rounded-full w-fit mx-auto">
+            <AlertCircle size={28} />
+          </div>
+          <div className="space-y-1">
+            <h2 className="text-base font-bold text-foreground">
+              Failed to Load Homepage Configuration
+            </h2>
+            <p className="text-xs text-muted-foreground">{loadError}</p>
+          </div>
+          <button
+            type="button"
+            onClick={loadHomepageData}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-primary-foreground font-semibold text-xs hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            <RefreshCw size={13} />
+            <span>Retry Loading</span>
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-6 w-full max-w-full pb-12">
+          {/* Toast Notification Container */}
+          <ProductToast toasts={toasts} onDismiss={dismissToast} />
 
         {/* Page Header */}
         <HomepageBannerHeader
@@ -540,7 +531,16 @@ export default function AdminHomepageManagement() {
             onNotify={(message) => showToast(message, "success")}
           />
         </section>
-      </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function AdminHomepageManagement() {
+  return (
+    <AdminPageGate permission="homepage.view" moduleName="Homepage Merchandising">
+      <AdminHomepageManagementContent />
     </AdminPageGate>
   );
 }
