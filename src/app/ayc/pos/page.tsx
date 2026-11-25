@@ -57,6 +57,13 @@ import {
   PosCalculationPreview,
   PosSaleItemPayload,
 } from "@/services/admin/pos.service";
+import {
+  parsePosCustomQuantity,
+  resolvePosMaxStock,
+  stepPosCartLineQuantity,
+  stepPosConfigInputQuantity,
+  validatePosAddToCartQuantity,
+} from "@/lib/pos-quantity";
 import { categoryService, CategoryModel } from "@/services/category.service";
 import { OrderRecord } from "@/services/order.service";
 import { adminOrderService } from "@/services/admin/order.service";
@@ -140,7 +147,9 @@ export default function AdminPosPage() {
   // Active product being configured
   const [activeProduct, setActiveProduct] = useState<PosProduct | null>(null);
   const [selectedVariantId, setSelectedVariantId] = useState<number | null>(null);
-  const [addQuantity, setAddQuantity] = useState<number>(1);
+  const [addQuantity, setAddQuantity] = useState<string>("1");
+  const [hasBadQuantityInput, setHasBadQuantityInput] = useState<boolean>(false);
+  const [cartFeedback, setCartFeedback] = useState<string | null>(null);
 
   // ── Cart & Line Items ─────────────────────────────────────────────────────
   const [cart, setCart] = useState<CartLineItem[]>([]);
@@ -322,9 +331,16 @@ export default function AdminPosPage() {
       } else {
         setSelectedVariantId(null);
       }
-      setAddQuantity(activeProduct.moq || 1);
+      setAddQuantity(String(activeProduct.moq || 1));
+      setHasBadQuantityInput(false);
     }
   }, [activeProduct]);
+
+  useEffect(() => {
+    if (!cartFeedback) return;
+    const timer = setTimeout(() => setCartFeedback(null), 5000);
+    return () => clearTimeout(timer);
+  }, [cartFeedback]);
 
   // Live recalculation preview whenever cart, customer, discounts, or payment change
   useEffect(() => {
@@ -469,86 +485,42 @@ export default function AdminPosPage() {
     variant: PosVariant | null = null,
     qtyToAdd?: number
   ): boolean => {
-    if (product.is_sold_out || product.total_available_stock <= 0) {
-      setSubmissionError(`'${product.name}' is currently sold out.`);
+    const requestedQty = qtyToAdd ?? (product.moq > 1 ? product.moq : 1);
+
+    const existingIndex = cart.findIndex(
+      (item) =>
+        String(item.product.id) === String(product.id) &&
+        String(item.variant?.id ?? "") === String(variant?.id ?? "")
+    );
+    const existingLineQuantity =
+      existingIndex >= 0 ? cart[existingIndex].quantity : 0;
+
+    const validation = validatePosAddToCartQuantity({
+      product,
+      variant,
+      quantity: requestedQty,
+      existingLineQuantity,
+    });
+
+    if (!validation.ok) {
+      setSubmissionError(validation.error);
+      setCartFeedback(null);
       return false;
     }
 
-    const step = product.moq > 1 ? product.moq : 1;
-    const quantity = qtyToAdd ?? step;
-
-    // Check MOQ rules
-    if (product.moq > 1) {
-      if (quantity < product.moq) {
-        setSubmissionError(`Minimum order quantity for '${product.name}' is ${product.moq} pcs.`);
-        return false;
-      }
-      if (quantity % product.moq !== 0) {
-        setSubmissionError(`Quantity must be an exact multiple of the MOQ (${product.moq} pcs).`);
-        return false;
-      }
-    }
-
-    // Check variant stock or product stock
-    const maxStock = variant ? variant.stock : product.total_available_stock;
-
-    // Check if line item already exists (matching product ID and variant ID)
-    const existingIndex = cart.findIndex(
-      (item) => String(item.product.id) === String(product.id) && String(item.variant?.id ?? "") === String(variant?.id ?? "")
-    );
-
     if (existingIndex >= 0) {
       const existingItem = cart[existingIndex];
-      const newQty = existingItem.quantity + quantity;
-
-      if (newQty > maxStock) {
-        setSubmissionError(`Insufficient stock for '${product.name}'. Max available: ${maxStock} pcs.`);
-        return false;
-      }
-
-      // Recalculate price tier for updated quantity
-      let effectivePrice = variant?.price ?? product.unit_price;
-      if (product.pricing_tiers?.length > 0) {
-        for (const tier of product.pricing_tiers) {
-          if (
-            newQty >= tier.min_quantity &&
-            (tier.max_quantity == null || newQty <= tier.max_quantity)
-          ) {
-            effectivePrice = tier.unit_price;
-            break;
-          }
-        }
-      }
-
       const updated = [...cart];
       updated[existingIndex] = {
         ...existingItem,
-        quantity: newQty,
-        unit_price: effectivePrice,
-        line_total: Math.round(effectivePrice * newQty * 100) / 100,
+        quantity: validation.combinedQuantity,
+        unit_price: validation.unitPrice,
+        line_total:
+          Math.round(validation.unitPrice * validation.combinedQuantity * 100) /
+          100,
       };
       setCart(updated);
-      return true;
     } else {
-      // New line item
-      if (quantity > maxStock) {
-        setSubmissionError(`Insufficient stock for '${product.name}'. Available: ${maxStock} pcs, Requested: ${quantity} pcs.`);
-        return false;
-      }
-
-      let effectivePrice = variant?.price ?? product.unit_price;
-      if (product.pricing_tiers?.length > 0) {
-        for (const tier of product.pricing_tiers) {
-          if (
-            quantity >= tier.min_quantity &&
-            (tier.max_quantity == null || quantity <= tier.max_quantity)
-          ) {
-            effectivePrice = tier.unit_price;
-            break;
-          }
-        }
-      }
-
       const lineId = `${product.id}_${variant?.id || "base"}`;
       const sizeLabel = variant?.size || variant?.title || "Assorted";
       const newLine: CartLineItem = {
@@ -556,14 +528,20 @@ export default function AdminPosPage() {
         product,
         variant,
         size: sizeLabel,
-        quantity,
-        unit_price: effectivePrice,
-        line_total: Math.round(effectivePrice * quantity * 100) / 100,
+        quantity: validation.combinedQuantity,
+        unit_price: validation.unitPrice,
+        line_total:
+          Math.round(validation.unitPrice * validation.combinedQuantity * 100) /
+          100,
       };
-
       setCart((prev) => [...prev, newLine]);
-      return true;
     }
+
+    setSubmissionError(null);
+    setCartFeedback(
+      `Added ${validation.quantity.toLocaleString()} pcs of '${product.name}' to POS cart (Line total: ${validation.combinedQuantity.toLocaleString()} pcs).`
+    );
+    return true;
   };
 
   const handleAddToCart = () => {
@@ -573,19 +551,34 @@ export default function AdminPosPage() {
     if (activeProduct.has_variants && !activeProduct.has_package_allocations) {
       if (!selectedVariantId) {
         setSubmissionError("Please select a variant option.");
+        setCartFeedback(null);
         return;
       }
-      chosenVariant = activeProduct.variants.find((v) => v.id === selectedVariantId) || null;
+      chosenVariant =
+        activeProduct.variants.find((v) => v.id === selectedVariantId) || null;
       if (!chosenVariant) {
         setSubmissionError("Invalid variant selected.");
+        setCartFeedback(null);
         return;
       }
     }
 
-    const qty = addQuantity && addQuantity >= (activeProduct.moq || 1) ? addQuantity : (activeProduct.moq || 1);
-    const success = addOrIncrementProduct(activeProduct, chosenVariant, qty);
+    const parsed = parsePosCustomQuantity(addQuantity, hasBadQuantityInput);
+    if (!parsed.ok) {
+      setSubmissionError(parsed.error);
+      setCartFeedback(null);
+      return;
+    }
+
+    const success = addOrIncrementProduct(
+      activeProduct,
+      chosenVariant,
+      parsed.quantity
+    );
     if (success) {
       setActiveProduct(null);
+      setAddQuantity("1");
+      setHasBadQuantityInput(false);
       setSubmissionError(null);
       setTimeout(() => searchInputRef.current?.focus(), 50);
     }
@@ -613,14 +606,16 @@ export default function AdminPosPage() {
       } else {
         // Multiple eligible variants: Administrator MUST choose the intended variant
         setSelectedVariantId(null);
-        setAddQuantity(product.moq > 1 ? product.moq : 1);
+        setAddQuantity(String(product.moq > 1 ? product.moq : 1));
+        setHasBadQuantityInput(false);
         setSubmissionError(`'${product.name}' has multiple variants (${activeVariants.length} available). Please select the intended size/variant above.`);
         return;
       }
     }
 
     const qty = product.moq > 1 ? product.moq : 1;
-    setAddQuantity(qty);
+    setAddQuantity(String(qty));
+    setHasBadQuantityInput(false);
     const success = addOrIncrementProduct(product, chosenVariant, qty);
     if (success) {
       setSubmissionError(null);
@@ -634,42 +629,42 @@ export default function AdminPosPage() {
   };
 
   const handleUpdateQuantity = (lineId: string, delta: number) => {
-    setCart((prev) => {
-      return prev
-        .map((item) => {
-          if (item.id !== lineId) return item;
-          const step = item.product.moq > 1 ? item.product.moq : 1;
-          const newQty = item.quantity + delta * step;
-          if (newQty <= 0) return null;
+    const existingItem = cart.find((item) => item.id === lineId);
+    if (!existingItem) return;
 
-          const maxAvail = item.variant ? item.variant.stock : item.product.total_available_stock;
-          if (newQty > maxAvail) {
-            setSubmissionError(`Cannot exceed available stock of ${maxAvail} pcs.`);
-            return item;
-          }
-
-          let unitPrice = item.variant?.price ?? item.product.unit_price;
-          if (item.product.pricing_tiers?.length > 0) {
-            for (const tier of item.product.pricing_tiers) {
-              if (
-                newQty >= tier.min_quantity &&
-                (tier.max_quantity == null || newQty <= tier.max_quantity)
-              ) {
-                unitPrice = tier.unit_price;
-                break;
-              }
-            }
-          }
-
-          return {
-            ...item,
-            quantity: newQty,
-            unit_price: unitPrice,
-            line_total: Math.round(unitPrice * newQty * 100) / 100,
-          };
-        })
-        .filter(Boolean) as CartLineItem[];
+    const stepResult = stepPosCartLineQuantity({
+      product: existingItem.product,
+      variant: existingItem.variant,
+      currentQuantity: existingItem.quantity,
+      delta,
     });
+
+    if (stepResult.action === "unchanged") {
+      if (stepResult.error) {
+        setSubmissionError(stepResult.error);
+        setCartFeedback(null);
+      }
+      return;
+    }
+
+    setSubmissionError(null);
+    if (stepResult.action === "remove") {
+      setCart((prev) => prev.filter((item) => item.id !== lineId));
+      return;
+    }
+
+    setCart((prev) =>
+      prev.map((item) =>
+        item.id !== lineId
+          ? item
+          : {
+              ...item,
+              quantity: stepResult.quantity,
+              unit_price: stepResult.unitPrice,
+              line_total: stepResult.lineTotal,
+            }
+      )
+    );
   };
 
   const handleRemoveLine = (lineId: string) => {
@@ -1033,6 +1028,24 @@ export default function AdminPosPage() {
           </div>
         )}
 
+        {/* ── CART ADDITION FEEDBACK ──────────────────────────────────────────── */}
+        {cartFeedback && !submissionError && (
+          <div
+            id="pos-cart-feedback-banner"
+            className="mb-4 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-start gap-2.5 animate-in fade-in duration-150"
+          >
+            <CheckCircle2 size={18} className="shrink-0 mt-0.5" />
+            <div className="text-xs flex-1 font-medium">{cartFeedback}</div>
+            <button
+              type="button"
+              onClick={() => setCartFeedback(null)}
+              className="text-emerald-700/70 dark:text-emerald-300/70 hover:text-emerald-800 p-0.5"
+            >
+              <X size={14} />
+            </button>
+          </div>
+        )}
+
         {/* ── COHESIVE 2-COLUMN WORKSPACE: 60% Catalog | 40% Checkout Terminal ─── */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start min-w-0">
           {/* ══════════════════════════════════════════════════════════════════════
@@ -1175,62 +1188,85 @@ export default function AdminPosPage() {
                 )}
 
                 {/* Quantity Stepper & Add Action */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-primary/20">
-                  <div className="flex items-center gap-2.5">
-                    <span className="text-xs font-medium text-muted-foreground">Quantity:</span>
-                    <div className="flex items-center border border-border rounded-lg bg-background shadow-xs">
+                {(() => {
+                  const selectedConfigVariant =
+                    activeProduct.has_variants && !activeProduct.has_package_allocations
+                      ? activeProduct.variants.find((v) => v.id === selectedVariantId) || null
+                      : null;
+                  const activeAvailableStock = resolvePosMaxStock(
+                    activeProduct,
+                    selectedConfigVariant
+                  );
+                  return (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-primary/20">
+                      <div className="flex flex-wrap items-center gap-2.5">
+                        <span className="text-xs font-medium text-muted-foreground">Quantity:</span>
+                        <div className="flex items-center border border-border rounded-lg bg-background shadow-xs">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHasBadQuantityInput(false);
+                              setAddQuantity((prev) =>
+                                stepPosConfigInputQuantity({
+                                  raw: prev,
+                                  delta: -1,
+                                  product: activeProduct,
+                                  variant: selectedConfigVariant,
+                                })
+                              );
+                            }}
+                            className="p-1.5 hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <Minus size={13} />
+                          </button>
+                          <input
+                            id="pos-custom-quantity-input"
+                            type="number"
+                            step={1}
+                            value={addQuantity}
+                            onWheel={(e) => e.currentTarget.blur()}
+                            onChange={(e) => {
+                              setHasBadQuantityInput(Boolean(e.target.validity?.badInput));
+                              setAddQuantity(e.target.value);
+                            }}
+                            className="w-20 px-1.5 text-center text-xs font-mono font-bold bg-transparent focus:outline-none text-foreground"
+                            aria-label="Custom quantity in pieces"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHasBadQuantityInput(false);
+                              setAddQuantity((prev) =>
+                                stepPosConfigInputQuantity({
+                                  raw: prev,
+                                  delta: 1,
+                                  product: activeProduct,
+                                  variant: selectedConfigVariant,
+                                })
+                              );
+                            }}
+                            className="p-1.5 hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <Plus size={13} />
+                          </button>
+                        </div>
+                        <span className="text-[11px] text-muted-foreground font-mono">
+                          Min MOQ: {activeProduct.moq || 1} pcs • Stock: {activeAvailableStock.toLocaleString()} pcs
+                          {activeProduct.has_package_allocations ? " • Package multiples" : ""}
+                        </span>
+                      </div>
+
                       <button
                         type="button"
-                        onClick={() =>
-                          setAddQuantity((prev) =>
-                            Math.max(
-                              activeProduct.moq || 1,
-                              prev - (activeProduct.moq > 1 ? activeProduct.moq : 1)
-                            )
-                          )
-                        }
-                        className="p-1.5 hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
+                        onClick={handleAddToCart}
+                        className="w-full sm:w-auto px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-xs hover:bg-primary/90 transition-all flex items-center justify-center gap-1.5 shadow-sm"
+                        id="btn-add-to-pos-cart"
                       >
-                        <Minus size={13} />
-                      </button>
-                      <input
-                        type="number"
-                        value={addQuantity}
-                        onChange={(e) => {
-                          const val = parseInt(e.target.value) || 1;
-                          setAddQuantity(val);
-                        }}
-                        className="w-14 text-center text-xs font-mono font-bold bg-transparent focus:outline-none text-foreground"
-                        min={activeProduct.moq || 1}
-                      />
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setAddQuantity((prev) =>
-                            prev + (activeProduct.moq > 1 ? activeProduct.moq : 1)
-                          )
-                        }
-                        className="p-1.5 hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors"
-                      >
-                        <Plus size={13} />
+                        <Plus size={14} /> Add to Cart
                       </button>
                     </div>
-                    {activeProduct.moq > 1 && (
-                      <span className="text-[10px] text-muted-foreground font-mono">
-                        (MOQ: {activeProduct.moq})
-                      </span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={handleAddToCart}
-                    className="w-full sm:w-auto px-4 py-2 bg-primary text-primary-foreground font-bold rounded-xl text-xs hover:bg-primary/90 transition-all flex items-center justify-center gap-1.5 shadow-sm"
-                    id="btn-add-to-pos-cart"
-                  >
-                    <Plus size={14} /> Add to Cart
-                  </button>
-                </div>
+                  );
+                })()}
               </div>
             )}
 
@@ -1602,7 +1638,7 @@ export default function AdminPosPage() {
                             >
                               <Minus size={11} />
                             </button>
-                            <span className="w-6 sm:w-7 text-center font-mono font-bold text-[11px] text-foreground">
+                            <span className="min-w-8 sm:min-w-10 px-1 text-center font-mono font-bold text-[11px] text-foreground">
                               {item.quantity}
                             </span>
                             <button
@@ -1614,7 +1650,7 @@ export default function AdminPosPage() {
                             </button>
                           </div>
 
-                          <span className="font-mono font-bold text-foreground w-12 sm:w-14 text-right">
+                          <span className="font-mono font-bold text-foreground min-w-16 sm:min-w-20 text-right">
                             ${Number(item.line_total).toFixed(2)}
                           </span>
 

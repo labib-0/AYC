@@ -295,6 +295,10 @@ class AdminPosSaleService
                 'selected_warehouse_stock' => $totalStock,
                 'is_sold_out' => $isSoldOut,
                 'unit_price' => (float) ($product->wholesale_price ?? $product->getEffectiveCustomerPrice() ?? 0),
+                'bulk_pricing_enabled' => (bool) $product->bulk_pricing_enabled,
+                'bulk_threshold' => $product->bulk_threshold !== null ? (int) $product->bulk_threshold : null,
+                'bulk_price' => $product->bulk_price !== null ? (float) $product->bulk_price : null,
+                'full_stock_price' => $product->full_stock_price !== null ? (float) $product->full_stock_price : null,
                 'pricing_tiers' => $product->pricingTiers->map(fn($t) => [
                     'min_quantity' => (int) $t->min_quantity,
                     'max_quantity' => $t->max_quantity ? (int) $t->max_quantity : null,
@@ -372,7 +376,8 @@ class AdminPosSaleService
             shippingCostOverride: $shippingCost ?? 0.00,
             user: $customer,
             manualDiscount: $manualDiscount,
-            taxAmountOverride: $taxAmount
+            taxAmountOverride: $taxAmount,
+            quantityPolicy: OrderCalculationService::QUANTITY_POLICY_ADMIN_POS_CUSTOM
         );
 
         $cleanLines = array_map(function ($line) {
@@ -579,7 +584,8 @@ class AdminPosSaleService
                     shippingCostOverride: $shippingCost,
                     user: $customer,
                     manualDiscount: $manualDiscount,
-                    taxAmountOverride: $taxAmount
+                    taxAmountOverride: $taxAmount,
+                    quantityPolicy: OrderCalculationService::QUANTITY_POLICY_ADMIN_POS_CUSTOM
                 );
 
                 $totalAmount = (float) $calc['total_amount'];
@@ -671,6 +677,8 @@ class AdminPosSaleService
                 }
 
                 // 2. Strict Inventory Re-Validation & Locking (pessimistic lock)
+                $lockedProductTotals = [];
+                $lockedVariantTotals = [];
 
                 foreach ($calc['lines'] as $line) {
                     $product = Product::where('id', $line['product_id'])->lockForUpdate()->first();
@@ -685,33 +693,40 @@ class AdminPosSaleService
                             $vId = $lv['variant']->id;
                             $vLocked = ProductVariant::where('id', $vId)->lockForUpdate()->first();
                             $needed = (int) $lv['deduct_qty'];
-                            if (!$vLocked || (int) $vLocked->stock < $needed) {
+                            $cumulativeVariantNeeded = ($lockedVariantTotals[$vId] ?? 0) + $needed;
+                            if (!$vLocked || (int) $vLocked->stock < $cumulativeVariantNeeded) {
                                 $avail = $vLocked ? (int) $vLocked->stock : 0;
                                 throw ValidationException::withMessages([
-                                    'stock' => "Insufficient stock for '{$line['product_name']}' ({$vLocked?->size} / {$vLocked?->color}). Available: {$avail}, Requested: {$needed}."
+                                    'stock' => "Insufficient stock for '{$line['product_name']}' ({$vLocked?->size} / {$vLocked?->color}). Available: {$avail}, Requested: {$cumulativeVariantNeeded}."
                                 ]);
                             }
+                            $lockedVariantTotals[$vId] = $cumulativeVariantNeeded;
                         }
                     } else {
                         // Product level or standalone variant
                         if (!empty($line['product_variant_id'])) {
-                            $vLocked = ProductVariant::where('id', $line['product_variant_id'])->lockForUpdate()->first();
+                            $vId = (int) $line['product_variant_id'];
+                            $vLocked = ProductVariant::where('id', $vId)->lockForUpdate()->first();
                             $needed = (int) $line['quantity'];
-                            if (!$vLocked || (int) $vLocked->stock < $needed) {
+                            $cumulativeVariantNeeded = ($lockedVariantTotals[$vId] ?? 0) + $needed;
+                            if (!$vLocked || (int) $vLocked->stock < $cumulativeVariantNeeded) {
                                 $avail = $vLocked ? (int) $vLocked->stock : 0;
                                 throw ValidationException::withMessages([
-                                    'stock' => "Insufficient stock for '{$line['product_name']}' ({$vLocked?->size}). Available: {$avail}, Requested: {$needed}."
+                                    'stock' => "Insufficient stock for '{$line['product_name']}' ({$vLocked?->size}). Available: {$avail}, Requested: {$cumulativeVariantNeeded}."
                                 ]);
                             }
+                            $lockedVariantTotals[$vId] = $cumulativeVariantNeeded;
                         } else {
                             // Variantless product
                             $needed = (int) $line['quantity'];
-                            if ((int) $product->stock < $needed) {
+                            $cumulativeProductNeeded = ($lockedProductTotals[$product->id] ?? 0) + $needed;
+                            if ((int) $product->stock < $cumulativeProductNeeded) {
                                 $avail = (int) $product->stock;
                                 throw ValidationException::withMessages([
-                                    'stock' => "Insufficient stock for '{$line['product_name']}'. Available: {$avail}, Requested: {$needed}."
+                                    'stock' => "Insufficient stock for '{$line['product_name']}'. Available: {$avail}, Requested: {$cumulativeProductNeeded}."
                                 ]);
                             }
+                            $lockedProductTotals[$product->id] = $cumulativeProductNeeded;
                         }
                     }
                 }

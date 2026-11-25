@@ -55,6 +55,10 @@ export interface PosProduct {
   selected_warehouse_stock?: number | null;
   is_sold_out: boolean;
   unit_price: number;
+  bulk_pricing_enabled?: boolean;
+  bulk_threshold?: number | null;
+  bulk_price?: number | null;
+  full_stock_price?: number | null;
   pricing_tiers: PosPricingTier[];
   variants: PosVariant[];
   warehouse_breakdown: PosWarehouseStock[];

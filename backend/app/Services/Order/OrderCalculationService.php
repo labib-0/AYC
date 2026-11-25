@@ -11,6 +11,9 @@ use InvalidArgumentException;
 
 class OrderCalculationService
 {
+    public const QUANTITY_POLICY_STOREFRONT_WHOLESALE = 'storefront_wholesale';
+    public const QUANTITY_POLICY_ADMIN_POS_CUSTOM = 'admin_pos_custom';
+
     /**
      * Authoritatively calculate line items, discounts, shipping, taxes, and totals.
      *
@@ -24,6 +27,7 @@ class OrderCalculationService
      * @param User|null $user Authenticated customer or admin
      * @param array|null $manualDiscount Manual discount payload
      * @param float|null $taxAmountOverride Explicit tax amount override (e.g. from POS manual entry)
+     * @param string $quantityPolicy Internal quantity enforcement policy (never trusted from HTTP requests)
      * @return array
      *
      * @throws InvalidArgumentException
@@ -38,8 +42,16 @@ class OrderCalculationService
         float $otherCharges = 0.0,
         ?User $user = null,
         ?array $manualDiscount = null,
-        ?float $taxAmountOverride = null
+        ?float $taxAmountOverride = null,
+        string $quantityPolicy = self::QUANTITY_POLICY_STOREFRONT_WHOLESALE
     ): array {
+        if (!in_array($quantityPolicy, [
+            self::QUANTITY_POLICY_STOREFRONT_WHOLESALE,
+            self::QUANTITY_POLICY_ADMIN_POS_CUSTOM,
+        ], true)) {
+            throw new InvalidArgumentException("Unsupported quantity policy '{$quantityPolicy}'.");
+        }
+
         if (empty($itemsInput)) {
             throw new InvalidArgumentException('Order items cannot be empty.');
         }
@@ -47,17 +59,28 @@ class OrderCalculationService
         $validatedLines = [];
         $subtotal = 0.0;
         $totalQuantity = 0;
+        $requestedProductTotals = [];
+        $requestedVariantTotals = [];
 
         foreach ($itemsInput as $item) {
             $productId = $item['product_id'] ?? $item['productId'] ?? null;
             $variantId = $item['variant_id'] ?? $item['variantId'] ?? $item['product_variant_id'] ?? null;
             $size = trim((string) ($item['size'] ?? ''));
-            $quantity = (int) ($item['quantity'] ?? 1);
+            $rawQuantity = $item['quantity'] ?? 1;
             $pricingMode = $item['pricing_mode'] ?? $item['pricingMode'] ?? null;
 
             if (!$productId) {
                 throw new InvalidArgumentException('Product ID is required for all order lines.');
             }
+
+            $isWholeNumber = is_int($rawQuantity)
+                || (is_float($rawQuantity) && is_finite($rawQuantity) && floor($rawQuantity) === $rawQuantity)
+                || (is_string($rawQuantity) && ctype_digit(trim($rawQuantity)));
+            if (!$isWholeNumber) {
+                throw new InvalidArgumentException("Quantity must be a positive whole number for product ID {$productId}.");
+            }
+
+            $quantity = (int) $rawQuantity;
 
             if ($quantity <= 0) {
                 throw new InvalidArgumentException("Quantity must be greater than zero for product ID {$productId}.");
@@ -81,24 +104,10 @@ class OrderCalculationService
                 ? (int) $product->variants->sum('stock')
                 : (int) ($product->stock ?? $product->getTotalAvailableStock());
 
-            // 1. Server-Side MOQ and Increment Enforcement
-            $isFullStock = ($pricingMode === 'full_stock');
-            if ($isFullStock) {
-                if ($quantity > $totalStock) {
-                    throw new InvalidArgumentException("Requested quantity ({$quantity} pcs) exceeds available stock ({$totalStock} pcs) for '{$product->name}'.");
-                }
-            } else {
-                if ($product->moq > 1) {
-                    if ($quantity < $product->moq) {
-                        throw new InvalidArgumentException("Minimum order quantity (MOQ) for '{$product->name}' is {$product->moq} pcs.");
-                    }
-                    if ($quantity % $product->moq !== 0) {
-                        throw new InvalidArgumentException("Quantity for '{$product->name}' must be an exact multiple of the MOQ ({$product->moq} pcs).");
-                    }
-                }
-            }
-
             $hasAllocations = $product->packageAllocations->isNotEmpty();
+
+            // 1. Server-Side MOQ and Increment Enforcement (scoped by internal quantity policy)
+            $this->validateLineQuantity($product, $quantity, $pricingMode, $totalStock, $hasAllocations, $quantityPolicy);
 
             // 2. Reject individual variant purchasing for package-assorted products
             if ($hasAllocations && ($variantId || (!empty($size) && !in_array($size, ['Assorted', 'Standard Assorted', 'Universal Package'])))) {
@@ -140,10 +149,13 @@ class OrderCalculationService
                     }
                 }
             } else {
-                // Fallback for legacy products without package allocations
-                if ($quantity > $totalStock) {
-                    throw new InvalidArgumentException("Insufficient stock for '{$product->name}' (Requested: {$quantity}, Available: {$totalStock}).");
+                // Standard product or individual variant stock check (single & cumulative across lines)
+                $cumulativeProductQty = ($requestedProductTotals[$product->id] ?? 0) + $quantity;
+                if ($cumulativeProductQty > $totalStock) {
+                    throw new InvalidArgumentException("Insufficient stock for '{$product->name}' (Requested: {$cumulativeProductQty}, Available: {$totalStock}).");
                 }
+                $requestedProductTotals[$product->id] = $cumulativeProductQty;
+
                 if ($variantId) {
                     $variant = $product->variants->firstWhere('id', (int) $variantId);
                 }
@@ -155,9 +167,12 @@ class OrderCalculationService
                 }
 
                 if ($variant) {
-                    if ($variant->stock < $quantity) {
-                        throw new InvalidArgumentException("Insufficient stock for '{$product->name}' size {$size} (Requested: {$quantity}, Available: {$variant->stock}).");
+                    $cumulativeVariantQty = ($requestedVariantTotals[$variant->id] ?? 0) + $quantity;
+                    if ($variant->stock < $cumulativeVariantQty) {
+                        $variantSizeLabel = $size ?: ($variant->size ?? $variant->title ?? 'Selected');
+                        throw new InvalidArgumentException("Insufficient stock for '{$product->name}' size {$variantSizeLabel} (Requested: {$cumulativeVariantQty}, Available: {$variant->stock}).");
                     }
+                    $requestedVariantTotals[$variant->id] = $cumulativeVariantQty;
                     $lockedVariants[] = [
                         'variant' => $variant,
                         'deduct_qty' => $quantity,
@@ -457,5 +472,44 @@ class OrderCalculationService
             'shipping_cost' => round($shipping, 2),
             'total_amount' => round($taxCalc['net_merchandise_value'] + $taxCalc['tax_amount'] + $shipping, 2),
         ];
+    }
+
+    /**
+     * Validate line-level minimum order quantity and step increment rules according to context policy.
+     */
+    private function validateLineQuantity(
+        Product $product,
+        int $quantity,
+        ?string $pricingMode,
+        int $totalStock,
+        bool $hasAllocations,
+        string $quantityPolicy
+    ): void {
+        $isFullStock = ($pricingMode === 'full_stock');
+        if ($isFullStock) {
+            if ($quantity > $totalStock) {
+                throw new InvalidArgumentException("Requested quantity ({$quantity} pcs) exceeds available stock ({$totalStock} pcs) for '{$product->name}'.");
+            }
+            return;
+        }
+
+        if ($product->moq > 1 && $quantity < $product->moq) {
+            throw new InvalidArgumentException("Minimum order quantity (MOQ) for '{$product->name}' is {$product->moq} pcs.");
+        }
+
+        // Storefront wholesale and package-assorted items require exact MOQ/package multiples.
+        if ($quantityPolicy === self::QUANTITY_POLICY_STOREFRONT_WHOLESALE || $hasAllocations) {
+            $requiredMultiple = $hasAllocations
+                ? max(1, (int) $product->getPackageUnits())
+                : (int) $product->moq;
+
+            if ($requiredMultiple > 1 && $quantity % $requiredMultiple !== 0) {
+                if ((int) $product->moq === $requiredMultiple || !$hasAllocations) {
+                    throw new InvalidArgumentException("Quantity for '{$product->name}' must be an exact multiple of the MOQ ({$requiredMultiple} pcs).");
+                }
+
+                throw new InvalidArgumentException("Quantity for '{$product->name}' must be an exact multiple of the package assortment ({$requiredMultiple} pcs).");
+            }
+        }
     }
 }
