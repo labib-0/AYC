@@ -757,8 +757,12 @@ function AdminProductsContent() {
       await togglePublishStatus(product.id, newStatus);
       addToast("success", `Product ${newStatus === "published" ? "published" : "unpublished"}.`);
       await Promise.all([loadProducts(), loadGlobalMetrics()]);
-    } catch {
-      addToast("error", "Failed to update product status.");
+    } catch (err: any) {
+      const msg =
+        err?.data?.message ||
+        err?.message ||
+        "Failed to update product status.";
+      addToast("error", msg);
     }
   };
 
@@ -844,18 +848,32 @@ function AdminProductsContent() {
   const handleBulkPublish = async () => {
     const ids = Array.from(selectedIds);
     let successCount = 0;
+    let failedCount = 0;
+    let firstErrorMessage = "";
     for (const id of ids) {
       try {
         await togglePublishStatus(id, "published");
         successCount++;
-      } catch {
-        // Continue with rest
+      } catch (err: any) {
+        failedCount++;
+        if (!firstErrorMessage) {
+          firstErrorMessage = err?.data?.message || err?.message || "Missing required packaging configuration.";
+        }
       }
     }
-    addToast(
-      "success",
-      `${successCount} product${successCount !== 1 ? "s" : ""} published.`
-    );
+    if (failedCount > 0 && successCount === 0) {
+      addToast("error", `Blocked ${failedCount} product${failedCount !== 1 ? "s" : ""}: ${firstErrorMessage}`);
+    } else if (failedCount > 0) {
+      addToast(
+        "error",
+        `Published ${successCount} product${successCount !== 1 ? "s" : ""}; ${failedCount} stayed in Draft (${firstErrorMessage}).`
+      );
+    } else {
+      addToast(
+        "success",
+        `${successCount} product${successCount !== 1 ? "s" : ""} published.`
+      );
+    }
     setSelectedIds(new Set());
     await Promise.all([loadProducts(), loadGlobalMetrics()]);
   };

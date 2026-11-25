@@ -146,7 +146,7 @@ class WeightBasedShippingService
     public function defaultCarrierLabel(string $mode): string
     {
         return match ($mode) {
-            self::MODE_DOOR_TO_DOOR => 'AYAAN CLOTHING Door-to-Door Air Freight',
+            self::MODE_DOOR_TO_DOOR => 'Aramex / UPS (Export Operations Assigned)',
             self::MODE_FOB => 'Buyer Designated Freight Forwarder (FOB)',
             self::MODE_ARAMEX => 'Aramex',
             self::MODE_POS_HANDOVER => 'POS Direct',
@@ -376,11 +376,11 @@ class WeightBasedShippingService
         if ($mode === self::MODE_DOOR_TO_DOOR) {
             if (! $weightEnabled) {
                 $isAvailable = false;
-                $errorMessage = 'Door-to-Door weight-based shipping is currently disabled. Please choose FOB or Discuss Directly.';
+                $errorMessage = 'Door-to-Door weight-based shipping is currently disabled. Please choose Discuss Directly.';
             } elseif ($hasMissingWeights) {
                 $isAvailable = false;
                 $names = implode(', ', array_unique(array_map(fn ($m) => (string) $m['product_name'], $missingProducts)));
-                $errorMessage = "Door-to-Door weight-based shipping is unavailable because product weight is not configured for: {$names}. Please choose FOB or Discuss Directly.";
+                $errorMessage = "Door-to-Door weight-based shipping is unavailable because product weight is not configured for: {$names}. Please choose Discuss Directly.";
             } else {
                 $appliedRate = $ratePerKg;
                 $shippingCost = round(($totalWeightKg ?? 0.0) * $ratePerKg, 2);
@@ -488,7 +488,6 @@ class WeightBasedShippingService
         float $taxAmount = 0.0
     ): array {
         $doorToDoor = $this->calculateOrderShipping($lines, self::MODE_DOOR_TO_DOOR);
-        $fob = $this->calculateOrderShipping($lines, self::MODE_FOB);
         $discussDirectly = $this->calculateOrderShipping($lines, self::MODE_DISCUSS_DIRECTLY);
 
         $netGoods = max(0.0, round($goodsValue - $discountAmount, 2));
@@ -516,7 +515,8 @@ class WeightBasedShippingService
                 'door_to_door' => [
                     'available' => (bool) $doorToDoor['is_available'],
                     'delivery_mode' => self::MODE_DOOR_TO_DOOR,
-                    'label' => 'Door-to-Door Delivery',
+                    'label' => 'DOOR TO DOOR',
+                    'description' => 'Delivered to your destination through Aramex or UPS. Shipping charges are calculated based on the configured shipment weight.',
                     'shipping_cost' => $doorCost,
                     'total_payable' => $doorTotal,
                     'shipping_per_piece' => $shippingPerPiece,
@@ -527,25 +527,15 @@ class WeightBasedShippingService
                     'error_message' => $doorToDoor['error_message'],
                     'missing_weight_products' => $doorToDoor['missing_weight_products'],
                 ],
-                'fob' => [
-                    'available' => true,
-                    'delivery_mode' => self::MODE_FOB,
-                    'label' => 'FOB (Buyer Arranges Shipping)',
-                    'shipping_cost' => 0.00,
-                    'total_payable' => $basePayable,
-                    'shipping_included_in_payable' => false,
-                    'total_weight_kg' => $fob['total_weight_kg'],
-                    'description' => 'Free On Board — you arrange freight with your designated forwarder; AYC adds $0.00 shipping.',
-                ],
                 'discuss_directly' => [
                     'available' => true,
                     'delivery_mode' => self::MODE_DISCUSS_DIRECTLY,
-                    'label' => 'Discuss Directly',
+                    'label' => 'DISCUSS DIRECTLY',
                     'shipping_cost' => 0.00,
                     'total_payable' => $basePayable,
                     'shipping_included_in_payable' => false,
                     'total_weight_kg' => $discussDirectly['total_weight_kg'],
-                    'description' => 'Freight coordinated directly with AYAAN CLOTHING Export Team; checkout excludes shipping cost.',
+                    'description' => 'Our export team will discuss shipping arrangements and freight charges with you after your order is placed.',
                 ],
             ],
         ];

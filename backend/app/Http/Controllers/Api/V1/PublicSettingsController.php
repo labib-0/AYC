@@ -123,12 +123,18 @@ class PublicSettingsController extends Controller
             $shippingRatePerKgUsd = SystemSetting::getShippingRatePerKgUsd();
             $weightShippingEnabled = SystemSetting::isWeightShippingEnabled();
             $aramexEnabled = SystemSetting::isAramexEnabled();
+            $packagingDefaults = SystemSetting::getPackagingDefaults();
 
             return [
                 'site_title' => $siteTitle,
                 'shipping_rate_per_kg_usd' => $shippingRatePerKgUsd,
                 'weight_shipping_enabled' => $weightShippingEnabled,
                 'aramex_enabled' => $aramexEnabled,
+                'packaging_defaults' => $packagingDefaults,
+                'default_carton_length_cm' => $packagingDefaults['default_carton_length_cm'],
+                'default_carton_width_cm' => $packagingDefaults['default_carton_width_cm'],
+                'default_carton_height_cm' => $packagingDefaults['default_carton_height_cm'],
+                'default_carton_dimension_unit' => $packagingDefaults['default_carton_dimension_unit'],
                 'company_name' => SystemSetting::get('company_name', $siteTitle),
                 'footer_description' => SystemSetting::get('footer_description', 'Ready-made Garments Manufacturer & Exporter. Serving international retail chains and corporate apparel importers with export-grade ready-made garments.'),
                 'public_email' => SystemSetting::get('business_email', 'export@ayaanclothing.com'),

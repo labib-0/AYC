@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api\V1;
 
 use App\Models\Product;
+use App\Services\Catalog\ProductPackagingValidationService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -248,8 +249,8 @@ class ProductResource extends JsonResource
                     'carton_width' => (float) $p->carton_width,
                     'carton_height' => (float) $p->carton_height,
                     'dimension_unit' => $p->dimension_unit ?: 'cm',
-                    'gross_weight' => (float) $p->gross_weight,          // per carton
-                    'total_gross_weight' => round((float) $p->gross_weight * (int) $p->carton_count, 2), // total
+                    'gross_weight' => $p->gross_weight !== null ? (float) $p->gross_weight : null,
+                    'total_gross_weight' => $p->gross_weight !== null ? round((float) $p->gross_weight * (int) $p->carton_count, 2) : null,
                     'net_weight' => $p->net_weight !== null ? (float) $p->net_weight : null,
                     'weight_unit' => $p->weight_unit ?: 'kg',
                     'total_cbm' => $p->calculateTotalCbm(),
@@ -262,6 +263,13 @@ class ProductResource extends JsonResource
             'weight_grams' => $this->weight_grams !== null ? (int) $this->weight_grams : null,
             'effective_unit_weight_kg' => app(\App\Services\Shipping\WeightBasedShippingService::class)
                 ->resolveProductUnitWeight($this->resource)['unit_weight_kg'],
+            ...($packagingEval = app(ProductPackagingValidationService::class)->evaluate($this->resource)) ? [
+                'is_packaging_complete' => $packagingEval['valid'],
+                'isPackagingComplete' => $packagingEval['valid'],
+                'packaging_missing_fields' => $packagingEval['missing_fields'],
+                'packagingMissingFields' => $packagingEval['missing_fields'],
+                'packaging_summary' => $packagingEval['summary'],
+            ] : [],
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ], $isAdmin ? [

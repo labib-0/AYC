@@ -625,13 +625,13 @@ export default function CartPage() {
                     <div>
                       <span>Door-to-Door Est.</span>
                       <span className="block text-[10px] text-muted-foreground/80">
-                        @ ${selectedShippingEstimate.ratePerKgUsd.toFixed(2)}/kg (or FOB / Discuss at checkout)
+                        @ ${selectedShippingEstimate.ratePerKgUsd.toFixed(2)}/kg (or Discuss Directly at checkout)
                       </span>
                     </div>
                     <span className="font-semibold text-foreground tabular-nums text-right">
                       {selectedShippingEstimate.isAvailable && selectedShippingEstimate.shippingCost !== null
                         ? formatPrice(selectedShippingEstimate.shippingCost)
-                        : "Select FOB / Discuss"}
+                        : "Select Discuss Directly"}
                     </span>
                   </div>
 
@@ -641,7 +641,7 @@ export default function CartPage() {
                       <strong>
                         {selectedShippingEstimate.missingWeightProducts.map((m) => m.productName).join(", ")}
                       </strong>
-                      . Choose FOB or Discuss Directly at checkout.
+                      . Choose Discuss Directly at checkout.
                     </div>
                   )}
 

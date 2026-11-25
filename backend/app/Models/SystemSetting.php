@@ -55,6 +55,10 @@ class SystemSetting extends Model
     }
 
     public const DEFAULT_SHIPPING_RATE_PER_KG_USD = 12.00;
+    public const DEFAULT_CARTON_LENGTH_CM = 60.00;
+    public const DEFAULT_CARTON_WIDTH_CM = 40.00;
+    public const DEFAULT_CARTON_HEIGHT_CM = 30.00;
+    public const DEFAULT_CARTON_DIMENSION_UNIT = 'cm';
 
     /**
      * Check whether Aramex shipping is currently enabled.
@@ -63,6 +67,76 @@ class SystemSetting extends Model
     public static function isAramexEnabled(): bool
     {
         return (bool) static::get('aramex_enabled', false);
+    }
+
+    /**
+     * Get global default master carton length (cm by default, initially 60 cm).
+     */
+    public static function getDefaultCartonLengthCm(): float
+    {
+        $raw = static::get('default_carton_length_cm', self::DEFAULT_CARTON_LENGTH_CM);
+        if (! is_numeric($raw)) {
+            return self::DEFAULT_CARTON_LENGTH_CM;
+        }
+        $val = (float) $raw;
+        return (is_finite($val) && $val > 0) ? round($val, 2) : self::DEFAULT_CARTON_LENGTH_CM;
+    }
+
+    /**
+     * Get global default master carton width (cm by default, initially 40 cm).
+     */
+    public static function getDefaultCartonWidthCm(): float
+    {
+        $raw = static::get('default_carton_width_cm', self::DEFAULT_CARTON_WIDTH_CM);
+        if (! is_numeric($raw)) {
+            return self::DEFAULT_CARTON_WIDTH_CM;
+        }
+        $val = (float) $raw;
+        return (is_finite($val) && $val > 0) ? round($val, 2) : self::DEFAULT_CARTON_WIDTH_CM;
+    }
+
+    /**
+     * Get global default master carton height (cm by default, initially 30 cm).
+     */
+    public static function getDefaultCartonHeightCm(): float
+    {
+        $raw = static::get('default_carton_height_cm', self::DEFAULT_CARTON_HEIGHT_CM);
+        if (! is_numeric($raw)) {
+            return self::DEFAULT_CARTON_HEIGHT_CM;
+        }
+        $val = (float) $raw;
+        return (is_finite($val) && $val > 0) ? round($val, 2) : self::DEFAULT_CARTON_HEIGHT_CM;
+    }
+
+    /**
+     * Get global default master carton dimension unit ('cm' or 'in').
+     */
+    public static function getDefaultCartonDimensionUnit(): string
+    {
+        $raw = strtolower(trim((string) static::get('default_carton_dimension_unit', self::DEFAULT_CARTON_DIMENSION_UNIT)));
+        return in_array($raw, ['cm', 'in'], true) ? $raw : self::DEFAULT_CARTON_DIMENSION_UNIT;
+    }
+
+    /**
+     * Return structured global master carton packaging defaults.
+     */
+    public static function getPackagingDefaults(): array
+    {
+        $length = static::getDefaultCartonLengthCm();
+        $width = static::getDefaultCartonWidthCm();
+        $height = static::getDefaultCartonHeightCm();
+        $unit = static::getDefaultCartonDimensionUnit();
+
+        return [
+            'default_carton_length_cm' => $length,
+            'default_carton_width_cm' => $width,
+            'default_carton_height_cm' => $height,
+            'default_carton_dimension_unit' => $unit,
+            'carton_length' => $length,
+            'carton_width' => $width,
+            'carton_height' => $height,
+            'dimension_unit' => $unit,
+        ];
     }
 
     /**

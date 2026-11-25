@@ -46,7 +46,7 @@ Direct `information_schema` / `pg_catalog` introspection on `ayaan_production` (
 - `legal` (1): `reg_number`
 - `security` (5): `bangladesh_storefront_block_enabled`, `bangladesh_storefront_blocked`, `geoip_db_last_attempt_at`, `geoip_db_last_error`, `geoip_db_last_error_at`
 - `seo` (10): `google_search_console_verification`, `google_tag_body_code`, `google_tag_head_code`, `seo_canonical_domain`, `seo_meta_description`, `seo_meta_title`, `seo_og_description`, `seo_og_image`, `seo_og_title`, `seo_robots_index`
-- `shipping` (3): `aramex_enabled`, `shipping_rate_per_kg_usd`, `weight_shipping_enabled`
+- `shipping` (7): `aramex_enabled`, `default_carton_dimension_unit`, `default_carton_height_cm`, `default_carton_length_cm`, `default_carton_width_cm`, `shipping_rate_per_kg_usd`, `weight_shipping_enabled`
 
 ### 2.1 `contracts/schema.sql` Table & Column Drift Enumeration (`4` Missing Tables, `32` Drifted Tables) — `[CONFIRMED]`
 
@@ -253,7 +253,7 @@ All timestamps unless noted are `timestamp(0) without time zone` in `UTC`. `bigi
 - **FKs & Indexes**: `product_id, product_variant_id CASCADE`; PK, UNIQUE `pkg_alloc_prod_pkg_color_size_unique (product_id, package_name, color, size)`.
 
 #### 23. `product_shipping_package_profiles` (`backend/app/Models/ProductShippingPackageProfile.php`)
-- **Columns (16)**: `id` (`bigint PK`), `product_id` (`bigint NOT NULL`), `package_quantity` (`integer NOT NULL`), `quantity_max` (`integer NULL`), `carton_count` (`integer NOT NULL DEFAULT 1`), `carton_length` (`numeric(10,2) NOT NULL`), `carton_width` (`numeric(10,2) NOT NULL`), `carton_height` (`numeric(10,2) NOT NULL`), `dimension_unit` (`varchar(10) NOT NULL DEFAULT 'cm'`), `gross_weight` (`numeric(10,2) NOT NULL`), `net_weight` (`numeric(10,2) NULL`), `weight_unit` (`varchar(10) NOT NULL DEFAULT 'kg'`), `notes` (`varchar(255) NULL`), `is_active` (`boolean NOT NULL DEFAULT true`), `created_at`, `updated_at`.
+- **Columns (16)**: `id` (`bigint PK`), `product_id` (`bigint NOT NULL`), `package_quantity` (`integer NOT NULL`), `quantity_max` (`integer NULL`), `carton_count` (`integer NOT NULL DEFAULT 1`), `carton_length` (`numeric(10,2) NOT NULL`), `carton_width` (`numeric(10,2) NOT NULL`), `carton_height` (`numeric(10,2) NOT NULL`), `dimension_unit` (`varchar(10) NOT NULL DEFAULT 'cm'`), `gross_weight` (`numeric(10,2) NULL` via `2026_11_26_000001`), `net_weight` (`numeric(10,2) NULL`), `weight_unit` (`varchar(10) NOT NULL DEFAULT 'kg'`), `notes` (`varchar(255) NULL`), `is_active` (`boolean NOT NULL DEFAULT true`), `created_at`, `updated_at`.
 - **FKs & Indexes**: `product_id -> products CASCADE`; PK, `(product_id, is_active)`, `(product_id, package_quantity)`.
 
 #### 24. `product_offer_sheets` (`backend/app/Models/ProductOfferSheet.php`)

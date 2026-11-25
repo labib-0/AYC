@@ -931,6 +931,50 @@ export class AdminOrderService {
     };
   }
 
+  /**
+   * Operations-internal carrier assignment (e.g. Aramex or UPS) for Door-to-Door orders
+   * without altering customer-facing payable shipping charges.
+   */
+  async updateCarrier(
+    id: number | string,
+    data: {
+      carrier: string;
+      tracking_number?: string;
+      notes?: string;
+    }
+  ): Promise<{
+    order: OrderRecord;
+    carrier?: string;
+    tracking_number?: string | null;
+    message?: string;
+  }> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.patch<any>(`/admin/orders/${id}/carrier`, data);
+      const payload = res?.data || res;
+      return {
+        order: (payload.order || payload) as OrderRecord,
+        carrier: payload.carrier,
+        tracking_number: payload.tracking_number,
+        message: res?.message || payload?.message || "Carrier updated successfully.",
+      };
+    }
+
+    const order = mockStore.getOrderById(String(id));
+    if (!order) throw new Error("Order not found");
+    order.carrier = data.carrier;
+    if (data.tracking_number !== undefined) {
+      order.tracking_number = data.tracking_number || undefined;
+    }
+    mockStore.saveOrder(order);
+
+    return {
+      order,
+      carrier: order.carrier,
+      tracking_number: order.tracking_number || null,
+      message: `Delivery carrier updated to ${data.carrier}.`,
+    };
+  }
+
   async markOrderHandedOver(
     id: number | string,
     note?: string

@@ -113,8 +113,12 @@ class PackageCalculatorService
 
     /**
      * Validate an array of package profiles for consistency, bounds, and duplicates/overlaps.
+     *
+     * @param  array<int, array<string, mixed>>  $profiles
+     * @param  bool  $allowNullGrossWeight  When true, gross_weight may be null/omitted (e.g. when product unit_weight_kg supplies weight),
+     *                                      though any explicitly supplied numeric gross_weight must still be > 0.
      */
-    public static function validateProfilesList(array $profiles): void
+    public static function validateProfilesList(array $profiles, bool $allowNullGrossWeight = false): void
     {
         $seenExactQuantities = [];
         $ranges = [];
@@ -126,12 +130,19 @@ class PackageCalculatorService
             $qtyMax = isset($profile['quantity_max']) && $profile['quantity_max'] !== null 
                 ? (int) $profile['quantity_max'] 
                 : null;
-            $cartonCount = (int) ($profile['carton_count'] ?? 1);
+            $rawCartonCount = $profile['carton_count'] ?? 1;
+            if (!is_numeric($rawCartonCount) || (float) $rawCartonCount !== (float) (int) $rawCartonCount || (int) $rawCartonCount < 1) {
+                throw new InvalidArgumentException("Package profile #{$rowNum}: Carton count must be a positive integer of at least 1");
+            }
+            $cartonCount = (int) $rawCartonCount;
             $length = (float) ($profile['carton_length'] ?? 0);
             $width = (float) ($profile['carton_width'] ?? 0);
             $height = (float) ($profile['carton_height'] ?? 0);
             $dimUnit = strtolower(trim($profile['dimension_unit'] ?? 'cm'));
-            $grossWeight = (float) ($profile['gross_weight'] ?? 0);
+            $hasGrossWeightValue = array_key_exists('gross_weight', $profile)
+                && $profile['gross_weight'] !== null
+                && $profile['gross_weight'] !== '';
+            $grossWeight = $hasGrossWeightValue ? (float) $profile['gross_weight'] : null;
             $netWeight = isset($profile['net_weight']) && $profile['net_weight'] !== null 
                 ? (float) $profile['net_weight'] 
                 : null;
@@ -143,10 +154,6 @@ class PackageCalculatorService
 
             if ($qtyMax !== null && $qtyMax < $qtyMin) {
                 throw new InvalidArgumentException("Package profile #{$rowNum}: Maximum quantity ({$qtyMax}) cannot be less than minimum quantity ({$qtyMin})");
-            }
-
-            if ($cartonCount < 1) {
-                throw new InvalidArgumentException("Package profile #{$rowNum}: Carton count must be at least 1");
             }
 
             if ($cartonCount > $qtyMin) {
@@ -161,7 +168,11 @@ class PackageCalculatorService
                 throw new InvalidArgumentException("Package profile #{$rowNum}: Invalid dimension unit '{$dimUnit}'. Allowed: " . implode(', ', self::VALID_DIMENSION_UNITS));
             }
 
-            if ($grossWeight <= 0) {
+            if (!$hasGrossWeightValue) {
+                if (!$allowNullGrossWeight) {
+                    throw new InvalidArgumentException("Package profile #{$rowNum}: Gross weight must be greater than 0");
+                }
+            } elseif ($grossWeight <= 0) {
                 throw new InvalidArgumentException("Package profile #{$rowNum}: Gross weight must be greater than 0");
             }
 
@@ -169,7 +180,7 @@ class PackageCalculatorService
                 if ($netWeight <= 0) {
                     throw new InvalidArgumentException("Package profile #{$rowNum}: Net weight must be greater than 0 if provided");
                 }
-                if ($netWeight > $grossWeight) {
+                if ($grossWeight !== null && $netWeight > $grossWeight) {
                     throw new InvalidArgumentException("Package profile #{$rowNum}: Net weight ({$netWeight}) cannot exceed gross weight ({$grossWeight})");
                 }
             }

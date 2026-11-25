@@ -126,30 +126,42 @@ class CreateOrderRequest extends FormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
-            $method = strtoupper((string) ($this->input('shipping_method') ?? ''));
-            $carrier = strtoupper((string) ($this->input('carrier') ?? ''));
-            if ((str_contains($method, 'ARAMEX') || str_contains($carrier, 'ARAMEX')) && !\App\Models\SystemSetting::isAramexEnabled()) {
+            $method = strtolower(trim((string) ($this->input('shipping_method') ?? '')));
+            $deliveryModeInput = strtolower(trim((string) $this->input('shipping_delivery_mode', '')));
+            $serviceType = strtolower(trim((string) ($this->input('shipping_service_type') ?? '')));
+
+            $disallowedCustomerModes = ['fob', 'aramex'];
+            if (in_array($deliveryModeInput, $disallowedCustomerModes, true) || in_array($serviceType, $disallowedCustomerModes, true)) {
                 $validator->errors()->add(
-                    'shipping_method',
-                    'Aramex Priority Air Express is currently unavailable. Please select Door-to-Door, FOB, or Discuss Directly to proceed.'
+                    'shipping_delivery_mode',
+                    'Only DOOR TO DOOR and DISCUSS DIRECTLY shipping methods are available for customer checkout.'
                 );
+                return;
             }
 
-            $deliveryModeInput = strtolower(trim((string) $this->input('shipping_delivery_mode', '')));
+            if (
+                $deliveryModeInput === ''
+                && (
+                    preg_match('/\bfob\b/i', $method) === 1
+                    || ($method !== '' && str_contains($method, 'aramex') && !str_contains($method, 'door'))
+                )
+            ) {
+                $validator->errors()->add(
+                    'shipping_method',
+                    'Only DOOR TO DOOR and DISCUSS DIRECTLY shipping methods are available for customer checkout.'
+                );
+                return;
+            }
+
             if ($deliveryModeInput !== '') {
                 $allowedModes = [
                     'door_to_door', 'door-to-door', 'door to door', 'weight_based',
-                    'fob', 'discuss_directly', 'discuss directly', 'manual', 'aramex', 'pos_handover',
+                    'discuss_directly', 'discuss directly', 'manual', 'pos_handover',
                 ];
                 if (! in_array($deliveryModeInput, $allowedModes, true)) {
                     $validator->errors()->add(
                         'shipping_delivery_mode',
                         "Unsupported shipping delivery mode '{$deliveryModeInput}'."
-                    );
-                } elseif ($deliveryModeInput === 'aramex' && ! \App\Models\SystemSetting::isAramexEnabled()) {
-                    $validator->errors()->add(
-                        'shipping_delivery_mode',
-                        'Aramex Priority Air Express is currently unavailable. Please select Door-to-Door, FOB, or Discuss Directly to proceed.'
                     );
                 }
             }

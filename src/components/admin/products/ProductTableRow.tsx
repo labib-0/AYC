@@ -534,6 +534,22 @@ export default function ProductTableRow({
           >
             {product.status}
           </span>
+          {!isPublished && (product.is_packaging_complete === false || product.isPackagingComplete === false) && (
+            <span
+              className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-300/70 dark:border-red-800/60 whitespace-nowrap"
+              title={`Missing required packaging fields: ${(product.packaging_missing_fields || product.packagingMissingFields || []).join(", ") || "carton count / weight / dimensions"}`}
+            >
+              Missing Packaging
+            </span>
+          )}
+          {!isPublished && (product.is_packaging_complete === true || product.isPackagingComplete === true) && (
+            <span
+              className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 whitespace-nowrap"
+              title="Packaging & weight configured — ready to publish"
+            >
+              Packaging Ready
+            </span>
+          )}
           {isSoldOut && (
             <span
               className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-zinc-900 text-white dark:bg-zinc-800 dark:text-zinc-200 whitespace-nowrap"

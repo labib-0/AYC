@@ -28,6 +28,10 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
   // Weight-Based Shipping Rate (USD/kg) state — persisted exclusively to backend DB
   const [ratePerKgUsd, setRatePerKgUsd] = useState<string>("12.00");
   const [weightShippingEnabled, setWeightShippingEnabled] = useState<boolean>(true);
+  const [defaultCartonLengthCm, setDefaultCartonLengthCm] = useState<string>("60");
+  const [defaultCartonWidthCm, setDefaultCartonWidthCm] = useState<string>("40");
+  const [defaultCartonHeightCm, setDefaultCartonHeightCm] = useState<string>("30");
+  const [savingPackagingDefaults, setSavingPackagingDefaults] = useState<boolean>(false);
   const [loadingShippingSettings, setLoadingShippingSettings] = useState<boolean>(true);
   const [savingShippingRate, setSavingShippingRate] = useState<boolean>(false);
   const [sandboxWeightKg, setSandboxWeightKg] = useState<string>("45");
@@ -56,6 +60,9 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
         setAramexEnabled(Boolean(s.aramex_enabled));
         setRatePerKgUsd(Number(s.shipping_rate_per_kg_usd ?? 12.0).toFixed(2));
         setWeightShippingEnabled(s.weight_shipping_enabled !== false);
+        setDefaultCartonLengthCm(String(Number(s.default_carton_length_cm ?? s.packaging_defaults?.default_carton_length_cm ?? 60)));
+        setDefaultCartonWidthCm(String(Number(s.default_carton_width_cm ?? s.packaging_defaults?.default_carton_width_cm ?? 40)));
+        setDefaultCartonHeightCm(String(Number(s.default_carton_height_cm ?? s.packaging_defaults?.default_carton_height_cm ?? 30)));
       })
       .catch((err: any) => {
         if (mounted) {
@@ -100,6 +107,53 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
       setError(err?.message || "Failed to update weight-based shipping settings.");
     } finally {
       setSavingShippingRate(false);
+    }
+  };
+
+  const handleSavePackagingDefaults = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditShippingRate) return;
+    setError(null);
+
+    const len = Number(defaultCartonLengthCm);
+    const wid = Number(defaultCartonWidthCm);
+    const hgt = Number(defaultCartonHeightCm);
+
+    if (!Number.isFinite(len) || len <= 0 || len > 10000) {
+      setError("Default carton length must be a positive number in cm (> 0).");
+      return;
+    }
+    if (!Number.isFinite(wid) || wid <= 0 || wid > 10000) {
+      setError("Default carton width must be a positive number in cm (> 0).");
+      return;
+    }
+    if (!Number.isFinite(hgt) || hgt <= 0 || hgt > 10000) {
+      setError("Default carton height must be a positive number in cm (> 0).");
+      return;
+    }
+
+    setSavingPackagingDefaults(true);
+    try {
+      const res = await shippingService.updateAdminSettings({
+        default_carton_length_cm: Math.round(len * 100) / 100,
+        default_carton_width_cm: Math.round(wid * 100) / 100,
+        default_carton_height_cm: Math.round(hgt * 100) / 100,
+        default_carton_dimension_unit: "cm",
+      });
+      const updatedL = Number(res.default_carton_length_cm ?? res.packaging_defaults?.default_carton_length_cm ?? len);
+      const updatedW = Number(res.default_carton_width_cm ?? res.packaging_defaults?.default_carton_width_cm ?? wid);
+      const updatedH = Number(res.default_carton_height_cm ?? res.packaging_defaults?.default_carton_height_cm ?? hgt);
+      setDefaultCartonLengthCm(String(updatedL));
+      setDefaultCartonWidthCm(String(updatedW));
+      setDefaultCartonHeightCm(String(updatedH));
+      await refreshSettings().catch(() => {});
+      onNotify(
+        `Packaging default carton dimensions updated to ${updatedL} × ${updatedW} × ${updatedH} cm for newly created products.`
+      );
+    } catch (err: any) {
+      setError(err?.message || "Failed to update packaging carton defaults.");
+    } finally {
+      setSavingPackagingDefaults(false);
     }
   };
 
@@ -284,7 +338,7 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
                 </button>
               </div>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                When enabled, product pages and checkout default to Door-to-Door weight-based shipping whenever product weights are configured. FOB and Discuss Directly remain available at $0.00 shipping.
+                When enabled, product pages and checkout default to Door-to-Door (Aramex / UPS) weight-based shipping whenever product weights are configured. Discuss Directly remains available for export desk coordination.
               </p>
             </div>
           </div>
@@ -395,6 +449,94 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
         </div>
       </form>
 
+      {/* Dedicated Packaging Defaults (Default Carton Dimensions) Card */}
+      <form
+        id="packaging-defaults-settings-card"
+        onSubmit={handleSavePackagingDefaults}
+        className="p-6 bg-card border border-border/80 rounded-2xl shadow-xs space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-border/60 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Package size={16} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-foreground">
+                Packaging Defaults (Master Carton Dimensions)
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Prepopulates carton dimensions on newly created product packaging profiles. Changing defaults never overwrites customized existing products.
+              </p>
+            </div>
+          </div>
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-secondary text-foreground border-border/80 self-start sm:self-auto shrink-0 font-mono">
+            {defaultCartonLengthCm || "60"} × {defaultCartonWidthCm || "40"} × {defaultCartonHeightCm || "30"} cm
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="space-y-1.5">
+            <label htmlFor="default-carton-length-cm" className="text-xs font-semibold text-foreground block">
+              Default Carton Length (cm)
+            </label>
+            <input
+              id="default-carton-length-cm"
+              type="number"
+              step="0.01"
+              min="0.01"
+              max="10000"
+              value={defaultCartonLengthCm}
+              disabled={!canEditShippingRate || loadingShippingSettings || savingPackagingDefaults}
+              onChange={(e) => setDefaultCartonLengthCm(e.target.value)}
+              className="w-full px-3.5 py-2 bg-secondary/40 border border-border rounded-xl text-sm font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-60"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="default-carton-width-cm" className="text-xs font-semibold text-foreground block">
+              Default Carton Width (cm)
+            </label>
+            <input
+              id="default-carton-width-cm"
+              type="number"
+              step="0.01"
+              min="0.01"
+              max="10000"
+              value={defaultCartonWidthCm}
+              disabled={!canEditShippingRate || loadingShippingSettings || savingPackagingDefaults}
+              onChange={(e) => setDefaultCartonWidthCm(e.target.value)}
+              className="w-full px-3.5 py-2 bg-secondary/40 border border-border rounded-xl text-sm font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-60"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="default-carton-height-cm" className="text-xs font-semibold text-foreground block">
+              Default Carton Height (cm)
+            </label>
+            <input
+              id="default-carton-height-cm"
+              type="number"
+              step="0.01"
+              min="0.01"
+              max="10000"
+              value={defaultCartonHeightCm}
+              disabled={!canEditShippingRate || loadingShippingSettings || savingPackagingDefaults}
+              onChange={(e) => setDefaultCartonHeightCm(e.target.value)}
+              className="w-full px-3.5 py-2 bg-secondary/40 border border-border rounded-xl text-sm font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-60"
+            />
+          </div>
+        </div>
+
+        <div className="pt-2 border-t border-border/60 flex items-center justify-end">
+          <button
+            type="submit"
+            disabled={!canEditShippingRate || loadingShippingSettings || savingPackagingDefaults}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-sm"
+          >
+            <Save size={14} />
+            <span>{savingPackagingDefaults ? "Saving Defaults..." : "Save Packaging Defaults"}</span>
+          </button>
+        </div>
+      </form>
+
       {/* Shipping Method Administration Card */}
       <div className="p-6 bg-card border border-border/80 rounded-2xl shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-border/60 pb-3">
@@ -429,7 +571,7 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
               </span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              When disabled, buyers choose between Door-to-Door weight-based shipping (${Number(ratePerKgUsd || 12).toFixed(2)}/kg), FOB, or Discuss Directly. Aramex is displayed as Coming Soon / unavailable when disabled.
+              Customers always see Door to Door (Aramex / UPS @ ${Number(ratePerKgUsd || 12).toFixed(2)}/kg) and Discuss Directly at checkout. Carrier selection is managed internally by export operations.
             </p>
           </div>
           <div className="shrink-0 flex items-center gap-3 w-full sm:w-auto">

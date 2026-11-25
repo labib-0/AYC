@@ -289,6 +289,29 @@ export default function AdminOrderDetailPage({
     }
   };
 
+  // 7.1 Operations Internal Carrier Assignment (Aramex / UPS)
+  const handleAssignCarrier = async (data: {
+    carrier: string;
+    tracking_number?: string;
+    notes?: string;
+  }) => {
+    if (!order) return;
+    setActionLoading(true);
+    try {
+      const result = await adminOrderService.updateCarrier(order.id, data);
+      if (result.order) {
+        setOrder(result.order);
+      } else {
+        await loadOrder(true);
+      }
+      addToast("success", result.message || `Carrier updated to ${data.carrier}.`);
+    } catch (err: unknown) {
+      addToast("error", (err as Error)?.message || "Failed to update delivery carrier.");
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   // Scroll to payment verification section
   const handleScrollToPaymentReview = () => {
     const el = document.getElementById("admin-payment-inventory-section");
@@ -382,7 +405,11 @@ export default function AdminOrderDetailPage({
             <OrderFinancialSummary order={order} />
 
             {/* 6. Customer & Delivery (Consolidated) */}
-            <OrderCustomerDeliveryCard order={order} />
+            <OrderCustomerDeliveryCard
+              order={order}
+              onAssignCarrier={handleAssignCarrier}
+              isCarrierUpdating={actionLoading}
+            />
 
             {/* 7. Activity & Audit History (Expandable) */}
             <OrderStatusHistory events={order.status_events || []} defaultOpen={false} />

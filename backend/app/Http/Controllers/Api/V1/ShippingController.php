@@ -53,6 +53,10 @@ class ShippingController extends Controller
             'is_aramex_enabled' => ['sometimes', 'boolean'],
             'shipping_rate_per_kg_usd' => ['sometimes', 'numeric', 'min:0', 'max:10000'],
             'weight_shipping_enabled' => ['sometimes', 'boolean'],
+            'default_carton_length_cm' => ['sometimes', 'numeric', 'gt:0', 'max:10000'],
+            'default_carton_width_cm' => ['sometimes', 'numeric', 'gt:0', 'max:10000'],
+            'default_carton_height_cm' => ['sometimes', 'numeric', 'gt:0', 'max:10000'],
+            'default_carton_dimension_unit' => ['sometimes', 'string', 'in:cm,in'],
         ]);
 
         $before = $this->buildSettingsPayload();
@@ -75,6 +79,42 @@ class ShippingController extends Controller
                 'weight_shipping_enabled',
                 $request->boolean('weight_shipping_enabled'),
                 'boolean',
+                'shipping'
+            );
+        }
+
+        if (array_key_exists('default_carton_length_cm', $validated)) {
+            SystemSetting::set(
+                'default_carton_length_cm',
+                number_format(round((float) $validated['default_carton_length_cm'], 2), 2, '.', ''),
+                'float',
+                'shipping'
+            );
+        }
+
+        if (array_key_exists('default_carton_width_cm', $validated)) {
+            SystemSetting::set(
+                'default_carton_width_cm',
+                number_format(round((float) $validated['default_carton_width_cm'], 2), 2, '.', ''),
+                'float',
+                'shipping'
+            );
+        }
+
+        if (array_key_exists('default_carton_height_cm', $validated)) {
+            SystemSetting::set(
+                'default_carton_height_cm',
+                number_format(round((float) $validated['default_carton_height_cm'], 2), 2, '.', ''),
+                'float',
+                'shipping'
+            );
+        }
+
+        if (array_key_exists('default_carton_dimension_unit', $validated)) {
+            SystemSetting::set(
+                'default_carton_dimension_unit',
+                strtolower(trim((string) $validated['default_carton_dimension_unit'])),
+                'string',
                 'shipping'
             );
         }
@@ -346,6 +386,7 @@ class ShippingController extends Controller
     private function buildSettingsPayload(): array
     {
         $aramexEnabled = SystemSetting::isAramexEnabled();
+        $packagingDefaults = SystemSetting::getPackagingDefaults();
 
         return [
             'aramex_enabled' => $aramexEnabled,
@@ -353,6 +394,11 @@ class ShippingController extends Controller
             'aramex_status' => $aramexEnabled ? 'enabled' : 'disabled',
             'shipping_rate_per_kg_usd' => SystemSetting::getShippingRatePerKgUsd(),
             'weight_shipping_enabled' => SystemSetting::isWeightShippingEnabled(),
+            'default_carton_length_cm' => $packagingDefaults['default_carton_length_cm'],
+            'default_carton_width_cm' => $packagingDefaults['default_carton_width_cm'],
+            'default_carton_height_cm' => $packagingDefaults['default_carton_height_cm'],
+            'default_carton_dimension_unit' => $packagingDefaults['default_carton_dimension_unit'],
+            'packaging_defaults' => $packagingDefaults,
             'currency' => 'USD',
             'unit' => 'kg',
         ];

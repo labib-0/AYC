@@ -104,9 +104,9 @@ class OrderShippingSnapshotTest extends TestCase
             'shipping_postal_code' => '62704',
             'shipping_country_code' => 'US',
             'payment_method' => 'card',
-            'shipping_method' => 'Aramex Priority Parcel Express (PPX)',
-            'carrier' => 'Aramex',
-            'shipping_cost' => 125.50,
+            'shipping_delivery_mode' => 'door_to_door',
+            'shipping_method' => 'DOOR TO DOOR',
+            'carrier' => 'Aramex / UPS (Export Operations Assigned)',
             'other_charges' => 25.00,
             'shipping_quote_id' => 'QT-2026-88123',
             'items' => [
@@ -124,8 +124,9 @@ class OrderShippingSnapshotTest extends TestCase
         $orderData = $response->json('data');
 
         $this->assertNotEmpty($orderData['id']);
-        $this->assertEquals('Aramex', $orderData['carrier']);
-        $this->assertEquals(125.50, $orderData['shipping_cost']);
+        $this->assertEquals('Aramex / UPS (Export Operations Assigned)', $orderData['carrier']);
+        // product has weight_grams = 200 (0.20 kg/pc * 100 pcs = 20.0 kg); 20.0 kg * $12.00/kg = $240.00
+        $this->assertEquals(240.00, $orderData['shipping_cost']);
         $this->assertEquals(25.00, $orderData['other_charges']);
 
         // Check snapshot immutability in database
@@ -139,10 +140,10 @@ class OrderShippingSnapshotTest extends TestCase
         $this->assertEquals(0.144, $snapshot['cbm']);
         $this->assertEquals('QT-2026-88123', $snapshot['quote_reference_id']);
 
-        // Check Grand Total formula: Subtotal ($850) + Shipping ($125.50) + Tax ($42.50) + Other Charges ($25.00) = $1043.00
+        // Check Grand Total formula: Subtotal ($850) + Shipping ($240.00) + Tax ($42.50) + Other Charges ($25.00) = $1157.50
         $subtotal = 850.00; // 100 * $8.50 bulk price
         $tax = round(850.00 * 0.05, 2); // $42.50
-        $expectedTotal = $subtotal + 125.50 + $tax + 25.00; // 1043.00
+        $expectedTotal = $subtotal + 240.00 + $tax + 25.00; // 1157.50
         $this->assertEquals($expectedTotal, (float) $order->total_amount);
     }
 

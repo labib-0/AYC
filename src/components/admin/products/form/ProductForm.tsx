@@ -13,6 +13,8 @@ import { productDraftService } from "@/lib/services/product-draft.service";
 import AdminAuthModal from "@/components/admin/auth/AdminAuthModal";
 import { ApiError } from "@/services/api-client";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { useSiteSettings } from "@/lib/SiteSettingsContext";
+import { shippingService } from "@/services/shipping.service";
 import { notify } from "@/lib/flash-toast";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { generateDeterministicProductSeo } from "@/lib/seo";
@@ -53,6 +55,12 @@ export default function ProductForm({
   const isEdit = mode === "edit";
 
   const { can, isSuperAdmin } = useAdminAuth();
+  const { settings: siteSettings } = useSiteSettings();
+  const globalPkgDefaults = siteSettings?.packaging_defaults || siteSettings?.shipping?.packaging_defaults;
+  const defaultLen = Number(globalPkgDefaults?.default_carton_length_cm ?? siteSettings?.shipping?.default_carton_length_cm ?? 60);
+  const defaultWid = Number(globalPkgDefaults?.default_carton_width_cm ?? siteSettings?.shipping?.default_carton_width_cm ?? 40);
+  const defaultHgt = Number(globalPkgDefaults?.default_carton_height_cm ?? siteSettings?.shipping?.default_carton_height_cm ?? 30);
+  const defaultDimUnit = ((globalPkgDefaults?.default_carton_dimension_unit ?? siteSettings?.shipping?.default_carton_dimension_unit ?? "cm") as "cm" | "in");
   const canPublish = isSuperAdmin || can("product.publish");
   const canSaveDraft = isSuperAdmin || can("product.save_draft");
   const canEdit = isSuperAdmin || can("product.edit");
@@ -298,6 +306,7 @@ export default function ProductForm({
     return null;
   });
   const shippingProfilesModifiedRef = useRef(false);
+  const dimensionsModifiedRef = useRef(false);
 
   const [shippingProfiles, setShippingProfiles] = useState<ShippingPackageProfile[]>(() => {
     const raw = initialData?.shippingPackageProfiles || initialData?.shipping_package_profiles;
@@ -312,7 +321,7 @@ export default function ProductForm({
           carton_width: p.carton_width !== undefined ? Number(p.carton_width) : undefined,
           carton_height: p.carton_height !== undefined ? Number(p.carton_height) : undefined,
           dimension_unit: (p.dimension_unit || "cm") as "cm" | "in" | "m",
-          gross_weight: p.gross_weight !== undefined ? Number(p.gross_weight) : undefined,
+          gross_weight: p.gross_weight !== undefined && p.gross_weight !== null ? Number(p.gross_weight) : undefined,
           weight_unit: (p.weight_unit || "kg") as "kg" | "lbs" | "g",
           is_active: true,
         },
@@ -322,10 +331,10 @@ export default function ProductForm({
       {
         package_quantity: initialData?.moq || 0,
         carton_count: undefined,
-        carton_length: isEdit ? undefined : 60,
-        carton_width: isEdit ? undefined : 40,
-        carton_height: isEdit ? undefined : 30,
-        dimension_unit: "cm",
+        carton_length: isEdit ? undefined : defaultLen,
+        carton_width: isEdit ? undefined : defaultWid,
+        carton_height: isEdit ? undefined : defaultHgt,
+        dimension_unit: defaultDimUnit,
         gross_weight: undefined,
         weight_unit: "kg",
         is_active: true,
@@ -333,9 +342,62 @@ export default function ProductForm({
     ];
   });
 
+  // In create mode, keep newly created product dimensions aligned with latest live Admin packaging defaults
+  // until the administrator explicitly overrides them or is editing an existing product.
+  useEffect(() => {
+    if (isEdit || dimensionsModifiedRef.current) return;
+    let active = true;
+    shippingService.getSettings().then((s) => {
+      if (!active || dimensionsModifiedRef.current) return;
+      const len = Number(s.default_carton_length_cm ?? s.packaging_defaults?.default_carton_length_cm ?? 60);
+      const wid = Number(s.default_carton_width_cm ?? s.packaging_defaults?.default_carton_width_cm ?? 40);
+      const hgt = Number(s.default_carton_height_cm ?? s.packaging_defaults?.default_carton_height_cm ?? 30);
+      const unit = (s.default_carton_dimension_unit ?? s.packaging_defaults?.default_carton_dimension_unit ?? "cm") as "cm" | "in";
+      if (len > 0 && wid > 0 && hgt > 0) {
+        setShippingProfiles((prev) => {
+          const cur = prev[0] || { package_quantity: moq > 0 ? moq : 0, weight_unit: "kg", is_active: true };
+          return [
+            {
+              ...cur,
+              carton_length: len,
+              carton_width: wid,
+              carton_height: hgt,
+              dimension_unit: unit,
+            },
+          ];
+        });
+      }
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isEdit]);
+
   const handleShippingProfilesChange = (next: ShippingPackageProfile[]) => {
     shippingProfilesModifiedRef.current = true;
+    const prev0 = shippingProfiles[0];
+    const next0 = next[0];
+    if (
+      prev0 &&
+      next0 &&
+      (prev0.carton_length !== next0.carton_length ||
+        prev0.carton_width !== next0.carton_width ||
+        prev0.carton_height !== next0.carton_height ||
+        prev0.dimension_unit !== next0.dimension_unit)
+    ) {
+      dimensionsModifiedRef.current = true;
+    }
     setShippingProfiles(next);
+    setErrors((prev) => {
+      const copy = { ...prev };
+      delete copy.carton_count;
+      delete copy.carton_length;
+      delete copy.carton_width;
+      delete copy.carton_height;
+      delete copy.shipping_weight;
+      delete copy.unit_weight_kg;
+      return copy;
+    });
   };
 
   // Handler for package allocation updates (keeps MOQ & Shipping in sync)
@@ -1399,6 +1461,31 @@ export default function ProductForm({
       errs.is_sold_out = "A product cannot be marked as both Pre-Order and Sold Out. Please choose either Pre-Order or Sold Out.";
     }
 
+    // Mandatory Packaging & Shipping Weight validation before publishing
+    const activeProfile = shippingProfiles[0];
+    const cartonCountVal = activeProfile?.carton_count;
+    if (cartonCountVal === undefined || cartonCountVal === null || !Number.isInteger(Number(cartonCountVal)) || Number(cartonCountVal) < 1) {
+      errs.carton_count = "Carton count is required and must be a positive whole number (>= 1).";
+    }
+    const lenVal = Number(activeProfile?.carton_length ?? 0);
+    const widVal = Number(activeProfile?.carton_width ?? 0);
+    const hgtVal = Number(activeProfile?.carton_height ?? 0);
+    if (!Number.isFinite(lenVal) || lenVal <= 0) {
+      errs.carton_length = "Carton length must be greater than 0.";
+    }
+    if (!Number.isFinite(widVal) || widVal <= 0) {
+      errs.carton_width = "Carton width must be greater than 0.";
+    }
+    if (!Number.isFinite(hgtVal) || hgtVal <= 0) {
+      errs.carton_height = "Carton height must be greater than 0.";
+    }
+    const hasUnitWt = unitWeightKg !== null && Number.isFinite(Number(unitWeightKg)) && Number(unitWeightKg) > 0;
+    const hasProfileWt = activeProfile?.gross_weight !== undefined && activeProfile?.gross_weight !== null && Number(activeProfile.gross_weight) > 0;
+    if (!hasUnitWt && !hasProfileWt) {
+      errs.shipping_weight = "Shipping weight is required (enter Unit Weight kg/pc or Carton Gross Weight) before publishing.";
+      errs.unit_weight_kg = errs.shipping_weight;
+    }
+
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       setGeneralError("Please review the highlighted fields before publishing.");
@@ -1633,7 +1720,12 @@ export default function ProductForm({
         unitWeightKg: unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : null,
         unit_weight_kg: unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : null,
         shippingPackageProfiles: (() => {
-          const valid = shippingProfiles.filter((p) => p && Number(p.gross_weight) > 0 && Number(p.package_quantity) > 0);
+          const valid = shippingProfiles
+            .filter((p) => p && (Number(p.gross_weight) > 0 || Number(p.carton_count) > 0 || (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0)))
+            .map((p) => ({
+              ...p,
+              package_quantity: Number(p.package_quantity) > 0 ? Number(p.package_quantity) : (moq > 0 ? moq : 1),
+            }));
           if (valid.length > 0) return valid;
           if (shippingProfilesModifiedRef.current) return [];
           if (isEdit && (initialData?.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles)) {
@@ -1642,7 +1734,12 @@ export default function ProductForm({
           return [];
         })(),
         shipping_package_profiles: (() => {
-          const valid = shippingProfiles.filter((p) => p && Number(p.gross_weight) > 0 && Number(p.package_quantity) > 0);
+          const valid = shippingProfiles
+            .filter((p) => p && (Number(p.gross_weight) > 0 || Number(p.carton_count) > 0 || (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0)))
+            .map((p) => ({
+              ...p,
+              package_quantity: Number(p.package_quantity) > 0 ? Number(p.package_quantity) : (moq > 0 ? moq : 1),
+            }));
           if (valid.length > 0) return valid;
           if (shippingProfilesModifiedRef.current) return [];
           if (isEdit && (initialData?.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles)) {
@@ -2178,7 +2275,18 @@ export default function ProductForm({
             moq={moq}
             onChange={handleShippingProfilesChange}
             unitWeightKg={unitWeightKg}
-            onUnitWeightKgChange={setUnitWeightKg}
+            onUnitWeightKgChange={(val) => {
+              setUnitWeightKg(val);
+              if (errors.shipping_weight || errors.unit_weight_kg) {
+                setErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.shipping_weight;
+                  delete copy.unit_weight_kg;
+                  return copy;
+                });
+              }
+            }}
+            errors={errors}
           />
 
           {/* Section 4: Package Assortment (Collapsible, Collapsed by Default) */}

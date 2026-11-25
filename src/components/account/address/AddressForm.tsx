@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { AlertCircle, Check } from "lucide-react";
 import {
   AddressFormData,
@@ -68,9 +68,11 @@ export default function AddressForm({
   const [touched, setTouched] = useState<Record<string, boolean>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitAttempted, setSubmitAttempted] = useState(false);
+  const hasUserEditedRef = useRef(false);
 
   useEffect(() => {
-    if (initialData) {
+    // Preserve user-entered fields across parent re-renders (e.g., saving spinner or API error states)
+    if (initialData && !hasUserEditedRef.current) {
       setForm((prev) => ({
         ...prev,
         ...initialData,
@@ -105,6 +107,7 @@ export default function AddressForm({
   }, [existingAddresses, editAddressId, form.label]);
 
   const updateField = (field: keyof AddressFormData, value: string | boolean) => {
+    hasUserEditedRef.current = true;
     setForm((prev) => {
       const next = { ...prev, [field]: value };
       if (field === "name" && typeof value === "string") {

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, Globe, Loader2, MessageCircle, Plane, Ship } from "lucide-react";
+import { AlertCircle, CheckCircle2, Globe, Loader2, MessageCircle, Plane } from "lucide-react";
 import { shippingService, type ShippingSettings, type WeightBasedQuoteSummary } from "@/services/shipping.service";
 import { useSiteSettings } from "@/lib/SiteSettingsContext";
 import {
@@ -11,7 +11,7 @@ import {
 } from "@/lib/shipping-calculator";
 import { formatPrice } from "@/lib/formatters";
 
-export type EstimatorDeliveryMode = "door_to_door" | "fob" | "discuss_directly";
+export type EstimatorDeliveryMode = "door_to_door" | "discuss_directly";
 
 const DESTINATION_OPTIONS = [
   { code: "US", label: "United States (US)" },
@@ -181,9 +181,9 @@ export default function ProductShippingEstimator({
   const doorErrorMsg =
     backendDoor?.error_message ||
     (!resolvedWeightEnabled
-      ? "Door-to-Door weight-based shipping is currently disabled. Select FOB or Discuss Directly."
+      ? "Door-to-Door weight-based shipping is currently disabled. Select Discuss Directly."
       : missingNames
-      ? `Door-to-Door estimate unavailable because weight is not configured for: ${missingNames}. Select FOB or Discuss Directly.`
+      ? `Door-to-Door estimate unavailable because weight is not configured for: ${missingNames}. Select Discuss Directly.`
       : null);
 
   return (
@@ -219,12 +219,12 @@ export default function ProductShippingEstimator({
         </div>
       </div>
 
-      {/* Mode Switcher Pills */}
-      <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="Shipping estimation mode">
+      {/* Mode Switcher Pills: Exactly Two Customer Options */}
+      <div className="grid grid-cols-2 gap-1.5" role="radiogroup" aria-label="Shipping estimation mode">
         <button
           type="button"
           onClick={() => setSelectedMode("door_to_door")}
-          className={`px-2 py-1.5 rounded-md border text-left transition-all cursor-pointer ${
+          className={`px-2.5 py-1.5 rounded-md border text-left transition-all cursor-pointer ${
             selectedMode === "door_to_door"
               ? "border-primary bg-primary/8 text-foreground shadow-2xs"
               : "border-border/70 bg-secondary/20 text-muted-foreground hover:text-foreground"
@@ -232,33 +232,17 @@ export default function ProductShippingEstimator({
         >
           <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide">
             <Plane size={11} className={selectedMode === "door_to_door" ? "text-primary" : ""} />
-            <span>Door-to-Door</span>
+            <span>DOOR TO DOOR</span>
           </div>
           <div className="text-[10px] font-mono text-muted-foreground mt-0.5 truncate">
-            {doorAvailable ? `$${resolvedRatePerKg.toFixed(2)}/kg` : "Unavailable"}
+            {doorAvailable ? `Aramex / UPS · $${resolvedRatePerKg.toFixed(2)}/kg` : "Weight Required"}
           </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedMode("fob")}
-          className={`px-2 py-1.5 rounded-md border text-left transition-all cursor-pointer ${
-            selectedMode === "fob"
-              ? "border-primary bg-primary/8 text-foreground shadow-2xs"
-              : "border-border/70 bg-secondary/20 text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide">
-            <Ship size={11} className={selectedMode === "fob" ? "text-primary" : ""} />
-            <span>FOB</span>
-          </div>
-          <div className="text-[10px] font-mono text-muted-foreground mt-0.5 truncate">$0.00 AYC</div>
         </button>
 
         <button
           type="button"
           onClick={() => setSelectedMode("discuss_directly")}
-          className={`px-2 py-1.5 rounded-md border text-left transition-all cursor-pointer ${
+          className={`px-2.5 py-1.5 rounded-md border text-left transition-all cursor-pointer ${
             selectedMode === "discuss_directly"
               ? "border-primary bg-primary/8 text-foreground shadow-2xs"
               : "border-border/70 bg-secondary/20 text-muted-foreground hover:text-foreground"
@@ -266,9 +250,9 @@ export default function ProductShippingEstimator({
         >
           <div className="flex items-center gap-1 text-[10.5px] font-bold uppercase tracking-wide">
             <MessageCircle size={11} className={selectedMode === "discuss_directly" ? "text-primary" : ""} />
-            <span>Discuss</span>
+            <span>DISCUSS DIRECTLY</span>
           </div>
-          <div className="text-[10px] font-mono text-muted-foreground mt-0.5 truncate">Export Quote</div>
+          <div className="text-[10px] font-mono text-muted-foreground mt-0.5 truncate">Arranged with export team</div>
         </button>
       </div>
 
@@ -333,13 +317,6 @@ export default function ProductShippingEstimator({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => setSelectedMode("fob")}
-                className="px-2.5 py-1 rounded bg-card border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
-              >
-                Switch to FOB ($0.00)
-              </button>
-              <button
-                type="button"
                 onClick={() => setSelectedMode("discuss_directly")}
                 className="px-2.5 py-1 rounded bg-card border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
               >
@@ -348,33 +325,15 @@ export default function ProductShippingEstimator({
             </div>
           </div>
         )
-      ) : selectedMode === "fob" ? (
-        <div className="rounded-md bg-secondary/25 border border-border/60 p-2.5 text-xs flex items-start justify-between gap-3">
-          <div className="space-y-0.5">
-            <div className="font-semibold text-foreground flex items-center gap-1.5">
-              <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
-              <span>FOB (Free On Board) — Buyer Arranges Freight</span>
-            </div>
-            <p className="text-[11px] text-muted-foreground">
-              Freight is arranged directly with your designated forwarder ($0.00 AYC shipping charge). Goods Delivered to Port of Loading.
-            </p>
-          </div>
-          <div className="text-right shrink-0">
-            <span className="text-[10px] uppercase text-muted-foreground block">Merchandise Total</span>
-            <span className="font-mono font-bold text-foreground">
-              {formatPrice(localEstimate.merchandiseSubtotal)}
-            </span>
-          </div>
-        </div>
       ) : (
         <div className="rounded-md bg-secondary/25 border border-border/60 p-2.5 text-xs flex items-start justify-between gap-3">
           <div className="space-y-0.5">
             <div className="font-semibold text-foreground flex items-center gap-1.5">
               <CheckCircle2 size={13} className="text-emerald-600 shrink-0" />
-              <span>Discuss Directly — Export Desk Coordinates Freight</span>
+              <span>DISCUSS DIRECTLY — Freight Discussed After Order Placement</span>
             </div>
             <p className="text-[11px] text-muted-foreground">
-              Place your order with $0.00 upfront freight and confirm bespoke air or ocean freight terms with our Export Team.
+              Our export team will discuss shipping arrangements and freight charges with you after your order is placed.
             </p>
           </div>
           <div className="text-right shrink-0">
