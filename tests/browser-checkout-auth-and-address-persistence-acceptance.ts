@@ -28,7 +28,7 @@ const CHROME_PATH =
 const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
 const SCREENSHOTS_DIR = path.join(
   process.cwd(),
-  "docs/screenshots/checkout-auth-and-address-persistence"
+  "tests/artifacts/screenshots/checkout-auth-and-address-persistence"
 );
 const ARTIFACT_DIR =
   "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";

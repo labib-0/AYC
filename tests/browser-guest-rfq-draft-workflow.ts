@@ -26,7 +26,7 @@ const CHROME_PATH =
 
 const SCREENSHOTS_DIR = path.join(
   process.cwd(),
-  "docs/screenshots/rfq-guest-draft-workflow"
+  "tests/artifacts/screenshots/rfq-guest-draft-workflow"
 );
 const ARTIFACT_DIR =
   "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";

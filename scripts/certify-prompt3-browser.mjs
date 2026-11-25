@@ -4,7 +4,7 @@ import path from "path";
 
 const BASE_URL = process.env.BASE_URL || "http://localhost:3000";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const SCREENSHOTS_DIR = path.resolve("docs/qa/prompt3-certification/screenshots");
+const SCREENSHOTS_DIR = path.resolve("tests/artifacts/qa/prompt3-certification/screenshots");
 const ARTIFACT_DIR = path.resolve(
   "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81/prompt3-certification"
 );

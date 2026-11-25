@@ -6,7 +6,7 @@ const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrom
 const LOCAL_URL = "http://localhost:3000";
 const PROD_URL = "https://ayaanclothing.com";
 
-const SCREENSHOT_DIR = path.resolve("docs/qa/full-regression-audit-2026-10-28/screenshots/storefront");
+const SCREENSHOT_DIR = path.resolve("tests/artifacts/qa/full-regression-audit-2026-10-28/screenshots/storefront");
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 
 const VIEWPORTS = [
@@ -621,7 +621,7 @@ async function runStorefrontAudit() {
       console.log("Sample Failed Requests:", failedRequests.slice(0, 3));
     }
 
-    const logPath = path.resolve("docs/qa/full-regression-audit-2026-10-28/storefront-browser-audit-results.json");
+    const logPath = path.resolve("tests/artifacts/qa/full-regression-audit-2026-10-28/storefront-browser-audit-results.json");
     fs.writeFileSync(logPath, JSON.stringify({
       timestamp: new Date().toISOString(),
       summary: {

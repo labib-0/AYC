@@ -6,7 +6,7 @@ const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrom
 const STOREFRONT_URL = process.env.BASE_URL || "http://localhost:3000";
 const ADMIN_URL = process.env.ADMIN_URL || "http://localhost:3001/ayc";
 const ARTIFACT_DIR = process.env.ARTIFACT_DIR || "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";
-const SCREENSHOT_DIR = path.resolve(process.cwd(), "docs/screenshots/audit-acceptance");
+const SCREENSHOT_DIR = path.resolve(process.cwd(), "tests/artifacts/screenshots/audit-acceptance");
 
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });

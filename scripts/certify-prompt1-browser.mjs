@@ -4,7 +4,7 @@ import path from "path";
 
 const BASE_URL = process.env.BASE_URL || "http://127.0.0.1:3000";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const SCREENSHOTS_DIR = path.resolve("docs/qa/prompt1-certification/screenshots");
+const SCREENSHOTS_DIR = path.resolve("tests/artifacts/qa/prompt1-certification/screenshots");
 fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
 
 async function runBrowserCertification() {

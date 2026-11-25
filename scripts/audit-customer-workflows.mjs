@@ -7,7 +7,7 @@ const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrom
 const BASE_URL = "http://localhost:3000";
 const PROD_URL = "https://ayaanclothing.com";
 
-const EVIDENCE_DIR = path.resolve("docs/qa/full-regression-audit-2026-10-28/customer-workflows");
+const EVIDENCE_DIR = path.resolve("tests/artifacts/qa/full-regression-audit-2026-10-28/customer-workflows");
 const SCREENSHOT_DIR = path.join(EVIDENCE_DIR, "screenshots");
 fs.mkdirSync(SCREENSHOT_DIR, { recursive: true });
 

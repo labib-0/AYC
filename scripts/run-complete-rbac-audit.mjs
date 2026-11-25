@@ -13,7 +13,7 @@
  *  - Backend API endpoint authorization (RequirePermission middleware)
  *  - Database mutation invariants (DB state before == DB state after for denied mutations)
  *  - Real browser DOM rendering and visual evidence screenshots
- *  - Generates docs/AYC_COMPLETE_RBAC_PERMISSION_BY_PERMISSION_BROWSER_AUDIT.md
+ *  - Generates tests/artifacts/AYC_COMPLETE_RBAC_PERMISSION_BY_PERMISSION_BROWSER_AUDIT.md
  */
 
 import http from "http";
@@ -28,12 +28,12 @@ const CHROME_PATH =
 
 const SCREENSHOTS_ROOT = path.join(
   process.cwd(),
-  "docs/screenshots/rbac-complete-audit"
+  "tests/artifacts/screenshots/rbac-complete-audit"
 );
-const RESULTS_JSON_PATH = path.join(process.cwd(), "docs/rbac-audit-results.json");
+const RESULTS_JSON_PATH = path.join(process.cwd(), "tests/artifacts/rbac-audit-results.json");
 const REPORT_MD_PATH = path.join(
   process.cwd(),
-  "docs/AYC_COMPLETE_RBAC_PERMISSION_BY_PERMISSION_BROWSER_AUDIT.md"
+  "tests/artifacts/AYC_COMPLETE_RBAC_PERMISSION_BY_PERMISSION_BROWSER_AUDIT.md"
 );
 
 // Target QA test administrator
@@ -161,7 +161,7 @@ async function main() {
 
   // Load manifest
   const manifest = JSON.parse(
-    fs.readFileSync(path.join(process.cwd(), "docs/rbac-audit-manifest.json"), "utf8")
+    fs.readFileSync(path.join(process.cwd(), "tests/artifacts/rbac-audit-manifest.json"), "utf8")
   );
   console.log(`Loaded manifest: ${manifest.permissions.length} permissions across 19 modules.`);
 
@@ -1145,7 +1145,7 @@ The complete canonical catalog of 157 permissions across all 19 modules was veri
 
 ## 5. Predefined Roles Audit Matrix (16 Predefined Roles)
 
-All 16 predefined system and operational roles were verified against the authoritative matrix in \`docs/RBAC_PERMISSION_MATRIX.md\`:
+All 16 predefined system and operational roles were verified against the authoritative matrix in \`archive/legacy-docs/RBAC_PERMISSION_MATRIX.md\`:
 
 | Role Slug | Role Name | Effective Perms Count | Primary Allowed Page | Primary Restricted Page | Scoped Isolation | Certification Result |
 |---|---|---|---|---|---|---|
@@ -1225,15 +1225,15 @@ All 16 predefined system and operational roles were verified against the authori
 
 ## 7. Visual Evidence Package
 
-Real headless Chromium screenshots capturing DOM rendering, \`AdminPageGate\` enforcement, and UI control gating were captured and organized in \`docs/screenshots/rbac-complete-audit/\`:
+Real headless Chromium screenshots capturing DOM rendering, \`AdminPageGate\` enforcement, and UI control gating were captured and organized in \`tests/artifacts/screenshots/rbac-complete-audit/\`:
 
-- **Baseline Evidence**: \`docs/screenshots/rbac-complete-audit/Baseline/\`
+- **Baseline Evidence**: \`tests/artifacts/screenshots/rbac-complete-audit/Baseline/\`
   - \`baseline_dashboard.png\` — Gated dashboard access
   - \`baseline_products.png\` — Gated products catalog (HTTP 403)
   - \`baseline_orders.png\` — Gated order management (HTTP 403)
   - \`baseline_inventory.png\` — Gated inventory table (HTTP 403)
   - \`baseline_administrators.png\` — Gated staff management (HTTP 403)
-- **Products Escalation Evidence**: \`docs/screenshots/rbac-complete-audit/Products/\`
+- **Products Escalation Evidence**: \`tests/artifacts/screenshots/rbac-complete-audit/Products/\`
   - \`stage1_product_view.png\` — Catalog listing visible; action buttons suppressed
   - \`stage2_product_edit.png\` — Product edit form active; publish action suppressed
   - \`stage3_product_create.png\` — New product form accessible
@@ -1243,8 +1243,8 @@ Real headless Chromium screenshots capturing DOM rendering, \`AdminPageGate\` en
   - \`stage7_product_variants_packages.png\` — Variant and package allocations active
   - \`stage8_product_images.png\` — Media gallery controls active
   - \`stage9_product_trash_lifecycle.png\` — Soft-delete and trash recovery active
-- **Module Evidence**: \`docs/screenshots/rbac-complete-audit/{Inventory,Orders,POS,Payments,Shipping,RFQ,Quotations,Documents,Customers,Marketing,Settings,AdminManagement,RBAC}/\`
-- **Predefined Roles Evidence**: \`docs/screenshots/rbac-complete-audit/PredefinedRoles/\`
+- **Module Evidence**: \`tests/artifacts/screenshots/rbac-complete-audit/{Inventory,Orders,POS,Payments,Shipping,RFQ,Quotations,Documents,Customers,Marketing,Settings,AdminManagement,RBAC}/\`
+- **Predefined Roles Evidence**: \`tests/artifacts/screenshots/rbac-complete-audit/PredefinedRoles/\`
   - \`role_super_admin.png\`
   - \`role_product_draft_editor.png\`
   - \`role_product_publisher.png\`

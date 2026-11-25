@@ -4,8 +4,8 @@ import path from "path";
 
 const BASE_URL = "http://localhost:3000";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const QA_SCREENSHOTS_DIR = path.resolve("docs/qa/full-regression-audit-2026-10-28/admin/screenshots");
-const QA_JSON_REPORT = path.resolve("docs/qa/full-regression-audit-2026-10-28/admin/admin-audit-report.json");
+const QA_SCREENSHOTS_DIR = path.resolve("tests/artifacts/qa/full-regression-audit-2026-10-28/admin/screenshots");
+const QA_JSON_REPORT = path.resolve("tests/artifacts/qa/full-regression-audit-2026-10-28/admin/admin-audit-report.json");
 const ARTIFACT_DIR = path.resolve(
   process.env.HOME || "",
   ".gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81"

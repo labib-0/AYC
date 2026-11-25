@@ -4,7 +4,7 @@ import path from "path";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const ARTIFACTS_DIR = "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";
-const SCREENSHOTS_DIR = path.resolve("docs/screenshots/product-initial-stock-and-rbac");
+const SCREENSHOTS_DIR = path.resolve("tests/artifacts/screenshots/product-initial-stock-and-rbac");
 
 if (!fs.existsSync(SCREENSHOTS_DIR)) {
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });

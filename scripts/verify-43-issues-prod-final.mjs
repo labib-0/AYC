@@ -4,7 +4,7 @@ import path from "path";
 
 const PROD_URL = "https://ayaanclothing.com";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const EVIDENCE_DIR = path.resolve("docs/qa/evidence/production-43-issue-audit-2026-10-29/final-production-certification");
+const EVIDENCE_DIR = path.resolve("tests/artifacts/qa/evidence/production-43-issue-audit-2026-10-29/final-production-certification");
 const ARTIFACTS_DIR = "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";
 
 fs.mkdirSync(EVIDENCE_DIR, { recursive: true });

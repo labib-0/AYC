@@ -4,7 +4,7 @@ import path from "path";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const LOCAL_URL = "http://localhost:3000";
-const POSTFIX_DIR = path.resolve("docs/qa/evidence/production-43-issue-audit-2026-10-29/admin/prompt8-postfix");
+const POSTFIX_DIR = path.resolve("tests/artifacts/qa/evidence/production-43-issue-audit-2026-10-29/admin/prompt8-postfix");
 const ARTIFACT_DIR = path.resolve(
   process.env.HOME || "",
   ".gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81"

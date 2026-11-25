@@ -9,7 +9,7 @@
  * - Journey B: Non-Multiple Stock Boundary Stepper (1,500 -> 2,000 -> 2,200 -> Disabled)
  * - Journey C: Customer Logout, Dismissal Loop Prevention & Safe Public Redirection
  *
- * Captures high-resolution visual evidence to docs/screenshots/ and artifact dir.
+ * Captures high-resolution visual evidence to tests/artifacts/screenshots/ and artifact dir.
  * ==============================================================================
  */
 
@@ -25,7 +25,7 @@ const CHROME_PATH =
 
 const SCREENSHOTS_DIR = path.join(
   process.cwd(),
-  "docs/screenshots/wholesale-tier-stepper-login"
+  "tests/artifacts/screenshots/wholesale-tier-stepper-login"
 );
 const ARTIFACT_DIR =
   "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";

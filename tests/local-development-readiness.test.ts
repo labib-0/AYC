@@ -32,8 +32,8 @@ describe('Local Development Readiness & Client Handoff Verification', () => {
     assert.ok(fs.existsSync(path.join(ROOT_DIR, '.env.example')), '.env.example must exist');
     assert.ok(fs.existsSync(path.join(ROOT_DIR, '.env.local.example')), '.env.local.example must exist');
     assert.ok(fs.existsSync(path.join(BACKEND_DIR, '.env.example')), 'backend/.env.example must exist');
-    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'docs', 'AYC_LOCAL_DEVELOPMENT_GUIDE.md')), 'Guide must exist');
-    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'docs', 'AYC_LOCAL_ENVIRONMENT_AUDIT.md')), 'Audit must exist');
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'archive', 'legacy-docs', 'AYC_LOCAL_DEVELOPMENT_GUIDE.md')), 'Guide must exist');
+    assert.ok(fs.existsSync(path.join(ROOT_DIR, 'archive', 'legacy-docs', 'AYC_LOCAL_ENVIRONMENT_AUDIT.md')), 'Audit must exist');
   });
 
   it('2. Client handoff folder exists with all deliverables', () => {
@@ -152,7 +152,7 @@ describe('Local Development Readiness & Client Handoff Verification', () => {
   });
 
   it('10. Ports 8000, 3000, and 3001 are properly documented across setup guides', () => {
-    const guidePath = path.join(ROOT_DIR, 'docs', 'AYC_LOCAL_DEVELOPMENT_GUIDE.md');
+    const guidePath = path.join(ROOT_DIR, 'archive', 'legacy-docs', 'AYC_LOCAL_DEVELOPMENT_GUIDE.md');
     const guideSource = fs.readFileSync(guidePath, 'utf8');
 
     assert.ok(guideSource.includes('http://localhost:3000'), 'Guide must document customer storefront port 3000');

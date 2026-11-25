@@ -4,7 +4,7 @@ import path from "path";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const ARTIFACT_DIR = "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";
-const DOCS_SCREENSHOTS_DIR = path.join(process.cwd(), "docs/screenshots/rbac-least-privilege");
+const DOCS_SCREENSHOTS_DIR = path.join(process.cwd(), "tests/artifacts/screenshots/rbac-least-privilege");
 
 fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
 fs.mkdirSync(DOCS_SCREENSHOTS_DIR, { recursive: true });

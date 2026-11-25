@@ -2,7 +2,7 @@
 /**
  * AYAAN CLOTHING (AYC) — OpenAPI 3.1 & Laravel Route Contract Verification
  *
- * Verifies docs/openapi.yaml against Redocly CLI, validates structural metrics,
+ * Verifies contracts/openapi.yaml against Redocly CLI, validates structural metrics,
  * inspects the 5 duplicate Laravel route declaration groups, and executes
  * real route contract comparison against Laravel routes.
  */
@@ -12,7 +12,7 @@ import path from "node:path";
 import yaml from "js-yaml";
 import { execSync } from "node:child_process";
 
-const openapiPath = path.resolve(process.cwd(), "docs/openapi.yaml");
+const openapiPath = path.resolve(process.cwd(), "contracts/openapi.yaml");
 const routesJsonPath = "/tmp/laravel-routes.json";
 const apiPhpPath = path.resolve(process.cwd(), "backend/routes/api.php");
 
@@ -21,9 +21,9 @@ console.log("AYC OPENAPI 3.1 & RUNTIME ROUTE CONTRACT VERIFICATION");
 console.log("=".repeat(75));
 
 // ── Stage 1: Redocly CLI Validation ──────────────────────────────────────────
-console.log("\n▶ [Stage 1] Validating docs/openapi.yaml via Redocly CLI...");
+console.log("\n▶ [Stage 1] Validating contracts/openapi.yaml via Redocly CLI...");
 try {
-  execSync("npx @redocly/cli lint docs/openapi.yaml --extends minimal", {
+  execSync("npx @redocly/cli lint contracts/openapi.yaml --extends minimal", {
     encoding: "utf8",
     stdio: "pipe",
   });
