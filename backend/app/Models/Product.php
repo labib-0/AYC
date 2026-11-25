@@ -89,6 +89,7 @@ class Product extends Model
         'estimated_delivery_date',
         'video_url',
         'weight_grams',
+        'unit_weight_kg',
         'is_demo',
         'seo_title',
         'seo_description',
@@ -125,6 +126,7 @@ class Product extends Model
         'is_sold_out' => 'boolean',
         'estimated_delivery_date' => 'date',
         'weight_grams' => 'integer',
+        'unit_weight_kg' => 'decimal:6',
         'is_demo' => 'boolean',
         'keywords' => 'array',
         'previous_slugs' => 'array',
@@ -1359,6 +1361,34 @@ class Product extends Model
         }
 
         $totalCbm = $profile->calculateTotalCbm();
+        $weightUnit = \App\Services\Shipping\PackageCalculatorService::normalizeWeightUnit(
+            $profile->weight_unit ?: 'kg'
+        );
+        $cartonCount = max(1, (int) $profile->carton_count);
+        $grossPerCartonRaw = (float) $profile->gross_weight;
+        $totalGrossRaw = round($grossPerCartonRaw * $cartonCount, 2);
+        $totalGrossKg = \App\Services\Shipping\PackageCalculatorService::convertWeightToKg(
+            $grossPerCartonRaw * $cartonCount,
+            $weightUnit,
+            6
+        );
+        $grossPerCartonKg = \App\Services\Shipping\PackageCalculatorService::convertWeightToKg(
+            $grossPerCartonRaw,
+            $weightUnit,
+            6
+        );
+        $totalNetKg = $profile->net_weight !== null
+            ? \App\Services\Shipping\PackageCalculatorService::convertWeightToKg(
+                (float) $profile->net_weight * $cartonCount,
+                $weightUnit,
+                6
+            )
+            : null;
+        $derivedUnitWeightKg = $this->unit_weight_kg !== null && (float) $this->unit_weight_kg > 0
+            ? round((float) $this->unit_weight_kg, 6)
+            : ((int) $profile->package_quantity > 0
+                ? round($totalGrossKg / (int) $profile->package_quantity, 6)
+                : null);
 
         return [
             'status' => 'available',
@@ -1370,7 +1400,7 @@ class Product extends Model
             'profile_id' => $profile->id,
             'package_quantity' => (int) $profile->package_quantity,
             'quantity_max' => $profile->quantity_max !== null ? (int) $profile->quantity_max : null,
-            'carton_count' => (int) $profile->carton_count,
+            'carton_count' => $cartonCount,
             'carton_dimensions' => [
                 'length' => (float) $profile->carton_length,
                 'width' => (float) $profile->carton_width,
@@ -1378,10 +1408,14 @@ class Product extends Model
                 'unit' => $profile->dimension_unit ?: 'cm',
             ],
             'total_cbm' => $totalCbm,
-            'gross_weight' => (float) $profile->gross_weight,          // per carton
-            'total_gross_weight' => round((float) $profile->gross_weight * (int) $profile->carton_count, 2),
+            'gross_weight' => $grossPerCartonRaw, // per carton in configured weight_unit
+            'total_gross_weight' => $totalGrossRaw, // total across cartons in configured weight_unit
+            'gross_weight_per_carton_kg' => $grossPerCartonKg,
+            'total_gross_weight_kg' => $totalGrossKg,
             'net_weight' => $profile->net_weight !== null ? (float) $profile->net_weight : null,
-            'weight_unit' => $profile->weight_unit ?: 'kg',
+            'total_net_weight_kg' => $totalNetKg,
+            'weight_unit' => $weightUnit,
+            'unit_weight_kg' => $derivedUnitWeightKg,
             'notes' => $profile->notes,
         ];
     }

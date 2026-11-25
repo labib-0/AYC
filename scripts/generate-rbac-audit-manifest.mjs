@@ -305,13 +305,13 @@ for (const [slug, data] of Object.entries(catalog)) {
 
 manifest.metadata.unmapped_permissions_count = unmappedCount;
 
-fs.mkdirSync("./docs", { recursive: true });
-fs.writeFileSync("./docs/rbac-audit-manifest.json", JSON.stringify(manifest, null, 2));
+fs.mkdirSync("./tests/artifacts", { recursive: true });
+fs.writeFileSync("./tests/artifacts/rbac-audit-manifest.json", JSON.stringify(manifest, null, 2));
 
 console.log("==========================================================");
 console.log("RBAC AUDIT MANIFEST GENERATED");
 console.log(`Total Active Permissions: ${manifest.permissions.length}`);
 console.log(`Total Modules Covered:    ${Object.keys(manifest.modules).length}`);
 console.log(`Unmapped Permissions:     ${unmappedCount}`);
-console.log("Saved: docs/rbac-audit-manifest.json");
+console.log("Saved: tests/artifacts/rbac-audit-manifest.json");
 console.log("==========================================================");

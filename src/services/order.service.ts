@@ -25,6 +25,8 @@ export interface OrderItemRecord {
   unit_price: number;
   unit_price_cents: number;
   quantity: number;
+  unit_weight_kg?: number | null;
+  line_weight_kg?: number | null;
   line_total: number;
   line_total_cents: number;
   fulfillment_status?: "unfulfilled" | "shipped" | "delivered" | string;
@@ -173,6 +175,10 @@ export interface OrderRecord {
   notes?: string;
   transport_method?: string;
   shipping_service_type?: string;
+  shipping_delivery_mode?: string | null;
+  shipping_rate_per_kg_usd?: number | null;
+  shipping_weight_kg?: number | null;
+  shipping_included_in_payable?: boolean;
   destination_port?: string;
   special_instructions?: string;
   third_party_notify?: {
@@ -288,6 +294,7 @@ export interface CreateOrderInput {
   notes?: string;
   transportMethod?: string;
   shippingServiceType?: string;
+  shippingDeliveryMode?: string;
   destinationPort?: string;
   specialInstructions?: string;
   thirdPartyNotify?: {
@@ -377,6 +384,7 @@ export class OrderService {
       }
       const payload = {
         ...input,
+        shipping_delivery_mode: input.shippingDeliveryMode ?? input.shippingServiceType,
         website_url_hp: input.website_url_hp ?? "",
       };
 
@@ -833,6 +841,8 @@ export class OrderService {
             unit_price: unitPrice,
             unit_price_cents: Math.round(unitPrice * 100),
             quantity: Number(i.quantity) || 1,
+            unit_weight_kg: i.unit_weight_kg !== undefined && i.unit_weight_kg !== null ? Number(i.unit_weight_kg) : null,
+            line_weight_kg: i.line_weight_kg !== undefined && i.line_weight_kg !== null ? Number(i.line_weight_kg) : null,
             line_total: lineTotal,
             line_total_cents: Math.round(lineTotal * 100),
             fulfillment_status: i.fulfillment_status,
@@ -882,6 +892,16 @@ export class OrderService {
       notes: raw.notes,
       transport_method: raw.transport_method || raw.shipping_snapshot?.mode,
       shipping_service_type: raw.shipping_service_type || raw.shipping_snapshot?.service_type,
+      shipping_delivery_mode: raw.shipping_delivery_mode || raw.shipping_snapshot?.delivery_mode || null,
+      shipping_rate_per_kg_usd:
+        raw.shipping_rate_per_kg_usd !== undefined && raw.shipping_rate_per_kg_usd !== null
+          ? Number(raw.shipping_rate_per_kg_usd)
+          : null,
+      shipping_weight_kg:
+        raw.shipping_weight_kg !== undefined && raw.shipping_weight_kg !== null
+          ? Number(raw.shipping_weight_kg)
+          : null,
+      shipping_included_in_payable: Boolean(raw.shipping_included_in_payable ?? false),
       destination_port: raw.destination_port || raw.shipping_snapshot?.destination_port,
       special_instructions: raw.special_instructions || raw.notes || raw.shipping_snapshot?.special_instructions,
       third_party_notify: raw.third_party_notify || raw.shipping_snapshot?.third_party_notify,
@@ -891,8 +911,12 @@ export class OrderService {
       shipping_cents: Math.round(shipping * 100),
       tax_amount: tax,
       tax_cents: Math.round(tax * 100),
+      other_charges: Number(raw.other_charges || 0),
+      other_charges_cents: Math.round(Number(raw.other_charges || 0) * 100),
       discount_amount: Number(raw.discount_amount || 0),
       discount_cents: Math.round(Number(raw.discount_amount || 0) * 100),
+      paid_amount: raw.paid_amount !== undefined ? Number(raw.paid_amount) : undefined,
+      balance_due: raw.balance_due !== undefined ? Number(raw.balance_due) : undefined,
       total_amount: total,
       total_cents: Math.round(total * 100),
       placed_at: raw.placed_at || raw.created_at || new Date().toISOString(),

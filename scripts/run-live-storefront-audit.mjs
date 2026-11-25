@@ -5,7 +5,7 @@ import path from "path";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const BASE_URL = process.env.BASE_URL || "https://ayaanclothing.com";
 
-const EVIDENCE_DIR = path.resolve("docs/qa/live-storefront-responsive-audit-2026-10-28");
+const EVIDENCE_DIR = path.resolve("tests/artifacts/qa/live-storefront-responsive-audit-2026-10-28");
 const SCREENSHOT_DIR = path.join(EVIDENCE_DIR, "screenshots");
 const LOG_DIR = path.join(EVIDENCE_DIR, "logs");
 

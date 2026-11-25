@@ -4,7 +4,7 @@ import fs from "fs";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const ARTIFACTS_DIR = "/Users/labibhasan/.gemini/antigravity-ide/brain/c5793a78-8447-41c9-b41b-1a57da0c27ee";
-const QA_DIR = path.join(process.cwd(), "docs/qa/storefront-hotfix-2026-10-26");
+const QA_DIR = path.join(process.cwd(), "tests/artifacts/qa/storefront-hotfix-2026-10-26");
 
 const VIEWPORTS = [
   { name: "320-small-mobile", width: 320, height: 568 },

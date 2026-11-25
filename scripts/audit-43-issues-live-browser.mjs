@@ -4,7 +4,7 @@ import path from "path";
 
 const BASE_URL = "https://ayaanclothing.com";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const EVIDENCE_BASE = path.resolve("docs/qa/evidence/production-43-issue-audit-2026-10-29");
+const EVIDENCE_BASE = path.resolve("tests/artifacts/qa/evidence/production-43-issue-audit-2026-10-29");
 
 const DIRS = {
   storefront: path.join(EVIDENCE_BASE, "storefront"),

@@ -16,7 +16,7 @@ The platform operates on a single-pointer shared-release architecture hosted on 
 
 ## ⚡ Quick Local Development Setup (Client & External Devs)
 
-For complete step-by-step instructions, see the authoritative [**Local Development Guide**](docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md) and [**Environment Variable Audit**](docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md).
+For complete current local setup instructions, see [Local Setup & Development](docs/13-LOCAL-SETUP-AND-DEVELOPMENT.md) and [Configuration & Environment](docs/12-CONFIGURATION-AND-ENVIRONMENT.md) (legacy historical reference archived in [`archive/legacy-docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md`](archive/legacy-docs/AYC_LOCAL_DEVELOPMENT_GUIDE.md) and [`archive/legacy-docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md`](archive/legacy-docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md)).
 
 ```bash
 # 1. Automated setup (initializes .env, installs dependencies, runs migrations & demo seeder)
@@ -37,32 +37,33 @@ npm run dev:fullstack
 
 ## 📚 Authoritative Project Documentation
 
-The complete, authoritative, and exhaustive technical and business knowledge base for AYAAN CLOTHING is located directly under [`/docs`](docs/README.md). It is structured into 22 canonical documents:
+The complete technical knowledge base for AYAAN CLOTHING is structured flat inside [`docs/`](docs/README.md) (`docs/README.md` master index + `01`–`22`, `23` Markdown files total), paired with machine contracts in [`contracts/`](contracts/README.md) (`schema.sql`, `openapi.yaml`) and historical archives in [`archive/legacy-docs/`](archive/legacy-docs/).
 
 | Document | Topic & Focus Area |
 |---|---|
-| [**docs/README.md**](docs/README.md) | **Master Documentation Index**: Complete file catalog, reading pathways for engineers and AI agents, source-of-truth hierarchy, and governance directives. |
-| [**01. Project Overview**](docs/01_PROJECT_OVERVIEW.md) | **High-Level Context**: Business identity, wholesale B2B export focus, user personas, core platform capabilities, and 5 non-negotiable platform invariants. |
-| [**02. System Architecture**](docs/02_SYSTEM_ARCHITECTURE.md) | **System Topology**: Decoupled Next.js / Laravel architecture, request lifecycles, and 7 Mermaid sequence & flowchart diagrams. |
-| [**03. Technology Stack & Infrastructure**](docs/03_TECHNOLOGY_STACK_AND_INFRASTRUCTURE.md) | **Runtime & Operations**: Pinned version matrix, host configuration, daemons (PM2, Supervisor, PHP-FPM), ports, shared-release directory layout, and environment variables. |
-| [**04. Domain Model & Data Dictionary**](docs/04_DOMAIN_MODEL_AND_DATA_DICTIONARY.md) | **Data Layer**: Complete Mermaid ER diagram and comprehensive data dictionary covering 45 database tables, foreign keys, indexes, and column definitions. |
-| [**05. Users, Authentication & Permissions**](docs/05_USERS_AUTHENTICATION_AND_PERMISSIONS.md) | **Identity & Access**: Email verification lifecycle, Google OAuth customer isolation, admin session security, token invalidation, and granular RBAC matrix. |
-| [**06. Products, Catalog & Inventory**](docs/06_PRODUCTS_CATALOG_AND_INVENTORY.md) | **Merchandise Engine**: Product taxonomy, style numbers, variants, CBM calculations, wholesale tiered pricing, serial ordering continuity, and pinned product hierarchy. |
-| [**07. Pricing, Discounts & Coupons**](docs/07_PRICING_DISCOUNTS_AND_COUPONS.md) | **Commercial Economics**: Strict separation between customer discounts (Percentage/Flat) and manager commissions (Flat per Order and Per-Piece), calculation rules, and snapshot schema. |
-| [**08. Orders, Checkout & Lifecycle**](docs/08_ORDERS_CHECKOUT_AND_ORDER_LIFECYCLE.md) | **Order Processing**: Order state machine, calculation service formulas, concurrency locking, payment verification, Dompdf generation, and SHA-256 byte parity. |
-| [**09. POS & Admin Operations**](docs/09_POS_AND_ADMIN_OPERATIONS.md) | **Showroom & Administration**: POS terminal, barcode scanning, split tenders, thermal receipts, and administrative control centers. |
-| [**10. Customers, Accounts & Documents**](docs/10_CUSTOMERS_ACCOUNTS_AND_DOCUMENTS.md) | **Customer Experience**: B2B wholesale vetting, customer address book, document downloads center, and guest order token access. |
-| [**11. RFQ, Quotations & Sales Workflows**](docs/11_RFQ_QUOTATIONS_AND_SALES_WORKFLOWS.md) | **Custom Apparel Manufacturing**: Bespoke inquiries, tech pack specifications, quotation lifecycles, Incoterms, and production contract transitions. |
-| [**12. Shipping, Logistics & Fulfillment**](docs/12_SHIPPING_LOGISTICS_AND_FULFILLMENT.md) | **Export Logistics**: Packaging volume calculations, Aramex vs Akij carrier routing, dispatch tracking, and commercial export Packing Lists. |
-| [**13. Storefront, CMS, Search & SEO**](docs/13_STOREFRONT_CMS_SEARCH_AND_SEO.md) | **Digital Experience**: App Router architecture, catalog search, PDP tiered pricing tables, dynamic CMS blocks, honeypots, and technical SEO metadata. |
-| [**14. API Reference & External Integrations**](docs/14_API_REFERENCE_AND_INTEGRATIONS.md) | **API Surface**: Comprehensive REST API reference across customer, admin, and POS route groups, request schemas, error codes, and third-party contracts. |
-| [**15. Security, Privacy & Access Control**](docs/15_SECURITY_PRIVACY_AND_ACCESS_CONTROL.md) | **Defensive Architecture**: Fail-closed Bangladesh regional geo-blocking, admin storefront preview grant architecture, CSPRNG tokens, and mutation shielding. |
-| [**16. Business Rules & Validation Matrix**](docs/16_BUSINESS_RULES_AND_VALIDATION_MATRIX.md) | **Searchable Rule Registry**: 40+ business rules with unique IDs (`AUTH-001`, `PROD-001`, `COMM-001`, `ORDER-001`, `GEO-001`, `APREV-001`), formulas, and error codes. |
-| [**17. Deployment, Release & Operations**](docs/17_DEPLOYMENT_RELEASE_AND_OPERATIONS.md) | **Release Engineering**: Immutable shared-release model, GitHub Actions Tri-Tier pipeline, release-gate client IP validation, and disaster recovery runbooks. |
-| [**18. Testing, QA & Regression Guide**](docs/18_TESTING_QA_AND_REGRESSION_GUIDE.md) | **Quality Assurance**: Complete guide to frontend TypeScript suites, backend PHPUnit suites, and the 42-scenario Puppeteer E2E browser test suite. |
-| [**19. Developer Setup & Contribution Guide**](docs/19_DEVELOPER_SETUP_AND_CONTRIBUTION_GUIDE.md) | **Engineering Onboarding**: Local setup, database migrations, daemon management, code formatting, Git branch hygiene, and Conventional Commits. |
-| [**20. AI Agent & Coding Assistant Directives**](docs/20_AI_AGENT_AND_CODING_ASSISTANT_GUIDE.md) | **Agent Operational Protocols**: The 10 Cardinal Rules, 12-step change-impact analysis procedure, and mandatory completion report template. |
-| [**21. Glossary & Architectural Decision Records**](docs/21_GLOSSARY_AND_ARCHITECTURAL_DECISIONS.md) | **Domain Knowledge & ADRs**: Exhaustive terminology glossary, 11 historical ADRs (ADR-001–011), and the unresolved project owner decision registry. |
+| [**docs/README.md**](docs/README.md) | **Master Documentation Index**: Reading paths by role, verification legend, canonical file index (`01`–`22`), and retired legacy file ledger. |
+| [**01-PROJECT-OVERVIEW.md**](docs/01-PROJECT-OVERVIEW.md) | **High-Level Context**: Business purpose, B2B/showroom personas, core capabilities, and platform invariants. |
+| [**02-TECH-STACK-AND-DEPENDENCIES.md**](docs/02-TECH-STACK-AND-DEPENDENCIES.md) | **Runtime & Packages**: Next.js `16.3.2`, Laravel `13.x`, PHP `8.4`, PostgreSQL `16`, Redis `7`, npm/Composer manifests, and `npm`/`composer` audit summary. |
+| [**03-SYSTEM-ARCHITECTURE.md**](docs/03-SYSTEM-ARCHITECTURE.md) | **System Topology**: Dual Next.js ports (`3000`/`3001`), Laravel API (`8000`/FPM), Redis/Supervisor queues, single-pointer releases, and Mermaid flows. |
+| [**04-CODEBASE-MAP.md**](docs/04-CODEBASE-MAP.md) | **Repository Navigation**: Directory tree, `src/` routes/components, `backend/` controllers/models/services, and orphan inventory. |
+| [**05-FEATURES-AND-BUSINESS-LOGIC.md**](docs/05-FEATURES-AND-BUSINESS-LOGIC.md) | **Core Domain Logic**: 3-tier pricing, catalog ordering (`Rules A–D`), POS custom quantities, order lifecycle, offer sheets, PI/CI dual-ledger math, and CMS/RFQ/Shipping. |
+| [**06-DATA-AND-SCHEMA.md**](docs/06-DATA-AND-SCHEMA.md) | **Database Schema**: Live PostgreSQL `16` (`64` tables, `89` FKs, `244` indexes), Eloquent models, ER diagrams, and [`contracts/schema.sql`](contracts/schema.sql) drift catalog. |
+| [**07-API-AND-INTEGRATIONS.md**](docs/07-API-AND-INTEGRATIONS.md) | **REST API & Webhooks**: Middleware stack, envelopes, `367` Artisan route summary, [`contracts/openapi.yaml`](contracts/openapi.yaml) (`367` vs `371` reconciliation), and external integrations. |
+| [**08-AUTHENTICATION-AND-AUTHORIZATION.md**](docs/08-AUTHENTICATION-AND-AUTHORIZATION.md) | **Auth & RBAC**: Customer/Admin token isolation, Google OAuth, `EnsureEmailIsVerified` drift, BD geo-gate + admin preview bypass, and RBAC permission hierarchy. |
+| [**09-SECURITY-AND-PRIVACY.md**](docs/09-SECURITY-AND-PRIVACY.md) | **Security & Findings**: Threat model, webhook/secret/UFW/SSH/CVE audit findings (`SEC-01`..`SEC-09`), and secret hygiene rules. |
+| [**10-FRONTEND-ARCHITECTURE.md**](docs/10-FRONTEND-ARCHITECTURE.md) | **Next.js App Router**: `src/app/` storefront + `/ayc/*` admin pages, contexts, `api-client.ts`, hooks, and styling. |
+| [**11-BACKEND-ARCHITECTURE.md**](docs/11-BACKEND-ARCHITECTURE.md) | **Laravel 13 Backend**: Controllers, FormRequests, services, queue jobs, notifications, Dompdf Blade views, and storage disks. |
+| [**12-CONFIGURATION-AND-ENVIRONMENT.md**](docs/12-CONFIGURATION-AND-ENVIRONMENT.md) | **Env & `system_settings`**: Every `.env` key (`197` backend + `56` frontend), live VPS `shared/` keys (redacted), and full `system_settings` catalog. |
+| [**13-LOCAL-SETUP-AND-DEVELOPMENT.md**](docs/13-LOCAL-SETUP-AND-DEVELOPMENT.md) | **Onboarding & Scripts**: macOS/Ubuntu/WSL2 prerequisites, `setup-local.sh` / `check-local.js`, port model, `174` scripts inventory, and troubleshooting playbooks. |
+| [**14-TESTING-AND-QUALITY.md**](docs/14-TESTING-AND-QUALITY.md) | **QA & Audits**: Observed `tsc`, `eslint`, OpenAPI, TS/Node suites, and full `2,034`-test PHPUnit breakdown. |
+| [**15-INFRASTRUCTURE-AND-VPS.md**](docs/15-INFRASTRUCTURE-AND-VPS.md) | **Live Hostinger VPS**: Topology on `200.97.169.230`, Nginx vhosts, PM2, PHP-FPM, Supervisor, PostgreSQL, Redis, cron, and firewall state. |
+| [**16-DEPLOYMENT-AND-CICD.md**](docs/16-DEPLOYMENT-AND-CICD.md) | **CI/CD & Releases**: GitHub Actions workflows, `deploy-production.sh` (`12` stages), rollback procedures, and VPS release history. |
+| [**17-OPERATIONS-AND-TROUBLESHOOTING.md**](docs/17-OPERATIONS-AND-TROUBLESHOOTING.md) | **Runbooks & Backups**: Service restarts, queue diagnostics, local & Backblaze B2 `restic` backups, and production incident playbooks. |
+| [**18-DECISIONS-LIMITATIONS-AND-DRIFT.md**](docs/18-DECISIONS-LIMITATIONS-AND-DRIFT.md) | **ADRs & Drift Register**: `ADR-001`..`ADR-012`, code/docs/VPS contradictions, and client business decisions `1–6`. |
+| [**19-REBUILD-FROM-SCRATCH-GUIDE.md**](docs/19-REBUILD-FROM-SCRATCH-GUIDE.md) | **Fresh-Server Rebuild**: Provisioning Ubuntu `24.04` from zero, rule pseudocode specs, requirement traceability matrix, and parity checklist. |
+| [**20-AI-AGENT-CONTEXT.md**](docs/20-AI-AGENT-CONTEXT.md) | **AI Agent Brief**: 60-second mental model, invariants, change-impact matrix, codebase landmines, and post-edit checks. |
+| [**21-API-CONTRACTS-AND-SCHEMAS.md**](docs/21-API-CONTRACTS-AND-SCHEMAS.md) | **Exhaustive API Contracts**: Complete `212` write route specs, `14` FormRequests, `17` JsonResources, synthetic payloads, and OpenAPI diff. |
+| [**22-RBAC-ROLE-PERMISSION-MATRIX.md**](docs/22-RBAC-ROLE-PERMISSION-MATRIX.md) | **Exhaustive RBAC Matrix**: Complete `158 × 17` role-permission matrix with exact permission descriptions, dependencies, and legacy drift. |
 
 ---
 
@@ -148,7 +149,7 @@ The live VPS operates under an immutable release model where releases are deploy
 
 ## 📚 Canonical Technical Documentation
 
-The authoritative documentation index is [docs/README.md](docs/README.md). It catalogs the 21 numbered technical and business documents maintained directly under docs/. Keep the index and relevant numbered documents synchronized whenever implementation, business rules, infrastructure, or verified production state changes.
+The authoritative documentation index is [docs/README.md](docs/README.md). It catalogs the 22 numbered technical and business documents (`01`–`22`, making `23` flat Markdown files under `docs/`) alongside machine contracts in [`contracts/`](contracts/) and retired snapshots in [`archive/legacy-docs/`](archive/legacy-docs/). Keep the index and relevant numbered documents synchronized whenever implementation, business rules, infrastructure, or verified production state changes.
 
 ---
 ## 🛠️ Developer Quickstart & Commands

@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const EVIDENCE_DIR = path.resolve("docs/qa/evidence/production-43-issue-audit-2026-10-29/catalog/prompt2-postfix");
+const EVIDENCE_DIR = path.resolve("tests/artifacts/qa/evidence/production-43-issue-audit-2026-10-29/catalog/prompt2-postfix");
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));

@@ -26,6 +26,47 @@ class PackageCalculatorService
     public const VALID_WEIGHT_UNITS = ['kg', 'lbs', 'g'];
 
     /**
+     * Standard weight unit conversion factors to kilograms (kg)
+     */
+    public const WEIGHT_TO_KG = [
+        'kg' => 1.0,
+        'g' => 0.001,
+        'lbs' => 0.45359237,
+    ];
+
+    /**
+     * Validate and normalize a weight unit. Rejects unsupported or empty units.
+     */
+    public static function normalizeWeightUnit(?string $unit): string
+    {
+        if ($unit === null || trim($unit) === '') {
+            throw new InvalidArgumentException("Invalid weight unit: empty. Allowed: kg, g, lbs");
+        }
+
+        $normalized = strtolower(trim($unit));
+        if (! isset(self::WEIGHT_TO_KG[$normalized])) {
+            throw new InvalidArgumentException("Invalid weight unit: '{$unit}'. Allowed: kg, g, lbs");
+        }
+
+        return $normalized;
+    }
+
+    /**
+     * Convert a weight measurement into kilograms (kg) using exact unit conversion factors.
+     */
+    public static function convertWeightToKg(float $weight, string $unit = 'kg', int $precision = 6): float
+    {
+        if (! is_finite($weight) || $weight < 0) {
+            throw new InvalidArgumentException("Weight must be a finite non-negative number.");
+        }
+
+        $normalized = self::normalizeWeightUnit($unit);
+        $factor = self::WEIGHT_TO_KG[$normalized];
+
+        return round($weight * $factor, $precision);
+    }
+
+    /**
      * Calculate single carton volume in Cubic Meters (CBM).
      */
     public static function calculateCartonCbm(

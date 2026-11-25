@@ -51,14 +51,18 @@ class CommercialInvoiceService
         $hasPaymentLedger = $order->payments && $order->payments->isNotEmpty();
 
         $collectibleTarget = $collectibleTotal ?? $totalPayable;
-        $shippingSettled = max(0.00, round(
-            $shippingFee > 0.0
-                ? $shippingFee
-                : (($totalPayable > $collectibleTarget)
-                    ? ($totalPayable - $collectibleTarget)
-                    : (float) ($order->shipping_cost ?? 0.0)),
-            2
-        ));
+        $includeShippingInPayable = (bool) ($order->shipping_included_in_payable ?? false);
+        // Door-to-Door checkout includes shipping in customer collectible total: NEVER fabricate a phantom settled shipping credit.
+        $shippingSettled = $includeShippingInPayable
+            ? 0.00
+            : max(0.00, round(
+                $shippingFee > 0.0
+                    ? $shippingFee
+                    : (($totalPayable > $collectibleTarget)
+                        ? ($totalPayable - $collectibleTarget)
+                        : (float) ($order->shipping_cost ?? 0.0)),
+                2
+            ));
 
         // Authoritative Actual Customer Amount Paid Resolution:
         // Priority 1: Verified transactions ledger (status IN confirmed, succeeded, paid, settled)
@@ -191,12 +195,25 @@ class CommercialInvoiceService
         $totalCartons = 0;
         $hasMissingProfile = false;
         $missingProductIds = [];
+        $fallbackWeightKg = 0.0;
+        $hasFallbackWeight = false;
 
         $snapshot = $order->shipping_snapshot ?? [];
 
         foreach ($order->items as $item) {
             $product = $item->product ?? ($item->product_id ? Product::with('shippingPackageProfiles')->find($item->product_id) : null);
             $qty = (int) ($item->quantity ?? 1);
+
+            if ($item->line_weight_kg !== null && (float) $item->line_weight_kg > 0) {
+                $fallbackWeightKg += (float) $item->line_weight_kg;
+                $hasFallbackWeight = true;
+            } elseif ($product) {
+                $unitW = app(\App\Services\Shipping\WeightBasedShippingService::class)->resolveProductUnitWeight($product, $qty);
+                if ($unitW['is_available'] && $unitW['unit_weight_exact'] !== null) {
+                    $fallbackWeightKg += (float) $unitW['unit_weight_exact'] * $qty;
+                    $hasFallbackWeight = true;
+                }
+            }
 
             if (!$product) {
                 $hasMissingProfile = true;
@@ -245,22 +262,32 @@ class CommercialInvoiceService
             $lineCbm = $lineCartons * $cartonCbm;
             $totalCbm += $lineCbm;
 
-            // Line Gross Weight: gross_weight on profile is defined per-carton
-            $perCartonGw = (float) $profile->gross_weight;
+            // Line Gross Weight: gross_weight on profile is defined per-carton (converted to KG)
+            $weightUnit = $profile->weight_unit ?: 'kg';
+            $perCartonGw = \App\Services\Shipping\PackageCalculatorService::convertWeightToKg((float) $profile->gross_weight, $weightUnit, 6);
             $lineGw = $lineCartons * $perCartonGw;
             $totalGrossWeight += $lineGw;
+        }
+
+        // Prefer authoritative order-level weight snapshot if items lack package profiles
+        if ($totalGrossWeight <= 0.0) {
+            if ($order->shipping_weight_kg !== null && (float) $order->shipping_weight_kg > 0) {
+                $totalGrossWeight = (float) $order->shipping_weight_kg;
+            } elseif ($hasFallbackWeight && $fallbackWeightKg > 0.0) {
+                $totalGrossWeight = $fallbackWeightKg;
+            }
         }
 
         // If no products were resolved from items, check shipping snapshot fallback
         if ($totalCartons === 0 && (!empty($snapshot['cbm']) || !empty($snapshot['total_cbm']) || !empty($snapshot['gross_weight']))) {
             $totalCbm = (float) ($snapshot['cbm'] ?? $snapshot['total_cbm'] ?? 0);
-            $totalGrossWeight = (float) ($snapshot['gross_weight'] ?? 0);
-            $totalCartons = (int) ($snapshot['carton_count'] ?? 1);
+            $totalGrossWeight = $totalGrossWeight > 0.0 ? $totalGrossWeight : (float) ($snapshot['gross_weight'] ?? 0);
+            $totalCartons = (int) ($snapshot['carton_count'] ?? 0);
             $hasMissingProfile = false;
         }
 
         // If completely missing package profile data and no valid figures
-        if ($hasMissingProfile && $totalCbm <= 0.0) {
+        if ($hasMissingProfile && $totalCbm <= 0.0 && $totalGrossWeight <= 0.0) {
             return [
                 'total_cbm' => null,
                 'total_gross_weight' => null,
@@ -272,14 +299,16 @@ class CommercialInvoiceService
             ];
         }
 
-        $formattedCbm = number_format(round($totalCbm, 4), 4) . ' m³';
-        $roundedGw = round($totalGrossWeight, 1);
-        $formattedGw = (floor($roundedGw) == $roundedGw)
-            ? number_format($roundedGw, 0) . ' kg'
-            : number_format($roundedGw, 1) . ' kg';
+        $formattedCbm = $totalCbm > 0.0 ? number_format(round($totalCbm, 4), 4) . ' m³' : 'Pending Package Profile';
+        $roundedGw = $totalGrossWeight > 0.0 ? round($totalGrossWeight, 2) : null;
+        $formattedGw = $roundedGw !== null
+            ? ((floor($roundedGw) == $roundedGw)
+                ? number_format($roundedGw, 0) . ' kg'
+                : rtrim(rtrim(number_format($roundedGw, 2, '.', ''), '0'), '.') . ' kg')
+            : 'Pending Package Profile';
 
         return [
-            'total_cbm' => round($totalCbm, 4),
+            'total_cbm' => $totalCbm > 0.0 ? round($totalCbm, 4) : null,
             'total_gross_weight' => $roundedGw,
             'carton_count' => $totalCartons,
             'total_cbm_formatted' => $formattedCbm,
@@ -367,10 +396,10 @@ class CommercialInvoiceService
         // Calculate authoritative shipment totals across all products
         $shipmentTotals = $this->calculateShipmentTotals($order);
 
-        $cartonCount = $shipmentTotals['carton_count'] > 0 ? $shipmentTotals['carton_count'] : (int) ($snapshot['carton_count'] ?? 1);
-        $grossWeight = $shipmentTotals['total_gross_weight'] !== null ? $shipmentTotals['total_gross_weight'] : (float) ($snapshot['gross_weight'] ?? 20.0);
-        $netWeight = isset($snapshot['net_weight']) ? (float) $snapshot['net_weight'] : round($grossWeight * 0.9, 2);
-        $cbm = $shipmentTotals['total_cbm'] !== null ? $shipmentTotals['total_cbm'] : (float) ($snapshot['cbm'] ?? $snapshot['total_cbm'] ?? 0.072);
+        $cartonCount = $shipmentTotals['carton_count'] > 0 ? $shipmentTotals['carton_count'] : (int) ($snapshot['carton_count'] ?? 0);
+        $grossWeight = $shipmentTotals['total_gross_weight'] !== null ? $shipmentTotals['total_gross_weight'] : ($order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : (isset($snapshot['gross_weight']) ? (float) $snapshot['gross_weight'] : null));
+        $netWeight = isset($snapshot['net_weight']) ? (float) $snapshot['net_weight'] : null;
+        $cbm = $shipmentTotals['total_cbm'] !== null ? $shipmentTotals['total_cbm'] : (isset($snapshot['cbm']) ? (float) $snapshot['cbm'] : (isset($snapshot['total_cbm']) ? (float) $snapshot['total_cbm'] : null));
 
         // Financial Calculation: B2B Export CI strictly reconciles with the order snapshot:
         // CI Total Payable = Net Merchandise Value + Tax Amount + Admin-Confirmed Shipping Fee
@@ -395,6 +424,9 @@ class CommercialInvoiceService
         }
 
         $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
+        if ((bool) ($order->shipping_included_in_payable ?? false)) {
+            $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
+        }
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         $accounting = $this->resolvePaymentAccounting($order, $totalPayable, $collectibleTotal, $shipping);
@@ -440,8 +472,12 @@ class CommercialInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_fee' => $shipping,
-                'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
-                'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+                'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
+                'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
+                'shipping_delivery_mode' => $order->shipping_delivery_mode,
+                'shipping_rate_per_kg_usd' => $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null,
+                'shipping_weight_kg' => $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight,
+                'shipping_included_in_payable' => (bool) ($order->shipping_included_in_payable ?? false),
                 'is_shipping_excluded' => $shipping <= 0,
                 'tax_rate' => $taxRate,
                 'tax_label' => $taxLabel,
@@ -470,8 +506,8 @@ class CommercialInvoiceService
                 'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $currency),
             ],
             'estimated_shipping_data' => [
-                'carrier' => $order->carrier ?: 'Aramex',
-                'shipping_method' => $order->shipping_method ?: 'Aramex Priority Air Express',
+                'carrier' => $order->carrier ?: ($snapshot['carrier'] ?? 'AYAAN CLOTHING Export Desk'),
+                'shipping_method' => $order->shipping_method ?: ($snapshot['shipping_method'] ?? 'Discuss Directly'),
                 'carton_count' => $cartonCount,
                 'gross_weight' => $grossWeight,
                 'net_weight' => $netWeight,
@@ -481,11 +517,52 @@ class CommercialInvoiceService
                 'country_of_origin' => $docDefaults['country_of_origin'] ?? 'Bangladesh',
                 'destination_port' => ($order->shipping_city ?: 'Destination') . ' Airport / Hub',
             ],
+            'logistics' => (function () use ($order, $snapshot, $docDefaults) {
+                $isSea = ($snapshot['mode'] ?? '') === 'sea'
+                    || ($snapshot['provider'] ?? '') === 'akij'
+                    || stripos($order->carrier ?: '', 'Akij') !== false
+                    || stripos($order->shipping_method ?: '', 'Sea') !== false;
+                $mode = $order->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? 'discuss_directly');
+                $carrier = $isSea ? 'Akij Logistics' : ($order->carrier ?: match ($mode) {
+                    'door_to_door' => 'AYAAN CLOTHING Door-to-Door Air Freight',
+                    'fob' => 'Buyer Designated Freight Forwarder (FOB)',
+                    'aramex' => 'Aramex',
+                    default => 'AYAAN CLOTHING Export Desk',
+                });
+                return [
+                    'country_of_origin' => $docDefaults['country_of_origin'] ?? 'Bangladesh',
+                    'place_of_receipt' => $isSea ? ($docDefaults['sea_port_of_loading'] ?? 'Chattogram Sea Port / Dhaka Hub, Bangladesh') : ($docDefaults['place_of_receipt'] ?? 'Uttara Office / Dhaka Hub, Bangladesh'),
+                    'port_of_loading' => $isSea
+                        ? ($docDefaults['sea_port_of_loading'] ?? 'Chattogram Sea Port (CGP), Bangladesh')
+                        : ($docDefaults['air_port_of_loading'] ?? 'Hazrat Shahjalal International Airport (DAC), Dhaka'),
+                    'port_of_discharge' => ($order->shipping_city ?: 'Destination City') . ($isSea ? ' Sea Port' : ' Airport / Port'),
+                    'carrier' => $carrier,
+                    'provider' => $isSea ? 'akij' : ($snapshot['provider'] ?? ($mode === 'door_to_door' ? 'ayaan_weight_shipping' : 'aramex')),
+                    'awb_number' => $order->tracking_number,
+                    'carrier_status' => $order->carrier_status ?: 'Pending Dispatch',
+                ];
+            })(),
+            'shipping_snapshot' => array_merge($snapshot, [
+                'provider' => (($snapshot['mode'] ?? '') === 'sea' || ($snapshot['provider'] ?? '') === 'akij' || stripos($order->carrier ?: '', 'Akij') !== false)
+                    ? 'akij'
+                    : ($snapshot['provider'] ?? 'aramex'),
+                'delivery_mode' => $order->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? null),
+                'rate_per_kg_usd' => $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null,
+                'shipping_weight_kg' => $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight,
+                'carton_count' => $cartonCount,
+                'gross_weight' => $grossWeight,
+                'net_weight' => $netWeight,
+                'cbm' => $cbm,
+            ]),
             'subtotal' => $subtotal,
             'shipping' => $shipping,
             'shipping_fee' => $shipping,
-            'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
-            'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+            'shipping_delivery_mode' => $order->shipping_delivery_mode,
+            'shipping_rate_per_kg_usd' => $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null,
+            'shipping_weight_kg' => $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight,
+            'shipping_included_in_payable' => (bool) ($order->shipping_included_in_payable ?? false),
+            'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
+            'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
             'is_shipping_excluded' => $shipping <= 0,
             'tax' => $taxAmount,
             'tax_amount' => $taxAmount,
@@ -659,7 +736,11 @@ class CommercialInvoiceService
             $taxLabel = 'Tax';
         }
 
+        $includeShippingInCollectible = (bool) ($quotation->convertedOrder?->shipping_included_in_payable ?? false);
         $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
+        if ($includeShippingInCollectible) {
+            $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
+        }
         $totalPayable = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         if ($quotation->convertedOrder) {
@@ -723,8 +804,12 @@ class CommercialInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_fee' => $shipping,
-                'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
-                'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+                'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($quotation->convertedOrder?->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
+                'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($quotation->convertedOrder?->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
+                'shipping_delivery_mode' => $quotation->convertedOrder?->shipping_delivery_mode,
+                'shipping_rate_per_kg_usd' => $quotation->convertedOrder?->shipping_rate_per_kg_usd !== null ? (float) $quotation->convertedOrder->shipping_rate_per_kg_usd : null,
+                'shipping_weight_kg' => $quotation->convertedOrder?->shipping_weight_kg !== null ? (float) $quotation->convertedOrder->shipping_weight_kg : $grossWeight,
+                'shipping_included_in_payable' => (bool) ($quotation->convertedOrder?->shipping_included_in_payable ?? false),
                 'is_shipping_excluded' => $shipping <= 0,
                 'tax_rate' => $taxRate,
                 'tax_label' => $taxLabel,
@@ -754,8 +839,12 @@ class CommercialInvoiceService
             'subtotal' => $subtotal,
             'shipping' => $shipping,
             'shipping_fee' => $shipping,
-            'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
-            'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : 'Excluded',
+            'shipping_delivery_mode' => $quotation->convertedOrder?->shipping_delivery_mode,
+            'shipping_rate_per_kg_usd' => $quotation->convertedOrder?->shipping_rate_per_kg_usd !== null ? (float) $quotation->convertedOrder->shipping_rate_per_kg_usd : null,
+            'shipping_weight_kg' => $quotation->convertedOrder?->shipping_weight_kg !== null ? (float) $quotation->convertedOrder->shipping_weight_kg : $grossWeight,
+            'shipping_included_in_payable' => (bool) ($quotation->convertedOrder?->shipping_included_in_payable ?? false),
+            'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($quotation->convertedOrder?->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
+            'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($quotation->convertedOrder?->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
             'is_shipping_excluded' => $shipping <= 0,
             'tax' => $taxAmount,
             'tax_amount' => $taxAmount,

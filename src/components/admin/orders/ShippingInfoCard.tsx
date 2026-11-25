@@ -50,8 +50,33 @@ export default function ShippingInfoCard({ order }: ShippingInfoCardProps) {
         </div>
 
         {/* Port & Logistics Specifications */}
-        {(order.destination_port || order.transport_method || order.shipping_service_type) && (
+        {(order.destination_port || order.transport_method || order.shipping_service_type || order.shipping_delivery_mode || order.shipping_weight_kg != null) && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            {order.shipping_delivery_mode && (
+              <div className="p-3 rounded-xl bg-secondary/30 border border-border/60 space-y-0.5">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                  Delivery Mode
+                </span>
+                <span className="font-bold text-foreground uppercase block">
+                  {order.shipping_delivery_mode.replace(/_/g, " ")}
+                </span>
+              </div>
+            )}
+
+            {order.shipping_weight_kg != null && (
+              <div className="p-3 rounded-xl bg-secondary/30 border border-border/60 space-y-0.5">
+                <span className="text-[10px] font-bold uppercase text-muted-foreground">
+                  Billable Weight
+                </span>
+                <span className="font-mono font-bold text-foreground block">
+                  {Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg
+                  {order.shipping_rate_per_kg_usd != null
+                    ? ` ($${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg)`
+                    : ""}
+                </span>
+              </div>
+            )}
+
             {order.destination_port && (
               <div className="p-3 rounded-xl bg-secondary/30 border border-border/60 space-y-0.5">
                 <span className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">

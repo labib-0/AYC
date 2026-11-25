@@ -12,8 +12,8 @@ test("AYC Proforma Invoice (PI) — 7-Day Validity & Expiry Rejection Verificati
   const adminDocControllerPath = path.join(rootDir, "backend/app/Http/Controllers/Api/V1/Admin/AdminDocumentSettingsController.php");
   const bladeTemplatePath = path.join(rootDir, "backend/resources/views/pdf/proforma-invoice.blade.php");
   const orderModelPath = path.join(rootDir, "backend/app/Models/Order.php");
-  const configDocPath = path.join(rootDir, "docs/11_CONFIGURATION_REFERENCE.md");
-  const businessDecisionsPath = path.join(rootDir, "docs/AYC_UNRESOLVED_BUSINESS_DECISIONS.md");
+  const configDocPath = path.join(rootDir, "archive/legacy-docs/11_CONFIGURATION_REFERENCE.md");
+  const businessDecisionsPath = path.join(rootDir, "archive/legacy-docs/AYC_UNRESOLVED_BUSINESS_DECISIONS.md");
 
   const piServiceCode = fs.readFileSync(piServicePath, "utf-8");
   const adminDocControllerCode = fs.readFileSync(adminDocControllerPath, "utf-8");

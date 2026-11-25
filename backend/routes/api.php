@@ -704,11 +704,13 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 
         // Settings & Shipping Configuration
         Route::get('/settings/shipping', [ShippingController::class, 'settings'])
-            ->middleware('permission:settings.view');
+            ->middleware('permission:shipping.rate.manage|settings.view');
         Route::patch('/settings/shipping', [ShippingController::class, 'updateSettings'])
-            ->middleware('permission:settings.edit');
+            ->middleware('permission:shipping.rate.manage|settings.edit');
         Route::post('/settings/shipping', [ShippingController::class, 'updateSettings'])
-            ->middleware('permission:settings.edit');
+            ->middleware('permission:shipping.rate.manage|settings.edit');
+        Route::post('/settings/shipping/preview', [ShippingController::class, 'previewQuote'])
+            ->middleware('permission:shipping.rate.manage|settings.view');
 
         // Storefront Settings, Branding, Logo & Social Links
         Route::get('/settings', [AdminSettingsController::class, 'getSettings'])

@@ -4,7 +4,7 @@ import path from "path";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const PROD_URL = "https://ayaanclothing.com";
-const BEFORE_DIR = path.resolve("docs/qa/evidence/production-43-issue-audit-2026-10-29/admin/prompt6-postfix");
+const BEFORE_DIR = path.resolve("tests/artifacts/qa/evidence/production-43-issue-audit-2026-10-29/admin/prompt6-postfix");
 fs.mkdirSync(BEFORE_DIR, { recursive: true });
 
 // Read token from existing test suite without hardcoding or logging secrets

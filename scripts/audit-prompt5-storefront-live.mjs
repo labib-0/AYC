@@ -4,7 +4,7 @@ import path from "path";
 
 const PROD_URL = "https://ayaanclothing.com";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const EVIDENCE_DIR = "/Users/labibhasan/Documents/AYC/docs/qa/evidence/production-43-issue-audit-2026-10-29/storefront";
+const EVIDENCE_DIR = "/Users/labibhasan/Documents/AYC/tests/artifacts/qa/evidence/production-43-issue-audit-2026-10-29/storefront";
 const PROMPT5_DIR = path.join(EVIDENCE_DIR, "prompt5-postfix");
 fs.mkdirSync(PROMPT5_DIR, { recursive: true });
 

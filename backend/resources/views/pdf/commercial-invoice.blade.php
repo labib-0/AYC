@@ -563,11 +563,25 @@
                             <td class="totals-line" style="color: #475569;">{{ $taxLabel }}:</td>
                             <td class="totals-line text-right totals-num" style="color: #0f172a;">{{ $currPrefix }}{{ number_format($tax, 2) }}</td>
                         </tr>
-                        {{-- EXPLICIT ADMIN-CONFIRMED SHIPPING FEE ROW --}}
+                        {{-- EXPLICIT ADMIN-CONFIRMED OR WEIGHT-BASED SHIPPING FEE ROW --}}
+                        @php
+                            $ciDeliveryMode = $doc['shipping_delivery_mode'] ?? ($fin['shipping_delivery_mode'] ?? null);
+                            $ciRatePerKg = $fin['shipping_rate_per_kg_usd'] ?? ($doc['shipping_rate_per_kg_usd'] ?? null);
+                            $ciWeightKg = $fin['shipping_weight_kg'] ?? ($doc['shipping_weight_kg'] ?? null);
+                        @endphp
                         <tr>
-                            <td class="totals-line" style="color: #475569;">Shipping Fee:</td>
+                            <td class="totals-line" style="color: #475569;">
+                                Shipping Fee:
+                                @if($ciDeliveryMode === 'door_to_door' && $ciWeightKg !== null && $ciRatePerKg !== null)
+                                    <span style="font-size: 7.5pt; color: #64748b;">({{ rtrim(rtrim(number_format((float)$ciWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$ciRatePerKg, 2) }}/kg)</span>
+                                @elseif($ciDeliveryMode === 'fob' && $shipping <= 0)
+                                    <span style="font-size: 7.5pt; color: #64748b;">(FOB)</span>
+                                @endif
+                            </td>
                             @if ($shipping > 0)
                                 <td class="totals-line text-right totals-num" style="color: #0f172a;">{{ $currPrefix }}{{ number_format($shipping, 2) }}</td>
+                            @elseif($ciDeliveryMode === 'fob')
+                                <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold;">{{ $currPrefix }}0.00 (FOB)</td>
                             @else
                                 <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold;">Excluded</td>
                             @endif

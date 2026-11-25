@@ -51,7 +51,12 @@
             $taxLabel = 'Tax';
         }
     }
-    $totalPayable = (float) ($fin['total_payable'] ?? ($fin['grand_total'] ?? ($doc['total_payable'] ?? ($doc['grandTotal'] ?? ($merchandiseTotal + $tax)))));
+    $shippingCharge = (float) ($fin['shipping_charge'] ?? ($doc['shipping'] ?? 0.0));
+    $shippingIncluded = (bool) ($fin['shipping_included_in_payable'] ?? ($doc['shipping_included_in_payable'] ?? ($shippingCharge > 0)));
+    $piDeliveryMode = $doc['shipping_delivery_mode'] ?? ($fin['shipping_delivery_mode'] ?? 'discuss_directly');
+    $piRatePerKg = $fin['shipping_rate_per_kg_usd'] ?? ($doc['shipping_rate_per_kg_usd'] ?? null);
+    $piWeightKg = $fin['shipping_weight_kg'] ?? ($doc['shipping_weight_kg'] ?? null);
+    $totalPayable = (float) ($fin['total_payable'] ?? ($fin['grand_total'] ?? ($doc['total_payable'] ?? ($doc['grandTotal'] ?? ($merchandiseTotal + $tax + ($shippingIncluded ? $shippingCharge : 0))))));
 
     $shipmentSummary = $doc['shipment_summary'] ?? [];
     $totalCbmFormatted = $shipmentSummary['total_cbm_formatted'] ?? ($doc['total_cbm_formatted'] ?? null);
@@ -513,7 +518,19 @@
             {{-- Left Side: Shipping Information --}}
             <td style="width: 50%; vertical-align: top; padding-right: 12px;">
                 <div class="shipping-block">
-                    <strong class="shipping-lead">Shipping &amp; Delivery:</strong> Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
+                    @if($piDeliveryMode === 'door_to_door' || $shippingIncluded)
+                        <strong class="shipping-lead">Shipping &amp; Delivery (Door-to-Door):</strong>
+                        Weight-based Door-to-Door Air Freight
+                        @if($piWeightKg !== null)
+                            ({{ rtrim(rtrim(number_format((float)$piWeightKg, 4, '.', ''), '0'), '.') }} KG @if($piRatePerKg !== null) &times; ${{ number_format((float)$piRatePerKg, 2) }}/kg @endif).
+                        @endif
+                        <span class="shipping-alert">Shipping charge is included in the total payable.</span>
+                    @elseif($piDeliveryMode === 'fob')
+                        <strong class="shipping-lead">Shipping &amp; Delivery (FOB):</strong>
+                        Arrangements and carrier booking to be confirmed via WhatsApp or email. Buyer arranges international freight forwarder (FOB). <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
+                    @else
+                        <strong class="shipping-lead">Shipping &amp; Delivery:</strong> Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
+                    @endif
                 </div>
             </td>
 
@@ -541,8 +558,16 @@
                             <td class="totals-line text-right totals-num" style="color: #0f172a; width: 43%;">${{ number_format($tax, 2) }}</td>
                         </tr>
                         <tr>
-                            <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping Charge:</td>
-                            <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold; white-space: nowrap; width: 43%;">Excluded</td>
+                            @if($piDeliveryMode === 'door_to_door' && $piWeightKg !== null && $piRatePerKg !== null)
+                                <td class="totals-line" style="color: #475569; width: 57%;">Shipping Charge ({{ rtrim(rtrim(number_format((float)$piWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$piRatePerKg, 2) }}/kg):</td>
+                            @else
+                                <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping Charge:</td>
+                            @endif
+                            @if($shippingIncluded || $shippingCharge > 0)
+                                <td class="totals-line text-right totals-num" style="color: #0f172a; font-weight: bold; white-space: nowrap; width: 43%;">${{ number_format($shippingCharge, 2) }}</td>
+                            @else
+                                <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold; white-space: nowrap; width: 43%;">Excluded</td>
+                            @endif
                         </tr>
                         <tr>
                             <td colspan="2"><div class="totals-divider"></div></td>

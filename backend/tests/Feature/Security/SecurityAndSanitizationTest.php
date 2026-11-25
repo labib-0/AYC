@@ -98,14 +98,225 @@ class SecurityAndSanitizationTest extends TestCase
         $adminResponse->assertOk();
     }
 
+    public function test_payment_webhook_fails_closed_with_503_when_secret_is_unset(): void
+    {
+        config()->set('services.stripe.webhook_secret', null);
+        config()->set('services.payment_webhook.secret', null);
+
+        $order = Order::create([
+            'order_number' => 'AYN-2026-SEC01-UNSET',
+            'user_id' => $this->customerA->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'currency' => 'USD',
+            'subtotal' => 200.00,
+            'shipping_cost' => 0.00,
+            'tax_amount' => 0.00,
+            'total_amount' => 200.00,
+            'email' => $this->customerA->email,
+            'shipping_name' => 'Buyer One',
+            'shipping_address1' => '100 Main St',
+            'shipping_city' => 'New York',
+            'shipping_postal_code' => '10001',
+            'shipping_country_code' => 'US',
+            'payment_method' => 'proforma_invoice',
+        ]);
+
+        $response = $this->postJson('/api/v1/payments/webhook', [
+            'event' => 'payment.succeeded',
+            'order_number' => 'AYN-2026-SEC01-UNSET',
+            'transaction_id' => 'txn_unsigned_attack',
+            'currency' => 'USD',
+            'amount' => 200.00,
+        ]);
+
+        $response->assertStatus(503);
+        $this->assertEquals('pending', $order->fresh()->payment_status);
+        $this->assertEquals(0, \App\Models\Payment::where('order_id', $order->id)->count());
+    }
+
+    public function test_payment_webhook_rejects_missing_or_invalid_signature_with_403(): void
+    {
+        config()->set('services.stripe.webhook_secret', 'whsec_test_secret_12345');
+
+        $order = Order::create([
+            'order_number' => 'AYN-2026-SEC01-SIG',
+            'user_id' => $this->customerA->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'currency' => 'USD',
+            'subtotal' => 150.00,
+            'shipping_cost' => 0.00,
+            'tax_amount' => 0.00,
+            'total_amount' => 150.00,
+            'email' => $this->customerA->email,
+            'shipping_name' => 'Buyer One',
+            'shipping_address1' => '100 Main St',
+            'shipping_city' => 'New York',
+            'shipping_postal_code' => '10001',
+            'shipping_country_code' => 'US',
+            'payment_method' => 'proforma_invoice',
+        ]);
+
+        $payload = [
+            'event' => 'payment.succeeded',
+            'order_number' => 'AYN-2026-SEC01-SIG',
+            'transaction_id' => 'txn_sig_test_1',
+            'currency' => 'USD',
+            'amount' => 150.00,
+        ];
+
+        $this->postJson('/api/v1/payments/webhook', $payload)->assertStatus(403);
+
+        $this->postJson('/api/v1/payments/webhook', $payload, [
+            'X-Webhook-Signature' => str_repeat('0', 64),
+        ])->assertStatus(403);
+
+        // Old expired Stripe timestamp (> 300s) must fail closed.
+        $rawBody = json_encode($payload, JSON_THROW_ON_ERROR);
+        $expiredTs = time() - 600;
+        $expiredHmac = hash_hmac('sha256', "{$expiredTs}.{$rawBody}", 'whsec_test_secret_12345');
+        $this->call('POST', '/api/v1/payments/webhook', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_STRIPE_SIGNATURE' => "t={$expiredTs},v1={$expiredHmac}",
+        ], $rawBody)->assertStatus(403);
+
+        $this->assertEquals('pending', $order->fresh()->payment_status);
+    }
+
     public function test_payment_webhook_rejects_missing_payload_identifiers(): void
     {
-        $response = $this->postJson('/api/v1/payments/webhook', [
-            'type' => 'payment.succeeded',
-        ]);
+        $secret = 'whsec_test_secret_12345';
+        config()->set('services.stripe.webhook_secret', $secret);
+
+        $rawBody = json_encode(['type' => 'payment.succeeded'], JSON_THROW_ON_ERROR);
+        $sig = hash_hmac('sha256', $rawBody, $secret);
+
+        $response = $this->call('POST', '/api/v1/payments/webhook', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_WEBHOOK_SIGNATURE' => "sha256={$sig}",
+        ], $rawBody);
 
         $response->assertStatus(400)
             ->assertJsonPath('message', 'Missing order or transaction identifier');
+    }
+
+    public function test_payment_webhook_rejects_wrong_amount_wrong_currency_and_cross_order_replay(): void
+    {
+        $secret = 'whsec_test_secret_12345';
+        config()->set('services.stripe.webhook_secret', $secret);
+
+        $orderOne = Order::create([
+            'order_number' => 'AYN-2026-SEC01-ORD1',
+            'user_id' => $this->customerA->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'currency' => 'USD',
+            'subtotal' => 250.00,
+            'shipping_cost' => 50.00,
+            'shipping_included_in_payable' => true,
+            'tax_amount' => 0.00,
+            'total_amount' => 300.00,
+            'email' => $this->customerA->email,
+            'shipping_name' => 'Buyer One',
+            'shipping_address1' => '100 Main St',
+            'shipping_city' => 'New York',
+            'shipping_postal_code' => '10001',
+            'shipping_country_code' => 'US',
+            'payment_method' => 'proforma_invoice',
+        ]);
+
+        $orderTwo = Order::create([
+            'order_number' => 'AYN-2026-SEC01-ORD2',
+            'user_id' => $this->customerB->id,
+            'status' => 'pending',
+            'payment_status' => 'pending',
+            'currency' => 'USD',
+            'subtotal' => 300.00,
+            'shipping_cost' => 0.00,
+            'tax_amount' => 0.00,
+            'total_amount' => 300.00,
+            'email' => $this->customerB->email,
+            'shipping_name' => 'Buyer Two',
+            'shipping_address1' => '200 Elm St',
+            'shipping_city' => 'Boston',
+            'shipping_postal_code' => '02108',
+            'shipping_country_code' => 'US',
+            'payment_method' => 'proforma_invoice',
+        ]);
+
+        $postSignedStripe = function (array $payload) use ($secret) {
+            $rawBody = json_encode($payload, JSON_THROW_ON_ERROR);
+            $ts = time();
+            $v1 = hash_hmac('sha256', "{$ts}.{$rawBody}", $secret);
+
+            return $this->call('POST', '/api/v1/payments/webhook', [], [], [], [
+                'CONTENT_TYPE' => 'application/json',
+                'HTTP_ACCEPT' => 'application/json',
+                'HTTP_STRIPE_SIGNATURE' => "t={$ts},v1={$v1}",
+            ], $rawBody);
+        };
+
+        // Wrong currency -> 422, no mutation
+        $postSignedStripe([
+            'type' => 'payment_intent.succeeded',
+            'data' => ['object' => [
+                'id' => 'pi_wrong_currency',
+                'amount' => 30000,
+                'currency' => 'eur',
+                'metadata' => ['order_number' => 'AYN-2026-SEC01-ORD1'],
+            ]],
+        ])->assertStatus(422);
+
+        // Underpayment / wrong amount -> 422, no mutation
+        $postSignedStripe([
+            'type' => 'payment_intent.succeeded',
+            'data' => ['object' => [
+                'id' => 'pi_short_paid',
+                'amount' => 25000, // Missing shipping included in payable ($300.00 required)
+                'currency' => 'usd',
+                'metadata' => ['order_number' => 'AYN-2026-SEC01-ORD1'],
+            ]],
+        ])->assertStatus(422);
+        $this->assertEquals('pending', $orderOne->fresh()->payment_status);
+
+        // Exact authoritative Stripe amount -> 200 settles Order 1
+        $postSignedStripe([
+            'type' => 'payment_intent.succeeded',
+            'data' => ['object' => [
+                'id' => 'pi_valid_300',
+                'amount' => 30000,
+                'currency' => 'usd',
+                'metadata' => ['order_number' => 'AYN-2026-SEC01-ORD1'],
+            ]],
+        ])->assertStatus(200);
+        $this->assertEquals('paid', $orderOne->fresh()->payment_status);
+
+        // Cross-order replay using the same transaction_id against Order 2 -> 422 rejected
+        $postSignedStripe([
+            'type' => 'payment_intent.succeeded',
+            'data' => ['object' => [
+                'id' => 'pi_valid_300',
+                'amount' => 30000,
+                'currency' => 'usd',
+                'metadata' => ['order_number' => 'AYN-2026-SEC01-ORD2'],
+            ]],
+        ])->assertStatus(422);
+        $this->assertEquals('pending', $orderTwo->fresh()->payment_status);
+
+        // Delayed payment.failed event on already paid Order 1 never downgrades paid state
+        $postSignedStripe([
+            'type' => 'payment_intent.payment_failed',
+            'data' => ['object' => [
+                'id' => 'pi_late_fail_300',
+                'amount' => 30000,
+                'currency' => 'usd',
+                'metadata' => ['order_number' => 'AYN-2026-SEC01-ORD1'],
+            ]],
+        ])->assertStatus(200);
+        $this->assertEquals('paid', $orderOne->fresh()->payment_status);
     }
 
     public function test_all_order_currencies_remain_strictly_usd(): void

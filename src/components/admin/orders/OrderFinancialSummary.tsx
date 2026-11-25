@@ -61,9 +61,23 @@ export default function OrderFinancialSummary({ order }: OrderFinancialSummaryPr
         )}
 
         <div className="flex justify-between text-muted-foreground">
-          <span>Shipping Fee</span>
+          <div>
+            <span>Shipping Fee</span>
+            {order.shipping_weight_kg != null && (
+              <span className="block text-[10px] font-mono text-muted-foreground/80">
+                {Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg
+                {order.shipping_rate_per_kg_usd != null
+                  ? ` × $${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg`
+                  : ""}
+              </span>
+            )}
+          </div>
           <span className="font-mono font-bold text-foreground">
-            {shippingCost <= 0 ? "Excluded" : `$${shippingCost.toFixed(2)}`}
+            {shippingCost <= 0
+              ? order.shipping_delivery_mode === "fob"
+                ? "$0.00 (FOB)"
+                : "Excluded"
+              : `$${shippingCost.toFixed(2)}`}
           </span>
         </div>
 

@@ -35,6 +35,8 @@ class OrderItemResource extends JsonResource
             'unit_price' => $unitPrice,
             'unit_price_cents' => (int) round($unitPrice * 100),
             'quantity' => (int) $this->quantity,
+            'unit_weight_kg' => $this->unit_weight_kg !== null ? (float) $this->unit_weight_kg : null,
+            'line_weight_kg' => $this->line_weight_kg !== null ? (float) $this->line_weight_kg : null,
             'line_total' => $lineTotal,
             'line_total_cents' => (int) round($lineTotal * 100),
             'package_breakdown' => $this->package_breakdown,

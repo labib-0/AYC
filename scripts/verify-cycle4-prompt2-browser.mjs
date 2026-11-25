@@ -4,7 +4,7 @@ import path from "path";
 
 const BASE_URL = "http://localhost:3000";
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const QA_SCREENSHOTS_DIR = path.resolve("docs/qa/admin-ui-hotfixes-2026-10-27/screenshots");
+const QA_SCREENSHOTS_DIR = path.resolve("tests/artifacts/qa/admin-ui-hotfixes-2026-10-27/screenshots");
 const ARTIFACT_DIR = path.resolve(
   process.env.HOME || "",
   ".gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81"

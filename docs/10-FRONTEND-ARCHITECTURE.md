@@ -1,0 +1,137 @@
+> **Document:** `10-FRONTEND-ARCHITECTURE.md` | **Audience:** Both | **Scope:** `Next.js 16 App Router, React 19 UI hierarchy, edge proxy, client state, API services, forms, and responsive rules` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+
+# 10 — Frontend Architecture
+
+The frontend is a unified **Next.js `16.3.2`** App Router + **React `19.2.8`** + **TypeScript `5.9.3`** application serving three surfaces from a single build (`[CONFIRMED]`):
+1. **Public B2B Storefront** (`/`, `/search`, `/products/[slug]`, `/cart`, `/rfq`, CMS/legal pages)
+2. **Customer Account Portal** (`/dashboard/*` plus legacy `/profile/*` redirects)
+3. **Administrative Portal** (`/ayc/*`, exposed internally via `scripts/admin-proxy.js` on port `3001` and externally behind Nginx `/ayc` header injection)
+
+---
+
+## 1. Framework Configuration, Build & Edge Routing
+
+### 1.1 `next.config.ts` Build & Rewrite Behavior (`[CONFIRMED]`)
+- **Build directory**: `distDir: process.env.NEXT_DIST_DIR || ".next"`.
+- **Typecheck bypass risk**: `typescript: { ignoreBuildErrors: true }` allows `next build` to succeed even with TypeScript errors; CI and developers must execute `npx tsc --noEmit` separately.
+- **Redirects (`permanent: false`)**: `/register -> /signup`, `/orders -> /dashboard/orders`, `/account -> /profile`, `/addresses -> /dashboard/addresses`, `/quotations -> /dashboard/quotes`, `/dashboard/reorder -> /dashboard/orders`.
+- **Rewrites**: resolves API target via `NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1"` (trimmed to `/api`):
+  - `/api/:path* -> ${apiBase}/:path*`
+  - `/ayc/api/:path* -> ${apiBase}/:path*`
+  - `/ayc/storage/:path* -> /storage/:path*`
+- **Image Optimization (`images`)**: `dangerouslyAllowLocalIP: true`; `remotePatterns` allows `ayaanclothing.com`, `www.ayaanclothing.com`, `images.unsplash.com`, `images.pexels.com`, `placehold.co`, `via.placeholder.com`, `127.0.0.1`, `localhost`, and `**.amazonaws.com`.
+
+### 1.2 Next.js 16 Edge Proxy (`src/proxy.ts`, 349 lines `[CONFIRMED]`)
+Next.js 16 replaces legacy `src/middleware.ts` with `proxy(request: NextRequest)` matching `/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)`:
+1. **Sitemap/Robots normalization**: rewrites `^/+sitemap\.xml/?$` -> `/sitemap.xml` and `^/+robots\.txt/?$` -> `/robots.txt` to avoid HTTP `308` redirects for search crawlers.
+2. **Legacy `/admin/*` isolation**: `/admin/set-password` and `/admin/setup-account` redirect to `/ayc/setup-account` preserving query params; all other `/admin` and `/admin/*` requests rewrite to `/_not-found` with HTTP `404` (avoiding admin URL enumeration).
+3. **Admin host & portal rewrite**: requests on `:3001`, `admin.*` host, or trusted gateway headers rewrite root `/` -> `/ayc/dashboard`, `/login` -> `/ayc`, and non-`/ayc` paths -> `/ayc${pathname}`, injecting `x-is-admin-host: 1`, `x-admin-app: true`, and `x-pathname`. `/ayc*` requests skip storefront geo-blocking.
+4. **Inbound header scrubbing**: customer routes delete any client-supplied `x-admin-app`, `x-is-admin-host`, `x-ayc-admin-mode`, `x-admin-preview-active`, and `x-admin-preview-user` headers.
+5. **Fail-closed Bangladesh Geo-Gate**: forwards `x-internal-secret`, `x-internal-client-ip`, and `ayc_admin_preview` cookie to `GET ${INTERNAL_API_URL}/internal/storefront/access-check` (`2500ms` timeout, rewriting `https://ayaanclothing.com` to `http://127.0.0.1:8000/api/v1` for local loopback SSR). Returns HTTP `503` on backend failure/timeout, HTTP `403` when blocked, or refreshes `ayc_admin_preview` HttpOnly cookie (`1800s` maxAge) with `Cache-Control: private, no-store` when preview grant is active.
+
+---
+
+## 2. Complete Route & Page Map (`src/app/`: 105 Files, 79 `page.tsx`)
+
+Note: Zero Next.js API Route Handlers (`route.ts`) or `loading.tsx` files exist in `src/app/`. Backend REST routes are proxied via Nginx and `next.config.ts`.
+
+### 2.1 Root, Metadata & System Routes (8 files)
+- `src/app/layout.tsx`: Server Component `generateMetadata()` (skips storefront tracking tags on `/ayc`; sets canonical `metadataBase`, `seo_robots_index` global `noindex` override, Org + WebSite JSON-LD, Meta Pixel + Google Tags); mounts global provider stack and `GlobalNumberInputWheelGuard`.
+- `src/app/page.tsx`: Homepage (banner, ticker, featured brands, featured products, Hot Sale strip, FAQs).
+- `src/app/error.tsx`, `src/app/globals.css`, `src/app/favicon.ico`, `src/app/manifest.ts`, `src/app/robots.ts` (disallows `/ayc`, `/admin`, `/profile`, `/dashboard`, `/order-access`, `/cart`, `/checkout`, `/login`, `/signup`, `/api/*`), `src/app/sitemap.ts` (`revalidate = 3600`, outputs `[]` when `seo_robots_index === false`).
+
+### 2.2 Public Storefront, Transactional & Dynamic CMS Routes (21 files)
+
+| Route Path | File (`src/app/...`) | Rendering / Guard / Notes |
+| :--- | :--- | :--- |
+| `/products` | `products/page.tsx` | Server `redirect("/search")` |
+| `/products/[slug]` | `products/[slug]/page.tsx`, `ProductDetailView.tsx`, `error.tsx` | Wholesale PDP with full tier selector, variants, media gallery; `#add-to-rfq-button` permanently removed |
+| `/search` | `search/page.tsx`, `search/layout.tsx` | Multi-filter, category chips, price/name/manual sorting, search history |
+| `/cart` | `cart/page.tsx`, `cart/layout.tsx` (`noindex`), `cart/error.tsx` | In-place piece/package quantity editor (`CartQuantityInput`), bulk delete, triggers `CheckoutModal` |
+| `/checkout` | `checkout/page.tsx`, `checkout/layout.tsx` (`noindex`) | Client redirect: requires customer auth or sends to `/login`; sets `sessionStorage.ayaan_open_checkout` and navigates to `/cart?openCheckout=true` |
+| `/wishlist` | `wishlist/page.tsx` | Customer wishlist UI (redirects/prompts login as needed) |
+| `/rfq` | `rfq/page.tsx`, `rfq/layout.tsx`, `rfq/RfqLayoutClient.tsx` | Renders inside `DashboardLayoutClient` when logged in as customer, open public RFQ builder for guests with IndexedDB draft persistence |
+| `/order-access/[reference]` | `order-access/[reference]/page.tsx`, `order-access/layout.tsx` (`noindex`) | Guest/public order tracking lookup by reference |
+| `/faq`, `/compliance`, `/privacy-policy`, `/terms-and-conditions` | `{faq,compliance,privacy-policy,terms-and-conditions}/page.tsx` | Static/CMS-backed informational & legal pages (`legal_pages` API) |
+| `/{slug}` | `[slug]/page.tsx` (`force-dynamic`) | Dynamic CMS Page Builder renderer (`<CmsPageView />`), blocks `RESERVED_SLUGS`, follows `previous_slugs` 301 redirects |
+
+### 2.3 Storefront Authentication Routes (9 files)
+
+| Route Path | File (`src/app/...`) | Purpose & Key Guards |
+| :--- | :--- | :--- |
+| `/login` | `login/page.tsx`, `login/layout.tsx` (`noindex`) | Customer login + Google OAuth + `sanitizeRedirectUrl()`; preserves cart/RFQ draft context |
+| `/signup`, `/register` | `signup/page.tsx`, `signup/layout.tsx`, `register/page.tsx` | Customer registration (no admin sign-in links); `/register` renders `SignUpPage` cleanly alongside Next redirect |
+| `/forgot-password`, `/reset-password` | `forgot-password/page.tsx`, `reset-password/page.tsx` | Customer password recovery (`60s` cooldown, email/status validation feedback) |
+| `/auth/callback`, `/auth/verify-email` | `auth/callback/page.tsx`, `auth/verify-email/page.tsx` | Exchanges Google OAuth `ticket` via `/auth/google/exchange`; email verification confirmation & resend UI |
+
+### 2.4 Customer Portal `/dashboard/*` & Legacy `/profile/*` Aliases (23 files)
+- **Layout & Guard**: `src/app/dashboard/layout.tsx` (`noindex,nofollow`) wraps `DashboardLayoutClient.tsx` + `error.tsx`, enforcing authenticated `role === 'customer'`.
+- **12 Customer Pages**: `dashboard/page.tsx` (overview), `orders/page.tsx`, `orders/[id]/page.tsx` (`#section-payment-settlement` immediately after `#section-order-lifecycle`), `quotes/page.tsx`, `quotes/[id]/page.tsx`, `rfq/page.tsx`, `rfq/[id]/page.tsx`, `addresses/page.tsx`, `company/page.tsx`, `documents/page.tsx`, `wishlist/page.tsx`, `settings/page.tsx`.
+- **7 Legacy Redirects (`/profile/*`)**: `profile/layout.tsx` (`noindex`) + `page.tsx`, `addresses/page.tsx`, `details/page.tsx`, `documents/page.tsx`, `orders/page.tsx`, `orders/[id]/page.tsx`, `wishlist/page.tsx` redirecting cleanly to `/dashboard/*`.
+
+### 2.5 Admin Portal `/ayc/*` (42 files + `/admin/set-password`)
+- **Shell & Auth (`9` `/ayc/*` + `1` `/admin/*`)**: `ayc/layout.tsx` (`noindex`), `ayc/AdminLayoutClient.tsx` (`AdminAuthProvider`, `GlobalToast`, `MandatoryPasswordChangeModal`, `AdminImpersonationBanner`, redirects `isSalesManagerOnly` -> `/ayc/coupon-sales`), `ayc/error.tsx`, `ayc/not-found.tsx`, `ayc/page.tsx` (`AdminLoginPage`), `ayc/login/page.tsx` (`redirect("/ayc")`), `ayc/forgot-password/page.tsx`, `ayc/reset-password/page.tsx`, `ayc/setup-account/page.tsx` (plus legacy `src/app/admin/set-password/page.tsx` re-exporting `SetupAccountPage`).
+- **Admin Operational Modules (`33` `page.tsx` — UI-gated via `AdminPageGate` & `AdminSidebar` `can()` checks `[CONFIRMED]`)**:
+  - `ayc/dashboard` (`analytics.dashboard.view`)
+  - `ayc/products`, `ayc/products/new`, `ayc/products/[id]/edit` (`product.*`)
+  - `ayc/products/stock`, `ayc/inventory` (`inventory.view` strict, zero `product.view` fallback)
+  - `ayc/brands` (`brand.view`), `ayc/categories` (`category.view`)
+  - `ayc/orders`, `ayc/orders/[id]` (`order.view`), `ayc/pos` (`pos.view`)
+  - `ayc/customers`, `ayc/customers/[id]` (`customer.view`)
+  - `ayc/rfq`, `ayc/rfq/[id]` (`rfq.view`), `ayc/rfq-quotes` (client `router.replace("/ayc/rfq")`), `ayc/quotations` (`quotation.view`)
+  - `ayc/documents`, `ayc/documents/[type]/[id]`, `ayc/document-management` (`document.view` / `documents.manage`)
+  - `ayc/coupons` (`coupon.view`), `ayc/coupon-sales` (`coupon.sales.view`)
+  - `ayc/homepage` (`homepage.view`), `ayc/marketing` (5-tab SEO/GSC/Tags, `marketing.view`), `ayc/settings` (`settings.view`)
+  - `ayc/administrators` (`admin.view`), `ayc/admins` (`redirect("/ayc/administrators")`), `ayc/roles` (`role.view`), `ayc/permissions` (`permission.view`)
+  - **CMS Page Builder & Forms**: `ayc/pages` (`522L`), `ayc/pages/new` (`529L`), `ayc/pages/[id]` (`819L`), `ayc/form-submissions` (`page.*`, **implemented live despite `AGENTS.md` exclusion rule**).
+
+---
+
+## 3. State Management, Contexts & Client Storage
+
+Instead of `src/context/`, state lives across 8 React Context providers inside [`src/lib/`](../src/lib):
+
+| Context Provider | Storage / Persistence Keys | Responsibility & Isolation Guard |
+| :--- | :--- | :--- |
+| `AuthContext` (`src/lib/AuthContext.tsx`) | `localStorage.ayaan_auth_token`, `sessionStorage.ayaan_logged_out` | Customer-only (`role === 'customer'`); clears if non-customer token detected; listens to `ayaan:session_expired` |
+| `AdminAuthContext` (`src/lib/AdminAuthContext.tsx`) | `localStorage.ayaan_admin_token`, HttpOnly `ayc_admin_preview` cookie | Resets `adminUser` & `rbacProfile` to `null` on each `fetchSession()`; exposes `can()`, `isSuperAdmin`, `isSalesManagerOnly`, impersonation & preview grant actions |
+| `CartContext` (`src/lib/CartContext.tsx`) | API `/cart` + `sessionStorage.ayc_cart_deselected_keys` + guest cart storage | Synchronizes cart lines by `(productId, variantId, size)`, triggers server revalidation & Meta/GA `AddToCart` |
+| `WishlistContext` (`src/lib/WishlistContext.tsx`) | API `/wishlist` + guest storage | Cleared on non-customer login; merges guest items upon customer auth |
+| `RfqContext` (`src/lib/RfqContext.tsx`) & `draft-storage.ts` | `localStorage.ayaan_b2b_rfq_cart`, IndexedDB `AyaanRfqDraftDB` (7-day TTL), `sessionStorage.ayaan_has_rfq_draft` | Preserves up to 8 raw `File`/`Blob` uploads per item across OAuth/login redirects; clears only on HTTP `201` |
+| `SiteSettingsContext` (`src/lib/SiteSettingsContext.tsx`) | `ayaan_site_settings_cache` | Hydrates branding, legal, social, SEO, and WhatsApp profile (filtering deprecated demo numbers) |
+| `PreferencesContext` (`src/lib/PreferencesContext.tsx`) | `ayaan_user_preferences` | Enforces USD (`formatPrice`), clears legacy `ayaan_locale` key |
+| `ProductModalContext` (`src/lib/ProductModalContext.tsx`) | React state | Controls global Quick View / Quick Add modal (`ProductQuickAddModal.tsx`) |
+
+---
+
+## 4. API Client Layer & Services (`33` + `11` Modules)
+
+- **Core Client ([src/services/api-client.ts](../src/services/api-client.ts))**:
+  - Isolates `ayaan_auth_token` (storefront/customer) from `ayaan_admin_token` (active when path starts with `/ayc`, host contains `admin.` or `:3001`, or endpoint starts with `/admin/` or `/auth/admin/`).
+  - Attaches `X-Internal-Secret: process.env.INTERNAL_API_SECRET` strictly in Server Components (`typeof window === 'undefined'`).
+  - Forces `https://ayaanclothing.com/api/v1` in production if `baseUrl` resolves to localhost unless `APP_ENV === 'testing'` or `NEXT_PUBLIC_APP_ENV === 'testing'`.
+  - Rejects `mock_token_*` / `admin_token_usr_*` tokens outside `ayaan_frontend_only_mode`; dispatches `ayaan:session_expired` on unexpected `401`.
+- **Service Modules**:
+  - Public/Customer (`18` in `src/services/`): `auth`, `brand`, `category`, `cart`, `cms-page`, `coupon-validation`, `homepage`, `marketing`, `order`, `product` (`1,874L`: `normalizeToB2BProduct`, `toStorefrontProduct`, `generateProductSku`), `rfq`, `search-history`, `security`, `shipping`, `site-settings`, `wishlist`, `api-client`, `index`.
+  - Admin (`15` in `src/services/admin/`): `admin-auth`, `admin-user`, `analytics`, `coupon`, `customer`, `dashboard`, `document-settings`, `inventory` *(contains stale `/admin/warehouses` call)*, `notification`, `order` (`1,164L`), `pos` *(contains stale `/admin/pos/warehouses` call)*, `rbac`, `rfq`, `supplier`, `index`.
+  - Facades/Domain Helpers (`11` in `src/lib/services/`): `address.service.ts` (`/addresses`), `quotations.ts`, `storage.ts`, `product-draft.service.ts`, `shipping-package.ts`, `explorer-coordinator.ts`, plus re-exports (`brands`, `categories`, `orders`, `products`, `rfq`).
+
+---
+
+## 5. Components, Forms, Toasts, Design System & UI Constraints
+
+- **Component Distribution (`372` files)**: `admin/` (`271` across 25 module directories), `common/` (`21`), `account/` (`15`), `home/` (`14`), `product/` (`14`), `cms/` (`10`, 8 section renderers matching backend `CmsPage::SECTION_TYPES`), `dashboard/` (`8`), `layout/` (`8`), `cart/` (`4`), `analytics/` (`3`), `auth/` (`1`), `legal/` (`1`), `ui/` (`1`), `wishlist/` (`1`). Standard admin pagination/filtering reuses [`useAdminListing`](../src/hooks/useAdminListing.ts).
+- **UI & Form Invariants**:
+  - **Product Form (`ProductForm.tsx`)**: Left column (`Basic Info -> Basic Specs -> Packaging -> collapsed Package Assortment`); Right column (`Pricing [TIER | MOQ | UNIT PRICE] -> Media & Gallery -> SEO -> Publishing`). Create mode sends `initial_stock`/`stock` (requiring `inventory.adjust` when `> 0`); edit mode passes `undefined` so catalog updates never overwrite inventory.
+  - **Checkout Modal (`CheckoutModal.tsx`)**: Calls public `POST /api/v1/checkout/validate`, transitions sequentially with `CheckoutAuthGateModal` (1 modal backdrop at a time), persists tab-scoped `ayc_guest_checkout_draft_v1`, keeps promo `useEffect` hooks unconditionally above `if (!isOpen) return null` (preventing React Error #310), offers equal-height `Aramex` vs `Discuss Directly` ($0.00 default freight), and renders legacy UI copy stating email verification is optional while retaining HTTP 403 `EMAIL_VERIFICATION_REQUIRED` error handling (`[CONFLICTING]`). Zero Stripe checkout controls exist on storefront checkout (`paymentMethod: "proforma_invoice"`), although admin modals (`OrderRefundModal.tsx`, `OrderPaymentInventoryCard.tsx`) list `"credit_card"`/`"stripe"` options.
+  - **POS Terminal (`src/app/ayc/pos/page.tsx` & `src/lib/pos-quantity.ts`)**: String-backed `#pos-custom-quantity-input` prevents `parseInt || 1` input jumping; deterministic React 19 pure line keys `${product.id}_${variant?.id || "base"}`; requires variant selection when product has active variants.
+  - **Toast & Modal Portals**: Global feedback uses [`notify`](../src/lib/flash-toast.ts) -> `GlobalToast.tsx` (`fixed top-4 right-4 z-[9999]`); `AdminLogoutConfirmModal` portals to `document.body`; `StorefrontShell` applies `pointer-events-none select-none inert aria-hidden` behind blocking auth overlays.
+  - **Admin `403` vs Backend Auth**: `AdminPageGate` hides route views client-side (`isSuperAdmin` only sees permission slugs/email details); actual security is enforced server-side by Laravel `permission:*` and `super_admin` middleware.
+  - **Design & Responsive Rules**: Tailwind v4 utility tokens, responsive breakpoints `xs (320px)` / `sm (360px)` / `md (768px)` / `lg (1024px)` / `xl (1280px)`, fixed USD pricing, `4:5` PDP image ratio, inline text-only mobile category chip bar (4-row limit), single-language `<html lang="en" dir="ltr">`.
+
+---
+
+## Unverified items and open questions
+
+1. **[UNVERIFIED: Dead frontend `/admin/warehouses` and `/admin/pos/warehouses` calls]:** [`src/services/admin/inventory.service.ts`](../src/services/admin/inventory.service.ts) and [`src/services/admin/pos.service.ts`](../src/services/admin/pos.service.ts) still define client methods targeting removed backend warehouse endpoints (`[CONFIRMED]`); whether any UI button still invokes them runtime-wide was not verified in a live browser click-through after `9b1d491`.
+2. **[UNVERIFIED: `loading.tsx` / Streaming Suspense boundaries]:** Zero `loading.tsx` files exist in `src/app/`; client components handle skeleton loaders inline. Per-page Core Web Vitals/TTFB behavior under slow backend responses was not benchmarked.

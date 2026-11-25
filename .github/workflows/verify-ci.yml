@@ -319,11 +319,11 @@ jobs:
           PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_testing -c "CREATE DATABASE ayaan_migration_verify;" || true
           echo "✔ Isolated databases created: ayaan_schema_verify, ayaan_migration_verify."
 
-      - name: Execute docs/schema.sql in ayaan_schema_verify
+      - name: Execute contracts/schema.sql in ayaan_schema_verify
         run: |
-          echo "▶ Executing docs/schema.sql snapshot against clean PostgreSQL 16..."
-          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_schema_verify -f docs/schema.sql
-          echo "✔ docs/schema.sql executed cleanly on PostgreSQL 16."
+          echo "▶ Executing contracts/schema.sql snapshot against clean PostgreSQL 16..."
+          PGPASSWORD=ayaan_test_password psql -h 127.0.0.1 -U ayaan_test_user -d ayaan_schema_verify -f contracts/schema.sql
+          echo "✔ contracts/schema.sql executed cleanly on PostgreSQL 16."
 
       - name: Run Laravel Migrations in ayaan_migration_verify
         working-directory: backend

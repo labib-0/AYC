@@ -43,7 +43,9 @@ class OrderCalculationService
         ?User $user = null,
         ?array $manualDiscount = null,
         ?float $taxAmountOverride = null,
-        string $quantityPolicy = self::QUANTITY_POLICY_STOREFRONT_WHOLESALE
+        string $quantityPolicy = self::QUANTITY_POLICY_STOREFRONT_WHOLESALE,
+        ?string $shippingDeliveryMode = null,
+        ?string $shippingServiceType = null
     ): array {
         if (!in_array($quantityPolicy, [
             self::QUANTITY_POLICY_STOREFRONT_WHOLESALE,
@@ -316,28 +318,50 @@ class OrderCalculationService
 
         $totalDiscountAmount = min($subtotal, round($couponDiscountAmount + $manualDiscountAmount, 2));
 
-        // 5. Authoritative Shipping Calculation
-        $isDiscussDirectly = in_array(strtolower(trim((string) $shippingMethod)), ['discuss_directly', 'discuss directly']);
+        // 5. Authoritative Shipping & Physical Weight Calculation (USD)
+        $weightShipping = app(\App\Services\Shipping\WeightBasedShippingService::class);
+        $deliveryMode = $weightShipping->normalizeDeliveryMode(
+            $shippingMethod,
+            $shippingDeliveryMode,
+            $shippingServiceType
+        );
 
-        $shippingCost = 0.00;
-        if ($isDiscussDirectly) {
-            $shippingCost = 0.00;
-            $carrierName = 'Direct Logistics';
-            $shippingMethodName = 'Discuss Directly with Team';
-        } else {
-            $carrierName = $carrier ?: 'Aramex';
-            $shippingMethodName = $shippingMethod ?: 'Aramex Priority Parcel Express (PPX)';
+        $isPos = ($quantityPolicy === self::QUANTITY_POLICY_ADMIN_POS_CUSTOM)
+            || $deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_POS_HANDOVER;
 
-            if ($shippingCostOverride !== null) {
-                $shippingCost = max(0.0, round($shippingCostOverride, 2));
-            } else {
-                // Free shipping over $150, or flat $15 rate
-                $shippingCost = $subtotal >= 150.00 ? 0.00 : 15.00;
-            }
+        if ($deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_ARAMEX && ! \App\Models\SystemSetting::isAramexEnabled()) {
+            throw new InvalidArgumentException('Aramex shipping is currently disabled by administrator settings.');
+        }
+
+        $allowCostOverride = $isPos || ($deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_ARAMEX);
+        $weightLines = array_map(fn ($vl) => ['product' => $vl['product'], 'quantity' => $vl['quantity']], $validatedLines);
+
+        $shippingCalc = $weightShipping->calculateOrderShipping(
+            lines: $weightLines,
+            deliveryMode: $deliveryMode,
+            options: [
+                'shipping_method' => $shippingMethod,
+                'carrier' => $carrier,
+                'service_type' => $shippingServiceType,
+                'shipping_cost_override' => $allowCostOverride ? $shippingCostOverride : null,
+                'include_pos_shipping_in_payable' => $isPos && ($shippingCostOverride ?? 0) > 0,
+                'client_shipping_snapshot' => $shippingSnapshotReq,
+            ],
+            throwOnInvalid: true
+        );
+
+        $shippingCost = (float) $shippingCalc['shipping_cost'];
+        $carrierName = $shippingCalc['carrier'];
+        $shippingMethodName = $shippingCalc['shipping_method'];
+        $immutableShippingSnapshot = $shippingCalc['shipping_snapshot'];
+
+        foreach ($validatedLines as $idx => $vl) {
+            $wInfo = $shippingCalc['line_weights'][$idx] ?? null;
+            $validatedLines[$idx]['unit_weight_kg'] = $wInfo['unit_weight_kg'] ?? null;
+            $validatedLines[$idx]['line_weight_kg'] = $wInfo['line_weight_kg'] ?? null;
         }
 
         // 6. Taxes and Final Grand Total (USD)
-        $isPos = ($carrier === 'POS Direct' || $shippingMethod === 'POS In-Store Handover' || $shippingMethod === 'POS In-Store Fulfillment' || in_array(strtolower(trim((string) $shippingMethod)), ['pos in-store handover', 'pos in-store fulfillment', 'pos direct']));
         $taxService = app(\App\Services\Tax\TaxCalculationService::class);
         $configuredRate = $isPos ? 0.0 : $taxService->getEffectiveTaxRate();
         $taxCalc = $taxService->calculate($subtotal, $totalDiscountAmount, $configuredRate);
@@ -352,55 +376,6 @@ class OrderCalculationService
 
         $cleanOtherCharges = max(0.0, round($otherCharges, 2));
         $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $cleanOtherCharges, 2);
-
-        // 7. Physical Shipping Package Snapshot
-        $totalCartons = 0;
-        $totalGrossWeight = 0.0;
-        $totalNetWeight = 0.0;
-        $totalCbm = 0.0;
-        $primaryDims = ['length' => 60, 'width' => 40, 'height' => 30, 'unit' => 'cm'];
-
-        if (is_array($shippingSnapshotReq) && !empty($shippingSnapshotReq)) {
-            $totalCartons = (int) ($shippingSnapshotReq['carton_count'] ?? 1);
-            $totalGrossWeight = (float) ($shippingSnapshotReq['gross_weight'] ?? 10.0);
-            $totalNetWeight = isset($shippingSnapshotReq['net_weight']) ? (float) $shippingSnapshotReq['net_weight'] : null;
-            $totalCbm = (float) ($shippingSnapshotReq['cbm'] ?? $shippingSnapshotReq['total_cbm'] ?? 0.072);
-            $primaryDims = $shippingSnapshotReq['carton_dimensions'] ?? $primaryDims;
-        } else {
-            foreach ($validatedLines as $vl) {
-                $p = $vl['product'];
-                $specs = $p->calculateShipmentSpecsForQuantity($vl['quantity']);
-                if ($specs['status'] === 'available') {
-                    $totalCartons += (int) ($specs['carton_count'] ?? 1);
-                    $totalGrossWeight += (float) ($specs['gross_weight'] ?? 0);
-                    $totalNetWeight += (float) ($specs['net_weight'] ?? 0);
-                    $totalCbm += (float) ($specs['total_cbm'] ?? 0);
-                    $primaryDims = $specs['carton_dimensions'] ?? $primaryDims;
-                } else {
-                    $totalCartons += 1;
-                    $totalGrossWeight += round(($vl['quantity'] * ($p->weight_grams ?: 250)) / 1000, 2);
-                    $totalCbm += round(0.06 * 0.04 * 0.03, 4);
-                }
-            }
-        }
-
-        $immutableShippingSnapshot = [
-            'shipping_method' => $shippingMethodName,
-            'carrier' => $carrierName,
-            'quoted_shipping_charge' => $shippingCost,
-            'currency' => 'USD',
-            'package_quantity' => $totalQuantity,
-            'carton_count' => max(1, $totalCartons),
-            'carton_dimensions' => $primaryDims,
-            'gross_weight' => round(max(0.5, $totalGrossWeight), 2),
-            'net_weight' => $totalNetWeight > 0 ? round($totalNetWeight, 2) : null,
-            'weight_unit' => 'kg',
-            'cbm' => round(max(0.001, $totalCbm), 4),
-            'total_cbm' => round(max(0.001, $totalCbm), 4),
-            'chargeable_weight' => round(max(0.5, $totalGrossWeight), 2),
-            'quoted_at' => now()->toIso8601String(),
-            'notes' => "{$totalCartons} Master Export Carton(s)",
-        ];
 
         $commissionSnapshot = (new \App\Services\Coupon\CouponManagerCommissionService())->calculate(
             coupon: $appliedCoupon,
@@ -422,6 +397,11 @@ class OrderCalculationService
             'manual_discount' => $manualDiscountData,
             'shipping_cost' => round($shippingCost, 2),
             'shipping_method' => $shippingMethodName,
+            'shipping_delivery_mode' => $deliveryMode,
+            'shipping_rate_per_kg_usd' => $shippingCalc['rate_per_kg_usd'],
+            'shipping_weight_kg' => $shippingCalc['total_weight_kg'],
+            'shipping_included_in_payable' => (bool) $shippingCalc['shipping_included_in_payable'],
+            'total_weight_kg' => $shippingCalc['total_weight_kg'],
             'carrier' => $carrierName,
             'shipping_snapshot' => $immutableShippingSnapshot,
             'tax_rate' => $taxRatePercent,

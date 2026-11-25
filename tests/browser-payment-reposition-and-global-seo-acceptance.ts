@@ -18,7 +18,7 @@
  * - Journey B: Global SEO Storefront Propagation across public storefront
  * - Journey C: Homepage SEO Independent Override & Authoritative Robots Precedence
  *
- * Saves screenshots to docs/screenshots/payment-reposition-and-global-seo/ and artifact dir.
+ * Saves screenshots to tests/artifacts/screenshots/payment-reposition-and-global-seo/ and artifact dir.
  * ==============================================================================
  */
 
@@ -34,7 +34,7 @@ const CHROME_PATH =
 
 const SCREENSHOTS_DIR = path.join(
   process.cwd(),
-  "docs/screenshots/payment-reposition-and-global-seo"
+  "tests/artifacts/screenshots/payment-reposition-and-global-seo"
 );
 const ARTIFACT_DIR =
   "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";

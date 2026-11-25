@@ -24,6 +24,8 @@ class OrderShippingSnapshotTest extends TestCase
     {
         parent::setUp();
         \App\Models\SystemSetting::set('aramex_enabled', true, 'boolean', 'shipping');
+        \App\Models\SystemSetting::updateOrCreate(['key' => 'tax_rate_percent'], ['value' => '5.0', 'group' => 'financials']);
+        \App\Models\SystemSetting::updateOrCreate(['key' => 'tax_is_enabled'], ['value' => 'true', 'group' => 'financials']);
 
         $this->customer = User::factory()->create([
             'role' => 'customer',
@@ -82,8 +84,8 @@ class OrderShippingSnapshotTest extends TestCase
             'carton_width' => 40,
             'carton_height' => 30,
             'dimension_unit' => 'cm',
-            'gross_weight' => 24.0,
-            'net_weight' => 20.0,
+            'gross_weight' => 12.0, // per carton (2 cartons * 12.0 = 24.0 kg gross)
+            'net_weight' => 10.0,   // per carton (2 cartons * 10.0 = 20.0 kg net)
             'weight_unit' => 'kg',
             'notes' => '2 Master Export Cartons',
             'is_active' => true,
@@ -155,6 +157,7 @@ class OrderShippingSnapshotTest extends TestCase
             'currency' => 'USD',
             'subtotal' => 850.00,
             'shipping_cost' => 125.50,
+            'shipping_included_in_payable' => true,
             'tax_amount' => 42.50,
             'other_charges' => 25.00,
             'total_amount' => 1043.00,

@@ -4,7 +4,7 @@ import path from "path";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const ARTIFACTS_DIR = "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";
-const SCREENSHOTS_DIR = path.resolve("docs/screenshots/product-form-restructuring");
+const SCREENSHOTS_DIR = path.resolve("tests/artifacts/screenshots/product-form-restructuring");
 
 if (!fs.existsSync(SCREENSHOTS_DIR)) {
   fs.mkdirSync(SCREENSHOTS_DIR, { recursive: true });
@@ -19,7 +19,7 @@ function saveDualScreenshot(sourcePath, filename) {
   const destDocs = path.join(SCREENSHOTS_DIR, filename);
   fs.copyFileSync(sourcePath, destArtifact);
   fs.copyFileSync(sourcePath, destDocs);
-  console.log(`  ✓ Saved screenshot: ${filename} (Artifact & docs/screenshots/product-form-restructuring)`);
+  console.log(`  ✓ Saved screenshot: ${filename} (Artifact & tests/artifacts/screenshots/product-form-restructuring)`);
 }
 
 async function runAcceptance() {

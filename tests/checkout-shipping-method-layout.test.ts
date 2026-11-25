@@ -13,7 +13,6 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
   const shippingServiceContent = fs.readFileSync(SHIPPING_SERVICE_PATH, "utf-8");
 
   it("1. Desktop two-column layout: Section 2 uses responsive grid with 2 columns on desktop", () => {
-    // Verified: Section 2 shipping selector uses `grid grid-cols-1 sm:grid-cols-2`
     assert.match(
       checkoutModalContent,
       /grid\s+grid-cols-1\s+sm:grid-cols-2\s+gap-3\s+min-w-0/,
@@ -21,22 +20,32 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("2. ARAMEX appears on the left (first card in the DOM and row)", () => {
+  it("2. DOOR TO DOOR and FOB appear ahead of ARAMEX and DISCUSS DIRECTLY", () => {
+    const d2dIdx = checkoutModalContent.indexOf('id="shipping-option-door-to-door"');
+    const fobIdx = checkoutModalContent.indexOf('id="shipping-option-fob"');
     const aramexIdx = checkoutModalContent.indexOf('id="shipping-option-aramex"');
     const manualIdx = checkoutModalContent.indexOf('id="shipping-option-manual"');
-    assert.ok(aramexIdx > -1, "ARAMEX card id must exist in CheckoutModal");
-    assert.ok(manualIdx > -1, "DISCUSS DIRECTLY card id must exist in CheckoutModal");
-    assert.ok(aramexIdx < manualIdx, "ARAMEX card must precede DISCUSS DIRECTLY card (left side on desktop)");
+    assert.ok(d2dIdx > -1, "DOOR TO DOOR card id must exist in CheckoutModal");
+    assert.ok(fobIdx > d2dIdx, "FOB card must follow DOOR TO DOOR");
+    assert.ok(aramexIdx > fobIdx, "ARAMEX card id must exist after FOB");
+    assert.ok(manualIdx > aramexIdx, "DISCUSS DIRECTLY card must follow ARAMEX card");
   });
 
-  it("3. DISCUSS DIRECTLY appears on the right (second card in the DOM and row)", () => {
-    const aramexIdx = checkoutModalContent.indexOf('id="shipping-option-aramex"');
-    const manualIdx = checkoutModalContent.indexOf('id="shipping-option-manual"');
-    assert.ok(manualIdx > aramexIdx, "DISCUSS DIRECTLY card must follow ARAMEX card (right side on desktop)");
+  it("3. DISCUSS DIRECTLY remains selectable alongside DOOR TO DOOR and FOB", () => {
     assert.match(
       checkoutModalContent,
       /DISCUSS DIRECTLY/,
       "Card title must display DISCUSS DIRECTLY"
+    );
+    assert.match(
+      checkoutModalContent,
+      /DOOR TO DOOR/,
+      "Card title must display DOOR TO DOOR"
+    );
+    assert.match(
+      checkoutModalContent,
+      /FOB \(FREE ON BOARD\)/,
+      "Card title must display FOB (FREE ON BOARD)"
     );
   });
 
@@ -58,11 +67,11 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("5. DISCUSS DIRECTLY is selected by default when it is the active shipping mode", () => {
+  it("5. DOOR TO DOOR is initialized as the default shipping mode and DISCUSS DIRECTLY keeps selected styling", () => {
     assert.match(
       checkoutModalContent,
-      /const\s+\[shippingMode,\s*setShippingMode\]\s*=\s*useState<ShippingMode>\("manual"\);/,
-      "Default shippingMode state must initialize to 'manual' (Discuss Directly)"
+      /const\s+\[shippingMode,\s*setShippingMode\]\s*=\s*useState<ShippingMode>\("door_to_door"\);/,
+      "Default shippingMode state must initialize to 'door_to_door'"
     );
     assert.match(
       checkoutModalContent,
@@ -77,7 +86,6 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
       /onClick=\{\(\)\s*=>\s*aramexEnabled\s*&&\s*setShippingMode\("aramex"\)\}/,
       "Clicking ARAMEX button must guard against state change when aramexEnabled is false"
     );
-    // Backend submission guard
     assert.match(
       checkoutModalContent,
       /if\s*\(\s*shippingMode\s*===\s*"aramex"\s*&&\s*!aramexEnabled\s*\)\s*\{[\s\S]*?notifyCheckoutError\(/,
@@ -85,7 +93,7 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("7. Discuss Directly is correctly submitted with designated title, carrier, and zero fabricated shipping cost", () => {
+  it("7. Delivery mode titles and zero-charge FOB / Discuss Directly rules are preserved", () => {
     assert.match(
       checkoutModalContent,
       /shippingMethodTitle\s*=\s*"Discuss Directly — Freight Arranged by Export Team";/,
@@ -98,12 +106,12 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /shippingCost:\s*shippingMode\s*===\s*"aramex"\s*\?\s*aramexShippingCost\s*:\s*0,/,
-      "shippingCost for Discuss Directly must be 0 (no fabricated freight)"
+      /const\s+selectedCharge\s*=\s*[\s\S]*?shippingMode\s*===\s*"door_to_door"[\s\S]*?doorToDoorShippingCost[\s\S]*?:\s*0;/,
+      "FOB and Discuss Directly must submit zero shipping charge"
     );
   });
 
-  it("8. Order details preserve the selected shipping method across customer views", () => {
+  it("8. Order details preserve the selected shipping method and weight metadata across customer views", () => {
     assert.match(
       orderDetailsContent,
       /order\.shipping_method\s*\|\|\s*"Air Freight Express"/,
@@ -113,6 +121,11 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
       orderDetailsContent,
       /order\.carrier\s*\|\|\s*"DHL \/ Aramex International"/,
       "Order details must render order.carrier"
+    );
+    assert.match(
+      orderDetailsContent,
+      /order\.shipping_weight_kg/,
+      "Order details must display weight-based shipping weight when present"
     );
   });
 

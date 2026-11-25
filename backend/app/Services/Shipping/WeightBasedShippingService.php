@@ -1,0 +1,600 @@
+<?php
+
+namespace App\Services\Shipping;
+
+use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
+use App\Models\SystemSetting;
+use InvalidArgumentException;
+
+/**
+ * Authoritative weight-based international shipping calculator.
+ *
+ * Centralizes:
+ * - Delivery mode normalization (door_to_door, fob, discuss_directly, aramex, pos_handover)
+ * - Unit weight resolution without fabricated fallback weights
+ * - Linear per-piece weight computation and unrounded multi-line weight aggregation
+ * - Per-kilogram USD freight pricing using configurable admin rate
+ * - Immutable shipping snapshot construction for order persistence and documents
+ */
+class WeightBasedShippingService
+{
+    public const MODE_DOOR_TO_DOOR = 'door_to_door';
+    public const MODE_FOB = 'fob';
+    public const MODE_DISCUSS_DIRECTLY = 'discuss_directly';
+    public const MODE_ARAMEX = 'aramex';
+    public const MODE_POS_HANDOVER = 'pos_handover';
+
+    public const CUSTOMER_SELECTABLE_MODES = [
+        self::MODE_DOOR_TO_DOOR,
+        self::MODE_FOB,
+        self::MODE_DISCUSS_DIRECTLY,
+        self::MODE_ARAMEX,
+    ];
+
+    /**
+     * Normalize incoming delivery mode / shipping method strings into a canonical delivery mode.
+     * Fails closed to 'discuss_directly' for unrecognized strings so unexpected freight fees are never charged.
+     */
+    public function normalizeDeliveryMode(
+        ?string $shippingMethod = null,
+        ?string $explicitMode = null,
+        ?string $serviceType = null
+    ): string {
+        $checkExplicit = strtolower(trim((string) $explicitMode));
+        if ($checkExplicit !== '') {
+            if (in_array($checkExplicit, ['door_to_door', 'door-to-door', 'door to door', 'weight_based'], true)) {
+                return self::MODE_DOOR_TO_DOOR;
+            }
+            if ($checkExplicit === 'fob' || str_starts_with($checkExplicit, 'fob ') || str_contains($checkExplicit, 'free on board')) {
+                return self::MODE_FOB;
+            }
+            if (in_array($checkExplicit, ['discuss_directly', 'discuss directly', 'manual', 'arrange_later'], true)) {
+                return self::MODE_DISCUSS_DIRECTLY;
+            }
+            if ($checkExplicit === 'aramex') {
+                return self::MODE_ARAMEX;
+            }
+            if (in_array($checkExplicit, ['pos_handover', 'pos', 'handover'], true)) {
+                return self::MODE_POS_HANDOVER;
+            }
+        }
+
+        $method = strtolower(trim((string) $shippingMethod));
+        if ($method !== '') {
+            if (
+                $method === 'door_to_door'
+                || $method === 'door-to-door'
+                || str_contains($method, 'door to door')
+                || str_contains($method, 'door-to-door')
+                || str_contains($method, 'door_to_door')
+                || str_contains($method, 'weight-based')
+                || str_contains($method, 'weight_based')
+            ) {
+                return self::MODE_DOOR_TO_DOOR;
+            }
+
+            if (
+                $method === 'fob'
+                || preg_match('/\bfob\b/', $method) === 1
+                || str_contains($method, 'free on board')
+                || str_contains($method, 'buyer arranges')
+            ) {
+                return self::MODE_FOB;
+            }
+
+            if (
+                str_contains($method, 'discuss')
+                || $method === 'manual'
+                || str_contains($method, 'arrange later')
+                || str_contains($method, 'separate')
+            ) {
+                return self::MODE_DISCUSS_DIRECTLY;
+            }
+
+            if (str_contains($method, 'aramex')) {
+                return self::MODE_ARAMEX;
+            }
+
+            if (
+                str_contains($method, 'pos')
+                || str_contains($method, 'handover')
+                || str_contains($method, 'walkin')
+                || str_contains($method, 'pickup')
+            ) {
+                return self::MODE_POS_HANDOVER;
+            }
+
+            if (str_contains($method, 'akij') || str_contains($method, 'sea') || str_contains($method, 'ocean')) {
+                return self::MODE_DISCUSS_DIRECTLY;
+            }
+        }
+
+        $svc = strtolower(trim((string) $serviceType));
+        if ($svc !== '') {
+            if (in_array($svc, ['door_to_door', 'door-to-door', 'weight_based'], true)) {
+                return self::MODE_DOOR_TO_DOOR;
+            }
+            if ($svc === 'fob') {
+                return self::MODE_FOB;
+            }
+            if (in_array($svc, ['discuss_directly', 'manual'], true)) {
+                return self::MODE_DISCUSS_DIRECTLY;
+            }
+        }
+
+        return self::MODE_DISCUSS_DIRECTLY;
+    }
+
+    /**
+     * Canonical human-readable shipping method label for storage and UI display.
+     */
+    public function defaultShippingMethodLabel(string $mode): string
+    {
+        return match ($mode) {
+            self::MODE_DOOR_TO_DOOR => 'DOOR TO DOOR',
+            self::MODE_FOB => 'FOB (FREE ON BOARD)',
+            self::MODE_ARAMEX => 'ARAMEX',
+            self::MODE_POS_HANDOVER => 'POS DIRECT HANDOVER',
+            default => 'DISCUSS DIRECTLY',
+        };
+    }
+
+    /**
+     * Canonical carrier / arrangement label for storage and UI display.
+     */
+    public function defaultCarrierLabel(string $mode): string
+    {
+        return match ($mode) {
+            self::MODE_DOOR_TO_DOOR => 'AYAAN CLOTHING Door-to-Door Air Freight',
+            self::MODE_FOB => 'Buyer Designated Freight Forwarder (FOB)',
+            self::MODE_ARAMEX => 'Aramex',
+            self::MODE_POS_HANDOVER => 'POS Direct',
+            default => 'AYAAN CLOTHING Export Desk',
+        };
+    }
+
+    /**
+     * Resolve authoritative single-piece weight (in kg) for a product without ever fabricating fallback values.
+     *
+     * Priority:
+     * 1. products.unit_weight_kg (> 0)
+     * 2. products.weight_grams (> 0, converted g -> kg)
+     * 3. Active ProductShippingPackageProfile: (converted gross_weight * carton_count) / package_quantity
+     *
+     * @return array{
+     *     is_available: bool,
+     *     unit_weight_kg: ?float,
+     *     unit_weight_exact: ?float,
+     *     source: string,
+     *     error: ?string,
+     *     matched_profile: ?ProductShippingPackageProfile
+     * }
+     */
+    public function resolveProductUnitWeight(Product $product, ?int $forQuantity = null): array
+    {
+        if ($product->unit_weight_kg !== null && (float) $product->unit_weight_kg > 0) {
+            $exact = (float) $product->unit_weight_kg;
+
+            return [
+                'is_available' => true,
+                'unit_weight_kg' => round($exact, 6),
+                'unit_weight_exact' => $exact,
+                'source' => 'product_unit_weight_kg',
+                'error' => null,
+                'matched_profile' => $this->resolveProfileForSpecs($product, $forQuantity),
+            ];
+        }
+
+        if ($product->weight_grams !== null && (int) $product->weight_grams > 0) {
+            $exact = PackageCalculatorService::convertWeightToKg((float) $product->weight_grams, 'g', 10);
+
+            return [
+                'is_available' => true,
+                'unit_weight_kg' => round($exact, 6),
+                'unit_weight_exact' => $exact,
+                'source' => 'product_weight_grams',
+                'error' => null,
+                'matched_profile' => $this->resolveProfileForSpecs($product, $forQuantity),
+            ];
+        }
+
+        $profile = $this->resolveWeightSourceProfile($product, $forQuantity);
+        if ($profile) {
+            try {
+                $rawUnit = $profile->weight_unit === null ? 'kg' : (string) $profile->weight_unit;
+                $unit = PackageCalculatorService::normalizeWeightUnit($rawUnit);
+                $cartonCount = max(1, (int) $profile->carton_count);
+                $totalGrossKg = PackageCalculatorService::convertWeightToKg(
+                    (float) $profile->gross_weight * $cartonCount,
+                    $unit,
+                    10
+                );
+                $packageQty = (int) $profile->package_quantity;
+
+                if ($packageQty > 0 && $totalGrossKg > 0) {
+                    $exact = $totalGrossKg / $packageQty;
+
+                    return [
+                        'is_available' => true,
+                        'unit_weight_kg' => round($exact, 6),
+                        'unit_weight_exact' => $exact,
+                        'source' => 'package_profile',
+                        'error' => null,
+                        'matched_profile' => $this->resolveProfileForSpecs($product, $forQuantity) ?? $profile,
+                    ];
+                }
+            } catch (InvalidArgumentException $e) {
+                return [
+                    'is_available' => false,
+                    'unit_weight_kg' => null,
+                    'unit_weight_exact' => null,
+                    'source' => 'invalid_unit',
+                    'error' => "Product '{$product->name}' has invalid package weight unit: {$e->getMessage()}",
+                    'matched_profile' => null,
+                ];
+            }
+        }
+
+        return [
+            'is_available' => false,
+            'unit_weight_kg' => null,
+            'unit_weight_exact' => null,
+            'source' => 'missing',
+            'error' => "Product '{$product->name}' (SKU: {$product->sku}) does not have a valid shipping weight configured.",
+            'matched_profile' => null,
+        ];
+    }
+
+    /**
+     * Calculate weight-based shipping and physical packaging snapshot for a set of order/cart lines.
+     *
+     * @param  array<int, array{product: Product, quantity: int}>  $lines
+     * @param  bool  $throwOnInvalid  When true, throws InvalidArgumentException if door_to_door is selected but unavailable/missing weights.
+     * @return array<string, mixed>
+     */
+    public function calculateOrderShipping(
+        array $lines,
+        string $deliveryMode,
+        ?float $ratePerKgOverride = null,
+        ?bool $weightShippingEnabledOverride = null,
+        array $options = [],
+        bool $throwOnInvalid = false
+    ): array {
+        $mode = $this->normalizeDeliveryMode($options['shipping_method'] ?? null, $deliveryMode, $options['service_type'] ?? null);
+        $ratePerKg = $ratePerKgOverride !== null
+            ? round(max(0.0, $ratePerKgOverride), 2)
+            : SystemSetting::getShippingRatePerKgUsd();
+        $weightEnabled = $weightShippingEnabledOverride ?? SystemSetting::isWeightShippingEnabled();
+
+        $totalQuantity = 0;
+        $totalExactWeightKg = 0.0;
+        $hasAnyWeight = false;
+        $missingProducts = [];
+        $lineResults = [];
+
+        $profileCartons = 0;
+        $profileCbm = 0.0;
+        $profileGrossKg = 0.0;
+        $hasProfileGross = false;
+        $profileNetKg = 0.0;
+        $hasProfileNetWeight = false;
+        $hasProfileDims = false;
+        $primaryDims = null;
+
+        foreach ($lines as $idx => $line) {
+            /** @var Product $product */
+            $product = $line['product'];
+            $qty = max(1, (int) ($line['quantity'] ?? 1));
+            $totalQuantity += $qty;
+
+            $resolved = $this->resolveProductUnitWeight($product, $qty);
+            $lineExactKg = null;
+            $lineWeightKg = null;
+
+            if ($resolved['is_available'] && $resolved['unit_weight_exact'] !== null) {
+                $hasAnyWeight = true;
+                $lineExactKg = (float) $resolved['unit_weight_exact'] * $qty;
+                $lineWeightKg = round($lineExactKg, 6);
+                $totalExactWeightKg += $lineExactKg;
+            } else {
+                $missingProducts[] = [
+                    'product_id' => $product->id,
+                    'product_name' => $product->name,
+                    'sku' => $product->sku,
+                    'reason' => $resolved['error'],
+                ];
+            }
+
+            $specProfile = $resolved['matched_profile'];
+            if ($specProfile instanceof ProductShippingPackageProfile) {
+                $profileCartons += max(1, (int) $specProfile->carton_count);
+                if ((float) $specProfile->carton_length > 0 && (float) $specProfile->carton_width > 0 && (float) $specProfile->carton_height > 0) {
+                    $hasProfileDims = true;
+                    $profileCbm += $specProfile->calculateTotalCbm();
+                    if ($primaryDims === null) {
+                        $primaryDims = [
+                            'length' => (float) $specProfile->carton_length,
+                            'width' => (float) $specProfile->carton_width,
+                            'height' => (float) $specProfile->carton_height,
+                            'unit' => $specProfile->dimension_unit ?: 'cm',
+                        ];
+                    }
+                }
+                if ((float) $specProfile->gross_weight > 0) {
+                    try {
+                        $pUnit = PackageCalculatorService::normalizeWeightUnit($specProfile->weight_unit ?: 'kg');
+                        $profileGrossKg += PackageCalculatorService::convertWeightToKg(
+                            (float) $specProfile->gross_weight * max(1, (int) $specProfile->carton_count),
+                            $pUnit,
+                            6
+                        );
+                        $hasProfileGross = true;
+                    } catch (InvalidArgumentException) {
+                        // Already surfaced through missingProducts if weight unit invalid
+                    }
+                }
+                if ($specProfile->net_weight !== null && (float) $specProfile->net_weight > 0) {
+                    try {
+                        $pUnit = PackageCalculatorService::normalizeWeightUnit($specProfile->weight_unit ?: 'kg');
+                        $profileNetKg += PackageCalculatorService::convertWeightToKg(
+                            (float) $specProfile->net_weight * max(1, (int) $specProfile->carton_count),
+                            $pUnit,
+                            6
+                        );
+                        $hasProfileNetWeight = true;
+                    } catch (InvalidArgumentException) {
+                        // Already surfaced through missingProducts if weight unit invalid
+                    }
+                }
+            }
+
+            $lineResults[$idx] = [
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'sku' => $product->sku,
+                'quantity' => $qty,
+                'unit_weight_kg' => $resolved['unit_weight_kg'],
+                'line_weight_kg' => $lineWeightKg,
+                'weight_source' => $resolved['source'],
+                'weight_available' => $resolved['is_available'],
+                'error' => $resolved['error'],
+            ];
+        }
+
+        $hasMissingWeights = count($missingProducts) > 0;
+        $totalWeightKg = ($hasAnyWeight && ! $hasMissingWeights)
+            ? round($totalExactWeightKg, 6)
+            : ($hasAnyWeight && $mode !== self::MODE_DOOR_TO_DOOR ? round($totalExactWeightKg, 6) : null);
+
+        $isAvailable = true;
+        $errorMessage = null;
+        $shippingCost = 0.00;
+        $shippingIncludedInPayable = false;
+        $appliedRate = null;
+
+        if ($mode === self::MODE_DOOR_TO_DOOR) {
+            if (! $weightEnabled) {
+                $isAvailable = false;
+                $errorMessage = 'Door-to-Door weight-based shipping is currently disabled. Please choose FOB or Discuss Directly.';
+            } elseif ($hasMissingWeights) {
+                $isAvailable = false;
+                $names = implode(', ', array_unique(array_map(fn ($m) => (string) $m['product_name'], $missingProducts)));
+                $errorMessage = "Door-to-Door weight-based shipping is unavailable because product weight is not configured for: {$names}. Please choose FOB or Discuss Directly.";
+            } else {
+                $appliedRate = $ratePerKg;
+                $shippingCost = round(($totalWeightKg ?? 0.0) * $ratePerKg, 2);
+                $shippingIncludedInPayable = true;
+            }
+
+            if (! $isAvailable && $throwOnInvalid) {
+                throw new InvalidArgumentException((string) $errorMessage);
+            }
+        } elseif ($mode === self::MODE_FOB || $mode === self::MODE_DISCUSS_DIRECTLY) {
+            $shippingCost = 0.00;
+            $shippingIncludedInPayable = false;
+        } elseif ($mode === self::MODE_POS_HANDOVER) {
+            $shippingCost = round(max(0.0, (float) ($options['shipping_cost_override'] ?? 0.0)), 2);
+            $shippingIncludedInPayable = $shippingCost > 0.0 && (bool) ($options['include_pos_shipping_in_payable'] ?? false);
+        } elseif ($mode === self::MODE_ARAMEX) {
+            $shippingCost = round(max(0.0, (float) ($options['shipping_cost_override'] ?? 0.0)), 2);
+            $shippingIncludedInPayable = (bool) ($options['include_aramex_shipping_in_payable'] ?? false);
+        }
+
+        $incomingMethod = trim((string) ($options['shipping_method'] ?? ''));
+        $incomingCarrier = trim((string) ($options['carrier'] ?? ''));
+
+        $shippingMethodLabel = $mode === self::MODE_DOOR_TO_DOOR
+            ? $this->defaultShippingMethodLabel(self::MODE_DOOR_TO_DOOR)
+            : ($mode === self::MODE_FOB && $incomingMethod === ''
+                ? $this->defaultShippingMethodLabel(self::MODE_FOB)
+                : ($incomingMethod !== '' ? $incomingMethod : $this->defaultShippingMethodLabel($mode)));
+
+        $carrierLabel = $mode === self::MODE_DOOR_TO_DOOR
+            ? $this->defaultCarrierLabel(self::MODE_DOOR_TO_DOOR)
+            : ($incomingCarrier !== '' ? $incomingCarrier : $this->defaultCarrierLabel($mode));
+
+        $clientSnapshot = is_array($options['client_shipping_snapshot'] ?? null) ? $options['client_shipping_snapshot'] : [];
+
+        $snapshot = [
+            'provider' => match ($mode) {
+                self::MODE_DOOR_TO_DOOR => 'ayaan_weight_shipping',
+                self::MODE_FOB => 'fob_buyer_arranged',
+                self::MODE_ARAMEX => 'aramex',
+                self::MODE_POS_HANDOVER => 'pos_direct',
+                default => 'ayaan_logistics',
+            },
+            'delivery_mode' => $mode,
+            'mode' => $mode === self::MODE_DOOR_TO_DOOR ? 'air' : ($clientSnapshot['mode'] ?? ($mode === self::MODE_FOB ? 'fob' : 'manual')),
+            'shipping_method' => $shippingMethodLabel,
+            'carrier' => $carrierLabel,
+            'currency' => 'USD',
+            'rate_per_kg_usd' => $appliedRate,
+            'shipping_weight_kg' => $totalWeightKg,
+            'shipping_included_in_payable' => $shippingIncludedInPayable,
+            'quoted_shipping_charge' => $mode === self::MODE_DOOR_TO_DOOR ? $shippingCost : ($shippingCost > 0 ? $shippingCost : null),
+            'package_quantity' => $totalQuantity,
+            'gross_weight' => $hasProfileGross ? round($profileGrossKg, 6) : ($totalWeightKg ?? (isset($clientSnapshot['gross_weight']) && $mode !== self::MODE_DOOR_TO_DOOR ? (float) $clientSnapshot['gross_weight'] : null)),
+            'net_weight' => $hasProfileNetWeight ? round($profileNetKg, 6) : null,
+            'weight_unit' => 'KG',
+            'carton_count' => $profileCartons > 0 ? $profileCartons : (isset($clientSnapshot['carton_count']) && $mode !== self::MODE_DOOR_TO_DOOR ? (int) $clientSnapshot['carton_count'] : null),
+            'cbm' => $hasProfileDims ? round($profileCbm, 4) : (isset($clientSnapshot['cbm']) && $mode !== self::MODE_DOOR_TO_DOOR ? (float) $clientSnapshot['cbm'] : null),
+            'total_cbm' => $hasProfileDims ? round($profileCbm, 4) : (isset($clientSnapshot['total_cbm']) && $mode !== self::MODE_DOOR_TO_DOOR ? (float) $clientSnapshot['total_cbm'] : null),
+            'carton_dimensions' => $primaryDims ?? ($mode !== self::MODE_DOOR_TO_DOOR ? ($clientSnapshot['carton_dimensions'] ?? null) : null),
+            'is_provisional' => false,
+            'calculated_at' => now()->toIso8601String(),
+            'notes' => match ($mode) {
+                self::MODE_DOOR_TO_DOOR => sprintf(
+                    'Door-to-Door weight-based air freight calculated at $%s/kg for %s kg.',
+                    number_format((float) $appliedRate, 2),
+                    rtrim(rtrim(number_format((float) ($totalWeightKg ?? 0), 4, '.', ''), '0'), '.')
+                ),
+                self::MODE_FOB => 'FOB (Free On Board) — Buyer arranges freight forwarder and international shipping charges separately.',
+                self::MODE_DISCUSS_DIRECTLY => $clientSnapshot['notes'] ?? 'Discuss Directly — Shipping and freight terms to be coordinated separately by the AYAAN CLOTHING Export Team.',
+                default => $clientSnapshot['notes'] ?? null,
+            },
+        ];
+
+        return [
+            'delivery_mode' => $mode,
+            'shipping_method' => $shippingMethodLabel,
+            'carrier' => $carrierLabel,
+            'weight_shipping_enabled' => $weightEnabled,
+            'is_available' => $isAvailable,
+            'error_message' => $errorMessage,
+            'missing_weight_products' => $missingProducts,
+            'has_missing_weights' => $hasMissingWeights,
+            'rate_per_kg_usd' => $appliedRate,
+            'configured_rate_per_kg_usd' => $ratePerKg,
+            'total_quantity' => $totalQuantity,
+            'total_weight_kg' => $totalWeightKg,
+            'shipping_cost' => $shippingCost,
+            'shipping_included_in_payable' => $shippingIncludedInPayable,
+            'line_weights' => $lineResults,
+            'shipping_snapshot' => $snapshot,
+        ];
+    }
+
+    /**
+     * Build complete mode comparison payload for storefront PDP, cart, and quote preview endpoints.
+     *
+     * @param  array<int, array{product: Product, quantity: int}>  $lines
+     * @return array<string, mixed>
+     */
+    public function buildShippingQuoteSummary(
+        array $lines,
+        float $goodsValue = 0.0,
+        float $discountAmount = 0.0,
+        float $taxAmount = 0.0
+    ): array {
+        $doorToDoor = $this->calculateOrderShipping($lines, self::MODE_DOOR_TO_DOOR);
+        $fob = $this->calculateOrderShipping($lines, self::MODE_FOB);
+        $discussDirectly = $this->calculateOrderShipping($lines, self::MODE_DISCUSS_DIRECTLY);
+
+        $netGoods = max(0.0, round($goodsValue - $discountAmount, 2));
+        $basePayable = round($netGoods + $taxAmount, 2);
+        $totalQuantity = max(1, (int) $doorToDoor['total_quantity']);
+
+        $doorCost = $doorToDoor['is_available'] ? (float) $doorToDoor['shipping_cost'] : null;
+        $doorTotal = $doorCost !== null ? round($basePayable + $doorCost, 2) : null;
+        $shippingPerPiece = $doorCost !== null ? round($doorCost / $totalQuantity, 2) : null;
+        $effectiveUnitWithShipping = $doorTotal !== null ? round($doorTotal / $totalQuantity, 2) : null;
+
+        return [
+            'enabled' => (bool) $doorToDoor['weight_shipping_enabled'],
+            'rate_per_kg_usd' => (float) $doorToDoor['configured_rate_per_kg_usd'],
+            'currency' => 'USD',
+            'total_quantity' => (int) $doorToDoor['total_quantity'],
+            'total_weight_kg' => $doorToDoor['total_weight_kg'],
+            'goods_value' => round($goodsValue, 2),
+            'net_merchandise_value' => $netGoods,
+            'tax_amount' => round($taxAmount, 2),
+            'missing_weight_products' => $doorToDoor['missing_weight_products'],
+            'has_missing_weights' => $doorToDoor['has_missing_weights'],
+            'items' => array_values($doorToDoor['line_weights']),
+            'modes' => [
+                'door_to_door' => [
+                    'available' => (bool) $doorToDoor['is_available'],
+                    'delivery_mode' => self::MODE_DOOR_TO_DOOR,
+                    'label' => 'Door-to-Door Delivery',
+                    'shipping_cost' => $doorCost,
+                    'total_payable' => $doorTotal,
+                    'shipping_per_piece' => $shippingPerPiece,
+                    'effective_unit_price_with_shipping' => $effectiveUnitWithShipping,
+                    'total_weight_kg' => $doorToDoor['total_weight_kg'],
+                    'rate_per_kg_usd' => $doorToDoor['configured_rate_per_kg_usd'],
+                    'shipping_included_in_payable' => true,
+                    'error_message' => $doorToDoor['error_message'],
+                    'missing_weight_products' => $doorToDoor['missing_weight_products'],
+                ],
+                'fob' => [
+                    'available' => true,
+                    'delivery_mode' => self::MODE_FOB,
+                    'label' => 'FOB (Buyer Arranges Shipping)',
+                    'shipping_cost' => 0.00,
+                    'total_payable' => $basePayable,
+                    'shipping_included_in_payable' => false,
+                    'total_weight_kg' => $fob['total_weight_kg'],
+                    'description' => 'Free On Board — you arrange freight with your designated forwarder; AYC adds $0.00 shipping.',
+                ],
+                'discuss_directly' => [
+                    'available' => true,
+                    'delivery_mode' => self::MODE_DISCUSS_DIRECTLY,
+                    'label' => 'Discuss Directly',
+                    'shipping_cost' => 0.00,
+                    'total_payable' => $basePayable,
+                    'shipping_included_in_payable' => false,
+                    'total_weight_kg' => $discussDirectly['total_weight_kg'],
+                    'description' => 'Freight coordinated directly with AYAAN CLOTHING Export Team; checkout excludes shipping cost.',
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Find an active shipping package profile to derive unit piece weight.
+     */
+    private function resolveWeightSourceProfile(Product $product, ?int $forQuantity = null): ?ProductShippingPackageProfile
+    {
+        $profiles = $product->relationLoaded('shippingPackageProfiles')
+            ? $product->shippingPackageProfiles
+            : $product->shippingPackageProfiles()->where('is_active', true)->orderBy('package_quantity', 'asc')->get();
+
+        $active = $profiles->filter(fn ($p) => (bool) ($p->is_active ?? true) && (int) $p->package_quantity > 0 && (float) $p->gross_weight > 0);
+        if ($active->isEmpty()) {
+            return null;
+        }
+
+        if ($forQuantity !== null && $forQuantity > 0) {
+            $exact = $active->first(fn ($p) => (int) $p->package_quantity === $forQuantity && $p->quantity_max === null);
+            if ($exact) {
+                return $exact;
+            }
+            $range = $active->first(fn ($p) => $p->quantity_max !== null && $forQuantity >= (int) $p->package_quantity && $forQuantity <= (int) $p->quantity_max);
+            if ($range) {
+                return $range;
+            }
+        }
+
+        if ($product->moq && (int) $product->moq > 0) {
+            $moqMatch = $active->first(fn ($p) => (int) $p->package_quantity === (int) $product->moq);
+            if ($moqMatch) {
+                return $moqMatch;
+            }
+        }
+
+        return $active->sortBy('package_quantity')->first();
+    }
+
+    /**
+     * Resolve exact packaging specs profile if matching the ordered quantity.
+     */
+    private function resolveProfileForSpecs(Product $product, ?int $forQuantity = null): ?ProductShippingPackageProfile
+    {
+        if ($forQuantity === null || $forQuantity <= 0) {
+            return null;
+        }
+
+        return $product->findShippingPackageProfileForQuantity($forQuantity);
+    }
+}

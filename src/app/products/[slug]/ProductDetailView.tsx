@@ -36,6 +36,7 @@ import QuantityStepper from "@/components/product/QuantityStepper";
 import CommerceSummary from "@/components/product/CommerceSummary";
 import PackageAssortmentMatrix from "@/components/product/PackageAssortmentMatrix";
 import ProductSelectedLogisticsRow from "@/components/product/ProductSelectedLogisticsRow";
+import ProductShippingEstimator from "@/components/product/ProductShippingEstimator";
 import SpecificationCard from "@/components/product/SpecificationCard";
 import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs";
 import { trackMetaViewContent } from "@/lib/analytics/meta-pixel";
@@ -1133,6 +1134,16 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                 moq={moq}
                 packageAllocations={packageAllocations}
               />
+
+              {/* Weight-Based Shipping & Landed Cost Estimator */}
+              {product && (
+                <ProductShippingEstimator
+                  product={product}
+                  quantity={quantity}
+                  unitPrice={currentPrice}
+                  pricingMode={isFullStock ? "full_stock" : isBulk ? "bulk" : "standard"}
+                />
+              )}
             </div>
 
             {/* LEVEL 3.3: PACKAGE ASSORTMENT COMMERCE MODULE */}

@@ -123,7 +123,7 @@ def main():
         print("[INFO] Database connection could not be established locally.")
         print("This script is executed inside GitHub Actions CI with live PostgreSQL 16.")
         print("Checking schema.sql static integrity...")
-        with open("docs/schema.sql") as f:
+        with open("contracts/schema.sql") as f:
             sql = f.read()
         import re
         tables = re.findall(r"CREATE TABLE (?:IF NOT EXISTS )?(\w+)", sql, re.IGNORECASE)

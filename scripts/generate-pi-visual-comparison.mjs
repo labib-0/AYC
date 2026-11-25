@@ -18,7 +18,7 @@ import fs from "fs";
 import path from "path";
 import { execSync } from "child_process";
 
-const REGRESSION_DIR = path.join(process.cwd(), "docs", "pdf-visual-regression");
+const REGRESSION_DIR = path.join(process.cwd(), "tests", "artifacts", "pdf-visual-regression");
 const ARTIFACTS_DIR = "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";
 
 if (!fs.existsSync(REGRESSION_DIR)) {

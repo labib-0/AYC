@@ -4,7 +4,7 @@ import path from "path";
 
 const CHROME_PATH = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const EVIDENCE_DIR = path.resolve(
-  "docs/qa/evidence/production-43-issue-audit-2026-10-29/customer-account/prompt4-postfix"
+  "tests/artifacts/qa/evidence/production-43-issue-audit-2026-10-29/customer-account/prompt4-postfix"
 );
 const ARTIFACTS_DIR = "/Users/labibhasan/.gemini/antigravity/brain/ab6734a5-b698-4e7d-8732-c8fdfa7fbc81";
 const BASE_URL = "http://localhost:3000";

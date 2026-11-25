@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -21,6 +21,12 @@ import {
 import { useCart, CartItem, getCartItemKey } from "@/lib/CartContext";
 import { useRfq } from "@/lib/RfqContext";
 import { useAuth } from "@/lib/AuthContext";
+import { useSiteSettings } from "@/lib/SiteSettingsContext";
+import { shippingService, type ShippingSettings } from "@/services/shipping.service";
+import {
+  calculateWeightBasedShipping,
+  DEFAULT_SHIPPING_RATE_PER_KG_USD,
+} from "@/lib/shipping-calculator";
 import { formatPrice } from "@/lib/formatters";
 import CheckoutModal from "@/components/cart/CheckoutModal";
 import CartQuantityInput from "@/components/cart/CartQuantityInput";
@@ -45,7 +51,46 @@ export default function CartPage() {
   } = useCart();
   const { addToRfq } = useRfq();
   const { user } = useAuth();
+  const { settings: siteSettings } = useSiteSettings();
   const router = useRouter();
+  const [liveShippingSettings, setLiveShippingSettings] = useState<ShippingSettings | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    shippingService
+      .getSettings()
+      .then((res) => {
+        if (active) setLiveShippingSettings(res);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const selectedShippingEstimate = useMemo(() => {
+    const activeLines = (selectedItems.length > 0 ? selectedItems : items).map((it) => ({
+      product: it.product,
+      quantity: it.quantity,
+      unitPrice: it.unitPrice ?? it.product.price ?? 0,
+    }));
+    const rate = Number(
+      liveShippingSettings?.shipping_rate_per_kg_usd ??
+        siteSettings?.shipping?.rate_per_kg_usd ??
+        DEFAULT_SHIPPING_RATE_PER_KG_USD
+    );
+    const enabled =
+      liveShippingSettings !== null
+        ? liveShippingSettings.weight_shipping_enabled !== false
+        : siteSettings?.shipping?.weight_shipping_enabled !== false;
+
+    return calculateWeightBasedShipping(activeLines, {
+      deliveryMode: "door_to_door",
+      ratePerKgUsd: rate,
+      enabled,
+      merchandiseSubtotal: selectedSubtotal,
+    });
+  }, [selectedItems, items, liveShippingSettings, siteSettings?.shipping, selectedSubtotal]);
 
   // Close the slide-over drawer when on dedicated cart page
   useEffect(() => {
@@ -569,16 +614,47 @@ export default function CartPage() {
                     </span>
                   </div>
                   <div className="flex justify-between text-muted-foreground font-medium">
-                    <span>Shipping Estimate</span>
-                    <span className="text-muted-foreground">Calculated at Checkout</span>
+                    <span>Shipment Weight</span>
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {selectedShippingEstimate.totalWeightKg !== null
+                        ? `${Number(selectedShippingEstimate.totalWeightKg.toFixed(4)).toLocaleString()} kg`
+                        : "Missing product weight"}
+                    </span>
                   </div>
+                  <div className="flex justify-between items-start text-muted-foreground font-medium gap-2">
+                    <div>
+                      <span>Door-to-Door Est.</span>
+                      <span className="block text-[10px] text-muted-foreground/80">
+                        @ ${selectedShippingEstimate.ratePerKgUsd.toFixed(2)}/kg (or FOB / Discuss at checkout)
+                      </span>
+                    </div>
+                    <span className="font-semibold text-foreground tabular-nums text-right">
+                      {selectedShippingEstimate.isAvailable && selectedShippingEstimate.shippingCost !== null
+                        ? formatPrice(selectedShippingEstimate.shippingCost)
+                        : "Select FOB / Discuss"}
+                    </span>
+                  </div>
+
+                  {selectedShippingEstimate.hasMissingWeights && selectedItems.length > 0 && (
+                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] leading-snug">
+                      Door-to-Door weight missing for:{" "}
+                      <strong>
+                        {selectedShippingEstimate.missingWeightProducts.map((m) => m.productName).join(", ")}
+                      </strong>
+                      . Choose FOB or Discuss Directly at checkout.
+                    </div>
+                  )}
 
                   <div className="pt-3 border-t border-border flex justify-between items-baseline">
                     <span className="font-bold uppercase tracking-wider text-foreground text-sm">
-                      Estimated Subtotal
+                      {selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
+                        ? "Est. Total (Door-to-Door)"
+                        : "Estimated Subtotal"}
                     </span>
                     <span className="text-lg sm:text-xl font-bold text-foreground tabular-nums">
-                      {formatPrice(selectedSubtotal)}
+                      {selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
+                        ? formatPrice(selectedShippingEstimate.totalPayable)
+                        : formatPrice(selectedSubtotal)}
                     </span>
                   </div>
                 </div>

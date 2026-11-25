@@ -109,6 +109,12 @@ export interface Product {
   packageAllocations?: PackageAllocation[];
   shippingPackageProfiles?: ShippingPackageProfile[];
   shipping_package_profiles?: ShippingPackageProfile[];
+  unitWeightKg?: number | null;
+  unit_weight_kg?: number | null;
+  weightGrams?: number | null;
+  weight_grams?: number | null;
+  effectiveUnitWeightKg?: number | null;
+  effective_unit_weight_kg?: number | null;
   isPackageAssortment?: boolean;
   videoUrl?: string;
   youtubeVideoId?: string;

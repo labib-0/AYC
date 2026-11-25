@@ -1,0 +1,190 @@
+> **Document:** `05-FEATURES-AND-BUSINESS-LOGIC.md` | **Audience:** Both | **Scope:** `Catalog sorting, three-tier pricing, single-pool inventory, checkout, POS custom quantities, order lifecycle, PDF documents, RFQs, coupons & CMS` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+
+# Features & Business Logic
+
+## 1. Wholesale Product Catalog, Pricing Tiers & Merchandising
+
+### 1.1 Add/Edit Product Structure & Initial Stock — `Implemented`
+
+- **Admin form layout (`src/components/admin/products/form/ProductForm.tsx` & `ProductPricingSection.tsx`):** The two-column `/ayc/products/new` and `/ayc/products/[id]` form places `ProductPricingSection` at the top of the right column directly above Product Media & Gallery and `ProductSeoSection` `[CONFIRMED]`.
+- **Single-pool initial stock creation (`ProductController::store`, `backend/app/Http/Controllers/Api/V1/ProductController.php:1230-1259`):**
+  - Accepts `initial_stock` / `initialStock` / `initial_inventory.quantity` / `stock`, or sums explicit variant stocks (`variants[].stock`) when variants are provided (`>= 0`).
+  - Creating a product with nonzero initial stock requires **`inventory.adjust`** permission via `AdminAuthorizationService::can()`, returning HTTP `403` otherwise `[CONFIRMED]`.
+  - Under the unified single-pool inventory architecture, there is no active warehouse selection in backend inventory adjustment (`InventoryController::adjust`, `backend/app/Http/Controllers/Api/V1/Admin/InventoryController.php:231-310`), although `ProductPricingSection.tsx:5-16` still carries dormant TypeScript prop/type imports (`Warehouse`, `warehouses`, `selectedWarehouseId`, `canViewWarehouse`) `[CONFIRMED]`.
+
+### 1.2 Three-Tier Wholesale Pricing Engine — `Implemented`
+
+Both backend (`Product` model `backend/app/Models/Product.php:660-845` + `OrderCalculationService`) and storefront (`src/lib/product-pricing.ts`, `src/lib/pos-quantity.ts`) evaluate USD unit prices from four candidate tiers (`Standard`, `Bulk`, `Full Stock`, and optional custom `pricing_tiers`), **never** falling back to internal `cost_price` (`purchasePrice`) for buyer-facing display `[CONFIRMED]`:
+
+1. **Default MOQ Card Price (`getDefaultEligibleMoqUnitPrice` / `Product::getEffectiveCustomerPrice`):** Resolves authoritative `moq_unit_price` / `standard_price` / `wholesale_price`, or the `pricing_tiers` bracket containing `moq`, before optional bulk/full-stock fallbacks (`src/lib/product-pricing.ts:21-84`) `[CONFIRMED]`.
+2. **Lowest Eligible Unit Price (`Product::getLowestCustomerUnitPrice`, `Product.php:697-759`):** Computes `min(validPrices)` across:
+   - Standard wholesale/MOQ tier price;
+   - Bulk unit price **only when** `bulk_pricing_enabled = true`, `bulk_threshold > moq`, and `bulk_price > 0`;
+   - Full-stock unit price **only when** `isFullStockEligible()` passes (`available_inventory >= moq`, or `> bulk_threshold` when bulk is enabled `[CONFIRMED]` in `ProductController.php:260-262` and `Product.php:776-823`).
+3. **Quantity-Based Line Resolution (`Product::getUnitPriceForQuantity($quantity, $pricingMode)` & `resolvePosUnitPrice`):**
+   - **Full Stock (`pricing_mode = 'full_stock'` or exact full stock quantity):** Eligible when available stock exceeds `bulk_threshold` (if bulk enabled) or `>= moq`; resolves `min(full_stock_price, applicable_normal_price)` (falling back to normal MOQ price when bulk is enabled and `availableStock <= bulk_threshold`) `[CONFIRMED]`.
+   - **Bulk Tier:** Applies when `bulk_pricing_enabled = true` and `quantity >= bulk_threshold` `[CONFIRMED]`.
+   - **Custom Volume Brackets (`pricing_tiers`):** First bracket where `min_quantity <= quantity <= max_quantity` (or `max_quantity IS NULL`) `[CONFIRMED]`.
+   - **Standard Fallback:** Product `wholesale_price` / `standard_price` `[CONFIRMED]`.
+   - **Publishing validation (`ProductController::store:919,1264-1282`):** Published products require `full_stock_price > 0` and, when bulk pricing is enabled, `bulk_threshold > moq` and `bulk_price > 0` `[CONFIRMED]`.
+4. **Sanitization & visibility:** `Product::sanitizeDescription()` strips unsafe elements (`script`, `style`, `iframe`, `object`, `embed`, `applet`) and all tag attributes, keeping only `<strong>, <b>, <em>, <i>, <u>, <p>, <br>`. `Product::scopeStorefrontVisible()` requires `status = 'published'`, `is_hidden_from_storefront = false`, and at least one positive customer-facing price `[CONFIRMED]`.
+
+### 1.3 Product Position Sorting, Pinned Hierarchy & Storefront Alignment — `Implemented`
+
+- **Manual `sort_order` + `Serial No.`:** Catalog products carry 1-based sequential `sort_order` values displayed as `Serial No.` in admin (`ProductController::reorder`, `ProductController::updatePosition`, `ProductCatalogOrderingService`, [`backend/app/Services/Catalog/ProductCatalogOrderingService.php`](../backend/app/Services/Catalog/ProductCatalogOrderingService.php)) `[CONFIRMED]`.
+- **Sorting Rules A–D (`ProductController.php:432-445` & `ProductCatalogOrderingService.php:15-235`):**
+  - **Rules A & B (Admin Ordering):** Across "All Products" and filtered admin views, **pinned products (`is_pinned = true` or `is_featured = true`) always render first** ordered by `COALESCE(pinned_order, featured_sort_order, sort_order, 0) ASC, id ASC`, followed by **unpinned products** in canonical catalog sequence (`sort_order ASC, id ASC`) `[CONFIRMED]`.
+  - **Rule C (Auto-Insertion of Newly Published Unpinned Products):** `insertAtFirstUnpinnedPosition()` places a newly published unpinned product at `targetPosition = activePinnedCount + 1`, atomically incrementing existing unpinned products with `sort_order >= targetPosition` by `1` `[CONFIRMED]`.
+  - **Rule D (Pin / Unpin Normalization):** Pinning appends a product to `max(pinned_order) + 1`, syncs `homepage_featured_products`, and runs `normalizeCatalogPositions()` under `lockForUpdate()` so pinned rows occupy `1..P` and unpinned rows occupy `(P+1)..N` with zero duplicates or gaps; unpinning removes the `homepage_featured_products` row and inserts the product at slot `P + 1` (`[CONFIRMED]`).
+- **Storefront Featured Endpoint (`ProductController::featured`, `ProductController.php:551-719`):**
+  - `default` mode uses `Product::query()->storefrontVisible()->whereNull('deleted_at')->authoritativeCatalogOrder()`, strictly mirroring the admin catalog order (`[CONFIRMED]`).
+  - `best_deals` tab filters `is_hot = true` with `hot_until IS NULL OR hot_until > now()`, ordered by `created_at DESC`.
+  - `new_arrivals` tab orders storefront-visible products by `created_at DESC` `[CONFIRMED]`.
+  - Storefront homepage Shop-by-Brand / Category / Ticker ordering uses `HomepageOrderingService::normalizeSequence()` to deduplicate IDs and persist 0-based `sort_order` `[CONFIRMED]`.
+
+### 1.4 RFQ Button Removal Note — `Implemented`
+
+On `/products/[slug]` (`src/app/products/[slug]/ProductDetailView.tsx`), the former `#add-to-rfq-button` next to Add to Cart has been removed; purchasing actions retain Add to Cart, Wishlist, Copy Product Link, and Share Product, while custom quote submission remains accessible at `/rfq` `[CONFIRMED]`.
+
+---
+
+## 2. Cart, Checkout, B2B Terms & POS Workflows
+
+### 2.1 Server-Authoritative Calculation & Anti-Tampering (`OrderCalculationService`) — `Implemented`
+
+Every storefront checkout (`POST /api/v1/checkout/validate`, `POST /api/v1/orders`) and POS calculation (`POST /api/v1/admin/pos/calculate`, `POST /api/v1/admin/pos/orders`) runs through `OrderCalculationService::calculate()` (`backend/app/Services/Order/OrderCalculationService.php:35-515`) `[CONFIRMED]`:
+
+1. **Product availability & cart mixing checks (`OrderController::store`, `OrderController.php:237-256`):** Rejects sold-out products (`is_sold_out`) and rejects mixing **Ready Stock** (`is_preorder = false`) with **Pre-Order** (`is_preorder = true`) items in the same order `[CONFIRMED]`.
+2. **Whole-number & MOQ / quantity policy enforcement (`OrderCalculationService::validateLineQuantity`, `lines 480-514`):**
+   - Full-stock purchases (`pricing_mode = 'full_stock'`) only verify `quantity <= totalStock`.
+   - When `product.moq > 1`, rejects `quantity < product.moq`.
+   - Under `QUANTITY_POLICY_STOREFRONT_WHOLESALE` (or any product with `package_allocations`), `quantity` must be an exact multiple of `MOQ` or `packageUnits` (`quantity % requiredMultiple === 0`).
+   - Under **`QUANTITY_POLICY_ADMIN_POS_CUSTOM`** (used by `AdminPosSaleService` & mirrored in [`src/lib/pos-quantity.ts`](../src/lib/pos-quantity.ts)), piece-based products (`!has_package_allocations`) accept **any integer quantity** satisfying `moq <= quantity <= availableStock` without modulo-MOQ rejection (fixing POS custom entries such as `4,000 PCS` on a `300 MOQ` / `4,200 stock` SKU) `[CONFIRMED]`.
+3. **Package allocation vs variant stock checks:** Package-assorted SKUs deduct across each `product_variant_id` in `getPackageBreakdownForQuantity()`; standard/variant SKUs track cumulative requested quantities per product and per variant across all order lines (`lines 121-181`) `[CONFIRMED]`.
+4. **Tamper rejection (`lines 183-192`):** Computes authoritative USD unit price on the server and rejects client payloads whose `unit_price` deviates by more than `\$0.01` `[CONFIRMED]`.
+5. **Taxable base invariant (`TaxCalculationService`, `backend/app/Services/Tax/TaxCalculationService.php:1-142`):** Baseline default tax rate is `0.00%` (`tax_is_enabled` + `tax_rate_percent` system settings, validated within `[0.00, 100.00]`). Tax applies strictly to `Net Merchandise Value = max(0, Subtotal - Discount)` — **shipping and other logistics charges are excluded from the taxable base** (`lines 94-140`) `[CONFIRMED]`.
+
+### 2.2 Customer Checkout, B2B Net Terms & Idempotency — `Implemented`
+
+- **Customer-only & bot protection:** `OrderController::store()` (`backend/app/Http/Controllers/Api/V1/OrderController.php:185-330`) requires `role = 'customer'`, runs `NativeBotProtectionService` (`order-checkout`), supports `X-Idempotency-Key` / `idempotency_key` deduplication, requires resolvable ISO destination country (`SHIPPING_COUNTRY_REQUIRED` / `INVALID_SHIPPING_COUNTRY` using `DocumentHelper::ISO_COUNTRY_NAMES`, falling back to user's saved default address), and validates payment method `[CONFIRMED]`.
+- **B2B Payment Terms (`net_30`, `net_60`, `terms`):** Allowed only when `user.b2b_approval_status === 'approved'` and `user.b2b_payment_terms` is non-empty and not `'none'` (`OrderController.php:260-266`) `[CONFIRMED]`.
+- **Email verification conflict `[CONFLICTING]`:** See [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md#22-customer-registration--email-verification--implemented) — `EnsureEmailIsVerified` is not attached to `POST /api/v1/orders`.
+
+### 2.3 Admin POS Workflow (`PosController` & `AdminPosSaleService`) — `Implemented`
+
+- **Decommissioned walk-in endpoint:** `GET /api/v1/admin/pos/customers/walkin` returns **HTTP `410 Gone`** — generic walk-in POS customers are prohibited; every POS order must belong to an identifiable customer record (`PosController.php:27-33`) `[CONFIRMED]`.
+- **Quick customer lookup/creation:** `POST /api/v1/admin/pos/customers` matches existing customers case-insensitively by `email` or normalized phone suffix (`>= 7` digits) before creating a new `customer` record (`AdminPosSaleService.php:58-100`) `[CONFIRMED]`.
+- **Discounts & tax override:** Cashiers require `pos.create` to place POS orders and `pos.discount` for manual discounts; single-pool stock is atomically deducted inside a DB transaction `[CONFIRMED]`.
+
+### 2.4 Weight-Based International Shipping Engine (`WeightBasedShippingService`) — `Implemented`
+
+1. **Global configuration (`system_settings` group `shipping`):** `shipping_rate_per_kg_usd` defaults to `12.00` USD/kg and `weight_shipping_enabled` defaults to `1` (`true`), seeded idempotently without overwriting existing admin values. Rate updates affect future quotes and checkouts only — placed orders persist immutable `shipping_delivery_mode`, `shipping_rate_per_kg_usd`, `shipping_weight_kg`, and `shipping_included_in_payable` snapshots `[CONFIRMED]`.
+2. **Unit weight priority & zero-fallback policy (`WeightBasedShippingService::resolveProductUnitWeight` & `src/lib/shipping-calculator.ts`):** Resolves per-piece KG weight strictly from: (1) `products.unit_weight_kg`, (2) `products.weight_grams / 1000`, or (3) active `ProductShippingPackageProfile` `(convertWeightToKg(gross_weight * carton_count, weight_unit) / package_quantity)`. Exact factors are `kg = 1.0`, `g = 0.001`, `lbs = 0.45359237`; invalid/empty units throw. Zero fabricated weights (`250g/pc`, `15kg`, `0.35kg/pc`) remain anywhere in full-stack runtime paths `[CONFIRMED]`.
+3. **Linear aggregation & single rounding:** Sums exact unrounded line weights across all selected items (no per-SKU fee multiplication, no `ceil()`, no 1 kg floor), rounding the total USD shipping charge once to 2 decimals.
+4. **Delivery modes & missing-weight safety:** `door_to_door` charges `total_weight_kg * shipping_rate_per_kg_usd` and sets `shipping_included_in_payable = true`; `fob` (Buyer Arranges Freight) and `discuss_directly` (Export Desk quote) charge `$0.00` at checkout with `shipping_included_in_payable = false`. Missing-weight products block `door_to_door` (returning `422` at order validation/creation and UI alerts naming affected items) while keeping `fob` and `discuss_directly` selectable and submittable `[CONFIRMED]`.
+5. **Taxable base separation:** `TaxCalculationService` continues taxing strictly `Net Merchandise Value`, never `shipping_cost` `[CONFIRMED]`.
+
+---
+
+## 3. Order Lifecycle, Fulfillment, Cancellation, Returns & Refunds — `Implemented`
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> confirmed
+    pending --> processing
+    pending --> shipped
+    pending --> cancelled
+    pending --> refunded
+    processing --> confirmed
+    processing --> shipped
+    processing --> cancelled
+    processing --> refunded
+    confirmed --> processing
+    confirmed --> shipped
+    confirmed --> cancelled
+    confirmed --> refunded
+    shipped --> delivered
+    shipped --> refunded
+    delivered --> returned: "Require non-empty reason + confirm_physical_receipt=true"
+    delivered --> refunded
+    delivered --> cancelled
+    cancelled --> pending: "Reopen if NOT refunded, NOT returned, NOT partially restored"
+    returned --> refunded
+    refunded --> [*]
+```
+
+*Sources: `Admin\OrderController::updateStatus`, `markReturned`, `reopenOrder`, `processRefund` (`backend/app/Http/Controllers/Api/V1/Admin/OrderController.php:276-360,1745-2300`) `[CONFIRMED]`.*
+
+Key lifecycle invariants enforced in code (`[CONFIRMED]`):
+1. **Shipping bypass ban:** Direct status jump from `pending`, `confirmed`, or `processing` straight to `delivered` is excluded from `$validTransitions`; orders must traverse `shipped` (shipment/handover) before delivery (`Admin\OrderController.php:310-321`) `[CONFIRMED]`.
+2. **In-transit cancellation safeguard:** Transitioning `shipped` -> `cancelled` is explicitly blocked (`422`) because carrier goods cannot be auto-restored to stock without physical receipt confirmation (`Admin\OrderController.php:330-332`) `[CONFIRMED]`.
+3. **Physical return & inventory quarantine disposition (`markReturned`, `lines 1745-1825` & `Order.php:1191-1530`):** Eligible only for `delivered` orders (or `cancelled` orders with partially restored/unreconciled shipped items); requires non-empty `reason` (`>= 3` chars) and `confirm_physical_receipt = true`; applies `inventory_disposition` in `{'restock_sellable', 'quarantine_damaged', 'inspection_pending'}` tracked in `payment_details.quarantine_ledger` `[CONFIRMED]`.
+4. **Cancelled order reopening (`reopenOrder`, `lines 1969-2035`):** Eligible only if `status === 'cancelled'`, **no** completed/manual refund exists, **not** previously delivered/returned, and **not** holding `inventory_partially_restored` / unreconciled shipped items (`422` otherwise) `[CONFIRMED]`.
+5. **Refund guardrails (`processRefund`, `lines 2131-2290`):** Requires verified payments sum or positive `order.paid_amount` (`DomainException` if zero verified payments) and supports optional stock restoration upon verified refund `[CONFIRMED]`.
+6. **Payment proof & webhook notes:** Customers upload payment receipts via `POST /api/v1/orders/{id}/payment-proof`, reviewed by `payment.receipt.verify` / `reject` admins (`Admin\OrderController::reviewPaymentProof`), creating immutable audit `OrderStatusEvent` records; `POST /api/v1/payments/webhook` (`PaymentWebhookController`) enforces fail-closed (`503`) secret configuration, constant-time HMAC / Stripe `t=,v1=` signature verification (`403`), authoritative amount/currency matching (`422`), and idempotent transaction replay guards (`SEC-01` remediated) `[CONFIRMED]`.
+
+---
+
+## 4. Commercial Export Documents & Byte-Parity Architecture — `Implemented`
+
+### 4.1 Supported Documents & Payment Gating
+
+`GET /api/v1/orders/{id}/documents/{docType}` and `/pdf` (`OrderController::document`, `OrderController.php:1335-1455`) serve both JSON payloads and binary PDFs (`format=pdf`, inline or attachment):
+- **Buyer-always-available:** `OFFER_SHEET` (`ORDER_SHEET`), `PROFORMA_INVOICE` (`PI`), `INVOICE` (`SALES_INVOICE`, `TAX_INVOICE`) `[CONFIRMED]`.
+- **Payment-gated for buyers (`OrderController.php:1381-1400`):** `COMMERCIAL_INVOICE` and `PACKING_LIST` return HTTP `403` `{ is_gated: true }` for customers unless `payment_status === 'paid'`, `status` is in `{processing, shipped, delivered, confirmed}`, or `payment_method` is approved Net Terms (`net_30`, `net_60`, `terms`). Admins bypass payment gating when holding the corresponding `document.*` permission `[CONFIRMED]`.
+- **Privacy masking:** When `!$isAdmin`, `financials.manual_discount_reason` is scrubbed from JSON document payloads (`lines 1418-1421`) `[CONFIRMED]`.
+
+### 4.2 Product Offer Sheets, Size Caps & PDF Merging
+
+- **Canonical pre-generated Offer Sheets (`ProductOfferSheetService`, `backend/app/Services/Documents/ProductOfferSheetService.php:14-300`):**
+  - Layout version constant `LAYOUT_VERSION = 'v18.0_standard_moq_exact_quantity_display'`, SHA-256 source `computeFingerprint($product)` hashing SKU/name/specs/tier prices/resolved full-stock quantity/images/brand/exporter profile and `"fixed_validity:7_days"` (excluding variant stock ticks so stock changes don't needlessly bust PDF caches) `[CONFIRMED]`.
+  - Stored on `local` disk at `product_offer_sheets/{product_id}/OFFER_SHEET_{fingerprint}.pdf` via atomic write + rename, pruning older revisions, tracked in `product_offer_sheets` with `filesize_bytes`, `checksum_sha256`, and `page_count` `[CONFIRMED]`.
+  - **Size constants (`ProductOfferSheetService.php:16-17` vs `AGENTS.md` `[CONFLICTING]`):** Code enforces **`TARGET_SIZE_BYTES = 2097152` (`2.0 MB` warning threshold)** and **`MAX_SIZE_BYTES = 5242880` (`5.0 MB` hard throw limit)**, whereas `AGENTS.md` Section 2 Rule 2 documents `1.5 MB target, 2.0 MB hard limit` `[CONFIRMED]`.
+  - **Multi-product / order merge (`PdfMergerService`, `backend/app/Services/Documents/PdfMergerService.php:8-100`):** Pure-PHP binary PDF merger preserving local `/Resources` trees (excluding `/Type /Outlines` to prevent dangling pointer trees) without calling external binaries `[CONFIRMED]`.
+  - **Offer Sheet validity note `[CONFLICTING]`:** Frontend `src/lib/offer-sheet.ts:7` defines `OFFER_SHEET_FIXED_VALIDITY_TEXT = "7 Days from date of issuance"`, while line `96` (`CONSOLIDATED_OFFER_SHEET_COMMERCIAL_TERMS`) states `"Validity: Quotation valid for order placement within 30 calendar days from the date of issuance"` — while backend `ProductOfferSheetService.php:88` hashes `"fixed_validity:7_days"` `[CONFIRMED]`.
+
+### 4.3 Proforma Invoice (7-Day Rule), Dual-Ledger Commercial Invoice & Byte Parity
+
+- **Hardcoded 7-Day PI Validity (`ProformaInvoiceService::DEFAULT_VALIDITY_DAYS = 7`, `ProformaInvoiceService.php:18-28`):** Always returns `7` calendar days regardless of database settings or admin input `[CONFIRMED]`.
+- **Shipment Carton/CBM Aggregation (`ProformaInvoiceService::calculateShipmentTotals`, `lines 44-100`):** Sums CBM and gross weight across `ProductShippingPackageProfile` records scaling cartons by `ceil(qty / package_quantity)` `[CONFIRMED]`.
+- **Dual-Ledger / Included-Shipping Commercial Invoice Accounting (`CommercialInvoiceService::resolvePaymentAccounting`):**
+  1. Actual Verified Customer Paid (`actualVerifiedPaid`) prioritizes deduplicated `payments` ledger rows in `{confirmed, succeeded, paid, settled}`, falling back to `payment_details` / `paid_amount` / legacy `payment_status === 'paid'` *only* when zero ledger records exist `[CONFIRMED]`.
+  2. **Customer Collectible Ledger:** When `shipping_included_in_payable = true` (e.g. `door_to_door`), `collectibleTarget = netMerchandise + tax + shipping` and `shippingSettled = 0.00` (zero phantom payment credit toward unpaid shipping). Otherwise preserves Dual-Ledger (`collectibleTarget = netMerchandise + tax`, `ciAmountPaid = min(ciTotal, actualVerifiedPaid + shippingSettled)`) `[CONFIRMED]`.
+- **Order Sheet Summary + Brochures & SHA-256 Byte Parity (`ProductOfferSheetService` & `CommercialPdfArtifactService`):** `ProductOfferSheetService::getOrGenerateForOrder()` prepends a deterministic `ORDER_SHEET_SUMMARY` page showing delivery mode, rate/kg, weight, and line weights before cached per-product brochures; `CommercialPdfArtifactService` (`LAYOUT_VERSION = 'v14.0_weight_based_shipping_and_order_sheet_parity'`) includes `shipping_delivery_mode`, `shipping_rate_per_kg_usd`, `shipping_weight_kg`, `shipping_included_in_payable`, and item weights in the order fingerprint so browser downloads and email attachments share identical SHA-256 hashes `[CONFIRMED]`.
+
+---
+
+## 5. RFQ & Commercial Quotation Lifecycle — `Implemented`
+
+- **Customer RFQ submission (`RfqController::store`, `RfqController.php:205-295`):** Customer-only (`role = 'customer'`), gated by `NativeBotProtectionService` (`rfq-create`), normalizes snake/camelCase items, optional reference images (stored privately and served via authenticated `RfqAttachmentController` with anti-cache headers), and company/destination fields `[CONFIRMED]`.
+- **Messaging, status & soft deletion (`RfqController`):** Threaded buyer/admin messages (`getMessages`, `addMessage`), status updates (`updateStatus`), and admin trash soft-delete/restore (`destroy`, `restore`, `deleted`) `[CONFIRMED]`.
+- **Quotations (`QuotationController`):** Supports creating revised quotations linked to RFQs, buyer `respond` (accept/reject), admin approval, payment status updates, async document generation (`generateDocumentAsync`), and conversion toward orders `[CONFIRMED]`.
+
+---
+
+## 6. Coupons, Scoped Bindings & Commission Calculation — `Implemented`
+
+- **Promo checkout validation (`POST /api/v1/coupons/validate`):** Enforces active window, usage caps, and order discount eligibility `[CONFIRMED]`.
+- **Admin scoping & `sales_manager_coupon` (`CouponAdminBindingService`, `CouponSalesReportController`, `CouponSalesReportController.php:29-95`):**
+  - Super Admins see global coupon analytics (`filterAdminId` supported); non-Super Admins must hold `coupon.sales.view` and only receive metrics for coupons bound in `coupon_admin_bindings` (returning zero metrics + informational message if unbound) `[CONFIRMED]`.
+- **Commission piece invariant (`CouponManagerCommissionService::calculateItemPhysicalPieces`, `lines 24-90`):** Counts true physical merchandise pieces (`cartons * pieces_per_carton` when unit is carton/prepack/package; fallback to `package_breakdown` only when parent quantity is zero), **never** dividing by MOQ and strictly excluding shipping, tax, and fee lines `[CONFIRMED]`.
+
+---
+
+## 7. Merchandising, Structured 8-Section CMS & Trash Lifecycle
+
+- **Structured 8-Section CMS (`CmsPage`, `backend/app/Models/CmsPage.php` & `src/lib/cms/canonical-contract.ts:422-450`):**
+  - Pages hold published `sections` alongside `draft_sections`, SEO fields (`meta_title`, `meta_description`, `canonical_url`, `og_image_url`, `is_indexable`), footer visibility/ordering (`show_in_footer`, `footer_label`, `footer_sort_order`), scheduled publish/unpublish timestamps, slug history redirects (`previous_slugs`), and `RESERVED_SLUGS` protection (`admin`, `ayc`, `api`, `auth`, `cart`, `checkout`, `compliance`, `dashboard`, `faq`, `login`, `order-access`, `privacy-policy`, `products`, `profile`, `rfq`, `search`, `signup`, `terms-and-conditions`, `wishlist`, `sitemap`, `robots`, `manifest`, `favicon`, `images`, `assets`, `static`) `[CONFIRMED]`.
+  - **Exactly 8 canonical section types:** `hero_banner`, `rich_text`, `image_text`, `feature_grid`, `faq_accordion`, `gallery_grid`, `call_to_action`, `form` `[CONFIRMED]`.
+  - Note **Page Builder Exclusion Conflict `[CONFLICTING]`**: [`AGENTS.md`](../AGENTS.md) Section 2 Rule 4 prohibits work on an "Admin Page Builder / CMS feature," yet `/ayc/pages/*` and `/api/v1/admin/cms-pages/*` (`18` published rows in `ayaan_production.cms_pages`) are already implemented and live in production `[CONFIRMED]`.
+- **Homepage banners & lead capture:** `HomepageManagementController` manages hero banners (including SVG/image upload), featured brands/categories, ticker items, hot-sale categories, and `PublicFormSubmissionController` handles `/api/v1/cms/forms/submit` (`website_url_hp` + rate limiting) `[CONFIRMED]`. *(Note: `LandingPageManagementTest` hits deprecated/removed legacy landing endpoints returning `410 Gone`, tracked in [14-TESTING-AND-QUALITY.md](14-TESTING-AND-QUALITY.md).)*
+- **Soft-Delete Trash:** Products (`/products/trashed`, `POST /products/{id}/restore`), RFQs (`/admin/rfqs/deleted`, `POST /admin/rfqs/{id}/restore`), CMS Pages (`SoftDeletes` + restore), and Users (`withTrashed`) preserve historical integrity without hard-deleting referenced IDs `[CONFIRMED]`.
+
+---
+
+## Unverified items and open questions
+
+1. **[CONFLICTING: Offer Sheet size limits & commercial terms validity text]:** `ProductOfferSheetService.php:16-17` sets `2.0 MB` target / `5.0 MB` hard cap vs `1.5 MB` / `2.0 MB` in `AGENTS.md`; `src/lib/offer-sheet.ts:7` says `"7 Days from date of issuance"` while line `96` (`CONSOLIDATED_OFFER_SHEET_COMMERCIAL_TERMS`) prints `"30 calendar days"` in `CONSOLIDATED_OFFER_SHEET_COMMERCIAL_TERMS`.
+2. **[UNVERIFIED: Quotation document async job behavior under `quotation.convert_to_order`]:** `QuotationController::generateDocumentAsync` and exact conversion mapping into `orders` were inventoried at method/route level (`[CONFIRMED]`) but not traced line-by-line across every edge case.
+3. **[CONFLICTING: Email verification enforcement at checkout]:** `EnsureEmailIsVerified` exists but is unattached to `POST /api/v1/orders` despite `AGENTS.md` documentation claiming active checkout gating.

@@ -4,11 +4,94 @@ import { apiClient } from "@/services/api-client";
 
 export interface ShippingSettings {
   aramex_enabled: boolean;
+  is_aramex_enabled?: boolean;
+  aramex_status?: string;
+  shipping_rate_per_kg_usd: number;
+  weight_shipping_enabled: boolean;
+  currency?: string;
+  unit?: string;
+}
+
+export interface WeightBasedQuoteItem {
+  product_id: string | number;
+  product_name: string;
+  sku: string;
+  quantity: number;
+  unit_weight_kg: number | null;
+  line_weight_kg: number | null;
+  weight_source: string;
+  weight_available: boolean;
+  error?: string | null;
+}
+
+export interface WeightBasedModeOption {
+  available: boolean;
+  delivery_mode: "door_to_door" | "fob" | "discuss_directly" | string;
+  label: string;
+  shipping_cost: number | null;
+  total_payable: number | null;
+  shipping_per_piece?: number | null;
+  effective_unit_price_with_shipping?: number | null;
+  total_weight_kg: number | null;
+  rate_per_kg_usd?: number | null;
+  shipping_included_in_payable: boolean;
+  error_message?: string | null;
+  description?: string;
+  missing_weight_products?: Array<{
+    product_id: string | number;
+    product_name: string;
+    sku: string;
+    reason?: string;
+  }>;
+}
+
+export interface WeightBasedQuoteSummary {
+  enabled: boolean;
+  rate_per_kg_usd: number;
+  currency: string;
+  total_quantity: number;
+  total_weight_kg: number | null;
+  goods_value: number;
+  net_merchandise_value: number;
+  tax_amount: number;
+  missing_weight_products: Array<{
+    product_id: string | number;
+    product_name: string;
+    sku: string;
+    reason?: string;
+  }>;
+  has_missing_weights: boolean;
+  items: WeightBasedQuoteItem[];
+  modes: {
+    door_to_door: WeightBasedModeOption;
+    fob: WeightBasedModeOption;
+    discuss_directly: WeightBasedModeOption;
+  };
+}
+
+export interface ShippingRatePreviewRequest {
+  weight_kg: number;
+  rate_per_kg_usd?: number;
+  quantity?: number;
+  goods_value?: number;
+}
+
+export interface ShippingRatePreviewResponse {
+  weight_kg: number;
+  rate_per_kg_usd: number;
+  shipping_cost: number;
+  quantity: number;
+  shipping_per_piece: number | null;
+  goods_value: number;
+  total_payable: number;
+  effective_unit_price_with_shipping: number | null;
+  currency: string;
 }
 
 export interface ShippingQuoteItem {
   product_id: string | number;
   quantity: number;
+  pricing_mode?: string;
 }
 
 export interface ShipmentSpecs {
@@ -62,6 +145,8 @@ export interface ShippingQuoteRequest {
   postal_code?: string;
   address1?: string;
   shipping_mode?: "all" | "air" | "sea";
+  delivery_mode?: string;
+  discount_amount?: number;
 }
 
 export interface ShippingQuoteResponse {
@@ -82,6 +167,7 @@ export interface ShippingQuoteResponse {
   currency: string;
   shipment_specs: ShipmentSpecs;
   quotes: ShippingQuoteOption[];
+  weight_based?: WeightBasedQuoteSummary;
   items?: Array<{
     product_id: string | number;
     name: string;
@@ -89,48 +175,102 @@ export interface ShippingQuoteResponse {
     quantity: number;
     unit_price: number;
     line_total: number;
+    unit_weight_kg?: number | null;
+    line_weight_kg?: number | null;
+    weight_source?: string;
+    weight_available?: boolean;
+    weight_error?: string | null;
   }>;
   message?: string;
 }
 
+const DEFAULT_SHIPPING_SETTINGS: ShippingSettings = {
+  aramex_enabled: false,
+  is_aramex_enabled: false,
+  aramex_status: "Coming Soon",
+  shipping_rate_per_kg_usd: 12.0,
+  weight_shipping_enabled: true,
+  currency: "USD",
+  unit: "kg",
+};
+
 class ShippingService {
   /**
-   * Fetch current shipping settings (e.g. Aramex enabled/disabled)
+   * Fetch current shipping settings (weight-based USD/kg rate, enable flag, Aramex status)
    */
   async getSettings(): Promise<ShippingSettings> {
     if (!isFrontendOnly()) {
       try {
         const res = await apiClient.get<any>("/shipping/settings");
-        return res?.data || { aramex_enabled: false };
+        const data = res?.data;
+        if (data && typeof data === "object") {
+          return {
+            ...DEFAULT_SHIPPING_SETTINGS,
+            ...data,
+            aramex_enabled: Boolean(data.aramex_enabled ?? data.is_aramex_enabled),
+            shipping_rate_per_kg_usd: Number(data.shipping_rate_per_kg_usd ?? 12.0),
+            weight_shipping_enabled: data.weight_shipping_enabled !== false,
+          };
+        }
       } catch {
-        return { aramex_enabled: false };
+        return { ...DEFAULT_SHIPPING_SETTINGS };
       }
     }
-    return { aramex_enabled: false };
+    return { ...DEFAULT_SHIPPING_SETTINGS };
+  }
+
+  /**
+   * Fetch admin shipping settings (RBAC guarded)
+   */
+  async getAdminSettings(): Promise<ShippingSettings> {
+    if (!isFrontendOnly()) {
+      const res = await apiClient.get<any>("/admin/settings/shipping");
+      const data = res?.data;
+      if (data && typeof data === "object") {
+        return {
+          ...DEFAULT_SHIPPING_SETTINGS,
+          ...data,
+          aramex_enabled: Boolean(data.aramex_enabled ?? data.is_aramex_enabled),
+          shipping_rate_per_kg_usd: Number(data.shipping_rate_per_kg_usd ?? 12.0),
+          weight_shipping_enabled: data.weight_shipping_enabled !== false,
+        };
+      }
+    }
+    return { ...DEFAULT_SHIPPING_SETTINGS };
   }
 
   /**
    * Update admin shipping settings
    */
-  async updateAdminSettings(settings: ShippingSettings): Promise<ShippingSettings> {
+  async updateAdminSettings(settings: Partial<ShippingSettings>): Promise<ShippingSettings> {
     if (!isFrontendOnly()) {
       const res = await apiClient.patch<any>("/admin/settings/shipping", settings);
-      return res?.data || settings;
+      const data = res?.data;
+      return {
+        ...DEFAULT_SHIPPING_SETTINGS,
+        ...settings,
+        ...(data || {}),
+      };
     }
-    return settings;
+    return { ...DEFAULT_SHIPPING_SETTINGS, ...settings };
   }
 
   /**
-   * Request real-time shipping quote
+   * Preview shipping cost in the admin calculator sandbox using authoritative backend rounding.
+   */
+  async previewShippingRate(payload: ShippingRatePreviewRequest): Promise<ShippingRatePreviewResponse> {
+    const res = await apiClient.post<any>("/admin/settings/shipping/preview", payload);
+    return (res?.data || res) as ShippingRatePreviewResponse;
+  }
+
+  /**
+   * Request authoritative backend weight-based & courier shipping quotes.
+   * Never fabricates fallback weight-based quotes in connected full-stack mode.
    */
   async getShippingQuotes(request: ShippingQuoteRequest): Promise<ShippingQuoteResponse> {
     if (!isFrontendOnly()) {
-      try {
-        const res = await apiClient.post<ShippingQuoteResponse>("/shipping/quote", request);
-        return res;
-      } catch (err) {
-        console.warn("Backend shipping quote error, falling back to local calculation:", err);
-      }
+      const res = await apiClient.post<ShippingQuoteResponse>("/shipping/quote", request);
+      return res;
     }
     return calculateMockShippingQuote(request);
   }

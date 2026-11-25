@@ -94,7 +94,7 @@ export const ADMIN_PERMISSIONS = {
   INVENTORY_ADJUST: "inventory.adjust",
   INVENTORY_AUDIT: "inventory.audit",
 
-  // ── Shipping (7) ──────────────────────────────────────────
+  // ── Shipping (8) ──────────────────────────────────────────
   ORDER_SHIPPING_VIEW: "order.shipping.view",
   ORDER_SHIPPING_UPDATE: "order.shipping.update",
   SHIPMENT_VIEW: "shipment.view",
@@ -102,6 +102,7 @@ export const ADMIN_PERMISSIONS = {
   SHIPMENT_LABEL_VIEW: "shipment.label.view",
   TRACKING_VIEW: "tracking.view",
   TRACKING_REFRESH: "tracking.refresh",
+  SHIPPING_RATE_MANAGE: "shipping.rate.manage",
 
   // ── Integrations (5) ──────────────────────────────────────────
   ARAMEX_SETTINGS_VIEW: "aramex.settings.view",

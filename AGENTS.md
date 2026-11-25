@@ -85,6 +85,6 @@ Before completing any task, agents must run the relevant test suites:
 ## 4. Documentation & Ground-Truth Governance
 
 1. **Zero Fabrication**: Never invent undocumented endpoints, fake test results, speculative configurations, or nonexistent features.
-2. **Preserve Historical Records**: Never delete historical QA reports (`docs/qa/`) or deployment audit logs. They are permanent verification evidence.
+2. **Preserve Historical Records**: Never delete historical QA reports (`archive/qa/`, `archive/legacy-docs/`) or deployment audit logs. They are permanent verification evidence.
 3. **Zero Secrets in Documentation**: Never commit or document real passwords, API secret keys, database credentials, or private SSH keys.
-4. **Authoritative Master Index**: Maintain cross-links in [`docs/README.md`](docs/README.md) and record all documentation files in [`docs/architecture/documentation-inventory.md`](docs/architecture/documentation-inventory.md).
+4. **Authoritative Master Index**: Maintain cross-links in [`docs/README.md`](docs/README.md) and index all canonical documentation files from it (keeping `docs/` strictly flat with machine contracts in [`contracts/`](contracts/)).

@@ -65,9 +65,9 @@ class CheckoutTest extends TestCase
                 'success' => true,
                 'data' => [
                     'subtotal' => 90.00,
-                    'shipping_cost' => 15.00, // <= 150 gets 15.00
+                    'shipping_cost' => 0.00, // Unspecified delivery mode defaults safely to Discuss Directly ($0.00 at checkout)
                     'tax_amount' => 4.50,     // 5% of 90.00
-                    'total_amount' => 109.50,
+                    'total_amount' => 94.50,
                     'payment_status' => 'paid',
                     'status' => 'processing',
                 ],
@@ -272,6 +272,7 @@ class CheckoutTest extends TestCase
         $user = User::factory()->create();
         $order = Order::factory()->create([
             'user_id' => $user->id,
+            'status' => 'pending',
             'payment_method' => 'transfer',
             'payment_status' => 'pending',
         ]);
@@ -289,23 +290,65 @@ class CheckoutTest extends TestCase
 
     public function test_payment_webhook_handles_status_update_idempotently(): void
     {
+        $secret = 'whsec_checkout_test_secret';
+        config()->set('services.stripe.webhook_secret', $secret);
+
         $order = Order::factory()->create([
             'order_number' => 'AYN-2026-WEBHOOK-TEST',
             'payment_status' => 'pending',
             'status' => 'pending',
+            'currency' => 'USD',
+            'subtotal' => 50.00,
+            'shipping_cost' => 0.00,
+            'tax_amount' => 0.00,
+            'total_amount' => 50.00,
         ]);
 
-        $response = $this->postJson('/api/v1/payments/webhook', [
+        $payload = [
             'event' => 'payment.succeeded',
             'order_number' => 'AYN-2026-WEBHOOK-TEST',
             'transaction_id' => 'txn_stripe_123456',
-            'amount' => 5000,
-        ]);
+            'currency' => 'USD',
+            'amount' => 50.00,
+        ];
+        $rawBody = json_encode($payload, JSON_THROW_ON_ERROR);
+        $signature = hash_hmac('sha256', $rawBody, $secret);
+        $headers = [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_WEBHOOK_SIGNATURE' => "sha256={$signature}",
+        ];
+
+        $response = $this->call('POST', '/api/v1/payments/webhook', [], [], [], $headers, $rawBody);
 
         $response->assertStatus(200);
 
         $order->refresh();
         $this->assertEquals('paid', $order->payment_status);
         $this->assertEquals('processing', $order->status);
+
+        // Duplicate delivery with the same transaction_id is idempotent without duplicate Payment/Event rows.
+        $replayResponse = $this->call('POST', '/api/v1/payments/webhook', [], [], [], $headers, $rawBody);
+        $replayResponse->assertStatus(200)
+            ->assertJsonPath('data.already_processed', true);
+
+        $this->assertEquals(1, \App\Models\Payment::where('order_id', $order->id)->count());
+        $this->assertEquals(1, \App\Models\OrderStatusEvent::where('order_id', $order->id)->where('event_type', 'payment_succeeded')->count());
+
+        // Different transaction_id on an already settled order is rejected rather than double-settled.
+        $secondTxnBody = json_encode([
+            'event' => 'payment.succeeded',
+            'order_number' => 'AYN-2026-WEBHOOK-TEST',
+            'transaction_id' => 'txn_stripe_duplicate_attack',
+            'currency' => 'USD',
+            'amount' => 50.00,
+        ], JSON_THROW_ON_ERROR);
+        $secondSig = hash_hmac('sha256', $secondTxnBody, $secret);
+
+        $this->call('POST', '/api/v1/payments/webhook', [], [], [], [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_ACCEPT' => 'application/json',
+            'HTTP_X_WEBHOOK_SIGNATURE' => "sha256={$secondSig}",
+        ], $secondTxnBody)->assertStatus(422);
     }
 }

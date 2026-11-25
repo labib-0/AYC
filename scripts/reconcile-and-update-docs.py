@@ -66,7 +66,7 @@ METADATA = {
         "audience": "Backend Engineers, Database Designers, Full-Stack Developers, Autonomous AI Agents.",
         "prereqs": "Relational database design (PostgreSQL 16), JSONB document storage, and Eloquent ORM.",
         "sources": [
-            "docs/schema.sql — Complete 1,162-line PostgreSQL 16 DDL for all 62 tables.",
+            "contracts/schema.sql — Complete 1,162-line PostgreSQL 16 DDL for all 62 tables.",
             "backend/app/Models/*.php — Eloquent entity models and relationships.",
             "backend/database/migrations/*.php — Chronological schema migration definitions."
         ]
@@ -180,7 +180,7 @@ METADATA = {
         "prereqs": "RESTful API design, HTTP status codes, and JSON Schema specifications.",
         "sources": [
             "docs/routes-inventory.json — 328 registered backend API endpoints.",
-            "docs/openapi.yaml — OpenAPI 3.1.0 specification.",
+            "contracts/openapi.yaml — OpenAPI 3.1.0 specification.",
             "backend/app/Http/Controllers/Api/ApiController.php — Base API controller envelope methods."
         ]
     },
