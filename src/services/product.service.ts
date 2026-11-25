@@ -312,14 +312,19 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
         product_id: sp.product_id ? String(sp.product_id) : undefined,
         package_quantity: Number(sp.package_quantity || sp.min_quantity || 0),
         quantity_max: sp.quantity_max !== undefined && sp.quantity_max !== null ? Number(sp.quantity_max) : null,
-        carton_count: Number(sp.carton_count || 1),
-        carton_length: Number(sp.carton_length || 60),
-        carton_width: Number(sp.carton_width || 40),
-        carton_height: Number(sp.carton_height || 35),
+        carton_count: sp.carton_count !== undefined && sp.carton_count !== null ? Number(sp.carton_count) : undefined,
+        carton_length: sp.carton_length !== undefined && sp.carton_length !== null ? Number(sp.carton_length) : undefined,
+        carton_width: sp.carton_width !== undefined && sp.carton_width !== null ? Number(sp.carton_width) : undefined,
+        carton_height: sp.carton_height !== undefined && sp.carton_height !== null ? Number(sp.carton_height) : undefined,
         dimension_unit: (sp.dimension_unit || "cm") as "cm" | "in" | "m",
-        gross_weight: Number(sp.gross_weight || 15),
-        total_gross_weight: sp.total_gross_weight !== undefined ? Number(sp.total_gross_weight) : Number(sp.gross_weight || 15) * Number(sp.carton_count || 1),
-        net_weight: sp.net_weight !== undefined && sp.net_weight !== null ? Number(sp.net_weight) : 13.5,
+        gross_weight: sp.gross_weight !== undefined && sp.gross_weight !== null ? Number(sp.gross_weight) : undefined,
+        total_gross_weight:
+          sp.total_gross_weight !== undefined && sp.total_gross_weight !== null
+            ? Number(sp.total_gross_weight)
+            : sp.gross_weight !== undefined && sp.gross_weight !== null
+            ? Number(sp.gross_weight) * Number(sp.carton_count || 1)
+            : undefined,
+        net_weight: sp.net_weight !== undefined && sp.net_weight !== null ? Number(sp.net_weight) : null,
         weight_unit: (sp.weight_unit || "kg") as "kg" | "lbs" | "g",
         notes: sp.notes || null,
         is_active: sp.is_active !== undefined ? Boolean(sp.is_active) : true,
@@ -509,6 +514,12 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     packageAllocations: packageAllocations,
     shippingPackageProfiles: shippingPackageProfiles,
     shipping_package_profiles: shippingPackageProfiles,
+    unitWeightKg: p.unitWeightKg !== undefined && p.unitWeightKg !== null ? Number(p.unitWeightKg) : (p.unit_weight_kg !== undefined && p.unit_weight_kg !== null ? Number(p.unit_weight_kg) : null),
+    unit_weight_kg: p.unit_weight_kg !== undefined && p.unit_weight_kg !== null ? Number(p.unit_weight_kg) : (p.unitWeightKg !== undefined && p.unitWeightKg !== null ? Number(p.unitWeightKg) : null),
+    weightGrams: p.weightGrams !== undefined && p.weightGrams !== null ? Number(p.weightGrams) : (p.weight_grams !== undefined && p.weight_grams !== null ? Number(p.weight_grams) : null),
+    weight_grams: p.weight_grams !== undefined && p.weight_grams !== null ? Number(p.weight_grams) : (p.weightGrams !== undefined && p.weightGrams !== null ? Number(p.weightGrams) : null),
+    effectiveUnitWeightKg: p.effectiveUnitWeightKg !== undefined && p.effectiveUnitWeightKg !== null ? Number(p.effectiveUnitWeightKg) : (p.effective_unit_weight_kg !== undefined && p.effective_unit_weight_kg !== null ? Number(p.effective_unit_weight_kg) : null),
+    effective_unit_weight_kg: p.effective_unit_weight_kg !== undefined && p.effective_unit_weight_kg !== null ? Number(p.effective_unit_weight_kg) : (p.effectiveUnitWeightKg !== undefined && p.effectiveUnitWeightKg !== null ? Number(p.effectiveUnitWeightKg) : null),
     isPackageAssortment: isPackageAssortment,
     sort_order: p.sort_order !== undefined ? Number(p.sort_order) : (p.sortOrder !== undefined ? Number(p.sortOrder) : 0),
     sortOrder: p.sort_order !== undefined ? Number(p.sort_order) : (p.sortOrder !== undefined ? Number(p.sortOrder) : 0),
@@ -669,6 +680,12 @@ export function toStorefrontProduct(p: any): Product {
     packageAllocations: p.packageAllocations || p.package_allocations,
     shippingPackageProfiles: p.shippingPackageProfiles || p.shipping_package_profiles,
     shipping_package_profiles: p.shipping_package_profiles || p.shippingPackageProfiles,
+    unitWeightKg: p.unitWeightKg ?? p.unit_weight_kg ?? null,
+    unit_weight_kg: p.unit_weight_kg ?? p.unitWeightKg ?? null,
+    weightGrams: p.weightGrams ?? p.weight_grams ?? null,
+    weight_grams: p.weight_grams ?? p.weightGrams ?? null,
+    effectiveUnitWeightKg: p.effectiveUnitWeightKg ?? p.effective_unit_weight_kg ?? null,
+    effective_unit_weight_kg: p.effective_unit_weight_kg ?? p.effectiveUnitWeightKg ?? null,
     isPackageAssortment: Boolean(p.isPackageAssortment ?? p.is_package_assortment),
     fullStockQuantity: p.fullStockQuantity || p.full_stock_quantity,
     videoUrl: p.videoUrl || p.video_url,
@@ -1248,6 +1265,10 @@ export class ProductService {
 
     if (input.packageAllocations !== undefined) payload.package_allocations = input.packageAllocations;
     if (input.shippingPackageProfiles !== undefined) payload.shipping_package_profiles = input.shippingPackageProfiles;
+    if (input.unitWeightKg !== undefined) payload.unit_weight_kg = input.unitWeightKg;
+    else if (input.unit_weight_kg !== undefined) payload.unit_weight_kg = input.unit_weight_kg;
+    if (input.weightGrams !== undefined) payload.weight_grams = input.weightGrams;
+    else if (input.weight_grams !== undefined) payload.weight_grams = input.weight_grams;
     if (input.pricingTiers !== undefined) payload.pricing_tiers = input.pricingTiers;
     if ((input as any).slugManuallyEdited !== undefined) payload.slug_manually_edited = (input as any).slugManuallyEdited;
     if ((input as any).slug_manually_edited !== undefined) payload.slug_manually_edited = (input as any).slug_manually_edited;
@@ -1468,24 +1489,45 @@ export class ProductService {
     const profiles = prod.shippingPackageProfiles || [];
     const matchedProfile = findMatchingShippingProfile(profiles, quantity);
 
-    const cartonCount = matchedProfile?.carton_count || Math.max(1, Math.ceil(quantity / 50));
-    const grossWeight = matchedProfile?.gross_weight || Math.round((quantity * 0.35 + cartonCount * 1.2) * 10) / 10;
-    const netWeight = matchedProfile?.net_weight || Math.round((quantity * 0.32) * 10) / 10;
-    const cartonLength = matchedProfile?.carton_length || 60;
-    const cartonWidth = matchedProfile?.carton_width || 40;
-    const cartonHeight = matchedProfile?.carton_height || 35;
-    const totalCbm = calculateTotalCbm(cartonLength, cartonWidth, cartonHeight, cartonCount, "cm");
+    if (!matchedProfile) {
+      return {
+        status: "unavailable",
+        message: "Shipping package configuration unavailable for the selected quantity",
+        product_id: prod.id,
+        quantity,
+        specs: null,
+      };
+    }
+
+    const cartonCount = Math.max(1, Number(matchedProfile.carton_count || 1));
+    const grossPerCartonRaw = Number(matchedProfile.gross_weight || 0);
+    const totalGrossRaw = Math.round(grossPerCartonRaw * cartonCount * 100) / 100;
+    const weightUnit = matchedProfile.weight_unit || "kg";
+    const netWeight = matchedProfile.net_weight ?? null;
+    const cartonLength = Number(matchedProfile.carton_length || 0);
+    const cartonWidth = Number(matchedProfile.carton_width || 0);
+    const cartonHeight = Number(matchedProfile.carton_height || 0);
+    const totalCbm =
+      cartonLength > 0 && cartonWidth > 0 && cartonHeight > 0
+        ? calculateTotalCbm(cartonLength, cartonWidth, cartonHeight, cartonCount, matchedProfile.dimension_unit || "cm")
+        : 0;
 
     return {
       status: "available",
       package_quantity: quantity,
       carton_count: cartonCount,
-      carton_dimensions: { length: cartonLength, width: cartonWidth, height: cartonHeight, unit: "cm" },
-      gross_weight: grossWeight,
+      carton_dimensions: {
+        length: cartonLength,
+        width: cartonWidth,
+        height: cartonHeight,
+        unit: matchedProfile.dimension_unit || "cm",
+      },
+      gross_weight: grossPerCartonRaw,
+      total_gross_weight: totalGrossRaw,
       net_weight: netWeight,
-      weight_unit: "kg",
+      weight_unit: weightUnit,
       total_cbm: totalCbm,
-      profile_matched: Boolean(matchedProfile),
+      profile_matched: true,
     };
   }
 

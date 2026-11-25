@@ -47,7 +47,7 @@ class CartController extends ApiController
     public function index(Request $request): JsonResponse
     {
         $cart = $this->getActiveCart($request);
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles']);
 
         return $this->success(new CartResource($cart), 'Cart retrieved successfully');
     }
@@ -371,7 +371,7 @@ class CartController extends ApiController
             ]);
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles']);
 
         return $this->success(new CartResource($cart), 'Item added to cart', 200);
     }
@@ -667,7 +667,7 @@ class CartController extends ApiController
             }
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles']);
 
         return $this->success(new CartResource($cart), 'Cart updated successfully');
     }
@@ -695,7 +695,7 @@ class CartController extends ApiController
         // Strictly delete ONLY items belonging to this cart (ownership isolation)
         $deletedCount = $cart->items()->whereIn('id', $itemIds)->delete();
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
 
         return $this->success(
             new CartResource($cart),
@@ -738,7 +738,7 @@ class CartController extends ApiController
             $cartItem->delete();
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
 
         return $this->success(new CartResource($cart), 'Item removed from cart');
     }
@@ -750,7 +750,7 @@ class CartController extends ApiController
     {
         $cart = $this->getActiveCart($request);
         $cart->items()->delete();
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
 
         return $this->success(new CartResource($cart), 'Cart cleared successfully');
     }
@@ -831,7 +831,7 @@ class CartController extends ApiController
             }
         }
 
-        $userCart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers']);
+        $userCart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
 
         return $this->success(new CartResource($userCart), 'Cart merged successfully');
     }

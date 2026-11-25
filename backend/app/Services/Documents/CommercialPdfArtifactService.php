@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 
 class CommercialPdfArtifactService
 {
-    public const LAYOUT_VERSION = 'v13.0_ci_shipping_excluded_pi_financial_summary';
+    public const LAYOUT_VERSION = 'v14.0_weight_based_shipping_and_order_sheet_parity';
 
     /**
      * Retrieve a cached commercial PDF artifact or render and persist it atomically.
@@ -265,6 +265,12 @@ class CommercialPdfArtifactService
             $order->currency ?: 'USD',
             (float) $order->subtotal,
             (float) $order->shipping_cost,
+            $order->shipping_method ?? '',
+            $order->shipping_delivery_mode ?? '',
+            $order->shipping_rate_per_kg_usd !== null ? (string) (float) $order->shipping_rate_per_kg_usd : '',
+            $order->shipping_weight_kg !== null ? (string) (float) $order->shipping_weight_kg : '',
+            $order->shipping_included_in_payable ? '1' : '0',
+            is_array($order->shipping_snapshot) ? json_encode($order->shipping_snapshot) : '',
             (float) $order->tax_amount,
             (float) $order->discount_amount,
             (float) $order->total_amount,
@@ -283,7 +289,7 @@ class CommercialPdfArtifactService
         ]);
 
         $productIds = $order->items->pluck('product_id')->filter()->unique()->values();
-        $products = Product::with(['images', 'brand'])->whereIn('id', $productIds)->get()->keyBy('id');
+        $products = Product::with(['images', 'brand', 'shippingPackageProfiles'])->whereIn('id', $productIds)->get()->keyBy('id');
 
         $itemsPart = $order->items->map(function ($it) use ($products) {
             $product = ($it->product_id && isset($products[$it->product_id])) ? $products[$it->product_id] : null;
@@ -313,6 +319,8 @@ class CommercialPdfArtifactService
                     is_array($product->specifications) ? json_encode($product->specifications) : ($product->specifications ?? ''),
                     $product->cbm ?? '',
                     $product->gross_weight ?? '',
+                    $product->unit_weight_kg ?? '',
+                    $product->shippingPackageProfiles ? $product->shippingPackageProfiles->map(fn ($p) => "{$p->id}:{$p->package_quantity}:{$p->carton_count}:{$p->gross_weight}:{$p->weight_unit}")->join(',') : '',
                     $product->moq ?? '',
                     $product->standard_price ?? '',
                     $product->wholesale_price ?? '',
@@ -334,6 +342,8 @@ class CommercialPdfArtifactService
                 (int) $it->quantity,
                 (float) $it->unit_price,
                 (float) $it->line_total,
+                $it->unit_weight_kg !== null ? (string) (float) $it->unit_weight_kg : '',
+                $it->line_weight_kg !== null ? (string) (float) $it->line_weight_kg : '',
                 $it->product_name ?? '',
                 $it->sku ?? '',
                 $it->variant_title ?? '',
@@ -422,6 +432,8 @@ class CommercialPdfArtifactService
                     is_array($product->specifications) ? json_encode($product->specifications) : ($product->specifications ?? ''),
                     $product->cbm ?? '',
                     $product->gross_weight ?? '',
+                    $product->unit_weight_kg ?? '',
+                    $product->shippingPackageProfiles ? $product->shippingPackageProfiles->map(fn ($p) => "{$p->id}:{$p->package_quantity}:{$p->carton_count}:{$p->gross_weight}:{$p->weight_unit}")->join(',') : '',
                     $product->moq ?? '',
                     $product->standard_price ?? '',
                     $product->wholesale_price ?? '',
@@ -443,6 +455,8 @@ class CommercialPdfArtifactService
                 (int) $it->quantity,
                 (float) $it->unit_price,
                 (float) $it->line_total,
+                $it->unit_weight_kg !== null ? (string) (float) $it->unit_weight_kg : '',
+                $it->line_weight_kg !== null ? (string) (float) $it->line_weight_kg : '',
                 $it->product_name ?? '',
                 $it->sku ?? '',
                 $it->variant_title ?? '',

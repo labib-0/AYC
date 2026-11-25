@@ -18,6 +18,7 @@ import {
 } from "@/components/admin/settings";
 import ProductToast, { ToastMessage } from "@/components/admin/products/ProductToast";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
+import { ADMIN_PERMISSIONS } from "@/lib/permissions";
 
 function SettingsContent() {
   const searchParams = useSearchParams();
@@ -97,7 +98,7 @@ function SettingsContent() {
 
 export default function AdminSettingsPage() {
   return (
-    <AdminPageGate permission="settings.view" moduleName="System Settings">
+    <AdminPageGate anyOf={[ADMIN_PERMISSIONS.SETTINGS_VIEW, ADMIN_PERMISSIONS.SHIPPING_RATE_MANAGE]} moduleName="System Settings">
       <Suspense
         fallback={
           <div className="p-8 flex items-center justify-center">

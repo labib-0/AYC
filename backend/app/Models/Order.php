@@ -92,6 +92,10 @@ class Order extends Model
         'shipping_postal_code',
         'shipping_country_code',
         'shipping_method',
+        'shipping_delivery_mode',
+        'shipping_rate_per_kg_usd',
+        'shipping_weight_kg',
+        'shipping_included_in_payable',
         'carrier',
         'tracking_number',
         'shipment_id',
@@ -119,6 +123,9 @@ class Order extends Model
     protected $casts = [
         'subtotal' => 'decimal:2',
         'shipping_cost' => 'decimal:2',
+        'shipping_rate_per_kg_usd' => 'decimal:2',
+        'shipping_weight_kg' => 'decimal:6',
+        'shipping_included_in_payable' => 'boolean',
         'tax_rate' => 'decimal:2',
         'tax_amount' => 'decimal:2',
         'other_charges' => 'decimal:2',
@@ -420,15 +427,26 @@ class Order extends Model
             }
         }
 
-        $cartonCount = (int) ($snapshot['carton_count'] ?? 1);
-        $grossWeight = (float) ($snapshot['gross_weight'] ?? 20.0);
-        $netWeight = isset($snapshot['net_weight']) ? (float) $snapshot['net_weight'] : round($grossWeight * 0.9, 2);
-        $cbm = (float) ($snapshot['cbm'] ?? $snapshot['total_cbm'] ?? 0.072);
-        $dims = $snapshot['carton_dimensions'] ?? ['length' => 60, 'width' => 40, 'height' => 30, 'unit' => 'cm'];
+        $cartonCount = isset($snapshot['carton_count']) && (int) $snapshot['carton_count'] > 0
+            ? (int) $snapshot['carton_count']
+            : 0;
+        $grossWeight = isset($snapshot['gross_weight']) && (float) $snapshot['gross_weight'] > 0
+            ? (float) $snapshot['gross_weight']
+            : ($this->shipping_weight_kg !== null ? (float) $this->shipping_weight_kg : null);
+        $netWeight = isset($snapshot['net_weight']) && (float) $snapshot['net_weight'] > 0
+            ? (float) $snapshot['net_weight']
+            : null;
+        $cbm = isset($snapshot['cbm']) && (float) $snapshot['cbm'] > 0
+            ? (float) $snapshot['cbm']
+            : (isset($snapshot['total_cbm']) && (float) $snapshot['total_cbm'] > 0 ? (float) $snapshot['total_cbm'] : null);
+        $dims = $snapshot['carton_dimensions'] ?? null;
 
-        // Itemized Cartons Schedule for Packing List
+        // Itemized Cartons Schedule for Packing List (only built when real carton dimensions/weights exist)
         $packingCartons = [];
-        $pcsPerCarton = $cartonCount > 0 ? (int) ceil($this->items->sum('quantity') / $cartonCount) : $this->items->sum('quantity');
+        $pcsPerCarton = $cartonCount > 0 ? (int) ceil($this->items->sum('quantity') / $cartonCount) : 0;
+        $dimText = (is_array($dims) && isset($dims['length'], $dims['width'], $dims['height']))
+            ? "{$dims['length']}x{$dims['width']}x{$dims['height']} " . ($dims['unit'] ?? 'cm')
+            : '—';
         for ($c = 1; $c <= $cartonCount; $c++) {
             $packingCartons[] = [
                 'carton_no' => sprintf('CTN #%02d/%02d', $c, $cartonCount),
@@ -436,10 +454,10 @@ class Order extends Model
                 'description' => $this->items->pluck('product_name')->join(', '),
                 'quantity_pcs' => $c === $cartonCount ? ($this->items->sum('quantity') - ($pcsPerCarton * ($cartonCount - 1))) : $pcsPerCarton,
                 'packaging' => 'Master Export Carton (5-Ply Corrugated)',
-                'dimensions' => "{$dims['length']}x{$dims['width']}x{$dims['height']} {$dims['unit']}",
-                'gross_weight' => round($grossWeight / $cartonCount, 2),
-                'net_weight' => round($netWeight / $cartonCount, 2),
-                'cbm' => round($cbm / $cartonCount, 4),
+                'dimensions' => $dimText,
+                'gross_weight' => $grossWeight !== null && $cartonCount > 0 ? round($grossWeight / $cartonCount, 2) : null,
+                'net_weight' => $netWeight !== null && $cartonCount > 0 ? round($netWeight / $cartonCount, 2) : null,
+                'cbm' => $cbm !== null && $cartonCount > 0 ? round($cbm / $cartonCount, 4) : null,
             ];
         }
 
@@ -448,10 +466,21 @@ class Order extends Model
             || stripos($this->carrier ?: '', 'Akij') !== false 
             || stripos($this->shipping_method ?: '', 'Sea') !== false;
 
-        $carrierName = $isSea ? 'Akij Logistics' : ($this->carrier ?: 'Aramex');
+        $deliveryMode = $this->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? null);
+        $carrierName = $isSea ? 'Akij Logistics' : ($this->carrier ?: match ($deliveryMode) {
+            'door_to_door' => 'AYAAN CLOTHING Door-to-Door Air Freight',
+            'fob' => 'Buyer Designated Freight Forwarder (FOB)',
+            'discuss_directly' => 'AYAAN CLOTHING Export Desk',
+            default => 'Aramex',
+        });
         $shippingMethodName = $isSea 
             ? ($this->shipping_method ?: 'Akij LCL Ocean Container Freight') 
-            : ($this->shipping_method ?: 'Aramex Priority Parcel Express');
+            : ($this->shipping_method ?: match ($deliveryMode) {
+                'door_to_door' => 'DOOR TO DOOR',
+                'fob' => 'FOB (FREE ON BOARD)',
+                'discuss_directly' => 'DISCUSS DIRECTLY',
+                default => 'Aramex Priority Parcel Express',
+            });
 
         return [
             'id' => "doc_{$normalizedType}_{$this->id}",
@@ -768,7 +797,10 @@ class Order extends Model
         $taxAmount = (float) ($this->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
 
         $shipping = $shippingFee !== null ? max(0.0, round($shippingFee, 2)) : (float) ($this->shipping_cost ?? 0.0);
-        $collectibleTotal = max(0.0, round($netMerchandise + $taxAmount, 2));
+        $includeShippingInCollectible = (bool) ($this->shipping_included_in_payable ?? false);
+        $collectibleTotal = $includeShippingInCollectible
+            ? max(0.0, round($netMerchandise + $taxAmount + $shipping, 2))
+            : max(0.0, round($netMerchandise + $taxAmount, 2));
         $commercialInvoiceTotal = max(0.0, round($netMerchandise + $taxAmount + $shipping, 2));
 
         return [

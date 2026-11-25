@@ -841,6 +841,11 @@ class ProductController extends ApiController
         if ($request->has('costPrice') && !$request->has('cost_price')) {
             $request->merge(['cost_price' => $request->input('costPrice')]);
         }
+        if ($request->has('unitWeightKg') && !$request->has('unit_weight_kg')) {
+            $request->merge(['unit_weight_kg' => $request->input('unitWeightKg') === '' ? null : $request->input('unitWeightKg')]);
+        } elseif ($request->has('unit_weight_kg') && $request->input('unit_weight_kg') === '') {
+            $request->merge(['unit_weight_kg' => null]);
+        }
 
         $rawSlug = $request->input('slug');
         if (!empty($rawSlug)) {
@@ -972,6 +977,8 @@ class ProductController extends ApiController
             'pricing_tiers' => ['nullable', 'array'],
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
+            'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
+            'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
             'product_id.required' => 'Product ID is required.',
             'product_id.unique' => "Product ID {$productIdInput} is already in use.",
@@ -1029,7 +1036,7 @@ class ProductController extends ApiController
             'bulkPricingEnabled', 'bulkThreshold', 'bulkPrice', 'bulk_minimum_quantity', 'bulk_unit_price',
             'featured_duration_days', 'hot_duration_days', 'new_duration_days',
             'standardPrice', 'standard_price', 'wholesalePrice',
-            'fullStockPrice', 'costPrice',
+            'fullStockPrice', 'costPrice', 'unitWeightKg',
             'initial_stock', 'initialStock', 'stock',
             'supplierName', 'supplierId',
         ])->toArray();
@@ -1672,6 +1679,11 @@ class ProductController extends ApiController
         if ($request->has('costPrice') && !$request->has('cost_price')) {
             $request->merge(['cost_price' => $request->input('costPrice')]);
         }
+        if ($request->has('unitWeightKg') && !$request->has('unit_weight_kg')) {
+            $request->merge(['unit_weight_kg' => $request->input('unitWeightKg') === '' ? null : $request->input('unitWeightKg')]);
+        } elseif ($request->has('unit_weight_kg') && $request->input('unit_weight_kg') === '') {
+            $request->merge(['unit_weight_kg' => null]);
+        }
         if ($request->has('supplierId') && !$request->has('supplier_id')) {
             $request->merge(['supplier_id' => $request->input('supplierId')]);
         }
@@ -1841,6 +1853,8 @@ class ProductController extends ApiController
             'pricing_tiers' => ['nullable', 'array'],
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
+            'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
+            'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
             'product_id.required' => 'Product ID is required.',
             'product_id.unique' => "Product ID {$productIdInput} is already in use.",
@@ -1950,7 +1964,7 @@ class ProductController extends ApiController
             'bulkPricingEnabled', 'bulkThreshold', 'bulkPrice', 'bulk_minimum_quantity', 'bulk_unit_price',
             'featured_duration_days', 'hot_duration_days', 'new_duration_days',
             'standardPrice', 'standard_price', 'wholesalePrice',
-            'fullStockPrice', 'costPrice',
+            'fullStockPrice', 'costPrice', 'unitWeightKg',
             'supplierName', 'supplierId',
         ])->toArray();
 

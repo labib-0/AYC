@@ -257,6 +257,11 @@ class ProductResource extends JsonResource
                     'is_active' => (bool) $p->is_active,
                 ])->values()->all();
             }),
+            'unit_weight_kg' => $this->unit_weight_kg !== null ? (float) $this->unit_weight_kg : null,
+            'unitWeightKg' => $this->unit_weight_kg !== null ? (float) $this->unit_weight_kg : null,
+            'weight_grams' => $this->weight_grams !== null ? (int) $this->weight_grams : null,
+            'effective_unit_weight_kg' => app(\App\Services\Shipping\WeightBasedShippingService::class)
+                ->resolveProductUnitWeight($this->resource)['unit_weight_kg'],
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ], $isAdmin ? [

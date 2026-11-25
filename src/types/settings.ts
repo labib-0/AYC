@@ -79,6 +79,13 @@ export interface PublicSiteSettings {
       global_robots_index: boolean;
     };
   };
+  shipping?: {
+    rate_per_kg_usd: number;
+    weight_shipping_enabled: boolean;
+    aramex_enabled: boolean;
+    currency: string;
+    unit: string;
+  };
 }
 
 export interface GoogleTagsPayload {

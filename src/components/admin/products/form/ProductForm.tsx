@@ -285,7 +285,20 @@ export default function ProductForm({
 
   const moq = packageTotalUnits > 0 ? packageTotalUnits : (customMoq ?? 0);
 
-  // Single Shipping & Packaging Logistics Profile
+  // Explicit per-piece shipping weight (kg) + Single Shipping & Packaging Logistics Profile
+  const [unitWeightKg, setUnitWeightKg] = useState<number | null>(() => {
+    const rawKg = initialData?.unitWeightKg ?? (initialData as any)?.unit_weight_kg;
+    if (rawKg !== undefined && rawKg !== null && Number(rawKg) > 0) {
+      return Number(rawKg);
+    }
+    const rawGrams = initialData?.weightGrams ?? (initialData as any)?.weight_grams;
+    if (rawGrams !== undefined && rawGrams !== null && Number(rawGrams) > 0) {
+      return Number((Number(rawGrams) / 1000).toFixed(6));
+    }
+    return null;
+  });
+  const shippingProfilesModifiedRef = useRef(false);
+
   const [shippingProfiles, setShippingProfiles] = useState<ShippingPackageProfile[]>(() => {
     const raw = initialData?.shippingPackageProfiles || initialData?.shipping_package_profiles;
     if (Array.isArray(raw) && raw.length > 0) {
@@ -300,7 +313,7 @@ export default function ProductForm({
           carton_height: p.carton_height !== undefined ? Number(p.carton_height) : undefined,
           dimension_unit: (p.dimension_unit || "cm") as "cm" | "in" | "m",
           gross_weight: p.gross_weight !== undefined ? Number(p.gross_weight) : undefined,
-          weight_unit: (p.weight_unit || "kg") as "kg" | "lbs",
+          weight_unit: (p.weight_unit || "kg") as "kg" | "lbs" | "g",
           is_active: true,
         },
       ];
@@ -319,6 +332,11 @@ export default function ProductForm({
       },
     ];
   });
+
+  const handleShippingProfilesChange = (next: ShippingPackageProfile[]) => {
+    shippingProfilesModifiedRef.current = true;
+    setShippingProfiles(next);
+  };
 
   // Handler for package allocation updates (keeps MOQ & Shipping in sync)
   const handlePackageAllocationsChange = (next: PackageAllocation[]) => {
@@ -568,8 +586,12 @@ export default function ProductForm({
         setPackageAllocations((current) => current.length > 0 ? current : rawAllocs);
       }
       const rawProfiles = initialData.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles;
-      if (Array.isArray(rawProfiles) && rawProfiles.length > 0) {
+      if (Array.isArray(rawProfiles) && rawProfiles.length > 0 && !shippingProfilesModifiedRef.current) {
         setShippingProfiles((current) => current.length > 0 ? current : rawProfiles);
+      }
+      const incomingUnitWeight = initialData.unitWeightKg ?? (initialData as any)?.unit_weight_kg;
+      if (incomingUnitWeight !== undefined && incomingUnitWeight !== null && Number(incomingUnitWeight) > 0) {
+        setUnitWeightKg((current) => current ?? Number(incomingUnitWeight));
       }
       const incomingSupplierName = initialData.supplierName ?? initialData.supplier_name ?? (typeof initialData.supplier === 'string' ? initialData.supplier : initialData.supplier?.name);
       if (incomingSupplierName !== undefined) {
@@ -748,6 +770,7 @@ export default function ProductForm({
       sizes,
       packageAllocations,
       shippingPackageProfiles: shippingProfiles,
+      unitWeightKg,
       isNew,
       newUntil,
       isHot,
@@ -764,7 +787,7 @@ export default function ProductForm({
     packageAssortmentVisible, packageAssortmentMessage, description, seoTitle, seoDescription,
     keywords, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold, bulkPrice,
     fullStockPrice, costPrice, stock, moq, colors, sizes,
-    packageAllocations, shippingProfiles, isNew, newUntil, isHot, hotUntil,
+    packageAllocations, shippingProfiles, unitWeightKg, isNew, newUntil, isHot, hotUntil,
     isFeatured, featuredUntil, isPreorder, estimatedDeliveryDate
   ]);
 
@@ -967,6 +990,7 @@ export default function ProductForm({
         setPackageAllocations(d.packageAllocations);
       }
       if (d.shippingPackageProfiles && d.shippingPackageProfiles.length > 0) setShippingProfiles(d.shippingPackageProfiles);
+      if (d.unitWeightKg !== undefined) setUnitWeightKg(d.unitWeightKg ?? null);
       if (d.isNew !== undefined) setIsNew(d.isNew);
       if (d.newUntil !== undefined) setNewUntil(d.newUntil);
       if (d.isHot !== undefined) setIsHot(d.isHot);
@@ -1606,9 +1630,12 @@ export default function ProductForm({
           : (isEdit && (initialData?.packageAllocations || (initialData as any)?.package_allocations)
               ? (initialData?.packageAllocations || (initialData as any)?.package_allocations)
               : []),
+        unitWeightKg: unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : null,
+        unit_weight_kg: unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : null,
         shippingPackageProfiles: (() => {
           const valid = shippingProfiles.filter((p) => p && Number(p.gross_weight) > 0 && Number(p.package_quantity) > 0);
           if (valid.length > 0) return valid;
+          if (shippingProfilesModifiedRef.current) return [];
           if (isEdit && (initialData?.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles)) {
             return initialData?.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles;
           }
@@ -1617,6 +1644,7 @@ export default function ProductForm({
         shipping_package_profiles: (() => {
           const valid = shippingProfiles.filter((p) => p && Number(p.gross_weight) > 0 && Number(p.package_quantity) > 0);
           if (valid.length > 0) return valid;
+          if (shippingProfilesModifiedRef.current) return [];
           if (isEdit && (initialData?.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles)) {
             return initialData?.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles;
           }
@@ -2148,7 +2176,9 @@ export default function ProductForm({
           <ProductShippingSection
             profiles={shippingProfiles}
             moq={moq}
-            onChange={setShippingProfiles}
+            onChange={handleShippingProfilesChange}
+            unitWeightKg={unitWeightKg}
+            onUnitWeightKgChange={setUnitWeightKg}
           />
 
           {/* Section 4: Package Assortment (Collapsible, Collapsed by Default) */}

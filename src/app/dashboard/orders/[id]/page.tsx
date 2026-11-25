@@ -1505,12 +1505,31 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                     {order.shipping_method || "Air Freight Express"}
                   </span>
                 </div>
+                {order.shipping_delivery_mode && (
+                  <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
+                    <span className="text-slate-500">Delivery Mode:</span>
+                    <span className="font-semibold text-slate-900 dark:text-white uppercase">
+                      {order.shipping_delivery_mode.replace(/_/g, " ")}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
                   <span className="text-slate-500">Assigned Carrier:</span>
                   <span className="font-semibold text-slate-900 dark:text-white">
                     {order.carrier || "DHL / Aramex International"}
                   </span>
                 </div>
+                {order.shipping_weight_kg != null && (
+                  <div className="flex justify-between py-1.5 border-b border-slate-100 dark:border-white/5">
+                    <span className="text-slate-500">Billable Shipping Weight:</span>
+                    <span className="font-semibold font-mono text-slate-900 dark:text-white">
+                      {Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg
+                      {order.shipping_rate_per_kg_usd != null
+                        ? ` @ $${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg`
+                        : ""}
+                    </span>
+                  </div>
+                )}
                 {order.shipping_snapshot && (
                   <>
                     {order.shipping_snapshot.carton_count != null && (
@@ -1570,9 +1589,20 @@ export default function CustomerOrderDetailPage({ params }: Props) {
               </div>
 
               <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
-                <span>Shipping &amp; Freight Charges ({order.carrier || "Export Freight"})</span>
+                <span>
+                  Shipping &amp; Freight Charges ({order.carrier || "Export Freight"})
+                  {order.shipping_delivery_mode === "door_to_door" && order.shipping_weight_kg != null && order.shipping_rate_per_kg_usd != null
+                    ? ` · ${Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg × $${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg`
+                    : ""}
+                </span>
                 <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                  {formatUSD(order.shipping_cost)}
+                  {Number(order.shipping_cost) > 0
+                    ? formatUSD(order.shipping_cost)
+                    : order.shipping_delivery_mode === "fob"
+                    ? "$0.00 (FOB)"
+                    : order.shipping_delivery_mode === "discuss_directly"
+                    ? "Excluded"
+                    : formatUSD(order.shipping_cost)}
                 </span>
               </div>
 

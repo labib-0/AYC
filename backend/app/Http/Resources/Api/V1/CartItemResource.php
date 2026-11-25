@@ -91,6 +91,25 @@ class CartItemResource extends JsonResource
                 'is_sold_out' => (bool) $product->is_sold_out,
                 'estimatedDeliveryDate' => $product->estimated_delivery_date?->format('Y-m-d'),
                 'estimated_delivery_date' => $product->estimated_delivery_date?->format('Y-m-d'),
+                'unit_weight_kg' => $product->unit_weight_kg !== null ? (float) $product->unit_weight_kg : null,
+                'unitWeightKg' => $product->unit_weight_kg !== null ? (float) $product->unit_weight_kg : null,
+                'weight_grams' => $product->weight_grams !== null ? (int) $product->weight_grams : null,
+                'effective_unit_weight_kg' => app(\App\Services\Shipping\WeightBasedShippingService::class)
+                    ->resolveProductUnitWeight($product, (int) $this->quantity)['unit_weight_kg'],
+                'shipping_package_profiles' => $product->relationLoaded('shippingPackageProfiles')
+                    ? $product->shippingPackageProfiles->map(fn ($p) => [
+                        'id' => (string) $p->id,
+                        'package_quantity' => (int) $p->package_quantity,
+                        'quantity_max' => $p->quantity_max !== null ? (int) $p->quantity_max : null,
+                        'carton_count' => (int) $p->carton_count,
+                        'gross_weight' => (float) $p->gross_weight,
+                        'total_gross_weight' => round((float) $p->gross_weight * (int) $p->carton_count, 2),
+                        'net_weight' => $p->net_weight !== null ? (float) $p->net_weight : null,
+                        'weight_unit' => $p->weight_unit ?: 'kg',
+                        'total_cbm' => $p->calculateTotalCbm(),
+                        'is_active' => (bool) $p->is_active,
+                    ])->values()->all()
+                    : [],
             ] : null,
             'variant' => $variant ? [
                 'id' => (string) $variant->id,

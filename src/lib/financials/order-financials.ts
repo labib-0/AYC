@@ -15,6 +15,7 @@ export interface OrderFinancialInputs {
   tax_rate?: number | string | null | undefined;
   tax_amount?: number | string | null | undefined;
   shipping_cost?: number | string | null | undefined;
+  shipping_included_in_payable?: boolean | null | undefined;
 }
 
 export interface AuthoritativeTotals {
@@ -53,8 +54,11 @@ export function calculateOrderAuthoritativeTotal(
     shipping = Math.max(0, Math.round(Number(order.shipping_cost) * 100) / 100);
   }
 
-  const customerCollectibleTotal = Math.max(0, Math.round((netMerchandise + taxAmount) * 100) / 100);
+  const includeShipping = Boolean(order.shipping_included_in_payable);
   const commercialInvoiceTotal = Math.max(0, Math.round((netMerchandise + taxAmount + shipping) * 100) / 100);
+  const customerCollectibleTotal = includeShipping
+    ? commercialInvoiceTotal
+    : Math.max(0, Math.round((netMerchandise + taxAmount) * 100) / 100);
 
   return {
     subtotal: Math.round(subtotal * 100) / 100,

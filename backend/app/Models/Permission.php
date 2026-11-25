@@ -227,6 +227,7 @@ class Permission extends Model
             'shipment.label.view'     => ['name' => 'View Shipping Label',   'module' => 'Shipping', 'action' => 'label.view',      'description' => 'View/download shipping labels',         'requires' => ['shipment.view']],
             'tracking.view'           => ['name' => 'View Tracking',         'module' => 'Shipping', 'action' => 'view',            'description' => 'View shipment tracking status',         'requires' => ['shipment.view']],
             'tracking.refresh'        => ['name' => 'Refresh Tracking',      'module' => 'Shipping', 'action' => 'refresh',         'description' => 'Trigger a live tracking refresh',       'requires' => ['shipment.view', 'tracking.view']],
+            'shipping.rate.manage'    => ['name' => 'Manage Shipping Rate',  'module' => 'Shipping', 'action' => 'rate.manage',     'description' => 'Configure per-kg shipping rate and weight-based shipping settings', 'requires' => ['settings.view']],
 
             // ── Aramex Integration ─────────────────────────────────────────
             'aramex.settings.view'    => ['name' => 'View Aramex Settings',  'module' => 'Integrations', 'action' => 'settings.view',   'description' => 'View Aramex API credentials and config', 'requires' => []],

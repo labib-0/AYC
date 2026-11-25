@@ -120,9 +120,15 @@ class PublicSettingsController extends Controller
             $globalRobotsIndex = filter_var(SystemSetting::get('seo_robots_index', 'true'), FILTER_VALIDATE_BOOLEAN);
 
             $resolvedHomepage = SystemSetting::getResolvedHomepageSeo();
+            $shippingRatePerKgUsd = SystemSetting::getShippingRatePerKgUsd();
+            $weightShippingEnabled = SystemSetting::isWeightShippingEnabled();
+            $aramexEnabled = SystemSetting::isAramexEnabled();
 
             return [
                 'site_title' => $siteTitle,
+                'shipping_rate_per_kg_usd' => $shippingRatePerKgUsd,
+                'weight_shipping_enabled' => $weightShippingEnabled,
+                'aramex_enabled' => $aramexEnabled,
                 'company_name' => SystemSetting::get('company_name', $siteTitle),
                 'footer_description' => SystemSetting::get('footer_description', 'Ready-made Garments Manufacturer & Exporter. Serving international retail chains and corporate apparel importers with export-grade ready-made garments.'),
                 'public_email' => SystemSetting::get('business_email', 'export@ayaanclothing.com'),

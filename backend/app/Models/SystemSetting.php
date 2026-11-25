@@ -54,6 +54,8 @@ class SystemSetting extends Model
         );
     }
 
+    public const DEFAULT_SHIPPING_RATE_PER_KG_USD = 12.00;
+
     /**
      * Check whether Aramex shipping is currently enabled.
      * Default: false (DISABLED BY DEFAULT)
@@ -61,6 +63,34 @@ class SystemSetting extends Model
     public static function isAramexEnabled(): bool
     {
         return (bool) static::get('aramex_enabled', false);
+    }
+
+    /**
+     * Get the authoritative global weight-based shipping rate (USD per kilogram).
+     * Defaults to 12.00 USD/kg when unset or invalid.
+     */
+    public static function getShippingRatePerKgUsd(): float
+    {
+        $raw = static::get('shipping_rate_per_kg_usd', self::DEFAULT_SHIPPING_RATE_PER_KG_USD);
+        if (! is_numeric($raw)) {
+            return self::DEFAULT_SHIPPING_RATE_PER_KG_USD;
+        }
+
+        $rate = (float) $raw;
+        if (! is_finite($rate) || $rate < 0) {
+            return self::DEFAULT_SHIPPING_RATE_PER_KG_USD;
+        }
+
+        return round($rate, 2);
+    }
+
+    /**
+     * Check whether weight-based Door-to-Door shipping calculation is enabled.
+     * Default: true
+     */
+    public static function isWeightShippingEnabled(): bool
+    {
+        return (bool) static::get('weight_shipping_enabled', true);
     }
 
     /**

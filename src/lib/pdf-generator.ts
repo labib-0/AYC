@@ -1486,18 +1486,13 @@ export function generateProformaInvoiceDoc(
 
   y += 28;
 
-  // Detect shipping type: Aramex vs Manual
-  const isAramex =
-    order.shipping_snapshot?.provider === "aramex" ||
-    order.shipping_snapshot?.mode === "air" ||
-    (Boolean(order.carrier && order.carrier.toLowerCase().includes("aramex")) && Boolean(order.shipping_cost && order.shipping_cost > 0));
+  // Detect shipping inclusion: weight-based Door-to-Door / explicitly included vs FOB / Discuss Directly
+  const isShippingIncluded =
+    Boolean((order as any).shipping_included_in_payable) ||
+    ((order as any).shipping_delivery_mode === "door_to_door" && Number(order.shipping_cost || 0) > 0);
+  const isFobMode = (order as any).shipping_delivery_mode === "fob";
 
-  const _isManual =
-    order.shipping_snapshot?.provider === "manual" ||
-    order.shipping_snapshot?.mode === "manual" ||
-    !isAramex;
-
-  const shippingAmount = isAramex ? (order.shipping_cost || 0) : 0;
+  const shippingAmount = isShippingIncluded ? Number(order.shipping_cost || 0) : 0;
   const discountVal = Number(order.discount_amount || 0);
   const taxVal = Number(
     order.tax_amount ||
@@ -1507,7 +1502,7 @@ export function generateProformaInvoiceDoc(
     0
   );
   const merchandisePayable = Math.max(0, Number(order.subtotal || 0) - discountVal);
-  const grandTotal = isAramex && shippingAmount > 0
+  const grandTotal = isShippingIncluded
     ? merchandisePayable + shippingAmount + taxVal
     : merchandisePayable + taxVal;
 
@@ -1667,9 +1662,23 @@ export function generateProformaInvoiceDoc(
 
   // Left side: Shipping note
   const shipTitle = "Shipping & Delivery: ";
-  const shipPart1 = "Arrangements and carrier booking to be";
-  const shipPart2 = "confirmed via WhatsApp or email.";
-  const shipAlert = "Shipping charges are excluded from the merchandise total.";
+  const shipPart1 = isShippingIncluded
+    ? "Door-to-Door weight-based air freight"
+    : isFobMode
+    ? "FOB (Free On Board) — buyer arranges"
+    : "Arrangements and carrier booking to be";
+  const shipPart2 = isShippingIncluded
+    ? ((order as any).shipping_weight_kg != null && (order as any).shipping_rate_per_kg_usd != null
+        ? `${Number((order as any).shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg at $${Number((order as any).shipping_rate_per_kg_usd).toFixed(2)}/kg included.`
+        : "included in Proforma Invoice total.")
+    : isFobMode
+    ? "freight forwarder ($0.00 AYC shipping)."
+    : "confirmed via WhatsApp or email.";
+  const shipAlert = isShippingIncluded
+    ? "Authoritative shipping charges are included in the payable total."
+    : isFobMode
+    ? "FOB terms: international shipping arranged & paid directly by buyer."
+    : "Shipping charges are excluded from the merchandise total.";
 
   doc.setFontSize(8.2);
   doc.setFont("helvetica", "bold");
@@ -1682,13 +1691,13 @@ export function generateProformaInvoiceDoc(
   doc.text(shipPart1, margin + shipTitleW, y + 4.5);
   doc.text(shipPart2, margin, y + 9);
 
-  doc.setTextColor(194, 65, 12); // amber-700 / orange accent
+  doc.setTextColor(isShippingIncluded ? 22 : 194, isShippingIncluded ? 101 : 65, isShippingIncluded ? 52 : 12);
   doc.text(shipAlert, margin, y + 13.5);
 
   // Right side: Financial Totals Box
   const hasDiscount = discountVal > 0;
   const hasTax = taxVal > 0;
-  const boxHeight = (isAramex ? 30 : 25) + (hasDiscount ? 4.5 : 0) + (hasTax ? 9 : 0);
+  const boxHeight = (isShippingIncluded ? 30 : 25) + (hasDiscount ? 4.5 : 0) + (hasTax ? 9 : 0);
   doc.setFillColor(248, 250, 252);
   doc.setDrawColor(226, 232, 240);
   doc.roundedRect(summaryX, y, summaryWidth, boxHeight, 1.5, 1.5, "FD");
@@ -1725,27 +1734,27 @@ export function generateProformaInvoiceDoc(
     doc.text(`-${fmtUSD(discountVal)}`, summaryX + summaryWidth - 3, subY, { align: "right" });
   }
 
-  if (isAramex) {
+  if (isShippingIncluded) {
     subY += 4.5;
     doc.setFontSize(8.2);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(71, 85, 105);
-    doc.text("Air Shipping — Aramex:", summaryX + 3, subY);
+    doc.text("Door-to-Door Shipping:", summaryX + 3, subY);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(8.8);
     doc.setTextColor(15, 23, 42);
     doc.text(fmtUSD(shippingAmount), summaryX + summaryWidth - 3, subY, { align: "right" });
+  } else {
+    subY += 4.5;
+    doc.setFontSize(8.2);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(71, 85, 105);
+    doc.text("Shipping Charge:", summaryX + 3, subY);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.5);
+    doc.setTextColor(71, 85, 105);
+    doc.text(isFobMode ? "$0.00 (FOB)" : "Excluded", summaryX + summaryWidth - 3, subY, { align: "right" });
   }
-
-  subY += 4.5;
-  doc.setFontSize(8.2);
-  doc.setFont("helvetica", "normal");
-  doc.setTextColor(71, 85, 105);
-  doc.text("Shipping Charge:", summaryX + 3, subY);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.setTextColor(71, 85, 105);
-  doc.text("Excluded", summaryX + summaryWidth - 3, subY, { align: "right" });
 
   if (hasTax) {
     subY += 4.5;
@@ -1788,7 +1797,7 @@ export function generateProformaInvoiceDoc(
     doc.setFont("helvetica", "bold");
     doc.setFontSize(9);
     doc.setTextColor(15, 23, 42);
-    doc.text(isAramex && shippingAmount > 0 ? "TOTAL PAYABLE:" : "MERCHANDISE TOTAL:", summaryX + 3, subY);
+    doc.text(isShippingIncluded ? "TOTAL PAYABLE:" : "MERCHANDISE TOTAL:", summaryX + 3, subY);
     doc.setFontSize(10);
     doc.setTextColor(30, 58, 138); // blue-900
     doc.text(`${fmtUSD(grandTotal)} USD`, summaryX + summaryWidth - 3, subY, { align: "right" });

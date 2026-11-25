@@ -102,6 +102,8 @@ class OfferSheetService
                 'quantity' => (int) $item->quantity,
                 'unit_price' => (float) $item->unit_price,
                 'line_total' => (float) $item->line_total,
+                'unit_weight_kg' => $item->unit_weight_kg !== null ? (float) $item->unit_weight_kg : null,
+                'line_weight_kg' => $item->line_weight_kg !== null ? (float) $item->line_weight_kg : null,
                 'package_breakdown' => $item->package_breakdown ?? null,
                 'details' => $item->variant_title ?? null,
                 // ONLY the relevant applicable quantity pricing
@@ -114,6 +116,13 @@ class OfferSheetService
         }
 
         $canonicalDocType = strtoupper(trim($docType));
+        $shippingService = app(\App\Services\Shipping\WeightBasedShippingService::class);
+        $deliveryMode = $order->shipping_delivery_mode
+            ?: $shippingService->normalizeDeliveryMode($order->shipping_method);
+        $includeShipping = (bool) ($order->shipping_included_in_payable ?? false);
+        $shippingCost = (float) ($order->shipping_cost ?? 0.0);
+        $ratePerKg = $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null;
+        $weightKg = $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : null;
 
         return [
             'id' => "doc_{$canonicalDocType}_{$order->id}",
@@ -126,6 +135,7 @@ class OfferSheetService
             'date' => date('Y-m-d', strtotime($order->created_at ?: now())),
             'validUntil' => date('Y-m-d', strtotime('+30 days', strtotime($order->created_at ?: now()))),
             'orderNumber' => $order->order_number,
+            'order_number' => $order->order_number,
             'order_id' => (string) $order->id,
             'companyName' => $order->user?->company_name ?? $order->shipping_name,
             'buyerName' => $order->shipping_name,
@@ -133,6 +143,35 @@ class OfferSheetService
             'buyerPhone' => $order->shipping_phone,
             'buyerAddress' => $order->shipping_address1 . ($order->shipping_address2 ? ', ' . $order->shipping_address2 : ''),
             'buyerCountry' => DocumentHelper::resolveCountryName($order->shipping_country_code),
+            'shipping_delivery_mode' => $deliveryMode,
+            'shipping_rate_per_kg_usd' => $ratePerKg,
+            'shipping_weight_kg' => $weightKg,
+            'shipping_included_in_payable' => $includeShipping,
+            'order_summary' => [
+                'order_number' => $order->order_number,
+                'delivery_mode' => $deliveryMode,
+                'shipping_method' => $order->shipping_method ?: $shippingService->defaultShippingMethodLabel($deliveryMode),
+                'carrier' => $order->carrier ?: $shippingService->defaultCarrierLabel($deliveryMode),
+                'shipping_weight_kg' => $weightKg,
+                'shipping_rate_per_kg_usd' => $ratePerKg,
+                'shipping_cost' => $shippingCost,
+                'shipping_included_in_payable' => $includeShipping,
+                'subtotal' => (float) $order->subtotal,
+                'discount_amount' => (float) $order->discount_amount,
+                'tax_amount' => (float) $order->tax_amount,
+                'other_charges' => (float) ($order->other_charges ?? 0),
+                'total_payable' => (float) $order->total_amount,
+                'currency' => $order->currency ?: 'USD',
+                'line_items' => array_map(fn ($it) => [
+                    'product_name' => $it['product_name'],
+                    'sku' => $it['sku'],
+                    'quantity' => $it['quantity'],
+                    'unit_price' => $it['unit_price'],
+                    'unit_weight_kg' => $it['unit_weight_kg'],
+                    'line_weight_kg' => $it['line_weight_kg'],
+                    'line_total' => $it['line_total'],
+                ], $items),
+            ],
             'exporter' => DocumentHelper::getExporterProfile(),
             'items' => $items,
             'product_gallery' => $allGalleryImages,
@@ -140,7 +179,11 @@ class OfferSheetService
                 'currency' => $order->currency ?: 'USD',
                 'goods_value' => (float) $order->subtotal,
                 'subtotal' => (float) $order->subtotal,
-                'shipping_charge' => (float) $order->shipping_cost,
+                'shipping_charge' => $shippingCost,
+                'shipping_delivery_mode' => $deliveryMode,
+                'shipping_rate_per_kg_usd' => $ratePerKg,
+                'shipping_weight_kg' => $weightKg,
+                'shipping_included_in_payable' => $includeShipping,
                 'tax_amount' => (float) $order->tax_amount,
                 'other_charges' => (float) ($order->other_charges ?? 0),
                 'discount_amount' => (float) $order->discount_amount,
@@ -148,15 +191,21 @@ class OfferSheetService
                 'grand_total' => (float) $order->total_amount,
             ],
             'subtotal' => (float) $order->subtotal,
-            'shipping' => (float) $order->shipping_cost,
+            'shipping' => $shippingCost,
             'tax' => (float) $order->tax_amount,
             'discount' => (float) $order->discount_amount,
             'grandTotal' => (float) $order->total_amount,
             'currency' => $order->currency ?: ($docDefaults['currency'] ?? 'USD'),
             'paymentTerms' => $order->payment_method === 'card' ? 'Prepaid Full in Advance' : ($docDefaults['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)'),
-            'shippingTerms' => $docDefaults['shipping_terms'] ?? 'FOB Dhaka (Export)',
-            'incoterm' => $docDefaults['incoterm'] ?? 'FOB',
-            'notes' => $docDefaults['offer_sheet_notes'] ?? 'Commercial Offer only — Not an invoice. Shipping arranged separately.',
+            'shippingTerms' => match ($deliveryMode) {
+                'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
+                'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
+                default => ($docDefaults['shipping_terms'] ?? 'Discuss Directly — Shipping Arranged Separately'),
+            },
+            'incoterm' => $deliveryMode === 'fob' ? 'FOB' : ($docDefaults['incoterm'] ?? 'DAP'),
+            'notes' => $deliveryMode === 'door_to_door'
+                ? 'Commercial Order Offer Sheet with weight-based Door-to-Door shipping included.'
+                : ($docDefaults['offer_sheet_notes'] ?? 'Commercial Offer only — Not an invoice. Shipping arranged separately.'),
             'bankDetails' => DocumentHelper::getBankDetails(),
             'bank_details' => DocumentHelper::getBankDetails(),
             // Intentionally NO volume pricing tiers table! Only relevant pricing shown.

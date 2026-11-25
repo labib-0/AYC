@@ -166,6 +166,12 @@ export interface B2BProductInput {
   package_allocations?: import("./index").PackageAllocation[];
   shippingPackageProfiles?: import("./index").ShippingPackageProfile[];
   shipping_package_profiles?: import("./index").ShippingPackageProfile[];
+  unitWeightKg?: number | null;
+  unit_weight_kg?: number | null;
+  weightGrams?: number | null;
+  weight_grams?: number | null;
+  effectiveUnitWeightKg?: number | null;
+  effective_unit_weight_kg?: number | null;
   isPackageAssortment?: boolean;
   fullStockQuantity?: number;
   seoTitle?: string;
@@ -411,8 +417,12 @@ export const CANONICAL_COMMERCIAL_DOC_TYPES: readonly CanonicalCommercialDocDefi
 export interface OrderShippingSnapshot {
   provider?: "aramex" | "akij" | string;
   mode?: "air" | "sea" | string;
+  delivery_mode?: string | null;
   shipping_method?: string;
   carrier?: string;
+  rate_per_kg_usd?: number | null;
+  shipping_weight_kg?: number | null;
+  shipping_included_in_payable?: boolean;
   mode_title?: string;
   tracking_number?: string;
   quoted_shipping_charge?: number | null;

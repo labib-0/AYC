@@ -1,11 +1,13 @@
 import { ShippingQuoteRequest, ShippingQuoteResponse, ShippingQuoteOption, ShipmentSpecs } from "@/services/shipping.service";
 import { calculateTotalCbm } from "@/lib/services/shipping-package";
 
+import { DEFAULT_SHIPPING_RATE_PER_KG_USD } from "@/lib/shipping-calculator";
+
 /**
- * Mock Freight Rates — AIR (ARAMEX) only.
- * Manual shipping (Discuss Shipping Directly) does NOT call this function.
+ * Mock Freight Rates — used strictly in frontend-only mode when backend API is absent.
+ * Never used as a silent fallback for connected production/local full-stack stores.
  */
-const AIR_RATE_PER_KG = 6.50; // $6.50 USD per kg
+const AIR_RATE_PER_KG = DEFAULT_SHIPPING_RATE_PER_KG_USD; // $12.00 USD per kg default
 
 /**
  * Generates a realistic Aramex air shipping quote based on order items and destination.

@@ -70,6 +70,13 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSiteSettings = {
     canonical_url: null,
     robots_index: true,
   },
+  shipping: {
+    rate_per_kg_usd: 12.0,
+    weight_shipping_enabled: true,
+    aramex_enabled: false,
+    currency: "USD",
+    unit: "kg",
+  },
 };
 
 const DEFAULT_LEGAL_PAGES: Record<string, LegalPage> = {

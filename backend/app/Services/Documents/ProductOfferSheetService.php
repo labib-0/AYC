@@ -73,6 +73,7 @@ class ProductOfferSheetService
             $specsFingerprint,
             $product->cbm ?? '',
             $product->gross_weight ?? '',
+            $product->unit_weight_kg ?? '',
             $product->moq ?? '',
             $product->standard_price ?? '',
             $product->wholesale_price ?? '',
@@ -434,17 +435,71 @@ class ProductOfferSheetService
         $cleanOrderNumber = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $order->order_number);
         $targetFilename = "AYC_Offer_Sheet_{$cleanOrderNumber}.pdf";
 
-        if (empty($orderedProducts)) {
-            // Fallback to legacy Order Offer Sheet generation if products are detached
-            $offerDoc = $this->offerSheetService->generateForOrder($order, 'OFFER_SHEET');
-            $artifactService = app(CommercialPdfArtifactService::class);
-            return $artifactService->getOrGenerateForOrder($order, 'OFFER_SHEET', $offerDoc, false);
+        $orderDoc = $this->offerSheetService->generateForOrder($order, 'ORDER_SHEET');
+        // Render standalone Order Commercial & Shipping Summary page (items rendered only on summary when no product brochures exist)
+        $summaryPayload = $orderDoc;
+        if (!empty($orderedProducts)) {
+            $summaryPayload['summary_only_cover'] = true;
+            $summaryPayload['items'] = [];
         }
 
-        $mergedResult = $this->mergeProductsOfferSheets(array_values($orderedProducts));
-        $mergedResult['filename'] = $targetFilename;
+        $artifactService = app(CommercialPdfArtifactService::class);
+        $summaryDocType = empty($orderedProducts) ? 'OFFER_SHEET' : 'ORDER_SHEET_SUMMARY';
+        $summaryArtifact = $artifactService->getOrGenerateForOrder($order, $summaryDocType, $summaryPayload, false);
 
-        return $mergedResult;
+        if (empty($orderedProducts)) {
+            $summaryArtifact['filename'] = $targetFilename;
+            return $summaryArtifact;
+        }
+
+        $productList = array_values($orderedProducts);
+        $binaries = [$summaryArtifact['content']];
+        $hashes = [$summaryArtifact['hash']];
+        foreach ($productList as $p) {
+            $art = $this->getOrGenerate($p);
+            $binaries[] = $art['content'];
+            $hashes[] = $art['hash'];
+        }
+
+        $mergedFingerprint = hash('sha256', 'order_offer_sheet_' . implode('|', $hashes));
+        $cacheDir = "documents_cache/order_{$order->id}";
+        $cacheFile = "{$cacheDir}/ORDER_OFFER_SHEET_{$mergedFingerprint}.pdf";
+        $storageDisk = Storage::disk('local');
+
+        if ($storageDisk->exists($cacheFile)) {
+            $cachedContent = $storageDisk->get($cacheFile);
+            if ($this->isPdfValid($cachedContent)) {
+                return [
+                    'content' => $cachedContent,
+                    'is_hit' => true,
+                    'filename' => $targetFilename,
+                    'hash' => hash('sha256', $cachedContent),
+                    'filesize' => strlen($cachedContent),
+                    'document_number' => $orderDoc['doc_number'] ?? "ORD-{$cleanOrderNumber}",
+                ];
+            }
+        }
+
+        $mergedBinary = $this->pdfMergerService->merge($binaries);
+        $tempFile = "{$cacheFile}.tmp." . uniqid('', true);
+        $storageDisk->put($tempFile, $mergedBinary);
+        $fullTemp = $storageDisk->path($tempFile);
+        $fullTarget = $storageDisk->path($cacheFile);
+        $targetDir = dirname($fullTarget);
+        if (!is_dir($targetDir)) {
+            @mkdir($targetDir, 0775, true);
+        }
+        @rename($fullTemp, $fullTarget);
+        @chmod($fullTarget, 0664);
+
+        return [
+            'content' => $mergedBinary,
+            'is_hit' => false,
+            'filename' => $targetFilename,
+            'hash' => hash('sha256', $mergedBinary),
+            'filesize' => strlen($mergedBinary),
+            'document_number' => $orderDoc['doc_number'] ?? "ORD-{$cleanOrderNumber}",
+        ];
     }
 
     /**

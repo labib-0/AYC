@@ -1,22 +1,41 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { DollarSign, Package, ShieldCheck, Save, AlertCircle, Plane } from "lucide-react";
+import { DollarSign, Package, ShieldCheck, Save, AlertCircle, Plane, Scale, Calculator, Lock } from "lucide-react";
 import { mockStore } from "@/lib/mock-data/mock-store";
-import { shippingService } from "@/services/shipping.service";
+import { shippingService, type ShippingRatePreviewResponse } from "@/services/shipping.service";
 import { GoogleTagsManager } from "@/components/admin/homepage/GoogleTagsManager";
+import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { ADMIN_PERMISSIONS } from "@/lib/permissions";
+import { useSiteSettings } from "@/lib/SiteSettingsContext";
 
 export interface SystemPreferencesSettingsProps {
   onNotify: (message: string) => void;
 }
 
 export default function SystemPreferencesSettings({ onNotify }: SystemPreferencesSettingsProps) {
+  const { canAny, isSuperAdmin } = useAdminAuth();
+  const { refreshSettings } = useSiteSettings();
+  const canEditShippingRate = isSuperAdmin || canAny([ADMIN_PERMISSIONS.SHIPPING_RATE_MANAGE, ADMIN_PERMISSIONS.SETTINGS_EDIT]);
+
   const [defaultIncoterm, setDefaultIncoterm] = useState("FOB Dhaka");
   const [defaultCartonSpec, setDefaultCartonSpec] = useState("Standard 5-ply export master carton (60x40x30 cm)");
   const [defaultQualityStandard, setDefaultQualityStandard] = useState("AQL 2.5 Major");
   const [defaultPaginationSize, setDefaultPaginationSize] = useState(20);
   const [aramexEnabled, setAramexEnabled] = useState(false);
   const [togglingAramex, setTogglingAramex] = useState(false);
+
+  // Weight-Based Shipping Rate (USD/kg) state — persisted exclusively to backend DB
+  const [ratePerKgUsd, setRatePerKgUsd] = useState<string>("12.00");
+  const [weightShippingEnabled, setWeightShippingEnabled] = useState<boolean>(true);
+  const [loadingShippingSettings, setLoadingShippingSettings] = useState<boolean>(true);
+  const [savingShippingRate, setSavingShippingRate] = useState<boolean>(false);
+  const [sandboxWeightKg, setSandboxWeightKg] = useState<string>("45");
+  const [sandboxQuantity, setSandboxQuantity] = useState<string>("232");
+  const [sandboxGoodsValue, setSandboxGoodsValue] = useState<string>("324.80");
+  const [sandboxPreview, setSandboxPreview] = useState<ShippingRatePreviewResponse | null>(null);
+  const [sandboxLoading, setSandboxLoading] = useState<boolean>(false);
+
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,18 +46,111 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
     setDefaultQualityStandard(data.defaultQualityStandard || "AQL 2.5 Major");
     setDefaultPaginationSize(data.defaultPaginationSize || 20);
 
-    shippingService.getSettings().then((s) => {
-      setAramexEnabled(Boolean(s.aramex_enabled));
-    }).catch(() => {});
+    let mounted = true;
+    setLoadingShippingSettings(true);
+    shippingService
+      .getAdminSettings()
+      .catch(() => shippingService.getSettings())
+      .then((s) => {
+        if (!mounted) return;
+        setAramexEnabled(Boolean(s.aramex_enabled));
+        setRatePerKgUsd(Number(s.shipping_rate_per_kg_usd ?? 12.0).toFixed(2));
+        setWeightShippingEnabled(s.weight_shipping_enabled !== false);
+      })
+      .catch((err: any) => {
+        if (mounted) {
+          setError(err?.message || "Failed to load shipping configuration from backend.");
+        }
+      })
+      .finally(() => {
+        if (mounted) setLoadingShippingSettings(false);
+      });
+
+    return () => {
+      mounted = false;
+    };
   }, []);
 
+  const handleSaveWeightShippingSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEditShippingRate) return;
+    setError(null);
+
+    const numericRate = Number(ratePerKgUsd);
+    if (!Number.isFinite(numericRate) || numericRate < 0 || numericRate > 10000) {
+      setError("Shipping rate per kg must be a valid USD amount between $0.00 and $10,000.00.");
+      return;
+    }
+
+    setSavingShippingRate(true);
+    try {
+      const res = await shippingService.updateAdminSettings({
+        shipping_rate_per_kg_usd: Math.round(numericRate * 100) / 100,
+        weight_shipping_enabled: weightShippingEnabled,
+      });
+      setRatePerKgUsd(Number(res.shipping_rate_per_kg_usd ?? numericRate).toFixed(2));
+      setWeightShippingEnabled(res.weight_shipping_enabled !== false);
+      await refreshSettings().catch(() => {});
+      onNotify(
+        `Weight-based shipping rate updated to $${Number(res.shipping_rate_per_kg_usd ?? numericRate).toFixed(2)}/kg (${
+          res.weight_shipping_enabled !== false ? "Enabled" : "Disabled"
+        }).`
+      );
+    } catch (err: any) {
+      setError(err?.message || "Failed to update weight-based shipping settings.");
+    } finally {
+      setSavingShippingRate(false);
+    }
+  };
+
+  const handlePreviewSandbox = async () => {
+    setError(null);
+    const weight = Math.max(0, Number(sandboxWeightKg) || 0);
+    const rate = Math.max(0, Number(ratePerKgUsd) || 0);
+    const qty = Math.max(0, Math.round(Number(sandboxQuantity) || 0));
+    const goods = Math.max(0, Number(sandboxGoodsValue) || 0);
+
+    setSandboxLoading(true);
+    try {
+      const preview = await shippingService.previewShippingRate({
+        weight_kg: weight,
+        rate_per_kg_usd: rate,
+        quantity: qty,
+        goods_value: goods,
+      });
+      setSandboxPreview(preview);
+    } catch (err: any) {
+      // Fallback inline math strictly for display when sandbox preview is throttled/offline
+      const shippingCost = Math.round(weight * rate * 100) / 100;
+      const totalPayable = Math.round((goods + shippingCost) * 100) / 100;
+      setSandboxPreview({
+        weight_kg: weight,
+        rate_per_kg_usd: rate,
+        shipping_cost: shippingCost,
+        quantity: qty,
+        shipping_per_piece: qty > 0 ? Math.round((shippingCost / qty) * 100) / 100 : null,
+        goods_value: goods,
+        total_payable: totalPayable,
+        effective_unit_price_with_shipping: qty > 0 ? Math.round((totalPayable / qty) * 100) / 100 : null,
+        currency: "USD",
+      });
+      if (err?.status === 403) {
+        setError(err?.message || "Preview requires shipping rate management permission.");
+      }
+    } finally {
+      setSandboxLoading(false);
+    }
+  };
+
   const handleToggleAramex = async () => {
+    if (!canEditShippingRate) return;
     setTogglingAramex(true);
     setError(null);
     try {
       const nextState = !aramexEnabled;
       const res = await shippingService.updateAdminSettings({ aramex_enabled: nextState });
       setAramexEnabled(Boolean(res.aramex_enabled));
+      await refreshSettings().catch(() => {});
       onNotify(`Aramex shipping ${res.aramex_enabled ? "enabled" : "disabled"} successfully.`);
     } catch (err: any) {
       setError(err?.message || "Failed to update Aramex shipping setting.");
@@ -76,6 +188,213 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
         </div>
       )}
 
+      {/* Weight-Based Shipping Rate (Door-to-Door USD/kg) Administration Card */}
+      <form
+        onSubmit={handleSaveWeightShippingSettings}
+        className="p-6 bg-card border border-border/80 rounded-2xl shadow-xs space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-border/60 pb-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              <Scale size={16} />
+            </div>
+            <div className="min-w-0">
+              <h3 className="text-sm font-bold text-foreground">
+                Weight-Based Shipping Rate (Door-to-Door USD/kg)
+              </h3>
+              <p className="text-xs text-muted-foreground">
+                Configure the authoritative global per-kilogram air freight rate applied to Door-to-Door wholesale orders.
+              </p>
+            </div>
+          </div>
+          <span
+            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border self-start sm:self-auto shrink-0 ${
+              weightShippingEnabled
+                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+            }`}
+          >
+            <span>
+              {loadingShippingSettings
+                ? "Loading..."
+                : weightShippingEnabled
+                ? `Active · $${Number(ratePerKgUsd || 0).toFixed(2)}/kg`
+                : "Door-to-Door Disabled"}
+            </span>
+          </span>
+        </div>
+
+        {!canEditShippingRate && (
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs flex items-center gap-2">
+            <Lock size={14} className="shrink-0" />
+            <span>
+              View-only mode. Modifying shipping rates requires <code className="font-mono font-semibold">shipping.rate.manage</code> or{" "}
+              <code className="font-mono font-semibold">settings.edit</code> permission.
+            </span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="shipping-rate-per-kg-usd"
+              className="text-xs font-semibold text-foreground block"
+            >
+              Global Per-Kilogram Shipping Rate (USD / kg)
+            </label>
+            <div className="relative flex items-center">
+              <span className="absolute left-3.5 text-xs font-bold text-muted-foreground">$</span>
+              <input
+                id="shipping-rate-per-kg-usd"
+                type="number"
+                step="0.01"
+                min="0"
+                max="10000"
+                value={ratePerKgUsd}
+                disabled={!canEditShippingRate || loadingShippingSettings || savingShippingRate}
+                onChange={(e) => setRatePerKgUsd(e.target.value)}
+                className="w-full pl-7 pr-16 py-2.5 bg-secondary/40 border border-border rounded-xl text-sm font-mono font-bold text-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 disabled:opacity-60"
+              />
+              <span className="absolute right-3.5 text-[11px] font-bold uppercase text-muted-foreground">
+                USD / kg
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Changes apply exclusively to future estimates and new checkouts. Existing placed orders keep their recorded rate and totals.
+            </p>
+          </div>
+
+          <div className="p-4 rounded-xl bg-secondary/30 border border-border/70 flex flex-col justify-between gap-3">
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-foreground">
+                  Enable Door-to-Door Weight Shipping
+                </span>
+                <button
+                  type="button"
+                  disabled={!canEditShippingRate || loadingShippingSettings || savingShippingRate}
+                  onClick={() => setWeightShippingEnabled((prev) => !prev)}
+                  className={`px-3 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer disabled:opacity-50 ${
+                    weightShippingEnabled
+                      ? "bg-emerald-600 text-white"
+                      : "bg-secondary text-muted-foreground border border-border"
+                  }`}
+                >
+                  {weightShippingEnabled ? "Enabled [ ON ]" : "Disabled [ OFF ]"}
+                </button>
+              </div>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                When enabled, product pages and checkout default to Door-to-Door weight-based shipping whenever product weights are configured. FOB and Discuss Directly remain available at $0.00 shipping.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Interactive Rate Simulator Sandbox */}
+        <div className="p-4 rounded-xl bg-secondary/20 border border-border/70 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Calculator size={14} className="text-primary" />
+              <span className="text-xs font-bold uppercase tracking-wider text-foreground">
+                Rate Simulation Sandbox
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handlePreviewSandbox}
+              disabled={sandboxLoading}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary/80 border border-border text-xs font-semibold text-foreground cursor-pointer transition-colors"
+            >
+              {sandboxLoading ? "Calculating..." : "Calculate Preview"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                Total Shipment Weight (kg)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={sandboxWeightKg}
+                onChange={(e) => setSandboxWeightKg(e.target.value)}
+                className="w-full px-3 py-1.5 bg-card border border-border rounded-lg text-xs font-mono text-foreground"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                Total Quantity (pcs)
+              </label>
+              <input
+                type="number"
+                step="1"
+                min="1"
+                value={sandboxQuantity}
+                onChange={(e) => setSandboxQuantity(e.target.value)}
+                className="w-full px-3 py-1.5 bg-card border border-border rounded-lg text-xs font-mono text-foreground"
+              />
+            </div>
+            <div>
+              <label className="text-[11px] font-semibold text-muted-foreground block mb-1">
+                Goods Subtotal (USD)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={sandboxGoodsValue}
+                onChange={(e) => setSandboxGoodsValue(e.target.value)}
+                className="w-full px-3 py-1.5 bg-card border border-border rounded-lg text-xs font-mono text-foreground"
+              />
+            </div>
+          </div>
+
+          {(() => {
+            const w = Math.max(0, Number(sandboxWeightKg) || 0);
+            const r = Math.max(0, Number(ratePerKgUsd) || 0);
+            const q = Math.max(0, Math.round(Number(sandboxQuantity) || 0));
+            const g = Math.max(0, Number(sandboxGoodsValue) || 0);
+            const liveShip = sandboxPreview ? sandboxPreview.shipping_cost : Math.round(w * r * 100) / 100;
+            const liveTotal = sandboxPreview ? sandboxPreview.total_payable : Math.round((g + liveShip) * 100) / 100;
+            const livePerPc = q > 0 ? Math.round((liveShip / q) * 100) / 100 : 0;
+            const liveEffUnit = q > 0 ? Math.round((liveTotal / q) * 100) / 100 : 0;
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-xs">
+                <div className="p-2.5 rounded-lg bg-card border border-border/60">
+                  <span className="text-[10px] uppercase text-muted-foreground block">Est. Shipping Fee</span>
+                  <span className="font-mono font-bold text-foreground">${liveShip.toFixed(2)}</span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-card border border-border/60">
+                  <span className="text-[10px] uppercase text-muted-foreground block">Shipping / Piece</span>
+                  <span className="font-mono font-bold text-foreground">${livePerPc.toFixed(2)}/pc</span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-card border border-border/60">
+                  <span className="text-[10px] uppercase text-muted-foreground block">Landed / Piece</span>
+                  <span className="font-mono font-bold text-foreground">${liveEffUnit.toFixed(2)}/pc</span>
+                </div>
+                <div className="p-2.5 rounded-lg bg-primary/10 border border-primary/20">
+                  <span className="text-[10px] uppercase text-primary block font-semibold">Total Payable</span>
+                  <span className="font-mono font-bold text-primary">${liveTotal.toFixed(2)}</span>
+                </div>
+              </div>
+            );
+          })()}
+        </div>
+
+        <div className="pt-2 border-t border-border/60 flex items-center justify-end">
+          <button
+            type="submit"
+            disabled={!canEditShippingRate || loadingShippingSettings || savingShippingRate}
+            className="inline-flex items-center gap-2 px-5 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 disabled:opacity-50 transition-all cursor-pointer shadow-sm"
+          >
+            <Save size={14} />
+            <span>{savingShippingRate ? "Saving Rate..." : "Save Shipping Rate"}</span>
+          </button>
+        </div>
+      </form>
+
       {/* Shipping Method Administration Card */}
       <div className="p-6 bg-card border border-border/80 rounded-2xl shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-border/60 pb-3">
@@ -110,15 +429,15 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
               </span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              When disabled, international buyers can only checkout using &quot;Discuss Directly&quot;. Aramex is rendered as unavailable and non-selectable in checkout.
+              When disabled, buyers choose between Door-to-Door weight-based shipping (${Number(ratePerKgUsd || 12).toFixed(2)}/kg), FOB, or Discuss Directly. Aramex is displayed as Coming Soon / unavailable when disabled.
             </p>
           </div>
           <div className="shrink-0 flex items-center gap-3 w-full sm:w-auto">
             <button
               type="button"
               onClick={handleToggleAramex}
-              disabled={togglingAramex}
-              className={`w-full sm:w-auto justify-center px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
+              disabled={!canEditShippingRate || togglingAramex}
+              className={`w-full sm:w-auto justify-center px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 disabled:opacity-50 ${
                 aramexEnabled
                   ? "bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs"
                   : "bg-secondary text-foreground hover:bg-secondary/80 border border-border/80"

@@ -56,8 +56,8 @@ class ShippingQuoteTest extends TestCase
             'carton_width' => 40,
             'carton_height' => 30,
             'dimension_unit' => 'cm',
-            'gross_weight' => 88.0,
-            'net_weight' => 80.0,
+            'gross_weight' => 22.0, // per carton (4 cartons * 22.0 = 88.0 kg total)
+            'net_weight' => 20.0,   // per carton (4 cartons * 20.0 = 80.0 kg total)
             'weight_unit' => 'kg',
             'notes' => '4 Master Export Cartons',
             'is_active' => true,
