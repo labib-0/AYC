@@ -239,10 +239,11 @@ Every non-GET write route (`POST`, `PUT`, `PATCH`, `DELETE`) inspected across `b
 | `DELETE` | `/api/v1/admin/rbac/roles/{id}` | `App\Http\Controllers\Api\V1\Admin\RbacController@destroyRole` | `—` | *(Empty body / path param or state trigger)* |
 | `PUT` | `/api/v1/admin/rbac/roles/{id}/permissions` | `App\Http\Controllers\Api\V1\Admin\RbacController@syncRolePermissions` | `—` | `permission_slugs`: `['required', 'array']`; `permission_slugs.*`: `['string', Rule::exists('permissions', 'slug')]` |
 
-### 6.7 Admin Orders, Fulfillment, Payments & Refunds (`/admin/orders`) (`16` routes)
+### 6.7 Admin Orders, Fulfillment, Payments & Refunds (`/admin/orders`) (`17` routes)
 
 | Methods | URI | Controller Action | FormRequest | Request Body / Query Rules |
 |:---|:---|:---|:---|:---|
+| `PATCH` | `/api/v1/admin/orders/{id}/carrier` | `App\Http\Controllers\Api\V1\Admin\OrderController@updateCarrier` | `—` | `carrier`: `['required', 'string', 'in:Aramex,UPS,Other']`; `custom_carrier_name`: `['nullable', 'string', 'max:100']`; `tracking_number`: `['nullable', 'string', 'max:100']`; `note`: `['nullable', 'string', 'max:500']` |
 | `POST` | `/api/v1/admin/orders/{id}/emails/{dispatchId}/retry` | `App\Http\Controllers\Api\V1\Admin\OrderController@retryEmailDispatch` | `—` | *(Empty body / path param or state trigger)* |
 | `PATCH` | `/api/v1/admin/orders/{id}/fulfillment` | `App\Http\Controllers\Api\V1\Admin\OrderController@updateFulfillment` | `—` | `fulfillment_status`: `['required', 'string', 'in:unfulfilled,partial,fulfilled,shipped,delivered']`; `tracking_number`: `['nullable', 'string', 'max:100']`; `carrier`: `['nullable', 'string', 'max:100']`; `note`: `['nullable', 'string', 'max:500']` |
 | `POST` | `/api/v1/admin/orders/{id}/handover` | `App\Http\Controllers\Api\V1\Admin\OrderController@handover` | `—` | `note`: `['nullable', 'string', 'max:500']` |

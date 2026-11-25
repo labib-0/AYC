@@ -11,6 +11,7 @@ interface ProductShippingSectionProps {
   onChange: (profiles: ShippingPackageProfile[]) => void;
   unitWeightKg?: number | null;
   onUnitWeightKgChange?: (value: number | null) => void;
+  errors?: Record<string, string>;
 }
 
 export default function ProductShippingSection({
@@ -19,6 +20,7 @@ export default function ProductShippingSection({
   onChange,
   unitWeightKg,
   onUnitWeightKgChange,
+  errors = {},
 }: ProductShippingSectionProps) {
   // Always work with one authoritative shipping profile
   const profile: ShippingPackageProfile = profiles[0] || {
@@ -158,8 +160,13 @@ export default function ProductShippingSection({
           )}
         </div>
         <p className="text-[11px] text-muted-foreground leading-relaxed">
-          Supports up to 6 decimals (e.g. <code className="font-mono">0.193966</code> kg for 45 kg / 232 pcs). Leave blank to derive automatically from the Carton Details below; products without either weight cannot use Door-to-Door shipping.
+          Supports up to 6 decimals (e.g. <code className="font-mono">0.193966</code> kg for 45 kg / 232 pcs). Leave blank to derive automatically from the Carton Details below; products without either weight cannot be published or use Door-to-Door shipping.
         </p>
+        {(errors.shipping_weight || errors.unit_weight_kg) && (
+          <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+            {errors.shipping_weight || errors.unit_weight_kg}
+          </p>
+        )}
       </div>
 
       <div className="p-4 rounded-xl bg-secondary/30 border border-border/70 space-y-4">
@@ -224,8 +231,15 @@ export default function ProductShippingSection({
                 if (e.key === "." || e.key === ",") e.preventDefault();
               }}
               placeholder=""
-              className="w-full h-10 px-3.5 rounded-xl border border-border bg-card text-xs font-medium text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/40"
+              className={`w-full h-10 px-3.5 rounded-xl border bg-card text-xs font-medium text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/40 ${
+                errors.carton_count ? "border-red-500" : "border-border"
+              }`}
             />
+            {errors.carton_count && (
+              <p className="text-[11px] font-semibold text-red-600 dark:text-red-400 mt-1">
+                {errors.carton_count}
+              </p>
+            )}
           </div>
         </div>
 

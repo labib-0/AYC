@@ -34,7 +34,7 @@ export interface CheckoutDraftState {
   expiresAt: number;
   destination: CheckoutDestinationDraft | null;
   selectedAddressId?: string | number | null;
-  shippingMode: "door_to_door" | "fob" | "aramex" | "manual";
+  shippingMode: "door_to_door" | "manual";
   transportMethod: "air" | "sea" | "land";
   shippingServiceType: string;
   specialInstructions: string;
@@ -107,6 +107,9 @@ export function getCheckoutDraft(): CheckoutDraftState | null {
       clearCheckoutDraft();
       return null;
     }
+
+    const rawMode = String((parsed as any).shippingMode || "door_to_door");
+    parsed.shippingMode = rawMode === "manual" || rawMode === "discuss_directly" ? "manual" : "door_to_door";
 
     return parsed;
   } catch {

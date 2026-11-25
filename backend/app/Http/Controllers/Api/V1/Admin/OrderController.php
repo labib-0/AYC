@@ -1677,6 +1677,80 @@ class OrderController extends ApiController
     }
 
     /**
+     * PATCH /api/v1/admin/orders/{id}/carrier
+     * Assign or confirm internal fulfillment carrier (e.g. Aramex, UPS, or export forwarder)
+     * and optional tracking number for operational fulfillment without altering order pricing totals.
+     */
+    public function updateCarrier(Request $request, int|string $id): JsonResponse
+    {
+        $order = Order::where(function ($q) use ($id) {
+            if (is_numeric($id)) {
+                $q->where('id', (int) $id);
+            } else {
+                $q->where('order_number', $id);
+            }
+        })->firstOrFail();
+
+        $validated = $request->validate([
+            'carrier' => ['required', 'string', 'max:100'],
+            'tracking_number' => ['nullable', 'string', 'max:100'],
+            'notes' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $admin = $request->user();
+        $carrierName = trim($validated['carrier']);
+        $previousCarrier = $order->carrier;
+
+        DB::transaction(function () use ($order, $carrierName, $validated, $admin, $previousCarrier) {
+            $locked = Order::where('id', $order->id)->lockForUpdate()->firstOrFail();
+            $snapshot = is_array($locked->shipping_snapshot)
+                ? $locked->shipping_snapshot
+                : (json_decode((string) $locked->shipping_snapshot, true) ?: []);
+
+            $snapshot['carrier'] = $carrierName;
+            $snapshot['carrier_assigned_at'] = now()->toIso8601String();
+            $snapshot['carrier_assigned_by'] = $admin?->id;
+            if (!empty($validated['notes'])) {
+                $snapshot['carrier_notes'] = trim($validated['notes']);
+            }
+
+            $updates = [
+                'carrier' => $carrierName,
+                'shipping_snapshot' => $snapshot,
+            ];
+            if (array_key_exists('tracking_number', $validated) && $validated['tracking_number'] !== null) {
+                $trimmedTracking = trim($validated['tracking_number']);
+                $updates['tracking_number'] = $trimmedTracking !== '' ? $trimmedTracking : null;
+            }
+
+            $locked->update($updates);
+
+            \App\Models\OrderStatusEvent::create([
+                'order_id' => $locked->id,
+                'user_id' => $admin?->id,
+                'event_type' => 'carrier_assigned',
+                'message' => "Internal fulfillment carrier assigned: {$carrierName}"
+                    . (!empty($updates['tracking_number']) ? " (Tracking: {$updates['tracking_number']})" : '')
+                    . (!empty($validated['notes']) ? " — " . trim($validated['notes']) : ''),
+            ]);
+
+            ActivityLogger::log('order.carrier_updated', $locked, [
+                'previous_carrier' => $previousCarrier,
+                'new_carrier' => $carrierName,
+                'tracking_number' => $updates['tracking_number'] ?? $locked->tracking_number,
+            ]);
+        });
+
+        $freshOrder = $order->fresh(['items', 'user', 'payments', 'statusEvents']);
+
+        return $this->success([
+            'order' => new OrderResource($freshOrder),
+            'carrier' => $freshOrder->carrier,
+            'tracking_number' => $freshOrder->tracking_number,
+        ], "Fulfillment carrier updated to {$carrierName}.");
+    }
+
+    /**
      * POST /api/v1/admin/orders/{id}/emails/{dispatchId}/retry
      * Admin retry for a failed or stuck email notification.
      */

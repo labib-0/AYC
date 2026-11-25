@@ -101,6 +101,19 @@ class ProductOfferSheetLifecycleTest extends TestCase
             'status' => 'published',
         ]);
 
+        \App\Models\ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 100,
+            'carton_count' => 2,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 15.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
+
         $initialFingerprint = $this->offerSheetService->computeFingerprint($product);
 
         // Simulate existing ready record

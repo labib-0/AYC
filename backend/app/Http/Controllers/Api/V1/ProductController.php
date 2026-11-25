@@ -23,6 +23,7 @@ use Illuminate\Validation\Rule;
 
 use App\Services\Catalog\AdminProductMetricsService;
 use App\Services\Catalog\ProductCatalogOrderingService;
+use App\Services\Catalog\ProductPackagingValidationService;
 
 class ProductController extends ApiController
 {
@@ -1299,6 +1300,10 @@ class ProductController extends ApiController
         }
 
         // Validate Shipping Package Profiles before transaction if provided
+        if ($request->has('shippingPackageProfiles') && !$request->has('shipping_package_profiles')) {
+            $request->merge(['shipping_package_profiles' => $request->input('shippingPackageProfiles')]);
+        }
+        $hasProductWeight = isset($productData['unit_weight_kg']) && (float) $productData['unit_weight_kg'] > 0;
         $shippingProfiles = null;
         if ($request->has('shipping_package_profiles') && is_array($request->input('shipping_package_profiles'))) {
             $shippingProfiles = array_map(function ($p) use ($moq) {
@@ -1309,9 +1314,26 @@ class ProductController extends ApiController
             }, $request->input('shipping_package_profiles'));
 
             try {
-                PackageCalculatorService::validateProfilesList($shippingProfiles);
+                // Allow nullable gross_weight here so ProductPackagingValidationService::evaluate() returns
+                // structured field-level errors if shipping weight is missing across both product & profile.
+                PackageCalculatorService::validateProfilesList($shippingProfiles, $hasProductWeight || $isPublished);
             } catch (\InvalidArgumentException $e) {
                 return $this->error($e->getMessage(), 422);
+            }
+        }
+
+        if ($isPublished) {
+            $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
+                new Product(),
+                $productData,
+                $shippingProfiles ?? []
+            );
+            if (!$packagingEval['valid']) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $packagingEval['message'],
+                    'errors' => $packagingEval['errors'],
+                ], 422);
             }
         }
 
@@ -1333,7 +1355,8 @@ class ProductController extends ApiController
                 $productData['sort_order'] = ((int) Product::max('sort_order')) + 1;
             }
 
-            $product = Product::create($productData);
+            $product = new Product($productData);
+            $product->save();
 
             // Rule C: Newly published products automatically occupy the first unpinned position
             if ($product->status === 'published') {
@@ -1554,13 +1577,18 @@ class ProductController extends ApiController
                         'carton_width' => (float) ($p['carton_width'] ?? 0),
                         'carton_height' => (float) ($p['carton_height'] ?? 0),
                         'dimension_unit' => strtolower(trim($p['dimension_unit'] ?? 'cm')),
-                        'gross_weight' => (float) ($p['gross_weight'] ?? 0),
+                        'gross_weight' => (isset($p['gross_weight']) && $p['gross_weight'] !== '' && $p['gross_weight'] !== null) ? (float) $p['gross_weight'] : null,
                         'net_weight' => isset($p['net_weight']) && $p['net_weight'] !== null ? (float) $p['net_weight'] : null,
                         'weight_unit' => strtolower(trim($p['weight_unit'] ?? 'kg')),
                         'notes' => $p['notes'] ?? null,
                         'is_active' => $p['is_active'] ?? true,
                     ]);
                 }
+            }
+
+            if ($product->status === 'published') {
+                $product->load('shippingPackageProfiles');
+                app(ProductPackagingValidationService::class)->ensureCanPublish($product);
             }
 
             return $product;
@@ -2154,6 +2182,16 @@ class ProductController extends ApiController
         }
 
         // Pre-validate pricing tiers and shipping package profiles prior to transactional persistence
+        if ($request->has('shippingPackageProfiles') && !$request->has('shipping_package_profiles')) {
+            $request->merge(['shipping_package_profiles' => $request->input('shippingPackageProfiles')]);
+        }
+
+        $effectiveUnitWeight = array_key_exists('unit_weight_kg', $productData)
+            ? $productData['unit_weight_kg']
+            : $product->unit_weight_kg;
+        $hasProductWeight = ($effectiveUnitWeight !== null && (float) $effectiveUnitWeight > 0)
+            || ($product->weight_grams !== null && (int) $product->weight_grams > 0);
+
         $validatedShippingProfiles = null;
         if ($request->has('shipping_package_profiles') && is_array($request->input('shipping_package_profiles'))) {
             $shippingProfiles = array_map(function ($p) use ($effectiveMoq) {
@@ -2164,11 +2202,28 @@ class ProductController extends ApiController
             }, $request->input('shipping_package_profiles'));
 
             try {
-                PackageCalculatorService::validateProfilesList($shippingProfiles);
+                // Allow nullable gross_weight here so ProductPackagingValidationService::evaluate() returns
+                // structured field-level errors if shipping weight is missing across both product & profile.
+                PackageCalculatorService::validateProfilesList($shippingProfiles, $hasProductWeight || $effectiveStatus === 'published');
             } catch (\InvalidArgumentException $e) {
                 return $this->error($e->getMessage(), 422);
             }
             $validatedShippingProfiles = $shippingProfiles;
+        }
+
+        if ($effectiveStatus === 'published') {
+            $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
+                $product,
+                $productData,
+                $validatedShippingProfiles
+            );
+            if (!$packagingEval['valid']) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => $packagingEval['message'],
+                    'errors' => $packagingEval['errors'],
+                ], 422);
+            }
         }
 
         if ($request->has('pricing_tiers') && is_array($request->input('pricing_tiers'))) {
@@ -2534,13 +2589,18 @@ class ProductController extends ApiController
                                 'carton_width' => (float) ($p['carton_width'] ?? 0),
                                 'carton_height' => (float) ($p['carton_height'] ?? 0),
                                 'dimension_unit' => strtolower(trim($p['dimension_unit'] ?? 'cm')),
-                                'gross_weight' => (float) ($p['gross_weight'] ?? 0),
+                                'gross_weight' => (isset($p['gross_weight']) && $p['gross_weight'] !== '' && $p['gross_weight'] !== null) ? (float) $p['gross_weight'] : null,
                                 'net_weight' => isset($p['net_weight']) && $p['net_weight'] !== null ? (float) $p['net_weight'] : null,
                                 'weight_unit' => strtolower(trim($p['weight_unit'] ?? 'kg')),
                                 'notes' => $p['notes'] ?? null,
                                 'is_active' => $p['is_active'] ?? true,
                             ]);
                         }
+                    }
+
+                    if ($product->status === 'published') {
+                        $product->load('shippingPackageProfiles');
+                        app(ProductPackagingValidationService::class)->ensureCanPublish($product);
                     }
                 });
                 break;
@@ -2793,12 +2853,17 @@ class ProductController extends ApiController
             }
         }
 
+        $demotedOnRestore = false;
         try {
-            DB::transaction(function () use ($product, $restoredSlug, $restoredSku, $restoredProductId) {
+            DB::transaction(function () use ($product, $restoredSlug, $restoredSku, $restoredProductId, &$demotedOnRestore) {
                 $product->slug = $restoredSlug;
                 $product->sku = $restoredSku;
                 if ($restoredProductId) {
                     $product->product_id = $restoredProductId;
+                }
+                if ($product->status === 'published' && !app(ProductPackagingValidationService::class)->isComplete($product)) {
+                    $product->status = 'draft';
+                    $demotedOnRestore = true;
                 }
                 $product->saveQuietly();
                 $product->restore();
@@ -2808,10 +2873,15 @@ class ProductController extends ApiController
                     'name' => $product->name,
                     'sku' => $product->sku,
                     'slug' => $product->slug,
+                    'demoted_to_draft_incomplete_packaging' => $demotedOnRestore,
                 ]);
             });
 
-            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants'])), 'Product restored successfully');
+            $restoreMessage = $demotedOnRestore
+                ? 'Product restored in draft status because mandatory packaging configuration is incomplete.'
+                : 'Product restored successfully';
+
+            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants', 'shippingPackageProfiles'])), $restoreMessage);
         } catch (\Exception $e) {
             Log::error('Product restoration error: ' . $e->getMessage(), [
                 'product_id' => $product->id,

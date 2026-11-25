@@ -9,7 +9,6 @@ import { useSiteSettings } from "@/lib/SiteSettingsContext";
 import { createOrder, OrderRecord } from "@/lib/services/orders";
 import {
   shippingService,
-  ShippingQuoteOption,
   ShipmentSpecs,
   type WeightBasedQuoteSummary,
 } from "@/services/shipping.service";
@@ -78,7 +77,6 @@ import {
   Pencil,
   Info,
   Tag,
-  Ship,
 } from "lucide-react";
 
 interface CheckoutModalProps {
@@ -86,7 +84,7 @@ interface CheckoutModalProps {
   onClose: () => void;
 }
 
-type ShippingMode = "door_to_door" | "fob" | "manual" | "aramex";
+type ShippingMode = "door_to_door" | "manual";
 type TransportMethod = "air" | "sea" | "land";
 type ServiceType = "door_to_door" | "door_to_port" | "port_to_door" | "port_to_port";
 
@@ -295,7 +293,6 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
   const { settings: siteSettings } = useSiteSettings();
   const [shippingMode, setShippingMode] = useState<ShippingMode>("door_to_door");
-  const [aramexEnabled, setAramexEnabled] = useState<boolean>(false);
   const [weightShippingRate, setWeightShippingRate] = useState<number>(
     Number(siteSettings?.shipping?.rate_per_kg_usd ?? DEFAULT_SHIPPING_RATE_PER_KG_USD)
   );
@@ -304,10 +301,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   );
   const [weightQuoteSummary, setWeightQuoteSummary] = useState<WeightBasedQuoteSummary | null>(null);
   const [weightQuoteError, setWeightQuoteError] = useState<string | null>(null);
-  const [aramexQuote, setAramexQuote] = useState<ShippingQuoteOption | null>(null);
   const [shipmentSpecs, setShipmentSpecs] = useState<ShipmentSpecs | null>(null);
-  const [aramexLoading, setAramexLoading] = useState(false);
-  const [aramexError, setAramexError] = useState<string | null>(null);
 
   const [isGeneratingOfferSheets, setIsGeneratingOfferSheets] = useState(false);
   const [offerSheetError, setOfferSheetError] = useState<string | null>(null);
@@ -686,29 +680,30 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     }
   }, [isOpen]);
 
-  // Close the address sheet without saving
+  // Close the address sheet manually (strictly via top-right X button when not saving)
   const handleCloseAddressSheet = useCallback(() => {
+    if (addressFormSaving) return;
     setAddressFormMode(null);
     setAddressFormTarget(null);
     setAddressFormError("");
     setDuplicateExistingAddress(null);
-  }, []);
+  }, [addressFormSaving]);
 
-  // Handle keyboard accessibility (Escape to close modal or address sheet)
+  // Handle keyboard accessibility (Escape closes main checkout modal only when address modal is inactive;
+  // pressing Escape must NOT dismiss the Add New Address modal)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         if (addressFormMode !== null) {
-          handleCloseAddressSheet();
-        } else {
-          onClose();
+          return;
         }
+        onClose();
       }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, addressFormMode, onClose, handleCloseAddressSheet]);
+  }, [isOpen, addressFormMode, onClose]);
 
   // Revalidate applied coupon when subtotal changes (e.g. cart quantity modified)
   const appliedCouponCode = appliedCoupon?.code;
@@ -932,30 +927,21 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     }
   };
 
-  // Synchronize dynamic shipping settings (weight-based USD/kg rate, enable flag, Aramex)
+  // Synchronize dynamic shipping settings (weight-based USD/kg rate, enable flag)
   useEffect(() => {
     if (!isOpen) return;
     shippingService.getSettings().then((settings) => {
-      const aEnabled = Boolean(settings.aramex_enabled);
       const wEnabled = settings.weight_shipping_enabled !== false;
       const wRate = Number(settings.shipping_rate_per_kg_usd ?? DEFAULT_SHIPPING_RATE_PER_KG_USD);
-      setAramexEnabled(aEnabled);
       setWeightShippingEnabled(wEnabled);
       setWeightShippingRate(Number.isFinite(wRate) && wRate >= 0 ? wRate : DEFAULT_SHIPPING_RATE_PER_KG_USD);
-      if (!aEnabled && shippingMode === "aramex") {
-        setShippingMode("door_to_door");
-      }
-    }).catch(() => {
-      setAramexEnabled(false);
-    });
-  }, [isOpen, shippingMode]);
+    }).catch(() => {});
+  }, [isOpen]);
 
-  // Calculate live checkout shipping quotes (Door-to-Door weight-based + optional Aramex)
-  const fetchAramexQuote = useCallback(async () => {
+  // Calculate live checkout shipping quotes (Door-to-Door weight-based & specs)
+  const fetchShippingQuote = useCallback(async () => {
     if (items.length === 0) return;
 
-    setAramexLoading(true);
-    setAramexError(null);
     setWeightQuoteError(null);
 
     try {
@@ -969,7 +955,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         city: city.trim() || undefined,
         postal_code: postalCode.trim() || undefined,
         address1: address.trim() || undefined,
-        shipping_mode: shippingMode === "aramex" ? "air" : "all",
+        shipping_mode: "all",
         delivery_mode: shippingMode === "manual" ? "discuss_directly" : shippingMode,
         discount_amount:
           appliedCoupon && appliedCoupon.validated_subtotal === subtotal
@@ -983,29 +969,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       if (response?.shipment_specs) {
         setShipmentSpecs(response.shipment_specs);
       }
-
-      if (shippingMode === "aramex") {
-        const airQuote = response?.quotes?.find((q) => q.mode === "air" && q.is_available);
-        if (airQuote) {
-          setAramexQuote(airQuote);
-        } else {
-          setAramexQuote(null);
-          setAramexError(
-            "Aramex shipping estimate unavailable for this destination. You may choose Door-to-Door, FOB, or Discuss Directly."
-          );
-        }
-      }
     } catch (err: any) {
-      if (shippingMode === "aramex") {
-        setAramexError(
-          err?.message || "Aramex shipping estimate unavailable right now."
-        );
-        setAramexQuote(null);
-      } else {
-        setWeightQuoteError(err?.message || null);
-      }
-    } finally {
-      setAramexLoading(false);
+      setWeightQuoteError(err?.message || null);
     }
   }, [items, country, city, postalCode, address, shippingMode, appliedCoupon, subtotal]);
 
@@ -1014,13 +979,13 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     debounceTimerRef.current = setTimeout(() => {
-      fetchAramexQuote();
+      fetchShippingQuote();
     }, 350);
 
     return () => {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     };
-  }, [isOpen, items, country, city, postalCode, shippingMode, fetchAramexQuote]);
+  }, [isOpen, items, country, city, postalCode, shippingMode, fetchShippingQuote]);
 
   // Backdrop outside-click handling (supports mouse and touch, distinguishes internal drag gestures)
   const backdropMouseDownRef = useRef(false);
@@ -1113,19 +1078,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     (!effectiveWeightEnabled
       ? "Door-to-Door weight-based shipping is currently disabled by administrator settings."
       : doorMissingProducts.length > 0
-      ? `Door-to-Door shipping is unavailable because product weight is not configured for: ${Array.from(new Set(doorMissingProducts)).join(", ")}. Please select FOB or Discuss Directly.`
+      ? `Door-to-Door shipping is unavailable because product weight is not configured for: ${Array.from(new Set(doorMissingProducts)).join(", ")}. Please select Discuss Directly.`
       : weightQuoteError);
 
-  const aramexShippingCost =
-    shippingMode === "aramex" && transportMethod === "air" && aramexQuote
-      ? aramexQuote.amount || 0
-      : 0;
   const activeShippingCost =
-    shippingMode === "door_to_door"
-      ? doorToDoorShippingCost
-      : shippingMode === "aramex"
-      ? aramexShippingCost
-      : 0;
+    shippingMode === "door_to_door" ? doorToDoorShippingCost : 0;
   const total = merchandiseAfterDiscount + activeShippingCost;
 
   // Apply Promo Code Handler
@@ -1227,16 +1184,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       }
     }
 
-    if (shippingMode === "aramex" && !aramexEnabled) {
-      notifyCheckoutError("Aramex Priority Air Express is currently unavailable. Please select Door-to-Door, FOB, or Discuss Directly to proceed.");
-      isSubmittingRef.current = false;
-      return;
-    }
-
     if (shippingMode === "door_to_door" && !doorToDoorAvailable) {
       notifyCheckoutError(
         doorUnavailableReason ||
-          "Door-to-Door weight-based shipping is unavailable for one or more selected items. Please choose FOB or Discuss Directly."
+          "Door-to-Door weight-based shipping is unavailable for one or more selected items. Please choose Discuss Directly."
       );
       isSubmittingRef.current = false;
       return;
@@ -1302,40 +1253,23 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
       if (shippingMode === "door_to_door") {
         shippingMethodTitle = "DOOR TO DOOR";
-        carrierTitle = "AYAAN CLOTHING Door-to-Door Air Freight";
-      } else if (shippingMode === "fob") {
-        shippingMethodTitle = "FOB (FREE ON BOARD)";
-        carrierTitle = "Buyer Designated Freight Forwarder (FOB)";
-      } else if (shippingMode === "manual") {
+        carrierTitle = "Aramex / UPS (Export Operations Assigned)";
+      } else {
         shippingMethodTitle = "Discuss Directly — Freight Arranged by Export Team";
         carrierTitle = "AYAAN CLOTHING Export Desk";
-      } else if (aramexQuote) {
-        shippingMethodTitle = `Aramex — ${aramexQuote.service_name}`;
-        carrierTitle = aramexQuote.carrier;
-      } else {
-        shippingMethodTitle = "Aramex — Priority Air";
-        carrierTitle = "Aramex Express";
       }
 
       const selectedCharge =
-        shippingMode === "door_to_door"
-          ? doorToDoorShippingCost
-          : shippingMode === "aramex"
-          ? aramexShippingCost
-          : 0;
+        shippingMode === "door_to_door" ? doorToDoorShippingCost : 0;
 
       // Consignee snapshot — authoritative weight & rate recomputed server-side
       const shippingSnapshot = {
         provider:
           shippingMode === "door_to_door"
             ? "ayaan_weight_shipping"
-            : shippingMode === "fob"
-            ? "fob_buyer_arranged"
-            : shippingMode === "aramex"
-            ? "aramex"
             : "ayaan_logistics",
         delivery_mode: deliveryMode,
-        mode: shippingMode === "fob" ? "fob" : shippingMode === "manual" ? "manual" : "air",
+        mode: shippingMode === "manual" ? "manual" : "air",
         shipping_method: shippingMethodTitle,
         carrier: carrierTitle,
         rate_per_kg_usd: shippingMode === "door_to_door" ? effectiveRatePerKg : null,
@@ -1344,17 +1278,17 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         quoted_shipping_charge: selectedCharge > 0 ? selectedCharge : null,
         currency: "USD",
         package_quantity: shipmentSpecs?.package_quantity || items.reduce((s, i) => s + i.quantity, 0),
-        carton_count: aramexQuote?.carton_count || shipmentSpecs?.carton_count || 1,
+        carton_count: shipmentSpecs?.carton_count || 1,
         carton_dimensions: shipmentSpecs?.carton_dimensions,
-        gross_weight: effectiveTotalWeightKg || aramexQuote?.gross_weight || shipmentSpecs?.gross_weight || undefined,
+        gross_weight: effectiveTotalWeightKg || shipmentSpecs?.gross_weight || undefined,
         net_weight: shipmentSpecs?.net_weight,
         weight_unit: "kg",
-        cbm: aramexQuote?.cbm || shipmentSpecs?.cbm,
+        cbm: shipmentSpecs?.cbm,
         total_cbm: shipmentSpecs?.total_cbm,
-        chargeable_weight: aramexQuote?.chargeable_weight ?? effectiveTotalWeightKg ?? undefined,
-        quote_reference_id: aramexQuote?.quote_id,
-        quoted_at: aramexQuote?.quoted_at,
-        is_provisional: shippingMode === "aramex" ? Boolean(aramexQuote?.is_provisional ?? true) : false,
+        chargeable_weight: effectiveTotalWeightKg ?? undefined,
+        quote_reference_id: undefined,
+        quoted_at: undefined,
+        is_provisional: false,
         port_of_loading: "Hazrat Shahjalal International Airport (DAC), Dhaka",
         service_type: deliveryMode,
         special_instructions: specialInstructions.trim() || undefined,
@@ -1362,8 +1296,6 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           specialInstructions.trim() ||
           (shippingMode === "manual"
             ? "Freight to be confirmed separately by AYAAN CLOTHING export team."
-            : shippingMode === "fob"
-            ? "FOB (Free On Board) — Buyer arranges designated freight forwarder."
             : undefined),
         destination: {
           name: dest.name,
@@ -1397,13 +1329,13 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         shippingMethod: shippingMethodTitle,
         carrier: carrierTitle,
         shippingCost: selectedCharge,
-        shippingQuoteId: shippingMode === "aramex" ? aramexQuote?.quote_id : undefined,
+        shippingQuoteId: undefined,
         shippingSnapshot,
         couponCode: finalCouponCode,
         promoCode: finalCouponCode,
         discountAmount: finalDiscountAmount,
         paymentMethod: "proforma_invoice",
-        transportMethod: shippingMode === "fob" ? "sea" : "air",
+        transportMethod: "air",
         shippingServiceType: deliveryMode,
         shippingDeliveryMode: deliveryMode,
         destinationPort: undefined,
@@ -1875,8 +1807,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     : null;
 
   const hasConfirmedShipping =
-    (shippingMode === "door_to_door" && doorToDoorAvailable) ||
-    (shippingMode === "aramex" && Boolean(aramexQuote) && aramexShippingCost > 0);
+    shippingMode === "door_to_door" && doorToDoorAvailable;
 
   return (
     <>
@@ -2175,10 +2106,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 <span>2. Shipping Service &amp; Transportation Method</span>
               </h3>
 
-              {/* Global Order Shipping Selector: Door-to-Door | FOB | Aramex | Discuss Directly */}
+              {/* Global Order Shipping Selector: Exactly Two Options (Door to Door | Discuss Directly) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
 
-                {/* Option 1 — DOOR TO DOOR (Weight-Based USD/kg) */}
+                {/* Option A — DOOR TO DOOR (Aramex / UPS Weight-Based USD/kg) */}
                 <button
                   type="button"
                   id="shipping-option-door-to-door"
@@ -2193,7 +2124,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10 cursor-pointer"
                   }`}
                 >
-                  <div className="w-full space-y-1">
+                  <div className="w-full space-y-1.5">
                     <div className="flex items-center justify-between w-full gap-2">
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Plane size={15} className={doorToDoorAvailable && shippingMode === "door_to_door" ? "text-foreground" : "text-muted-foreground"} />
@@ -2210,118 +2141,28 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       ) : null}
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-snug">
-                      {doorToDoorAvailable && effectiveTotalWeightKg !== null
-                        ? `${Number(effectiveTotalWeightKg.toFixed(4)).toLocaleString()} kg × $${effectiveRatePerKg.toFixed(2)}/kg air freight`
-                        : "Requires configured weight for every selected product"}
+                      Delivered to your destination through Aramex or UPS. Shipping charges are calculated based on the configured shipment weight.
                     </p>
                   </div>
-                  <div className="flex justify-end w-full mt-2 min-h-[20px] items-center">
+                  <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-2">
+                    <span className="text-[10px] text-muted-foreground font-mono truncate">
+                      {doorToDoorAvailable && effectiveTotalWeightKg !== null
+                        ? `${Number(effectiveTotalWeightKg.toFixed(4)).toLocaleString()} kg × $${effectiveRatePerKg.toFixed(2)}/kg`
+                        : "Configured weight required"}
+                    </span>
                     {doorToDoorAvailable ? (
-                      <span className="font-bold text-sm text-foreground font-mono">
+                      <span className="font-bold text-sm text-foreground font-mono shrink-0">
                         {formatPrice(doorToDoorShippingCost)} USD
                       </span>
                     ) : (
-                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
                         Unavailable
                       </span>
                     )}
                   </div>
                 </button>
 
-                {/* Option 2 — FOB (Free On Board) */}
-                <button
-                  type="button"
-                  id="shipping-option-fob"
-                  data-shipping-mode="fob"
-                  onClick={() => setShippingMode("fob")}
-                  className={`p-3.5 rounded-xl text-left transition-all cursor-pointer relative flex flex-col justify-between w-full min-w-0 h-full ${
-                    shippingMode === "fob"
-                      ? "border-2 border-foreground bg-secondary/30"
-                      : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10"
-                  }`}
-                >
-                  <div className="w-full space-y-1.5">
-                    <div className="flex items-center justify-between w-full gap-2">
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Ship size={15} className={shippingMode === "fob" ? "text-foreground" : "text-muted-foreground"} />
-                        <span className="font-bold text-xs uppercase tracking-wide text-foreground">
-                          FOB (FREE ON BOARD)
-                        </span>
-                      </div>
-                      {shippingMode === "fob" && <CheckCircle2 size={15} className="text-foreground shrink-0" />}
-                    </div>
-                    <p className="text-[11px] text-muted-foreground leading-snug">
-                      You arrange your own freight forwarder from Dhaka / Chattogram. AYAAN CLOTHING adds $0.00 shipping.
-                    </p>
-                  </div>
-                  <div className="flex justify-end w-full mt-2.5 min-h-[20px] items-center">
-                    <span className="font-bold text-xs text-foreground font-mono">$0.00 USD (FOB)</span>
-                  </div>
-                </button>
-
-                {/* Option 3 — ARAMEX */}
-                <button
-                  type="button"
-                  id="shipping-option-aramex"
-                  data-shipping-mode="aramex"
-                  disabled={!aramexEnabled}
-                  onClick={() => aramexEnabled && setShippingMode("aramex")}
-                  className={`p-3.5 rounded-xl text-left transition-all relative flex flex-col justify-between w-full min-w-0 h-full ${
-                    !aramexEnabled
-                      ? "border border-slate-200 dark:border-white/10 bg-slate-100/60 dark:bg-white/[0.02] text-slate-400 dark:text-slate-500 cursor-not-allowed select-none"
-                      : shippingMode === "aramex"
-                      ? "border-2 border-foreground bg-secondary/30 cursor-pointer"
-                      : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10 cursor-pointer"
-                  }`}
-                >
-                  <div className="w-full space-y-1">
-                    <div className="flex items-center justify-between w-full gap-2">
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <Plane size={15} className={aramexEnabled && shippingMode === "aramex" ? "text-foreground" : "text-slate-400 dark:text-slate-500"} />
-                        <span className={`font-bold text-xs uppercase tracking-wide ${
-                          aramexEnabled && shippingMode === "aramex" ? "text-foreground" : "text-slate-400 dark:text-slate-500"
-                        }`}>
-                          ARAMEX
-                        </span>
-                      </div>
-                      {!aramexEnabled ? (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-white/10 text-slate-500 dark:text-slate-400 shrink-0">
-                          Currently Unavailable
-                        </span>
-                      ) : shippingMode === "aramex" && (
-                        <CheckCircle2 size={15} className="text-foreground shrink-0" />
-                      )}
-                    </div>
-                  </div>
-
-                  {aramexEnabled && (
-                    <div className="flex justify-end w-full mt-2 min-h-[20px] items-center">
-                      {shippingMode === "aramex" && aramexLoading ? (
-                        <span className="text-[11px] text-foreground font-semibold flex items-center gap-1">
-                          <RefreshCw size={11} className="animate-spin" /> Calculating...
-                        </span>
-                      ) : shippingMode === "aramex" && aramexError ? (
-                        <span className="text-[11px] text-muted-foreground text-right">
-                          Est. on order{" "}
-                          <span
-                            onClick={(e) => { e.stopPropagation(); fetchAramexQuote(); }}
-                            className="underline cursor-pointer"
-                          >
-                            Retry
-                          </span>
-                        </span>
-                      ) : aramexQuote ? (
-                        <span className="font-bold text-sm text-foreground font-mono">
-                          {formatPrice(aramexQuote.amount || 0)} USD
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-muted-foreground">Est. on confirmation</span>
-                      )}
-                    </div>
-                  )}
-                </button>
-
-                {/* Option 4 — DISCUSS DIRECTLY */}
+                {/* Option B — DISCUSS DIRECTLY */}
                 <button
                   type="button"
                   id="shipping-option-manual"
@@ -2375,13 +2216,6 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setShippingMode("fob")}
-                        className="px-2.5 py-1 rounded-lg bg-card border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
-                      >
-                        Select FOB
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => setShippingMode("manual")}
                         className="px-2.5 py-1 rounded-lg bg-card border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
                       >
@@ -2405,20 +2239,6 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     <span className="font-mono font-bold text-foreground">
                       {formatPrice(doorToDoorShippingCost)} USD
                     </span>
-                  </div>
-                </div>
-              )}
-
-              {/* Aramex shipment specs summary (when quote calculated) */}
-              {shippingMode === "aramex" && shipmentSpecs && (
-                <div className="py-2 px-3 rounded-lg border border-border/60 bg-secondary/10 font-sans">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="text-foreground font-medium flex items-center gap-2">
-                      <Package size={14} className="text-muted-foreground" />
-                      <span>
-                        {totalItemQuantity} pcs · {shipmentSpecs.carton_count} cartons · {shipmentSpecs.gross_weight} kg · {shipmentSpecs.total_cbm} CBM
-                      </span>
-                    </div>
                   </div>
                 </div>
               )}
@@ -2586,17 +2406,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <span>
                     {shippingMode === "door_to_door"
                       ? "Door-to-Door Weight Shipping"
-                      : shippingMode === "fob"
-                      ? "FOB Shipping"
                       : "Shipping & Freight"}
                   </span>
                   {shippingMode === "door_to_door" && doorToDoorAvailable && effectiveTotalWeightKg !== null ? (
                     <span className="block text-[11px] text-muted-foreground/80 font-normal">
                       {Number(effectiveTotalWeightKg.toFixed(4)).toLocaleString()} kg × ${effectiveRatePerKg.toFixed(2)}/kg
-                    </span>
-                  ) : shippingMode === "fob" ? (
-                    <span className="block text-[11px] text-muted-foreground/75 font-normal">
-                      Buyer arranges freight forwarder ($0.00 AYC fee)
                     </span>
                   ) : !hasConfirmedShipping ? (
                     <span className="block text-[11px] text-muted-foreground/75 font-normal">
@@ -2608,10 +2422,6 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   {hasConfirmedShipping ? (
                     <span className="text-foreground font-semibold font-mono text-sm">
                       {formatPrice(activeShippingCost)} USD
-                    </span>
-                  ) : shippingMode === "fob" ? (
-                    <span className="text-foreground font-semibold font-mono text-sm">
-                      $0.00 USD
                     </span>
                   ) : (
                     <span className="text-amber-600 dark:text-amber-400 font-semibold text-xs">
@@ -2696,38 +2506,40 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         <div
           data-testid="address-sheet-overlay"
           className="fixed inset-0 z-[240] flex items-end sm:items-center justify-center p-0 sm:p-4 md:p-6 animate-in fade-in duration-200"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !addressFormSaving) {
-              handleCloseAddressSheet();
-            }
-          }}
+          onMouseDown={(e) => e.stopPropagation()}
+          onTouchStart={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
         >
-          {/* Backdrop — clicking closes sheet without saving */}
+          {/* Backdrop — purely visual; clicking outside/backdrop must NOT dismiss Add New Address modal */}
           <div
             data-testid="address-sheet-backdrop"
-            className="fixed inset-0 bg-ink/40 backdrop-blur-xs transition-opacity cursor-pointer"
-            onClick={() => {
-              if (!addressFormSaving) {
-                handleCloseAddressSheet();
-              }
-            }}
+            className="fixed inset-0 bg-ink/40 backdrop-blur-xs transition-opacity"
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
+            onClick={(e) => e.stopPropagation()}
             aria-hidden="true"
           />
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="address-modal-heading"
+            data-testid="address-sheet-dialog"
             className="relative z-10 bg-card border border-border/80 w-full max-w-xl rounded-t-2xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in slide-in-from-bottom-4 sm:zoom-in-95 duration-200"
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
               {/* Sheet header */}
-              <div className="flex items-center justify-between px-5 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-border">
-                <div className="flex items-center gap-2.5">
-                  <div className={`p-2 rounded-xl ${addressFormMode === "edit" ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" : "bg-primary/10 text-primary"}`}>
+              <div className="flex items-center justify-between px-5 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-border gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className={`p-2 rounded-xl shrink-0 ${addressFormMode === "edit" ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" : "bg-primary/10 text-primary"}`}>
                     {addressFormMode === "edit" ? <Pencil size={16} /> : <Plus size={16} />}
                   </div>
-                  <div>
-                    <h3 className="text-sm sm:text-base font-bold text-foreground">
+                  <div className="min-w-0">
+                    <h3 id="address-modal-heading" className="text-sm sm:text-base font-bold text-foreground">
                       {addressFormMode === "edit" ? "Edit Address" : "Add New Address"}
                     </h3>
-                    <p className="text-[11px] sm:text-xs text-muted-foreground">
+                    <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
                       {addressFormMode === "edit"
                         ? `Editing: ${addressFormTarget?.label || addressFormTarget?.name || "Address"}`
                         : "New consignee shipping address"}
@@ -2736,9 +2548,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 </div>
                 <button
                   type="button"
+                  id="btn-close-address-modal"
                   aria-label="Close address form"
+                  disabled={addressFormSaving}
                   onClick={handleCloseAddressSheet}
-                  className="p-2 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                  className="p-2 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                 >
                   <X size={18} />
                 </button>
@@ -2817,12 +2631,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                         }
                   }
                   onSubmit={handleSaveAddress}
-                  onCancel={handleCloseAddressSheet}
                   existingAddresses={savedAddresses}
                   editAddressId={addressFormTarget?.id}
                   isSubmitting={addressFormSaving}
                   submitLabel={addressFormMode === "edit" ? "Save Changes" : "Save & Use This Address"}
-                  cancelLabel="Cancel"
                   showSaveToBookCheckbox={false}
                 />
               </div>

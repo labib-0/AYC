@@ -2,12 +2,28 @@ import { calculateMockShippingQuote } from "@/lib/mock-data/mock-shipping";
 import { isFrontendOnly } from "@/lib/frontend-mode";
 import { apiClient } from "@/services/api-client";
 
+export interface PackagingDefaults {
+  default_carton_length_cm: number;
+  default_carton_width_cm: number;
+  default_carton_height_cm: number;
+  default_carton_dimension_unit: "cm" | "in" | string;
+  carton_length?: number;
+  carton_width?: number;
+  carton_height?: number;
+  dimension_unit?: string;
+}
+
 export interface ShippingSettings {
   aramex_enabled: boolean;
   is_aramex_enabled?: boolean;
   aramex_status?: string;
   shipping_rate_per_kg_usd: number;
   weight_shipping_enabled: boolean;
+  default_carton_length_cm?: number;
+  default_carton_width_cm?: number;
+  default_carton_height_cm?: number;
+  default_carton_dimension_unit?: string;
+  packaging_defaults?: PackagingDefaults;
   currency?: string;
   unit?: string;
 }
@@ -64,7 +80,6 @@ export interface WeightBasedQuoteSummary {
   items: WeightBasedQuoteItem[];
   modes: {
     door_to_door: WeightBasedModeOption;
-    fob: WeightBasedModeOption;
     discuss_directly: WeightBasedModeOption;
   };
 }
@@ -190,6 +205,20 @@ const DEFAULT_SHIPPING_SETTINGS: ShippingSettings = {
   aramex_status: "Coming Soon",
   shipping_rate_per_kg_usd: 12.0,
   weight_shipping_enabled: true,
+  default_carton_length_cm: 60,
+  default_carton_width_cm: 40,
+  default_carton_height_cm: 30,
+  default_carton_dimension_unit: "cm",
+  packaging_defaults: {
+    default_carton_length_cm: 60,
+    default_carton_width_cm: 40,
+    default_carton_height_cm: 30,
+    default_carton_dimension_unit: "cm",
+    carton_length: 60,
+    carton_width: 40,
+    carton_height: 30,
+    dimension_unit: "cm",
+  },
   currency: "USD",
   unit: "kg",
 };

@@ -161,8 +161,7 @@ class WeightBasedShippingSystemTest extends TestCase
             ->assertJsonPath('weight_based.modes.door_to_door.total_payable', 864.8)
             ->assertJsonPath('weight_based.modes.door_to_door.shipping_per_piece', 2.33)
             ->assertJsonPath('weight_based.modes.door_to_door.effective_unit_price_with_shipping', 3.73)
-            ->assertJsonPath('weight_based.modes.fob.shipping_cost', 0)
-            ->assertJsonPath('weight_based.modes.fob.total_payable', 324.8)
+            ->assertJsonMissingPath('weight_based.modes.fob')
             ->assertJsonPath('weight_based.modes.discuss_directly.shipping_cost', 0)
             ->assertJsonPath('weight_based.modes.discuss_directly.total_payable', 324.8);
 
@@ -203,7 +202,7 @@ class WeightBasedShippingSystemTest extends TestCase
             'weight_grams' => null,
         ]);
 
-        // 1. Quote shows door_to_door unavailable naming the missing product
+        // 1. Quote shows door_to_door unavailable naming the missing product and exposes only door_to_door + discuss_directly
         $quoteRes = $this->postJson('/api/v1/shipping/quote', [
             'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
             'country_code' => 'GB',
@@ -211,7 +210,7 @@ class WeightBasedShippingSystemTest extends TestCase
         $quoteRes->assertStatus(200)
             ->assertJsonPath('weight_based.has_missing_weights', true)
             ->assertJsonPath('weight_based.modes.door_to_door.available', false)
-            ->assertJsonPath('weight_based.modes.fob.available', true)
+            ->assertJsonMissingPath('weight_based.modes.fob')
             ->assertJsonPath('weight_based.modes.discuss_directly.available', true);
         $this->assertStringContainsString('No Weight Linen Trouser', (string) $quoteRes->json('weight_based.modes.door_to_door.error_message'));
 
@@ -229,7 +228,7 @@ class WeightBasedShippingSystemTest extends TestCase
         ]);
         $failRes->assertStatus(422);
 
-        // 3. Submitting FOB succeeds at $0.00 shipping
+        // 3. Customer checkout rejects FOB and Aramex modes
         $fobRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'Buyer One',
@@ -241,11 +240,20 @@ class WeightBasedShippingSystemTest extends TestCase
             'payment_method' => 'proforma_invoice',
             'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
         ]);
-        $fobRes->assertStatus(201)
-            ->assertJsonPath('data.shipping_delivery_mode', 'fob')
-            ->assertJsonPath('data.shipping_cost', 0)
-            ->assertJsonPath('data.shipping_included_in_payable', false)
-            ->assertJsonPath('data.total_amount', 150);
+        $fobRes->assertStatus(422);
+
+        $aramexRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
+            'email' => $this->customer->email,
+            'shipping_name' => 'Buyer One',
+            'shipping_address1' => '100 Downing St',
+            'shipping_city' => 'London',
+            'shipping_postal_code' => 'SW1A 2AA',
+            'shipping_country_code' => 'GB',
+            'shipping_delivery_mode' => 'aramex',
+            'payment_method' => 'proforma_invoice',
+            'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
+        ]);
+        $aramexRes->assertStatus(422);
 
         // 4. Submitting Discuss Directly succeeds at $0.00 shipping
         $discussRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [

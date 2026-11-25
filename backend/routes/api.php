@@ -619,6 +619,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:order.update_status');
         Route::patch('/orders/{id}/shipping-quote', [AdminOrderController::class, 'updateShippingQuote'])
             ->middleware('permission:order.shipping.update');
+        Route::patch('/orders/{id}/carrier', [AdminOrderController::class, 'updateCarrier'])
+            ->middleware('permission:order.shipping.update|order.update_fulfillment');
         Route::post('/orders/{id}/payment-proof', [OrderController::class, 'uploadPaymentProof']);
         Route::post('/orders/{id}/payment-proof/review', [AdminOrderController::class, 'reviewPaymentProof'])
             ->middleware('permission:payment.receipt.verify');

@@ -39,6 +39,7 @@ class Product extends Model
 
     public const DEFAULT_PACKAGE_ASSORTMENT_MESSAGE = 'Each package includes a mixed assortment of all available colours and sizes. All listed colours and sizes will be included in the package. Quantity may vary by colour and size due to original surplus stock availability.';
 
+
     protected $fillable = [
         'brand_id',
         'supplier_id',
@@ -273,6 +274,8 @@ class Product extends Model
             } elseif ($product->isDirty('featured_sort_order') && !$product->isDirty('pinned_order')) {
                 $product->pinned_order = (int) $product->featured_sort_order;
             }
+
+
         });
 
         static::saved(function (Product $product) {
@@ -1365,13 +1368,17 @@ class Product extends Model
             $profile->weight_unit ?: 'kg'
         );
         $cartonCount = max(1, (int) $profile->carton_count);
-        $grossPerCartonRaw = (float) $profile->gross_weight;
-        $totalGrossRaw = round($grossPerCartonRaw * $cartonCount, 2);
-        $totalGrossKg = \App\Services\Shipping\PackageCalculatorService::convertWeightToKg(
-            $grossPerCartonRaw * $cartonCount,
-            $weightUnit,
-            6
-        );
+        $grossPerCartonRaw = $profile->gross_weight !== null ? (float) $profile->gross_weight : 0.0;
+        $totalGrossRaw = $grossPerCartonRaw > 0
+            ? round($grossPerCartonRaw * $cartonCount, 2)
+            : ($this->unit_weight_kg !== null ? round((float) $this->unit_weight_kg * $quantity, 2) : 0.0);
+        $totalGrossKg = $grossPerCartonRaw > 0
+            ? \App\Services\Shipping\PackageCalculatorService::convertWeightToKg(
+                $grossPerCartonRaw * $cartonCount,
+                $weightUnit,
+                6
+            )
+            : ($this->unit_weight_kg !== null ? round((float) $this->unit_weight_kg * $quantity, 6) : 0.0);
         $grossPerCartonKg = \App\Services\Shipping\PackageCalculatorService::convertWeightToKg(
             $grossPerCartonRaw,
             $weightUnit,

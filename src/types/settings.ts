@@ -85,6 +85,22 @@ export interface PublicSiteSettings {
     aramex_enabled: boolean;
     currency: string;
     unit: string;
+    default_carton_length_cm?: number;
+    default_carton_width_cm?: number;
+    default_carton_height_cm?: number;
+    default_carton_dimension_unit?: "cm" | "in";
+    packaging_defaults?: {
+      default_carton_length_cm: number;
+      default_carton_width_cm: number;
+      default_carton_height_cm: number;
+      default_carton_dimension_unit: "cm" | "in";
+    };
+  };
+  packaging_defaults?: {
+    default_carton_length_cm: number;
+    default_carton_width_cm: number;
+    default_carton_height_cm: number;
+    default_carton_dimension_unit: "cm" | "in";
   };
 }
 

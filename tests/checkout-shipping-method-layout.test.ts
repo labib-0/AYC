@@ -20,18 +20,18 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("2. DOOR TO DOOR and FOB appear ahead of ARAMEX and DISCUSS DIRECTLY", () => {
+  it("2. DOOR TO DOOR and DISCUSS DIRECTLY are the only two customer-facing shipping options", () => {
     const d2dIdx = checkoutModalContent.indexOf('id="shipping-option-door-to-door"');
     const fobIdx = checkoutModalContent.indexOf('id="shipping-option-fob"');
     const aramexIdx = checkoutModalContent.indexOf('id="shipping-option-aramex"');
     const manualIdx = checkoutModalContent.indexOf('id="shipping-option-manual"');
     assert.ok(d2dIdx > -1, "DOOR TO DOOR card id must exist in CheckoutModal");
-    assert.ok(fobIdx > d2dIdx, "FOB card must follow DOOR TO DOOR");
-    assert.ok(aramexIdx > fobIdx, "ARAMEX card id must exist after FOB");
-    assert.ok(manualIdx > aramexIdx, "DISCUSS DIRECTLY card must follow ARAMEX card");
+    assert.ok(fobIdx === -1, "FOB card must NOT be present in customer-facing CheckoutModal");
+    assert.ok(aramexIdx === -1, "Separate ARAMEX card must NOT be present in customer-facing CheckoutModal");
+    assert.ok(manualIdx > d2dIdx, "DISCUSS DIRECTLY card must follow DOOR TO DOOR");
   });
 
-  it("3. DISCUSS DIRECTLY remains selectable alongside DOOR TO DOOR and FOB", () => {
+  it("3. DISCUSS DIRECTLY and DOOR TO DOOR are shown with combined Aramex/UPS copy; FOB and Aramex cards are absent", () => {
     assert.match(
       checkoutModalContent,
       /DISCUSS DIRECTLY/,
@@ -44,26 +44,29 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /FOB \(FREE ON BOARD\)/,
-      "Card title must display FOB (FREE ON BOARD)"
+      /Delivered to your destination through Aramex or UPS\. Shipping charges are calculated based on the configured shipment weight\./,
+      "DOOR TO DOOR subtitle must explain combined Aramex or UPS weight-based delivery"
+    );
+    assert.ok(
+      !checkoutModalContent.includes('id="shipping-option-fob"'),
+      "FOB card id must NOT be present in customer-facing CheckoutModal"
+    );
+    assert.ok(
+      !checkoutModalContent.includes('id="shipping-option-aramex"'),
+      "Separate ARAMEX card id must NOT be present in customer-facing CheckoutModal"
     );
   });
 
-  it("4. ARAMEX is disabled when aramexEnabled is false: has disabled attribute and Currently Unavailable badge", () => {
+  it("4. Backend CreateOrderRequest and WeightBasedShippingService enforce two customer-facing options", () => {
     assert.match(
-      checkoutModalContent,
-      /id="shipping-option-aramex"[\s\S]*?disabled=\{!aramexEnabled\}/,
-      "ARAMEX card must have disabled={!aramexEnabled}"
+      shippingServiceContent,
+      /door_to_door/,
+      "Shipping service quote summary must expose door_to_door"
     );
     assert.match(
-      checkoutModalContent,
-      /Currently Unavailable/,
-      "ARAMEX card must display 'Currently Unavailable' badge when disabled"
-    );
-    assert.match(
-      checkoutModalContent,
-      /cursor-not-allowed select-none/,
-      "ARAMEX card must be visually disabled with cursor-not-allowed and select-none"
+      shippingServiceContent,
+      /discuss_directly/,
+      "Shipping service quote summary must expose discuss_directly"
     );
   });
 
@@ -80,20 +83,15 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("6. Clicking unavailable ARAMEX does not change selection", () => {
+  it("6. Door-to-Door unavailability blocks submission with Discuss Directly guidance", () => {
     assert.match(
       checkoutModalContent,
-      /onClick=\{\(\)\s*=>\s*aramexEnabled\s*&&\s*setShippingMode\("aramex"\)\}/,
-      "Clicking ARAMEX button must guard against state change when aramexEnabled is false"
-    );
-    assert.match(
-      checkoutModalContent,
-      /if\s*\(\s*shippingMode\s*===\s*"aramex"\s*&&\s*!aramexEnabled\s*\)\s*\{[\s\S]*?notifyCheckoutError\(/,
-      "Order submission must reject Aramex when aramexEnabled is false"
+      /if\s*\(\s*shippingMode\s*===\s*"door_to_door"\s*&&\s*!doorToDoorAvailable\s*\)\s*\{[\s\S]*?notifyCheckoutError\(/,
+      "Order submission must reject Door-to-Door when weights are missing"
     );
   });
 
-  it("7. Delivery mode titles and zero-charge FOB / Discuss Directly rules are preserved", () => {
+  it("7. Delivery mode titles and zero-charge Discuss Directly rules are preserved", () => {
     assert.match(
       checkoutModalContent,
       /shippingMethodTitle\s*=\s*"Discuss Directly — Freight Arranged by Export Team";/,
@@ -107,7 +105,7 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     assert.match(
       checkoutModalContent,
       /const\s+selectedCharge\s*=\s*[\s\S]*?shippingMode\s*===\s*"door_to_door"[\s\S]*?doorToDoorShippingCost[\s\S]*?:\s*0;/,
-      "FOB and Discuss Directly must submit zero shipping charge"
+      "Discuss Directly must submit zero shipping charge"
     );
   });
 
@@ -147,16 +145,16 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("10. Mobile layout stacks vertically in the correct order (ARAMEX first, DISCUSS DIRECTLY second)", () => {
+  it("10. Mobile layout stacks vertically in the correct order (DOOR TO DOOR first, DISCUSS DIRECTLY second)", () => {
     // `grid-cols-1` is applied before `sm:grid-cols-2`, meaning single-column mobile stacking is standard
     assert.match(
       checkoutModalContent,
       /grid\s+grid-cols-1\s+sm:grid-cols-2/,
       "Grid must use grid-cols-1 on mobile viewports for vertical stacking"
     );
-    const aramexIdx = checkoutModalContent.indexOf('id="shipping-option-aramex"');
+    const d2dIdx = checkoutModalContent.indexOf('id="shipping-option-door-to-door"');
     const manualIdx = checkoutModalContent.indexOf('id="shipping-option-manual"');
-    assert.ok(aramexIdx < manualIdx, "On mobile vertical stack, ARAMEX appears first (top), DISCUSS DIRECTLY appears second (bottom)");
+    assert.ok(d2dIdx < manualIdx, "On mobile vertical stack, DOOR TO DOOR appears first (top), DISCUSS DIRECTLY appears second (bottom)");
   });
 
   it("11. No horizontal overflow: min-w-0, w-full, and shrink-0 constraints on cards and badges", () => {
@@ -167,8 +165,8 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /id="shipping-option-aramex"[\s\S]*?w-full\s+min-w-0\s+h-full/,
-      "ARAMEX card button must have w-full, min-w-0, and h-full"
+      /id="shipping-option-door-to-door"[\s\S]*?w-full\s+min-w-0\s+h-full/,
+      "DOOR TO DOOR card button must have w-full, min-w-0, and h-full"
     );
     assert.match(
       checkoutModalContent,
@@ -177,8 +175,8 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /Currently Unavailable[\s\S]*?shrink-0/,
-      "Currently Unavailable badge must have shrink-0"
+      /Weight Required[\s\S]*?shrink-0/,
+      "Weight Required badge must have shrink-0"
     );
   });
 

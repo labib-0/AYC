@@ -172,6 +172,24 @@ export interface B2BProductInput {
   weight_grams?: number | null;
   effectiveUnitWeightKg?: number | null;
   effective_unit_weight_kg?: number | null;
+  isPackagingComplete?: boolean;
+  is_packaging_complete?: boolean;
+  packagingMissingFields?: string[];
+  packaging_missing_fields?: string[];
+  packagingSummary?: {
+    has_weight?: boolean;
+    has_carton_count?: boolean;
+    has_dimensions?: boolean;
+    carton_count?: number | null;
+    unit_weight_kg?: number | null;
+  } | null;
+  packaging_summary?: {
+    has_weight?: boolean;
+    has_carton_count?: boolean;
+    has_dimensions?: boolean;
+    carton_count?: number | null;
+    unit_weight_kg?: number | null;
+  } | null;
   isPackageAssortment?: boolean;
   fullStockQuantity?: number;
   seoTitle?: string;
