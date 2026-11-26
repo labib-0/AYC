@@ -616,9 +616,58 @@ Following explicit repository-owner authorization for a controlled direct SSH de
 - **Real Headless Chrome Verification (`tests/browser-pdp-shipping-method-cards.test.ts`):**
   - **PASS** across Desktop (`1280x900`) & Mobile (`375x812`): verified HTTP `200` on `/brands/aramex.svg` and `/brands/ups.svg`, preserved vector aspect ratios, white/dark-bordered selected vs neutral unselected states, zero courier logos on FOB card, `ArrowLeft` keyboard switching, `GB` country override recalculation (`$1.90/pc`), conditional single-card Door-only (`$0.00032/pc`) & FOB-only (`$1.25/pc`) views, and zero horizontal overflow on mobile.
 
-### GitHub SHA & Production Deployment Gate Status
-- **Implementation Commit SHA:** `0e3a47b8108c179d9dd8d6b9116b55a593a421ba` (`feat/pdp-shipping-method-cards-logos`, merged to canonical `ayaanclproject26-max/ayaan` `main`).
-- **Production Deployment Status:** **Blocked on authorized CI/CD gates (not bypassed):**
-  1. GitHub repository variable `ENABLE_PRODUCTION_DEPLOYMENT` is `false`.
-  2. GitHub Actions account billing/runner restriction fails automated validation & deploy workflows in ~`3s`.
-  3. Live VPS (`ayaan-vps`) remains on the previously verified PR `#71` release `release_20261126_170051_4ae427a` (`4ae427ae94e8d1e540334d79b36c35f746ecfa39`); therefore live production PDP verification of these new selector cards & `/brands/{aramex,ups}.svg` logos awaits GitHub Actions billing resolution and repository-owner authorization (`ENABLE_PRODUCTION_DEPLOYMENT=true`).
+### GitHub SHA & Production Deployment Gate Status (At PR #73 Merge)
+- **Implementation Commit SHA:** `0e3a47b8108c179d9dd8d6b9116b55a593a421ba` (`feat/pdp-shipping-method-cards-logos`, merged to canonical `ayaanclproject26-max/ayaan` `main` via PR `#73` at `704781c6c32b8b00f2cc0e1d360aae15d00b5913`).
+- **Automated CI Gate Status:** GitHub repository variable `ENABLE_PRODUCTION_DEPLOYMENT` remains `false`, and GitHub Actions run `45870094989` failed in `1–2s` due to the account billing/spending limit restriction.
+
+---
+
+## 14. Direct Hostinger VPS SSH Production Deployment & Live Verification (PR #73 — `2026-11-26`)
+
+Following explicit repository-owner authorization for a direct Hostinger VPS SSH deployment via `scripts/deploy-production.sh` (without modifying `ENABLE_PRODUCTION_DEPLOYMENT=false` or bypassing GitHub Actions billing status), PR `#73` was deployed atomically to `ayaan-vps` (`srv2010990`).
+
+### Deployment, Rollback & Backup Summary
+- **Deployed GitHub Commit SHA:** `704781c6c32b8b00f2cc0e1d360aae15d00b5913` (`origin/main`, PR `#73`)
+- **Previous Production Commit SHA (Rollback Ready):** `4ae427ae94e8d1e540334d79b36c35f746ecfa39` (`PREVIOUS_RELEASE` = `release_20261126_170051_4ae427a`, preserved on disk under `/var/www/ayaan/releases/`)
+- **New VPS Active Release ID:** `release_20261126_175114_704781c` (`/var/www/ayaan/current -> /var/www/ayaan/releases/release_20261126_175114_704781c`, `RELEASE_METADATA.json` verified `frontend_sha === backend_sha === commit_sha === 704781c6c32b8b00f2cc0e1d360aae15d00b5913`)
+- **Fresh Pre-Deployment PostgreSQL Backup (`ayaan_production`):**
+  - **Path:** `/var/backups/ayaan_pre_pr73_20261126_174958.dump` (`chmod 600`)
+  - **Size:** `956,241` bytes
+  - **SHA-256:** `1508af0db607d2c4424669837bb96cdb29967e2db05c51a0780ab1df54e4f0c9`
+  - **`pg_restore --list` Count:** `726` entries verified cleanly
+- **Migrations & Persistent Links:** `php artisan migrate:status --pending` reported `No pending migrations`. Shared `.env.local`, `.env.production`, `backend/.env`, and `backend/storage` symlinks verified intact and byte-for-byte unaltered.
+- **Deployment Command & Gate Output:**
+  - `bash /var/www/ayaan/scripts/deploy-production.sh --execute --commit 704781c6c32b8b00f2cc0e1d360aae15d00b5913 --branch main --expected-checksum 24e9afaba31ae226f5e8a8929455084b8531fe1845a2eb37ccd8cb0b1e3623f8` (preceded by passing `--dry-run` preflight).
+  - Passed all 5 post-deployment Release Gates (`verify-deployment-release-gate.mjs`): `42/42` unique static chunks returned HTTP `200`, `14242` chunk scripts verified ready.
+- **PM2 & Supervisor Runtime Status:**
+  - PM2 `ayaan-customer`: PID `2692825`, `online`
+  - PM2 `ayaan-admin`: PID `2692850`, `online`
+  - Supervisor `ayaan-worker`: gracefully drained PID `2688221` -> started PID `2692898`, `RUNNING`
+  - PHP-FPM 8.4 OPcache & Nginx reloaded cleanly; no recent Laravel errors in `/var/www/ayaan/shared/storage/logs/laravel.log`.
+
+### Local Release Verification on `704781c6`
+- `npx tsc --noEmit`: **0 errors**
+- Targeted ESLint (`ProductShippingEstimator.tsx` & new shipping card test files): **0 errors**
+- `tests/pdp-shipping-method-cards-and-carrier-logos.test.ts`: **5 / 5 passed**
+- `tests/product-page-shipping-estimator-redesign.test.ts`: **PASS**
+- `tests/pdp-shipping-estimator-header-sync-and-combobox.test.ts`: **6 / 6 passed**
+- `tests/shipping-precision-conditional-availability.test.ts`: **5 / 5 passed**
+- `tests/product-specific-shipping-pricing.test.ts`: **6 / 6 passed**
+- `node --test tests/deploy-production-script.test.mjs`: **75 / 75 passed**
+- `npm run build`: **0 errors (`exit 0`)**
+- `tests/browser-pdp-shipping-method-cards.test.ts`: **PASS**
+
+### Live Production Verification (`https://ayaanclothing.com`)
+- **Health Endpoint (`GET https://ayaanclothing.com/api/v1/health`):** HTTP `200`, `status: "ok"`, `commit_sha: "704781c6c32b8b00f2cc0e1d360aae15d00b5913"`, `release_id: "release_20261126_175114_704781c"`, `services: { database: "ok", cache: "ok", queue: "ok" }`, `database: "ok"`, `redis: "ok"`.
+- **Aramex & UPS SVG Asset Verification:**
+  - `GET https://ayaanclothing.com/brands/aramex.svg`: `HTTP/1.1 200 OK`, `Content-Type: image/svg+xml`, SHA-256 `88ef4f1c3826958077fbb060ef045320a77843c57bd2176fc82f0e4a38b70753` (rendered ratio `6.145` matching natural `6.122`).
+  - `GET https://ayaanclothing.com/brands/ups.svg`: `HTTP/1.1 200 OK`, `Content-Type: image/svg+xml`, SHA-256 `3b07d40f0cadfc766b26b0bb282cf37ad7af87c132883e5dae5777d9cb9baa65` (rendered ratio `0.842` matching natural `0.839`).
+- **Live Headless Chrome UI & Behavioral Verification (isolated temporary fixture immediately purged after verification; `qa_tokens: 0`, `qa_products: 0`, `orders_count: 4` preserved):**
+  - *Cards & Styling:* Desktop (`1280x900`) rendered `DOOR TO DOOR` and `FOB` side by side with equal dimensions (`widthDiff: 0.016px`, `heightDiff: 0px`), white `rgb(255, 255, 255)` background & `2px` dark border on selected card vs warm neutral `1px` border on unselected card, exact descriptions (`"Delivered to your destination by Aramex or UPS."` / `"International shipping arranged by buyer."`), both carrier SVGs on Door-to-Door, and `0` logos inside FOB.
+  - *Header Country Sync, Precision & Cart Isolation:* Manual header preference `GB` populated the estimator to `United Kingdom (GB)` (`$0.00000125` D2D / `$0.55` FOB); `ArrowLeft` keyboard toggle switched back to Door-to-Door; searching `USA` (`US`) resolved `$0.00032/pc` D2D; adding to Cart and changing browsing country afterward to `GB` preserved the saved `US · ($0.00032/pc)` cart item unchanged on `/cart`.
+  - *Mobile (`375x812`):* Stacked full-width cards (`317px` each), zero estimator overflow, zero horizontal page overflow.
+  - *Conditional Visibility:* Verified live Door-only PDP hid FOB and live FOB-only PDP (`$1.25/pc`) hid Door-to-Door.
+
+### Remaining / Outstanding Issues
+1. **GitHub Actions Runner Billing & CI Variable:** GitHub Actions remains blocked by account billing/spending limits, and `ENABLE_PRODUCTION_DEPLOYMENT` remains `false`; automated GitHub-triggered pushes to `main` await repository-owner billing and variable updates.
+2. **Pre-Existing Unrelated Workspace Files & Lint Baseline:** Local unrelated edits (`ProformaInvoiceService.php`, `OrderCalculationService.php`, `CheckoutModal.tsx`) and pre-existing repo-wide ESLint errors (`8` errors outside modified files) remain outside the PR `#73` scope.
