@@ -165,7 +165,7 @@ export default function ProductShippingEstimator({
       : null
     : null;
 
-  const totalPayable =
+  const estimatedTotal =
     shippingCost !== null
       ? backendDoor?.total_payable ??
         Math.round((merchandiseSubtotal + shippingCost) * 100) / 100
@@ -180,7 +180,7 @@ export default function ProductShippingEstimator({
   const estimatedPricePerPiece =
     shippingAvailable && shippingPerPiece !== null && safeQty > 0
       ? backendDoor?.effective_unit_price_with_shipping ??
-        Math.round((totalPayable / safeQty) * 100) / 100
+        Math.round((estimatedTotal / safeQty) * 100) / 100
       : unitPrice;
 
   const rawCbm = backendSpecs?.total_cbm ?? backendSpecs?.cbm ?? localPackaging.totalCbm;
@@ -191,15 +191,17 @@ export default function ProductShippingEstimator({
     rawGrossWeight !== undefined && rawGrossWeight !== null ? Number(rawGrossWeight) : null
   );
 
-  const displayCalculatedWeight = formatWeightKg(resolvedTotalWeightKg);
-
   const packagingItems = [
     displayCbm ? { label: "Package Volume", value: displayCbm } : null,
     displayGrossWeight ? { label: "Gross Weight", value: displayGrossWeight } : null,
-    resolvedWeightEnabled
-      ? { label: "Shipping Rate", value: `$${resolvedRatePerKg.toFixed(2)}/kg` }
+    shippingAvailable && shippingCost !== null
+      ? {
+          label: "Shipping Cost",
+          value: formatPrice(shippingCost),
+          testId: "pdp-estimated-shipping",
+        }
       : null,
-  ].filter(Boolean) as Array<{ label: string; value: string }>;
+  ].filter(Boolean) as Array<{ label: string; value: string; testId?: string }>;
 
   return (
     <section
@@ -208,25 +210,20 @@ export default function ProductShippingEstimator({
       className="rounded-lg border border-border/80 bg-card text-card-foreground divide-y divide-border/60"
     >
       {/* Header */}
-      <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-[11px] font-display font-bold uppercase tracking-wider text-foreground">
-            SHIPPING &amp; PRICE ESTIMATE
-          </h3>
-          <p className="text-[11px] text-muted-foreground mt-0.5">
-            Estimated international shipping and price breakdown
-          </p>
-        </div>
+      <div className="px-3.5 py-2.5 sm:px-4 flex items-center justify-between gap-2">
+        <h3 className="text-[11px] font-display font-bold uppercase tracking-wider text-foreground">
+          SHIPPING &amp; PRICE ESTIMATE
+        </h3>
         {quoteLoading && (
           <Loader2
             size={13}
             aria-label="Updating shipping estimate"
-            className="animate-spin text-muted-foreground shrink-0 mt-0.5"
+            className="animate-spin text-muted-foreground shrink-0"
           />
         )}
       </div>
 
-      {/* A. Compact Packaging Summary */}
+      {/* A. Top Summary Metrics */}
       {packagingItems.length > 0 && (
         <div
           data-testid="pdp-packaging-summary"
@@ -239,11 +236,17 @@ export default function ProductShippingEstimator({
           } divide-y sm:divide-y-0 sm:divide-x divide-border/60`}
         >
           {packagingItems.map((item) => (
-            <div key={item.label} className="px-3.5 py-2 sm:px-4 sm:py-2.5 flex sm:block items-baseline justify-between gap-2">
+            <div
+              key={item.label}
+              className="px-3.5 py-2 sm:px-4 flex sm:block items-baseline justify-between gap-2"
+            >
               <span className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground block">
                 {item.label}
               </span>
-              <span className="font-mono text-xs sm:text-[13px] font-semibold text-foreground tabular-nums sm:mt-0.5 block">
+              <span
+                data-testid={item.testId}
+                className="font-mono text-xs sm:text-[13px] font-semibold text-foreground tabular-nums text-right sm:text-left sm:mt-0.5 block"
+              >
                 {item.value}
               </span>
             </div>
@@ -251,70 +254,52 @@ export default function ProductShippingEstimator({
         </div>
       )}
 
-      {/* B. Shipping Calculation */}
-      <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1">
-        <div className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
-          Shipping Calculation
-        </div>
-        {shippingAvailable && shippingCost !== null && displayCalculatedWeight ? (
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
-            <span className="text-muted-foreground">
-              Calculated Shipping Weight:{" "}
-              <span className="font-mono font-medium text-foreground tabular-nums">
-                {displayCalculatedWeight} &times; ${resolvedRatePerKg.toFixed(2)}/kg
-              </span>
-            </span>
-            <span
-              data-testid="pdp-estimated-shipping"
-              className="font-mono text-sm font-bold text-foreground tabular-nums"
-            >
-              {formatPrice(shippingCost)}
-            </span>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            {!resolvedWeightEnabled
-              ? "Calculated shipping rate is currently disabled; freight is confirmed at checkout."
-              : "Product weight is not configured; shipping arrangements are confirmed at checkout."}
-          </p>
-        )}
-      </div>
+      {(!shippingAvailable || shippingCost === null) && (
+        <p
+          data-testid="pdp-shipping-unavailable"
+          className="px-3.5 py-2 sm:px-4 text-xs text-muted-foreground"
+        >
+          Shipping arrangements are confirmed at checkout.
+        </p>
+      )}
 
-      {/* C. Per-Piece Price Breakdown */}
-      <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 space-y-1.5 text-xs">
+      {/* B. Per-Piece Price Breakdown */}
+      <div className="px-3.5 py-2.5 sm:px-4 space-y-1.5 text-xs">
         <div className="flex items-baseline justify-between gap-3">
-          <span className="text-muted-foreground">Base Product Price / Piece</span>
-          <span className="font-mono text-foreground tabular-nums">{formatPrice(unitPrice)}</span>
+          <span className="text-muted-foreground">Product Price / Piece</span>
+          <span className="font-mono text-foreground tabular-nums text-right">
+            {formatPrice(unitPrice)}
+          </span>
         </div>
         {shippingAvailable && shippingPerPiece !== null && (
           <div className="flex items-baseline justify-between gap-3">
-            <span className="text-muted-foreground">Shipping Allocation / Piece</span>
-            <span className="font-mono text-foreground tabular-nums">
+            <span className="text-muted-foreground">Shipping / Piece</span>
+            <span className="font-mono text-foreground tabular-nums text-right">
               {formatPrice(shippingPerPiece)}
             </span>
           </div>
         )}
         <div className="pt-1.5 border-t border-border/50 flex items-baseline justify-between gap-3">
-          <span className="font-semibold text-foreground">Estimated Price / Piece</span>
+          <span className="font-semibold text-foreground">Estimated Unit Price</span>
           <span
             data-testid="pdp-estimated-price-per-piece"
-            className="font-mono font-bold text-foreground tabular-nums"
+            className="font-mono font-semibold text-foreground tabular-nums text-right"
           >
             {formatPrice(estimatedPricePerPiece)}
           </span>
         </div>
       </div>
 
-      {/* D. Estimated Total Payable */}
-      <div className="px-3.5 py-3 sm:px-4 flex flex-wrap items-baseline justify-between gap-3">
+      {/* C. Estimated Total */}
+      <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-baseline justify-between gap-3">
         <span className="text-[11px] font-display font-bold uppercase tracking-wider text-foreground">
-          ESTIMATED TOTAL PAYABLE
+          ESTIMATED TOTAL
         </span>
         <span
-          data-testid="pdp-estimated-total-payable"
-          className="text-lg sm:text-xl font-black font-mono text-primary tabular-nums"
+          data-testid="pdp-estimated-total"
+          className="text-lg sm:text-xl font-black font-mono text-primary tabular-nums text-right"
         >
-          {formatPrice(totalPayable)}
+          {formatPrice(estimatedTotal)}
         </span>
       </div>
     </section>
