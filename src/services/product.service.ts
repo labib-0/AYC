@@ -59,6 +59,18 @@ export interface PaginatedProductsResult {
     total: number;
     from: number | null;
     to: number | null;
+    has_more?: boolean;
+    next_page?: number | null;
+    counts?: {
+      total: number;
+      published: number;
+      draft: number;
+      archived: number;
+      low_stock: number;
+      price_pending: number;
+      featured: number;
+      pinned?: number;
+    };
   };
 }
 
@@ -477,9 +489,11 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     is_hidden_from_storefront: Boolean(p.isHiddenFromStorefront ?? p.is_hidden_from_storefront),
     isPinned: isPinned,
     is_pinned: isPinned,
+    isPinnedConfigured: Boolean((p as any).isPinnedConfigured ?? (p as any).is_pinned ?? (p as any).isPinned ?? isPinned),
     pinnedOrder: (p as any).pinnedOrder ?? (p as any).pinned_order ?? (p as any).featuredSortOrder ?? (p as any).featured_sort_order,
     pinned_order: (p as any).pinnedOrder ?? (p as any).pinned_order ?? (p as any).featuredSortOrder ?? (p as any).featured_sort_order,
     isFeatured: isFeatured,
+    isFeaturedConfigured: Boolean((p as any).isFeaturedConfigured ?? (p as any).is_featured ?? (p as any).isFeatured ?? isFeatured),
     featuredUntil: featuredUntil,
     featured_until: featuredUntil,
     isNew: isNew,
@@ -559,6 +573,26 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     isPackageAssortment: isPackageAssortment,
     sort_order: p.sort_order !== undefined ? Number(p.sort_order) : (p.sortOrder !== undefined ? Number(p.sortOrder) : 0),
     sortOrder: p.sort_order !== undefined ? Number(p.sort_order) : (p.sortOrder !== undefined ? Number(p.sortOrder) : 0),
+    catalogPosition:
+      (p as any).catalogPosition !== undefined && (p as any).catalogPosition !== null
+        ? Number((p as any).catalogPosition)
+        : (p as any).catalog_position !== undefined && (p as any).catalog_position !== null
+        ? Number((p as any).catalog_position)
+        : (p as any).position !== undefined && (p as any).position !== null
+        ? Number((p as any).position)
+        : (p.sort_order !== undefined ? Number(p.sort_order) : 0),
+    catalog_position:
+      (p as any).catalog_position !== undefined && (p as any).catalog_position !== null
+        ? Number((p as any).catalog_position)
+        : (p as any).catalogPosition !== undefined && (p as any).catalogPosition !== null
+        ? Number((p as any).catalogPosition)
+        : (p as any).position !== undefined && (p as any).position !== null
+        ? Number((p as any).position)
+        : (p.sort_order !== undefined ? Number(p.sort_order) : 0),
+    position:
+      (p as any).position !== undefined && (p as any).position !== null
+        ? Number((p as any).position)
+        : (p.sort_order !== undefined ? Number(p.sort_order) : 0),
     createdAt: p.createdAt || p.created_at || undefined,
     created_at: p.created_at || p.createdAt || undefined,
     updatedAt: p.updatedAt || p.updated_at || undefined,
@@ -944,6 +978,28 @@ export class ProductService {
                 total: Number(rawMeta.total ?? items.length),
                 from: rawMeta.from != null ? Number(rawMeta.from) : null,
                 to: rawMeta.to != null ? Number(rawMeta.to) : null,
+                has_more:
+                  typeof rawMeta.has_more === "boolean"
+                    ? rawMeta.has_more
+                    : Number(rawMeta.current_page ?? 1) < Number(rawMeta.last_page ?? 1),
+                next_page:
+                  rawMeta.next_page !== undefined
+                    ? (rawMeta.next_page != null ? Number(rawMeta.next_page) : null)
+                    : (Number(rawMeta.current_page ?? 1) < Number(rawMeta.last_page ?? 1)
+                        ? Number(rawMeta.current_page ?? 1) + 1
+                        : null),
+                counts: rawMeta.counts
+                  ? {
+                      total: Number(rawMeta.counts.total ?? 0),
+                      published: Number(rawMeta.counts.published ?? 0),
+                      draft: Number(rawMeta.counts.draft ?? 0),
+                      archived: Number(rawMeta.counts.archived ?? 0),
+                      low_stock: Number(rawMeta.counts.low_stock ?? 0),
+                      price_pending: Number(rawMeta.counts.price_pending ?? 0),
+                      featured: Number(rawMeta.counts.featured ?? 0),
+                      pinned: rawMeta.counts.pinned !== undefined ? Number(rawMeta.counts.pinned) : undefined,
+                    }
+                  : undefined,
               }
             : defaultMeta,
         };
@@ -958,19 +1014,22 @@ export class ProductService {
     const all = mockStore.getProducts();
     const filtered = this.filterLocalProducts(all, params);
     const page = params.page ?? 1;
-    const perPage = Number(params.per_page ?? 24);
+    const perPage = Number(params.per_page ?? 10);
     const start = (page - 1) * perPage;
     const sliced = filtered.slice(start, start + perPage);
+    const lastPage = Math.max(1, Math.ceil(filtered.length / perPage));
 
     return {
       data: sliced,
       meta: {
         current_page: page,
-        last_page: Math.max(1, Math.ceil(filtered.length / perPage)),
+        last_page: lastPage,
         per_page: perPage,
         total: filtered.length,
         from: filtered.length > 0 ? start + 1 : null,
         to: filtered.length > 0 ? Math.min(start + perPage, filtered.length) : null,
+        has_more: page < lastPage,
+        next_page: page < lastPage ? page + 1 : null,
       },
     };
   }
@@ -1321,7 +1380,6 @@ export class ProductService {
     }
     if (input.isFeatured !== undefined) {
       payload.is_featured = input.isFeatured;
-      payload.is_pinned = input.isFeatured;
     }
     if (input.featuredUntil !== undefined) payload.featured_until = input.featuredUntil;
     if (input.isHot !== undefined) payload.is_hot = input.isHot;

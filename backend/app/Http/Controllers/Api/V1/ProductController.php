@@ -439,15 +439,14 @@ class ProductController extends ApiController
             // ADMIN ORDERING RULE (Rule A, B & D):
             // 1. Pinned products appear first across All Products and filtered admin views
             // 2. Unpinned products follow in authoritative sequence (sort_order ASC, id ASC)
-            // 3. Within pinned group: saved pinned/manual order (ascending)
+            // 3. Within pinned group: saved non-zero pinned/manual order (ascending), never allowing 0 to float ahead of 1..N
             // 4. Within unpinned group: preserve canonical catalog order by default
-            $isPg = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql';
-            $pinnedCond = $isPg
-                ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
-                : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
+            $pinnedCond = Product::authoritativePinnedConditionSql();
+            $pinnedRankExpr = Product::authoritativePinnedOrderExprSql();
 
             $query->orderByRaw("CASE WHEN {$pinnedCond} THEN 0 ELSE 1 END ASC");
-            $query->orderByRaw("CASE WHEN {$pinnedCond} THEN COALESCE(pinned_order, featured_sort_order, sort_order, 0) ELSE NULL END ASC");
+            $query->orderByRaw("CASE WHEN {$pinnedCond} THEN {$pinnedRankExpr} ELSE NULL END ASC");
+            $query->orderByRaw("CASE WHEN {$pinnedCond} THEN sort_order ELSE NULL END ASC");
             $query->orderByRaw("CASE WHEN {$pinnedCond} THEN id ELSE NULL END ASC");
 
             switch ($sortBy) {
@@ -492,13 +491,28 @@ class ProductController extends ApiController
         if ($isAll) {
             $products = $query->get();
         } else {
-            $perPage = (int) ($request->input('per_page') ?? $request->input('limit') ?? 20);
+            $requestedPerPage = (int) ($request->input('per_page') ?? $request->input('limit') ?? 20);
+            $perPage = max(1, min(100, $requestedPerPage));
             $products = $query->paginate($perPage);
         }
 
         $isAdmin = (bool) ($user && $user->isAdmin());
         $isPaginated = $products instanceof \Illuminate\Pagination\LengthAwarePaginator;
         $metrics = $isAdmin ? $this->productMetricsService->getMetrics() : null;
+
+        if ($isAdmin) {
+            $orderedIds = Product::query()
+                ->authoritativeCatalogOrder()
+                ->pluck('id')
+                ->all();
+            $positionMap = array_flip($orderedIds);
+            $itemsCollection = $isPaginated ? $products->getCollection() : $products;
+            $itemsCollection->each(function ($prod) use ($positionMap) {
+                $prod->catalog_position = isset($positionMap[$prod->id])
+                    ? ($positionMap[$prod->id] + 1)
+                    : (int) ($prod->sort_order ?? 0);
+            });
+        }
 
         return response()->json([
             'success' => true,
@@ -518,6 +532,8 @@ class ProductController extends ApiController
                     'per_page' => $products->perPage(),
                     'to' => $products->lastItem(),
                     'total' => $products->total(),
+                    'has_more' => $products->hasMorePages(),
+                    'next_page' => $products->hasMorePages() ? $products->currentPage() + 1 : null,
                 ] : [
                     'current_page' => 1,
                     'from' => count($products) > 0 ? 1 : null,
@@ -526,6 +542,8 @@ class ProductController extends ApiController
                     'per_page' => count($products),
                     'to' => count($products) > 0 ? count($products) : null,
                     'total' => count($products),
+                    'has_more' => false,
+                    'next_page' => null,
                 ],
                 $isAdmin && $metrics ? [
                     'counts' => [
@@ -535,6 +553,8 @@ class ProductController extends ApiController
                         'archived' => $metrics['archived_products'],
                         'low_stock' => $metrics['low_stock_products'],
                         'price_pending' => $metrics['price_pending_products'],
+                        'featured' => $metrics['featured_products'] ?? 0,
+                        'pinned' => (int) Product::query()->whereRaw(Product::authoritativePinnedConditionSql())->count(),
                     ],
                 ] : []
             ),
@@ -1150,7 +1170,7 @@ class ProductController extends ApiController
         } elseif (array_key_exists('featured_until', $validated)) {
             $productData['featured_until'] = $validated['featured_until'] ? \Carbon\Carbon::parse($validated['featured_until']) : null;
         }
-        if (isset($validated['is_featured']) && !$validated['is_featured']) {
+        if (array_key_exists('is_featured', $productData) && !$productData['is_featured']) {
             $productData['featured_until'] = null;
         }
 
@@ -1385,6 +1405,14 @@ class ProductController extends ApiController
                 $productData['sort_order'] = ((int) Product::max('sort_order')) + 1;
             }
 
+            if ((!empty($productData['is_pinned']) || !empty($productData['is_featured']))
+                && empty($productData['pinned_order']) && empty($productData['featured_sort_order'])) {
+                $pinnedCond = Product::authoritativePinnedConditionSql();
+                $nextPinned = ((int) (Product::whereRaw($pinnedCond)->max('pinned_order') ?? 0)) + 1;
+                $productData['pinned_order'] = $nextPinned;
+                $productData['featured_sort_order'] = $nextPinned;
+            }
+
             $product = new Product($productData);
             $product->save();
 
@@ -1398,10 +1426,11 @@ class ProductController extends ApiController
                 $product->categories()->sync($syncCats);
             }
 
-            if ($product->is_featured) {
+            if ($product->is_featured || $product->is_pinned) {
+                $featOrder = max(1, (int) ($product->pinned_order ?? $product->featured_sort_order ?? 1));
                 \App\Models\HomepageFeaturedProduct::updateOrCreate(
                     ['product_id' => $product->id],
-                    ['sort_order' => $product->featured_sort_order ?? 0, 'is_active' => true]
+                    ['sort_order' => $featOrder, 'is_active' => true]
                 );
             }
 
@@ -2035,6 +2064,9 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to manage shipping profiles or rates.");
         }
 
+        $wasPinnedBeforeUpdate = (bool) ($product->is_pinned || $product->is_featured);
+        $wasFeaturedBeforeUpdate = (bool) $product->is_featured;
+
         $productData = collect($validated)->except([
             'categories', 'images', 'variants', 'pricing_tiers', 'package_allocations', 'shipping_package_profiles',
             'shipping_country_rates', 'shippingCountryRates', 'shippingDoorToDoorDefaultUsd', 'shippingFobDefaultUsd',
@@ -2046,7 +2078,16 @@ class ProductController extends ApiController
             'standardPrice', 'standard_price', 'wholesalePrice',
             'fullStockPrice', 'costPrice', 'unitWeightKg',
             'supplierName', 'supplierId',
+            // Ordinary product edits must never mutate catalog position or pinned rank columns
+            'sort_order', 'pinned_order', 'featured_sort_order',
         ])->toArray();
+
+        // Preserve existing pin/featured flags unless the request explicitly changed them
+        if (!$request->has('is_pinned') && array_key_exists('is_featured', $productData)) {
+            if ((bool) $productData['is_featured'] === $wasFeaturedBeforeUpdate) {
+                unset($productData['is_featured']);
+            }
+        }
 
         $pricingHelper = app(ProductShippingPricingService::class);
         if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
@@ -2120,7 +2161,7 @@ class ProductController extends ApiController
         } elseif (array_key_exists('featured_until', $validated)) {
             $productData['featured_until'] = $validated['featured_until'] ? \Carbon\Carbon::parse($validated['featured_until']) : null;
         }
-        if (isset($validated['is_featured']) && !$validated['is_featured']) {
+        if (array_key_exists('is_featured', $productData) && !$productData['is_featured']) {
             $productData['featured_until'] = null;
         }
 
@@ -2372,7 +2413,8 @@ class ProductController extends ApiController
                     $validatedShippingProfiles,
                     $validatedCountryRates,
                     &$variantsMap,
-                    $isTransitionToPublished
+                    $isTransitionToPublished,
+                    $wasPinnedBeforeUpdate
                 ) {
                     $product->update($productData);
 
@@ -2391,27 +2433,28 @@ class ProductController extends ApiController
                     }
 
                     $targetPin = null;
-                    if (array_key_exists('is_pinned', $validated)) {
-                        $targetPin = (bool) $validated['is_pinned'];
-                    } elseif (array_key_exists('is_featured', $validated)) {
-                        $targetPin = (bool) $validated['is_featured'];
+                    if (array_key_exists('is_pinned', $productData)) {
+                        $targetPin = (bool) $productData['is_pinned'];
+                    } elseif (array_key_exists('is_featured', $productData)) {
+                        $targetPin = (bool) $productData['is_featured'];
                     }
 
-                    if ($targetPin !== null) {
+                    if ($targetPin !== null && $targetPin !== $wasPinnedBeforeUpdate) {
                         if ($targetPin) {
-                            $orderVal = $validated['pinned_order'] ?? $validated['featured_sort_order'] ?? $product->pinned_order ?? $product->featured_sort_order ?? 0;
+                            $this->catalogOrderingService->handleProductPinned($product);
+                        } else {
+                            $this->catalogOrderingService->handleProductUnpinned($product);
+                        }
+                    } elseif ($targetPin === true) {
+                        $existingRank = max((int) ($product->pinned_order ?? 0), (int) ($product->featured_sort_order ?? 0));
+                        if ($existingRank <= 0) {
+                            $this->catalogOrderingService->handleProductPinned($product);
+                        } else {
                             \App\Models\HomepageFeaturedProduct::updateOrCreate(
                                 ['product_id' => $product->id],
-                                ['sort_order' => $orderVal, 'is_active' => true]
+                                ['sort_order' => $existingRank, 'is_active' => true]
                             );
-                        } else {
-                            \App\Models\HomepageFeaturedProduct::where('product_id', $product->id)->delete();
                         }
-                    } elseif ((isset($validated['featured_sort_order']) || isset($validated['pinned_order'])) && ($product->is_featured || $product->is_pinned)) {
-                        $orderVal = $validated['pinned_order'] ?? $validated['featured_sort_order'];
-                        \App\Models\HomepageFeaturedProduct::where('product_id', $product->id)->update([
-                            'sort_order' => $orderVal,
-                        ]);
                     }
 
                     // Update images if provided
@@ -3485,17 +3528,20 @@ class ProductController extends ApiController
                 }
             }
 
+            $maxAssignedOrder = 0;
+
             if (!$hasViolation && !empty($submittedOrdersMap)) {
                 // If submitted sort_orders obey boundary or if all products are unpinned, preserve exact sort_orders
                 foreach ($submittedOrdersMap as $id => $so) {
                     $p = $products->get($id);
                     $isPinned = $p && ($p->is_pinned || $p->is_featured);
+                    $maxAssignedOrder = max($maxAssignedOrder, $so);
 
                     Product::where('id', $id)->update(['sort_order' => $so]);
 
                     if ($isPinned) {
                         $pinnedIdx = array_search($id, $pinnedIds, true);
-                        $pOrder = $pinnedIdx !== false ? $pinnedIdx + 1 : $so;
+                        $pOrder = $pinnedIdx !== false ? $pinnedIdx + 1 : max(1, $so);
                         Product::where('id', $id)->update([
                             'pinned_order' => $pOrder,
                             'featured_sort_order' => $pOrder,
@@ -3514,6 +3560,7 @@ class ProductController extends ApiController
 
                 foreach ($safeOrderedIds as $idx => $id) {
                     $order = $idx + 1;
+                    $maxAssignedOrder = max($maxAssignedOrder, $order);
                     $p = $products->get($id);
                     $isPinned = $p && ($p->is_pinned || $p->is_featured);
 
@@ -3535,6 +3582,34 @@ class ProductController extends ApiController
                             'sort_order' => $order,
                         ]);
                     }
+                }
+            }
+
+            // If this was a partial-catalog reorder (e.g. from loaded prefix in progressive Load More),
+            // preserve any remaining un-submitted products deterministically after the reordered prefix without collisions.
+            $remainingProducts = Product::whereNotIn('id', $submittedIds)
+                ->authoritativeCatalogOrder()
+                ->get(['id', 'sort_order', 'is_pinned', 'is_featured', 'pinned_order']);
+
+            if ($remainingProducts->isNotEmpty()) {
+                $nextOrder = $maxAssignedOrder + 1;
+                $pinnedOffset = count($pinnedIds);
+                foreach ($remainingProducts as $rem) {
+                    $hasOverlap = (int) ($rem->sort_order ?? 0) < $nextOrder;
+                    $remPinned = (bool) ($rem->is_pinned || $rem->is_featured);
+                    if ($hasOverlap || $remPinned) {
+                        $update = ['sort_order' => $nextOrder];
+                        if ($remPinned) {
+                            $pinnedOffset++;
+                            $update['pinned_order'] = $pinnedOffset;
+                            $update['featured_sort_order'] = $pinnedOffset;
+                            HomepageFeaturedProduct::where('product_id', $rem->id)->update([
+                                'sort_order' => $pinnedOffset,
+                            ]);
+                        }
+                        Product::where('id', $rem->id)->update($update);
+                    }
+                    $nextOrder++;
                 }
             }
         });
@@ -3572,18 +3647,9 @@ class ProductController extends ApiController
         $targetPosition = (int) $request->input('position');
 
         return DB::transaction(function () use ($id, $targetPosition) {
-            $isPg = DB::connection()->getDriverName() === 'pgsql';
-            $pinnedCond = $isPg
-                ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
-                : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
-
             // Lock products for update to prevent concurrent race conditions
             $allProducts = Product::query()
-                ->orderByRaw("CASE WHEN {$pinnedCond} THEN 0 ELSE 1 END ASC")
-                ->orderByRaw("CASE WHEN {$pinnedCond} THEN COALESCE(pinned_order, featured_sort_order, sort_order, 0) ELSE NULL END ASC")
-                ->orderByRaw("CASE WHEN {$pinnedCond} THEN id ELSE NULL END ASC")
-                ->orderBy('sort_order', 'asc')
-                ->orderBy('id', 'desc')
+                ->authoritativeCatalogOrder()
                 ->lockForUpdate()
                 ->get();
 

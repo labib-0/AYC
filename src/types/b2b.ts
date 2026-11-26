@@ -133,10 +133,12 @@ export interface B2BProductInput {
   is_hidden_from_storefront?: boolean;
   isPinned?: boolean;
   is_pinned?: boolean;
+  isPinnedConfigured?: boolean;
   pinnedOrder?: number;
   pinned_order?: number;
   isFeatured?: boolean;
   is_featured?: boolean;
+  isFeaturedConfigured?: boolean;
   featured?: boolean;
   featuredSortOrder?: number;
   featured_sort_order?: number;
@@ -230,6 +232,9 @@ export interface B2BProductInput {
   seo_keywords?: string[];
   sort_order?: number;
   sortOrder?: number;
+  catalogPosition?: number;
+  catalog_position?: number;
+  position?: number;
   createdAt?: string | null;
   created_at?: string | null;
   updatedAt?: string | null;

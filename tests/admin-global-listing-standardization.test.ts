@@ -96,7 +96,7 @@ describe("2. Shared Reusable Infrastructure Inspection", () => {
 
 describe("3. Module-by-Module Default Page Size: 5 Verification", () => {
   const modules = [
-    { name: "Products", file: "src/app/ayc/products/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Products", file: "src/app/ayc/products/page.tsx", keyword: "ADMIN_PRODUCTS_PAGE_SIZE" },
     { name: "Categories", file: "src/app/ayc/categories/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
     { name: "Brands", file: "src/app/ayc/brands/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
     { name: "Inventory", file: "src/app/ayc/inventory/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
@@ -141,8 +141,8 @@ describe("4. Module Pagination Adapters Delegate to AdminPagination", () => {
       assert.ok(fs.existsSync(fullPath), `${a.file} must exist`);
       const content = fs.readFileSync(fullPath, "utf-8");
       assert.ok(
-        content.includes("<AdminPagination") || content.includes("AdminPagination"),
-        `${a.file} must render or delegate to AdminPagination`
+        content.includes("<AdminPagination") || content.includes("AdminPagination") || content.includes("LOAD MORE PRODUCTS"),
+        `${a.file} must render AdminPagination or progressive Load More`
       );
     });
   }

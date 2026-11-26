@@ -211,7 +211,10 @@ export default function ProductForm({
   const [hotUntil, setHotUntil] = useState<string | null>(
     (initialData as any)?.hotUntil || (initialData as any)?.hot_until || null
   );
-  const [isFeatured, setIsFeatured] = useState(Boolean(initialData?.isFeatured));
+  const [isFeatured, setIsFeatured] = useState(
+    Boolean((initialData as any)?.isFeaturedConfigured ?? (initialData as any)?.is_featured ?? initialData?.isFeatured)
+  );
+  const featuredModifiedRef = useRef<boolean>(false);
   const [featuredUntil, setFeaturedUntil] = useState<string | null>(
     (initialData as any)?.featuredUntil || (initialData as any)?.featured_until || null
   );
@@ -697,6 +700,16 @@ export default function ProductForm({
           setShippingCountryRates((curr) => (curr.length > 0 ? curr : incRates));
         }
       }
+      if (!featuredModifiedRef.current) {
+        const configuredFeatured = Boolean(
+          (initialData as any)?.isFeaturedConfigured ?? (initialData as any)?.is_featured ?? initialData?.isFeatured
+        );
+        setIsFeatured(configuredFeatured);
+        const incFeatUntil = (initialData as any)?.featuredUntil ?? (initialData as any)?.featured_until ?? null;
+        if (incFeatUntil) {
+          setFeaturedUntil(incFeatUntil);
+        }
+      }
       const incomingSupplierName = initialData.supplierName ?? initialData.supplier_name ?? (typeof initialData.supplier === 'string' ? initialData.supplier : initialData.supplier?.name);
       if (incomingSupplierName !== undefined) {
         setSupplierName(incomingSupplierName || "");
@@ -1112,8 +1125,14 @@ export default function ProductForm({
       if (d.newUntil !== undefined) setNewUntil(d.newUntil);
       if (d.isHot !== undefined) setIsHot(d.isHot);
       if (d.hotUntil !== undefined) setHotUntil(d.hotUntil);
-      if (d.isFeatured !== undefined) setIsFeatured(d.isFeatured);
-      if (d.featuredUntil !== undefined) setFeaturedUntil(d.featuredUntil);
+      if (d.isFeatured !== undefined) {
+        setIsFeatured(d.isFeatured);
+        featuredModifiedRef.current = true;
+      }
+      if (d.featuredUntil !== undefined) {
+        setFeaturedUntil(d.featuredUntil);
+        featuredModifiedRef.current = true;
+      }
       if (d.isPreorder !== undefined) setIsPreorder(d.isPreorder);
       if (d.isSoldOut !== undefined) setIsSoldOut(d.isSoldOut);
       if (d.estimatedDeliveryDate !== undefined) setEstimatedDeliveryDate(d.estimatedDeliveryDate);
@@ -1761,9 +1780,13 @@ export default function ProductForm({
         isHot: isHot,
         hotUntil: isHot ? hotUntil : null,
         hot_until: isHot ? hotUntil : null,
-        isFeatured: isFeatured,
-        featuredUntil: isFeatured ? featuredUntil : null,
-        featured_until: isFeatured ? featuredUntil : null,
+        ...(!isEdit || featuredModifiedRef.current
+          ? {
+              isFeatured: isFeatured,
+              featuredUntil: isFeatured ? featuredUntil : null,
+              featured_until: isFeatured ? featuredUntil : null,
+            }
+          : {}),
         isPreorder: isPreorder,
         is_preorder: isPreorder,
         isSoldOut: isSoldOut,
@@ -1899,6 +1922,7 @@ export default function ProductForm({
         setShippingCountryRates(savedCountryRates);
       }
       shippingPricingModifiedRef.current = false;
+      featuredModifiedRef.current = false;
       
       // On success: clear draft, update status, notify
       productDraftService.clearDraft(draftKey);
@@ -2554,8 +2578,11 @@ export default function ProductForm({
               setHotUntil(val ? (until ?? null) : null);
             }}
             onIsFeaturedChange={(val, until) => {
+              featuredModifiedRef.current = true;
               setIsFeatured(val);
               setFeaturedUntil(val ? (until ?? null) : null);
+              setHasUserEdited(true);
+              hasUserEditedRef.current = true;
             }}
           />
 

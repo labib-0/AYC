@@ -238,7 +238,7 @@ export default function ProductTable({
               </tr>
             </thead>
             <tbody className="divide-y divide-border/40">
-              {Array.from({ length: 8 }).map((_, i) => (
+              {Array.from({ length: 10 }).map((_, i) => (
                 <tr key={i} className="border-b border-border/40 h-[84px]">
                   <td className="px-1.5 py-3 w-9 text-center align-middle" style={{ width: "36px" }}>
                     <div className="w-5 h-5 rounded bg-secondary animate-pulse mx-auto" />
