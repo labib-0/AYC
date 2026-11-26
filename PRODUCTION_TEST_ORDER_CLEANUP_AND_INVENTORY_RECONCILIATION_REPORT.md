@@ -1,0 +1,148 @@
+# PRODUCTION TEST ORDER CLEANUP & INVENTORY RECONCILIATION REPORT
+
+**Executed:** 2026-11-26 03:18:06 UTC  
+**Batch ID:** `CLEANUP_BATCH_20261126_031806_f26ad3a`  
+**Mode:** EXECUTE (MUTATIONS ENABLED)  
+**Production VPS:** `200.97.169.230` — `/var/www/ayaan/current`  
+**Active Release at Cleanup:** `release_20261126_031122_c4bec0b` (SHA: `c4bec0bc96ec76132b15dd14297109a454e404a2`)
+
+---
+
+## 1. Production Backup
+
+| Attribute | Value |
+|---|---|
+| Backup file | `/var/backups/ayaan_pre_order_cleanup_20261126_031701.dump` |
+| Backup size | 915 KB |
+| SHA256 | `73df13bef1e4f8119b8f3974c1ef87dd0067ed6572570571868bf213b3e4a2da` |
+| Format | PostgreSQL custom format (`pg_dump -Fc`) |
+| Tables verified | 64 tables confirmed in dump |
+| Backup verified | ✅ Structure verified via `pg_restore --list` |
+
+> [!CAUTION]
+> This backup is preserved at `/var/backups/` outside the application's normal file paths. Never delete it.
+
+---
+
+## 2. Pre-Cleanup Audit
+
+| Entity | Count |
+|---|---|
+| Total Orders | 9 |
+| Orders with Decremented Stock | **0** |
+| Order Items | 42 |
+| Order Payments | 10 |
+| Order Refunds | 0 |
+| Order Status Events | 12 |
+| Order Email Dispatches | 11 |
+| Order Idempotency Keys | 1 |
+| Customer Accounts (Preserved) | 6 |
+| Administrator Accounts (Preserved) | 4 |
+| Product Catalog | 249 products |
+| Total Sellable Stock Units | 386,048 |
+| Cached Order Document Directories | 9 |
+| Payment Receipt Files | 3 |
+
+### Orders Identified
+
+| ID | Order Number | Status | Payment Status | Decremented | Restock Qty |
+|---|---|---|---|---|---|
+| 108 | AYN-20261124-ZZRNLD | pending | payment_submitted | No | 0 |
+| 109 | AYN-20261124-I2CDXN | pending | pending | No | 0 |
+| 110 | AYN-20261125-CUESLB | pending | pending | No | 0 |
+| 111 | AYN-20261125-RQNO0R | pending | pending | No | 0 |
+| 112 | AYN-20261125-MPRNA3 | pending | pending | No | 0 |
+| 113 | AYN-20261125-AXKCG2 | pending | pending | No | 0 |
+| 114 | AYN-20261125-UB973T | pending | pending | No | 0 |
+| 115 | AYN-20261125-59CF5V | pending | pending | No | 0 |
+| 116 | AYN-20261126-I1XXZP | pending | pending | No | 0 |
+
+> [!NOTE]
+> All 9 orders were in `pending` status. Zero had `inventory_decremented = true` in `payment_details`. **No physical stock was ever deducted.** No inventory restoration was required.
+
+### Payment Safety Verification
+
+- All orders were `payment_status: pending` or `payment_status: payment_submitted`
+- No real payment was captured or externally settled
+- No bank transfer was verified
+- No external reconciliation is required
+- Internal payment records safely deleted
+
+---
+
+## 3. Inventory Reconciliation
+
+### Method
+
+The `Order::restoreInventory()` method inspects `payment_details->inventory_decremented`. Since all 9 orders had `inventory_decremented = false`, **zero inventory adjustments were needed**.
+
+### Before-and-After Reconciliation
+
+| Metric | Before Cleanup | After Cleanup | Expected |
+|---|---|---:|---:|
+| Total Orders | 9 | **0** | 0 ✅ |
+| Order Items | 42 | **0** | 0 ✅ |
+| Payments | 10 | **0** | 0 ✅ |
+| Order Status Events | 12 | **0** | 0 ✅ |
+| Email Dispatches | 11 | **0** | 0 ✅ |
+| Customer Accounts | 6 | **6** | 6 ✅ |
+| Admin Accounts | 4 | **4** | 4 ✅ |
+| Product Catalog | 249 | **249** | 249 ✅ |
+| Inventory Stock Units | 386,048 | **386,048** | 386,048 ✅ |
+
+> [!IMPORTANT]
+> Inventory was not modified. No test-order deduction had occurred. The existing 386,048 stock units correctly reflect the genuine product stock.
+
+---
+
+## 4. Cleanup Execution Steps
+
+| Step | Action | Result |
+|---|---|---|
+| 1/4 | Physical inventory restoration | 0 orders required restoration — skipped |
+| 2/4 | Order document directories cleaned from disk | 9 order dirs + 3 receipt files removed |
+| 3/4 | Database records removed in dependency order | ✅ |
+| 4/4 | Post-cleanup invariant verification | ✅ All invariants passed |
+
+### Database Records Removed (in FK dependency order)
+
+- 11 order email dispatches
+- 1 order idempotency key
+- 12 order status events
+- 0 order refunds
+- 10 payments
+- 42 order items
+- **9 orders** (soft-deleted → hard-deleted via cleanup command)
+
+---
+
+## 5. Data Preservation Verification
+
+| Data Type | Preserved |
+|---|---|
+| Products (249) | ✅ |
+| Product images | ✅ |
+| Product packaging profiles | ✅ |
+| Product pricing tiers | ✅ |
+| Product-level Offer Sheets | ✅ |
+| Customer accounts (6) | ✅ |
+| Admin accounts (4) | ✅ |
+| RFQs and Quotations | ✅ |
+| Inventory records (386,048 units) | ✅ |
+| RBAC roles and permissions | ✅ |
+| Payment settings | ✅ |
+| Shipping settings | ✅ |
+
+---
+
+## 6. Post-Cleanup State
+
+The production database is now clean of test orders. The system is ready for real commercial operations.
+
+**Command used:** `php artisan ayc:complete-order-cleanup --execute`  
+**Transaction:** Atomic — rolled back automatically on any failure  
+**Idempotent:** Yes — rerunning when orders = 0 is a safe no-op
+
+---
+
+*Report generated by AYAAN CLOTHING AI Operations Agent — 2026-11-26*
