@@ -374,7 +374,11 @@ class CommercialPdfArtifactService
             (float) ($order->tax_rate ?? ($order->tax_amount > 0 ? 5.00 : 0.00)),
         ]);
 
-        return hash('sha256', "order_" . self::LAYOUT_VERSION . "_{$order->id}_{$normalizedDocType}_{$rolePart}_{$orderCore}_{$itemsPart}_{$exporterFingerprint}");
+        $typeKey = in_array($normalizedDocType, ['OFFER_SHEET', 'ORDER_SHEET'], true)
+            ? "{$normalizedDocType}:no_summary_v2"
+            : $normalizedDocType;
+
+        return hash('sha256', "order_" . self::LAYOUT_VERSION . "_{$order->id}_{$typeKey}_{$rolePart}_{$orderCore}_{$itemsPart}_{$exporterFingerprint}");
     }
 
     /**
