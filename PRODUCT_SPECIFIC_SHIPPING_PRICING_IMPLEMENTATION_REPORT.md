@@ -533,9 +533,48 @@ Implemented the searchable, accessible country combobox specifically for **Shipp
   - **Size:** `683,956` bytes (`668K`)
   - **SHA-256:** `716a986082b82b5e428c3ce35078017e610ee4622fe7d581a380c23475e11944`
   - **Integrity (`pg_restore --list`)**: `726` TOC entries verified cleanly.
-- **Deployment Gate Blockers:**
-  - Active live VPS release remains `release_20261126_140412_4426e0e` (`4426e0e480c45583a6cc7b7b661337af42f528a0`).
-  - Canonical CI/CD production deployment via GitHub Actions on `ayaanclproject26-max/ayaan` remains blocked by:
-    1. `ENABLE_PRODUCTION_DEPLOYMENT=false` repository variable gate; and
-    2. GitHub account billing/runner limit blocking `ubuntu-latest` CI job execution (`2–4s` failure).
-  - Manual bypass of CI/CD or authorization gates was withheld cleanly; once the repository owner resolves GitHub Actions billing and sets `ENABLE_PRODUCTION_DEPLOYMENT=true`, GitHub Actions (`ENABLE_PRODUCTION_MIGRATIONS=true`) will run `scripts/deploy-production.sh` and apply migration `2026_11_26_000007`.
+- **Deployment Gate Blockers (Before SSH Deployment):**
+  - Prior active live VPS release was `release_20261126_140412_4426e0e` (`4426e0e480c45583a6cc7b7b661337af42f528a0`).
+  - Automated GitHub Actions runners remain blocked on account billing limits (`3–4s` immediate failure), and repository variable `ENABLE_PRODUCTION_DEPLOYMENT=false` remains unmodified.
+
+---
+
+## 12. Direct Hostinger VPS SSH Production Deployment & Live Verification (PR #71 — `2026-11-26`)
+
+Following explicit repository-owner authorization for a controlled direct SSH deployment via `scripts/deploy-production.sh` (without modifying `ENABLE_PRODUCTION_DEPLOYMENT=false`), PR `#71` was deployed atomically to `ayaan-vps` (`srv2010990`).
+
+### Deployment & Migration Summary
+- **Canonical Deployed Git SHA:** `4ae427ae94e8d1e540334d79b36c35f746ecfa39` (`origin/main`, PR `#71`)
+- **VPS Active Release ID:** `release_20261126_170051_4ae427a` (Previous Release Pointer: `release_20261126_140412_4426e0e`, Next.js Build ID: `NP-zwlmWmLdFjuUIRvuAo`)
+- **Pre-Deployment Backup Verified Intact:**
+  - `/var/backups/ayaan_pre_precision_conditional_20261126.dump` (`chmod 600`, `683,956` bytes, SHA-256 `716a986082b82b5e428c3ce35078017e610ee4622fe7d581a380c23475e11944`, `726` `pg_restore --list` entries)
+- **Command & Integrity:**
+  - `bash /var/www/ayaan/scripts/deploy-production.sh --execute --commit 4ae427ae94e8d1e540334d79b36c35f746ecfa39 --branch main --run-migrations --expected-checksum 24e9afaba31ae226f5e8a8929455084b8531fe1845a2eb37ccd8cb0b1e3623f8` (preceded by passing `--dry-run` preflight).
+  - Passed all 5 mandatory post-deployment Release Gates (`verify-deployment-release-gate.mjs`): `42/42` unique static chunks returned HTTP `200`, PM2 daemons (`ayaan-customer` PID `2688143`, `ayaan-admin` PID `2688168`) online with `/var/www/ayaan/current` adoption, Supervisor `ayaan-worker` gracefully handed over (`2682130` -> `2688221` RUNNING), and PHP-FPM 8.4 OPcache & Nginx reloaded.
+- **Database Migration Result (`ayaan_production`):**
+  - `2026_11_26_000007_upgrade_shipping_pricing_precision_to_decimal_18_8` executed in `120.66ms` (`[56] Ran` in `php artisan migrate:status`).
+  - PostgreSQL `information_schema.columns` verified `numeric(18,8)` (`numeric_precision = 18`, `numeric_scale = 8`) on all 7 columns:
+    - `products.shipping_door_to_door_default_usd`
+    - `products.shipping_fob_default_usd`
+    - `product_shipping_country_rates.door_to_door_price_usd`
+    - `product_shipping_country_rates.fob_price_usd`
+    - `cart_items.applied_shipping_rate_usd`
+    - `order_items.shipping_rate_per_piece_usd`
+    - `order_items.shipping_line_total_usd`
+  - Existing catalog rates, historical orders (`4` orders, `35` order items), uploaded media, `.env`, and storage remained 100% preserved without truncation or reset.
+
+### Live Production Verification Results (`https://ayaanclothing.com`)
+- **Live Health Endpoint (`GET /api/v1/health`):** HTTP `200`, `status: "ok"`, `commit_sha: "4ae427ae94e8d1e540334d79b36c35f746ecfa39"`, `release_id: "release_20261126_170051_4ae427a"`, `services: { database: "ok", cache: "ok", queue: "ok" }`, `database: "ok"`, `redis: "ok"`.
+- **Safe End-to-End Admin & Storefront Browser + API Checks (isolated temporary QA fixture immediately purged after verification; zero test orders created, zero payments triggered, `qa_tokens: 0`, `qa_products: 0`):**
+  - *8-Decimal Persistence (`0.00032 USD/pc`):* Entered `0.00032` in Default Door-to-Door (`#product-shipping-d2d-default`) on `/ayc/products/{id}/edit` in headless Chrome, left Default FOB blank, saved draft (`PUT /api/v1/products/{id}` -> HTTP `200`), and performed a full browser reload -> input value persisted cleanly as `"0.00032"` (FOB `""`). Additionally, live catalog product `id: 255` (`MAR-SWE-WOM-6166`) published by the site administrator during this window stored `0.70000000` D2D and `0.06700000` FOB cleanly.
+  - *Country Override Persistence:* Added `DE` (`0.00001` D2D, `0.35` FOB) and `GB` (`0.00000125` D2D, blank FOB) via the Admin Searchable Country Combobox, saved, and reloaded `/ayc/products/{id}/edit` -> both rows and exact decimal inputs persisted cleanly.
+  - *Publish Validation Without Usable Rates:* Attempting `status: "published"` with null defaults and empty country overrides returned HTTP `422` (`BLOCKED`).
+  - *Conditional Storefront Availability, Cart & Checkout Calculation:*
+    - **Door-to-Door Only:** PDP rendered `DOOR TO DOOR` only (`FOB` hidden); `US` resolved to `$0.00032` without rate-source badges (`GLOBAL DEFAULT`), `GB` resolved to `$0.00000125`, and `200` pcs displayed `$0.06` shipping and `$300.06` total. Live `/cart` UI displayed `$0.00032/pc` and `$300.06`; guest `POST /api/v1/cart/items` stored `applied_shipping_rate_usd: 0.00032`; `POST /api/v1/checkout/validate` returned `subtotal: 300`, `shipping_cost: 0.06`, `total_amount: 300.06`.
+    - **FOB Only:** Published independently without Door-to-Door default (`200 OK`); PDP rendered `FOB` only (`DOOR TO DOOR` hidden) at `$1.25/pc`.
+    - **Both Methods Configured:** PDP rendered both `DOOR TO DOOR` and `FOB` options and dynamically switched rates across methods & countries (`US`: `$0.00032` / `$1.25`; `GB`: `$0.00000125` / `$0.65`).
+
+### Remaining Limitations
+1. **GitHub Actions Runner & Workflow Variable Gate:** GitHub Actions runners remain blocked on account billing limits, and `ENABLE_PRODUCTION_DEPLOYMENT` remains `false`; automated GitHub-triggered pushes to `main` cannot deploy until both are cleared by the repository owner.
+2. **Checkout Modal Authenticated Submission Scope:** Live verification exercised `/cart` DOM rendering, guest `POST /api/v1/cart/items`, and `POST /api/v1/checkout/validate` without calling `POST /api/v1/orders` or opening real customer sessions so zero production orders or payments were generated. Full order & PI/CI PDF generation with `$0.00032` remains covered by `ShippingPrecisionCountryPersistenceAndConditionalMethodsTest` (`44/44` shipping suite tests passing on PostgreSQL 16).
+3. **Host Workspace Note:** `/var/www/ayaan` root git checkout was left untouched by the single-pointer script (`current` points atomically to `release_20261126_170051_4ae427a`), so `deploy-production.sh`'s trailing `git rev-parse HEAD` print emitted the root checkout SHA (`8d33048a`), whereas runtime `RELEASE_METADATA.json` and `/api/v1/health` both verify `4ae427ae94e8d1e540334d79b36c35f746ecfa39`.
