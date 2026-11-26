@@ -1,0 +1,279 @@
+# AYAAN CLOTHING — Product-Specific Shipping Pricing Implementation Report
+
+**Date:** 2026-11-26  
+**Scope:** Full-stack redesign of shipping pricing from global `$12.00/kg` weight multiplication to product-specific Door-to-Door and FOB USD-per-piece pricing with independent ISO-2 country overrides, mandatory publish validation, non-destructive live catalog draft reset, cart/checkout reconciliation, and contract/documentation synchronization.
+
+---
+
+## 1. Architecture Summary
+
+1. **Supersession of Global `$12/kg` Pricing:**
+   - Removed `$12.00/kg` fallback and weight-based shipping price multiplication across all new storefront estimates, carts, quotes, `/checkout/validate`, and `/orders`.
+   - `ProductShippingPricingService` resolves every unit shipping charge strictly from:
+     1. Country override (`product_shipping_country_rates.door_to_door_price_usd` or `fob_price_usd` matching `(product_id, ISO-2 country_code)` with **zero cross-method fallback**), then
+     2. Product default (`products.shipping_door_to_door_default_usd` or `shipping_fob_default_usd`).
+   - Blank/`null` inputs never coerce to `0`. Explicit `0.00` is permitted only when intentionally configured by an Admin.
+2. **Strictly Two Customer Shipping Methods (`DOOR TO DOOR` & `FOB`):**
+   - Removed customer-facing `Discuss Directly` from all new storefront selectors and rejected `discuss_directly` / `manual` / `aramex` on new cart shipping selections, shipping quotes, checkout validation, and order creation (`CreateOrderRequest`).
+   - Both `door_to_door` and `fob` are priced USD/piece options included in payable totals (`shipping_included_in_payable = true`, `shipping_pricing_model = 'per_piece_product'`).
+   - Historical legacy orders (`shipping_pricing_model IS NULL`) preserve their original `shipping_method`, `shipping_delivery_mode`, `shipping_cost`, and Dual-Ledger accounting untouched.
+3. **Logistics Packaging Separation:**
+   - Master carton specs (`Pieces per Carton`, `Carton Count >= 1`, `Gross Weight per Carton > 0 kg`, `L × W × H` defaulting to `60 × 40 × 30 cm`) and CBM remain strictly logistics/document metadata; `#product-unit-weight-kg` was removed from Admin product forms.
+   - `Admin Settings -> System Preferences` retains `shipping_rate_per_kg_usd` labeled `Legacy Weight-Based Shipping Rate (Historical Reference Only)`.
+4. **Cart & Checkout Reconciliation:**
+   - Browsing and adding products to cart remain permitted without pre-selecting shipping or country; distinct `(product, variant, size, pricing_mode, shipping_method, shipping_country_code)` selections stay distinct rows in `cart_items`.
+   - Checkout handles **Case A** (uniform valid item selections -> preselected), **Case B** (conflicting items -> single consolidated choice required), and **Case C** (missing selections -> user selects destination country + `DOOR TO DOOR` or `FOB`), calculating `SUM(rate_per_piece_usd * qty)` **once** at order level and snapshotting onto `orders` and `order_items`.
+5. **Global Draft Migration & Publish Gate (`2026_11_26_000006` + `POST /api/v1/products/bulk-publish`):**
+   - Creating/updating/restoring/bulk-publishing products with `status = 'published'` enforces non-null `shipping_door_to_door_default_usd >= 0`, `shipping_fob_default_usd >= 0`, and complete packaging (`ProductPackagingValidationService`).
+   - Migration `2026_11_26_000006` moves all currently published non-deleted products missing either default rate to `draft` without modifying stock, pricing tiers, images, offer sheets, packaging profiles, or orders, and records an audit row in `activities`.
+
+---
+
+## 2. Database Schema & Migrations
+
+- **`2026_11_26_000005_create_product_shipping_pricing_schema.php`:**
+  - `products`: adds nullable `shipping_door_to_door_default_usd` (`numeric(10,2)`), `shipping_fob_default_usd` (`numeric(10,2)`).
+  - `product_shipping_country_rates`: new table (`id`, `product_id` FK `CASCADE`, `country_code` `varchar(2)`, `door_to_door_price_usd`, `fob_price_usd`, `chk_pscr_non_negative_rates`, `uniq_product_shipping_country (product_id, country_code)`, `idx_product_shipping_country_code`).
+  - `cart_items`: adds `shipping_method` (`varchar(32)`), `shipping_country_code` (`varchar(2)`), `applied_shipping_rate_usd` (`numeric(10,2)`).
+  - `order_items`: adds `shipping_method` (`varchar(32)`), `shipping_country_code` (`varchar(2)`), `shipping_rate_per_piece_usd` (`numeric(10,2)`), `shipping_line_total_usd` (`numeric(12,2)`).
+  - `orders`: adds `shipping_pricing_model` (`varchar(32)`).
+- **`2026_11_26_000006_demote_all_published_products_to_draft_for_shipping_pricing.php`:**
+  - Moves active `status = 'published'` rows (`deleted_at IS NULL`) lacking either default USD/piece rate to `draft` and inserts an idempotent audit entry (`action = 'product.shipping_pricing_draft_migration'`).
+- Synchronized `contracts/schema.sql`, `contracts/openapi.yaml`, `contracts/README.md`, and `docs/{05,06,07,10,21,README}.md`.
+
+---
+
+## 3. Complete File Inventory
+
+### Backend (`backend/`)
+- **New:** `app/Models/ProductShippingCountryRate.php`, `app/Services/Shipping/ProductShippingPricingService.php`, `database/migrations/2026_11_26_000005_create_product_shipping_pricing_schema.php`, `database/migrations/2026_11_26_000006_demote_all_published_products_to_draft_for_shipping_pricing.php`, `tests/Feature/Shipping/ProductSpecificShippingPricingTest.php`, `tests/Feature/Shipping/CartCheckoutShippingReconciliationTest.php`, `tests/Feature/Catalog/ShippingPricingPublishAndDraftResetTest.php`.
+- **Modified Application & Views:** `app/Http/Controllers/Api/V1/{CartController,OrderController,ProductController,ShippingController}.php`, `app/Http/Requests/{Cart/AddCartItemRequest,Cart/UpdateCartItemRequest,Order/CreateOrderRequest}.php`, `app/Http/Resources/Api/V1/{CartItemResource,CartResource,OrderItemResource,OrderResource,ProductResource}.php`, `app/Models/{CartItem,Order,OrderItem,Product}.php`, `app/Services/Catalog/ProductPackagingValidationService.php`, `app/Services/Documents/{CommercialInvoiceService,CommercialPdfArtifactService,OfferSheetService,ProformaInvoiceService}.php`, `app/Services/Order/OrderCalculationService.php`, `database/factories/ProductFactory.php`, `resources/views/emails/orders/order-confirmation{.blade.php,-text.blade.php}`, `resources/views/pdf/{commercial-invoice,proforma-invoice}.blade.php`, `routes/api.php`.
+- **Modified Tests:** Updated shipping assertions across `tests/Feature/Shipping/*`, `tests/Feature/Order/*`, `tests/Feature/Catalog/*`, `tests/Feature/Product/*`, `tests/Feature/Admin/{CouponManagementTest,CouponManagerCommissionTest,SalesProfitAnalyticsTest}.php`, `tests/Feature/Auth/{CustomerAuthEnforcementTest,EmailVerificationTest,TwoRoleModelTest}.php`, `tests/Feature/B2b/B2bAndCurrencyTest.php`, and `tests/Feature/Security/SecurityAndSanitizationTest.php`.
+
+### Frontend, Tests, Contracts & Documentation
+- **New:** `src/components/admin/products/form/ProductShippingPricingSection.tsx`, `tests/product-specific-shipping-pricing.test.ts`, `COUNTRY_SHIPPING_RATE_CONFIGURATION_GUIDE.md`, `PRODUCT_SHIPPING_AND_CART_CHECKOUT_BUSINESS_RULES.md`, `PRODUCT_SPECIFIC_SHIPPING_PRICING_IMPLEMENTATION_REPORT.md`.
+- **Modified:** `src/app/ayc/products/page.tsx`, `src/app/cart/page.tsx`, `src/app/dashboard/orders/[id]/page.tsx`, `src/app/products/[slug]/ProductDetailView.tsx`, `src/components/admin/orders/{OrderFinancialSummary,OrderItemsTable,ShippingInfoCard}.tsx`, `src/components/admin/products/ProductTableRow.tsx`, `src/components/admin/products/form/{ProductForm,ProductShippingSection}.tsx`, `src/components/admin/settings/preferences/SystemPreferencesSettings.tsx`, `src/components/cart/{CheckoutModal,MiniCart}.tsx`, `src/components/product/ProductShippingEstimator.tsx`, `src/lib/{CartContext,checkout/checkout-draft,pdf-generator,shipping-calculator}.ts`, `src/services/{cart,order,product,shipping}.service.ts`, `src/types/{b2b,index}.ts`, `tests/{checkout-shipping-method-layout,product-page-shipping-estimator-redesign,weight-based-shipping}.test.ts`, `contracts/{README.md,openapi.yaml,schema.sql}`, `docs/{05,06,07,10,21,README}.md`.
+
+---
+
+## 4. Pre-Migration Production Environment & Full 169-Product Catalog Audit
+
+Audited live production PostgreSQL (`ayaan_production`) on `ayaan-vps` (`/var/www/ayaan/releases/release_20261126_093438_de87539`, git commit `8d33048a36a32429b6922250b9b17a9f5fe6540c`):
+
+- **Total non-deleted products:** **`169`**
+- **Currently published (moved to `draft` by `2026_11_26_000006`):** **`138`**
+- **Currently already `draft`:** **`31`**
+- **Products with active `ProductShippingPackageProfile`:** **`163`** (`138` published + `25` draft)
+- **Products missing packaging profiles (all `draft`):** **`6`** (`IDs 231, 235, 244, 249, 269, 270`)
+- **Products with manual `unit_weight_kg` or `weight_grams`:** **`0`**
+- **Preserved live orders (untouched):** **`110, 111, 112, 115`**
+
+### Complete 169-Product Production Catalog Inventory
+
+| # | ID | SKU | Name | Pre-Migration Status | Post-Migration Action | MOQ | Stock | Profiles | Cartons | Gross Wt (kg) | Carton L×W×H (cm) |
+|---:|---:|:---|:---|:---|:---|---:|---:|---:|---:|---:|:---|
+| 1 | 11 | `AY-APP-MEN-2933` | Men’s Straight Fit Denim Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 150 | 350 | 1 | 6 | 20.00 | 60.00×40.00×30.00 |
+| 2 | 12 | `AY-APP-MEN-3838` | Men’s Straight Loose Fit Denim Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 50 | 200 | 1 | 2 | 22.00 | 60.00×40.00×30.00 |
+| 3 | 13 | `AY-APP-MEN-7657` | Men’s Galaxy Loose Straight Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 90 | 160 | 1 | 3 | 22.00 | 60.00×40.00×30.00 |
+| 4 | 15 | `AY-APP-GIG-8505` | GIGGA Boys’ Raglan Sleeve Graphic Sweatshirt | `published` | Demoted to `draft` (missing per-piece rates) | 160 | 1200 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 5 | 16 | `AY-APP-MEN-5436` | Men’s Regular Fit Textured Short Sleeve Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1100 | 1 | 3 | 22.00 | 60.00×40.00×30.00 |
+| 6 | 18 | `AY-APP-MEN-8522` | Men’s Branded Knit Polo Shirts – Mixed Styles | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 660 | 1 | 5 | 15.00 | 60.00×40.00×30.00 |
+| 7 | 19 | `AY-APP-SFE-1834` | Sfera Basic Ladies Printed Elastic Waist Tunic Top | `published` | Demoted to `draft` (missing per-piece rates) | 150 | 300 | 1 | 2 | 18.00 | 60.00×40.00×30.00 |
+| 8 | 20 | `AY-APP-YIG-6318` | Yigga Boys’ Elastic Waist Knit Shorts | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 500 | 1 | 1 | 22.00 | 60.00×40.00×30.00 |
+| 9 | 23 | `AY-APP-MEN-2534` | MEN’S BRANDED DENIM SHIRTS \|. Walmart | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 425 | 1 | 4 | 19.00 | 60.00×40.00×30.00 |
+| 10 | 26 | `GEN-APP-BOY-7305` | BOYS’ LIGHT WEIGHT SHORT PANTS | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 800 | 1 | 2 | 16.00 | 60.00×40.00×30.00 |
+| 11 | 28 | `AY-APP-JOI-2332` | Joie Ladies Top | `published` | Demoted to `draft` (missing per-piece rates) | 160 | 0 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 12 | 30 | `AY-APP-LAD-4570` | Ladies’ Embroidered Mesh Brief / Lingerie | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 10000 | 1 | 4 | 60.00 | 60.00×40.00×30.00 |
+| 13 | 33 | `AY-APP-ITE-1390` | Item: Ladies Long Sleeve Shirt / Blouse | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 0 | 1 | 2 | 40.00 | 60.00×40.00×30.00 |
+| 14 | 34 | `GEN-TRO-LAD-5813` | LADIES WIDE LEG TROUSER | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 0 | 1 | 4 | 20.00 | 60.00×40.00×30.00 |
+| 15 | 35 | `GEN-TSH-MEN-5946` | Men’s Short Sleeve T-Shirt \| Larros | `published` | Demoted to `draft` (missing per-piece rates) | 4300 | 4300 | 1 | 50 | 20.00 | 60.00×40.00×30.00 |
+| 16 | 36 | `RIP-TSH-MEN-4083` | Men’s Short Sleeve T-Shirt \| Rip Curl | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 0 | 1 | 6 | 20.00 | 60.00×40.00×30.00 |
+| 17 | 37 | `TOM-JAC-TOM-6569` | Men's Relaxed Structured Overshirt  Or Jacket | `published` | Demoted to `draft` (missing per-piece rates) | 80 | 80 | 1 | 2 | 30.00 | 60.00×40.00×30.00 |
+| 18 | 38 | `PUL-JAC-MEN-8945` | Men's Padded Bomber Jacket | `published` | Demoted to `draft` (missing per-piece rates) | 30 | 30 | 1 | 4 | 30.00 | 60.00×40.00×30.00 |
+| 19 | 39 | `PUL-JAC-MEN-9680` | Men's Padded Hooded Jacket | `published` | Demoted to `draft` (missing per-piece rates) | 60 | 60 | 1 | 30 | 15.00 | 60.00×40.00×30.00 |
+| 20 | 40 | `GEN-SWE-MEN-1046` | Men's FSBN Relaxed Fit Embroidered Crew Neck Sweatshirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 1000 | 1 | 20 | 20.00 | 60.00×40.00×30.00 |
+| 21 | 43 | `NEX-UND-MEN-6979` | Men's Brief / Men's Underwear | `published` | Demoted to `draft` (missing per-piece rates) | 1599 | 1600 | 1 | 16 | 25.00 | 60.00×40.00×30.00 |
+| 22 | 44 | `GEN-TSH-MEN-4941` | Men's T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 1000 | 2358 | 1 | 10 | 22.00 | 60.00×40.00×30.00 |
+| 23 | 45 | `HM-JEA-GIR-9629` | Girls' Bootcut Denim Pants | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 300 | 1 | 6 | 22.00 | 60.00×40.00×30.00 |
+| 24 | 48 | `MAR-SHI-MEN-4596` | MEN'S FULL SLEEVE SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 5000 | 1 | 4 | 18.00 | 60.00×40.00×30.00 |
+| 25 | 65 | `BER-SHI-MEN-6325` | MEN'S F/S SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 2702 | 1 | 10 | 15.00 | 60.00×40.00×30.00 |
+| 26 | 67 | `ONL-2PC-LAD-8268` | Ladies’ 2-Piece Paisley Print Set | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 4000 | 1 | 8 | 20.00 | 60.00×40.00×30.00 |
+| 27 | 68 | `SLA-SHI-MEN-1822` | Men's Short Sleeve Cotton Stretch Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 1500 | 1 | 3 | 20.00 | 60.00×40.00×30.00 |
+| 28 | 69 | `WAL-TAN-LAD-4023` | Ladies Tank Top | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 900 | 1 | 3 | 16.00 | 60.00×40.00×30.00 |
+| 29 | 70 | `PRI-BOX-MEN-4568` | Boys’ 7-Pack Cotton Rich Trunks | `published` | Demoted to `draft` (missing per-piece rates) | 1500 | 1500 | 1 | 15 | 18.00 | 60.00×40.00×30.00 |
+| 30 | 71 | `ZAR-TAN-LAD-1668` | Ladies Ruffle Sleeve Crop Blouse | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1700 | 1 | 3 | 20.00 | 60.00×40.00×30.00 |
+| 31 | 77 | `LAC-SHI-POL-1610` | Polo Ralph Lauren Men’s Slim Fit Striped Long Sleeve Shirt – Master Copy | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1000 | 1 | 4 | 20.00 | 60.00×40.00×30.00 |
+| 32 | 78 | `AME-SHI-AME-7022` | American Eagle Men’s Classic Fit Long Sleeve Cotton Shirt \|. Master Copy | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1000 | 1 | 4 | 16.00 | 60.00×40.00×30.00 |
+| 33 | 79 | `USP-SHI-USP-4513` | U.S. Polo Assn. Men’s Premium Cotton Oxford Shirt \| Master Copy | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1000 | 1 | 4 | 16.00 | 60.00×40.00×30.00 |
+| 34 | 81 | `TOM-SHI-TOM-8353` | Tommy Hilfiger Men’s All-Over Print Oxford Stretch Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1000 | 1 | 4 | 16.00 | 60.00×40.00×30.00 |
+| 35 | 82 | `ZAR-SHI-ZAR-2784` | ZARA MAN Men’s Remi Cotton Slim Fit Long Sleeve Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1300 | 1 | 4 | 17.00 | 60.00×40.00×30.00 |
+| 36 | 87 | `JAC-HOO-MEN-3545` | Men's Hoodies \| JACK & JONES | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1500 | 1 | 12 | 15.00 | 60.00×40.00×30.00 |
+| 37 | 89 | `GEO-TSH-KID-5709` | KIDS STRIPED T-SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 400 | 0 | 1 | 4 | 20.00 | 60.00×40.00×30.00 |
+| 38 | 90 | `MON-TRO-MEN-8506` | MEN'S JOGGERS TROUSER | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 200 | 1 | 6 | 15.00 | 60.00×40.00×30.00 |
+| 39 | 91 | `OLD-HOO-MEN-4419` | Men’s Heavyweight Pullover Hoodie | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 700 | 1 | 10 | 22.00 | 60.00×40.00×30.00 |
+| 40 | 92 | `ZAR-TSH-BOY-8404` | Boys Short Sleeve Drop Shoulder T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 0 | 1 | 4 | 20.00 | 60.00×40.00×30.00 |
+| 41 | 93 | `REE-SHO-BOY-6131` | Boy's Micro Shorts | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1500 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 42 | 94 | `NEX-TAN-GIR-2873` | Girls’ Ribbed Vest Top | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 900 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 43 | 95 | `DIP-WOM-LAD-1374` | LADIES LONG SMOCKED DRESS - Ambos Cotton | `published` | Demoted to `draft` (missing per-piece rates) | 700 | 0 | 1 | 6 | 22.00 | 60.00×40.00×30.00 |
+| 44 | 97 | `SAD-TSH-MEN-1920` | Mens Basic R/Neck T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 1000 | 0 | 1 | 10 | 20.00 | 60.00×40.00×30.00 |
+| 45 | 99 | `FBS-BOD-LAD-3837` | LADIES BODYCON | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 200 | 1 | 3 | 20.00 | 60.00×40.00×30.00 |
+| 46 | 100 | `SCA-HOO-MEN-5508` | MENS HOODIES | `published` | Demoted to `draft` (missing per-piece rates) | 55 | 55 | 1 | 2 | 15.00 | 60.00×40.00×30.00 |
+| 47 | 101 | `PRI-LON-LED-2055` | Ladies long dress | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 0 | 1 | 3 | 20.00 | 60.00×40.00×30.00 |
+| 48 | 102 | `LEE-LON-MEN-9157` | MEN'S ARMY PRINT LONG PANT | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 0 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 49 | 104 | `EDD-TSH-MEN-4137` | MEN'S L/S T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 0 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 50 | 105 | `SKO-HOO-MEN-1413` | Men's  Light Weight  HOODIE | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 0 | 1 | 5 | 18.00 | 60.00×40.00×30.00 |
+| 51 | 106 | `ADL-LON-MEN-6240` | MEN'S LONG PANT | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 0 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 52 | 107 | `FSB-TSH-MEN-5699` | Men's Relaxed Fit T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 1500 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 53 | 108 | `EAS-HOO-LAD-5083` | Ladies Zipper Hoodie | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 500 | 1 | 12 | 15.00 | 60.00×40.00×30.00 |
+| 54 | 110 | `MUS-SWE-MEN-2209` | MEN'S SWEATSHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 300 | 1 | 6 | 15.00 | 60.00×40.00×30.00 |
+| 55 | 111 | `PRI-JEA-LAD-6379` | Ladies' Wide-Leg Palazzo Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 403 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 56 | 112 | `HUR-TSH-MEN-4739` | MEN'S S/S T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 700 | 1 | 3 | 20.00 | 60.00×40.00×30.00 |
+| 57 | 113 | `TEX-TSH-MEN-7580` | MEN'S S/S T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 4200 | 1 | 2 | 18.00 | 60.00×40.00×30.00 |
+| 58 | 114 | `EIG-TSH-MEN-5180` | MEN'S S/S T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 200 | 1 | 2 | 18.00 | 60.00×40.00×30.00 |
+| 59 | 116 | `PUM-TSH-BOY-1081` | Boys S/S T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 2000 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 60 | 117 | `NEX-SHO-BOY-8980` | Boys Short Pant | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 500 | 1 | 2 | 18.00 | 60.00×40.00×30.00 |
+| 61 | 118 | `FAB-SWE-BOY-4024` | Girls Sweater | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 500 | 1 | 2 | 18.00 | 60.00×40.00×30.00 |
+| 62 | 119 | `ADM-SHO-LAD-7161` | LADIES SEXY SHORT PANT | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 500 | 1 | 2 | 18.00 | 60.00×40.00×30.00 |
+| 63 | 120 | `KIA-HOO-GIR-8310` | GIRLS HOODIES | `draft` | Remains `draft` | 300 | 800 | 1 | 3 | 15.00 | 60.00×40.00×30.00 |
+| 64 | 121 | `WON-TRO-BOY-8744` | BOYS TRAOUSER | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 0 | 1 | 2 | 16.00 | 60.00×40.00×30.00 |
+| 65 | 122 | `WON-SHI-BOY-9831` | BOY'S SWEAFT SHIRT | `draft` | Remains `draft` | 500 | 4000 | 1 | 6 | 17.00 | 60.00×40.00×30.00 |
+| 66 | 123 | `RIC-TSH-LAD-4251` | LADIES S/S T-SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 0 | 1 | 2 | 17.00 | 60.00×40.00×30.00 |
+| 67 | 126 | `MIX-JAC-LAD-8894` | LADIES PADDING LONG JACKET | `published` | Demoted to `draft` (missing per-piece rates) | 115 | 120 | 1 | 15 | 20.00 | 60.00×40.00×30.00 |
+| 68 | 127 | `CHA-TSH-BOY-2842` | BOY’S S/S T-SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 2000 | 1 | 2 | 17.00 | 60.00×40.00×30.00 |
+| 69 | 131 | `NIC-WIN-GIR-1266` | Girls’ 3-Piece Winter Outfit Set | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 0 | 1 | 3 | 15.00 | 60.00×40.00×30.00 |
+| 70 | 132 | `LEE-TSH-MEN-3908` | Men’s S/S Printed T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 0 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 71 | 136 | `WRA-LON-BOY-6276` | Boy's twill 10pkt spandex long joggers | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 0 | 1 | 10 | 18.00 | 60.00×40.00×30.00 |
+| 72 | 137 | `TER-JAC-MEN-3051` | Men’s Full Zip Collared Jacket | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 600 | 1 | 10 | 18.00 | 60.00×40.00×30.00 |
+| 73 | 140 | `LEF-SLE-BAB-9870` | BABY 2-PACK LONG SLEEVE ZIP-UP SLEEPSUITS | `published` | Demoted to `draft` (missing per-piece rates) | 5000 | 5000 | 1 | 32 | 20.00 | 60.00×40.00×30.00 |
+| 74 | 142 | `7DA-HOO-GIR-9925` | Girls' Long Sleeve Cropped Terry Sweatshirt | `published` | Demoted to `draft` (missing per-piece rates) | 419 | 0 | 1 | 8 | 18.00 | 60.00×40.00×30.00 |
+| 75 | 143 | `3-HOO-GIR-4860` | Girls' Long Sleeve Cropped Terry Hoodie | `published` | Demoted to `draft` (missing per-piece rates) | 419 | 0 | 1 | 10 | 20.00 | 60.00×40.00×30.00 |
+| 76 | 144 | `ONK-TSH-ADU-5852` | Adult girls T-shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 0 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 77 | 145 | `REE-TRO-GIR-2778` | Girls cvc plazu trousers | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 0 | 1 | 15 | 20.00 | 60.00×40.00×30.00 |
+| 78 | 146 | `GAP-HOO--7336` | Boys' Hoodies | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 2574 | 1 | 6 | 18.00 | 60.00×40.00×30.00 |
+| 79 | 150 | `GEO-TSH-GEO-6211` | GIRLS’ GRAPHIC LONG SLEEVE T-SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 1000 | 1 | 1 | 18.00 | 60.00×40.00×30.00 |
+| 80 | 151 | `TOK-MID-LAD-6171` | Ladies’ Short Sleeve Midi Dress | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 0 | 1 | 3 | 22.00 | 60.00×40.00×30.00 |
+| 81 | 152 | `ONL-CAR-LAD-2274` | Ladies’ Stretch Spandex Wide-Leg Cargo Pants | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 500 | 1 | 3 | 18.00 | 60.00×40.00×30.00 |
+| 82 | 153 | `CA-DRE-GIR-3918` | Girls’ Baby Dress | `draft` | Remains `draft` | 100 | 720 | 1 | 1 | 20.00 | 60.00×40.00×30.00 |
+| 83 | 154 | `WOM-UND-LAD-6725` | Ladies Underwaer (panty) | `published` | Demoted to `draft` (missing per-piece rates) | 1000 | 10000 | 1 | 4 | 25.00 | 60.00×40.00×30.00 |
+| 84 | 155 | `WOM-UND-LAD-5120` | Ladies Underwaer | `published` | Demoted to `draft` (missing per-piece rates) | 1000 | 10000 | 1 | 4 | 22.00 | 60.00×40.00×30.00 |
+| 85 | 156 | `WOM-UND-LAD-9984` | Ladies Underwear (panty) | `published` | Demoted to `draft` (missing per-piece rates) | 1000 | 10000 | 1 | 4 | 22.00 | 60.00×40.00×30.00 |
+| 86 | 157 | `GEO-TAN-LAD-5038` | Ladies Spandex Tank Top | `published` | Demoted to `draft` (missing per-piece rates) | 1000 | 6000 | 1 | 7 | 20.00 | 60.00×40.00×30.00 |
+| 87 | 158 | `PUL-TAN-WOM-8331` | Women's Tank Top | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 6187 | 1 | 4 | 16.00 | 60.00×40.00×30.00 |
+| 88 | 159 | `BEN-JEA-MEN-2994` | MEN'S PLUS SIZE SPANDEX JEANS | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 0 | 1 | 4 | 24.00 | 60.00×40.00×40.00 |
+| 89 | 160 | `HUR-SWI-BOY-1993` | Boys' Stretch Fancy Swim Shorts | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 0 | 1 | 50 | 18.00 | 60.00×40.00×40.00 |
+| 90 | 161 | `TAR-TSH-GIR-4514` | Girls' Boxy Fit T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1683 | 1 | 3 | 20.00 | 60.00×40.00×30.00 |
+| 91 | 163 | `KIM-LON-WOM-2398` | Women's Plus Size Long Hooded Sherpa Coat | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 0 | 1 | 104 | 18.00 | 60.00×40.00×30.00 |
+| 92 | 165 | `MON-PAN-GIR-7426-01` | Girls' Pants(MIXED) | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 300 | 1 | 6 | 17.00 | 60.00×40.00×30.00 |
+| 93 | 166 | `GEO-SHI-BOY-1432-01` | Boys' Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1500 | 1 | 12 | 20.00 | 60.00×40.00×30.00 |
+| 94 | 167 | `GEO-JEA-GIR-7256-01` | Girls' Straight-Fit Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 5600 | 1 | 140 | 20.00 | 60.00×40.00×30.00 |
+| 95 | 168 | `GEO-JEA-GIR-5520-01` | Girls Wide leg jeans | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 4500 | 1 | 113 | 20.00 | 60.00×40.00×30.00 |
+| 96 | 169 | `GEO-SHI-BOY-3384-01` | Boys' Short Sleeve Twill Cotton Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 500 | 1 | 4 | 20.00 | 60.00×40.00×30.00 |
+| 97 | 170 | `GEO-JEA-GIR-3573-01` | Girls' Straight Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 500 | 1 | 13 | 20.00 | 60.00×40.00×30.00 |
+| 98 | 171 | `GEO-SHI-BOY-3008-01` | Boys Ambosh Cotton Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 500 | 1 | 4 | 20.00 | 60.00×40.00×30.00 |
+| 99 | 172 | `GEO-JEA-GIR-3725-01` | Girls' Straight-Fit Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 950 | 1 | 23 | 20.00 | 60.00×40.00×30.00 |
+| 100 | 173 | `GEO-JEA-GIR-6553-01` | Girls Leopard Print Jeans | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 750 | 1 | 18 | 20.00 | 60.00×40.00×30.00 |
+| 101 | 174 | `GEO-JOG-GIR-4466-01` | Girls slim Jeggings | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 2500 | 1 | 75 | 20.00 | 60.00×40.00×30.00 |
+| 102 | 175 | `GEO-JEA-BOY-2104-01` | Boys loose fit light weight jeans | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1800 | 1 | 45 | 17.00 | 60.00×40.00×30.00 |
+| 103 | 176 | `GEO-SHO-BOY-9574-01` | Boys loose fit Shorts | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1200 | 1 | 12 | 18.00 | 60.00×40.00×30.00 |
+| 104 | 177 | `FAC-TSH-MEN-6074-01` | Men's AOP T-shirt | `draft` | Remains `draft` | 300 | 2500 | 1 | 36 | 21.00 | 60.00×40.00×30.00 |
+| 105 | 178 | `PRI-PAN-LAD-1182-01` | Ladies Balloon Fit Twill Pants | `draft` | Remains `draft` | 300 | 2200 | 1 | 8 | 25.00 | 60.00×40.00×30.00 |
+| 106 | 179 | `NEX-UND-MEN-9217-01` | Mens Loose Boxer | `published` | Demoted to `draft` (missing per-piece rates) | 400 | 400 | 1 | 3 | 22.00 | 60.00×40.00×30.00 |
+| 107 | 180 | `MS-TOP-LAD-2960-01` | Ladies' Tops | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 0 | 1 | 8 | 20.00 | 60.00×40.00×30.00 |
+| 108 | 181 | `SIN-FRA-GIR-6159-01` | Girls' Frock | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 6000 | 1 | 60 | 18.00 | 60.00×40.00×30.00 |
+| 109 | 182 | `WRA-PAN-MEN-1642-01` | MEN'S DENIM LONG PANTS | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 0 | 1 | 83 | 24.00 | 60.00×40.00×30.00 |
+| 110 | 183 | `HM-SHI-BOY-3684-01` | Boys Shirt H&M | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 0 | 1 | 11 | 15.00 | 60.00×40.00×30.00 |
+| 111 | 184 | `-TAN--2644-05` | 𝗟𝗮𝗱𝗶𝗲𝘀 𝗧𝗮𝗻𝗸 𝗧𝗼𝗽 | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 860 | 1 | 4 | 22.00 | 60.00×40.00×30.00 |
+| 112 | 195 | `JAC-JAC-MEN-1096-01` | Men’s Jacket | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 0 | 1 | 27 | 16.00 | 60.00×40.00×30.00 |
+| 113 | 198 | `JAC-JAC-MEN-1363-01` | Mens Interlock Jacket | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 0 | 1 | 9 | 16.00 | 60.00×40.00×30.00 |
+| 114 | 200 | `JAC-SWE-MEN-8454-01` | Mens vintage sweatshirt | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 0 | 1 | 5 | 17.00 | 60.00×40.00×30.00 |
+| 115 | 202 | `HM-BAB-BAB-1745-01` | Baby Long Sleeve Cotton Romper – Printed & Solid | `draft` | Remains `draft` | 1000 | 11000 | 1 | 110 | 18.00 | 60.00×40.00×30.00 |
+| 116 | 203 | `PEP-JAC-LAD-2849-01` | Ladies Jacket | `draft` | Remains `draft` | 200 | 1700 | 1 | 77 | 18.00 | 60.00×40.00×30.00 |
+| 117 | 204 | `TEX-SLE-BAB-6421` | Baby Girls 2 pc sets | `draft` | Remains `draft` | 100 | 541 | 1 | 7 | 16.00 | 60.00×40.00×30.00 |
+| 118 | 206 | `WRA-SHI-BOY-1531-01` | Mens Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 100 | 1 | 19 | 21.00 | 60.00×40.00×30.00 |
+| 119 | 209 | `GRU-SHO-MEN-7477-03` | Men’s Short | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 0 | 1 | 13 | 24.00 | 60.00×40.00×30.00 |
+| 120 | 210 | `OLD-JAC-MEN-8087-01` | MENS SHERPA JACKETS | `published` | Demoted to `draft` (missing per-piece rates) | 50 | 50 | 1 | 3 | 16.00 | 60.00×40.00×30.00 |
+| 121 | 211 | `URB-TRO-LAD-1042-01` | LADIES TROUSER | `draft` | Remains `draft` | 100 | 500 | 1 | 20 | 16.00 | 60.00×40.00×30.00 |
+| 122 | 212 | `LAC-WIN-LAD-5573-01` | LADIES WINTER SETS | `draft` | Remains `draft` | 100 | 100 | 1 | 8 | 20.00 | 60.00×40.00×30.00 |
+| 123 | 213 | `HER-PAN-MEN-1125-01` | MEN'S 5 POCKET DENIM LONG PANT | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 0 | 1 | 18 | 22.00 | 60.00×40.00×30.00 |
+| 124 | 216 | `ZAR-KNI-ZAR-8168-01` | Zara Kids Knit Jumper with Rickrack Collar | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 200 | 1 | 1 | 16.00 | 60.00×40.00×30.00 |
+| 125 | 219 | `DOP-FRO-GIR-2146-01` | Girls Full Sleeve  Frock | `draft` | Remains `draft` | 500 | 4500 | 1 | 45 | 18.00 | 60.00×40.00×30.00 |
+| 126 | 220 | `PRI-TUN-LAD-6638-01` | Ladies Long Tunic | `draft` | Remains `draft` | 100 | 500 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 127 | 221 | `WRA-PAN-MEN-5523-01` | Men's  Twill Long Pants | `draft` | Remains `draft` | 300 | 1500 | 1 | 50 | 24.00 | 60.00×40.00×30.00 |
+| 128 | 222 | `HM-UND-LAD-1847-01` | Ladies’ Thong Panties / Women’s Underwear | `draft` | Remains `draft` | 20000 | 20000 | 1 | 100 | 15.00 | 60.00×40.00×30.00 |
+| 129 | 223 | `WUN-SWE-LAD-8865-03` | ladies set Short sleeve sweater | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 2000 | 1 | 80 | 17.00 | 60.00×40.00×30.00 |
+| 130 | 224 | `ZAR-PLA-LAD-8624` | Ladies' Palazzo | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 6500 | 1 | 12 | 15.00 | 60.00×40.00×30.00 |
+| 131 | 225 | `DIP-MIN-SLE-9234-01` | Sleeveless Crinkle Smocked Mini Dress | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 1770 | 1 | 22 | 20.00 | 60.00×40.00×30.00 |
+| 132 | 226 | `WON-SWE-BOY-1105-01` | Boys' Terry Sweatshirt | `draft` | Remains `draft` | 500 | 7000 | 1 | 117 | 18.00 | 60.00×40.00×30.00 |
+| 133 | 227 | `POC-KID-BOY-7182-04` | Boy's & Girls Dangi | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 200 | 1 | 20 | 18.00 | 60.00×40.00×30.00 |
+| 134 | 228 | `GEO-TSH-LAD-5801-01` | Ladies' Short Sleeve Printed T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 2147 | 1 | 42 | 18.00 | 60.00×40.00×30.00 |
+| 135 | 230 | `OLD-SHI-BOY-1936-01` | Boys long Sleeve shirt | `draft` | Remains `draft` | 200 | 570 | 1 | 5 | 20.00 | 60.00×40.00×30.00 |
+| 136 | 231 | `LCW-TRO-BOY-6203` | Boys and Girls Trousers | `draft` | Remains `draft` (also missing packaging profile) | 500 | 4300 | 0 | — | — | — |
+| 137 | 232 | `OLD-SHI-MAN-5564-01` | Man's shirt | `draft` | Remains `draft` | 300 | 1500 | 1 | 30 | 15.00 | 60.00×40.00×30.00 |
+| 138 | 233 | `OLD-SHI-MEN-4921-02` | Men's short sleeve shirt | `draft` | Remains `draft` | 100 | 500 | 1 | 10 | 17.00 | 60.00×40.00×30.00 |
+| 139 | 234 | `SIN-TUN-LAD-7521-01` | Ladies Short Sleeve Long Tunic | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 2060 | 1 | 42 | 18.00 | 60.00×40.00×30.00 |
+| 140 | 235 | `MEM-PAN-BOY-5763` | Boys 2 Piece Short-Sleeve Top and Jogger Pant Set | `draft` | Remains `draft` (also missing packaging profile) | 500 | 1700 | 0 | — | — | — |
+| 141 | 237 | `GUE-TSH-MEN-2005-01` | Mens Guess T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1400 | 1 | 31 | 18.00 | 60.00×40.00×30.00 |
+| 142 | 238 | `LEV-TSH-LEV-2021-01` | Levi's Men's T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1600 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 143 | 239 | `PUM-TSH-PUM-9941-01` | Puma Mens T-shirt | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 2000 | 1 | 2 | 20.00 | 60.00×40.00×30.00 |
+| 144 | 241 | `LEE-TOP-LEE-7896-14` | Lee Cooper Girl 2 pices Set | `draft` | Remains `draft` | 200 | 1670 | 1 | 28 | 18.00 | 60.00×40.00×30.00 |
+| 145 | 242 | `HM-SHI-LED-4918-01` | Ladies Lilen 100% Cotton Shirt | `draft` | Remains `draft` | 500 | 3200 | 1 | 64 | 17.00 | 60.00×40.00×30.00 |
+| 146 | 244 | `PEP-BAB-KID-6721-09` | Kids Long sleeve  keeper Bodysuit | `draft` | Remains `draft` (also missing packaging profile) | 200 | 2850 | 0 | — | — | — |
+| 147 | 245 | `CAL-BOX-PRE-1151-02` | Premium Ladies Hipster Panty | `published` | Demoted to `draft` (missing per-piece rates) | 200 | 1000 | 1 | 6 | 17.00 | 60.00×40.00×30.00 |
+| 148 | 249 | `ESM-2PC-LAD-5541` | Ladies' Two-Piece Top & Bottom Set | `draft` | Remains `draft` (also missing packaging profile) | 8000 | 8000 | 0 | — | — | — |
+| 149 | 251 | `ZAR-TSH-BOY-2563-01` | BOYS SHORT SLEEVE T-SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 232 | 232 | 1 | 3 | 20.00 | 60.00×40.00×30.00 |
+| 150 | 252 | `ZAR-TRO-GIR-1427-01` | GIRLS PRINT BARREL TROUSERS | `published` | Demoted to `draft` (missing per-piece rates) | 32 | 967 | 1 | 7 | 16.00 | 60.00×40.00×30.00 |
+| 151 | 253 | `JAC-SWE-MEN-1589-01` | MENS V-NECK SWEATER | `published` | Demoted to `draft` (missing per-piece rates) | 300 | 300 | 1 | 7 | 18.00 | 60.00×40.00×30.00 |
+| 152 | 254 | `AY-APP-MEN-2622-01` | MENS PIQUE POLO SHIRT | `published` | Demoted to `draft` (missing per-piece rates) | 350 | 350 | 1 | 6 | 18.00 | 60.00×40.00×30.00 |
+| 153 | 255 | `MAR-SWE-WOM-6166` | Women sweater | `draft` | Remains `draft` | 50 | 51 | 1 | 1 | 18.00 | 60.00×40.00×30.00 |
+| 154 | 256 | `FIL-SWE-LAD-8265` | Ladies loose-fit sweater | `draft` | Remains `draft` | 51 | 51 | 1 | 15 | 17.00 | 60.00×40.00×30.00 |
+| 155 | 257 | `ORI-SWE-LAD-9735-01` | Ladies Sweater Top | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 700 | 1 | 6 | 120.00 | 60.00×40.00×30.00 |
+| 156 | 258 | `SIN-TSH-TEE-6601-02` | Teen age Girls S/SLV T-shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 7676 | 1 | 120 | 16.00 | 60.00×40.00×30.00 |
+| 157 | 259 | `SIN-TSH-BOY-4803-01` | Boy's Short Sleeve T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 10856 | 1 | 4 | 18.00 | 60.00×40.00×30.00 |
+| 158 | 260 | `SIN-TSH-BOY-2680` | Boys Short Sleeve T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 16212 | 1 | 130 | 16.00 | 60.00×40.00×30.00 |
+| 159 | 261 | `SIN-TSH-GIR-3338-01` | Girls Short Sleeve T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 13120 | 1 | 130 | 16.00 | 60.00×40.00×30.00 |
+| 160 | 262 | `PRI-TAN-ORI-8493-01` | Original Brand Ladies Tank Top Stock Lot (PRIMARK) | `published` | Demoted to `draft` (missing per-piece rates) | 500 | 15000 | 1 | 5 | 18.00 | 60.00×40.00×30.00 |
+| 161 | 266 | `ESS-SWE-WOM-1032` | Women’s Classic V-Neck Button-Down Knit Cardigan Sweater | `draft` | Remains `draft` | 100 | 0 | 1 | 4 | 13.00 | 60.00×40.00×30.00 |
+| 162 | 267 | `USP-SWE-USP-1784` | U.S. Polo Assn. Women's Basic V-Neck Knit Sweater | `draft` | Remains `draft` | 100 | 0 | 1 | 6 | 13.00 | 60.00×40.00×30.00 |
+| 163 | 268 | `UNI-SWE-UNI-2736` | University Club Ladies’ Crew-Neck Cardigan Sweater | `draft` | Remains `draft` | 100 | 0 | 1 | 4 | 13.00 | 60.00×40.00×30.00 |
+| 164 | 269 | `AYN-APP-PRD-3579` | (unnamed) | `draft` | Remains `draft` (also missing packaging profile) | 0 | 10 | 0 | — | — | — |
+| 165 | 270 | `UNI-SWE-UNI-2739-01` | University Club Ladies' Striped Button-Front Cardigan Sweater | `draft` | Remains `draft` (also missing packaging profile) | 66 | 66 | 0 | — | — | — |
+| 166 | 271 | `MAR-SWE-MAR-7826-01` | MARKUP WOMEN Ladies' Rhinestone Trim V-Neck Cardigan | `published` | Demoted to `draft` (missing per-piece rates) | 28 | 28 | 1 | 1 | 18.00 | 60.00×40.00×30.00 |
+| 167 | 272 | `AYC-172` | Best Choice Men's Solid Short Sleeve T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 1000 | 1 | 1 | 20.00 | 60.00×40.00×30.00 |
+| 168 | 273 | `AYC-174` | Falls Creek Men's Solid Short Sleeve T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 530 | 1 | 1 | 20.00 | 60.00×40.00×30.00 |
+| 169 | 275 | `AYC-175` | G.Q.C Men's Solid Short Sleeve T-Shirt | `published` | Demoted to `draft` (missing per-piece rates) | 100 | 1450 | 1 | 1 | 22.00 | 60.00×40.00×30.00 |
+
+---
+
+## 5. Pre-Deployment Verification Summary
+
+- **Frontend TypeScript (`npx tsc --noEmit`):** **0 errors**.
+- **ESLint (`npx eslint ... --quiet` across touched files):** **0 errors**.
+- **Production Next.js Build (`npm run build`):** **71 / 71 App Router routes compiled cleanly (`exit 0`)**.
+- **OpenAPI 3.1 Contract (`node scripts/verify-openapi-route-contract.mjs`):** **0 Redocly errors (`250` paths, `330` operations, `178 / 376` synthesized route parity)**.
+- **PostgreSQL Schema Check (`python3 scripts/reconcile-postgresql-catalogs.py`):** **`61` DDL tables verified**.
+- **Frontend Regression Suites (`npx tsx` / `node --test`):**
+  - `tests/product-specific-shipping-pricing.test.ts`: **6 / 6 passed**
+  - `tests/weight-based-shipping.test.ts`: **8 / 8 passed**
+  - `tests/product-page-shipping-estimator-redesign.test.ts`: **passed**
+  - `tests/order-116-packaging-and-label-regression.test.ts`: **passed**
+  - `tests/checkout-shipping-method-layout.test.ts`: **12 / 12 passed**
+  - `tests/product-serial-number-and-position-sorting.test.ts`: **20 / 20 passed**
+  - `tests/admin-storefront-featured-ordering-reconciliation.test.ts`: **7 / 7 passed**
+  - `tests/storefront-featured-products-ordering-cases.test.ts`: **10 / 10 passed**
+  - `tests/admin-drag-drop-reorder.test.ts`: **14 / 14 passed**
+  - `tests/cart-default-selection.test.ts`: **10 / 10 scenarios passed**
+  - `tests/guest-first-checkout-and-state-preservation.test.ts`: **16 / 16 passed**
+  - `tests/order-totals-pi-address-and-validity.test.ts`: **7 / 7 passed**
+  - `tests/order-confirmation-email.test.ts`: **53 / 53 passed**
+  - `tests/financial-precision-and-rounding.test.ts`: **15 / 15 passed**
+  - `tests/deploy-production-script.test.mjs`: **75 / 75 passed**
+  - `tests/release-gate-client-ip.test.mjs`: **3 / 3 passed**
+- **Backend PHPUnit (`./vendor/bin/phpunit` against `ayaan_testing` PG 16):**
+  - **22 core Shipping, Order, Catalog, Packaging, Coupon, Analytics, B2B, Security & Offer Sheet suites:** **256 / 256 tests passed (`1,622` assertions)**.
+  - **Targeted `EmailVerificationTest` checkout/order cases:** **3 / 3 passed (`11` assertions)** *(pre-existing baseline failures unrelated to shipping exist in `EmailVerificationTest` registration/status/empty-stock checks, `TwoRoleModelTest::test_13`, `WholesalePackageAssortmentTest::test_admin_inline_brand...`, `Prompt5MoqMultipleEnforcementTest` stock-vs-MOQ cases, `CustomerAuthEnforcementTest::test_guest_checkout_validate_is_rejected_with_401`)*.
+
+---
+
+## 6. Deployment Readiness & Gate Status
+
+*(Updated post-push / deployment attempt below.)*

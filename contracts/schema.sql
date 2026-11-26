@@ -2,9 +2,9 @@
 -- AYAAN CLOTHING (AYC) — AUTHORITATIVE POSTGRESQL 16 PRODUCTION SCHEMA DDL
 -- Reconstructed from 110 Migrations (0001_01_01_000000 to 2026_11_15_000001)
 -- Production Release Baseline: 38afbff0ca45f468b0f4fff685dc8175936d09cc
--- Active Production Release: release_20261115_080647_38afbff on Hostinger VPS (200.97.169.230)
+-- Active Production Release: release_20261126_093438_de87539 on Hostinger VPS (200.97.169.230)
 -- Target Engine: PostgreSQL 16.x / Hostinger VPS
--- Note: 'promotions' table permanently dropped via 2026_09_26_000003. Total active tables: 61.
+-- Note: 'promotions' table permanently dropped via 2026_09_26_000003; 'product_shipping_country_rates' added via 2026_11_26_000005. Total SQL DDL tables: 61.
 -- =============================================================================
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -198,6 +198,8 @@ CREATE TABLE IF NOT EXISTS products (
     stock INTEGER NOT NULL DEFAULT 0 CHECK (stock >= 0),
     weight_grams INTEGER,
     unit_weight_kg NUMERIC(12, 6),
+    shipping_door_to_door_default_usd NUMERIC(10, 2),
+    shipping_fob_default_usd NUMERIC(10, 2),
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     is_featured BOOLEAN NOT NULL DEFAULT FALSE,
     featured_sort_order INTEGER NOT NULL DEFAULT 0,
@@ -384,6 +386,24 @@ CREATE TABLE IF NOT EXISTS product_shipping_package_profiles (
 );
 
 -- -----------------------------------------------------------------------------
+-- Table: product_shipping_country_rates
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS product_shipping_country_rates (
+    id BIGSERIAL PRIMARY KEY,
+    product_id BIGINT NOT NULL,
+    country_code VARCHAR(2) NOT NULL,
+    door_to_door_price_usd NUMERIC(10, 2),
+    fob_price_usd NUMERIC(10, 2),
+    created_at TIMESTAMPTZ,
+    updated_at TIMESTAMPTZ,
+    CONSTRAINT chk_pscr_non_negative_rates CHECK (((door_to_door_price_usd IS NULL OR door_to_door_price_usd >= 0) AND (fob_price_usd IS NULL OR fob_price_usd >= 0))),
+    CONSTRAINT uniq_product_shipping_country UNIQUE (product_id, country_code),
+    CONSTRAINT fk_pscr_product FOREIGN KEY (product_id) REFERENCES products (id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_product_shipping_country_code ON product_shipping_country_rates (country_code);
+
+-- -----------------------------------------------------------------------------
 -- Table: product_offer_sheets
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS product_offer_sheets (
@@ -492,6 +512,9 @@ CREATE TABLE IF NOT EXISTS cart_items (
     quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
     pricing_mode VARCHAR(30),
     package_breakdown JSONB,
+    shipping_method VARCHAR(32),
+    shipping_country_code VARCHAR(2),
+    applied_shipping_rate_usd NUMERIC(10, 2),
     created_at TIMESTAMPTZ,
     updated_at TIMESTAMPTZ,
     CONSTRAINT fk_cart_items_cart_id FOREIGN KEY (cart_id) REFERENCES carts (id) ON DELETE CASCADE,
@@ -540,6 +563,7 @@ CREATE TABLE IF NOT EXISTS orders (
     shipping_rate_per_kg_usd NUMERIC(10, 2),
     shipping_weight_kg NUMERIC(14, 6),
     shipping_included_in_payable BOOLEAN NOT NULL DEFAULT FALSE,
+    shipping_pricing_model VARCHAR(32),
     carrier VARCHAR(100),
     tracking_number VARCHAR(100),
     shipment_id VARCHAR(100),
@@ -602,6 +626,10 @@ CREATE TABLE IF NOT EXISTS order_items (
     quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 1),
     unit_weight_kg NUMERIC(12, 6),
     line_weight_kg NUMERIC(14, 6),
+    shipping_method VARCHAR(32),
+    shipping_country_code VARCHAR(2),
+    shipping_rate_per_piece_usd NUMERIC(10, 2),
+    shipping_line_total_usd NUMERIC(12, 2),
     unit_price NUMERIC(12, 2) NOT NULL CHECK (unit_price >= 0),
     buying_price_at_sale NUMERIC(12, 2) CHECK (buying_price_at_sale >= 0),
     total_price NUMERIC(12, 2) NOT NULL CHECK (total_price >= 0),
