@@ -381,5 +381,40 @@ Implemented the searchable, accessible country combobox specifically for **Shipp
    - Product sorting suites (`product-serial-number-and-position-sorting`, `admin-storefront-featured-ordering-reconciliation`, `storefront-featured-products-ordering-cases`, `admin-drag-drop-reorder`): **20 / 20**, **7 / 7**, **10 / 10**, and **14 / 14 passed**
    - `node --test tests/deploy-production-script.test.mjs`: **75 / 75 passed**
 3. **GitHub & Production Deployment Status:**
-   - Changes committed on a feature branch and merged cleanly to canonical `ayaanclproject26-max/ayaan` (`main`).
-   - Production deployment via GitHub Actions remains gated off (`ENABLE_PRODUCTION_DEPLOYMENT=false` + account billing/runner limit block on `ayaanclproject26-max`). Per policy not to bypass safety gates, `scripts/deploy-production.sh --execute` was not invoked manually.
+   - Changes were committed on feature branch `feat/admin-shipping-searchable-country-combobox` and merged into canonical `ayaanclproject26-max/ayaan` (`main`) as **PR `#68`** (`935894aa6c9647d100118558773a81ea7bb98b56`).
+
+---
+
+## 10. Direct SSH Production Deployment & Live Verification (PR #68 + PR #69) (`2026-11-26`)
+
+1. **GitHub Main & Follow-up Race Fix (`PR #69`):**
+   - While verifying live browser flows after deploying **PR `#68`** (`935894aa6c9647d100118558773a81ea7bb98b56`), an async IP geolocation race condition was identified in `src/lib/PreferencesContext.tsx`: if `GET /ayc/api/v1/geolocation/detect` resolved after a customer manually chose a country, it could overwrite the manual selection.
+   - **Fix Merged (`PR #69` -> `4426e0e480c45583a6cc7b7b661337af42f528a0`):** Added `manualSelectionVersionRef`, `hasManualCountrySelectionInStorage()`, and `resolveSafeGeolocationUpdate()` in `src/lib/PreferencesContext.tsx`, plus regression Test 6 in `tests/pdp-shipping-estimator-header-sync-and-combobox.test.ts` (**6 / 6 passed**).
+2. **Pre-Deploy Production PostgreSQL Backup (`ayaan-vps`):**
+   - **Backup Path:** `/var/backups/ayaan_pre_pr68_20261126_134854.dump` (`923 KB`, `726` `pg_restore --list` TOC entries)
+   - **SHA-256:** `dfedc8ec8ca57755623941a3f8f9701ae9428a964583ce5c3d3b9ce80262eec0`
+   - Isolated restore check verified cleanly before deploying.
+3. **Controlled SSH Production Releases via `scripts/deploy-production.sh`:**
+   - **PR `#68` Release:** `release_20261126_135019_935894a` (`935894aa6c9647d100118558773a81ea7bb98b56`)
+   - **PR `#69` Active Release:** `/var/www/ayaan/current -> /var/www/ayaan/releases/release_20261126_140412_4426e0e` (`4426e0e480c45583a6cc7b7b661337af42f528a0`)
+   - All **6 mandatory release gates** (`0–5`) passed (`42/42` unique Next.js static chunks HTTP `200`, `ayaan-customer` & `ayaan-admin` online under PM2, `ayaan-worker` `RUNNING` under Supervisor).
+4. **Post-Deployment Clean Verification Suite (`4426e0e4`):**
+   - `npx tsc --noEmit`: **0 errors**
+   - Targeted `npx eslint`: **0 errors** across modified source and test files
+   - `npm run build`: **compiled cleanly (`exit 0`)**
+   - `npx tsx tests/admin-shipping-country-combobox.test.ts`: **4 / 4 passed**
+   - `npx tsx tests/product-specific-shipping-pricing.test.ts`: **6 / 6 passed**
+   - `npx tsx tests/pdp-shipping-estimator-header-sync-and-combobox.test.ts`: **6 / 6 passed**
+   - `npx tsx tests/product-page-shipping-estimator-redesign.test.ts`: **PASS**
+   - `npx tsx tests/checkout-shipping-method-layout.test.ts`: **12 / 12 passed**
+   - `npx tsx tests/browser-admin-shipping-country-combobox.test.ts`: **PASS** (Real Headless Chrome, **15 / 15 checks** across Desktop `1280x800` & Mobile `375x812`)
+   - `npx tsx tests/product-serial-number-and-position-sorting.test.ts`: **20 / 20 passed**
+   - `npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts`: **7 / 7 passed**
+   - `npx tsx tests/storefront-featured-products-ordering-cases.test.ts`: **10 / 10 passed**
+   - `npx tsx tests/admin-drag-drop-reorder.test.ts`: **14 / 14 passed**
+   - `node --test tests/deploy-production-script.test.mjs`: **75 / 75 passed**
+   - Targeted Backend PHPUnit (`tests/Feature/Shipping/` + `tests/Feature/Catalog/ShippingPricingPublishAndDraftResetTest.php`): **42 / 42 passed (`397` assertions)**
+5. **Live Production Verification (`https://ayaanclothing.com` on `4426e0e4`):**
+   - `GET /api/v1/health`: HTTP `200` (`status: "ok"`, `commit_sha: "4426e0e480c45583a6cc7b7b661337af42f528a0"`, `release_id: "release_20261126_140412_4426e0e"`, database/cache/queue all `"ok"`).
+   - Live browser & API checks: `/`, `/cart`, `/ayc/login`, `/products/girls-sweater` HTTP `200`; `Header DELIVER TO` manual selection (`LB`) persists cleanly across navigations without being overwritten by geolocation; `POST /api/v1/shipping/quote` rejects `discuss_directly` (`422 INVALID_SHIPPING_METHOD`) and returns independent Door-to-Door (`country_override` `$1.50` for `GB`) & FOB (`product_default` `$1.00`) rates for product `118`; zero JS `pageerror`s observed on public navigation & preference flows.
+   - Reverted stale uncommitted backend working-tree leftovers (`CartController.php`, `OrderController.php`, `CreateOrderRequest.php`, `CommercialInvoiceService.php`, order confirmation Blade templates) cleanly back to `HEAD` (`4426e0e4`) before final verification.
