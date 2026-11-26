@@ -274,6 +274,23 @@ Audited live production PostgreSQL (`ayaan_production`) on `ayaan-vps` (`/var/ww
 
 ---
 
-## 6. Deployment Readiness & Gate Status
+## 6. Deployment & Post-Deploy Production Verification
 
-*(Updated post-push / deployment attempt below.)*
+1. **GitHub Sync & Release Gate Governance:**
+   - Pull Request `#64` (`feat/product-specific-shipping-pricing` -> `main` on `ayaanclproject26-max/ayaan`) merged cleanly to `57b9febd2de7bf970332a763f88ee1dba2bcf897`.
+   - Repository variable `ENABLE_PRODUCTION_DEPLOYMENT` remains `false` and GitHub Actions runner allocation fails after `3–4s` due to the account billing limit lock; production deployment was executed under explicit user authorization using the official single-pointer `scripts/deploy-production.sh --execute --commit 57b9febd2de7bf970332a763f88ee1dba2bcf897 --branch main --run-migrations --expected-checksum 24e9afaba31ae226f5e8a8929455084b8531fe1845a2eb37ccd8cb0b1e3623f8`.
+2. **Pre-Deploy Production PostgreSQL Backup & Isolated Restore Check (`ayaan-vps`):**
+   - Backup file: `/var/backups/ayaan_pre_per_piece_shipping_20261126_114316.dump` (`930,922` bytes, `chmod 600`, `716` `pg_restore --list` TOC lines)
+   - SHA-256: `eca3a3e5d557d6d7b24685ebaaf0d5bb0f26bfda9cd54bad2b112e6a219b9ec4`
+   - Isolated restore test into temporary `ayaan_restore_verify_tmp`: verified `169` non-deleted products (`138` published), `4` orders, `13` users, then dropped `ayaan_restore_verify_tmp`.
+3. **Production Deployment & Migration Execution (`release_20261126_114717_57b9feb`):**
+   - `2026_11_26_000005_create_product_shipping_pricing_schema`: **`65.68ms DONE`**
+   - `2026_11_26_000006_demote_all_published_products_to_draft_for_shipping_pricing`: **`85.32ms DONE`**
+   - `/var/www/ayaan/current -> /var/www/ayaan/releases/release_20261126_114717_57b9feb` atomically activated; PM2 `ayaan-customer` & `ayaan-admin` reloaded; `ayaan-worker` drained cleanly (new PID `2669718` `RUNNING`); **Gates 0–5 ALL PASSED** (`42/42` unique static Next.js chunks HTTP `200`).
+4. **Live Post-Deployment Database & API Verification (`https://ayaanclothing.com`):**
+   - Non-deleted products in `ayaan_production`: **`169 draft` / `0 published`** (exact non-destructive migration of all `138` previously published products; logged in `activities` with `action = 'product.shipping_pricing_draft_migration'`).
+   - Preserved live orders (`IDs 110, 111, 112, 115`): completely untouched (`$14,907.00`, `$650.00`, `$1,300.00`, `$12,627.00`, `shipping_pricing_model = NULL`).
+   - `GET /api/v1/health`: HTTP `200` (`status: "ok"`, `commit_sha: "57b9febd2de7bf970332a763f88ee1dba2bcf897"`, `release_id: "release_20261126_114717_57b9feb"`).
+   - `GET /api/v1/products`: HTTP `200` (`total: 0` pending Admin rate entry).
+   - `POST /api/v1/shipping/quote`: rejects `discuss_directly` with `422 INVALID_SHIPPING_METHOD`, returns `shipping_pricing_model: "per_piece_product"` with `door_to_door.available: false` and `null` prices for unconfigured draft product `275` (zero `$12/kg` or `$0` fallback).
+   - Storefront & Admin SSR routes (`/cart`, `/ayc/products`): HTTP `200`.
