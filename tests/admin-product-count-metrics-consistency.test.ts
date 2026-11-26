@@ -192,23 +192,23 @@ runTest("11. Admin Products page loadGlobalMetrics calls getProductStatistics()"
 runTest("12. Admin Products page uses paginated 10-item initial load with global counts", () => {
   assert.ok(
     adminProductsPageTsx.includes("isAdmin: true,"),
-    "loadInitialProducts must request isAdmin: true"
+    "loadProducts must request isAdmin: true"
   );
   assert.ok(
     adminProductsPageTsx.includes("getProductsPaginated") &&
       adminProductsPageTsx.includes("ADMIN_PRODUCTS_PAGE_SIZE"),
-    "loadInitialProducts must use progressive getProductsPaginated with ADMIN_PRODUCTS_PAGE_SIZE"
+    "loadProducts must use server getProductsPaginated with ADMIN_PRODUCTS_PAGE_SIZE"
   );
 });
 
 runTest("13. Admin Products page does NOT overwrite globalMetrics with filtered page length", () => {
-  const match = adminProductsPageTsx.match(/const loadInitialProducts\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{([\s\S]*?)\n\s*\},/);
-  assert.ok(match, "loadInitialProducts function must exist");
+  const match = adminProductsPageTsx.match(/const loadProducts\s*=\s*useCallback\(\s*async\s*\(\)\s*=>\s*\{([\s\S]*?)\n\s*\},/);
+  assert.ok(match, "loadProducts function must exist");
   const body = match[1];
 
   assert.ok(
     !body.includes("total: deduplicated.length"),
-    "loadInitialProducts must NOT overwrite globalMetrics.total with local loaded array length"
+    "loadProducts must NOT overwrite globalMetrics.total with local page array length"
   );
 });
 

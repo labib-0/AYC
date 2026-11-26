@@ -385,4 +385,81 @@ class AdminProductCatalogPaginationAndOrderingFixTest extends TestCase
         $this->assertSame(4, $prods[14]->fresh()->sort_order);
         $this->assertSame(5, $prods[5]->fresh()->sort_order);
     }
+
+    public function test_numbered_pagination_returns_accurate_page_slices_and_page_two_reorder_preserves_preceding_and_following_pages(): void
+    {
+        $prods = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $isPinned = $i <= 4;
+            $prods[$i] = $this->createCatalogProduct($i, [
+                'is_pinned' => $isPinned,
+                'is_featured' => $isPinned,
+                'pinned_order' => $isPinned ? $i : 0,
+                'featured_sort_order' => $isPinned ? $i : 0,
+            ]);
+        }
+
+        Sanctum::actingAs($this->admin);
+
+        // Verify Page 1 (1-10), Page 2 (11-20), Page 3 (21-25) with no overlap and accurate metadata
+        $p1 = $this->getJson('/api/v1/products?isAdmin=true&page=1&per_page=10&sort=manual')->assertStatus(200);
+        $p1->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 3)
+            ->assertJsonPath('meta.per_page', 10)
+            ->assertJsonPath('meta.total', 25)
+            ->assertJsonPath('meta.has_previous', false)
+            ->assertJsonPath('meta.prev_page', null)
+            ->assertJsonPath('meta.has_more', true)
+            ->assertJsonPath('meta.next_page', 2);
+
+        $p2 = $this->getJson('/api/v1/products?isAdmin=true&page=2&per_page=10&sort=manual')->assertStatus(200);
+        $p2->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.has_previous', true)
+            ->assertJsonPath('meta.prev_page', 1)
+            ->assertJsonPath('meta.has_more', true)
+            ->assertJsonPath('meta.next_page', 3);
+
+        $p3 = $this->getJson('/api/v1/products?isAdmin=true&page=3&per_page=10&sort=manual')->assertStatus(200);
+        $p3->assertJsonPath('meta.current_page', 3)
+            ->assertJsonPath('meta.has_previous', true)
+            ->assertJsonPath('meta.prev_page', 2)
+            ->assertJsonPath('meta.has_more', false)
+            ->assertJsonPath('meta.next_page', null);
+
+        $p1Ids = collect($p1->json('data'))->pluck('id')->all();
+        $p2Ids = collect($p2->json('data'))->pluck('id')->all();
+        $p3Ids = collect($p3->json('data'))->pluck('id')->all();
+        $this->assertCount(10, $p1Ids);
+        $this->assertCount(10, $p2Ids);
+        $this->assertCount(5, $p3Ids);
+        $mergedIds = array_merge($p1Ids, $p2Ids, $p3Ids);
+        $this->assertCount(25, array_unique($mergedIds));
+
+        // Verify page size options 5, 20, 50
+        foreach ([5, 20, 50] as $size) {
+            $res = $this->getJson("/api/v1/products?isAdmin=true&page=1&per_page={$size}&sort=manual")->assertStatus(200);
+            $res->assertJsonPath('meta.per_page', $size);
+            $this->assertCount(min($size, 25), $res->json('data'));
+        }
+
+        // Reorder ONLY Page 2 items (11..20): swap 11 and 12 cleanly without disturbing Page 1 (1..10) or Page 3 (21..25)
+        $page2Orders = [
+            ['id' => $prods[12]->id, 'sort_order' => 11],
+            ['id' => $prods[11]->id, 'sort_order' => 12],
+        ];
+        for ($i = 13; $i <= 20; $i++) {
+            $page2Orders[] = ['id' => $prods[$i]->id, 'sort_order' => $i];
+        }
+
+        $this->putJson('/api/v1/products/reorder', ['orders' => $page2Orders])->assertStatus(200);
+
+        for ($i = 1; $i <= 10; $i++) {
+            $this->assertSame($i, $prods[$i]->fresh()->sort_order, "Page 1 item #{$i} must remain undisturbed");
+        }
+        $this->assertSame(11, $prods[12]->fresh()->sort_order);
+        $this->assertSame(12, $prods[11]->fresh()->sort_order);
+        for ($i = 21; $i <= 25; $i++) {
+            $this->assertSame($i, $prods[$i]->fresh()->sort_order, "Page 3 item #{$i} must remain undisturbed");
+        }
+    }
 }

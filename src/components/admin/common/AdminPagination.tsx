@@ -12,6 +12,7 @@ export interface AdminPaginationProps {
   perPage: AdminPageSize | number;
   onPageChange: (page: number) => void;
   onPerPageChange?: (perPage: AdminPageSize) => void;
+  pageSizeOptions?: readonly (AdminPageSize | number)[];
   itemName?: string; // e.g. "products", "orders", "categories"
   showPageSizeSelector?: boolean;
   className?: string;
@@ -22,7 +23,7 @@ export interface AdminPaginationProps {
  * AYC Admin — Global Standard Pagination Component
  * Renders:
  * 1. Accurate record count range ("Showing 1–5 of 104 products" or "Showing all 101 products")
- * 2. Standard page-size selector (5 default, 10, 20, 50, All)
+ * 2. Standard page-size selector (5 default, 10, 20, 50, All — or custom pageSizeOptions)
  * 3. Previous/Next navigation and ellipsis-aware page buttons (hidden when All is selected)
  */
 export default function AdminPagination({
@@ -32,6 +33,7 @@ export default function AdminPagination({
   perPage,
   onPageChange,
   onPerPageChange,
+  pageSizeOptions,
   itemName = "records",
   showPageSizeSelector = true,
   className = "",
@@ -74,10 +76,14 @@ export default function AdminPagination({
 
   return (
     <div
-      className={`flex flex-col sm:flex-row items-center justify-between gap-4 py-3 px-1 border-t border-border/50 ${className}`}
+      id={`${idPrefix}-footer`}
+      className={`flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 py-3 px-1 border-t border-border/50 ${className}`}
     >
       {/* Left: Record Count */}
-      <p className="text-xs text-muted-foreground font-medium tabular-nums">
+      <p
+        id={`${idPrefix}-summary`}
+        className="text-xs text-muted-foreground font-medium tabular-nums"
+      >
         {totalItems <= 0 ? (
           <span>Showing <span className="font-bold text-foreground">0</span> of <span className="font-bold text-foreground">0</span> {itemName}</span>
         ) : isAll ? (
@@ -94,24 +100,26 @@ export default function AdminPagination({
       </p>
 
       {/* Right: Page Size Selector & Navigation Controls */}
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 sm:gap-3 w-full sm:w-auto">
         {showPageSizeSelector && onPerPageChange && (
           <PageSizeSelector
             id={`${idPrefix}-page-size`}
             value={perPage}
             onChange={onPerPageChange}
+            options={pageSizeOptions}
           />
         )}
 
         {/* Navigation Controls (hidden in 'All' mode since every item is on the single page) */}
         {!isAll && (
-          <div className="flex items-center gap-1">
+          <div className="flex flex-wrap items-center justify-center gap-1" role="navigation" aria-label={`Pagination for ${itemName}`}>
             {/* Previous */}
             <button
               type="button"
+              id={`${idPrefix}-prev`}
               onClick={() => onPageChange(safePage - 1)}
               disabled={safePage <= 1}
-              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="h-8 min-w-8 px-2 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
               aria-label="Previous page"
             >
               <ChevronLeft size={14} />
@@ -123,7 +131,9 @@ export default function AdminPagination({
                 p === "ellipsis" ? (
                   <span
                     key={`ellipsis-${idx}`}
-                    className="w-8 h-8 flex items-center justify-center text-xs text-muted-foreground select-none"
+                    data-testid={`${idPrefix}-ellipsis`}
+                    className="w-7 h-8 flex items-center justify-center text-xs text-muted-foreground select-none"
+                    aria-hidden="true"
                   >
                     …
                   </span>
@@ -131,12 +141,14 @@ export default function AdminPagination({
                   <button
                     key={p}
                     type="button"
+                    id={`${idPrefix}-page-${p}`}
                     onClick={() => onPageChange(p)}
-                    className={`h-8 w-8 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                    className={`h-8 min-w-8 px-2 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer ${
                       p === safePage
-                        ? "bg-foreground text-background"
+                        ? "bg-foreground text-background shadow-2xs"
                         : "border border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
                     }`}
+                    aria-label={`Page ${p}`}
                     aria-current={p === safePage ? "page" : undefined}
                   >
                     {p}
@@ -146,8 +158,10 @@ export default function AdminPagination({
             ) : (
               <button
                 type="button"
+                id={`${idPrefix}-page-1`}
                 disabled
-                className="h-8 w-8 rounded-lg text-xs font-bold bg-foreground text-background cursor-default"
+                className="h-8 min-w-8 px-2 rounded-lg text-xs font-bold tabular-nums bg-foreground text-background cursor-default shadow-2xs"
+                aria-label="Page 1"
                 aria-current="page"
               >
                 1
@@ -157,9 +171,10 @@ export default function AdminPagination({
             {/* Next */}
             <button
               type="button"
+              id={`${idPrefix}-next`}
               onClick={() => onPageChange(safePage + 1)}
               disabled={safePage >= effectiveTotalPages}
-              className="h-8 w-8 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="h-8 min-w-8 px-2 rounded-lg border border-border flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-secondary disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
               aria-label="Next page"
             >
               <ChevronRight size={14} />

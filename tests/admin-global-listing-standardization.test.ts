@@ -141,8 +141,8 @@ describe("4. Module Pagination Adapters Delegate to AdminPagination", () => {
       assert.ok(fs.existsSync(fullPath), `${a.file} must exist`);
       const content = fs.readFileSync(fullPath, "utf-8");
       assert.ok(
-        content.includes("<AdminPagination") || content.includes("AdminPagination") || content.includes("LOAD MORE PRODUCTS"),
-        `${a.file} must render AdminPagination or progressive Load More`
+        content.includes("<AdminPagination") || content.includes("AdminPagination"),
+        `${a.file} must render AdminPagination`
       );
     });
   }

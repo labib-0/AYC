@@ -532,6 +532,8 @@ class ProductController extends ApiController
                     'per_page' => $products->perPage(),
                     'to' => $products->lastItem(),
                     'total' => $products->total(),
+                    'has_previous' => $products->currentPage() > 1,
+                    'prev_page' => $products->currentPage() > 1 ? $products->currentPage() - 1 : null,
                     'has_more' => $products->hasMorePages(),
                     'next_page' => $products->hasMorePages() ? $products->currentPage() + 1 : null,
                 ] : [
@@ -542,6 +544,8 @@ class ProductController extends ApiController
                     'per_page' => count($products),
                     'to' => count($products) > 0 ? count($products) : null,
                     'total' => count($products),
+                    'has_previous' => false,
+                    'prev_page' => null,
                     'has_more' => false,
                     'next_page' => null,
                 ],
@@ -3529,6 +3533,57 @@ class ProductController extends ApiController
             }
 
             $maxAssignedOrder = 0;
+            $minSubmittedOrder = !empty($submittedOrdersMap) ? min($submittedOrdersMap) : 1;
+
+            // Partial mid-catalog slice (e.g. numbered Page 2+ starting at sort_order > 1):
+            // splice the reordered page slice seamlessly between preceding and following catalog items.
+            if (!$hasViolation && !empty($submittedOrdersMap) && $minSubmittedOrder > 1) {
+                $remainingProducts = Product::whereNotIn('id', $submittedIds)
+                    ->authoritativeCatalogOrder()
+                    ->get(['id', 'sort_order', 'is_pinned', 'is_featured']);
+
+                $slotsBefore = min($remainingProducts->count(), max(0, $minSubmittedOrder - 1));
+                $prefixIds = $remainingProducts->slice(0, $slotsBefore)->pluck('id')->all();
+                $suffixIds = $remainingProducts->slice($slotsBefore)->pluck('id')->all();
+
+                $mergedIds = array_merge($prefixIds, $submittedIds, $suffixIds);
+                $allMergedProducts = Product::whereIn('id', $mergedIds)
+                    ->get(['id', 'is_pinned', 'is_featured'])
+                    ->keyBy('id');
+
+                $allPinnedIds = [];
+                $allUnpinnedIds = [];
+                foreach ($mergedIds as $mId) {
+                    $mp = $allMergedProducts->get($mId);
+                    if ($mp && ($mp->is_pinned || $mp->is_featured)) {
+                        $allPinnedIds[] = $mId;
+                    } else {
+                        $allUnpinnedIds[] = $mId;
+                    }
+                }
+
+                $finalSequenceIds = array_merge($allPinnedIds, $allUnpinnedIds);
+                $pinnedRank = 0;
+                foreach ($finalSequenceIds as $idx => $seqId) {
+                    $order = $idx + 1;
+                    $seqProd = $allMergedProducts->get($seqId);
+                    $seqPinned = $seqProd && ($seqProd->is_pinned || $seqProd->is_featured);
+                    if ($seqPinned) {
+                        $pinnedRank++;
+                        Product::where('id', $seqId)->update([
+                            'sort_order' => $order,
+                            'pinned_order' => $pinnedRank,
+                            'featured_sort_order' => $pinnedRank,
+                        ]);
+                        HomepageFeaturedProduct::where('product_id', $seqId)->update([
+                            'sort_order' => $pinnedRank,
+                        ]);
+                    } else {
+                        Product::where('id', $seqId)->update(['sort_order' => $order]);
+                    }
+                }
+                return;
+            }
 
             if (!$hasViolation && !empty($submittedOrdersMap)) {
                 // If submitted sort_orders obey boundary or if all products are unpinned, preserve exact sort_orders

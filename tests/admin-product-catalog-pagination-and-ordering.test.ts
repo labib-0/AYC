@@ -4,7 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import React from "react";
 import ReactDOMServer from "react-dom/server";
-import { ADMIN_PRODUCTS_PAGE_SIZE, DEFAULT_ADMIN_PAGE_SIZE } from "../src/types/admin-listing";
+import {
+  ADMIN_PRODUCTS_PAGE_SIZE,
+  ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS,
+  DEFAULT_ADMIN_PAGE_SIZE,
+  calculatePaginationRange,
+} from "../src/types/admin-listing";
 import { mockStore, STORAGE_KEYS } from "../src/lib/mock-data/mock-store";
 import { INITIAL_MOCK_PRODUCTS } from "../src/lib/mock-data/mock-products";
 import { productService, ProductService } from "../src/services/product.service";
@@ -20,7 +25,7 @@ function seedCatalog(count: number = 35): B2BProductInput[] {
     list.push({
       id: `prod_${i}`,
       productId: `AYC-${String(i).padStart(4, "0")}`,
-      name: `Catalog Item ${String(i).padStart(2, "0")}`,
+      name: `Catalog Item ${String(i).padStart(3, "0")}`,
       slug: `catalog-item-${i}`,
       sku: `SKU-${String(i).padStart(4, "0")}`,
       brand: i % 2 === 0 ? "Gucci" : "Zara",
@@ -51,7 +56,7 @@ function seedCatalog(count: number = 35): B2BProductInput[] {
 
 const SEEDED_COUNT = 265;
 
-describe("Admin Product Catalog 10-Per-Page Load More & Ordering Stability", () => {
+describe("Admin Product Catalog Numbered Pagination & Ordering Stability", () => {
   beforeEach(() => {
     seedCatalog(SEEDED_COUNT);
   });
@@ -60,54 +65,91 @@ describe("Admin Product Catalog 10-Per-Page Load More & Ordering Stability", () 
     (mockStore as any).setItem(STORAGE_KEYS.PRODUCTS, INITIAL_MOCK_PRODUCTS);
   });
 
-  it("1. ADMIN_PRODUCTS_PAGE_SIZE is 10 while DEFAULT_ADMIN_PAGE_SIZE stays 5 for other modules", () => {
+  it("1. ADMIN_PRODUCTS_PAGE_SIZE defaults to 10 with options [5, 10, 20, 50] while other modules keep 5", () => {
     assert.equal(ADMIN_PRODUCTS_PAGE_SIZE, 10);
+    assert.deepEqual([...ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS], [5, 10, 20, 50]);
     assert.equal(DEFAULT_ADMIN_PAGE_SIZE, 5);
   });
 
-  it("2. Initial load fetches first 10 products and Load More appends remaining batches without duplicates", async () => {
+  it("2. Sequential numbered pages (10 per page) return exact ranges without duplicates or missing IDs", async () => {
     const p1 = await productService.getProductsPaginated({
       isAdmin: true,
       page: 1,
-      per_page: ADMIN_PRODUCTS_PAGE_SIZE,
+      per_page: 10,
       sort: "manual",
     });
-
     assert.equal(p1.data.length, 10);
     assert.equal(p1.meta.current_page, 1);
     assert.equal(p1.meta.per_page, 10);
     assert.equal(p1.meta.total, SEEDED_COUNT);
+    assert.equal(p1.meta.last_page, 27);
+    assert.equal(p1.meta.has_previous, false);
+    assert.equal(p1.meta.prev_page, null);
     assert.equal(p1.meta.has_more, true);
     assert.equal(p1.meta.next_page, 2);
+    assert.equal(p1.data[0].id, "prod_1");
+    assert.equal(p1.data[9].id, "prod_10");
 
-    const collected = [...p1.data];
-    let page = 2;
-    let hasMore = Boolean(p1.meta.has_more);
-    while (hasMore) {
-      const next = await productService.getProductsPaginated({
+    const p2 = await productService.getProductsPaginated({
+      isAdmin: true,
+      page: 2,
+      per_page: 10,
+      sort: "manual",
+    });
+    assert.equal(p2.data.length, 10);
+    assert.equal(p2.meta.current_page, 2);
+    assert.equal(p2.meta.has_previous, true);
+    assert.equal(p2.meta.prev_page, 1);
+    assert.equal(p2.meta.has_more, true);
+    assert.equal(p2.meta.next_page, 3);
+    assert.equal(p2.data[0].id, "prod_11");
+    assert.equal(p2.data[9].id, "prod_20");
+
+    const p3 = await productService.getProductsPaginated({
+      isAdmin: true,
+      page: 3,
+      per_page: 10,
+      sort: "manual",
+    });
+    assert.equal(p3.data.length, 10);
+    assert.equal(p3.data[0].id, "prod_21");
+    assert.equal(p3.data[9].id, "prod_30");
+
+    const collectedIds: string[] = [];
+    for (let page = 1; page <= 27; page++) {
+      const res = await productService.getProductsPaginated({
         isAdmin: true,
         page,
-        per_page: ADMIN_PRODUCTS_PAGE_SIZE,
+        per_page: 10,
         sort: "manual",
       });
-      collected.push(...next.data);
-      hasMore = Boolean(next.meta.has_more);
-      if (hasMore) {
-        assert.equal(next.data.length, 10);
-        assert.equal(next.meta.next_page, page + 1);
+      if (page < 27) {
+        assert.equal(res.data.length, 10);
       } else {
-        assert.equal(next.data.length, 5);
-        assert.equal(next.meta.next_page, null);
+        assert.equal(res.data.length, 5);
+        assert.equal(res.meta.has_more, false);
+        assert.equal(res.meta.next_page, null);
       }
-      page++;
+      collectedIds.push(...res.data.map((item) => item.id));
     }
 
-    const allIds = collected.map((p) => p.id);
-    assert.equal(allIds.length, SEEDED_COUNT);
-    assert.equal(new Set(allIds).size, SEEDED_COUNT, "Merged Load More pages must contain zero duplicate IDs");
+    assert.equal(collectedIds.length, SEEDED_COUNT);
+    assert.equal(new Set(collectedIds).size, SEEDED_COUNT, "All numbered pages combined must have 0 duplicates or missing IDs");
   });
 
-  it("3. Filter reset returns page 1 with 10 items and respects filter subset totals", async () => {
+  it("3. Supports page sizes 5, 10, 20, and 50 and filtered result totals", async () => {
+    for (const size of [5, 10, 20, 50] as const) {
+      const res = await productService.getProductsPaginated({
+        isAdmin: true,
+        page: 1,
+        per_page: size,
+        sort: "manual",
+      });
+      assert.equal(res.data.length, size);
+      assert.equal(res.meta.per_page, size);
+      assert.equal(res.meta.last_page, Math.ceil(SEEDED_COUNT / size));
+    }
+
     const draftsPage1 = await productService.getProductsPaginated({
       isAdmin: true,
       page: 1,
@@ -115,10 +157,8 @@ describe("Admin Product Catalog 10-Per-Page Load More & Ordering Stability", () 
       status: "draft",
       sort: "manual",
     });
-
     assert.equal(draftsPage1.data.length, 10);
     assert.equal(draftsPage1.meta.total, SEEDED_COUNT - 10);
-    assert.equal(draftsPage1.meta.has_more, true);
     assert.ok(draftsPage1.data.every((p) => p.status === "draft"));
   });
 
@@ -138,72 +178,123 @@ describe("Admin Product Catalog 10-Per-Page Load More & Ordering Stability", () 
     assert.equal(explicitPinPayload.is_pinned, true);
   });
 
-  it("5. ProductPagination renders 'Showing 10 of 169 products', LOAD MORE PRODUCTS CTA, loading spinner, retry error, and end-of-list", () => {
-    const initialHtml = ReactDOMServer.renderToStaticMarkup(
+  it("5. ProductPagination renders reference layout: ranges, Show selector [5,10,20,50], ellipses, prev/next bounds & no Load More", () => {
+    // Page 1 of 17 (169 products, 10 per page): [←] [1] [2] … [17] [→]
+    const page1Html = ReactDOMServer.renderToStaticMarkup(
       React.createElement(ProductPagination, {
-        loadedCount: 10,
+        currentPage: 1,
+        totalPages: 17,
         totalItems: 169,
-        hasMore: true,
-        loadingMore: false,
-        onLoadMore: () => {},
-        pageSize: 10,
+        perPage: 10,
+        onPageChange: () => {},
+        onPerPageChange: () => {},
       })
     );
-    assert.ok(initialHtml.includes("Showing "));
-    assert.ok(initialHtml.includes("10"));
-    assert.ok(initialHtml.includes("169"));
-    assert.ok(initialHtml.includes("LOAD MORE PRODUCTS"));
+    assert.ok(!page1Html.includes("LOAD MORE PRODUCTS"));
+    assert.ok(page1Html.includes("Showing "));
+    assert.ok(page1Html.includes("1–") || page1Html.includes("1</span>–"));
+    assert.ok(page1Html.includes("169"));
+    assert.ok(page1Html.includes("Show:"));
+    assert.ok(page1Html.includes('<option value="5">5</option>'));
+    assert.ok(page1Html.includes('<option value="10" selected="">10</option>') || page1Html.includes('value="10"'));
+    assert.ok(page1Html.includes('<option value="20">20</option>'));
+    assert.ok(page1Html.includes('<option value="50">50</option>'));
+    assert.ok(!page1Html.includes('value="all"'), "Products page-size dropdown must expose only 5, 10, 20, 50");
+    assert.ok(page1Html.includes("products-pagination-prev") && page1Html.includes("disabled"));
+    assert.ok(page1Html.includes('id="products-pagination-page-1"'));
+    assert.ok(page1Html.includes('id="products-pagination-page-2"'));
+    assert.ok(page1Html.includes('id="products-pagination-page-17"'));
+    assert.ok(page1Html.includes("…"));
 
-    const loadingHtml = ReactDOMServer.renderToStaticMarkup(
+    // Page 3 of 17 (21–30 of 169): [←] [1] [2] [3] [4] … [17] [→]
+    const page3Html = ReactDOMServer.renderToStaticMarkup(
       React.createElement(ProductPagination, {
-        loadedCount: 10,
+        currentPage: 3,
+        totalPages: 17,
         totalItems: 169,
-        hasMore: true,
-        loadingMore: true,
-        onLoadMore: () => {},
-        pageSize: 10,
+        perPage: 10,
+        onPageChange: () => {},
+        onPerPageChange: () => {},
       })
     );
-    assert.ok(loadingHtml.includes("Loading More..."));
-    assert.ok(loadingHtml.includes("disabled"));
+    assert.ok(page3Html.includes("21"));
+    assert.ok(page3Html.includes("30"));
+    assert.ok(page3Html.includes('id="products-pagination-page-1"'));
+    assert.ok(page3Html.includes('id="products-pagination-page-2"'));
+    assert.ok(page3Html.includes('id="products-pagination-page-3"'));
+    assert.ok(page3Html.includes('id="products-pagination-page-4"'));
+    assert.ok(page3Html.includes('id="products-pagination-page-17"'));
+    assert.ok(page3Html.includes('aria-current="page"'));
 
-    const errorHtml = ReactDOMServer.renderToStaticMarkup(
+    // Final partial page 17 of 17 (161–169 of 169): next button disabled
+    const lastPageHtml = ReactDOMServer.renderToStaticMarkup(
       React.createElement(ProductPagination, {
-        loadedCount: 20,
+        currentPage: 17,
+        totalPages: 17,
         totalItems: 169,
-        hasMore: true,
-        loadMoreError: "Network timeout",
-        onLoadMore: () => {},
-        onRetryLoadMore: () => {},
-        pageSize: 10,
+        perPage: 10,
+        onPageChange: () => {},
+        onPerPageChange: () => {},
       })
     );
-    assert.ok(errorHtml.includes("Network timeout"));
-    assert.ok(errorHtml.includes("Retry"));
+    assert.ok(lastPageHtml.includes("161"));
+    assert.ok(lastPageHtml.includes("169"));
+    assert.equal(calculatePaginationRange(17, 10, 169).from, 161);
+    assert.equal(calculatePaginationRange(17, 10, 169).to, 169);
 
-    const endHtml = ReactDOMServer.renderToStaticMarkup(
+    // Filtered count: 42 matching products
+    const filteredHtml = ReactDOMServer.renderToStaticMarkup(
       React.createElement(ProductPagination, {
-        loadedCount: 169,
-        totalItems: 169,
-        hasMore: false,
-        onLoadMore: () => {},
-        pageSize: 10,
+        currentPage: 1,
+        totalPages: 5,
+        totalItems: 42,
+        perPage: 10,
+        onPageChange: () => {},
+        onPerPageChange: () => {},
       })
     );
-    assert.ok(endHtml.includes("All 169 products loaded"));
-    assert.ok(!endHtml.includes("LOAD MORE PRODUCTS"));
+    assert.ok(filteredHtml.includes("42"));
+    assert.ok(filteredHtml.includes("10"));
+
+    // Empty result count
+    const emptyHtml = ReactDOMServer.renderToStaticMarkup(
+      React.createElement(ProductPagination, {
+        currentPage: 1,
+        totalPages: 1,
+        totalItems: 0,
+        perPage: 10,
+        onPageChange: () => {},
+        onPerPageChange: () => {},
+      })
+    );
+    assert.ok(emptyHtml.includes("0"));
   });
 
-  it("6. Admin Products page uses progressive getProductsPaginated with ADMIN_PRODUCTS_PAGE_SIZE (no getProducts overfetch)", () => {
+  it("6. Admin Products page implements numbered pagination, URL sync, popstate Back/Forward, and edit return URL without overfetching", () => {
     const pageSrc = fs.readFileSync(path.join(rootDir, "src/app/ayc/products/page.tsx"), "utf-8");
+    const paginationSrc = fs.readFileSync(path.join(rootDir, "src/components/admin/products/ProductPagination.tsx"), "utf-8");
+    const editPageSrc = fs.readFileSync(path.join(rootDir, "src/app/ayc/products/[id]/edit/page.tsx"), "utf-8");
     const formSrc = fs.readFileSync(path.join(rootDir, "src/components/admin/products/form/ProductForm.tsx"), "utf-8");
 
     assert.ok(pageSrc.includes("getProductsPaginated"));
     assert.ok(pageSrc.includes("ADMIN_PRODUCTS_PAGE_SIZE"));
+    assert.ok(pageSrc.includes("ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS"));
+    assert.ok(pageSrc.includes("handlePageChange"));
+    assert.ok(pageSrc.includes("handlePerPageChange"));
+    assert.ok(pageSrc.includes("handleFiltersChange"));
+    assert.ok(pageSrc.includes("startIndex={pageStartIndex}"));
+    assert.ok(pageSrc.includes("pageStartIndex + idx + 1"));
+    assert.ok(pageSrc.includes("popstate"), "Must handle browser Back/Forward history events");
+    assert.ok(pageSrc.includes("window.history.pushState"), "Must push history state when changing page or page size");
+    assert.ok(pageSrc.includes("editReturnUrl={currentListUrl}"), "Must preserve current page & filters when navigating to edit");
+    assert.ok(!pageSrc.includes("LOAD MORE PRODUCTS"));
+    assert.ok(!paginationSrc.includes("LOAD MORE PRODUCTS"));
+    assert.ok(!pageSrc.includes("handleLoadMore"));
     assert.ok(!pageSrc.includes("loadMasterCatalogPositions"));
-    assert.ok(!pageSrc.includes("getProducts({"), "Admin Products listing must not overfetch all products on mount");
+    assert.ok(!pageSrc.includes("getProducts({"), "Admin Products listing must not overfetch all products");
     assert.ok(!pageSrc.includes("stats.total = Number(stats.total) + 1"), "KPI metrics must not be inflated by local drafts");
 
+    assert.ok(editPageSrc.includes("returnTo"), "Edit page must honor returnTo back link");
     assert.ok(formSrc.includes("isFeaturedConfigured"));
     assert.ok(formSrc.includes("featuredModifiedRef"));
   });
