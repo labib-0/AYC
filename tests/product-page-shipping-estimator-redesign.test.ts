@@ -15,6 +15,7 @@ function read(relPath: string): string {
 
 function run() {
   const estSrc = read("src/components/product/ProductShippingEstimator.tsx");
+  const summarySrc = read("src/components/product/CommerceSummary.tsx");
   const pdpSrc = read("src/app/products/[slug]/ProductDetailView.tsx");
   const logisticsSrc = read("src/components/product/ProductSelectedLogisticsRow.tsx");
   const checkoutModalSrc = read("src/components/cart/CheckoutModal.tsx");
@@ -53,14 +54,33 @@ function run() {
   assert.ok(!estSrc.includes("Shipping Allocation / Piece"));
   assert.ok(!estSrc.includes("Estimated Price / Piece"));
 
-  // 4. Bottom total row strictly ESTIMATED TOTAL (no "Payable" anywhere in UI text)
-  assert.ok(estJsx.includes("ESTIMATED TOTAL"));
-  assert.ok(estJsx.includes('data-testid="pdp-estimated-total"'));
-  assert.ok(estJsx.includes("text-primary"));
+  // 4. Top subtotal vs bottom estimated total with shipping hierarchy & labels
+  assert.ok(summarySrc.includes("PRODUCT SUBTOTAL"));
+  assert.ok(summarySrc.includes('data-testid="pdp-product-subtotal"'));
+  assert.ok(!summarySrc.includes("Est. Total"));
+  assert.ok(!summarySrc.includes("EST. TOTAL"));
+  assert.ok(summarySrc.includes("{activeTierName}"));
+  // Top subtotal has reduced size, neutral text color, and medium weight (no oversized bold or brand accent)
+  assert.ok(summarySrc.includes("text-base sm:text-lg"));
+  assert.ok(summarySrc.includes("font-medium"));
+  assert.ok(summarySrc.includes("text-foreground/90"));
+  assert.ok(!summarySrc.includes("font-extrabold"));
+  assert.ok(!summarySrc.includes("font-black"));
+
+  // Bottom total reads strictly ESTIMATED TOTAL WITH SHIPPING + supporting caption
+  assert.ok(estJsx.includes("ESTIMATED TOTAL WITH SHIPPING"));
+  assert.ok(estJsx.includes('data-testid="pdp-estimated-total-with-shipping"'));
+  assert.ok(estJsx.includes("Product subtotal + shipping cost"));
+  assert.ok(estJsx.includes('data-testid="pdp-estimated-total-caption"'));
+  assert.ok(estJsx.includes("text-xl sm:text-2xl font-black font-mono text-primary"));
+  // Standalone old ambiguous labels must be removed
+  assert.ok(!/>\s*ESTIMATED TOTAL\s*</.test(estJsx));
   assert.ok(!estSrc.includes("ESTIMATED TOTAL PAYABLE"));
   assert.ok(!estSrc.includes("pdp-estimated-total-payable"));
   // Verify JSX contains no rendered "Payable" text
   assert.ok(!/payable/i.test(estJsx), "JSX must not render the word Payable");
+  // Verify no duplicate shipping fee computation inside component
+  assert.ok(estSrc.includes("Math.round((merchandiseSubtotal + shippingCost) * 100) / 100"));
 
   // 5. Removed redundant country / mode controls & standalone logistics row on PDP
   assert.ok(!estSrc.includes("International Shipping & Landed Cost Estimator"));
@@ -73,6 +93,9 @@ function run() {
   assert.ok(estJsx.includes("grid-cols-1"));
   assert.ok(estJsx.includes("sm:grid-cols-3"));
   assert.ok(estJsx.includes("divide-y sm:divide-y-0 sm:divide-x"));
+  assert.ok(estJsx.includes("min-w-0"));
+  assert.ok(estJsx.includes("shrink-0"));
+  assert.ok(summarySrc.includes("flex-wrap"));
   assert.ok(estJsx.includes("tabular-nums"));
   assert.ok(estJsx.includes("text-right"));
 

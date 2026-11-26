@@ -95,8 +95,9 @@ test("ProductDetailView omits helperText and redundant badge from Order Quantity
 // ▶ Suite 2: Simplified Estimated Total UI
 console.log("\n▶ Suite 2: Simplified Estimated Total UI");
 
-test("CommerceSummary only displays Est. Total, formatted amount, and active tier badge", () => {
-  expect(summarySrc).toContain("Est. Total");
+test("CommerceSummary only displays PRODUCT SUBTOTAL, formatted amount, and active tier badge", () => {
+  expect(summarySrc).toContain("PRODUCT SUBTOTAL");
+  expect(summarySrc).notToContain("Est. Total");
   expect(summarySrc).toContain("formatPrice(totalAmount)");
   expect(summarySrc).toContain("{activeTierName}");
   // Does not display secondary formula or multiplication in JSX
