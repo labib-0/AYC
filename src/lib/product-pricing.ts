@@ -396,3 +396,151 @@ export function formatProductTilePrice(product: Product | any | null | undefined
     numericPrice: null,
   };
 }
+
+export interface StorefrontPricingTiersVisibility {
+  moq: number;
+  standardVisible: boolean;
+  standardPrice: number;
+  standardQuantityRange: string;
+  bulkVisible: boolean;
+  bulkThreshold?: number;
+  bulkPrice?: number;
+  bulkQuantityRange?: string;
+  fullStockVisible: boolean;
+  fullStockQuantity: number;
+  fullStockPrice: number;
+  fullStockTotal: number;
+}
+
+/**
+ * Authoritative visibility & pricing resolver for customer-facing storefront pricing tiers.
+ * Tiers that are disabled, unconfigured, incomplete, or not selectable are strictly hidden.
+ */
+export function resolveStorefrontPricingTiers(
+  product: Product | any | null | undefined
+): StorefrontPricingTiersVisibility {
+  const moq = Math.max(1, Number(product?.moq || 10));
+  const isPreorder = Boolean(product?.isPreorder ?? product?.is_preorder);
+  const fullStockQuantity = Math.max(
+    0,
+    Number(product?.availableStock ?? product?.available_stock ?? product?.stock ?? 0)
+  );
+
+  const tiersList: any[] = Array.isArray(product?.pricingTiers)
+    ? product.pricingTiers
+    : Array.isArray(product?.pricing_tiers)
+    ? product.pricing_tiers
+    : [];
+
+  const standardPrice =
+    product?.standardPrice && Number(product.standardPrice) > 0
+      ? Number(product.standardPrice)
+      : product?.wholesalePrice && Number(product.wholesalePrice) > 0
+      ? Number(product.wholesalePrice)
+      : product?.wholesale_price && Number(product.wholesale_price) > 0
+      ? Number(product.wholesale_price)
+      : product?.price && Number(product.price) > 0
+      ? Number(product.price)
+      : Number(tiersList.find((t) => Number(t?.unit_price ?? t?.unitPrice) > 0)?.unit_price ?? tiersList.find((t) => Number(t?.unit_price ?? t?.unitPrice) > 0)?.unitPrice ?? 0);
+
+  const rawBulkEnabled =
+    product?.bulkPricingEnabled !== undefined
+      ? Boolean(product.bulkPricingEnabled)
+      : product?.bulk_pricing_enabled !== undefined
+      ? Boolean(product.bulk_pricing_enabled)
+      : undefined;
+
+  const bulkTierFromList = tiersList.find(
+    (t) =>
+      Number(t?.min_quantity ?? t?.minQuantity ?? 0) > moq &&
+      Number(t?.min_quantity ?? t?.minQuantity ?? 0) !== fullStockQuantity
+  );
+  const rawBulkThreshold =
+    product?.bulkThreshold ??
+    product?.bulk_threshold ??
+    (bulkTierFromList ? bulkTierFromList.min_quantity ?? bulkTierFromList.minQuantity : undefined);
+  const rawBulkPrice =
+    product?.bulkPrice ??
+    product?.bulk_price ??
+    (bulkTierFromList ? bulkTierFromList.unit_price ?? bulkTierFromList.unitPrice : undefined);
+
+  const bulkEnabled =
+    rawBulkEnabled !== undefined
+      ? rawBulkEnabled
+      : Boolean(rawBulkThreshold && rawBulkPrice);
+
+  const parsedBulkThreshold =
+    rawBulkThreshold !== undefined && rawBulkThreshold !== null
+      ? Number(rawBulkThreshold)
+      : NaN;
+  const parsedBulkPrice =
+    rawBulkPrice !== undefined && rawBulkPrice !== null ? Number(rawBulkPrice) : NaN;
+
+  const bulkThresholdValid =
+    Number.isFinite(parsedBulkThreshold) && parsedBulkThreshold > moq;
+  const bulkPriceValid = Number.isFinite(parsedBulkPrice) && parsedBulkPrice > 0;
+  const bulkSelectableInStock =
+    isPreorder || (fullStockQuantity > 0 && fullStockQuantity >= parsedBulkThreshold);
+
+  const bulkVisible = Boolean(
+    bulkEnabled && bulkThresholdValid && bulkPriceValid && bulkSelectableInStock
+  );
+
+  const bulkThreshold = bulkVisible ? parsedBulkThreshold : undefined;
+  const bulkPrice = bulkVisible ? parsedBulkPrice : undefined;
+
+  const rawConfiguredFs =
+    product?.configuredFullStockPrice ??
+    product?.fullStockPrice ??
+    product?.full_stock_price;
+  const configuredFullStockPrice =
+    rawConfiguredFs !== undefined && rawConfiguredFs !== null && !isNaN(Number(rawConfiguredFs))
+      ? Number(rawConfiguredFs)
+      : null;
+
+  const isFullStockQualified =
+    bulkVisible && bulkThreshold !== undefined
+      ? fullStockQuantity > bulkThreshold
+      : fullStockQuantity >= moq;
+
+  let resolvedFullStockPrice = standardPrice;
+  if (isFullStockQualified) {
+    if (configuredFullStockPrice !== null && configuredFullStockPrice > 0) {
+      resolvedFullStockPrice =
+        standardPrice > 0
+          ? Math.min(configuredFullStockPrice, standardPrice)
+          : configuredFullStockPrice;
+    } else if (configuredFullStockPrice !== null && configuredFullStockPrice > 0) {
+      resolvedFullStockPrice = configuredFullStockPrice;
+    }
+  }
+
+  const fullStockVisible =
+    fullStockQuantity > 0 && Number.isFinite(resolvedFullStockPrice) && resolvedFullStockPrice > 0;
+  const fullStockTotal = fullStockVisible
+    ? Math.round(fullStockQuantity * resolvedFullStockPrice * 100) / 100
+    : 0;
+
+  const standardVisible = Number.isFinite(standardPrice) && standardPrice > 0;
+  const standardQuantityRange =
+    bulkVisible && bulkThreshold !== undefined
+      ? `${moq}–${bulkThreshold - 1} pcs`
+      : fullStockVisible && fullStockQuantity > moq
+      ? `${moq}–${(fullStockQuantity - 1).toLocaleString()} pcs`
+      : `${moq}+ pcs`;
+
+  return {
+    moq,
+    standardVisible,
+    standardPrice,
+    standardQuantityRange,
+    bulkVisible,
+    bulkThreshold,
+    bulkPrice,
+    bulkQuantityRange: bulkVisible && bulkThreshold !== undefined ? `${bulkThreshold}+ pcs` : undefined,
+    fullStockVisible,
+    fullStockQuantity,
+    fullStockPrice: resolvedFullStockPrice,
+    fullStockTotal,
+  };
+}

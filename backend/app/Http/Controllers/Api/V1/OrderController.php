@@ -469,7 +469,12 @@ class OrderController extends ApiController
 
                     $totalStock = $product->variants->isNotEmpty() ? (int) $product->variants->sum('stock') : (int) $product->getTotalAvailableStock();
 
-                    // Server-Side Authoritative MOQ and Increment Enforcement
+                    // Server-Side Authoritative MOQ, Increment, and Pricing Tier Enforcement
+                    if ($pricingMode !== null && ($pricingError = $product->validatePricingModeSelection((string) $pricingMode, $quantity)) !== null) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'pricing_mode' => [$pricingError]
+                        ]);
+                    }
                     $isFullStock = ($pricingMode === 'full_stock');
                     $effectiveMoq = max(1, (int) $product->moq);
                     if ($isFullStock) {

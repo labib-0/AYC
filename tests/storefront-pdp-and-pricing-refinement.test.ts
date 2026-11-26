@@ -160,10 +160,11 @@ test("CommerceSummary dynamically connects total amount with active tier badge",
 // ▶ GROUP 5: Logistics & Package Matrix Integration
 console.log("\n▶ [GROUP 5]: Logistics & Package Matrix Integration");
 
-test("Logistics row dynamically calculates CBM and Gross Weight per selected quantity", () => {
+test("Logistics calculations use calculateCartonCbm via shared calculateProductPackagingSummary", () => {
+  const shippingCalcSrc = fs.readFileSync(path.join(repoRoot, "src/lib/shipping-calculator.ts"), "utf-8");
   assert(logisticsRowSrc.includes("CBM"), "Logistics row must display CBM");
   assert(logisticsRowSrc.includes("GROSS WEIGHT"), "Logistics row must display GROSS WEIGHT");
-  assert(logisticsRowSrc.includes("calculateCartonCbm"), "Logistics row must calculate carton CBM");
+  assert(shippingCalcSrc.includes("calculateCartonCbm"), "Shared packaging summary must calculate carton CBM");
 });
 
 test("PackageAssortmentMatrix renders color rows, size columns, and grand total", () => {

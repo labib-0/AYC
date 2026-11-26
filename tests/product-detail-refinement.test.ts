@@ -139,9 +139,10 @@ test("All three tiers Standard, Bulk, and Full Stock are clearly displayed", () 
 
 // ▶ Suite E: Full Stock Invariants
 console.log("\n▶ Suite E: Full Stock Invariants");
-test("Full Stock is always visible and automatically triggers when quantity reaches available stock", () => {
+test("Full Stock is hidden when stock <= 0 and activates automatically when quantity equals available stock", () => {
   expect(detailSrc).toContain("fullStockQuantity > 0 && quantity === fullStockQuantity");
-  expect(detailSrc).toContain('disabled={fullStockQuantity <= 0}');
+  expect(detailSrc).toContain("pricingVisibility.fullStockVisible && fullStockQuantity > 0 && resolvedFullStockPrice > 0");
+  expect(detailSrc).notToContain("Optional, disabled");
 });
 
 test("Selecting Full Stock sets quantity to available inventory", () => {
@@ -156,10 +157,10 @@ test("Full Stock pricing logic: Available > bulkThreshold gets fullStockPrice, e
 
 // ▶ Suite F: Logistics Row
 console.log("\n▶ Suite F: Logistics Row (Selected Quantity)");
-test("Logistics row is placed directly beneath Order Quantity and Estimated Total", () => {
-  expect(detailSrc).toContain("<ProductSelectedLogisticsRow");
-  expect(logisticsSrc).toContain("CBM");
-  expect(logisticsSrc).toContain("GROSS WEIGHT");
+test("Packaging metrics are integrated into unified ProductShippingEstimator beneath Order Quantity and Estimated Total", () => {
+  expect(detailSrc).toContain("<ProductShippingEstimator");
+  expect(detailSrc).notToContain("<ProductSelectedLogisticsRow");
+  expect(logisticsSrc).toContain("calculateProductPackagingSummary");
 });
 
 test("Logistics calculation matches authoritative carton-based service", () => {

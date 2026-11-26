@@ -1,3 +1,5 @@
+import { calculateCartonCbm } from "./services/shipping-package";
+
 export const DEFAULT_SHIPPING_RATE_PER_KG_USD = 12.0;
 
 export const WEIGHT_TO_KG: Record<"kg" | "g" | "lbs", number> = {
@@ -20,7 +22,13 @@ export interface ShippingProfileLike {
   min_quantity?: number | null;
   quantity_max?: number | null;
   carton_count?: number | null;
+  carton_length?: number | string | null;
+  carton_width?: number | string | null;
+  carton_height?: number | string | null;
+  dimension_unit?: string | null;
+  total_cbm?: number | string | null;
   gross_weight?: number | string | null;
+  total_gross_weight?: number | string | null;
   weight_unit?: string | null;
   is_active?: boolean;
 }
@@ -506,5 +514,150 @@ export function calculateWeightBasedShipping(
     hasMissingWeights,
     missingWeightProducts,
     lineBreakdowns,
+  };
+}
+
+export interface ProductPackagingSummary {
+  isConfigured: boolean;
+  cartonCount: number;
+  totalCbm: number | null;
+  grossWeightKg: number | null;
+  weightUnit: string;
+}
+
+/**
+ * Resolve proportional physical packaging metrics (CBM, cartons, gross weight in KG)
+ * aligned 1:1 with backend WeightBasedShippingService::calculateLinePackagingSpecs().
+ * Never computes unscaled full-carton gross weight when ordered quantity differs from a tier.
+ */
+export function calculateProductPackagingSummary(
+  product: ProductWeightLike,
+  quantity: number
+): ProductPackagingSummary {
+  const qty = Math.max(0, Math.floor(quantity));
+  const profiles = product.shippingPackageProfiles || product.shipping_package_profiles;
+
+  if (!Array.isArray(profiles) || profiles.length === 0 || qty <= 0) {
+    const unitFallback = resolveProductUnitWeight(product, qty);
+    return {
+      isConfigured: false,
+      cartonCount: 0,
+      totalCbm: null,
+      grossWeightKg:
+        unitFallback.isAvailable && unitFallback.unitWeightExact !== null
+          ? roundTo(unitFallback.unitWeightExact * qty, 6)
+          : null,
+      weightUnit: "KG",
+    };
+  }
+
+  const active = profiles.filter((p) => {
+    const isActive = p.is_active !== false;
+    const pkgQty = Number(p.package_quantity ?? p.min_quantity ?? 0);
+    const hasWeight = Number(p.gross_weight ?? 0) > 0 || Number(p.total_gross_weight ?? 0) > 0;
+    const hasDims = Number(p.carton_length ?? 0) > 0 || Number(p.total_cbm ?? 0) > 0;
+    return isActive && Number.isFinite(pkgQty) && pkgQty > 0 && (hasWeight || hasDims);
+  });
+
+  if (active.length === 0) {
+    const unitFallback = resolveProductUnitWeight(product, qty);
+    return {
+      isConfigured: false,
+      cartonCount: 0,
+      totalCbm: null,
+      grossWeightKg:
+        unitFallback.isAvailable && unitFallback.unitWeightExact !== null
+          ? roundTo(unitFallback.unitWeightExact * qty, 6)
+          : null,
+      weightUnit: "KG",
+    };
+  }
+
+  const exactMatch = active.find(
+    (p) =>
+      Number(p.package_quantity ?? p.min_quantity) === qty &&
+      (p.quantity_max === null || p.quantity_max === undefined)
+  );
+  const rangeMatch =
+    exactMatch ??
+    active.find((p) => {
+      const minQ = Number(p.package_quantity ?? p.min_quantity ?? 0);
+      const maxQ =
+        p.quantity_max !== null && p.quantity_max !== undefined
+          ? Number(p.quantity_max)
+          : null;
+      return maxQ !== null && qty >= minQ && qty <= maxQ;
+    });
+
+  const moqVal = Number(product.moq ?? 0);
+  const fallbackProfile =
+    rangeMatch ??
+    (moqVal > 0
+      ? active.find((p) => Number(p.package_quantity ?? p.min_quantity) === moqVal)
+      : undefined) ??
+    [...active].sort(
+      (a, b) =>
+        Number(a.package_quantity ?? a.min_quantity ?? 0) -
+        Number(b.package_quantity ?? b.min_quantity ?? 0)
+    )[0];
+
+  const isExactTier = Boolean(rangeMatch);
+  const pkgQty = Math.max(
+    1,
+    Number(fallbackProfile.package_quantity ?? fallbackProfile.min_quantity ?? 1)
+  );
+  const profileCartons = Math.max(1, Number(fallbackProfile.carton_count ?? 1));
+  const scaleFactor = isExactTier ? 1 : qty / pkgQty;
+  const lineCartons = isExactTier
+    ? profileCartons
+    : Math.max(1, Math.ceil(scaleFactor * profileCartons));
+
+  const singleCartonCbm = calculateCartonCbm(
+    Number(fallbackProfile.carton_length ?? 0),
+    Number(fallbackProfile.carton_width ?? 0),
+    Number(fallbackProfile.carton_height ?? 0),
+    ((fallbackProfile.dimension_unit as "cm" | "in" | "m") || "cm")
+  );
+  const rawTotalCbm =
+    isExactTier && fallbackProfile.total_cbm && Number(fallbackProfile.total_cbm) > 0
+      ? Number(fallbackProfile.total_cbm)
+      : singleCartonCbm * lineCartons;
+  const totalCbm = rawTotalCbm > 0 ? Number(rawTotalCbm.toFixed(4)) : null;
+
+  let grossWeightKg: number | null = null;
+  const rawGrossPerCarton = Number(fallbackProfile.gross_weight ?? 0);
+  const rawTotalGross = Number(fallbackProfile.total_gross_weight ?? 0);
+  try {
+    const unit = normalizeWeightUnit(
+      fallbackProfile.weight_unit === undefined || fallbackProfile.weight_unit === null
+        ? "kg"
+        : fallbackProfile.weight_unit
+    );
+    const tierGrossKg =
+      rawGrossPerCarton > 0
+        ? convertWeightToKg(rawGrossPerCarton * profileCartons, unit, 10)
+        : rawTotalGross > 0
+        ? convertWeightToKg(rawTotalGross, unit, 10)
+        : 0;
+    if (tierGrossKg > 0) {
+      grossWeightKg = roundTo(tierGrossKg * scaleFactor, 6);
+    }
+  } catch {
+    grossWeightKg = null;
+  }
+
+  if (grossWeightKg === null) {
+    const unitFallback = resolveProductUnitWeight(product, qty);
+    if (unitFallback.isAvailable && unitFallback.unitWeightExact !== null) {
+      grossWeightKg = roundTo(unitFallback.unitWeightExact * qty, 6);
+    }
+  }
+
+  return {
+    isConfigured: totalCbm !== null || grossWeightKg !== null,
+    cartonCount: lineCartons,
+    totalCbm,
+    grossWeightKg,
+    weightUnit: "KG",
   };
 }

@@ -2,7 +2,7 @@
 
 import React, { useMemo } from "react";
 import type { ShippingPackageProfile } from "@/types";
-import { calculateCartonCbm } from "@/lib/services/shipping-package";
+import { calculateProductPackagingSummary } from "@/lib/shipping-calculator";
 
 export interface ProductSelectedLogisticsRowProps {
   /** Currently selected order quantity in PCS */
@@ -19,194 +19,46 @@ export interface ProductSelectedLogisticsRowProps {
 /**
  * ProductSelectedLogisticsRow
  *
- * Compact logistics row placed immediately below Order Quantity & Estimated Total.
- * Dynamically computes and displays CBM and Gross Weight corresponding strictly
- * to the currently selected order quantity using existing carton-based packaging logic.
- *
- * Displays "Not configured" if packaging profile information is absent or incomplete.
+ * Kept for backwards-compatible imports; delegates to calculateProductPackagingSummary()
+ * for consistent proportional CBM and gross weight calculations.
  */
 export default function ProductSelectedLogisticsRow({
   quantity,
   profiles = [],
   moq = 1,
-  packageAllocations,
   className = "",
 }: ProductSelectedLogisticsRowProps) {
-  const logistics = useMemo(() => {
-    const activeProfiles = (profiles || []).filter((p) => p.is_active !== false);
-
-    // Find if there is any valid profile with positive dimensions/cbm and gross weight
-    const validProfiles = activeProfiles.filter(
-      (p) =>
-        (Number(p.gross_weight) > 0 || Number(p.total_gross_weight) > 0) &&
-        (Number(p.carton_length) > 0 || Number(p.total_cbm) > 0)
-    );
-
-    if (validProfiles.length === 0 || quantity <= 0) {
-      return {
-        isConfigured: false,
-        cbm: null,
-        grossWeight: null,
-        weightUnit: "KG",
-      };
-    }
-
-    const sortedProfiles = [...validProfiles].sort(
-      (a, b) => Number(a.package_quantity || 0) - Number(b.package_quantity || 0)
-    );
-
-    // 1. Direct match: Exact quantity match
-    const exactMatch = sortedProfiles.find(
-      (p) =>
-        Number(p.package_quantity) === quantity &&
-        (p.quantity_max === undefined || p.quantity_max === null)
-    );
-
-    if (exactMatch) {
-      const cartonCount = Math.max(1, Number(exactMatch.carton_count) || 1);
-      const singleCartonCbm = calculateCartonCbm(
-        Number(exactMatch.carton_length || 0),
-        Number(exactMatch.carton_width || 0),
-        Number(exactMatch.carton_height || 0),
-        (exactMatch.dimension_unit as "cm" | "in" | "m") || "cm"
-      );
-
-      const totalCbm =
-        exactMatch.total_cbm && Number(exactMatch.total_cbm) > 0
-          ? Number(exactMatch.total_cbm)
-          : singleCartonCbm * cartonCount;
-
-      const totalGrossWeight =
-        exactMatch.total_gross_weight && Number(exactMatch.total_gross_weight) > 0
-          ? Number(exactMatch.total_gross_weight)
-          : Number(exactMatch.gross_weight || 0) * cartonCount;
-
-      return {
-        isConfigured: true,
-        cbm: totalCbm,
-        grossWeight: totalGrossWeight,
-        weightUnit: (exactMatch.weight_unit || "kg").toUpperCase(),
-      };
-    }
-
-    // 2. Direct match: Range match
-    const rangeMatch = sortedProfiles.find((p) => {
-      if (p.quantity_max !== undefined && p.quantity_max !== null) {
-        return quantity >= Number(p.package_quantity) && quantity <= Number(p.quantity_max);
-      }
-      return false;
-    });
-
-    if (rangeMatch) {
-      const cartonCount = Math.max(1, Number(rangeMatch.carton_count) || 1);
-      const singleCartonCbm = calculateCartonCbm(
-        Number(rangeMatch.carton_length || 0),
-        Number(rangeMatch.carton_width || 0),
-        Number(rangeMatch.carton_height || 0),
-        (rangeMatch.dimension_unit as "cm" | "in" | "m") || "cm"
-      );
-
-      const totalCbm =
-        rangeMatch.total_cbm && Number(rangeMatch.total_cbm) > 0
-          ? Number(rangeMatch.total_cbm)
-          : singleCartonCbm * cartonCount;
-
-      const totalGrossWeight =
-        rangeMatch.total_gross_weight && Number(rangeMatch.total_gross_weight) > 0
-          ? Number(rangeMatch.total_gross_weight)
-          : Number(rangeMatch.gross_weight || 0) * cartonCount;
-
-      return {
-        isConfigured: true,
-        cbm: totalCbm,
-        grossWeight: totalGrossWeight,
-        weightUnit: (rangeMatch.weight_unit || "kg").toUpperCase(),
-      };
-    }
-
-    // 3. Authoritative carton calculation using base packaging configuration
-    const baseProfile = sortedProfiles[0];
-    const allocTotal =
-      packageAllocations && packageAllocations.length > 0
-        ? packageAllocations.reduce(
-            (acc, a) => acc + Number(a.quantity ?? (a as any).count ?? 0),
-            0
-          )
-        : 0;
-
-    const basePkgQty = Math.max(1, Number(baseProfile.package_quantity) || allocTotal || moq || 1);
-    const cartonsPerPkg = Math.max(1, Number(baseProfile.carton_count) || 1);
-    const piecesPerCarton = Math.max(1, Math.round(basePkgQty / cartonsPerPkg));
-
-    const requiredCartons = Math.ceil(quantity / piecesPerCarton);
-
-    const singleCartonCbm = calculateCartonCbm(
-      Number(baseProfile.carton_length || 0),
-      Number(baseProfile.carton_width || 0),
-      Number(baseProfile.carton_height || 0),
-      (baseProfile.dimension_unit as "cm" | "in" | "m") || "cm"
-    );
-
-    const grossWeightPerCarton =
-      Number(baseProfile.gross_weight) > 0
-        ? Number(baseProfile.gross_weight)
-        : Number(baseProfile.total_gross_weight || 0) / cartonsPerPkg;
-
-    const totalCbm = singleCartonCbm * requiredCartons;
-    const totalGrossWeight = grossWeightPerCarton * requiredCartons;
-
-    return {
-      isConfigured: true,
-      cbm: totalCbm,
-      grossWeight: totalGrossWeight,
-      weightUnit: (baseProfile.weight_unit || "kg").toUpperCase(),
-    };
-  }, [quantity, profiles, moq, packageAllocations]);
-
-  const { isConfigured, cbm, grossWeight, weightUnit } = logistics;
-
-  const formattedWeight =
-    grossWeight !== null
-      ? grossWeight % 1 === 0
-        ? grossWeight.toFixed(0)
-        : grossWeight.toFixed(1)
-      : null;
+  const logistics = useMemo(
+    () =>
+      calculateProductPackagingSummary(
+        { moq, shippingPackageProfiles: profiles },
+        quantity
+      ),
+    [quantity, profiles, moq]
+  );
 
   return (
     <div
-      className={`rounded-md border border-border/70 bg-secondary/15 px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-2xs ${className}`}
-      aria-label="Order quantity logistics impact"
+      className={`rounded-md border border-border/80 bg-secondary/20 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs ${className}`}
+      data-testid="product-selected-logistics-row"
     >
-      <div className="grid grid-cols-2 gap-2 divide-x divide-border/60">
-        {/* CBM Metric */}
-        <div className="flex flex-col pl-0.5 sm:pl-1">
-          <span className="text-[9px] sm:text-[9.5px] font-display font-bold uppercase tracking-wider text-muted-foreground leading-none">
-            CBM
-          </span>
-          <span
-            className={`text-[11px] sm:text-[12px] font-sans font-bold tabular-nums leading-tight mt-0.5 ${
-              isConfigured ? "text-foreground" : "text-muted-foreground text-[10px] font-normal"
-            }`}
-          >
-            {isConfigured && cbm !== null ? `${cbm.toFixed(3)} m³` : "Not configured"}
-          </span>
-        </div>
-
-        {/* Gross Weight Metric */}
-        <div className="flex flex-col pl-2 sm:pl-2.5">
-          <span className="text-[9px] sm:text-[9.5px] font-display font-bold uppercase tracking-wider text-muted-foreground leading-none">
-            GROSS WEIGHT
-          </span>
-          <span
-            className={`text-[11px] sm:text-[12px] font-sans font-bold tabular-nums leading-tight mt-0.5 ${
-              isConfigured ? "text-foreground" : "text-muted-foreground text-[10px] font-normal"
-            }`}
-          >
-            {isConfigured && formattedWeight !== null
-              ? `${formattedWeight} ${weightUnit}`
-              : "Not configured"}
-          </span>
-        </div>
+      <div className="flex items-center gap-1.5">
+        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+          CBM:
+        </span>
+        <span className="font-mono font-bold text-foreground tabular-nums">
+          {logistics.totalCbm !== null ? `${Number(logistics.totalCbm.toFixed(4))} m³` : "Not configured"}
+        </span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className="text-[10.5px] font-semibold uppercase tracking-wider text-muted-foreground">
+          GROSS WEIGHT:
+        </span>
+        <span className="font-mono font-bold text-foreground tabular-nums">
+          {logistics.grossWeightKg !== null
+            ? `${Number(logistics.grossWeightKg.toFixed(4)).toLocaleString(undefined, { maximumFractionDigits: 4 })} ${logistics.weightUnit}`
+            : "Not configured"}
+        </span>
       </div>
     </div>
   );

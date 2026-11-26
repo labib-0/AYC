@@ -158,8 +158,8 @@ test("2.2 Right-side purchasing hierarchy remains intact", () => {
     "Right column must preserve CommerceSummary"
   );
   assert(
-    detailViewContent.includes("<ProductSelectedLogisticsRow"),
-    "Right column must preserve ProductSelectedLogisticsRow"
+    detailViewContent.includes("<ProductShippingEstimator"),
+    "Right column must render unified ProductShippingEstimator"
   );
   assert(
     detailViewContent.includes("id=\"add-to-cart-button\""),

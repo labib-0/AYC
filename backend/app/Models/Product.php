@@ -699,6 +699,60 @@ class Product extends Model
      * Compares all actually applicable valid candidate prices and returns the LOWEST real unit price.
      * Returns null if no valid customer price exists (never 0.00).
      */
+    /**
+     * Determine whether this product has an enabled, complete, valid Bulk pricing tier.
+     */
+    public function hasValidBulkTier(): bool
+    {
+        $moq = max(1, (int) $this->moq);
+
+        return (bool) (
+            $this->bulk_pricing_enabled
+            && $this->bulk_threshold !== null
+            && (int) $this->bulk_threshold > $moq
+            && $this->bulk_price !== null
+            && (float) $this->bulk_price > 0
+        );
+    }
+
+    /**
+     * Validate an explicitly supplied pricing_mode against product configuration,
+     * threshold requirements, and stock selectability. Returns error message if invalid, or null if valid.
+     */
+    public function validatePricingModeSelection(?string $pricingMode, int $quantity): ?string
+    {
+        $normalized = $pricingMode !== null ? strtolower(trim($pricingMode)) : '';
+        if ($normalized === '' || $normalized === 'standard' || $normalized === 'wholesale') {
+            return null;
+        }
+
+        if ($normalized === 'bulk') {
+            if (! $this->hasValidBulkTier()) {
+                return "Bulk pricing is not enabled or configured for '{$this->name}'.";
+            }
+
+            $bulkThreshold = (int) $this->bulk_threshold;
+            if ($quantity < $bulkThreshold) {
+                return "Bulk pricing for '{$this->name}' requires at least {$bulkThreshold} pcs (Requested: {$quantity} pcs).";
+            }
+
+            if (! $this->is_preorder) {
+                $availableStock = (int) $this->getTotalAvailableStock();
+                if ($availableStock < $bulkThreshold || $quantity > $availableStock) {
+                    return "Bulk pricing is unavailable for '{$this->name}' because available inventory ({$availableStock} pcs) does not support the bulk tier.";
+                }
+            }
+
+            return null;
+        }
+
+        if ($normalized === 'full_stock') {
+            return null;
+        }
+
+        return "Invalid pricing tier '{$pricingMode}' selected for '{$this->name}'.";
+    }
+
     public function getLowestCustomerUnitPrice(): ?float
     {
         $validPrices = [];
@@ -882,8 +936,8 @@ class Product extends Model
             // fall through to normal bulk/tier/standard pricing.
         }
 
-        // 2. Explicit configured bulk threshold & price (Priority 2: ONLY if bulk pricing is enabled)
-        if ($hasBulkTier) {
+        // 2. Explicit configured bulk threshold & price (Priority 2: ONLY if valid & enabled)
+        if ($this->hasValidBulkTier()) {
             if ($quantity >= (int) $this->bulk_threshold || ($pricingMode === 'bulk' && $quantity >= (int) $this->bulk_threshold)) {
                 return (float) $this->bulk_price;
             }
