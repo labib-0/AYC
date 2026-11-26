@@ -265,12 +265,16 @@ class ShippingController extends Controller
                 ? round((float) $unitWeightResolved['unit_weight_exact'] * $qty, 6)
                 : null;
 
+            $pkgSpecs = $this->weightShipping->calculateLinePackagingSpecs($product, $qty);
             if ($specs['status'] === 'available') {
                 $hasProfileCartons = true;
                 $totalCartons += (int) ($specs['carton_count'] ?? 1);
                 $lineGrossKg = (float) ($specs['total_gross_weight_kg'] ?? 0.0);
                 if ($lineGrossKg > 0) {
                     $totalGrossWeight += $lineGrossKg;
+                    $hasAnyWeight = true;
+                } elseif ($lineWeightKg !== null) {
+                    $totalGrossWeight += $lineWeightKg;
                     $hasAnyWeight = true;
                 }
                 if (isset($specs['total_net_weight_kg']) && $specs['total_net_weight_kg'] !== null) {
@@ -283,6 +287,27 @@ class ShippingController extends Controller
                 }
                 if ($primaryDimensions === null && isset($specs['carton_dimensions'])) {
                     $primaryDimensions = $specs['carton_dimensions'];
+                }
+            } elseif ($pkgSpecs['matched']) {
+                $hasProfileCartons = true;
+                $totalCartons += $pkgSpecs['carton_count'];
+                $lineGrossKg = $unitWeightResolved['source'] === 'package_profile' && $pkgSpecs['gross_weight_kg'] > 0
+                    ? $pkgSpecs['gross_weight_kg']
+                    : ($lineWeightKg ?? $pkgSpecs['gross_weight_kg']);
+                if ($lineGrossKg > 0) {
+                    $totalGrossWeight += $lineGrossKg;
+                    $hasAnyWeight = true;
+                }
+                if ($pkgSpecs['net_weight_kg'] !== null && $pkgSpecs['net_weight_kg'] > 0) {
+                    $totalNetWeight += $pkgSpecs['net_weight_kg'];
+                    $hasAnyNetWeight = true;
+                }
+                if ($pkgSpecs['cbm'] > 0) {
+                    $totalCbm += $pkgSpecs['cbm'];
+                    $hasProfileCbm = true;
+                }
+                if ($primaryDimensions === null && $pkgSpecs['dimensions'] !== null) {
+                    $primaryDimensions = $pkgSpecs['dimensions'];
                 }
             } elseif ($lineWeightKg !== null) {
                 $totalGrossWeight += $lineWeightKg;

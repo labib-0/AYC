@@ -2,6 +2,7 @@
 
 namespace App\Services\Shipping;
 
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductShippingPackageProfile;
 use App\Models\SystemSetting;
@@ -221,7 +222,8 @@ class WeightBasedShippingService
                         'unit_weight_exact' => $exact,
                         'source' => 'package_profile',
                         'error' => null,
-                        'matched_profile' => $this->resolveProfileForSpecs($product, $forQuantity) ?? $profile,
+                        'matched_profile' => $this->resolveProfileForSpecs($product, $forQuantity),
+                        'weight_source_profile' => $profile,
                     ];
                 }
             } catch (InvalidArgumentException $e) {
@@ -306,47 +308,30 @@ class WeightBasedShippingService
                 ];
             }
 
-            $specProfile = $resolved['matched_profile'];
-            if ($specProfile instanceof ProductShippingPackageProfile) {
-                $profileCartons += max(1, (int) $specProfile->carton_count);
-                if ((float) $specProfile->carton_length > 0 && (float) $specProfile->carton_width > 0 && (float) $specProfile->carton_height > 0) {
+            $pkgSpecs = $this->calculateLinePackagingSpecs($product, $qty);
+            if ($pkgSpecs['matched']) {
+                $profileCartons += $pkgSpecs['carton_count'];
+                if ($pkgSpecs['cbm'] > 0) {
                     $hasProfileDims = true;
-                    $profileCbm += $specProfile->calculateTotalCbm();
-                    if ($primaryDims === null) {
-                        $primaryDims = [
-                            'length' => (float) $specProfile->carton_length,
-                            'width' => (float) $specProfile->carton_width,
-                            'height' => (float) $specProfile->carton_height,
-                            'unit' => $specProfile->dimension_unit ?: 'cm',
-                        ];
+                    $profileCbm += $pkgSpecs['cbm'];
+                    if ($primaryDims === null && $pkgSpecs['dimensions'] !== null) {
+                        $primaryDims = $pkgSpecs['dimensions'];
                     }
                 }
-                if ((float) $specProfile->gross_weight > 0) {
-                    try {
-                        $pUnit = PackageCalculatorService::normalizeWeightUnit($specProfile->weight_unit ?: 'kg');
-                        $profileGrossKg += PackageCalculatorService::convertWeightToKg(
-                            (float) $specProfile->gross_weight * max(1, (int) $specProfile->carton_count),
-                            $pUnit,
-                            6
-                        );
-                        $hasProfileGross = true;
-                    } catch (InvalidArgumentException) {
-                        // Already surfaced through missingProducts if weight unit invalid
-                    }
+                if ($pkgSpecs['gross_weight_kg'] > 0) {
+                    $profileGrossKg += $pkgSpecs['gross_weight_kg'];
+                    $hasProfileGross = true;
+                } elseif ($lineExactKg !== null && $lineExactKg > 0) {
+                    $profileGrossKg += $lineExactKg;
+                    $hasProfileGross = true;
                 }
-                if ($specProfile->net_weight !== null && (float) $specProfile->net_weight > 0) {
-                    try {
-                        $pUnit = PackageCalculatorService::normalizeWeightUnit($specProfile->weight_unit ?: 'kg');
-                        $profileNetKg += PackageCalculatorService::convertWeightToKg(
-                            (float) $specProfile->net_weight * max(1, (int) $specProfile->carton_count),
-                            $pUnit,
-                            6
-                        );
-                        $hasProfileNetWeight = true;
-                    } catch (InvalidArgumentException) {
-                        // Already surfaced through missingProducts if weight unit invalid
-                    }
+                if ($pkgSpecs['net_weight_kg'] !== null && $pkgSpecs['net_weight_kg'] > 0) {
+                    $profileNetKg += $pkgSpecs['net_weight_kg'];
+                    $hasProfileNetWeight = true;
                 }
+            } elseif ($lineExactKg !== null && $lineExactKg > 0) {
+                $profileGrossKg += $lineExactKg;
+                $hasProfileGross = true;
             }
 
             $lineResults[$idx] = [
@@ -441,6 +426,7 @@ class WeightBasedShippingService
             'cbm' => $hasProfileDims ? round($profileCbm, 4) : (isset($clientSnapshot['cbm']) && $mode !== self::MODE_DOOR_TO_DOOR ? (float) $clientSnapshot['cbm'] : null),
             'total_cbm' => $hasProfileDims ? round($profileCbm, 4) : (isset($clientSnapshot['total_cbm']) && $mode !== self::MODE_DOOR_TO_DOOR ? (float) $clientSnapshot['total_cbm'] : null),
             'carton_dimensions' => $primaryDims ?? ($mode !== self::MODE_DOOR_TO_DOOR ? ($clientSnapshot['carton_dimensions'] ?? null) : null),
+            'packaging_scaled' => true,
             'is_provisional' => false,
             'calculated_at' => now()->toIso8601String(),
             'notes' => match ($mode) {
@@ -586,5 +572,282 @@ class WeightBasedShippingService
         }
 
         return $product->findShippingPackageProfileForQuantity($forQuantity);
+    }
+
+    /**
+     * Calculate quantity-proportional physical packaging specs (cartons, CBM, gross weight, net weight)
+     * for a product line. Prevents unscaled multi-hundred-piece tier profiles from inflating
+     * smaller orders (e.g. ordering 32 pcs when the only configured profile is for 967 pcs).
+     *
+     * @return array{
+     *     matched: bool,
+     *     profile: ?ProductShippingPackageProfile,
+     *     exact_tier: bool,
+     *     scale_factor: float,
+     *     carton_count: int,
+     *     cbm: float,
+     *     gross_weight_kg: float,
+     *     net_weight_kg: ?float,
+     *     dimensions: ?array{length: float, width: float, height: float, unit: string}
+     * }
+     */
+    public function calculateLinePackagingSpecs(
+        Product $product,
+        int $quantity,
+        ?ProductShippingPackageProfile $explicitProfile = null
+    ): array {
+        $qty = max(1, $quantity);
+        $exactProfile = $explicitProfile ?? $this->resolveProfileForSpecs($product, $qty);
+        $profile = $exactProfile ?? $this->resolveWeightSourceProfile($product, $qty);
+
+        if (! $profile) {
+            return [
+                'matched' => false,
+                'profile' => null,
+                'exact_tier' => false,
+                'scale_factor' => 1.0,
+                'carton_count' => 0,
+                'cbm' => 0.0,
+                'gross_weight_kg' => 0.0,
+                'net_weight_kg' => null,
+                'dimensions' => null,
+            ];
+        }
+
+        $pkgQty = max(1, (int) ($profile->package_quantity ?: 1));
+        $profileCartonCount = max(1, (int) ($profile->carton_count ?: 1));
+
+        // Exact tier / range match uses full configured tier values; fallback tiers scale strictly by qty / package_quantity
+        if ($exactProfile !== null) {
+            $scaleFactor = 1.0;
+            $lineCartons = $profileCartonCount;
+        } else {
+            $scaleFactor = $qty / $pkgQty;
+            $lineCartons = max(1, (int) ceil($scaleFactor * $profileCartonCount));
+        }
+
+        $dims = null;
+        $cartonCbm = 0.0;
+        if ((float) $profile->carton_length > 0 && (float) $profile->carton_width > 0 && (float) $profile->carton_height > 0) {
+            $dimUnit = $profile->dimension_unit ?: 'cm';
+            $cartonCbm = PackageCalculatorService::calculateCartonCbm(
+                (float) $profile->carton_length,
+                (float) $profile->carton_width,
+                (float) $profile->carton_height,
+                $dimUnit
+            );
+            $dims = [
+                'length' => (float) $profile->carton_length,
+                'width' => (float) $profile->carton_width,
+                'height' => (float) $profile->carton_height,
+                'unit' => $dimUnit,
+            ];
+        }
+
+        $rawUnit = $profile->weight_unit === null ? 'kg' : (string) $profile->weight_unit;
+        $weightUnit = PackageCalculatorService::normalizeWeightUnit($rawUnit);
+
+        $lineGrossKg = 0.0;
+        if ((float) $profile->gross_weight > 0) {
+            try {
+                $totalTierGrossKg = PackageCalculatorService::convertWeightToKg(
+                    (float) $profile->gross_weight * $profileCartonCount,
+                    $weightUnit,
+                    10
+                );
+                $lineGrossKg = round($totalTierGrossKg * $scaleFactor, 6);
+            } catch (InvalidArgumentException) {
+                $lineGrossKg = 0.0;
+            }
+        }
+
+        $lineNetKg = null;
+        if ($profile->net_weight !== null && (float) $profile->net_weight > 0) {
+            try {
+                $totalTierNetKg = PackageCalculatorService::convertWeightToKg(
+                    (float) $profile->net_weight * $profileCartonCount,
+                    $weightUnit,
+                    10
+                );
+                $lineNetKg = round($totalTierNetKg * $scaleFactor, 6);
+            } catch (InvalidArgumentException) {
+                $lineNetKg = null;
+            }
+        }
+
+        return [
+            'matched' => true,
+            'profile' => $profile,
+            'exact_tier' => $exactProfile !== null,
+            'scale_factor' => $scaleFactor,
+            'carton_count' => $lineCartons,
+            'cbm' => $lineCartons * $cartonCbm,
+            'gross_weight_kg' => $lineGrossKg,
+            'net_weight_kg' => $lineNetKg,
+            'dimensions' => $dims,
+        ];
+    }
+
+    /**
+     * Authoritative shared shipment summary helper used across Proforma Invoice,
+     * Commercial Invoice, and Order document builders.
+     *
+     * @return array{
+     *     total_cbm: ?float,
+     *     total_gross_weight: ?float,
+     *     total_net_weight: ?float,
+     *     carton_count: int,
+     *     total_cbm_formatted: string,
+     *     total_gross_weight_formatted: string,
+     *     has_missing_profile: bool,
+     *     missing_product_ids: array<int|string>
+     * }
+     */
+    public function summarizeOrderShipmentTotals(Order $order, string $weightUnitSuffix = 'KG'): array
+    {
+        $order->loadMissing(['items.product.shippingPackageProfiles']);
+
+        $snapshot = is_array($order->shipping_snapshot) ? $order->shipping_snapshot : [];
+
+        // Preserve scaled immutable historical snapshot if already frozen on the order
+        if (
+            ! empty($snapshot['packaging_scaled'])
+            && isset($snapshot['carton_count'])
+            && (int) $snapshot['carton_count'] > 0
+            && (isset($snapshot['gross_weight']) || $order->shipping_weight_kg !== null)
+        ) {
+            $snapCbm = isset($snapshot['total_cbm'])
+                ? (float) $snapshot['total_cbm']
+                : (isset($snapshot['cbm']) ? (float) $snapshot['cbm'] : null);
+            $snapGross = isset($snapshot['gross_weight']) && (float) $snapshot['gross_weight'] > 0
+                ? (float) $snapshot['gross_weight']
+                : ($order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : null);
+            $snapNet = isset($snapshot['net_weight']) && (float) $snapshot['net_weight'] > 0
+                ? round((float) $snapshot['net_weight'], 2)
+                : null;
+            $roundedGw = $snapGross !== null ? round($snapGross, 2) : null;
+
+            return [
+                'total_cbm' => $snapCbm !== null && $snapCbm > 0 ? round($snapCbm, 4) : null,
+                'total_gross_weight' => $roundedGw,
+                'total_net_weight' => $snapNet,
+                'carton_count' => (int) $snapshot['carton_count'],
+                'total_cbm_formatted' => ($snapCbm !== null && $snapCbm > 0)
+                    ? number_format(round($snapCbm, 4), 4) . ' m³'
+                    : 'Pending Package Profile',
+                'total_gross_weight_formatted' => $roundedGw !== null
+                    ? ((floor($roundedGw) == $roundedGw)
+                        ? number_format($roundedGw, 0) . " {$weightUnitSuffix}"
+                        : rtrim(rtrim(number_format($roundedGw, 2, '.', ''), '0'), '.') . " {$weightUnitSuffix}")
+                    : 'Pending Package Profile',
+                'has_missing_profile' => false,
+                'missing_product_ids' => [],
+            ];
+        }
+
+        $totalCbm = 0.0;
+        $totalGrossWeight = 0.0;
+        $totalNetWeight = 0.0;
+        $hasAnyNetWeight = false;
+        $totalCartons = 0;
+        $hasMissingProfile = false;
+        $missingProductIds = [];
+        $fallbackWeightKg = 0.0;
+        $hasFallbackWeight = false;
+
+        foreach ($order->items as $item) {
+            $product = $item->product ?? ($item->product_id ? Product::with('shippingPackageProfiles')->find($item->product_id) : null);
+            $qty = max(1, (int) ($item->quantity ?? 1));
+
+            $lineWeightKg = null;
+            if ($item->line_weight_kg !== null && (float) $item->line_weight_kg > 0) {
+                $lineWeightKg = (float) $item->line_weight_kg;
+                $fallbackWeightKg += $lineWeightKg;
+                $hasFallbackWeight = true;
+            } elseif ($product) {
+                $unitW = $this->resolveProductUnitWeight($product, $qty);
+                if ($unitW['is_available'] && $unitW['unit_weight_exact'] !== null) {
+                    $lineWeightKg = (float) $unitW['unit_weight_exact'] * $qty;
+                    $fallbackWeightKg += $lineWeightKg;
+                    $hasFallbackWeight = true;
+                }
+            }
+
+            if (! $product) {
+                $hasMissingProfile = true;
+                $missingProductIds[] = $item->product_id ?: $item->id;
+                continue;
+            }
+
+            $pkgSpecs = $this->calculateLinePackagingSpecs($product, $qty);
+            if (! $pkgSpecs['matched']) {
+                $hasMissingProfile = true;
+                $missingProductIds[] = $product->id;
+                if ($lineWeightKg !== null) {
+                    $totalGrossWeight += $lineWeightKg;
+                }
+                continue;
+            }
+
+            $totalCartons += $pkgSpecs['carton_count'];
+            $totalCbm += $pkgSpecs['cbm'];
+            $totalGrossWeight += $pkgSpecs['gross_weight_kg'] > 0
+                ? $pkgSpecs['gross_weight_kg']
+                : ($lineWeightKg ?? 0.0);
+
+            if ($pkgSpecs['net_weight_kg'] !== null && $pkgSpecs['net_weight_kg'] > 0) {
+                $totalNetWeight += $pkgSpecs['net_weight_kg'];
+                $hasAnyNetWeight = true;
+            }
+        }
+
+        if ($totalGrossWeight <= 0.0) {
+            if ($order->shipping_weight_kg !== null && (float) $order->shipping_weight_kg > 0) {
+                $totalGrossWeight = (float) $order->shipping_weight_kg;
+            } elseif ($hasFallbackWeight && $fallbackWeightKg > 0.0) {
+                $totalGrossWeight = $fallbackWeightKg;
+            }
+        }
+
+        if ($totalCartons === 0 && (! empty($snapshot['cbm']) || ! empty($snapshot['total_cbm']) || ! empty($snapshot['gross_weight']))) {
+            $totalCbm = (float) ($snapshot['cbm'] ?? $snapshot['total_cbm'] ?? 0);
+            $totalGrossWeight = $totalGrossWeight > 0.0 ? $totalGrossWeight : (float) ($snapshot['gross_weight'] ?? 0);
+            $totalNetWeight = $hasAnyNetWeight ? $totalNetWeight : (float) ($snapshot['net_weight'] ?? 0);
+            $hasAnyNetWeight = $hasAnyNetWeight || ! empty($snapshot['net_weight']);
+            $totalCartons = (int) ($snapshot['carton_count'] ?? 0);
+            $hasMissingProfile = false;
+        }
+
+        if ($hasMissingProfile && $totalCbm <= 0.0 && $totalGrossWeight <= 0.0) {
+            return [
+                'total_cbm' => null,
+                'total_gross_weight' => null,
+                'total_net_weight' => null,
+                'carton_count' => 0,
+                'total_cbm_formatted' => 'Pending Package Profile',
+                'total_gross_weight_formatted' => 'Pending Package Profile',
+                'has_missing_profile' => true,
+                'missing_product_ids' => array_unique($missingProductIds),
+            ];
+        }
+
+        $formattedCbm = $totalCbm > 0.0 ? number_format(round($totalCbm, 4), 4) . ' m³' : 'Pending Package Profile';
+        $roundedGw = $totalGrossWeight > 0.0 ? round($totalGrossWeight, 2) : null;
+        $formattedGw = $roundedGw !== null
+            ? ((floor($roundedGw) == $roundedGw)
+                ? number_format($roundedGw, 0) . " {$weightUnitSuffix}"
+                : rtrim(rtrim(number_format($roundedGw, 2, '.', ''), '0'), '.') . " {$weightUnitSuffix}")
+            : 'Pending Package Profile';
+
+        return [
+            'total_cbm' => $totalCbm > 0.0 ? round($totalCbm, 4) : null,
+            'total_gross_weight' => $roundedGw,
+            'total_net_weight' => $hasAnyNetWeight ? round($totalNetWeight, 2) : null,
+            'carton_count' => $totalCartons,
+            'total_cbm_formatted' => $formattedCbm,
+            'total_gross_weight_formatted' => $formattedGw,
+            'has_missing_profile' => $hasMissingProfile && $totalCbm <= 0.0,
+            'missing_product_ids' => $hasMissingProfile && $totalCbm <= 0.0 ? array_unique($missingProductIds) : [],
+        ];
     }
 }
