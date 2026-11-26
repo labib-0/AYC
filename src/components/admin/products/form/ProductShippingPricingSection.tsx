@@ -6,6 +6,7 @@ import { ProductShippingCountryRate } from "@/types";
 import { ISO_COUNTRIES } from "@/lib/data/countries";
 import { parseExplicitShippingRate } from "@/lib/shipping-calculator";
 import { handleNumberInputWheel } from "@/components/common/GlobalNumberInputWheelGuard";
+import SearchableCountryCombobox from "@/components/common/SearchableCountryCombobox";
 
 interface ProductShippingPricingSectionProps {
   doorToDoorDefaultUsd: number | null;
@@ -291,27 +292,26 @@ export default function ProductShippingPricingSection({
         <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end p-3 rounded-xl bg-card border border-border/60">
           <div className="md:col-span-5">
             <label
+              id="new-shipping-country-label"
               htmlFor="new-shipping-country-code"
               className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1"
             >
               Country
             </label>
-            <select
+            <SearchableCountryCombobox
               id="new-shipping-country-code"
+              labelledBy="new-shipping-country-label"
               value={newCountryCode}
-              onChange={(e) => {
+              onChange={(code) => {
                 setRowError(null);
-                setNewCountryCode(e.target.value);
+                setNewCountryCode(code);
               }}
-              className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
-            >
-              <option value="">Select country...</option>
-              {availableCountries.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.name} ({c.code})
-                </option>
-              ))}
-            </select>
+              countries={availableCountries}
+              placeholder="Select country..."
+              searchPlaceholder="Search country or country code..."
+              variant="admin"
+              testIdPrefix="admin-shipping-country"
+            />
           </div>
 
           <div className="md:col-span-3">

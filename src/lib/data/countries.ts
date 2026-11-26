@@ -346,6 +346,7 @@ export function searchCountries(
     const code = c.code.toUpperCase();
     const alpha3 = c.alpha3 ? c.alpha3.toUpperCase() : "";
     const nameLower = c.name.toLowerCase();
+    const formattedLabelLower = `${nameLower} (${code.toLowerCase()})`;
     const dialClean = c.dial.replace(/\D/g, "");
     const aliases = COUNTRY_SEARCH_ALIASES[code] || [];
 
@@ -358,7 +359,7 @@ export function searchCountries(
       score = 96;
     } else if (alpha3 === upper) {
       score = 95;
-    } else if (nameLower === clean) {
+    } else if (nameLower === clean || formattedLabelLower === clean) {
       score = 90;
     } else if (c.dial === raw || (hasPlus && c.dial.startsWith(raw))) {
       score = 85;
@@ -374,7 +375,7 @@ export function searchCountries(
       score = 65;
     }
     // 3. Substring matches (third priority)
-    else if (nameLower.includes(clean)) {
+    else if (nameLower.includes(clean) || formattedLabelLower.includes(clean)) {
       score = 50;
     } else if (aliases.some((alias) => alias.includes(clean))) {
       score = 45;

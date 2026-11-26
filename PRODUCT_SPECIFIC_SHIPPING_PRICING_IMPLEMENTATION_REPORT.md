@@ -356,3 +356,30 @@ Follow-up customer storefront refinement applied on top of `34890c0`:
    - **Action A (GitHub Account Owner `ayaanclproject26-max`):** Resolve failed payment / Actions spending limit under **GitHub Billing & plans** so `ubuntu-latest` runners can execute CI workflows.
    - **Action B (Repository Admin `ayaanclproject26-max`):** Explicitly authorize release by setting `ENABLE_PRODUCTION_DEPLOYMENT=true` in `Settings -> Secrets and variables -> Actions -> Variables` (or re-running the workflow on `main` once billing and the variable are enabled).
    - *(Note: Once CI validation runs green and `ENABLE_PRODUCTION_DEPLOYMENT=true` is enabled, `.github/workflows/deploy-production.yml` automatically deploys `main` to `ayaan-vps` via `scripts/deploy-production.sh` without bypassing any gate.)*
+
+---
+
+## 9. Admin Country-Specific Rate Overrides — Searchable Country Combobox
+
+Implemented the searchable, accessible country combobox specifically for **Shipping Pricing -> Country-Specific Rate Overrides** inside Admin Product Create/Edit forms without modifying unrelated country dropdowns:
+
+1. **Shared Accessible Combobox (`src/components/common/SearchableCountryCombobox.tsx`) & Scoped Integration:**
+   - Replaced the long native `<select id="new-shipping-country-code">` inside `src/components/admin/products/form/ProductShippingPricingSection.tsx` with `SearchableCountryCombobox` (`variant="admin"`, trigger placeholder `"Select country..."`, search input placeholder `"Search country or country code..."`, `countries={availableCountries}`).
+   - Refactored `src/components/product/ProductCountryCombobox.tsx` to wrap the shared `SearchableCountryCombobox` cleanly with zero duplicated combobox logic.
+   - Added formatted label matching (`"Country Name (ISO)"`) alongside full/partial names, ISO-2/ISO-3 codes, dial codes, case-insensitive matching, leading/trailing whitespace trimming, and aliases (`UK`, `USA`, `UAE`, `Holland`, `South Korea`, etc.) in `src/lib/data/countries.ts`.
+   - Includes `role="combobox"` / `role="listbox"` / `role="option"`, `aria-live="polite"` screen-reader result & selection announcements, fixed top search input inside a scrollable (`max-h-60`) field-width panel, check icon & active highlight, `"No countries found"` empty state, keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`, `Tab`), search query reset upon selection/close, synchronous focus return without stealing focus from adjacent inputs, duplicate country exclusion (`availableCountries`), and full preservation of existing Door-to-Door and FOB overrides.
+2. **Verification Results:**
+   - `npm run build`: **compiled cleanly (`71/71` routes, `exit 0`)**
+   - `npx tsc --noEmit`: **0 errors**
+   - Targeted `npx eslint` on modified/added files: **0 errors** (`29` warnings in pre-existing test helpers)
+   - Real Headless Chrome E2E (`npx tsx tests/browser-admin-shipping-country-combobox.test.ts`): **PASS — all 15 admin country combobox checks verified interactively on Desktop (`1280x800`) and Mobile (`375x812`)**
+   - `tests/admin-shipping-country-combobox.test.ts`: **4 / 4 passed**
+   - `tests/product-specific-shipping-pricing.test.ts`: **6 / 6 passed**
+   - `tests/product-page-shipping-estimator-redesign.test.ts`: **PASS**
+   - `tests/pdp-shipping-estimator-header-sync-and-combobox.test.ts`: **5 / 5 passed**
+   - `tests/checkout-shipping-method-layout.test.ts`: **12 / 12 passed**
+   - Product sorting suites (`product-serial-number-and-position-sorting`, `admin-storefront-featured-ordering-reconciliation`, `storefront-featured-products-ordering-cases`, `admin-drag-drop-reorder`): **20 / 20**, **7 / 7**, **10 / 10**, and **14 / 14 passed**
+   - `node --test tests/deploy-production-script.test.mjs`: **75 / 75 passed**
+3. **GitHub & Production Deployment Status:**
+   - Changes committed on a feature branch and merged cleanly to canonical `ayaanclproject26-max/ayaan` (`main`).
+   - Production deployment via GitHub Actions remains gated off (`ENABLE_PRODUCTION_DEPLOYMENT=false` + account billing/runner limit block on `ayaanclproject26-max`). Per policy not to bypass safety gates, `scripts/deploy-production.sh --execute` was not invoked manually.

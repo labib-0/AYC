@@ -17,6 +17,7 @@ function read(relPath: string): string {
 function run() {
   const estSrc = read("src/components/product/ProductShippingEstimator.tsx");
   const comboboxSrc = read("src/components/product/ProductCountryCombobox.tsx");
+  const sharedComboboxSrc = read("src/components/common/SearchableCountryCombobox.tsx");
   const summarySrc = read("src/components/product/CommerceSummary.tsx");
   const pdpSrc = read("src/app/products/[slug]/ProductDetailView.tsx");
   const logisticsSrc = read("src/components/product/ProductSelectedLogisticsRow.tsx");
@@ -35,7 +36,8 @@ function run() {
   assert.ok(estJsx.includes('data-testid="pdp-packaging-summary"'));
   assert.ok(estJsx.includes('data-testid="pdp-estimated-shipping"'));
   assert.ok(estJsx.includes('data-testid="pdp-shipping-rate-per-piece"'));
-  assert.ok(comboboxSrc.includes('data-testid="pdp-shipping-country-select"'));
+  assert.ok(comboboxSrc.includes('testIdPrefix="pdp-shipping-country"'));
+  assert.ok(sharedComboboxSrc.includes("`${testIdPrefix}-select`"));
 
   // Rate-source badges (GLOBAL DEFAULT / COUNTRY OVERRIDE / {ISO} Rate) must not exist in customer UI
   assert.ok(!estSrc.includes("GLOBAL DEFAULT"));
