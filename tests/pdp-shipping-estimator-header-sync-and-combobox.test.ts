@@ -11,10 +11,13 @@ import {
   searchCountries,
 } from "../src/lib/data/countries";
 import {
+  NEUTRAL_PREFERENCES,
   PREFERENCES_STORAGE_KEY,
   PREFERENCES_UPDATED_EVENT,
   PreferencesProvider,
+  hasManualCountrySelectionInStorage,
   readStoredHeaderCountryCode,
+  resolveSafeGeolocationUpdate,
   writeStoredHeaderCountryCode,
 } from "../src/lib/PreferencesContext";
 import {
@@ -360,5 +363,36 @@ describe("PDP Shipping Estimator Header Sync & Searchable Country Combobox", () 
 
     // Unused PreferencesProvider import sanity check
     assert.equal(typeof PreferencesProvider, "function");
+  });
+
+  it("6. Delayed IP geolocation never overwrites an existing manual header or PDP country selection", () => {
+    assert.equal(hasManualCountrySelectionInStorage(), false);
+
+    // User picks Lebanon manually while geolocation fetch is still in flight
+    writeStoredHeaderCountryCode("LB");
+    assert.equal(hasManualCountrySelectionInStorage(), true);
+
+    const manualState = {
+      ...NEUTRAL_PREFERENCES,
+      country: "Lebanon",
+      countryCode: "LB",
+      flag: getCountryFlag("LB"),
+      isManual: true,
+    };
+    const delayedGeoDetected = {
+      ...NEUTRAL_PREFERENCES,
+      country: "Bangladesh",
+      countryCode: "BD",
+      flag: getCountryFlag("BD"),
+      isManual: false,
+    };
+
+    const resolved = resolveSafeGeolocationUpdate(
+      manualState,
+      delayedGeoDetected,
+      hasManualCountrySelectionInStorage()
+    );
+    assert.equal(resolved.countryCode, "LB");
+    assert.equal(resolved.isManual, true);
   });
 });
