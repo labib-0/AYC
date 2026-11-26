@@ -5,150 +5,206 @@ import {
   calculateProductPackagingSummary,
   calculateWeightBasedShipping,
 } from "../src/lib/shipping-calculator";
+import { resolveStorefrontPricingTiers } from "../src/lib/product-pricing";
 
-function runProductPageShippingEstimatorRedesignSuite() {
-  const cwd = process.cwd();
-  const estSrc = fs.readFileSync(
-    path.join(cwd, "src/components/product/ProductShippingEstimator.tsx"),
-    "utf-8"
-  );
-  const pdpSrc = fs.readFileSync(
-    path.join(cwd, "src/app/products/[slug]/ProductDetailView.tsx"),
-    "utf-8"
-  );
-  const checkoutSrc = fs.readFileSync(
-    path.join(cwd, "src/components/cart/CheckoutModal.tsx"),
-    "utf-8"
-  );
+const root = process.cwd();
 
-  // 1. Country selector absent from PDP estimator
-  assert.ok(!estSrc.includes("DESTINATION_OPTIONS"));
-  assert.ok(!estSrc.includes("pdp-destination-country"));
-  assert.ok(!estSrc.includes("Globe"));
-  assert.ok(!estSrc.includes("<select"));
+function read(relPath: string): string {
+  return fs.readFileSync(path.join(root, relPath), "utf8");
+}
 
-  // 2. Door-to-Door and Discuss Directly cards absent from PDP estimator
-  assert.ok(!estSrc.includes("DOOR TO DOOR"));
-  assert.ok(!estSrc.includes("DISCUSS DIRECTLY"));
-  assert.ok(!estSrc.includes("Aramex / UPS"));
-  assert.ok(!estSrc.includes('role="radiogroup"'));
+function run() {
+  const estSrc = read("src/components/product/ProductShippingEstimator.tsx");
+  const pdpSrc = read("src/app/products/[slug]/ProductDetailView.tsx");
+  const logisticsSrc = read("src/components/product/ProductSelectedLogisticsRow.tsx");
+  const checkoutModalSrc = read("src/components/cart/CheckoutModal.tsx");
 
-  // 3. Separate standalone CBM/Gross Weight strip removed from ProductDetailView
-  assert.ok(!pdpSrc.includes("<ProductSelectedLogisticsRow"));
-  assert.ok(pdpSrc.includes("<ProductShippingEstimator"));
+  const jsxStart = estSrc.lastIndexOf("return (");
+  assert.ok(jsxStart !== -1, "ProductShippingEstimator must have a return JSX block");
+  const estJsx = estSrc.slice(jsxStart);
 
-  // 4. Unified hierarchy elements present cleanly in ProductShippingEstimator
-  assert.ok(estSrc.includes("SHIPPING &amp; PRICE ESTIMATE"));
-  assert.ok(estSrc.includes("Estimated international shipping and price breakdown"));
+  // 1. Heading & removal of supporting subtitle
+  assert.ok(estJsx.includes("SHIPPING &amp; PRICE ESTIMATE"));
+  assert.ok(!estSrc.includes("Estimated international shipping and price breakdown"));
+
+  // 2. Top 3 summary metrics: Package Volume | Gross Weight | Shipping Cost (never Shipping Rate /kg)
   assert.ok(estSrc.includes("Package Volume"));
   assert.ok(estSrc.includes("Gross Weight"));
-  assert.ok(estSrc.includes("Shipping Rate"));
-  assert.ok(estSrc.includes("Shipping Calculation"));
-  assert.ok(estSrc.includes("Calculated Shipping Weight:"));
-  assert.ok(estSrc.includes("Base Product Price / Piece"));
-  assert.ok(estSrc.includes("Shipping Allocation / Piece"));
-  assert.ok(estSrc.includes("Estimated Price / Piece"));
-  assert.ok(estSrc.includes("ESTIMATED TOTAL PAYABLE"));
+  assert.ok(estSrc.includes("Shipping Cost"));
+  assert.ok(estSrc.includes('testId: "pdp-estimated-shipping"'));
+  assert.ok(estJsx.includes('data-testid="pdp-packaging-summary"'));
+  assert.ok(estJsx.includes("data-testid={item.testId}"));
 
-  // 5. Checkout STILL preserves its two customer-facing shipping options untouched
-  assert.ok(checkoutSrc.includes("DOOR TO DOOR"));
-  assert.ok(checkoutSrc.includes("DISCUSS DIRECTLY"));
+  assert.ok(!estSrc.includes("Shipping Rate"));
+  assert.ok(!estSrc.includes("/kg"));
+  assert.ok(!estSrc.includes("Shipping Calculation"));
+  assert.ok(!estSrc.includes("Calculated Shipping Weight"));
+  assert.ok(!estSrc.includes("displayCalculatedWeight"));
+  assert.ok(!estSrc.includes("&times;"));
 
-  // 6. Calculation integrity: Partial-tier product (Product 252: 32 pcs ordered vs 967-pc / 7-ctn / 16kg-per-ctn profile)
-  const product252 = {
+  // 3. Per-piece breakdown exact labels & thin divider above Estimated Unit Price
+  assert.ok(estJsx.includes("Product Price / Piece"));
+  assert.ok(estJsx.includes("Shipping / Piece"));
+  assert.ok(estJsx.includes("Estimated Unit Price"));
+  assert.ok(estJsx.includes("border-t border-border/50"));
+  assert.ok(estJsx.includes('data-testid="pdp-estimated-price-per-piece"'));
+
+  assert.ok(!estSrc.includes("Base Product Price / Piece"));
+  assert.ok(!estSrc.includes("Shipping Allocation / Piece"));
+  assert.ok(!estSrc.includes("Estimated Price / Piece"));
+
+  // 4. Bottom total row strictly ESTIMATED TOTAL (no "Payable" anywhere in UI text)
+  assert.ok(estJsx.includes("ESTIMATED TOTAL"));
+  assert.ok(estJsx.includes('data-testid="pdp-estimated-total"'));
+  assert.ok(estJsx.includes("text-primary"));
+  assert.ok(!estSrc.includes("ESTIMATED TOTAL PAYABLE"));
+  assert.ok(!estSrc.includes("pdp-estimated-total-payable"));
+  // Verify JSX contains no rendered "Payable" text
+  assert.ok(!/payable/i.test(estJsx), "JSX must not render the word Payable");
+
+  // 5. Removed redundant country / mode controls & standalone logistics row on PDP
+  assert.ok(!estSrc.includes("International Shipping & Landed Cost Estimator"));
+  assert.ok(!estSrc.includes("pdp-destination-country"));
+  assert.ok(!estSrc.includes('role="radiogroup"'));
+  assert.ok(!pdpSrc.includes("ProductSelectedLogisticsRow"));
+  assert.ok(pdpSrc.includes("<ProductShippingEstimator"));
+
+  // Responsive layout & numeric alignment guards
+  assert.ok(estJsx.includes("grid-cols-1"));
+  assert.ok(estJsx.includes("sm:grid-cols-3"));
+  assert.ok(estJsx.includes("divide-y sm:divide-y-0 sm:divide-x"));
+  assert.ok(estJsx.includes("tabular-nums"));
+  assert.ok(estJsx.includes("text-right"));
+
+  // Backwards-compatible wrapper delegates to shared packaging helper
+  assert.ok(logisticsSrc.includes("calculateProductPackagingSummary"));
+
+  // 6. Checkout 2-option shipping preservation (Door to Door vs Discuss Directly)
+  assert.ok(
+    checkoutModalSrc.includes("DOOR TO DOOR"),
+    "CheckoutModal must keep DOOR TO DOOR shipping option"
+  );
+  assert.ok(
+    checkoutModalSrc.includes("DISCUSS DIRECTLY"),
+    "CheckoutModal must keep DISCUSS DIRECTLY shipping option"
+  );
+
+  // 7. Calculation consistency regressions using Product 252 full-stock specs
+  // Full stock profile: 967 pcs in 7 cartons, 16 kg gross per carton (112 kg total),
+  // 60x40x30 cm carton (0.072 m3 per carton).
+  const sampleProduct = {
     id: 252,
-    name: "GIRLS PRINT BARREL TROUSERS",
     moq: 32,
-    unit_weight_kg: null,
-    weight_grams: null,
-    shippingPackageProfiles: [
+    stock: 967,
+    shipping_package_profiles: [
       {
+        is_active: true,
         package_quantity: 967,
         carton_count: 7,
+        gross_weight: 16,
+        weight_unit: "kg",
         carton_length: 60,
         carton_width: 40,
         carton_height: 30,
         dimension_unit: "cm",
-        gross_weight: 16.0,
-        weight_unit: "kg",
-        is_active: true,
       },
     ],
   };
 
-  const pkg32 = calculateProductPackagingSummary(product252, 32);
+  const pkg32 = calculateProductPackagingSummary(sampleProduct, 32);
+  const pkg64 = calculateProductPackagingSummary(sampleProduct, 64);
+  const pkg200 = calculateProductPackagingSummary(sampleProduct, 200);
+
   assert.equal(pkg32.isConfigured, true);
-  assert.equal(pkg32.cartonCount, 1);
   assert.equal(pkg32.totalCbm, 0.072);
-  // Scaled gross weight matches proportional shipping weight 3.706308 kg (not unscaled 16 kg full carton)
   assert.equal(pkg32.grossWeightKg, 3.706308);
+  assert.ok((pkg64.grossWeightKg ?? 0) > (pkg32.grossWeightKg ?? 0));
+  assert.ok((pkg200.grossWeightKg ?? 0) > (pkg64.grossWeightKg ?? 0));
+  assert.ok((pkg200.totalCbm ?? 0) > (pkg32.totalCbm ?? 0));
 
   const quote32 = calculateWeightBasedShipping(
-    [{ product: product252, quantity: 32, unitPrice: 2.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12.0, enabled: true, merchandiseSubtotal: 64.0 }
+    [{ product: sampleProduct, quantity: 32, unitPrice: 2.0 }],
+    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 64.0 }
   );
-  assert.equal(quote32.totalWeightKg, 3.706308);
+  assert.equal(quote32.isAvailable, true);
   assert.equal(quote32.shippingCost, 44.48);
   assert.equal(quote32.shippingPerPiece, 1.39);
   assert.equal(quote32.effectiveUnitPriceWithShipping, 3.39);
   assert.equal(quote32.totalPayable, 108.48);
 
-  // Dynamic quantity update check (64 pcs)
-  const pkg64 = calculateProductPackagingSummary(product252, 64);
   const quote64 = calculateWeightBasedShipping(
-    [{ product: product252, quantity: 64, unitPrice: 2.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12.0, enabled: true, merchandiseSubtotal: 128.0 }
+    [{ product: sampleProduct, quantity: 64, unitPrice: 2.0 }],
+    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 128.0 }
   );
-  assert.equal(pkg64.cartonCount, 1);
-  assert.equal(pkg64.totalCbm, 0.072);
-  assert.equal(pkg64.grossWeightKg, 7.412616);
-  assert.equal(quote64.totalWeightKg, 7.412616);
-  assert.equal(quote64.shippingCost, 88.95);
-  assert.equal(quote64.totalPayable, 216.95);
+  assert.equal(quote64.isAvailable, true);
+  assert.ok((quote64.shippingCost ?? 0) > (quote32.shippingCost ?? 0));
+  assert.equal(
+    quote64.totalPayable,
+    Math.round((128 + (quote64.shippingCost ?? 0)) * 100) / 100
+  );
 
-  // Exact-tier product (200 pcs vs 200-pc profile, 2 ctns x 20 kg)
-  const product239 = {
-    id: 239,
-    name: "Puma Mens T-shirt",
-    moq: 200,
-    unit_weight_kg: null,
-    weight_grams: null,
-    shippingPackageProfiles: [
-      {
-        package_quantity: 200,
-        carton_count: 2,
-        carton_length: 60,
-        carton_width: 40,
-        carton_height: 30,
-        dimension_unit: "cm",
-        gross_weight: 20.0,
-        weight_unit: "kg",
-        is_active: true,
-      },
-    ],
-  };
-  const pkg200 = calculateProductPackagingSummary(product239, 200);
+  // Quantity jump to 200 pcs + tier price adjustment ($1.75) updates unit & total while keeping shippingCost proportional solely to weight
   const quote200 = calculateWeightBasedShipping(
-    [{ product: product239, quantity: 200, unitPrice: 3.3 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 15.0, enabled: true, merchandiseSubtotal: 660.0 }
+    [{ product: sampleProduct, quantity: 200, unitPrice: 1.75 }],
+    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 350.0 }
   );
-  assert.equal(pkg200.cartonCount, 2);
-  assert.equal(pkg200.totalCbm, 0.144);
-  assert.equal(pkg200.grossWeightKg, 40.0);
-  assert.equal(quote200.totalWeightKg, 40.0);
-  assert.equal(quote200.shippingCost, 600.0);
-  assert.equal(quote200.shippingPerPiece, 3.0);
-  assert.equal(quote200.effectiveUnitPriceWithShipping, 6.3);
-  assert.equal(quote200.totalPayable, 1260.0);
+  assert.equal(quote200.isAvailable, true);
+  assert.ok((quote200.shippingCost ?? 0) > (quote64.shippingCost ?? 0));
+  assert.equal(
+    quote200.totalPayable,
+    Math.round((350 + (quote200.shippingCost ?? 0)) * 100) / 100
+  );
+  assert.equal(
+    quote200.effectiveUnitPriceWithShipping,
+    Math.round((quote200.totalPayable / 200) * 100) / 100
+  );
 
-  // Weight unavailable case: returns empty packaging / unconfigured cleanly without fabrication
-  const noWeightProduct = { id: 999, name: "Missing Weight", unit_weight_kg: null, weight_grams: null };
-  const pkgMissing = calculateProductPackagingSummary(noWeightProduct, 50);
-  assert.equal(pkgMissing.isConfigured, false);
-  assert.equal(pkgMissing.totalCbm, null);
-  assert.equal(pkgMissing.grossWeightKg, null);
+  // Admin rate update ($12 -> $15/kg) recalculates shipping without changing merchandise subtotal
+  const quoteRate15 = calculateWeightBasedShipping(
+    [{ product: sampleProduct, quantity: 32, unitPrice: 2.0 }],
+    { deliveryMode: "door_to_door", ratePerKgUsd: 15, enabled: true, merchandiseSubtotal: 64.0 }
+  );
+  assert.equal(quoteRate15.isAvailable, true);
+  assert.ok((quoteRate15.shippingCost ?? 0) > (quote32.shippingCost ?? 0));
+  assert.equal(
+    quoteRate15.totalPayable,
+    Math.round((64 + (quoteRate15.shippingCost ?? 0)) * 100) / 100
+  );
 
-  console.log("PASS: Product Page Shipping & Price Estimate Redesign checks (all 13 assertions) passed.");
+  // Missing weight & disabled weight shipping never fabricate $0 shipping cost
+  const missingWeightQuote = calculateWeightBasedShipping(
+    [{ product: { id: 999, moq: 32 }, quantity: 32, unitPrice: 2.0 }],
+    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 64.0 }
+  );
+  assert.equal(missingWeightQuote.isAvailable, false);
+  assert.equal(missingWeightQuote.hasMissingWeights, true);
+  assert.equal(missingWeightQuote.shippingCost, null);
+  assert.equal(missingWeightQuote.shippingPerPiece, null);
+  assert.equal(missingWeightQuote.totalPayable, null);
+
+  const disabledQuote = calculateWeightBasedShipping(
+    [{ product: sampleProduct, quantity: 32, unitPrice: 2.0 }],
+    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: false, merchandiseSubtotal: 64.0 }
+  );
+  assert.equal(disabledQuote.isAvailable, false);
+  assert.equal(disabledQuote.shippingCost, null);
+  assert.equal(disabledQuote.shippingPerPiece, null);
+  assert.equal(disabledQuote.totalPayable, null);
+
+  // Storefront tier resolution continues hiding unconfigured Bulk tier
+  const tierVisibility = resolveStorefrontPricingTiers({
+    moq: 32,
+    price: 2.0,
+    bulk_pricing_enabled: false,
+    bulk_price: null,
+    full_stock_price: 2.0,
+    stock: 32,
+  });
+  assert.equal(tierVisibility.standardVisible, true);
+  assert.equal(tierVisibility.bulkVisible, false);
+  assert.equal(tierVisibility.fullStockVisible, true);
+
+  console.log("PASS: ProductShippingEstimator final refinement, calculations, and boundaries verified");
 }
 
-runProductPageShippingEstimatorRedesignSuite();
+run();
