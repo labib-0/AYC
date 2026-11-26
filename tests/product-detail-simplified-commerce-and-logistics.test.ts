@@ -108,20 +108,16 @@ test("CommerceSummary only displays Est. Total, formatted amount, and active tie
 // ▶ Suite 3: Selected-Quantity Logistics Row Placement & Markup
 console.log("\n▶ Suite 3: Selected-Quantity Logistics Row Layout");
 
-test("ProductSelectedLogisticsRow component exists and has CBM and GROSS WEIGHT fields", () => {
-  expect(logisticsRowSrc).toContain("CBM");
-  expect(logisticsRowSrc).toContain("GROSS WEIGHT");
-  expect(logisticsRowSrc).toContain("Not configured");
-});
-
-test("ProductSelectedLogisticsRow is rendered directly beneath Order Quantity and Estimated Total", () => {
+test("Unified ProductShippingEstimator replaces separate logistics strip beneath Order Quantity", () => {
   const level32Index = detailViewSrc.indexOf("LEVEL 3.2: ORDER QUANTITY & ESTIMATED TOTAL DECISION BLOCK");
-  const rowUsageIndex = detailViewSrc.indexOf("<ProductSelectedLogisticsRow");
+  const estimatorIndex = detailViewSrc.indexOf("<ProductShippingEstimator");
   const assortmentIndex = detailViewSrc.indexOf("LEVEL 3.3: PACKAGE ASSORTMENT COMMERCE MODULE");
 
+  expect(detailViewSrc).notToContain("<ProductSelectedLogisticsRow");
   expect(level32Index > 0).toBeTruthy();
-  expect(rowUsageIndex > level32Index).toBeTruthy();
-  expect(assortmentIndex > rowUsageIndex).toBeTruthy();
+  expect(estimatorIndex > level32Index).toBeTruthy();
+  expect(assortmentIndex > estimatorIndex).toBeTruthy();
+  expect(logisticsRowSrc).toContain("calculateProductPackagingSummary");
 });
 
 test("Old Level 3.4 static ProductLogisticsSummary is completely removed to prevent repeated info", () => {

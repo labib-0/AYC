@@ -135,11 +135,11 @@ test("12. Standard, Bulk, and Full Stock selection handlers and options are pres
   expect(productDetailSrc).toContain("handleSelectFullStock");
 });
 
-test("13. Order Quantity, Logistics row, and Package Assortment remain in correct sequence", () => {
+test("13. Order Quantity, Shipping Estimator, and Package Assortment remain in correct sequence", () => {
   const boxIdx = productDetailSrc.indexOf('role="radiogroup" aria-label="Pricing Tiers"');
   const qtyIdx = productDetailSrc.indexOf("<QuantityStepper");
   const summaryIdx = productDetailSrc.indexOf("<CommerceSummary");
-  const logisticsIdx = productDetailSrc.indexOf("<ProductSelectedLogisticsRow");
+  const logisticsIdx = productDetailSrc.indexOf("<ProductShippingEstimator");
   const assortmentIdx = productDetailSrc.indexOf("PACKAGE ASSORTMENT COMMERCE MODULE");
   
   if (!(boxIdx < qtyIdx && qtyIdx < summaryIdx && summaryIdx < logisticsIdx && logisticsIdx < assortmentIdx)) {

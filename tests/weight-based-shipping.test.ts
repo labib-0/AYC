@@ -169,7 +169,9 @@ describe("Weight-Based Shipping System Calculator & UI Parity", () => {
     assert.ok(sysPrefs.includes("shipping_rate_per_kg_usd"));
     assert.ok(sysPrefs.includes("Rate Simulation Sandbox"));
     assert.ok(prodShip.includes("Unit Shipping Weight (kg / piece)"));
-    assert.ok(pdpEst.includes("International Shipping &amp; Landed Cost Estimator"));
+    assert.ok(pdpEst.includes("SHIPPING &amp; PRICE ESTIMATE"));
+    assert.ok(!pdpEst.includes("pdp-destination-country"));
+    assert.ok(!pdpEst.includes('role="radiogroup"'));
     assert.ok(!prodSvc.includes("quantity * 0.35 + cartonCount * 1.2"));
   });
 });

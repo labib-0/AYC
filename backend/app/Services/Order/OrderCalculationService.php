@@ -111,6 +111,11 @@ class OrderCalculationService
             // 1. Server-Side MOQ and Increment Enforcement (scoped by internal quantity policy)
             $this->validateLineQuantity($product, $quantity, $pricingMode, $totalStock, $hasAllocations, $quantityPolicy);
 
+            // 1b. Reject tampered or unavailable pricing tier selection (e.g. disabled/unconfigured bulk tier)
+            if ($pricingMode !== null && ($pricingError = $product->validatePricingModeSelection((string) $pricingMode, $quantity)) !== null) {
+                throw new InvalidArgumentException($pricingError);
+            }
+
             // 2. Reject individual variant purchasing for package-assorted products
             if ($hasAllocations && ($variantId || (!empty($size) && !in_array($size, ['Assorted', 'Standard Assorted', 'Universal Package'])))) {
                 throw new InvalidArgumentException("Individual size/variant ordering is not allowed for '{$product->name}'. Products must be purchased as complete universal packages.");

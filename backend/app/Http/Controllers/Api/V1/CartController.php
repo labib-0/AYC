@@ -79,7 +79,8 @@ class CartController extends ApiController
             $quantity = 1;
         }
         $variantId = $request->input('variant_id') ?? $request->input('product_variant_id');
-        $pricingMode = $request->input('pricing_mode') ?? $request->input('pricingMode');
+        $rawPricingMode = $request->input('pricing_mode') ?? $request->input('pricingMode');
+        $pricingMode = $rawPricingMode;
         $eligibleFullStock = (int) $product->getEligibleFullStockQuantity();
         $totalAvailStock = (int) $product->getTotalAvailableStock();
         $isFullStockQty = ($quantity > 0) && (
@@ -90,7 +91,7 @@ class CartController extends ApiController
             if ($pricingMode === 'full_stock' || $quantity % $effectiveMoq === 0) {
                 $pricingMode = 'full_stock';
             }
-        } elseif ($pricingMode !== 'full_stock' && $product->bulk_pricing_enabled && $product->bulk_threshold !== null && $quantity >= (int) $product->bulk_threshold) {
+        } elseif ($pricingMode !== 'full_stock' && $product->hasValidBulkTier() && $quantity >= (int) $product->bulk_threshold) {
             $pricingMode = 'bulk';
         }
 
@@ -307,6 +308,17 @@ class CartController extends ApiController
             }
         }
 
+        if ($rawPricingMode !== null && ($pricingError = $product->validatePricingModeSelection((string) $rawPricingMode, $newQuantity)) !== null) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'INVALID_PRICING_TIER',
+                'message' => $pricingError,
+                'errors' => [
+                    'pricing_mode' => [$pricingError],
+                ],
+            ], 422);
+        }
+
         if ($hasAllocations) {
             // Generate automatic package allocation breakdown scaled for ordered packages
             $packageBreakdown = $product->getPackageBreakdownForQuantity($newQuantity);
@@ -449,6 +461,7 @@ class CartController extends ApiController
                     ->sum('quantity');
                 $totalProductRequested = $otherLinesQty + $quantity;
 
+                $rawPricingMode = $pricingMode;
                 $eligibleFullStock = (int) $product->getEligibleFullStockQuantity();
                 $totalAvailStock = (int) $product->getTotalAvailableStock();
                 $isFullStockQuantity = ($quantity > 0) && (
@@ -459,8 +472,19 @@ class CartController extends ApiController
                     if ($pricingMode === 'full_stock' || $quantity % $effectiveMoq === 0) {
                         $pricingMode = 'full_stock';
                     }
-                } elseif ($pricingMode !== 'full_stock' && $product->bulk_pricing_enabled && $product->bulk_threshold !== null && $quantity >= (int) $product->bulk_threshold) {
+                } elseif ($pricingMode !== 'full_stock' && $product->hasValidBulkTier() && $quantity >= (int) $product->bulk_threshold) {
                     $pricingMode = 'bulk';
+                }
+
+                if ($rawPricingMode !== null && ($pricingError = $product->validatePricingModeSelection((string) $rawPricingMode, $quantity)) !== null) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'INVALID_PRICING_TIER',
+                        'message' => $pricingError,
+                        'errors' => [
+                            'pricing_mode' => [$pricingError],
+                        ],
+                    ], 422);
                 }
 
                 $isFullStock = ($pricingMode === 'full_stock');
@@ -610,7 +634,7 @@ class CartController extends ApiController
                         $updatePayload['pricing_mode'] = $pricingMode;
                     } elseif ($isFullStock) {
                         $updatePayload['pricing_mode'] = 'full_stock';
-                    } elseif ($product->bulk_pricing_enabled && $product->bulk_threshold && $quantity >= $product->bulk_threshold) {
+                    } elseif ($product->hasValidBulkTier() && $quantity >= (int) $product->bulk_threshold) {
                         $updatePayload['pricing_mode'] = 'bulk';
                     } else {
                         $updatePayload['pricing_mode'] = 'standard';
@@ -651,7 +675,7 @@ class CartController extends ApiController
                         $updatePayload['pricing_mode'] = $pricingMode;
                     } elseif ($isFullStock) {
                         $updatePayload['pricing_mode'] = 'full_stock';
-                    } elseif ($product->bulk_pricing_enabled && $product->bulk_threshold && $quantity >= $product->bulk_threshold) {
+                    } elseif ($product->hasValidBulkTier() && $quantity >= (int) $product->bulk_threshold) {
                         $updatePayload['pricing_mode'] = 'bulk';
                     } else {
                         $updatePayload['pricing_mode'] = 'standard';

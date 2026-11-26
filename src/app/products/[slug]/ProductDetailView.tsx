@@ -7,6 +7,7 @@ import { useCart } from "@/lib/CartContext";
 import { useWishlist } from "@/lib/WishlistContext";
 import { B2BProductInput } from "@/types/b2b";
 import { formatPrice } from "@/lib/formatters";
+import { resolveStorefrontPricingTiers } from "@/lib/product-pricing";
 import ProductCard from "@/components/product/ProductCard";
 import ProductGallery from "@/components/product/ProductGallery";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
@@ -35,7 +36,6 @@ import PricingTierOption from "@/components/product/PricingTierOption";
 import QuantityStepper from "@/components/product/QuantityStepper";
 import CommerceSummary from "@/components/product/CommerceSummary";
 import PackageAssortmentMatrix from "@/components/product/PackageAssortmentMatrix";
-import ProductSelectedLogisticsRow from "@/components/product/ProductSelectedLogisticsRow";
 import ProductShippingEstimator from "@/components/product/ProductShippingEstimator";
 import SpecificationCard from "@/components/product/SpecificationCard";
 import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs";
@@ -166,31 +166,17 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     load();
   }, [slug, initialProduct]);
 
-  const moq = Math.max(1, product?.moq || 10);
+  const pricingVisibility = useMemo(
+    () => resolveStorefrontPricingTiers(product),
+    [product]
+  );
 
-  // 1. Standard Base Price
-  const standardPrice = (product?.standardPrice && product.standardPrice > 0)
-    ? product.standardPrice
-    : (product?.wholesalePrice && product.wholesalePrice > 0)
-    ? product.wholesalePrice
-    : (product?.price && product.price > 0)
-    ? product.price
-    : (product?.pricingTiers?.find(t => t.unit_price > 0)?.unit_price ?? 0);
-
-  // 2. Bulk Tier Threshold and Unit Price
-  const bulkPricingEnabled = product?.bulkPricingEnabled !== undefined
-    ? Boolean(product.bulkPricingEnabled)
-    : (product as any)?.bulk_pricing_enabled !== undefined
-    ? Boolean((product as any).bulk_pricing_enabled)
-    : Boolean(product?.bulkThreshold && product?.bulkPrice);
-
-  const bulkTierFromList = product?.pricingTiers?.find(t => t.min_quantity > moq && t.min_quantity !== (product?.availableStock ?? product?.stock));
-  const rawBulkThreshold = product?.bulkThreshold ?? (bulkTierFromList ? bulkTierFromList.min_quantity : undefined);
-  const rawBulkPrice = product?.bulkPrice ?? (bulkTierFromList ? bulkTierFromList.unit_price : undefined);
-
-  const hasBulkTier = Boolean(bulkPricingEnabled && rawBulkThreshold && rawBulkPrice && Number(rawBulkThreshold) > moq && Number(rawBulkPrice) > 0);
-  const bulkThreshold = hasBulkTier ? Number(rawBulkThreshold) : undefined;
-  const bulkPrice = hasBulkTier ? Number(rawBulkPrice) : undefined;
+  const moq = pricingVisibility.moq;
+  const standardVisible = pricingVisibility.standardVisible;
+  const standardPrice = pricingVisibility.standardPrice;
+  const hasBulkTier = pricingVisibility.bulkVisible;
+  const bulkThreshold = pricingVisibility.bulkThreshold;
+  const bulkPrice = pricingVisibility.bulkPrice;
 
   const variants = useMemo<any[]>(() => {
     if (!product?.variants) return [];
@@ -529,6 +515,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
 
   // Pricing Row Click Handlers
   const handleSelectStandard = () => {
+    if (!standardVisible) return;
     setSelectedTier("standard");
     const targetQty = (!isPreorder && fullStockQuantity > 0) ? Math.min(moq, fullStockQuantity) : moq;
     setQuantity(targetQty);
@@ -538,7 +525,8 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
   };
 
   const handleSelectBulk = () => {
-    if (!hasBulkTier || bulkThreshold === undefined) return;
+    if (!hasBulkTier || bulkThreshold === undefined || bulkPrice === undefined || bulkPrice <= 0) return;
+    if (!isPreorder && fullStockQuantity > 0 && fullStockQuantity < bulkThreshold) return;
     setSelectedTier("bulk");
     const validBulkQty = Math.ceil(bulkThreshold / moq) * moq;
     const targetQty = (!isPreorder && fullStockQuantity > 0) ? Math.min(validBulkQty, fullStockQuantity) : validBulkQty;
@@ -549,10 +537,9 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
   };
 
   const handleSelectFullStock = () => {
+    if (!pricingVisibility.fullStockVisible || fullStockQuantity <= 0 || resolvedFullStockPrice <= 0) return;
     setSelectedTier("full_stock");
-    if (fullStockQuantity > 0) {
-      setQuantity(fullStockQuantity);
-    }
+    setQuantity(fullStockQuantity);
   };
 
   const handleIncrement = () => {
@@ -682,7 +669,11 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
           quantity,
           undefined,
           packageBreakdown,
-          isFullStock ? "full_stock" : isBulk ? "bulk" : "standard"
+          pricingVisibility.fullStockVisible && isFullStock
+            ? "full_stock"
+            : hasBulkTier && isBulk
+            ? "bulk"
+            : "standard"
         );
         setFeedbackMsg("Added to cart");
       }
@@ -1036,61 +1027,62 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
             {/* ========================================================= */}
             {/* LEVEL 3.1: VOLUME PRICING TIER MODULE */}
             {/* ========================================================= */}
-            <div className="space-y-1 sm:space-y-1.5">
-              <CommerceSectionHeader
-                title="Pricing"
-                className="pb-0"
-              />
-              <div className="rounded-lg border border-border/80 bg-card p-2 sm:p-2.5 space-y-0.5 shadow-2xs" role="radiogroup" aria-label="Pricing Tiers">
-                {/* Column Legend (Visually Grouped: Tier + Quantity grouped, Price right-aligned) */}
-                <div className="grid grid-cols-[105px_130px_1fr] sm:grid-cols-[120px_145px_1fr] px-2.5 pb-1 text-[10px] sm:text-[10.5px] font-display font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50">
-                  <div>Tier</div>
-                  <div>Quantity</div>
-                  <div className="text-right">Unit Price</div>
+            {(standardVisible || (hasBulkTier && bulkThreshold !== undefined && bulkPrice !== undefined) || (pricingVisibility.fullStockVisible && fullStockQuantity > 0 && resolvedFullStockPrice > 0)) && (
+              <div className="space-y-1 sm:space-y-1.5">
+                <CommerceSectionHeader
+                  title="Pricing"
+                  className="pb-0"
+                />
+                <div className="rounded-lg border border-border/80 bg-card p-2 sm:p-2.5 space-y-0.5 shadow-2xs" role="radiogroup" aria-label="Pricing Tiers">
+                  {/* Column Legend (Visually Grouped: Tier + Quantity grouped, Price right-aligned) */}
+                  <div className="grid grid-cols-[105px_130px_1fr] sm:grid-cols-[120px_145px_1fr] px-2.5 pb-1 text-[10px] sm:text-[10.5px] font-display font-bold uppercase tracking-wider text-muted-foreground border-b border-border/50">
+                    <div>Tier</div>
+                    <div>Quantity</div>
+                    <div className="text-right">Unit Price</div>
+                  </div>
+
+                  {/* STANDARD TIER */}
+                  {standardVisible && (
+                    <PricingTierOption
+                      name="Standard"
+                      quantityRange={
+                        hasBulkTier && bulkThreshold !== undefined
+                          ? `${moq}–${bulkThreshold - 1} pcs`
+                          : isFullStockEligible && fullStockQuantity > moq
+                          ? `${moq}–${(fullStockQuantity - 1).toLocaleString()} pcs`
+                          : `${moq}+ pcs`
+                      }
+                      unitPrice={standardPrice}
+                      isSelected={isStandard}
+                      onSelect={handleSelectStandard}
+                    />
+                  )}
+
+                  {/* BULK TIER (Rendered strictly when enabled, configured with valid threshold & price, and selectable) */}
+                  {hasBulkTier && bulkThreshold !== undefined && bulkPrice !== undefined && (
+                    <PricingTierOption
+                      name="Bulk"
+                      quantityRange={`${bulkThreshold}+ pcs`}
+                      unitPrice={bulkPrice}
+                      isSelected={isBulk}
+                      onSelect={handleSelectBulk}
+                    />
+                  )}
+
+                  {/* FULL STOCK TIER (Rendered strictly when available stock & price are valid) */}
+                  {pricingVisibility.fullStockVisible && fullStockQuantity > 0 && resolvedFullStockPrice > 0 && (
+                    <PricingTierOption
+                      name="Full Stock"
+                      quantityRange={`${fullStockQuantity.toLocaleString()} pcs`}
+                      unitPrice={resolvedFullStockPrice}
+                      estimatedTotal={fullStockTotal > 0 ? fullStockTotal : undefined}
+                      isSelected={isFullStock}
+                      onSelect={handleSelectFullStock}
+                    />
+                  )}
                 </div>
-
-                {/* STANDARD TIER */}
-                <PricingTierOption
-                  name="Standard"
-                  quantityRange={hasBulkTier && bulkThreshold !== undefined ? `${moq}–${bulkThreshold - 1} pcs` : isFullStockEligible && fullStockQuantity > moq ? `${moq}–${(fullStockQuantity - 1).toLocaleString()} pcs` : `${moq}+ pcs`}
-                  unitPrice={standardPrice}
-                  isSelected={isStandard}
-                  onSelect={handleSelectStandard}
-                />
-
-                {/* BULK TIER (OPTIONAL) */}
-                {hasBulkTier && bulkThreshold !== undefined && bulkPrice !== undefined ? (
-                  <PricingTierOption
-                    name="Bulk"
-                    quantityRange={`${bulkThreshold}+ pcs`}
-                    unitPrice={bulkPrice}
-                    isSelected={isBulk}
-                    onSelect={handleSelectBulk}
-                  />
-                ) : (
-                  <PricingTierOption
-                    name="Bulk"
-                    quantityRange="Optional, disabled"
-                    unitPrice={0}
-                    disabledText="Not configured"
-                    isSelected={false}
-                    onSelect={() => {}}
-                    disabled={true}
-                  />
-                )}
-
-                {/* FULL STOCK TIER - ALWAYS VISIBLE */}
-                <PricingTierOption
-                  name="Full Stock"
-                  quantityRange={`${fullStockQuantity.toLocaleString()} pcs`}
-                  unitPrice={resolvedFullStockPrice}
-                  estimatedTotal={fullStockTotal > 0 ? fullStockTotal : undefined}
-                  isSelected={isFullStock}
-                  onSelect={handleSelectFullStock}
-                  disabled={fullStockQuantity <= 0}
-                />
               </div>
-            </div>
+            )}
 
             {/* ========================================================= */}
             {/* LEVEL 3.2: ORDER QUANTITY & ESTIMATED TOTAL DECISION BLOCK */}
@@ -1127,15 +1119,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                 </div>
               </div>
 
-              {/* Real-time Selected-Quantity Logistics Impact Row */}
-              <ProductSelectedLogisticsRow
-                quantity={quantity}
-                profiles={product?.shippingPackageProfiles ?? product?.shipping_package_profiles ?? []}
-                moq={moq}
-                packageAllocations={packageAllocations}
-              />
-
-              {/* Weight-Based Shipping & Landed Cost Estimator */}
+              {/* Unified Packaging, Shipping & Price Estimate Section */}
               {product && (
                 <ProductShippingEstimator
                   product={product}

@@ -165,9 +165,10 @@ console.log("✓ ProductQuickAddModal.tsx inspected: dynamically computes tier p
 
 // ProductDetailView.tsx
 const detailSrc = fs.readFileSync(path.join(rootDir, "src/app/products/[slug]/ProductDetailView.tsx"), "utf8");
-assert(detailSrc.includes("Not configured"), "ProductDetailView must render 'Not configured' for disabled bulk tier");
-assert(detailSrc.includes("Optional, disabled"), "ProductDetailView must render 'Optional, disabled' for disabled bulk tier");
-console.log("✓ ProductDetailView.tsx inspected: displays disabled bulk tier row correctly");
+assert(!detailSrc.includes("Optional, disabled"), "ProductDetailView must hide disabled bulk tier instead of showing 'Optional, disabled'");
+assert(!detailSrc.includes('disabledText="Not configured"'), "ProductDetailView must not render disabled 'Not configured' bulk row");
+assert(detailSrc.includes("resolveStorefrontPricingTiers"), "ProductDetailView must use resolveStorefrontPricingTiers");
+console.log("✓ ProductDetailView.tsx inspected: unavailable bulk tier row is completely hidden");
 
 console.log("\n==================================================");
 console.log("ALL WHOLESALE TIER PRICING TESTS PASSED SUCCESSFULLY!");

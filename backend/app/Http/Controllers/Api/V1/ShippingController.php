@@ -250,6 +250,17 @@ class ShippingController extends Controller
                 ], 404);
             }
 
+            if ($pricingMode !== null && ($pricingError = $product->validatePricingModeSelection((string) $pricingMode, $qty)) !== null) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'INVALID_PRICING_TIER',
+                    'message' => $pricingError,
+                    'errors' => [
+                        'pricing_mode' => [$pricingError],
+                    ],
+                ], 422);
+            }
+
             $unitPrice = $product->getUnitPriceForQuantity($qty, $pricingMode);
             $goodsValue += round($unitPrice * $qty, 2);
 
