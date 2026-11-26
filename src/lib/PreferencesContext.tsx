@@ -31,7 +31,72 @@ export interface UserPreferences {
   isManual?: boolean;
 }
 
-const STORAGE_KEY = "ayaan_user_preferences";
+export const PREFERENCES_STORAGE_KEY = "ayaan_user_preferences";
+export const PREFERENCES_UPDATED_EVENT = "ayaan:preferences_updated";
+const STORAGE_KEY = PREFERENCES_STORAGE_KEY;
+
+export function readStoredHeaderCountryCode(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const code = parsed?.countryCode ? String(parsed.countryCode).trim().toUpperCase() : "";
+    return /^[A-Z]{2}$/.test(code) ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeStoredHeaderCountryCode(countryCode?: string | null, postalCode?: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    let existing: Partial<UserPreferences> = {};
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") {
+          existing = parsed;
+        }
+      } catch {
+        existing = {};
+      }
+    }
+
+    const clean = countryCode ? String(countryCode).trim().toUpperCase() : "";
+    const resolvedPostal = postalCode !== undefined ? postalCode.trim() : (existing.postalCode || "");
+
+    if (/^[A-Z]{2}$/.test(clean)) {
+      const item = findCountry(clean);
+      const updated: UserPreferences = {
+        ...NEUTRAL_PREFERENCES,
+        ...existing,
+        country: item ? item.name : clean,
+        countryCode: item ? item.code : clean,
+        flag: getCountryFlag(item ? item.code : clean),
+        postalCode: resolvedPostal,
+        currency: "USD",
+        currencySymbol: "$",
+        isManual: true,
+        lastUpdated: Date.now(),
+      };
+      localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(updated));
+      window.dispatchEvent(new CustomEvent(PREFERENCES_UPDATED_EVENT, { detail: updated }));
+    } else {
+      const cleared: UserPreferences = {
+        ...NEUTRAL_PREFERENCES,
+        postalCode: resolvedPostal,
+        isManual: true,
+        lastUpdated: Date.now(),
+      };
+      localStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(cleared));
+      window.dispatchEvent(new CustomEvent(PREFERENCES_UPDATED_EVENT, { detail: cleared }));
+    }
+  } catch {
+    // ignore storage access errors
+  }
+}
 
 export const NEUTRAL_PREFERENCES: UserPreferences = {
   country: "Select your country",
@@ -154,12 +219,58 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       }
     });
 
+    const syncFromStorage = () => {
+      try {
+        const saved = localStorage.getItem(STORAGE_KEY);
+        if (!saved) {
+          setPreferences({ ...NEUTRAL_PREFERENCES });
+          return;
+        }
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === "object") {
+          setPreferences({
+            ...NEUTRAL_PREFERENCES,
+            ...parsed,
+            currency: "USD",
+            currencySymbol: "$",
+          });
+        }
+      } catch {
+        // ignore storage errors
+      }
+    };
+
+    const handleStorage = (event: StorageEvent) => {
+      if (!event.key || event.key === STORAGE_KEY) {
+        syncFromStorage();
+      }
+    };
+
+    const handleCustomUpdate = (event: Event) => {
+      const detail = (event as CustomEvent<UserPreferences>)?.detail;
+      if (detail && typeof detail === "object") {
+        setPreferences({
+          ...NEUTRAL_PREFERENCES,
+          ...detail,
+          currency: "USD",
+          currencySymbol: "$",
+        });
+      } else {
+        syncFromStorage();
+      }
+    };
+
+    window.addEventListener("storage", handleStorage);
+    window.addEventListener(PREFERENCES_UPDATED_EVENT, handleCustomUpdate);
+
     return () => {
       isMounted = false;
+      window.removeEventListener("storage", handleStorage);
+      window.removeEventListener(PREFERENCES_UPDATED_EVENT, handleCustomUpdate);
     };
   }, []);
 
-  const updateLocation = (countryCode: string, postalCode = "") => {
+  const updateLocation = (countryCode: string, postalCode?: string) => {
     const item = findCountry(countryCode);
     const code = item ? item.code : (countryCode ? countryCode.toUpperCase() : "");
     const name = item ? item.name : (countryCode || "Select Country");
@@ -171,7 +282,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         country: name,
         countryCode: code,
         flag: flag,
-        postalCode: postalCode.trim(),
+        postalCode: postalCode !== undefined ? postalCode.trim() : prev.postalCode,
         isManual: true, // Mark as user-selected preference to protect against IP override
         currency: "USD",
         currencySymbol: "$",
@@ -258,4 +369,8 @@ export function usePreferences() {
     throw new Error("usePreferences must be used within a PreferencesProvider");
   }
   return context;
+}
+
+export function useOptionalPreferences(): PreferencesContextType | undefined {
+  return useContext(PreferencesContext);
 }

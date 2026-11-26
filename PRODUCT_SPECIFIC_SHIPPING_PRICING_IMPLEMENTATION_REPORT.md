@@ -294,3 +294,31 @@ Audited live production PostgreSQL (`ayaan_production`) on `ayaan-vps` (`/var/ww
    - `GET /api/v1/products`: HTTP `200` (`total: 0` pending Admin rate entry).
    - `POST /api/v1/shipping/quote`: rejects `discuss_directly` with `422 INVALID_SHIPPING_METHOD`, returns `shipping_pricing_model: "per_piece_product"` with `door_to_door.available: false` and `null` prices for unconfigured draft product `275` (zero `$12/kg` or `$0` fallback).
    - Storefront & Admin SSR routes (`/cart`, `/ayc/products`): HTTP `200`.
+
+---
+
+## 7. PDP Shipping Estimator UX Refinement & Header Country Synchronization
+
+Follow-up customer storefront refinement applied on top of `34890c0`:
+
+1. **Removed Customer-Facing Rate-Source Badges:**
+   - Removed `rateSourceBadge`, `GLOBAL DEFAULT`, `{ISO} Rate`, `Product Default Rate`, `DEFAULT RATE`, and `COUNTRY OVERRIDE` indicators from `src/components/product/ProductShippingEstimator.tsx`.
+   - Customers now see strictly the resulting applicable per-piece charge (`Door-to-Door Charge / Piece` or `FOB Charge / Piece`), `Product Price / Piece`, `Estimated Shipping Total` / `Estimated FOB Charge Total`, `Estimated Unit Price`, compact `Shipment Specs:` logistics metadata, and the prominent final total (`ESTIMATED TOTAL WITH SHIPPING` / `ESTIMATED TOTAL WITH FOB`).
+2. **Bidirectional Website Header Destination Synchronization (`PreferencesContext`):**
+   - Unified `src/lib/checkout/checkout-draft.ts` (`getPreferredShippingCountryCode` / `setPreferredShippingCountryCode`) directly onto `localStorage["ayaan_user_preferences"]` (`PreferencesContext`), eliminating the separate `ayc_preferred_shipping_country_v1` `sessionStorage` store.
+   - Added `useOptionalPreferences()`, `readStoredHeaderCountryCode()`, `writeStoredHeaderCountryCode()`, cross-tab `storage` listener, and same-tab `ayaan:preferences_updated` event listener in `src/lib/PreferencesContext.tsx`.
+   - When the header displays a saved country (e.g. `DELIVER TO: LB`), `ProductShippingEstimator` initializes automatically to `Lebanon (LB)` without calling IP/GPS geolocation APIs; when no country is saved, the combobox prompts `"Select destination country"`. Selecting a country inside the estimator updates Header `DELIVER TO` and other product pages immediately while leaving existing `cart_items` `(shipping_method, shipping_country_code, applied_shipping_rate_usd)` snapshots untouched.
+3. **Accessible Searchable Country Combobox (`src/components/product/ProductCountryCombobox.tsx`):**
+   - Replaced native `<select>` with an interactive combobox backed by the `249`-entry `ISO_COUNTRIES` dataset, search input at the top, flag + country name + `(ISO)` code display, checkmark & active highlight, `"No countries found"` empty state, responsive scrollable listbox, and keyboard navigation (`ArrowUp`, `ArrowDown`, `Enter`, `Escape`, `Tab`).
+   - Added common customer aliases (`UK` -> `GB`, `USA` -> `US`, `UAE` -> `AE`, `Holland` -> `NL`, `South Korea` -> `KR`, etc.) to `searchCountries()` in `src/lib/data/countries.ts`.
+4. **Updated Verification Results:**
+   - `npx tsc --noEmit`: **0 errors**
+   - Targeted `npx eslint` on modified source and test files: **0 errors**
+   - `tests/product-page-shipping-estimator-redesign.test.ts`: **PASS**
+   - `tests/product-specific-shipping-pricing.test.ts`: **6 / 6 passed**
+   - `tests/pdp-shipping-estimator-header-sync-and-combobox.test.ts`: **5 / 5 passed**
+   - Product sorting suites (`product-serial-number-and-position-sorting`, `admin-storefront-featured-ordering-reconciliation`, `storefront-featured-products-ordering-cases`, `admin-drag-drop-reorder`): **20 / 20**, **7 / 7**, **10 / 10**, and **14 / 14 passed**
+   - `node --test tests/deploy-production-script.test.mjs`: **75 / 75 passed**
+   - `npm run build`: **compiled successfully (`exit 0`)**
+   - Targeted Backend PHPUnit (`tests/Feature/Shipping/ tests/Feature/Catalog/ShippingPricingPublishAndDraftResetTest.php`): **42 / 42 passed (`397` assertions)**
+   - Full Backend PHPUnit (`cd backend && ./vendor/bin/phpunit`): **`2,083` tests (`1,871` passed, `184` failed, `27` errors, `1` skipped)** due to pre-existing fixture/publish-rate drift outside shipping pricing.
