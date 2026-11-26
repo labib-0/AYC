@@ -322,3 +322,37 @@ Follow-up customer storefront refinement applied on top of `34890c0`:
    - `npm run build`: **compiled successfully (`exit 0`)**
    - Targeted Backend PHPUnit (`tests/Feature/Shipping/ tests/Feature/Catalog/ShippingPricingPublishAndDraftResetTest.php`): **42 / 42 passed (`397` assertions)**
    - Full Backend PHPUnit (`cd backend && ./vendor/bin/phpunit`): **`2,083` tests (`1,871` passed, `184` failed, `27` errors, `1` skipped)** due to pre-existing fixture/publish-rate drift outside shipping pricing.
+
+---
+
+## 8. CI/CD Blocker Audit, Gate Verification & Pre-Deployment Backup (`2026-11-26`)
+
+1. **Git & Release Targets:**
+   - **Code Release SHA (PR `#66` merged to `main`):** `40994b693099c7e6421d91b4a3d136c29369814e` (zero backend changes compared to `57b9febd2de7bf970332a763f88ee1dba2bcf897`).
+   - **Active Live Production VPS Release:** `/var/www/ayaan/releases/release_20261126_114717_57b9feb` (`57b9febd2de7bf970332a763f88ee1dba2bcf897`), `PREVIOUS_RELEASE`: `release_20261126_093438_de87539`.
+2. **Actual GitHub Actions Root Cause & Repository Permissions:**
+   - Inspected failing workflow runs `45822067511` (*Production VPS CI/CD Deployment*) and `45822067501` (*Automated CI Verification & Quality Gate*) on `40994b693099c7e6421d91b4a3d136c29369814e`.
+   - All runner jobs (`139916595154`, `139916595492`, `139916595784`, `139916596032`) failed prior to execution (`steps: []`, `runner_id: 0`, `runs-on: ubuntu-latest`) with check-run annotation:
+     `The job was not started because recent account payments have failed or your spending limit needs to be increased. Please check the 'Billing & plans' section in your settings`
+   - Confirmed zero workflow syntax/secret errors: `PRODUCTION_HOST`, `PRODUCTION_KNOWN_HOSTS`, `PRODUCTION_SSH_KEY`, `PRODUCTION_SSH_PRIVATE_KEY`, and `PRODUCTION_USER` are present, and `.github/workflows/{deploy-production,verify-ci}.yml` permissions (`contents: read`) match existing workflow design.
+3. **Production Deployment Gate (`ENABLE_PRODUCTION_DEPLOYMENT=false`):**
+   - Repository variable `ENABLE_PRODUCTION_DEPLOYMENT` on `ayaanclproject26-max/ayaan` is set to `false` (checked explicitly in `.github/workflows/deploy-production.yml:935`), alongside `ENABLE_PRODUCTION_MIGRATIONS=true`.
+   - Repository owner is `ayaanclproject26-max` (`owner_type: User`); authenticated CLI account `labib-0` holds `push`/`pull`/`triage` access with `admin: false, maintain: false`.
+   - In compliance with security and deployment rules, billing was not modified, `ENABLE_PRODUCTION_DEPLOYMENT` was not altered or bypassed, and `scripts/deploy-production.sh --execute` was not invoked manually.
+4. **Fresh Pre-Deployment Production Database Backup (`ayaan-vps`):**
+   - **Backup Path:** `/var/backups/ayaan_pre_ux_refinement_20261126_125856.dump` (`chmod 600`)
+   - **Exact Size:** `944,621` bytes (`923 KB`)
+   - **SHA-256:** `02d9077c44ed25163e7d5f57119619fd42b3257dd3a5195e967facadda0a8027`
+   - **Integrity Check (`pg_restore --list`):** Verified **`726` TOC entries** cleanly (`exit 0`).
+   - **Production Catalog & Service Health:** `1` published product (`118`, `FAB-SWE-BOY-4024`, `girls-sweater`, Door-to-Door `$2.00`, FOB `$1.00`), `168` draft products, `4` untouched orders; PM2 (`ayaan-customer`, `ayaan-admin`) and Supervisor (`ayaan-worker`) active; live `/` (`200`), `/cart` (`200`), `/products/girls-sweater` (`200`), `/api/v1/products` (`200`), `POST /api/v1/shipping/quote` (`200`, independent Door-to-Door `$2.00` vs FOB `$1.00`), and `/api/v1/health` (`200` on `57b9feb`).
+5. **Revalidated Local Verification on `40994b693099c7e6421d91b4a3d136c29369814e`:**
+   - `npx tsc --noEmit`: **0 errors**
+   - Targeted `npx eslint`: **0 errors**, `33` warnings
+   - `npm run build`: **compiled cleanly (`71/71` routes, `exit 0`)**
+   - Frontend & guard suites: `product-specific-shipping-pricing` (**6/6**), `pdp-shipping-estimator-header-sync-and-combobox` (**5/5**), `product-page-shipping-estimator-redesign` (**PASS**), `checkout-shipping-method-layout` (**12/12**), `product-serial-number-and-position-sorting` (**20/20**), `admin-storefront-featured-ordering-reconciliation` (**7/7**), `storefront-featured-products-ordering-cases` (**10/10**), `admin-drag-drop-reorder` (**14/14**), `deploy-production-script.test.mjs` (**75/75**)
+   - Targeted backend PHPUnit (`tests/Feature/Shipping/` + `tests/Feature/Catalog/ShippingPricingPublishAndDraftResetTest.php`): **42 / 42 passed (`397` assertions)**
+   - Full backend PHPUnit (`./vendor/bin/phpunit`): **`2,083` tests (`1,871` passed, `184` failed, `27` errors, `1` skipped)** — confirmed pre-existing fixture/publish-rate drift unrelated to PR `#66` (`git diff -- backend/` is empty).
+6. **Required Account-Owner Actions to Complete Production Deployment:**
+   - **Action A (GitHub Account Owner `ayaanclproject26-max`):** Resolve failed payment / Actions spending limit under **GitHub Billing & plans** so `ubuntu-latest` runners can execute CI workflows.
+   - **Action B (Repository Admin `ayaanclproject26-max`):** Explicitly authorize release by setting `ENABLE_PRODUCTION_DEPLOYMENT=true` in `Settings -> Secrets and variables -> Actions -> Variables` (or re-running the workflow on `main` once billing and the variable are enabled).
+   - *(Note: Once CI validation runs green and `ENABLE_PRODUCTION_DEPLOYMENT=true` is enabled, `.github/workflows/deploy-production.yml` automatically deploys `main` to `ayaan-vps` via `scripts/deploy-production.sh` without bypassing any gate.)*
