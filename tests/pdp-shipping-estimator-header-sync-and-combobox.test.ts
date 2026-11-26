@@ -272,6 +272,10 @@ describe("PDP Shipping Estimator Header Sync & Searchable Country Combobox", () 
       path.join(process.cwd(), "src/components/product/ProductCountryCombobox.tsx"),
       "utf8"
     );
+    const sharedComboboxSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/components/common/SearchableCountryCombobox.tsx"),
+      "utf8"
+    );
     const estSrc = fs.readFileSync(
       path.join(process.cwd(), "src/components/product/ProductShippingEstimator.tsx"),
       "utf8"
@@ -279,21 +283,23 @@ describe("PDP Shipping Estimator Header Sync & Searchable Country Combobox", () 
 
     // Searchable combobox instead of native <select>
     assert.ok(!estSrc.includes("<select"));
-    assert.ok(comboboxSrc.includes('role="combobox"'));
-    assert.ok(comboboxSrc.includes('role="listbox"'));
-    assert.ok(comboboxSrc.includes('role="option"'));
-    assert.ok(comboboxSrc.includes("ArrowDown"));
-    assert.ok(comboboxSrc.includes("ArrowUp"));
-    assert.ok(comboboxSrc.includes('"Enter"'));
-    assert.ok(comboboxSrc.includes('"Escape"'));
-    assert.ok(comboboxSrc.includes('"Tab"'));
-    assert.ok(comboboxSrc.includes("No countries found"));
-    assert.ok(comboboxSrc.includes("aria-selected={isSelected}"));
-    assert.ok(comboboxSrc.includes("searchCountries"));
+    assert.ok(comboboxSrc.includes("SearchableCountryCombobox"));
+    assert.ok(sharedComboboxSrc.includes('role="combobox"'));
+    assert.ok(sharedComboboxSrc.includes('role="listbox"'));
+    assert.ok(sharedComboboxSrc.includes('role="option"'));
+    assert.ok(sharedComboboxSrc.includes("ArrowDown"));
+    assert.ok(sharedComboboxSrc.includes("ArrowUp"));
+    assert.ok(sharedComboboxSrc.includes('"Enter"'));
+    assert.ok(sharedComboboxSrc.includes('"Escape"'));
+    assert.ok(sharedComboboxSrc.includes('"Tab"'));
+    assert.ok(sharedComboboxSrc.includes("No countries found"));
+    assert.ok(sharedComboboxSrc.includes("aria-selected={isSelected}"));
+    assert.ok(sharedComboboxSrc.includes("searchCountries"));
 
     // No IP / GPS inference added inside estimator or combobox
     assert.ok(!estSrc.includes("geolocation"));
     assert.ok(!comboboxSrc.includes("geolocation"));
+    assert.ok(!sharedComboboxSrc.includes("geolocation"));
 
     // Combobox renders selected country with flag + Name (ISO)
     const lbComboboxHtml = renderToStaticMarkup(
