@@ -290,17 +290,25 @@ export default function ProductShippingEstimator({
         </div>
       </div>
 
-      {/* C. Estimated Total */}
-      <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-baseline justify-between gap-3">
-        <span className="text-[11px] font-display font-bold uppercase tracking-wider text-foreground">
-          ESTIMATED TOTAL
-        </span>
-        <span
-          data-testid="pdp-estimated-total"
-          className="text-lg sm:text-xl font-black font-mono text-primary tabular-nums text-right"
+      {/* C. Estimated Total with Shipping */}
+      <div className="px-3.5 py-3 sm:px-4 sm:py-3.5 space-y-1">
+        <div className="flex items-start sm:items-baseline justify-between gap-3">
+          <span className="min-w-0 text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider text-foreground leading-snug">
+            ESTIMATED TOTAL WITH SHIPPING
+          </span>
+          <span
+            data-testid="pdp-estimated-total-with-shipping"
+            className="shrink-0 text-xl sm:text-2xl font-black font-mono text-primary tabular-nums text-right"
+          >
+            {formatPrice(estimatedTotal)}
+          </span>
+        </div>
+        <p
+          data-testid="pdp-estimated-total-caption"
+          className="text-[11px] text-muted-foreground leading-snug"
         >
-          {formatPrice(estimatedTotal)}
-        </span>
+          Product subtotal + shipping cost
+        </p>
       </div>
     </section>
   );
