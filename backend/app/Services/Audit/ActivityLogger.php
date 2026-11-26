@@ -25,6 +25,9 @@ class ActivityLogger
     ): ?Activity {
         try {
             $currentUser = $user ?: auth('sanctum')->user() ?: auth()->user();
+            $validUserId = ($currentUser && User::withTrashed()->where('id', $currentUser->id)->exists())
+                ? $currentUser->id
+                : null;
             $request = request();
 
             // Sanitize metadata: remove passwords, tokens, API keys
@@ -42,7 +45,7 @@ class ActivityLogger
             }
 
             return Activity::create([
-                'user_id' => $currentUser?->id,
+                'user_id' => $validUserId,
                 'action' => $action,
                 'subject_type' => $subject ? get_class($subject) : null,
                 'subject_id' => $subject ? (string) $subject->getKey() : null,

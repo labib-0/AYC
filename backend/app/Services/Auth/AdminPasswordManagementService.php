@@ -403,8 +403,8 @@ class AdminPasswordManagementService
      */
     public function setupNewAdminAccount(string $email, string $token, string $password): User
     {
-        $email = strtolower(trim($email));
-        $admin = User::where('email', $email)->where('role', User::ROLE_ADMIN)->first();
+        $email = User::normalizeEmail($email) ?? '';
+        $admin = User::whereNormalizedEmail($email)->where('role', User::ROLE_ADMIN)->first();
 
         if (! $admin) {
             throw ValidationException::withMessages([

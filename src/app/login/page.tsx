@@ -39,6 +39,10 @@ export default function LoginPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      const urlEmail = params.get("email");
+      if (urlEmail) {
+        setEmail(urlEmail.trim());
+      }
       const urlError = params.get("error");
       if (urlError) {
         setError(urlError);

@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
 
 class CreateAdminCommand extends Command
 {
@@ -32,7 +33,7 @@ class CreateAdminCommand extends Command
      */
     public function handle(): int
     {
-        $email = $this->option('email') ?: $this->ask('Administrator Email');
+        $email = User::normalizeEmail((string) ($this->option('email') ?: $this->ask('Administrator Email'))) ?? '';
         $name = $this->option('name') ?: $this->ask('Administrator Name', 'System Administrator');
         $password = $this->option('password') ?: $this->secret('Administrator Password (min 8 chars)');
         $isSuperAdmin = (bool) $this->option('super-admin');
@@ -42,7 +43,7 @@ class CreateAdminCommand extends Command
             'name' => $name,
             'password' => $password,
         ], [
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->whereNull('deleted_at')],
             'name' => ['required', 'string', 'max:255'],
             'password' => ['required', 'string', 'min:8'],
         ]);
@@ -51,6 +52,11 @@ class CreateAdminCommand extends Command
             foreach ($validator->errors()->all() as $error) {
                 $this->error($error);
             }
+            return self::FAILURE;
+        }
+
+        if (User::whereNormalizedEmail($email)->exists()) {
+            $this->error('An active account with this email address already exists.');
             return self::FAILURE;
         }
 

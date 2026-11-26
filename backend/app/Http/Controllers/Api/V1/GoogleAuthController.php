@@ -100,10 +100,10 @@ class GoogleAuthController extends ApiController
             );
         }
 
-        $email = strtolower(trim($email));
+        $email = User::normalizeEmail($email) ?? '';
 
-        // 4. Customer Account Rules
-        // Case A: Google provider ID already exists in database
+        // 4. Customer Account Rules (SoftDeletes ensures deleted/archived records never block or restore silently)
+        // Case A: Google provider ID already exists on an active (non-deleted) account
         $user = User::where('google_id', $googleId)->first();
 
         if ($user) {
@@ -120,7 +120,7 @@ class GoogleAuthController extends ApiController
             if ($user->status !== 'active') {
                 $statusMsg = $user->status === 'suspended'
                     ? 'This account has been suspended. Please contact customer support or an administrator.'
-                    : 'This account has been deactivated or is not active. Please contact an administrator.';
+                    : 'This account has been deactivated. Please contact an administrator.';
                 return $this->handleError($request, $statusMsg, 403);
             }
 
@@ -136,8 +136,8 @@ class GoogleAuthController extends ApiController
                 $user->save();
             }
         } else {
-            // Case B: Google provider ID does not exist, but matching customer email exists
-            $user = User::where('email', $email)->first();
+            // Case B: Google provider ID does not exist, check active users case-insensitively
+            $user = User::whereNormalizedEmail($email)->first();
 
             if ($user) {
                 // ADMIN PROTECTION: Never link admin accounts to Google
@@ -149,15 +149,24 @@ class GoogleAuthController extends ApiController
                     );
                 }
 
+                // Prevent silent OAuth account takeover if already bound to a different Google subject
+                if (! empty($user->google_id) && $user->google_id !== $googleId) {
+                    return $this->handleError(
+                        $request,
+                        'This email address is already linked to a different Google identity.',
+                        403
+                    );
+                }
+
                 // Check account status
                 if ($user->status !== 'active') {
                     $statusMsg = $user->status === 'suspended'
                         ? 'This account has been suspended. Please contact customer support or an administrator.'
-                        : 'This account has been deactivated or is not active. Please contact an administrator.';
+                        : 'This account has been deactivated. Please contact an administrator.';
                     return $this->handleError($request, $statusMsg, 403);
                 }
 
-                // Safely link Google identity to existing customer account
+                // Safely link Google identity to existing verified customer account
                 $user->google_id = $googleId;
                 if ($user->email_verified_at === null) {
                     $user->email_verified_at = now();
@@ -167,18 +176,8 @@ class GoogleAuthController extends ApiController
                 }
                 $user->save();
             } else {
-                // Check if account with email is in trash (soft-deleted)
-                $trashedUser = User::withTrashed()->where('email', $email)->first();
-                if ($trashedUser && $trashedUser->trashed()) {
-                    return $this->handleError(
-                        $request,
-                        'An account with this email was previously deactivated or deleted. Please contact support or an administrator to restore your account.',
-                        403
-                    );
-                }
-
-                // Case C: No matching account exists — create a new CUSTOMER account
-                // Google provided verified email claim: set email_verified_at = now() without requiring separate email verification step
+                // Case C: No active matching account exists (including previously deleted or reset emails).
+                // Create a brand-new CUSTOMER account with a fresh ID and Google-verified timestamp.
                 try {
                     $user = User::create([
                         'name' => $name,

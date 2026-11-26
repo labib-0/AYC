@@ -152,7 +152,7 @@ class EmailVerificationController extends ApiController
             $validated = $request->validate([
                 'email' => 'required|email',
             ]);
-            $user = User::where('email', strtolower(trim($validated['email'])))->first();
+            $user = User::whereNormalizedEmail((string) $validated['email'])->first();
         }
 
         $bindingCookie = null;
@@ -211,8 +211,8 @@ class EmailVerificationController extends ApiController
         $user = $request->user() ?? auth('sanctum')->user();
 
         if (! $user && $request->filled('email')) {
-            $email = strtolower(trim((string) $request->input('email')));
-            $user = User::where('email', $email)->first();
+            $email = User::normalizeEmail((string) $request->input('email')) ?? '';
+            $user = User::whereNormalizedEmail($email)->first();
             if ($user) {
                 return $this->success([
                     'is_verified' => $user->hasVerifiedEmail(),

@@ -3,6 +3,8 @@
 namespace App\Models;
 
 use Illuminate\Contracts\Auth\MustVerifyEmail;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -133,6 +135,52 @@ class User extends Authenticatable implements MustVerifyEmail
     public function isCustomer(): bool
     {
         return $this->role === self::ROLE_CUSTOMER;
+    }
+
+    /**
+     * Consistently normalize an email identity (trimmed + lowercased).
+     */
+    public static function normalizeEmail(?string $email): ?string
+    {
+        if ($email === null) {
+            return null;
+        }
+
+        return strtolower(trim($email));
+    }
+
+    /**
+     * Check whether an email is a non-routable archival tombstone released during customer reset.
+     */
+    public static function isArchivedTombstoneEmail(?string $email): bool
+    {
+        $normalized = self::normalizeEmail($email);
+
+        return $normalized !== null && str_ends_with($normalized, '@archived.invalid');
+    }
+
+    /**
+     * Normalize email automatically whenever assigned on the model.
+     */
+    protected function email(): Attribute
+    {
+        return Attribute::make(
+            set: fn (?string $value) => self::normalizeEmail($value),
+        );
+    }
+
+    /**
+     * Query scope for active, normalized case-insensitive email lookup.
+     */
+    public function scopeWhereNormalizedEmail(Builder $query, ?string $email): Builder
+    {
+        $normalized = self::normalizeEmail($email);
+        if ($normalized === null || $normalized === '') {
+            return $query->whereRaw('1 = 0');
+        }
+
+        return $query->whereNotNull('email')
+            ->whereRaw('LOWER(email) = ?', [$normalized]);
     }
 
     /**

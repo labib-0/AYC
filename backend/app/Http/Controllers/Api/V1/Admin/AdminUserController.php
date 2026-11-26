@@ -13,6 +13,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * AdminUserController — Dedicated Administrator Management Controller.
@@ -94,9 +95,18 @@ class AdminUserController extends ApiController
             return $this->forbidden('You do not have permission to create administrators.');
         }
 
+        $normalizedEmail = User::normalizeEmail((string) $request->input('email', '')) ?? '';
+        $request->merge(['email' => $normalizedEmail]);
+
+        if (! empty($normalizedEmail) && User::whereNormalizedEmail($normalizedEmail)->exists()) {
+            throw ValidationException::withMessages([
+                'email' => ['An active account with this email address already exists.'],
+            ]);
+        }
+
         $validated = $request->validate([
             'name'                      => ['required', 'string', 'max:255'],
-            'email'                     => ['required', 'email', 'max:255', 'unique:users,email'],
+            'email'                     => ['required', 'email', 'max:255', Rule::unique('users', 'email')->whereNull('deleted_at')],
             'password'                  => ['nullable', 'string', 'min:8'],
             'phone'                     => ['nullable', 'string', 'max:50'],
             'status'                    => ['nullable', 'string', 'in:active,inactive,pending_activation'],
@@ -290,9 +300,20 @@ class AdminUserController extends ApiController
             return $this->forbidden('Only the Super Admin can modify Super Admin accounts.');
         }
 
+        if ($request->has('email')) {
+            $normalizedEmail = User::normalizeEmail((string) $request->input('email', '')) ?? '';
+            $request->merge(['email' => $normalizedEmail]);
+
+            if (! empty($normalizedEmail) && User::whereNormalizedEmail($normalizedEmail)->where('id', '!=', $id)->exists()) {
+                throw ValidationException::withMessages([
+                    'email' => ['An active account with this email address already exists.'],
+                ]);
+            }
+        }
+
         $validated = $request->validate([
             'name'                      => ['sometimes', 'string', 'max:255'],
-            'email'                     => ['sometimes', 'email', 'max:255', Rule::unique('users')->ignore($id)],
+            'email'                     => ['sometimes', 'email', 'max:255', Rule::unique('users', 'email')->ignore($id)->whereNull('deleted_at')],
             'password'                  => ['nullable', 'string', 'min:8', 'same:password_confirmation'],
             'password_confirmation'     => ['nullable', 'string'],
             'phone'                     => ['nullable', 'string', 'max:50'],
@@ -801,8 +822,8 @@ class AdminUserController extends ApiController
             \App\Models\AdminInventoryAdjustment::where('admin_user_id', $admin->id)
                 ->update(['admin_user_id' => $actor->id]);
 
-            // Clear any pending password reset / invitation tokens
-            DB::table('password_reset_tokens')->where('email', $admin->email)->delete();
+            // Clear any pending password reset / invitation tokens, Sanctum tokens, and active sessions
+            app(\App\Services\Auth\CustomerAccountResetService::class)->revokeAllAuthArtifacts($admin, $admin->email);
 
             // Log activity before force deletion
             ActivityLogger::log('admin.deleted', null, [

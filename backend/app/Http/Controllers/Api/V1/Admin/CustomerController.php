@@ -6,10 +6,13 @@ use App\Http\Controllers\Api\ApiController;
 use App\Models\Order;
 use App\Models\User;
 use App\Services\Audit\ActivityLogger;
+use App\Services\Auth\CustomerAccountResetService;
 use App\Services\Rbac\AdminAuthorizationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class CustomerController extends ApiController
 {
@@ -243,9 +246,20 @@ class CustomerController extends ApiController
             return $this->notFound('Customer not found');
         }
 
+        if ($request->has('email')) {
+            $normalizedEmail = User::normalizeEmail((string) $request->input('email', '')) ?? '';
+            $request->merge(['email' => $normalizedEmail]);
+
+            if (! empty($normalizedEmail) && User::whereNormalizedEmail($normalizedEmail)->where('id', '!=', $id)->exists()) {
+                throw ValidationException::withMessages([
+                    'email' => ['An active account with this email address already exists.'],
+                ]);
+            }
+        }
+
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:255'],
-            'email' => ['sometimes', 'email', 'unique:users,email,' . $id],
+            'email' => ['sometimes', 'email', Rule::unique('users', 'email')->ignore($id)->whereNull('deleted_at')],
             'phone' => ['nullable', 'string', 'max:50'],
             'company_name' => ['nullable', 'string', 'max:255'],
             'tax_id' => ['nullable', 'string', 'max:100'],
@@ -418,10 +432,18 @@ class CustomerController extends ApiController
             return $this->notFound('Deleted customer not found');
         }
 
-        // Email uniqueness safeguard: verify another active customer does not claim this email
-        $conflict = User::where('email', $user->email)->whereNull('deleted_at')->exists();
+        if (User::isArchivedTombstoneEmail($user->email)) {
+            return $this->error('Cannot restore an anonymized archival customer record whose original email was permanently released.', 422);
+        }
+
+        // Case-insensitive email and Google ID uniqueness safeguard: verify no active account holds either identity
+        $conflict = ! empty($user->email) && User::whereNormalizedEmail($user->email)->exists();
         if ($conflict) {
             return $this->error("Cannot restore customer. An active account with email '{$user->email}' already exists.", 422);
+        }
+
+        if (! empty($user->google_id) && User::where('google_id', $user->google_id)->exists()) {
+            return $this->error('Cannot restore customer. Another active account is already linked to this Google identity.', 422);
         }
 
         // Restore preserves existing status (e.g. suspended stays suspended)
@@ -462,17 +484,20 @@ class CustomerController extends ApiController
             return $this->notFound('Customer not found');
         }
 
-        // Revoke active sessions / tokens
-        $user->tokens()->delete();
+        DB::transaction(function () use ($user, $admin) {
+            // Revoke all Sanctum tokens, active sessions, verification tokens, password reset tokens, and remember-me tokens
+            app(CustomerAccountResetService::class)->revokeAllAuthArtifacts($user, $user->email);
+            $user->forceFill(['remember_token' => null])->saveQuietly();
 
-        ActivityLogger::log('customer.deleted', $user, [
-            'customer_id' => $user->id,
-            'name'        => $user->name,
-            'email'       => $user->email,
-            'deleted_by'  => $admin->name,
-        ], $admin);
+            ActivityLogger::log('customer.deleted', $user, [
+                'customer_id' => $user->id,
+                'name'        => $user->name,
+                'email'       => $user->email,
+                'deleted_by'  => $admin->name,
+            ], $admin);
 
-        $user->delete();
+            $user->delete();
+        });
 
         return $this->success(null, 'Customer deleted successfully');
     }
