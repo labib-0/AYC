@@ -42,6 +42,9 @@ import {
   saveCheckoutDraft,
   getCheckoutDraft,
   clearCheckoutDraft,
+  getPreferredShippingMode,
+  setPreferredShippingMode,
+  type CustomerShippingMode,
 } from "@/lib/checkout/checkout-draft";
 import CheckoutAuthGateModal from "./CheckoutAuthGateModal";
 import HoneypotField from "@/components/common/HoneypotField";
@@ -84,7 +87,7 @@ interface CheckoutModalProps {
   onClose: () => void;
 }
 
-type ShippingMode = "door_to_door" | "manual";
+type ShippingMode = CustomerShippingMode;
 type TransportMethod = "air" | "sea" | "land";
 type ServiceType = "door_to_door" | "door_to_port" | "port_to_door" | "port_to_port";
 
@@ -292,7 +295,15 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   });
 
   const { settings: siteSettings } = useSiteSettings();
-  const [shippingMode, setShippingMode] = useState<ShippingMode>("door_to_door");
+  const [shippingMode, setShippingMode] = useState<ShippingMode>(() =>
+    getCheckoutDraft()?.shippingMode ?? getPreferredShippingMode()
+  );
+
+  const handleSelectShippingMode = useCallback((mode: ShippingMode) => {
+    setShippingMode(mode);
+    setPreferredShippingMode(mode);
+    saveCheckoutDraft({ shippingMode: mode });
+  }, []);
   const [weightShippingRate, setWeightShippingRate] = useState<number>(
     Number(siteSettings?.shipping?.rate_per_kg_usd ?? DEFAULT_SHIPPING_RATE_PER_KG_USD)
   );
@@ -611,6 +622,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
         if (draft.shippingMode) {
           setShippingMode(draft.shippingMode);
+        } else {
+          setShippingMode(getPreferredShippingMode());
         }
         if (draft.specialInstructions) {
           setSpecialInstructions(draft.specialInstructions);
@@ -956,7 +969,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         postal_code: postalCode.trim() || undefined,
         address1: address.trim() || undefined,
         shipping_mode: "all",
-        delivery_mode: shippingMode === "manual" ? "discuss_directly" : shippingMode,
+        delivery_mode: shippingMode,
         discount_amount:
           appliedCoupon && appliedCoupon.validated_subtotal === subtotal
             ? Math.min(subtotal, Math.max(0, appliedCoupon.discount_amount))
@@ -1043,7 +1056,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           unitPrice: i.unitPrice ?? i.product.price ?? 0,
         })),
         {
-          deliveryMode: shippingMode === "manual" ? "discuss_directly" : shippingMode,
+          deliveryMode: shippingMode,
           ratePerKgUsd: weightShippingRate,
           enabled: weightShippingEnabled,
           merchandiseSubtotal: subtotal,
@@ -1078,7 +1091,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     (!effectiveWeightEnabled
       ? "Door-to-Door weight-based shipping is currently disabled by administrator settings."
       : doorMissingProducts.length > 0
-      ? `Door-to-Door shipping is unavailable because product weight is not configured for: ${Array.from(new Set(doorMissingProducts)).join(", ")}. Please select Discuss Directly.`
+      ? `Door-to-Door shipping is unavailable because package weight is not configured for: ${Array.from(new Set(doorMissingProducts)).join(", ")}. Please select FOB.`
       : weightQuoteError);
 
   const activeShippingCost =
@@ -1187,7 +1200,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     if (shippingMode === "door_to_door" && !doorToDoorAvailable) {
       notifyCheckoutError(
         doorUnavailableReason ||
-          "Door-to-Door weight-based shipping is unavailable for one or more selected items. Please choose Discuss Directly."
+          "Door-to-Door weight-based shipping is unavailable for one or more selected items. Please choose FOB."
       );
       isSubmittingRef.current = false;
       return;
@@ -1245,7 +1258,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
       const orderUserId = String(user.id);
 
-      const deliveryMode = shippingMode === "manual" ? "discuss_directly" : shippingMode;
+      const deliveryMode = shippingMode;
 
       // Build shipping title based on selected global shipping option
       let shippingMethodTitle: string;
@@ -1255,8 +1268,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         shippingMethodTitle = "DOOR TO DOOR";
         carrierTitle = "Aramex / UPS (Export Operations Assigned)";
       } else {
-        shippingMethodTitle = "Discuss Directly — Freight Arranged by Export Team";
-        carrierTitle = "AYAAN CLOTHING Export Desk";
+        shippingMethodTitle = "FOB (FREE ON BOARD)";
+        carrierTitle = "Buyer Designated Freight Forwarder (FOB)";
       }
 
       const selectedCharge =
@@ -1267,9 +1280,9 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         provider:
           shippingMode === "door_to_door"
             ? "ayaan_weight_shipping"
-            : "ayaan_logistics",
+            : "fob_buyer_arranged",
         delivery_mode: deliveryMode,
-        mode: shippingMode === "manual" ? "manual" : "air",
+        mode: shippingMode === "fob" ? "fob" : "air",
         shipping_method: shippingMethodTitle,
         carrier: carrierTitle,
         rate_per_kg_usd: shippingMode === "door_to_door" ? effectiveRatePerKg : null,
@@ -1294,8 +1307,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         special_instructions: specialInstructions.trim() || undefined,
         notes:
           specialInstructions.trim() ||
-          (shippingMode === "manual"
-            ? "Freight to be confirmed separately by AYAAN CLOTHING export team."
+          (shippingMode === "fob"
+            ? "FOB — Product price only; freight arranged separately under agreed FOB workflow."
             : undefined),
         destination: {
           name: dest.name,
@@ -2106,7 +2119,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 <span>2. Shipping Service &amp; Transportation Method</span>
               </h3>
 
-              {/* Global Order Shipping Selector: Exactly Two Options (Door to Door | Discuss Directly) */}
+              {/* Global Order Shipping Selector: Strictly Two Options (Door to Door | FOB) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
 
                 {/* Option A — DOOR TO DOOR (Aramex / UPS Weight-Based USD/kg) */}
@@ -2115,7 +2128,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   id="shipping-option-door-to-door"
                   data-shipping-mode="door_to_door"
                   disabled={!doorToDoorAvailable}
-                  onClick={() => doorToDoorAvailable && setShippingMode("door_to_door")}
+                  onClick={() => doorToDoorAvailable && handleSelectShippingMode("door_to_door")}
                   className={`p-3.5 rounded-xl text-left transition-all relative flex flex-col justify-between w-full min-w-0 h-full ${
                     !doorToDoorAvailable
                       ? "border border-amber-300/70 dark:border-amber-800/50 bg-amber-50/40 dark:bg-amber-950/15 text-muted-foreground cursor-not-allowed"
@@ -2162,14 +2175,14 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   </div>
                 </button>
 
-                {/* Option B — DISCUSS DIRECTLY */}
+                {/* Option B — FOB (Product price only; freight arranged separately) */}
                 <button
                   type="button"
-                  id="shipping-option-manual"
-                  data-shipping-mode="manual"
-                  onClick={() => setShippingMode("manual")}
+                  id="shipping-option-fob"
+                  data-shipping-mode="fob"
+                  onClick={() => handleSelectShippingMode("fob")}
                   className={`p-3.5 rounded-xl text-left transition-all cursor-pointer relative flex flex-col justify-between w-full min-w-0 h-full ${
-                    shippingMode === "manual"
+                    shippingMode === "fob"
                       ? "border-2 border-foreground bg-secondary/30"
                       : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10"
                   }`}
@@ -2177,21 +2190,21 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <div className="w-full space-y-1.5">
                     <div className="flex items-center justify-between w-full gap-2">
                       <span className={`font-bold text-xs uppercase tracking-wide ${
-                        shippingMode === "manual" ? "text-foreground" : "text-foreground/80"
+                        shippingMode === "fob" ? "text-foreground" : "text-foreground/80"
                       }`}>
-                        DISCUSS DIRECTLY
+                        FOB
                       </span>
-                      {shippingMode === "manual" && <CheckCircle2 size={15} className="text-foreground shrink-0" />}
+                      {shippingMode === "fob" && <CheckCircle2 size={15} className="text-foreground shrink-0" />}
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-snug">
-                      Our export team will discuss shipping arrangements and freight charges with you after your order is placed.
+                      Free On Board — Product price only; freight arranged separately with our export team.
                     </p>
                   </div>
                   <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-1">
                     <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                      Freight to be confirmed
+                      Freight arranged separately
                     </span>
-                    {shippingMode === "manual" && (
+                    {shippingMode === "fob" && (
                       <a
                         href={getWhatsAppUrl(manualShippingWhatsAppMsg)}
                         target="_blank"
@@ -2216,10 +2229,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setShippingMode("manual")}
+                        onClick={() => handleSelectShippingMode("fob")}
                         className="px-2.5 py-1 rounded-lg bg-card border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
                       >
-                        Discuss Directly
+                        Select FOB
                       </button>
                     </div>
                   )}
@@ -2406,7 +2419,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <span>
                     {shippingMode === "door_to_door"
                       ? "Door-to-Door Weight Shipping"
-                      : "Shipping & Freight"}
+                      : "FOB Shipping"}
                   </span>
                   {shippingMode === "door_to_door" && doorToDoorAvailable && effectiveTotalWeightKg !== null ? (
                     <span className="block text-[11px] text-muted-foreground/80 font-normal">
@@ -2414,7 +2427,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     </span>
                   ) : !hasConfirmedShipping ? (
                     <span className="block text-[11px] text-muted-foreground/75 font-normal">
-                      Freight excluded from current amount
+                      Product price only; freight arranged separately
                     </span>
                   ) : null}
                 </div>
@@ -2425,7 +2438,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     </span>
                   ) : (
                     <span className="text-amber-600 dark:text-amber-400 font-semibold text-xs">
-                      To be confirmed
+                      FOB (Arranged separately)
                     </span>
                   )}
                 </div>
@@ -2435,7 +2448,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               <div className="pt-2.5 border-t border-border flex justify-between items-baseline">
                 <div>
                   <span className="font-bold text-foreground text-sm uppercase tracking-wide">
-                    Order Total
+                    {shippingMode === "fob" ? "Estimated FOB Total" : "Order Total"}
                   </span>
                 </div>
                 <div className="text-right">

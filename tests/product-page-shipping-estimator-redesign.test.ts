@@ -69,9 +69,10 @@ function run() {
 
   // Bottom total reads strictly ESTIMATED TOTAL WITH SHIPPING + supporting caption
   assert.ok(estJsx.includes("ESTIMATED TOTAL WITH SHIPPING"));
-  assert.ok(estJsx.includes('data-testid="pdp-estimated-total-with-shipping"'));
+  assert.ok(estJsx.includes('"pdp-estimated-total-with-shipping"'));
+  assert.ok(estJsx.includes('"pdp-estimated-fob-total"'));
   assert.ok(estJsx.includes("Product subtotal + shipping cost"));
-  assert.ok(estJsx.includes('data-testid="pdp-estimated-total-caption"'));
+  assert.ok(estJsx.includes('"pdp-estimated-total-caption"'));
   assert.ok(estJsx.includes("text-xl sm:text-2xl font-black font-mono text-primary"));
   // Standalone old ambiguous labels must be removed
   assert.ok(!/>\s*ESTIMATED TOTAL\s*</.test(estJsx));
@@ -82,10 +83,16 @@ function run() {
   // Verify no duplicate shipping fee computation inside component
   assert.ok(estSrc.includes("Math.round((merchandiseSubtotal + shippingCost) * 100) / 100"));
 
-  // 5. Removed redundant country / mode controls & standalone logistics row on PDP
+  // 5. Compact two-option shipping selector (DOOR TO DOOR | FOB) with no country dropdown or /kg rate exposure
   assert.ok(!estSrc.includes("International Shipping & Landed Cost Estimator"));
   assert.ok(!estSrc.includes("pdp-destination-country"));
-  assert.ok(!estSrc.includes('role="radiogroup"'));
+  assert.ok(estJsx.includes('role="radiogroup"'));
+  assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-door-to-door"'));
+  assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-fob"'));
+  assert.ok(estJsx.includes("DOOR TO DOOR"));
+  assert.ok(estJsx.includes("FOB"));
+  assert.ok(estJsx.includes("ESTIMATED FOB TOTAL"));
+  assert.ok(estJsx.includes("Product price only; freight arranged separately."));
   assert.ok(!pdpSrc.includes("ProductSelectedLogisticsRow"));
   assert.ok(pdpSrc.includes("<ProductShippingEstimator"));
 
@@ -102,14 +109,18 @@ function run() {
   // Backwards-compatible wrapper delegates to shared packaging helper
   assert.ok(logisticsSrc.includes("calculateProductPackagingSummary"));
 
-  // 6. Checkout 2-option shipping preservation (Door to Door vs Discuss Directly)
+  // 6. Checkout 2-option shipping preservation (Door to Door vs FOB)
   assert.ok(
     checkoutModalSrc.includes("DOOR TO DOOR"),
     "CheckoutModal must keep DOOR TO DOOR shipping option"
   );
   assert.ok(
-    checkoutModalSrc.includes("DISCUSS DIRECTLY"),
-    "CheckoutModal must keep DISCUSS DIRECTLY shipping option"
+    checkoutModalSrc.includes('id="shipping-option-fob"'),
+    "CheckoutModal must display FOB as the second shipping option"
+  );
+  assert.ok(
+    !checkoutModalSrc.includes("DISCUSS DIRECTLY"),
+    "CheckoutModal must relabel Discuss Directly to FOB"
   );
 
   // 7. Calculation consistency regressions using Product 252 full-stock specs
@@ -226,6 +237,53 @@ function run() {
   assert.equal(tierVisibility.standardVisible, true);
   assert.equal(tierVisibility.bulkVisible, false);
   assert.equal(tierVisibility.fullStockVisible, true);
+
+  // 8. Exact AYC-175 fixture (100 pcs @ $1.00, 1 carton 60x40x30cm = 0.072m3, 22 kg gross @ $12/kg)
+  const ayc175 = {
+    id: 275,
+    sku: "AYC-175",
+    name: "G.Q.C Men's Solid Short Sleeve T-Shirt",
+    moq: 100,
+    unit_weight_kg: null,
+    weight_grams: null,
+    shipping_package_profiles: [
+      {
+        is_active: true,
+        package_quantity: 100,
+        carton_count: 1,
+        gross_weight: 22,
+        weight_unit: "kg",
+        carton_length: 60,
+        carton_width: 40,
+        carton_height: 30,
+        dimension_unit: "cm",
+      },
+    ],
+  };
+
+  const ayc175Pkg = calculateProductPackagingSummary(ayc175, 100);
+  assert.equal(ayc175Pkg.totalCbm, 0.072);
+  assert.equal(ayc175Pkg.grossWeightKg, 22);
+
+  const ayc175Door = calculateWeightBasedShipping(
+    [{ product: ayc175, quantity: 100, unitPrice: 1.0 }],
+    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 100 }
+  );
+  assert.equal(ayc175Door.totalWeightKg, 22);
+  assert.equal(ayc175Door.shippingCost, 264);
+  assert.equal(ayc175Door.shippingPerPiece, 2.64);
+  assert.equal(ayc175Door.effectiveUnitPriceWithShipping, 3.64);
+  assert.equal(ayc175Door.totalPayable, 364);
+
+  const ayc175Fob = calculateWeightBasedShipping(
+    [{ product: ayc175, quantity: 100, unitPrice: 1.0 }],
+    { deliveryMode: "fob", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 100 }
+  );
+  assert.equal(ayc175Fob.isAvailable, true);
+  assert.equal(ayc175Fob.shippingCost, 0);
+  assert.equal(ayc175Fob.shippingPerPiece, 0);
+  assert.equal(ayc175Fob.effectiveUnitPriceWithShipping, 1);
+  assert.equal(ayc175Fob.totalPayable, 100);
 
   console.log("PASS: ProductShippingEstimator final refinement, calculations, and boundaries verified");
 }

@@ -160,7 +160,7 @@ describe("AYAAN CLOTHING — Guest-First Checkout & Deferred Authentication Arch
           postalCode: "60601",
           country: "US",
         },
-        shippingMode: "manual",
+        shippingMode: "fob",
         appliedCouponCode: "SAVE10",
         lastCalculatedSubtotal: 800,
         lastCalculatedTotal: 720,
@@ -177,7 +177,7 @@ describe("AYAAN CLOTHING — Guest-First Checkout & Deferred Authentication Arch
       const restored = getCheckoutDraft();
       assert.ok(restored !== null, "Must retrieve active draft");
       assert.equal(restored.destination?.city, "Chicago");
-      assert.equal(restored.shippingMode, "manual");
+      assert.equal(restored.shippingMode, "fob");
       assert.equal(hasValidCheckoutDraft(), true);
     });
 

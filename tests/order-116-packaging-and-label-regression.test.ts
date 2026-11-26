@@ -89,14 +89,14 @@ function testOrder116FrontendParityAndFobLabels() {
     "Customer quote detail page must support conditional Products Subtotal label"
   );
 
-  // 4. Verify obsolete FOB error prompt is removed from shipping-calculator.ts
+  // 4. Verify missing-weight error directs users cleanly to FOB
   const calcSource = fs.readFileSync(
     path.join(process.cwd(), "src/lib/shipping-calculator.ts"),
     "utf8"
   );
   assert.ok(
-    !calcSource.includes("Please choose FOB or Discuss Directly"),
-    "shipping-calculator.ts should direct users to Discuss Directly rather than removed FOB option"
+    calcSource.includes("Please choose FOB."),
+    "shipping-calculator.ts must guide users to FOB when Door-to-Door weight is unavailable"
   );
 
   console.log("PASS: Order 116 frontend calculation parity & conditional FOB subtotal label checks passed.");

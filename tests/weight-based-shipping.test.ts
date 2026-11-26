@@ -171,7 +171,8 @@ describe("Weight-Based Shipping System Calculator & UI Parity", () => {
     assert.ok(prodShip.includes("Unit Shipping Weight (kg / piece)"));
     assert.ok(pdpEst.includes("SHIPPING &amp; PRICE ESTIMATE"));
     assert.ok(!pdpEst.includes("pdp-destination-country"));
-    assert.ok(!pdpEst.includes('role="radiogroup"'));
+    assert.ok(pdpEst.includes('data-testid="pdp-shipping-mode-door-to-door"'));
+    assert.ok(pdpEst.includes('data-testid="pdp-shipping-mode-fob"'));
     assert.ok(!prodSvc.includes("quantity * 0.35 + cartonCount * 1.2"));
   });
 });
