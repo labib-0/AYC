@@ -28,6 +28,12 @@ export interface CheckoutDestinationDraft {
   label?: string;
 }
 
+import {
+  PREFERENCES_STORAGE_KEY,
+  readStoredHeaderCountryCode,
+  writeStoredHeaderCountryCode,
+} from "../PreferencesContext";
+
 export type CustomerShippingMode = "door_to_door" | "fob";
 
 export interface CheckoutDraftState {
@@ -50,7 +56,8 @@ export interface CheckoutDraftState {
 export const CHECKOUT_DRAFT_STORAGE_KEY = "ayc_guest_checkout_draft_v1";
 export const CHECKOUT_OPEN_STORAGE_KEY = "ayaan_open_checkout";
 export const PREFERRED_SHIPPING_MODE_STORAGE_KEY = "ayc_preferred_shipping_mode_v1";
-export const PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY = "ayc_preferred_shipping_country_v1";
+export const PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY = PREFERENCES_STORAGE_KEY;
+const LEGACY_SESSION_SHIPPING_COUNTRY_KEY = "ayc_preferred_shipping_country_v1";
 export const CHECKOUT_DRAFT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 export function normalizeCustomerShippingPreference(raw?: string | null): CustomerShippingMode {
@@ -89,10 +96,19 @@ export function getStoredShippingMethodPreference(): CustomerShippingMode | null
 export function getPreferredShippingCountryCode(): string | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = sessionStorage.getItem(PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY);
-    if (raw && /^[a-zA-Z]{2}$/.test(raw.trim())) {
-      return raw.trim().toUpperCase();
+    const headerCode = readStoredHeaderCountryCode();
+    if (headerCode) {
+      return headerCode;
     }
+
+    const legacyRaw = sessionStorage.getItem(LEGACY_SESSION_SHIPPING_COUNTRY_KEY);
+    if (legacyRaw && /^[a-zA-Z]{2}$/.test(legacyRaw.trim())) {
+      const normalized = legacyRaw.trim().toUpperCase();
+      writeStoredHeaderCountryCode(normalized);
+      sessionStorage.removeItem(LEGACY_SESSION_SHIPPING_COUNTRY_KEY);
+      return normalized;
+    }
+
     const draft = getCheckoutDraft();
     const draftCode = draft?.destination?.country_code;
     if (draftCode && /^[a-zA-Z]{2}$/.test(draftCode.trim())) {
@@ -107,11 +123,12 @@ export function getPreferredShippingCountryCode(): string | null {
 export function setPreferredShippingCountryCode(code?: string | null): void {
   if (typeof window === "undefined") return;
   try {
+    sessionStorage.removeItem(LEGACY_SESSION_SHIPPING_COUNTRY_KEY);
     const clean = code ? String(code).trim().toUpperCase() : "";
     if (/^[A-Z]{2}$/.test(clean)) {
-      sessionStorage.setItem(PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY, clean);
+      writeStoredHeaderCountryCode(clean);
     } else {
-      sessionStorage.removeItem(PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY);
+      writeStoredHeaderCountryCode(null);
     }
   } catch {
     // ignore storage access issues

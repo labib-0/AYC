@@ -297,9 +297,36 @@ export function getCountryFlag(codeOrName?: string | null): string {
   }
 }
 
+const COUNTRY_SEARCH_ALIASES: Record<string, string[]> = {
+  AE: ["uae", "u.a.e.", "dubai", "abu dhabi", "emirates", "united arab emirates"],
+  BD: ["bangladesh"],
+  CH: ["swiss", "switzerland"],
+  CN: ["prc", "china"],
+  CZ: ["czechia", "czech republic"],
+  DE: ["deutschland", "germany"],
+  ES: ["espana", "españa", "spain"],
+  FR: ["france"],
+  GB: ["uk", "u.k.", "britain", "great britain", "england", "scotland", "wales", "northern ireland"],
+  HK: ["hong kong sar"],
+  IN: ["bharat", "india"],
+  IT: ["italia", "italy"],
+  KP: ["north korea", "dprk"],
+  KR: ["south korea", "korea", "republic of korea", "rok"],
+  LB: ["lebanon", "liban"],
+  NL: ["holland", "the netherlands"],
+  NZ: ["aotearoa", "new zealand"],
+  RU: ["russia", "russian federation"],
+  SA: ["ksa", "kingdom of saudi arabia", "saudi"],
+  TR: ["turkiye", "türkiye", "turkey"],
+  TW: ["taiwan", "chinese taipei"],
+  US: ["usa", "u.s.", "u.s.a.", "america", "united states of america"],
+  VN: ["vietnam", "viet nam"],
+  ZA: ["rsa", "south africa"],
+};
+
 /**
- * Robust multi-attribute search across Country Name, Alpha-2 code, Alpha-3 code, and Dial code.
- * Deterministically ranks exact and prefix matches above general substring matches.
+ * Robust multi-attribute search across Country Name, Alpha-2 code, Alpha-3 code, Dial code, and common aliases.
+ * Deterministically ranks exact, alias, and prefix matches above general substring matches.
  */
 export function searchCountries(
   query: string,
@@ -320,12 +347,15 @@ export function searchCountries(
     const alpha3 = c.alpha3 ? c.alpha3.toUpperCase() : "";
     const nameLower = c.name.toLowerCase();
     const dialClean = c.dial.replace(/\D/g, "");
+    const aliases = COUNTRY_SEARCH_ALIASES[code] || [];
 
     let score = -1;
 
     // 1. Exact matches (highest priority)
     if (code === upper) {
       score = 100;
+    } else if (aliases.some((alias) => alias === clean)) {
+      score = 96;
     } else if (alpha3 === upper) {
       score = 95;
     } else if (nameLower === clean) {
@@ -338,12 +368,16 @@ export function searchCountries(
     // 2. Prefix matches (second priority)
     else if (nameLower.startsWith(clean)) {
       score = 70;
+    } else if (aliases.some((alias) => alias.startsWith(clean))) {
+      score = 66;
     } else if (digits && dialClean.startsWith(digits)) {
       score = 65;
     }
     // 3. Substring matches (third priority)
     else if (nameLower.includes(clean)) {
       score = 50;
+    } else if (aliases.some((alias) => alias.includes(clean))) {
+      score = 45;
     } else if (code.includes(upper)) {
       score = 40;
     } else if (alpha3 && alpha3.includes(upper)) {
