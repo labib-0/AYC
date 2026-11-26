@@ -26,7 +26,7 @@ export default function CommerceSummary({
       aria-label="Product subtotal summary"
     >
       <div className="flex flex-wrap items-center justify-between gap-1.5">
-        <span className="text-[10px] sm:text-[10.5px] font-display font-medium uppercase tracking-wider text-muted-foreground">
+        <span className="text-[10px] sm:text-[10.5px] font-display font-semibold uppercase tracking-wider text-muted-foreground">
           PRODUCT SUBTOTAL
         </span>
         {activeTierName && (
@@ -38,7 +38,7 @@ export default function CommerceSummary({
 
       <div
         data-testid="pdp-product-subtotal"
-        className="text-base sm:text-lg font-display font-medium text-foreground/90 tabular-nums tracking-tight leading-tight"
+        className="text-base sm:text-lg font-display font-semibold text-foreground/90 tabular-nums tracking-tight leading-tight"
       >
         {totalAmount > 0 ? formatPrice(totalAmount) : "Price on Request"}
       </div>

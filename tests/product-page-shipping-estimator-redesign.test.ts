@@ -60,9 +60,9 @@ function run() {
   assert.ok(!summarySrc.includes("Est. Total"));
   assert.ok(!summarySrc.includes("EST. TOTAL"));
   assert.ok(summarySrc.includes("{activeTierName}"));
-  // Top subtotal has reduced size, neutral text color, and medium weight (no oversized bold or brand accent)
+  // Top subtotal has reduced size, neutral text color, and semibold weight (secondary to font-black estimated total)
   assert.ok(summarySrc.includes("text-base sm:text-lg"));
-  assert.ok(summarySrc.includes("font-medium"));
+  assert.ok(summarySrc.includes("font-semibold"));
   assert.ok(summarySrc.includes("text-foreground/90"));
   assert.ok(!summarySrc.includes("font-extrabold"));
   assert.ok(!summarySrc.includes("font-black"));
