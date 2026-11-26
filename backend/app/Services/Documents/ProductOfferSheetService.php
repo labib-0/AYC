@@ -61,19 +61,29 @@ class ProductOfferSheetService
         $customPricingTiers = $product->relationLoaded('pricingTiers') ? $product->pricingTiers : $product->pricingTiers()->get();
         $pricingTiersFingerprint = $customPricingTiers ? $customPricingTiers->map(fn($t) => "{$t->id}_{$t->min_quantity}_{$t->max_quantity}_{$t->unit_price}")->join(',') : '';
 
+        $packagingProfiles = $product->relationLoaded('shippingPackageProfiles')
+            ? $product->shippingPackageProfiles
+            : $product->shippingPackageProfiles()->get();
+        $packagingFingerprint = $packagingProfiles
+            ? $packagingProfiles->map(fn($p) => "{$p->id}_{$p->package_quantity}_{$p->quantity_max}_{$p->carton_count}_{$p->carton_length}x{$p->carton_width}x{$p->carton_height}_{$p->dimension_unit}_{$p->gross_weight}_{$p->is_active}")->join(',')
+            : '';
+
         $corePayload = implode('~', [
             $product->id,
             $product->sku ?? '',
             $product->name ?? '',
             $product->description ?? '',
+            $product->short_description ?? '',
             $product->design_type ?? '',
             $product->material ?? ($product->fabric ?? ''),
             $product->size_description ?? '',
             $product->colour_description ?? '',
+            $product->package_assortment_message ?? '',
             $specsFingerprint,
             $product->cbm ?? '',
             $product->gross_weight ?? '',
             $product->unit_weight_kg ?? '',
+            $packagingFingerprint,
             $product->moq ?? '',
             $product->standard_price ?? '',
             $product->wholesale_price ?? '',
@@ -93,16 +103,77 @@ class ProductOfferSheetService
     }
 
     /**
+     * Validate whether a product has minimum required content and assets to generate
+     * a complete, truthful Offer Sheet presentation without fabricating fallback data.
+     *
+     * @return array{eligible: bool, missing: array<int, string>, has_identity: bool}
+     */
+    public function validateCompleteness(Product $product): array
+    {
+        $missing = [];
+        $hasName = !empty(trim((string) $product->name));
+        $hasSku = !empty(trim((string) $product->sku));
+
+        if (!$hasName) {
+            $missing[] = 'name';
+        }
+        if (!$hasSku) {
+            $missing[] = 'sku';
+        }
+
+        $images = $product->relationLoaded('images') ? $product->images : $product->images()->get();
+        $primary = trim((string) ($product->primary_image_url ?? ''));
+        $hasPrimary = $primary !== '' && $primary !== '/placeholder.jpg' && stripos($primary, 'placeholder') === false;
+
+        if ($images->isEmpty() && !$hasPrimary) {
+            $missing[] = 'images';
+        }
+
+        $tiers = $product->relationLoaded('pricingTiers') ? $product->pricingTiers : $product->pricingTiers()->get();
+        $hasPrice = ($product->wholesale_price !== null && (float) $product->wholesale_price > 0)
+            || ($tiers && $tiers->contains(fn($t) => (float) $t->unit_price > 0));
+
+        if (!$hasPrice) {
+            $missing[] = 'wholesale_price';
+        }
+
+        return [
+            'eligible' => empty($missing),
+            'missing' => $missing,
+            'has_identity' => $hasName && $hasSku,
+        ];
+    }
+
+    /**
+     * Record that a product Offer Sheet needs attention due to missing required fields
+     * without overwriting any previously preserved valid PDF on disk.
+     */
+    public function markNeedsAttention(Product $product, string $reason): void
+    {
+        $cleanSku = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($product->sku ?: "PROD-{$product->id}"));
+        $filename = "Offer-Sheet-{$cleanSku}.pdf";
+        $fingerprint = $this->computeFingerprint($product);
+
+        $this->markFailed($product, $fingerprint, $filename, $reason);
+    }
+
+    /**
      * Retrieve a cached canonical product Offer Sheet PDF or generate and compress it atomically.
      *
      * @return array{content: string, is_hit: bool, filename: string, hash: string, filesize: int, time_ms: float}
      */
-    public function getOrGenerate(Product $product, bool $force = false): array
+    public function getOrGenerate(Product $product, bool $force = false, ?string $expectedFingerprint = null): array
     {
         $startTime = microtime(true);
         $fingerprint = $this->computeFingerprint($product);
         $cleanSku = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($product->sku ?: "PROD-{$product->id}"));
         $filename = "Offer-Sheet-{$cleanSku}.pdf";
+
+        if (empty(trim((string) $product->name)) || empty(trim((string) $product->sku))) {
+            $errorMsg = 'Product is missing required identity (name or SKU) for Offer Sheet generation.';
+            $this->markFailed($product, $fingerprint, $filename, $errorMsg);
+            throw new RuntimeException($errorMsg);
+        }
 
         $storageDisk = Storage::disk('local');
         $relativeDir = "product_offer_sheets/{$product->id}";
@@ -192,13 +263,32 @@ class ProductOfferSheetService
                 ]
             );
 
-            // Render canonical Offer Sheet payload through existing OfferSheetService
-            $docPayload = $this->offerSheetService->generateForProduct($product);
+            // Render canonical Offer Sheet payload + PDF with committed-version freshness guard
+            // Prevents an older version from ever marking a newer product edit stale/ready if edited mid-render
+            $renderAttempt = 0;
+            $maxRenderAttempts = 2;
+            do {
+                $renderAttempt++;
+                $product->refresh();
+                $product->load(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles']);
+                $fingerprint = $this->computeFingerprint($product);
+                $cleanSku = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($product->sku ?: "PROD-{$product->id}"));
+                $filename = "Offer-Sheet-{$cleanSku}.pdf";
+                $canonicalPath = "{$relativeDir}/OFFER_SHEET_{$fingerprint}.pdf";
 
-            // Render PDF via DocumentPdfService with native stream compression enabled
-            $renderStartTime = microtime(true);
-            $content = $this->pdfService->render($docPayload)->output(['compress' => 1]);
-            $renderMs = round((microtime(true) - $renderStartTime) * 1000, 2);
+                $docPayload = $this->offerSheetService->generateForProduct($product);
+
+                $renderStartTime = microtime(true);
+                $content = $this->pdfService->render($docPayload)->output(['compress' => 1]);
+                $renderMs = round((microtime(true) - $renderStartTime) * 1000, 2);
+
+                $latestCommitted = Product::with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])->find($product->id);
+                $latestFingerprint = $latestCommitted ? $this->computeFingerprint($latestCommitted) : $fingerprint;
+            } while ($latestFingerprint !== $fingerprint && $renderAttempt < $maxRenderAttempts);
+
+            if ($latestFingerprint !== $fingerprint) {
+                throw new RuntimeException("Product #{$product->id} was concurrently updated during Offer Sheet rendering; aborting stale write.");
+            }
 
             $sizeBytes = strlen($content);
 

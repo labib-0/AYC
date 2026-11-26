@@ -24,7 +24,8 @@ class GenerateProductOfferSheetJob implements ShouldQueue
      */
     public function __construct(
         public int $productId,
-        public bool $force = false
+        public bool $force = false,
+        public ?string $expectedFingerprint = null
     ) {
         $this->onQueue(config('order.emails.queue', 'default'));
         $this->afterCommit();
@@ -37,13 +38,19 @@ class GenerateProductOfferSheetJob implements ShouldQueue
     {
         $product = Product::with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])->find($this->productId);
 
-        if (!$product) {
-            Log::warning("GenerateProductOfferSheetJob: Product ID {$this->productId} not found. Skipping.");
+        if (!$product || $product->trashed()) {
+            Log::warning("GenerateProductOfferSheetJob: Product ID {$this->productId} not found or trashed. Skipping.");
+            return;
+        }
+
+        if (empty(trim((string) $product->name)) || empty(trim((string) $product->sku))) {
+            $service->markNeedsAttention($product, 'Missing required product name or SKU for Offer Sheet generation.');
+            Log::info("GenerateProductOfferSheetJob: Product ID {$this->productId} incomplete (missing name/SKU). Marked needing attention.");
             return;
         }
 
         try {
-            $result = $service->getOrGenerate($product, $this->force);
+            $result = $service->getOrGenerate($product, $this->force, $this->expectedFingerprint);
             Log::info("GenerateProductOfferSheetJob: Successfully completed Offer Sheet for Product #{$product->id} ({$product->sku})", [
                 'is_hit' => $result['is_hit'],
                 'filesize' => $result['filesize'],

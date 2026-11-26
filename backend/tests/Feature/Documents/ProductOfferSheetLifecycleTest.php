@@ -349,4 +349,145 @@ class ProductOfferSheetLifecycleTest extends TestCase
         $this->assertEquals($v2Fingerprint, $sheet->fresh()->fingerprint);
         $this->assertEquals($v2Result['hash'], $cachedCall['hash']);
     }
+
+    /**
+     * Requirement 10:
+     * Draft products, packaging profile edits, and brand edits schedule regeneration, and PDF responses carry no-cache headers.
+     */
+    public function test_10_draft_product_regeneration_packaging_brand_and_nocache_headers(): void
+    {
+        Queue::fake([GenerateProductOfferSheetJob::class]);
+
+        $brand = \App\Models\Brand::factory()->create(['name' => 'Original Label']);
+        $draft = Product::factory()->draft()->create([
+            'brand_id' => $brand->id,
+            'name' => 'Draft Ribbed Polo',
+            'sku' => 'POL-DRF-MEN-2001',
+            'wholesale_price' => 6.00,
+            'moq' => 50,
+        ]);
+
+        Product::clearOfferSheetScheduledIds();
+
+        // Editing draft product schedules regeneration
+        $draft->update(['name' => 'Draft Ribbed Polo v2']);
+        Queue::assertPushed(GenerateProductOfferSheetJob::class, fn($job) => $job->productId === $draft->id);
+
+        // Creating/updating packaging profile schedules regeneration & alters fingerprint
+        $fpBeforePack = $this->offerSheetService->computeFingerprint($draft->fresh());
+        Product::clearOfferSheetScheduledIds();
+        \App\Models\ProductShippingPackageProfile::create([
+            'product_id' => $draft->id,
+            'package_quantity' => 50,
+            'carton_count' => 1,
+            'carton_length' => 50,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
+        $fpAfterPack = $this->offerSheetService->computeFingerprint($draft->fresh());
+        $this->assertNotEquals($fpBeforePack, $fpAfterPack);
+
+        // Updating brand name triggers regeneration
+        Product::clearOfferSheetScheduledIds();
+        $brand->update(['name' => 'Updated Export Brand']);
+        $this->assertNotEquals($fpAfterPack, $this->offerSheetService->computeFingerprint($draft->fresh()));
+
+        // PDF response carries strict no-cache headers so downloads never return stale PDFs
+        $pdfRes = $this->actingAs($this->admin, 'sanctum')
+            ->get("/api/v1/products/{$draft->id}/offer-sheet?format=pdf");
+        $pdfRes->assertStatus(200);
+        $this->assertStringContainsString('no-store', (string) $pdfRes->headers->get('Cache-Control'));
+    }
+
+    /**
+     * Requirement 11:
+     * Reconcile command processes both draft & published eligible products and skips incomplete ones cleanly.
+     */
+    public function test_11_reconcile_command_includes_eligible_drafts_and_flags_incomplete_products(): void
+    {
+        $draftReady = Product::factory()->draft()->create([
+            'name' => 'Eligible Draft Tee',
+            'sku' => 'TSH-DRF-2002',
+            'wholesale_price' => 4.00,
+            'moq' => 100,
+        ]);
+        \App\Models\ProductImage::create([
+            'product_id' => $draftReady->id,
+            'image_url' => 'https://example.com/shirt.jpg',
+            'is_primary' => true,
+            'sort_order' => 0,
+        ]);
+
+        // Product missing name and images must be flagged as incomplete instead of receiving a fake PDF
+        $incomplete = Product::factory()->draft()->create([
+            'name' => null,
+            'sku' => 'INC-PRD-2003',
+            'wholesale_price' => null,
+        ]);
+
+        $exitCode = $this->artisan('ayaan:pregenerate-offer-sheets', ['--force' => true])->run();
+        $this->assertSame(0, $exitCode);
+
+        $draftSheet = ProductOfferSheet::where('product_id', $draftReady->id)->first();
+        $this->assertNotNull($draftSheet);
+        $this->assertEquals(ProductOfferSheet::STATUS_READY, $draftSheet->status);
+        $this->assertTrue(Storage::disk('local')->exists($draftSheet->file_path));
+
+        $incompleteSheet = ProductOfferSheet::where('product_id', $incomplete->id)->first();
+        $this->assertNotNull($incompleteSheet);
+        $this->assertEquals(ProductOfferSheet::STATUS_FAILED, $incompleteSheet->status);
+        $this->assertStringContainsString('name', (string) $incompleteSheet->error_message);
+        $this->assertStringContainsString('images', (string) $incompleteSheet->error_message);
+    }
+
+    /**
+     * Requirement 12:
+     * Admin-only regenerate & rebuild-all endpoints enforce RBAC and disallow unauthorized customer triggers.
+     */
+    public function test_12_admin_regenerate_and_rebuild_all_enforce_rbac(): void
+    {
+        Queue::fake([GenerateProductOfferSheetJob::class]);
+
+        $product = Product::factory()->create([
+            'name' => 'Export Canvas Overshirt',
+            'sku' => 'OVS-CAN-2004',
+            'wholesale_price' => 11.50,
+            'moq' => 50,
+            'status' => 'published',
+        ]);
+        \App\Models\ProductImage::create([
+            'product_id' => $product->id,
+            'image_url' => 'https://example.com/overshirt.jpg',
+            'is_primary' => true,
+            'sort_order' => 0,
+        ]);
+
+        // Guest and customer must be blocked from admin regenerate / rebuild-all
+        $this->postJson("/api/v1/products/{$product->id}/offer-sheet/regenerate")->assertStatus(401);
+        $this->postJson('/api/v1/products/offer-sheets/rebuild-all')->assertStatus(401);
+
+        $this->actingAs($this->customer, 'sanctum')
+            ->postJson("/api/v1/products/{$product->id}/offer-sheet/regenerate")
+            ->assertStatus(403);
+        $this->actingAs($this->customer, 'sanctum')
+            ->postJson('/api/v1/products/offer-sheets/rebuild-all')
+            ->assertStatus(403);
+
+        // Admin is authorized to trigger async individual regenerate & bulk rebuild
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson("/api/v1/products/{$product->id}/offer-sheet/regenerate?async=1")
+            ->assertStatus(200)
+            ->assertJsonPath('data.status', 'processing');
+
+        $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/products/offer-sheets/rebuild-all', ['force' => true])
+            ->assertStatus(200)
+            ->assertJsonPath('data.queued_count', 1);
+
+        Queue::assertPushed(GenerateProductOfferSheetJob::class);
+    }
 }

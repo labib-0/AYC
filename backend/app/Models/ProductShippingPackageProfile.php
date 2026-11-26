@@ -43,6 +43,21 @@ class ProductShippingPackageProfile extends Model
         'total_cbm',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (ProductShippingPackageProfile $profile) {
+            if ($profile->product_id) {
+                Product::scheduleOfferSheetRegeneration((int) $profile->product_id);
+            }
+        });
+
+        static::deleted(function (ProductShippingPackageProfile $profile) {
+            if ($profile->product_id) {
+                Product::scheduleOfferSheetRegeneration((int) $profile->product_id);
+            }
+        });
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);

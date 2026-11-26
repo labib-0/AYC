@@ -16,6 +16,7 @@ class PregenerateProductOfferSheetsCommand extends Command
      */
     protected $signature = 'ayaan:pregenerate-offer-sheets
                             {--product= : Specific product ID, SKU, or slug to generate}
+                            {--published-only : Restrict processing strictly to published products (default processes all non-deleted products including drafts)}
                             {--force : Force regeneration even if an artifact is already current}
                             {--queue : Dispatch generation jobs to the background queue instead of executing synchronously}
                             {--dry-run : Inspect catalog readiness and print summary without generating}
@@ -43,6 +44,7 @@ class PregenerateProductOfferSheetsCommand extends Command
     public function handle(ProductOfferSheetService $service): int
     {
         $productId = $this->option('product');
+        $publishedOnly = (bool) $this->option('published-only');
         $force = (bool) $this->option('force');
         $queue = (bool) $this->option('queue');
         $dryRun = (bool) $this->option('dry-run');
@@ -50,8 +52,12 @@ class PregenerateProductOfferSheetsCommand extends Command
         $delayMs = max(0, (int) $this->option('delay'));
 
         $query = Product::with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])
-            ->where('status', 'published')
+            ->whereNull('deleted_at')
             ->orderBy('id', 'asc');
+
+        if ($publishedOnly) {
+            $query->where('status', 'published');
+        }
 
         if ($productId) {
             $query->where(function ($q) use ($productId) {
@@ -63,14 +69,15 @@ class PregenerateProductOfferSheetsCommand extends Command
             });
         }
 
-        $totalPublished = (clone $query)->count();
+        $totalProducts = (clone $query)->count();
 
-        if ($totalPublished === 0) {
-            $this->warn('No published products found matching criteria.');
+        if ($totalProducts === 0) {
+            $this->warn('No non-deleted products found matching criteria.');
             return 0;
         }
 
-        $this->info("Catalog audit: Found {$totalPublished} published product(s). Mode: " . 
+        $scopeLabel = $publishedOnly ? 'published product(s)' : 'non-deleted product(s) (published + draft)';
+        $this->info("Catalog audit: Found {$totalProducts} {$scopeLabel}. Mode: " .
             ($dryRun ? 'DRY-RUN (audit only)' : ($queue ? 'QUEUE DISPATCH' : 'SYNCHRONOUS GENERATION')));
 
         $storageDisk = Storage::disk('local');
@@ -80,22 +87,55 @@ class PregenerateProductOfferSheetsCommand extends Command
             $currentReady = 0;
             $staleCount = 0;
             $missingCount = 0;
+            $missingFileCount = 0;
+            $corruptedCount = 0;
+            $needsAttentionCount = 0;
+            $attentionRows = [];
 
-            $bar = $this->output->createProgressBar($totalPublished);
+            $bar = $this->output->createProgressBar($totalProducts);
             $bar->start();
 
-            $query->chunkById($chunkSize, function ($products) use ($service, $storageDisk, &$currentReady, &$staleCount, &$missingCount, $bar) {
+            $query->chunkById($chunkSize, function ($products) use (
+                $service,
+                $storageDisk,
+                &$currentReady,
+                &$staleCount,
+                &$missingCount,
+                &$missingFileCount,
+                &$corruptedCount,
+                &$needsAttentionCount,
+                &$attentionRows,
+                $bar
+            ) {
                 foreach ($products as $product) {
+                    $completeness = $service->validateCompleteness($product);
+                    if (!$completeness['eligible']) {
+                        $needsAttentionCount++;
+                        $attentionRows[] = [
+                            $product->id,
+                            $product->sku ?: "PROD-{$product->id}",
+                            $product->status,
+                            substr((string) ($product->name ?: '(Unnamed)'), 0, 28),
+                            implode(', ', $completeness['missing']),
+                        ];
+                        $bar->advance();
+                        continue;
+                    }
+
                     $fingerprint = $service->computeFingerprint($product);
                     $sheetRecord = ProductOfferSheet::where('product_id', $product->id)->first();
                     $canonicalPath = "product_offer_sheets/{$product->id}/OFFER_SHEET_{$fingerprint}.pdf";
 
                     if (!$sheetRecord) {
                         $missingCount++;
-                    } elseif ($sheetRecord->fingerprint === $fingerprint && $sheetRecord->isReady() && $storageDisk->exists($canonicalPath)) {
-                        $currentReady++;
-                    } else {
+                    } elseif ($sheetRecord->fingerprint !== $fingerprint || !$sheetRecord->isReady()) {
                         $staleCount++;
+                    } elseif (!$storageDisk->exists($canonicalPath)) {
+                        $missingFileCount++;
+                    } elseif (!$service->isPdfValid((string) $storageDisk->get($canonicalPath))) {
+                        $corruptedCount++;
+                    } else {
+                        $currentReady++;
                     }
                     $bar->advance();
                 }
@@ -105,16 +145,25 @@ class PregenerateProductOfferSheetsCommand extends Command
             $bar->finish();
             $this->newLine(2);
 
+            $pendingTotal = $staleCount + $missingCount + $missingFileCount + $corruptedCount;
             $this->table(
                 ['Metric', 'Count', 'Percentage'],
                 [
-                    ['Total Published Products', $totalPublished, '100%'],
-                    ['Current Ready (Fingerprint Match + On Disk)', $currentReady, round(($currentReady / $totalPublished) * 100, 1) . '%'],
-                    ['Stale (Fingerprint Mismatch or Missing File)', $staleCount, round(($staleCount / $totalPublished) * 100, 1) . '%'],
-                    ['Missing (No Offer Sheet Record)', $missingCount, round(($missingCount / $totalPublished) * 100, 1) . '%'],
-                    ['Pending Reconciliation', $staleCount + $missingCount, round((($staleCount + $missingCount) / $totalPublished) * 100, 1) . '%'],
+                    ['Total Non-Deleted Products Audited', $totalProducts, '100%'],
+                    ['Current Ready (Fingerprint + Valid PDF on Disk)', $currentReady, round(($currentReady / $totalProducts) * 100, 1) . '%'],
+                    ['Stale (Fingerprint Mismatch or Non-Ready Status)', $staleCount, round(($staleCount / $totalProducts) * 100, 1) . '%'],
+                    ['Record Exists but Missing File on Disk', $missingFileCount, round(($missingFileCount / $totalProducts) * 100, 1) . '%'],
+                    ['Corrupted / Invalid PDF on Disk', $corruptedCount, round(($corruptedCount / $totalProducts) * 100, 1) . '%'],
+                    ['Never Generated (No Offer Sheet Record)', $missingCount, round(($missingCount / $totalProducts) * 100, 1) . '%'],
+                    ['Needs Attention (Missing Required Content/Images)', $needsAttentionCount, round(($needsAttentionCount / $totalProducts) * 100, 1) . '%'],
+                    ['Eligible Pending Reconciliation', $pendingTotal, round(($pendingTotal / $totalProducts) * 100, 1) . '%'],
                 ]
             );
+
+            if (!empty($attentionRows)) {
+                $this->warn('Products Missing Required Content / Images (Skipped, Not Fabricated):');
+                $this->table(['ID', 'SKU', 'Status', 'Name', 'Missing Requirements'], $attentionRows);
+            }
 
             return 0;
         }
@@ -123,12 +172,24 @@ class PregenerateProductOfferSheetsCommand extends Command
         if ($queue) {
             $dispatchedCount = 0;
             $skippedCount = 0;
+            $attentionCount = 0;
 
-            $bar = $this->output->createProgressBar($totalPublished);
+            $bar = $this->output->createProgressBar($totalProducts);
             $bar->start();
 
-            $query->chunkById($chunkSize, function ($products) use ($service, $storageDisk, $force, &$dispatchedCount, &$skippedCount, $bar) {
+            $query->chunkById($chunkSize, function ($products) use ($service, $storageDisk, $force, &$dispatchedCount, &$skippedCount, &$attentionCount, $bar) {
                 foreach ($products as $product) {
+                    $completeness = $service->validateCompleteness($product);
+                    if (!$completeness['eligible']) {
+                        $service->markNeedsAttention(
+                            $product,
+                            'Needs attention — missing required content: ' . implode(', ', $completeness['missing'])
+                        );
+                        $attentionCount++;
+                        $bar->advance();
+                        continue;
+                    }
+
                     if (!$force) {
                         $fingerprint = $service->computeFingerprint($product);
                         $sheetRecord = ProductOfferSheet::where('product_id', $product->id)->first();
@@ -141,7 +202,7 @@ class PregenerateProductOfferSheetsCommand extends Command
                         }
                     }
 
-                    GenerateProductOfferSheetJob::dispatch((int) $product->id, $force);
+                    GenerateProductOfferSheetJob::dispatch((int) $product->id, $force, $service->computeFingerprint($product));
                     $dispatchedCount++;
                     $bar->advance();
                 }
@@ -150,34 +211,54 @@ class PregenerateProductOfferSheetsCommand extends Command
 
             $bar->finish();
             $this->newLine(2);
-            $this->info("Queue Dispatch Complete: {$dispatchedCount} jobs queued, {$skippedCount} skipped (already current).");
+            $this->info("Queue Dispatch Complete: {$dispatchedCount} jobs queued, {$skippedCount} skipped (already current), {$attentionCount} needing attention.");
             return 0;
         }
 
         // SYNCHRONOUS GENERATION & RECONCILIATION
         $tableRows = [];
+        $attentionRows = [];
         $passCount = 0;
         $failCount = 0;
+        $skippedIncompleteCount = 0;
         $cacheHitCount = 0;
         $generatedCount = 0;
 
-        $bar = $this->output->createProgressBar($totalPublished);
+        $bar = $this->output->createProgressBar($totalProducts);
         $bar->start();
 
         $startTime = microtime(true);
 
         $query->chunkById($chunkSize, function ($products) use (
-            $service, 
-            $force, 
-            $delayMs, 
-            &$passCount, 
-            &$failCount, 
-            &$cacheHitCount, 
-            &$generatedCount, 
-            &$tableRows, 
+            $service,
+            $force,
+            $delayMs,
+            &$passCount,
+            &$failCount,
+            &$skippedIncompleteCount,
+            &$cacheHitCount,
+            &$generatedCount,
+            &$tableRows,
+            &$attentionRows,
             $bar
         ) {
             foreach ($products as $product) {
+                $completeness = $service->validateCompleteness($product);
+                if (!$completeness['eligible']) {
+                    $reason = 'Needs attention — missing required content: ' . implode(', ', $completeness['missing']);
+                    $service->markNeedsAttention($product, $reason);
+                    $skippedIncompleteCount++;
+                    $attentionRows[] = [
+                        $product->id,
+                        $product->sku ?: "PROD-{$product->id}",
+                        $product->status,
+                        substr((string) ($product->name ?: '(Unnamed)'), 0, 28),
+                        implode(', ', $completeness['missing']),
+                    ];
+                    $bar->advance();
+                    continue;
+                }
+
                 try {
                     $result = $service->getOrGenerate($product, $force);
                     $sizeKb = round($result['filesize'] / 1024, 1);
@@ -202,7 +283,7 @@ class PregenerateProductOfferSheetsCommand extends Command
                         $tableRows[] = [
                             $product->id,
                             $product->sku ?: "PROD-{$product->id}",
-                            substr($product->name, 0, 28),
+                            substr((string) $product->name, 0, 28) . " [{$product->status}]",
                             "{$sizeKb} KB ({$sizeMb} MB)",
                             $statusLabel,
                             "{$result['time_ms']} ms",
@@ -213,7 +294,7 @@ class PregenerateProductOfferSheetsCommand extends Command
                     $tableRows[] = [
                         $product->id,
                         $product->sku ?: "PROD-{$product->id}",
-                        substr($product->name, 0, 28),
+                        substr((string) ($product->name ?: '(Unnamed)'), 0, 28),
                         '0 KB',
                         '<error>FAILED</error>',
                         $e->getMessage(),
@@ -237,27 +318,33 @@ class PregenerateProductOfferSheetsCommand extends Command
 
         if (!empty($tableRows)) {
             $this->table(
-                ['ID', 'SKU', 'Name', 'Size', 'Status', 'Duration'],
-                array_slice($tableRows, 0, 25)
+                ['ID', 'SKU', 'Name [Status]', 'Size', 'Status', 'Duration'],
+                array_slice($tableRows, 0, 30)
             );
-            if (count($tableRows) > 25) {
-                $this->comment('... (table truncated to first 25 entries for display clarity)');
+            if (count($tableRows) > 30) {
+                $this->comment('... (table truncated to first 30 entries for display clarity)');
             }
+        }
+
+        if (!empty($attentionRows)) {
+            $this->warn('Skipped Products Missing Required Content / Images (Marked Needs Attention):');
+            $this->table(['ID', 'SKU', 'Status', 'Name', 'Missing Requirements'], $attentionRows);
         }
 
         $this->table(
             ['Metric', 'Count'],
             [
-                ['Total Published Processed', $totalPublished],
-                ['Existing Cache Hits (Instant)', $cacheHitCount],
+                ['Total Non-Deleted Products Audited', $totalProducts],
+                ['Existing Cache Hits (Already Current)', $cacheHitCount],
                 ['Newly Generated / Refreshed', $generatedCount],
-                ['Successful Total', $passCount],
+                ['Successful Eligible Total', $passCount],
+                ['Skipped (Needs Attention / Missing Content)', $skippedIncompleteCount],
                 ['Failed Total', $failCount],
                 ['Total Time', "{$totalDuration} s"],
             ]
         );
 
-        $this->info("Completed: {$passCount} successful, {$failCount} failed in {$totalDuration}s.");
+        $this->info("Completed: {$passCount} successful, {$skippedIncompleteCount} needs attention, {$failCount} failed in {$totalDuration}s.");
 
         return $failCount > 0 ? 1 : 0;
     }

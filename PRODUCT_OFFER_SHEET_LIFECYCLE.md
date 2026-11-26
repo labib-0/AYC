@@ -13,18 +13,18 @@ flowchart TD
     B --> C["Validate & persist\nproduct + relationships"]
     C --> D["Commit DB transaction"]
     D --> E["Product::saved() observer fires"]
-    E --> F{Status = published?}
-    F -- Yes --> G["Product::scheduleOfferSheetRegeneration(productId)"]
-    F -- No --> H["Skip — draft products\ngenerate on first publish"]
+    E --> F{Non-deleted product?}
+    F -- No (Trashed) --> H["Skip"]
+    F -- Yes (Published or Draft) --> G["Product::scheduleOfferSheetRegeneration(productId)"]
     G --> I["De-duplication guard\n(already scheduled for this ID?)"]
     I -- Duplicate --> J["Return — already queued"]
     I -- New --> K["DB::afterCommit() callback registered"]
-    K --> L["After transaction commits:\ncompute fingerprint\nupdateOrCreate ProductOfferSheet record\ndispatch GenerateProductOfferSheetJob"]
+    K --> L["After transaction commits:\nvalidate name/SKU identity\ncompute fingerprint\nupdateOrCreate ProductOfferSheet\ndispatch GenerateProductOfferSheetJob(id, true, expectedFingerprint)"]
     L --> M["Queue worker picks up job"]
     M --> N["ProductOfferSheetService::getOrGenerate()"]
     N --> O{Fingerprint unchanged?}
     O -- Cache HIT --> P["Return existing PDF — no regeneration"]
-    O -- Stale / New --> Q["Generate PDF via Dompdf\nAtomic file replace\nUpdate artifact record\nSet status = ready"]
+    O -- Stale / New --> Q["Generate PDF via Dompdf\nVerify fresh DB fingerprint == rendered fingerprint\nAtomic file replace\nUpdate artifact record (status=ready)"]
     Q --> R["Old PDF preserved until\nnew one successfully written"]
 ```
 
@@ -36,13 +36,13 @@ flowchart TD
 
 ```php
 static::saved(function (Product $product) {
-    if ($product->status === 'published') {
+    if (!$product->trashed()) {
         static::scheduleOfferSheetRegeneration((int) $product->id);
     }
 });
 ```
 
-Fires on **every** `save()`, `update()`, `saveQuietly()` call that results in a database write for a published product.
+Fires on **every** `save()`, `update()`, `saveQuietly()` call that results in a database write for any non-deleted product (published or draft). Child models (`ProductImage`, `ProductPricingTier`, `ProductShippingPackageProfile`, and `Brand` on name/logo changes) also invoke `scheduleOfferSheetRegeneration()`, as do `ProductController::uploadImage()`, `deleteImage()`, `reorderImages()`, and `restore()`.
 
 ### `scheduleOfferSheetRegeneration()` (safe after-commit dispatch)
 
@@ -86,10 +86,10 @@ The fingerprint (`ProductOfferSheetService::computeFingerprint()`) incorporates:
 | Field Category | Fields |
 |---|---|
 | Core identity | `id`, `sku`, `name`, `slug` |
-| Content | `description`, `design_type`, `material/fabric`, `size_description`, `colour_description`, `specifications` |
+| Content | `description`, `short_description`, `design_type`, `material/fabric`, `size_description`, `colour_description`, `package_assortment_message`, `specifications` |
 | Commercial | `cbm`, `gross_weight`, `unit_weight_kg`, `moq`, `standard_price`, `wholesale_price` |
 | Pricing tiers | All `ProductPricingTier` records (id, min/max qty, unit price) |
-| Packaging | All `ProductShippingPackageProfile` records |
+| Packaging | All `ProductShippingPackageProfile` records (quantities, cartons, dimensions, gross weight, active status) |
 | Images | All `ProductImage` records (URL, is_primary, sort_order, file checksum) |
 | Brand | Brand name, logo URL, logo file checksum |
 | Exporter | Company name, address, WhatsApp, email (from `SystemSetting`) |
@@ -137,19 +137,24 @@ storage/app/local/product_offer_sheets/{product_id}/OFFER_SHEET_{fingerprint}.pd
 ### Via API
 
 ```
-POST /api/v1/products/{id}/offer-sheet/regenerate  (Admin RBAC required)
-POST /api/v1/products/bulk-offer-sheet             (Admin RBAC required)
-GET  /api/v1/products/{id}/offer-sheet             (returns status + download URL)
+POST /api/v1/products/{id}/offer-sheet/regenerate   (Admin RBAC: role:admin + product.edit)
+POST /api/v1/products/offer-sheets/rebuild-all      (Admin RBAC: role:admin + product.edit; chunked queued jobs)
+POST /api/v1/products/bulk-offer-sheet              (Merchandise multi-product merge; readiness queue admin-only)
+GET  /api/v1/products/{id}/offer-sheet              (PDF stream with no-cache, no-store, must-revalidate; ?force=1 admin-only)
 ```
 
 ### Via Artisan
 
 ```bash
-# Audit all products (dry-run)
+# Audit all non-deleted products (published + draft, dry-run)
 php artisan ayaan:pregenerate-offer-sheets --dry-run
 
-# Regenerate all published products
+# Regenerate all eligible non-deleted products (published + draft)
 php artisan ayaan:pregenerate-offer-sheets --force
+
+# Restrict to published only
+php artisan ayaan:pregenerate-offer-sheets --published-only --force
+```
 
 # Regenerate specific product
 php artisan ayaan:pregenerate-offer-sheets --product=42 --force
@@ -182,15 +187,14 @@ Download and preview endpoints always read from the `ProductOfferSheet` record, 
 
 | Event | Behavior |
 |---|---|
-| New product created (`status=published`) | `ProductController::store()` creates pending `ProductOfferSheet` record + dispatches `GenerateProductOfferSheetJob` |
-| New product created (`status=draft`) | No immediate generation; triggered on first publication |
-| Product updated (`status=published`) | `Product::saved()` → `scheduleOfferSheetRegeneration()` → after-commit job dispatch |
-| Product updated (stays `status=draft`) | No generation (not visible to customers) |
-| Product published (draft → published) | `Product::saved()` fires → triggers generation |
-| Product unpublished | No new generation dispatched |
-| Product image changed | Image checksum in fingerprint changes → stale → regenerated |
-| Brand logo changed | Brand logo checksum in fingerprint changes → stale → regenerated |
-| Company profile changed | Exporter fingerprint changes → all products with that exporter become stale |
+| New product created (`status=published` or `draft`) | `ProductController::store()` creates pending `ProductOfferSheet` record + dispatches `GenerateProductOfferSheetJob`; incomplete drafts missing name/SKU are flagged needing attention without fabricating a PDF |
+| Product updated (`status=published` or `draft`) | `Product::saved()` → `scheduleOfferSheetRegeneration()` → after-commit job dispatch with `$expectedFingerprint` & post-render staleness guard |
+| Packaging profile updated | `ProductShippingPackageProfile` observer → `scheduleOfferSheetRegeneration()` |
+| Product restored from trash | `ProductController::restore()` → `scheduleOfferSheetRegeneration()` |
+| Product published (draft → published) | `Product::saved()` fires → ensures Offer Sheet matches latest committed version |
+| Product image changed / reordered | `ProductImage` observer + `ProductController` image endpoints → `scheduleOfferSheetRegeneration()` |
+| Brand name or logo changed | `Brand` `saved` observer → chunked `scheduleOfferSheetRegeneration()` for brand products |
+| Company profile changed | Exporter fingerprint changes → stale products flagged and regenerated on download or rebuild |
 
 ---
 

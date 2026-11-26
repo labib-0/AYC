@@ -28,6 +28,25 @@ class Brand extends Model
         'landing_sort_order' => 'integer',
     ];
 
+    protected static function booted(): void
+    {
+        static::saved(function (Brand $brand) {
+            if ($brand->wasChanged(['name', 'logo_url'])) {
+                $brandId = (int) $brand->id;
+                \Illuminate\Support\Facades\DB::afterCommit(function () use ($brandId) {
+                    Product::where('brand_id', $brandId)
+                        ->whereNull('deleted_at')
+                        ->orderBy('id')
+                        ->chunkById(25, function ($products) {
+                            foreach ($products as $p) {
+                                Product::scheduleOfferSheetRegeneration((int) $p->id);
+                            }
+                        });
+                });
+            }
+        });
+    }
+
     public function products(): HasMany
     {
         return $this->hasMany(Product::class);

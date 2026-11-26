@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo, Suspense } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
-import { Plus, SlidersHorizontal, CheckCircle2, AlertTriangle, X, Trash2 } from "lucide-react";
+import { Plus, SlidersHorizontal, CheckCircle2, AlertTriangle, X, Trash2, RefreshCw } from "lucide-react";
 import { B2BProductInput } from "@/types/b2b";
 import {
   getProducts,
@@ -204,6 +204,7 @@ function AdminProductsContent() {
   // ── Offer Sheet Preview Modal State ──
   const [offerSheetProduct, setOfferSheetProduct] = useState<B2BProductInput | null>(null);
   const [bulkOfferSheetLoading, setBulkOfferSheetLoading] = useState(false);
+  const [rebuildOfferSheetsLoading, setRebuildOfferSheetsLoading] = useState(false);
 
   // ── Product Position Sort Modal State ──
   const [isSortModalOpen, setIsSortModalOpen] = useState(false);
@@ -1012,6 +1013,42 @@ function AdminProductsContent() {
     }
   };
 
+  const handleRebuildAllOfferSheets = async () => {
+    setRebuildOfferSheetsLoading(true);
+    try {
+      const baseUrl = apiClient.getBaseUrl();
+      const token = apiClient.getToken();
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      };
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+
+      const res = await fetch(`${baseUrl}/products/offer-sheets/rebuild-all`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ force: false }),
+      });
+
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.message || `Failed to queue Offer Sheet rebuild (HTTP ${res.status})`);
+      }
+
+      const d = json?.data || {};
+      addToast(
+        "success",
+        `Offer Sheet rebuild: ${d.queued_count ?? 0} queued, ${d.already_current_count ?? 0} already current${d.needs_attention_count ? `, ${d.needs_attention_count} needing attention` : ""}.`
+      );
+    } catch (err: any) {
+      addToast("error", err?.message || "Failed to trigger bulk Offer Sheet rebuild.");
+    } finally {
+      setRebuildOfferSheetsLoading(false);
+    }
+  };
+
   const handleClearFilters = () => {
     setFilters({
       search: "",
@@ -1160,6 +1197,20 @@ function AdminProductsContent() {
               <span>Trash</span>
             </button>
           )}
+
+          <PermissionGate permission="product.edit">
+            <button
+              type="button"
+              onClick={handleRebuildAllOfferSheets}
+              disabled={rebuildOfferSheetsLoading}
+              id="btn-rebuild-all-offer-sheets"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-border bg-card hover:bg-secondary text-xs font-bold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors cursor-pointer shadow-2xs disabled:opacity-50"
+              title="Audit and queue Offer Sheet regeneration for stale or missing products"
+            >
+              <RefreshCw size={13} className={rebuildOfferSheetsLoading ? "animate-spin text-primary" : "text-primary"} />
+              <span>{rebuildOfferSheetsLoading ? "Rebuilding..." : "Rebuild Offer Sheets"}</span>
+            </button>
+          </PermissionGate>
 
           <PermissionGate permission="product.create">
             <Link

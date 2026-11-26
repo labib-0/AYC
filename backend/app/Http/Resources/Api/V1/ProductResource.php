@@ -281,6 +281,9 @@ class ProductResource extends JsonResource
             'product_id' => $this->product_id,
             'isHiddenFromStorefront' => (bool) ($this->is_hidden_from_storefront ?? false),
             'is_hidden_from_storefront' => (bool) ($this->is_hidden_from_storefront ?? false),
+            'offer_sheet_status' => $this->whenLoaded('offerSheet', fn() => $this->offerSheet?->status ?? 'missing'),
+            'offer_sheet_generated_at' => $this->whenLoaded('offerSheet', fn() => $this->offerSheet?->generated_at?->toISOString()),
+            'offer_sheet_error' => $this->whenLoaded('offerSheet', fn() => $this->offerSheet?->error_message),
         ] : []);
     }
 }

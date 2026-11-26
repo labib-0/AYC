@@ -1437,7 +1437,9 @@ class OrderController extends ApiController
             return response($artifact['content'], 200, [
                 'Content-Type' => 'application/pdf',
                 'Content-Disposition' => ($request->query('download') ? 'attachment' : 'inline') . "; filename=\"{$artifact['filename']}\"",
-                'Cache-Control' => 'private, max-age=3600',
+                'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+                'Pragma' => 'no-cache',
+                'Expires' => '0',
                 'X-PDF-Cache' => $artifact['is_hit'] ? 'HIT' : 'MISS',
                 'X-PDF-Hash' => $artifact['hash'],
             ]);
