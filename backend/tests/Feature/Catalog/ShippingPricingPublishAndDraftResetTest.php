@@ -180,17 +180,25 @@ class ShippingPricingPublishAndDraftResetTest extends TestCase
         $draftCreate->assertStatus(201)->assertJsonPath('data.status', 'draft');
         $draftId = $draftCreate->json('data.id');
 
-        // 2. Attempting to publish with missing shipping defaults or blank string fails 422
+        // 2. Attempting to publish with BOTH shipping defaults blank and no country overrides fails 422
         $this->putJson("/api/v1/products/{$draftId}", [
             'status' => 'published',
-            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_door_to_door_default_usd' => '',
             'shipping_fob_default_usd' => '',
         ])->assertStatus(422)
-            ->assertJsonValidationErrors(['shipping_fob_default_usd']);
+            ->assertJsonValidationErrors(['shipping_door_to_door_default_usd']);
+
+        // 2b. Door-to-Door default ONLY (FOB null) succeeds under independent conditional shipping rules
+        $this->putJson("/api/v1/products/{$draftId}", [
+            'status' => 'published',
+            'shipping_door_to_door_default_usd' => '2.50',
+            'shipping_fob_default_usd' => null,
+        ])->assertStatus(200)
+            ->assertJsonPath('data.status', 'published');
 
         // 3. Negative default rejected
         $this->putJson("/api/v1/products/{$draftId}", [
-            'status' => 'published',
+            'status' => 'draft',
             'shipping_door_to_door_default_usd' => -1.00,
             'shipping_fob_default_usd' => 0.75,
         ])->assertStatus(422)

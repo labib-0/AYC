@@ -20,7 +20,7 @@ use Illuminate\Validation\ValidationException;
  */
 class ProductPackagingValidationService
 {
-    public const PUBLISH_BLOCKED_SUMMARY = 'Product cannot be published. Please configure carton count, master carton dimensions, carton weight, Default Door-to-Door price, and Default FOB price before publishing.';
+    public const PUBLISH_BLOCKED_SUMMARY = 'Product cannot be published. Please configure carton count, master carton dimensions, carton weight, and at least one usable shipping rate (Door-to-Door default, FOB default, or country override) before publishing.';
 
     /**
      * Evaluate whether a product (optionally with pending incoming payload overrides)
@@ -29,24 +29,20 @@ class ProductPackagingValidationService
      * @param  Product  $product
      * @param  array|null  $incomingProductData
      * @param  array|null  $incomingProfiles  Explicit incoming profile rows (null = evaluate existing relation)
+     * @param  array|null  $incomingCountryRates  Explicit incoming country rate rows (null = evaluate existing relation)
      * @return array{
      *   valid: bool,
      *   missing_fields: array<int, string>,
      *   errors: array<string, array<int, string>>,
      *   message: string,
-     *   summary: array{
-     *     has_weight: bool,
-     *     has_carton_count: bool,
-     *     has_dimensions: bool,
-     *     carton_count: int|null,
-     *     unit_weight_kg: float|null
-     *   }
+     *   summary: array<string, mixed>
      * }
      */
     public function evaluate(
         Product $product,
         ?array $incomingProductData = null,
-        ?array $incomingProfiles = null
+        ?array $incomingProfiles = null,
+        ?array $incomingCountryRates = null
     ): array {
         $unitWeightKg = $incomingProductData !== null && array_key_exists('unit_weight_kg', $incomingProductData)
             ? ($incomingProductData['unit_weight_kg'] !== null ? (float) $incomingProductData['unit_weight_kg'] : null)
@@ -165,7 +161,7 @@ class ProductPackagingValidationService
         }
 
         $pricingEval = app(ProductShippingPricingService::class)
-            ->evaluateProductDefaults($product, $incomingProductData);
+            ->evaluateProductDefaults($product, $incomingProductData, $incomingCountryRates);
 
         if (! $pricingEval['valid']) {
             foreach ($pricingEval['missing_fields'] as $mf) {
@@ -182,11 +178,8 @@ class ProductPackagingValidationService
         $message = self::PUBLISH_BLOCKED_SUMMARY;
         if (!$valid) {
             $readable = [];
-            if (in_array('shipping_door_to_door_default_usd', $missingFields, true)) {
-                $readable[] = 'Default Door-to-Door USD/piece price';
-            }
-            if (in_array('shipping_fob_default_usd', $missingFields, true)) {
-                $readable[] = 'Default FOB USD/piece price';
+            if (in_array('shipping_pricing', $missingFields, true)) {
+                $readable[] = 'at least one shipping method price (Default Door-to-Door, Default FOB, or country-specific shipping rate)';
             }
             if (in_array('carton_count', $missingFields, true)) {
                 $readable[] = 'carton count (>= 1)';
@@ -214,8 +207,11 @@ class ProductPackagingValidationService
                 'has_weight' => $hasValidWeight,
                 'has_carton_count' => $hasValidCartonCount,
                 'has_dimensions' => $hasValidDimensions,
+                'has_shipping_pricing' => (bool) ($pricingEval['has_usable_shipping'] ?? $pricingEval['valid']),
                 'has_door_to_door_default' => $pricingEval['door_to_door_default_usd'] !== null,
                 'has_fob_default' => $pricingEval['fob_default_usd'] !== null,
+                'has_country_door_override' => (bool) ($pricingEval['has_country_door_override'] ?? false),
+                'has_country_fob_override' => (bool) ($pricingEval['has_country_fob_override'] ?? false),
                 'door_to_door_default_usd' => $pricingEval['door_to_door_default_usd'],
                 'fob_default_usd' => $pricingEval['fob_default_usd'],
                 'carton_count' => $resolvedCartonCount,

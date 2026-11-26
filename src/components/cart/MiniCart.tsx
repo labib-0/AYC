@@ -471,7 +471,7 @@ export default function MiniCart() {
                                 ? ` · ${item.shippingCountryCode ?? item.shipping_country_code}`
                                 : ""}
                               {item.appliedShippingRateUsd != null
-                                ? ` ($${Number(item.appliedShippingRateUsd).toFixed(2)}/pc)`
+                                ? ` (${formatPrice(item.appliedShippingRateUsd)}/pc)`
                                 : ""}
                             </span>
                           )}

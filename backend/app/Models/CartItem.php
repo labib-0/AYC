@@ -26,7 +26,7 @@ class CartItem extends Model
     protected $casts = [
         'quantity' => 'integer',
         'package_breakdown' => 'array',
-        'applied_shipping_rate_usd' => 'decimal:2',
+        'applied_shipping_rate_usd' => 'decimal:8',
     ];
 
     public function cart(): BelongsTo

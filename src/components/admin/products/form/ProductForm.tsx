@@ -753,7 +753,7 @@ export default function ProductForm({
     if (!hasUserEditedKeywordsRef.current) {
       setKeywords(generated.keywords);
     }
-  }, [isEdit, name, brand, categoryName, categories, categoryId, audience, designType, material, colourDescription, sizeDescription]);
+  }, [isEdit, name, brand, categoryName, categories, categoryId, audience, designType, material, colourDescription, sizeDescription, setSeoTitle, setSeoDescription, setKeywords]);
 
   // Publish Status: For a new product, status defaults to "draft" until published. For edit mode, respects initialData
   const [status, setStatus] = useState<"published" | "draft">(
@@ -894,7 +894,8 @@ export default function ProductForm({
     packageAssortmentVisible, packageAssortmentMessage, description, seoTitle, seoDescription,
     keywords, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold, bulkPrice,
     fullStockPrice, costPrice, stock, moq, colors, sizes,
-    packageAllocations, shippingProfiles, unitWeightKg, isNew, newUntil, isHot, hotUntil,
+    packageAllocations, shippingProfiles, unitWeightKg, shippingDoorToDoorDefaultUsd, shippingFobDefaultUsd, shippingCountryRates,
+    isNew, newUntil, isHot, hotUntil,
     isFeatured, featuredUntil, isPreorder, estimatedDeliveryDate
   ]);
 
@@ -1539,11 +1540,17 @@ export default function ProductForm({
       errs.shipping_weight = "Gross Weight per Carton (> 0 kg) is required before publishing.";
     }
 
-    if (parseExplicitShippingRate(shippingDoorToDoorDefaultUsd) === null) {
-      errs.shipping_door_to_door_default_usd = "Default Door-to-Door shipping price (USD/piece) is required before publishing.";
-    }
-    if (parseExplicitShippingRate(shippingFobDefaultUsd) === null) {
-      errs.shipping_fob_default_usd = "Default FOB shipping price (USD/piece) is required before publishing.";
+    const hasD2dDefault = parseExplicitShippingRate(shippingDoorToDoorDefaultUsd) !== null;
+    const hasFobDefault = parseExplicitShippingRate(shippingFobDefaultUsd) !== null;
+    const hasCountryRate = shippingCountryRates.some(
+      (r) =>
+        r?.is_active !== false &&
+        (parseExplicitShippingRate(r?.door_to_door_price_usd ?? (r as any)?.doorToDoorPriceUsd) !== null ||
+          parseExplicitShippingRate(r?.fob_price_usd ?? (r as any)?.fobPriceUsd) !== null)
+    );
+    if (!hasD2dDefault && !hasFobDefault && !hasCountryRate) {
+      errs.shipping_door_to_door_default_usd =
+        "Configure at least one shipping price (Default Door-to-Door, Default FOB, or a country-specific rate) before publishing.";
     }
 
     setErrors(errs);
@@ -1783,8 +1790,18 @@ export default function ProductForm({
         shipping_door_to_door_default_usd: parseExplicitShippingRate(shippingDoorToDoorDefaultUsd),
         shippingFobDefaultUsd: parseExplicitShippingRate(shippingFobDefaultUsd),
         shipping_fob_default_usd: parseExplicitShippingRate(shippingFobDefaultUsd),
-        shippingCountryRates: shippingCountryRates,
-        shipping_country_rates: shippingCountryRates,
+        shippingCountryRates: shippingCountryRates.map((r) => ({
+          ...r,
+          country_code: String(r.country_code || "").trim().toUpperCase(),
+          door_to_door_price_usd: parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd),
+          fob_price_usd: parseExplicitShippingRate(r.fob_price_usd ?? (r as any).fobPriceUsd),
+        })),
+        shipping_country_rates: shippingCountryRates.map((r) => ({
+          ...r,
+          country_code: String(r.country_code || "").trim().toUpperCase(),
+          door_to_door_price_usd: parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd),
+          fob_price_usd: parseExplicitShippingRate(r.fob_price_usd ?? (r as any).fobPriceUsd),
+        })),
         shippingPackageProfiles: (() => {
           const valid = shippingProfiles
             .filter((p) => p && (Number(p.gross_weight) > 0 || Number(p.carton_count) > 0 || (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0)))
@@ -1867,6 +1884,21 @@ export default function ProductForm({
       if ((res as any).supplier !== undefined) {
         setSelectedSupplier((res as any).supplier);
       }
+      if ((res as any).shippingDoorToDoorDefaultUsd !== undefined || (res as any).shipping_door_to_door_default_usd !== undefined) {
+        setShippingDoorToDoorDefaultUsd(
+          parseExplicitShippingRate((res as any).shippingDoorToDoorDefaultUsd ?? (res as any).shipping_door_to_door_default_usd)
+        );
+      }
+      if ((res as any).shippingFobDefaultUsd !== undefined || (res as any).shipping_fob_default_usd !== undefined) {
+        setShippingFobDefaultUsd(
+          parseExplicitShippingRate((res as any).shippingFobDefaultUsd ?? (res as any).shipping_fob_default_usd)
+        );
+      }
+      const savedCountryRates = (res as any).shippingCountryRates ?? (res as any).shipping_country_rates;
+      if (Array.isArray(savedCountryRates)) {
+        setShippingCountryRates(savedCountryRates);
+      }
+      shippingPricingModifiedRef.current = false;
       
       // On success: clear draft, update status, notify
       productDraftService.clearDraft(draftKey);

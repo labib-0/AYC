@@ -511,10 +511,10 @@
                                 $itemShipMethodLabel = strtolower((string)($item['shipping_method'] ?? $piDeliveryMode)) === 'fob' ? 'FOB' : 'Door-to-Door';
                                 $itemShipCountry = strtoupper((string)($item['shipping_country_code'] ?? $piCountryCode ?: ''));
                                 $itemShipRate = (float) $item['shipping_rate_per_piece_usd'];
-                                $itemShipLineTotal = (float) ($item['shipping_line_total_usd'] ?? round($itemShipRate * $qty, 2));
+                                $itemShipLineTotal = round((float) ($item['shipping_line_total_usd'] ?? ($itemShipRate * $qty)), 2);
                             @endphp
                             <div style="font-size: 7.4pt; color: #475569; margin-top: 2px;">
-                                Shipping ({{ $itemShipMethodLabel }}@if($itemShipCountry) → {{ $itemShipCountry }}@endif): ${{ number_format($itemShipRate, 2) }}/pc &times; {{ number_format($qty) }} = ${{ number_format($itemShipLineTotal, 2) }}
+                                Shipping ({{ $itemShipMethodLabel }}@if($itemShipCountry) → {{ $itemShipCountry }}@endif): {{ \App\Services\Documents\DocumentHelper::formatPrecisionUsd($itemShipRate) }}/pc &times; {{ number_format($qty) }} = ${{ number_format($itemShipLineTotal, 2) }}
                             </div>
                         @endif
                     </td>

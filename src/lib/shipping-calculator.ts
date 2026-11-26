@@ -798,13 +798,100 @@ export function parseExplicitShippingRate(raw: unknown): number | null {
     if (!Number.isFinite(num) || num < 0) {
       return null;
     }
-    return roundTo(num, 2);
+    return roundTo(num, 8);
   }
   const num = Number(raw);
   if (!Number.isFinite(num) || num < 0) {
     return null;
   }
-  return roundTo(num, 2);
+  return roundTo(num, 8);
+}
+
+export interface ProductShippingMethodAvailability {
+  doorToDoorAvailableForCountry: boolean;
+  fobAvailableForCountry: boolean;
+  doorToDoorConfiguredAnywhere: boolean;
+  fobConfiguredAnywhere: boolean;
+  hasAnyConfiguredAnywhere: boolean;
+  availableMethodsForCountry: CustomerPerPieceShippingMethod[];
+  configuredMethodsAnywhere: CustomerPerPieceShippingMethod[];
+}
+
+/**
+ * Determine which shipping methods are configured on a product overall and
+ * specifically usable for a given destination country.
+ * A method is usable for a country iff either a country override exists for that method
+ * OR the product default for that method is configured. One method's rate never enables the other.
+ */
+export function evaluateProductShippingMethodAvailability(
+  product: ProductShippingPricingLike | null | undefined,
+  rawCountryCode?: string | null
+): ProductShippingMethodAvailability {
+  if (!product) {
+    return {
+      doorToDoorAvailableForCountry: false,
+      fobAvailableForCountry: false,
+      doorToDoorConfiguredAnywhere: false,
+      fobConfiguredAnywhere: false,
+      hasAnyConfiguredAnywhere: false,
+      availableMethodsForCountry: [],
+      configuredMethodsAnywhere: [],
+    };
+  }
+
+  const overrides = product.shipping_country_rates ?? product.shippingCountryRates ?? [];
+  const defaultDoor = parseExplicitShippingRate(
+    product.shipping_door_to_door_default_usd ?? product.shippingDoorToDoorDefaultUsd
+  );
+  const defaultFob = parseExplicitShippingRate(
+    product.shipping_fob_default_usd ?? product.shippingFobDefaultUsd
+  );
+
+  let anyCountryDoor = false;
+  let anyCountryFob = false;
+  if (Array.isArray(overrides)) {
+    for (const row of overrides) {
+      if (row?.is_active === false) continue;
+      if (parseExplicitShippingRate(row?.door_to_door_price_usd ?? row?.doorToDoorPriceUsd) !== null) {
+        anyCountryDoor = true;
+      }
+      if (parseExplicitShippingRate(row?.fob_price_usd ?? row?.fobPriceUsd) !== null) {
+        anyCountryFob = true;
+      }
+    }
+  }
+
+  const doorConfiguredAnywhere = defaultDoor !== null || anyCountryDoor;
+  const fobConfiguredAnywhere = defaultFob !== null || anyCountryFob;
+
+  const countryCode = normalizeShippingCountryCode(rawCountryCode);
+  let doorForCountry = false;
+  let fobForCountry = false;
+  if (countryCode) {
+    doorForCountry = resolveProductPerPieceShippingRate(product, "door_to_door", countryCode).available;
+    fobForCountry = resolveProductPerPieceShippingRate(product, "fob", countryCode).available;
+  } else {
+    doorForCountry = defaultDoor !== null;
+    fobForCountry = defaultFob !== null;
+  }
+
+  const availableMethodsForCountry: CustomerPerPieceShippingMethod[] = [];
+  if (doorForCountry) availableMethodsForCountry.push("door_to_door");
+  if (fobForCountry) availableMethodsForCountry.push("fob");
+
+  const configuredMethodsAnywhere: CustomerPerPieceShippingMethod[] = [];
+  if (doorConfiguredAnywhere) configuredMethodsAnywhere.push("door_to_door");
+  if (fobConfiguredAnywhere) configuredMethodsAnywhere.push("fob");
+
+  return {
+    doorToDoorAvailableForCountry: doorForCountry,
+    fobAvailableForCountry: fobForCountry,
+    doorToDoorConfiguredAnywhere: doorConfiguredAnywhere,
+    fobConfiguredAnywhere: fobConfiguredAnywhere,
+    hasAnyConfiguredAnywhere: doorConfiguredAnywhere || fobConfiguredAnywhere,
+    availableMethodsForCountry,
+    configuredMethodsAnywhere,
+  };
 }
 
 /**
@@ -921,7 +1008,7 @@ export function calculatePerPieceOrderShipping(
 
   let totalQuantity = 0;
   let computedSubtotal = 0;
-  let aggregateShipping = 0;
+  let aggregateShippingExact = 0;
   const lineItems: PerPieceShippingLineBreakdown[] = [];
   const missingProducts: MissingWeightProductItem[] = [];
 
@@ -973,8 +1060,9 @@ export function calculatePerPieceOrderShipping(
       continue;
     }
 
-    const lineShipping = roundTo(resolved.rateUsd * qty, 2);
-    aggregateShipping = roundTo(aggregateShipping + lineShipping, 2);
+    const rateExact = roundTo(resolved.rateUsd, 8);
+    const lineShippingExact = roundTo(rateExact * qty, 8);
+    aggregateShippingExact = roundTo(aggregateShippingExact + lineShippingExact, 8);
     lineItems.push({
       productId: pid,
       productName: pName,
@@ -982,8 +1070,8 @@ export function calculatePerPieceOrderShipping(
       quantity: qty,
       method,
       countryCode,
-      ratePerPieceUsd: resolved.rateUsd,
-      lineShippingTotalUsd: lineShipping,
+      ratePerPieceUsd: rateExact,
+      lineShippingTotalUsd: lineShippingExact,
       rateSource: resolved.source,
       available: true,
       error: null,
@@ -1001,15 +1089,15 @@ export function calculatePerPieceOrderShipping(
 
   const missingCountry = Boolean(options.requireCountry) && !countryCode;
   const available = Boolean(method) && !missingCountry && missingProducts.length === 0 && totalQuantity > 0;
-  const shippingCost = available ? aggregateShipping : null;
-  const shippingPerPieceAverage = available && shippingCost !== null && totalQuantity > 0
-    ? roundTo(shippingCost / totalQuantity, 4)
+  const shippingCost = available ? roundTo(aggregateShippingExact, 2) : null;
+  const shippingPerPieceAverage = available && totalQuantity > 0
+    ? roundTo(aggregateShippingExact / totalQuantity, 8)
     : null;
   const totalPayable = available && shippingCost !== null
     ? roundTo(netMerchandiseValue + taxAmount + shippingCost + otherCharges, 2)
     : null;
   const effectiveUnitPriceWithShipping = available && totalPayable !== null && totalQuantity > 0
-    ? roundTo(totalPayable / totalQuantity, 2)
+    ? roundTo((netMerchandiseValue + taxAmount + aggregateShippingExact + otherCharges) / totalQuantity, 8)
     : null;
 
   let errorMessage: string | null = null;

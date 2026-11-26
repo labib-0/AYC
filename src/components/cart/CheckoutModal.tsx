@@ -1109,6 +1109,19 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     [items, activeDestinationCountryCode, subtotal, discountAmount]
   );
 
+  // If the selected shipping mode is unavailable for the active destination country
+  // while the alternative method IS available, automatically switch to the valid method.
+  useEffect(() => {
+    if (!activeDestinationCountryCode) return;
+    const doorOk = Boolean(perPieceDoorCalc.available);
+    const fobOk = Boolean(perPieceFobCalc.available);
+    if (shippingMode === "door_to_door" && !doorOk && fobOk) {
+      setShippingMode("fob");
+    } else if (shippingMode === "fob" && !fobOk && doorOk) {
+      setShippingMode("door_to_door");
+    }
+  }, [activeDestinationCountryCode, shippingMode, perPieceDoorCalc.available, perPieceFobCalc.available]);
+
   if (!isOpen) return null;
 
   const backendModeQuote =
@@ -2331,11 +2344,13 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     {activePerPieceCalc.lineItems.map((li, i) => (
                       <div key={`${li.productId}-${i}`} className="flex items-center justify-between text-[11px] text-muted-foreground gap-2">
                         <span className="truncate">
-                          {li.productName} ({li.quantity} pcs × ${Number(li.ratePerPieceUsd ?? 0).toFixed(2)}/pc
+                          {li.productName} ({li.quantity} pcs × {formatPrice(li.ratePerPieceUsd ?? 0)}/pc
                           {li.rateSource === "country_override" ? ` · ${activeDestinationCountryCode} Rate` : ""})
                         </span>
                         <span className="font-mono text-foreground shrink-0">
-                          {formatPrice(li.lineShippingTotalUsd ?? 0)}
+                          {formatPrice(
+                            Math.round(((li.lineShippingTotalUsd ?? 0) + Number.EPSILON) * 100) / 100
+                          )}
                         </span>
                       </div>
                     ))}

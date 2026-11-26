@@ -444,7 +444,7 @@
                         @endif
                         @if(($fin['shipping_pricing_model'] ?? null) === 'per_piece_product' && isset($item['shipping_rate_per_piece_usd']) && $item['shipping_rate_per_piece_usd'] !== null)
                             <div style="font-size: 7.4pt; color: #475569; margin-top: 2px;">
-                                Shipping ({{ strtolower((string)($item['shipping_method'] ?? ($fin['shipping_delivery_mode'] ?? 'door_to_door'))) === 'fob' ? 'FOB' : 'Door-to-Door' }}@if(!empty($item['shipping_country_code'])) → {{ strtoupper((string)$item['shipping_country_code']) }}@endif): {{ $currPrefix }}{{ number_format((float)$item['shipping_rate_per_piece_usd'], 2) }}/pc &times; {{ number_format($qty) }} = {{ $currPrefix }}{{ number_format((float)($item['shipping_line_total_usd'] ?? round((float)$item['shipping_rate_per_piece_usd'] * $qty, 2)), 2) }}
+                                Shipping ({{ strtolower((string)($item['shipping_method'] ?? ($fin['shipping_delivery_mode'] ?? 'door_to_door'))) === 'fob' ? 'FOB' : 'Door-to-Door' }}@if(!empty($item['shipping_country_code'])) → {{ strtoupper((string)$item['shipping_country_code']) }}@endif): {{ str_replace('$', $currPrefix, \App\Services\Documents\DocumentHelper::formatPrecisionUsd($item['shipping_rate_per_piece_usd'])) }}/pc &times; {{ number_format($qty) }} = {{ $currPrefix }}{{ number_format((float)($item['shipping_line_total_usd'] ?? ((float)$item['shipping_rate_per_piece_usd'] * $qty)), 2) }}
                             </div>
                         @endif
                     </td>

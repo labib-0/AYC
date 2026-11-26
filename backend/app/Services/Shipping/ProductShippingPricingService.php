@@ -86,11 +86,11 @@ class ProductShippingPricingService
     }
 
     /**
-     * Parse an explicit monetary rate without coercing blank/null to 0.
+     * Parse an explicit monetary rate preserving up to 8 decimal places without coercing blank/null to 0.
      */
     public function parseExplicitRate(mixed $raw): ?float
     {
-        if ($raw === null || $raw === '') {
+        if ($raw === null || $raw === '' || is_bool($raw)) {
             return null;
         }
         if (is_string($raw)) {
@@ -107,7 +107,7 @@ class ProductShippingPricingService
             return null;
         }
 
-        return round($float, 2);
+        return round($float, 8);
     }
 
     /**
@@ -266,43 +266,80 @@ class ProductShippingPricingService
     }
 
     /**
-     * Evaluate whether a product has both mandatory product-level default shipping charges configured.
+     * Evaluate whether a product has at least one usable shipping configuration for publishing:
+     *   - Default Door-to-Door USD/piece rate (non-null >= 0), OR
+     *   - Default FOB USD/piece rate (non-null >= 0), OR
+     *   - At least one country-specific rate override with a valid Door-to-Door or FOB rate.
+     *
+     * Door-to-Door and FOB defaults are independently nullable.
      *
      * @return array{
      *   valid: bool,
      *   door_to_door_default_usd: float|null,
      *   fob_default_usd: float|null,
+     *   has_country_door_override: bool,
+     *   has_country_fob_override: bool,
+     *   has_usable_shipping: bool,
      *   missing_fields: array<int, string>,
      *   errors: array<string, array<int, string>>
      * }
      */
-    public function evaluateProductDefaults(Product $product, ?array $incomingProductData = null): array
-    {
+    public function evaluateProductDefaults(
+        Product $product,
+        ?array $incomingProductData = null,
+        ?array $incomingCountryRates = null
+    ): array {
         $rawDoor = ($incomingProductData !== null && array_key_exists('shipping_door_to_door_default_usd', $incomingProductData))
             ? $incomingProductData['shipping_door_to_door_default_usd']
-            : $product->shipping_door_to_door_default_usd;
+            : (($incomingProductData !== null && array_key_exists('shippingDoorToDoorDefaultUsd', $incomingProductData))
+                ? $incomingProductData['shippingDoorToDoorDefaultUsd']
+                : $product->shipping_door_to_door_default_usd);
 
         $rawFob = ($incomingProductData !== null && array_key_exists('shipping_fob_default_usd', $incomingProductData))
             ? $incomingProductData['shipping_fob_default_usd']
-            : $product->shipping_fob_default_usd;
+            : (($incomingProductData !== null && array_key_exists('shippingFobDefaultUsd', $incomingProductData))
+                ? $incomingProductData['shippingFobDefaultUsd']
+                : $product->shipping_fob_default_usd);
 
         $door = $this->parseExplicitRate($rawDoor);
         $fob = $this->parseExplicitRate($rawFob);
 
+        if ($incomingCountryRates !== null) {
+            $rates = collect($incomingCountryRates)->map(fn ($r) => is_array($r) ? (object) $r : $r);
+        } elseif ($product->relationLoaded('shippingCountryRates')) {
+            $rates = $product->shippingCountryRates;
+        } elseif ($product->exists) {
+            $rates = $product->shippingCountryRates()->get();
+        } else {
+            $rates = collect();
+        }
+
+        $hasCountryDoor = false;
+        $hasCountryFob = false;
+        foreach ($rates as $rateRow) {
+            $isActive = property_exists($rateRow, 'is_active') ? (bool) $rateRow->is_active : ($rateRow->is_active ?? true);
+            if (! $isActive) {
+                continue;
+            }
+            $rowDoor = $this->parseExplicitRate($rateRow->door_to_door_price_usd ?? ($rateRow->doorToDoorPriceUsd ?? null));
+            $rowFob = $this->parseExplicitRate($rateRow->fob_price_usd ?? ($rateRow->fobPriceUsd ?? null));
+            if ($rowDoor !== null) {
+                $hasCountryDoor = true;
+            }
+            if ($rowFob !== null) {
+                $hasCountryFob = true;
+            }
+        }
+
+        $hasAnyUsable = $door !== null || $fob !== null || $hasCountryDoor || $hasCountryFob;
+
         $errors = [];
         $missingFields = [];
 
-        if ($door === null) {
-            $missingFields[] = 'shipping_door_to_door_default_usd';
+        if (! $hasAnyUsable) {
+            $missingFields[] = 'shipping_pricing';
             $errors['shipping_door_to_door_default_usd'] = [
-                'Default Door-to-Door USD/piece shipping price is required before publishing.',
-            ];
-        }
-
-        if ($fob === null) {
-            $missingFields[] = 'shipping_fob_default_usd';
-            $errors['shipping_fob_default_usd'] = [
-                'Default FOB USD/piece shipping price is required before publishing.',
+                'Configure at least one shipping price (Default Door-to-Door, Default FOB, or a country-specific rate) before publishing.',
             ];
         }
 
@@ -310,6 +347,9 @@ class ProductShippingPricingService
             'valid' => empty($errors),
             'door_to_door_default_usd' => $door,
             'fob_default_usd' => $fob,
+            'has_country_door_override' => $hasCountryDoor,
+            'has_country_fob_override' => $hasCountryFob,
+            'has_usable_shipping' => $hasAnyUsable,
             'missing_fields' => $missingFields,
             'errors' => $errors,
         ];
@@ -398,9 +438,9 @@ class ProductShippingPricingService
                 continue;
             }
 
-            $ratePerPiece = (float) $resolved['rate_per_piece_usd'];
-            $lineShippingTotal = round($ratePerPiece * $qty, 2);
-            $aggregateShipping = round($aggregateShipping + $lineShippingTotal, 2);
+            $ratePerPiece = round((float) $resolved['rate_per_piece_usd'], 8);
+            $lineShippingTotalExact = round($ratePerPiece * $qty, 8);
+            $aggregateShipping = round($aggregateShipping + $lineShippingTotalExact, 8);
 
             $lineItems[] = [
                 'product_id' => (int) $product->id,
@@ -411,8 +451,9 @@ class ProductShippingPricingService
                 'shipping_country_code' => $countryCode,
                 'rate_per_piece_usd' => $ratePerPiece,
                 'shipping_rate_per_piece_usd' => $ratePerPiece,
-                'line_shipping_total_usd' => $lineShippingTotal,
-                'shipping_line_total_usd' => $lineShippingTotal,
+                'line_shipping_total_usd' => $lineShippingTotalExact,
+                'shipping_line_total_usd' => $lineShippingTotalExact,
+                'line_shipping_total_currency_usd' => round($lineShippingTotalExact, 2),
                 'rate_source' => $resolved['source'],
                 'available' => true,
                 'error' => null,
@@ -436,6 +477,7 @@ class ProductShippingPricingService
                 'carrier' => $this->defaultCarrierLabel($method),
                 'country_code' => $countryCode,
                 'shipping_cost' => 0.0,
+                'shipping_cost_unrounded' => 0.0,
                 'shipping_included_in_payable' => true,
                 'total_quantity' => $totalQty,
                 'line_items' => $lineItems,
@@ -444,6 +486,8 @@ class ProductShippingPricingService
             ];
         }
 
+        $roundedShippingCost = round($aggregateShipping, 2);
+
         return [
             'pricing_model' => self::PRICING_MODEL,
             'available' => true,
@@ -451,7 +495,8 @@ class ProductShippingPricingService
             'shipping_method' => $this->methodLabel($method),
             'carrier' => $this->defaultCarrierLabel($method),
             'country_code' => $countryCode,
-            'shipping_cost' => round($aggregateShipping, 2),
+            'shipping_cost' => $roundedShippingCost,
+            'shipping_cost_unrounded' => round($aggregateShipping, 8),
             'shipping_included_in_payable' => true,
             'total_quantity' => $totalQty,
             'line_items' => $lineItems,
@@ -481,14 +526,17 @@ class ProductShippingPricingService
         foreach ([self::MODE_DOOR_TO_DOOR, self::MODE_FOB] as $modeKey) {
             $calc = $this->calculateOrderShipping($lines, $modeKey, $countryCode, throwOnInvalid: false);
             $shippingCost = $calc['available'] ? (float) $calc['shipping_cost'] : null;
+            $shippingCostUnrounded = $calc['available']
+                ? (float) ($calc['shipping_cost_unrounded'] ?? $calc['shipping_cost'])
+                : null;
             $totalPayable = $shippingCost !== null
                 ? round($netMerchandise + $taxAmount + $shippingCost, 2)
                 : null;
-            $shippingPerPiece = ($shippingCost !== null && $totalQty > 0)
-                ? round($shippingCost / $totalQty, 2)
+            $shippingPerPiece = ($shippingCostUnrounded !== null && $totalQty > 0)
+                ? round($shippingCostUnrounded / $totalQty, 8)
                 : null;
-            $effectiveUnitPrice = ($totalPayable !== null && $totalQty > 0)
-                ? round($totalPayable / $totalQty, 2)
+            $effectiveUnitPrice = ($shippingCostUnrounded !== null && $totalQty > 0)
+                ? round(($netMerchandise + $taxAmount + $shippingCostUnrounded) / $totalQty, 8)
                 : null;
 
             $modes[$modeKey] = [
@@ -501,6 +549,7 @@ class ProductShippingPricingService
                 'country_code' => $countryCode,
                 'requires_country' => $countryCode === null,
                 'shipping_cost' => $shippingCost,
+                'shipping_cost_unrounded' => $shippingCostUnrounded,
                 'total_payable' => $totalPayable,
                 'shipping_per_piece' => $shippingPerPiece,
                 'effective_unit_price_with_shipping' => $effectiveUnitPrice,

@@ -2011,13 +2011,18 @@ export class ProductService {
     for (const id of cleanIds) {
       const prod = mockStore.getProductByIdOrSlug(String(id));
       if (!prod) continue;
-      if (prod.shippingDoorToDoorDefaultUsd === null || prod.shippingDoorToDoorDefaultUsd === undefined || prod.shippingFobDefaultUsd === null || prod.shippingFobDefaultUsd === undefined) {
+      const hasDefaultDoor = prod.shippingDoorToDoorDefaultUsd !== null && prod.shippingDoorToDoorDefaultUsd !== undefined;
+      const hasDefaultFob = prod.shippingFobDefaultUsd !== null && prod.shippingFobDefaultUsd !== undefined;
+      const hasCountryRate = Array.isArray(prod.shippingCountryRates) && prod.shippingCountryRates.some(
+        (r) => (r.door_to_door_price_usd !== null && r.door_to_door_price_usd !== undefined) || (r.fob_price_usd !== null && r.fob_price_usd !== undefined)
+      );
+      if (!hasDefaultDoor && !hasDefaultFob && !hasCountryRate) {
         failed.push({
           id: String(prod.id),
           sku: prod.sku || null,
           name: prod.name || null,
-          missing_fields: ["shipping_door_to_door_default_usd", "shipping_fob_default_usd"],
-          message: "Missing mandatory Door-to-Door or FOB shipping rates.",
+          missing_fields: ["shipping_pricing"],
+          message: "Configure at least one usable shipping rate before publishing.",
         });
         continue;
       }
