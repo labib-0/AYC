@@ -1355,7 +1355,8 @@ class ProductController extends ApiController
             $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
                 new Product(),
                 $productData,
-                $shippingProfiles ?? []
+                $shippingProfiles ?? [],
+                $validatedCountryRates ?? []
             );
             if (!$packagingEval['valid']) {
                 return response()->json([
@@ -1622,8 +1623,6 @@ class ProductController extends ApiController
                         'country_code' => $cr['country_code'],
                         'door_to_door_price_usd' => $cr['door_to_door_price_usd'],
                         'fob_price_usd' => $cr['fob_price_usd'],
-                        'currency' => $cr['currency'],
-                        'is_active' => $cr['is_active'],
                     ]);
                 }
             }
@@ -2282,7 +2281,8 @@ class ProductController extends ApiController
             $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
                 $product,
                 $productData,
-                $validatedShippingProfiles
+                $validatedShippingProfiles,
+                $validatedCountryRates
             );
             if (!$packagingEval['valid']) {
                 return response()->json([
@@ -2666,19 +2666,32 @@ class ProductController extends ApiController
                         }
                     }
 
-                    // Sync Country-Specific Shipping Rate overrides if supplied
+                    // Sync Country-Specific Shipping Rate overrides if supplied (upsert by country_code cleanly)
                     if ($validatedCountryRates !== null) {
-                        $product->shippingCountryRates()->delete();
-                        foreach ($validatedCountryRates as $cr) {
-                            ProductShippingCountryRate::create([
-                                'product_id' => $product->id,
-                                'country_code' => $cr['country_code'],
-                                'door_to_door_price_usd' => $cr['door_to_door_price_usd'],
-                                'fob_price_usd' => $cr['fob_price_usd'],
-                                'currency' => $cr['currency'],
-                                'is_active' => $cr['is_active'],
-                            ]);
+                        $keptCodes = array_values(array_map(
+                            fn ($cr) => strtoupper((string) $cr['country_code']),
+                            $validatedCountryRates
+                        ));
+                        if (empty($keptCodes)) {
+                            $product->shippingCountryRates()->delete();
+                        } else {
+                            $product->shippingCountryRates()
+                                ->whereNotIn('country_code', $keptCodes)
+                                ->delete();
+                            foreach ($validatedCountryRates as $cr) {
+                                ProductShippingCountryRate::updateOrCreate(
+                                    [
+                                        'product_id' => $product->id,
+                                        'country_code' => $cr['country_code'],
+                                    ],
+                                    [
+                                        'door_to_door_price_usd' => $cr['door_to_door_price_usd'],
+                                        'fob_price_usd' => $cr['fob_price_usd'],
+                                    ]
+                                );
+                            }
                         }
+                        $product->unsetRelation('shippingCountryRates');
                     }
 
                     if ($product->status === 'published') {
@@ -4366,7 +4379,7 @@ class ProductController extends ApiController
             ? "{$publishedCount} product" . ($publishedCount === 1 ? '' : 's') . ' published successfully.'
             : ($publishedCount > 0
                 ? "{$publishedCount} product(s) published; {$failedCount} remained in Draft due to incomplete shipping pricing or packaging setup."
-                : "Could not publish {$failedCount} product(s): mandatory Door-to-Door/FOB shipping pricing or packaging configuration is incomplete.");
+                : "Could not publish {$failedCount} product(s): required packaging or at least one usable shipping rate configuration is incomplete.");
 
         return response()->json([
             'status' => $statusCode === 200 ? 'success' : 'error',
@@ -4452,13 +4465,19 @@ class ProductController extends ApiController
             $rawFob = $row['fob_price_usd'] ?? $row['fobPriceUsd'] ?? null;
 
             if ($rawDoor !== null && $rawDoor !== '') {
-                if (!is_numeric($rawDoor) || (float) $rawDoor < 0) {
-                    throw new \InvalidArgumentException("{$countryCode}: Door-to-Door override price must be a non-negative USD number.");
+                $cleanDoor = is_string($rawDoor) ? trim($rawDoor) : $rawDoor;
+                if ($cleanDoor !== '') {
+                    if (!is_numeric($cleanDoor) || !is_finite((float) $cleanDoor) || (float) $cleanDoor < 0) {
+                        throw new \InvalidArgumentException("{$countryCode}: Door-to-Door override price must be a non-negative USD number.");
+                    }
                 }
             }
             if ($rawFob !== null && $rawFob !== '') {
-                if (!is_numeric($rawFob) || (float) $rawFob < 0) {
-                    throw new \InvalidArgumentException("{$countryCode}: FOB override price must be a non-negative USD number.");
+                $cleanFob = is_string($rawFob) ? trim($rawFob) : $rawFob;
+                if ($cleanFob !== '') {
+                    if (!is_numeric($cleanFob) || !is_finite((float) $cleanFob) || (float) $cleanFob < 0) {
+                        throw new \InvalidArgumentException("{$countryCode}: FOB override price must be a non-negative USD number.");
+                    }
                 }
             }
 

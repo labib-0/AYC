@@ -1,9 +1,10 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Plus, Trash2, Globe2, Truck, Ship, AlertCircle, CheckCircle2 } from "lucide-react";
 import { ProductShippingCountryRate } from "@/types";
 import { ISO_COUNTRIES } from "@/lib/data/countries";
+import { formatPrice, formatRateInputValue } from "@/lib/formatters";
 import { parseExplicitShippingRate } from "@/lib/shipping-calculator";
 import { handleNumberInputWheel } from "@/components/common/GlobalNumberInputWheelGuard";
 import SearchableCountryCombobox from "@/components/common/SearchableCountryCombobox";
@@ -22,12 +23,16 @@ const COUNTRY_LOOKUP = new Map(
   ISO_COUNTRIES.map((c) => [c.code.toUpperCase(), c.name])
 );
 
-function parseRateInput(raw: string): number | null {
+function parseRateInput(raw: unknown): number | null {
+  return parseExplicitShippingRate(raw);
+}
+
+function isValidDecimalDraftInput(raw: string): boolean {
   const trimmed = raw.trim();
-  if (trimmed === "") return null;
-  const parsed = parseFloat(trimmed);
-  if (!Number.isFinite(parsed) || parsed < 0) return null;
-  return Math.round((parsed + Number.EPSILON) * 100) / 100;
+  if (trimmed === "") return true;
+  if (!/^\d*\.?\d{0,8}$/.test(trimmed)) return false;
+  const num = Number(trimmed);
+  return Number.isFinite(num) && num >= 0 && num <= 100000;
 }
 
 export default function ProductShippingPricingSection({
@@ -39,14 +44,83 @@ export default function ProductShippingPricingSection({
   onCountryRatesChange,
   errors = {},
 }: ProductShippingPricingSectionProps) {
+  const [d2dDraft, setD2dDraft] = useState<string>(() =>
+    formatRateInputValue(doorToDoorDefaultUsd)
+  );
+  const [fobDraft, setFobDraft] = useState<string>(() =>
+    formatRateInputValue(fobDefaultUsd)
+  );
+  const [rowDrafts, setRowDrafts] = useState<
+    Record<string, { door: string; fob: string }>
+  >({});
   const [newCountryCode, setNewCountryCode] = useState<string>("");
   const [newDoorPrice, setNewDoorPrice] = useState<string>("");
   const [newFobPrice, setNewFobPrice] = useState<string>("");
   const [rowError, setRowError] = useState<string | null>(null);
+  const [rowSavedNotice, setRowSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const formattedProp = formatRateInputValue(doorToDoorDefaultUsd);
+    setD2dDraft((prev) => {
+      if (prev.trim() === "" && doorToDoorDefaultUsd === null) return prev;
+      const prevParsed = parseRateInput(prev);
+      if (prevParsed === doorToDoorDefaultUsd) return prev;
+      return formattedProp;
+    });
+  }, [doorToDoorDefaultUsd]);
+
+  useEffect(() => {
+    const formattedProp = formatRateInputValue(fobDefaultUsd);
+    setFobDraft((prev) => {
+      if (prev.trim() === "" && fobDefaultUsd === null) return prev;
+      const prevParsed = parseRateInput(prev);
+      if (prevParsed === fobDefaultUsd) return prev;
+      return formattedProp;
+    });
+  }, [fobDefaultUsd]);
+
+  useEffect(() => {
+    setRowDrafts((prev) => {
+      const next: Record<string, { door: string; fob: string }> = {};
+      for (const row of countryRates) {
+        const code = String(row.country_code || "").trim().toUpperCase();
+        if (!code) continue;
+        const propDoor = row.door_to_door_price_usd ?? row.doorToDoorPriceUsd ?? null;
+        const propFob = row.fob_price_usd ?? row.fobPriceUsd ?? null;
+        const existing = prev[code];
+        const nextDoor =
+          existing &&
+          (existing.door.trim() === ""
+            ? propDoor === null
+            : parseRateInput(existing.door) === parseRateInput(propDoor))
+            ? existing.door
+            : formatRateInputValue(propDoor);
+        const nextFob =
+          existing &&
+          (existing.fob.trim() === ""
+            ? propFob === null
+            : parseRateInput(existing.fob) === parseRateInput(propFob))
+            ? existing.fob
+            : formatRateInputValue(propFob);
+        next[code] = { door: nextDoor, fob: nextFob };
+      }
+      return next;
+    });
+  }, [countryRates]);
 
   const hasValidDoor = parseExplicitShippingRate(doorToDoorDefaultUsd) !== null;
   const hasValidFob = parseExplicitShippingRate(fobDefaultUsd) !== null;
-  const isDefaultComplete = hasValidDoor && hasValidFob;
+  const hasValidCountryOverride = useMemo(
+    () =>
+      countryRates.some(
+        (r) =>
+          r?.is_active !== false &&
+          (parseExplicitShippingRate(r.door_to_door_price_usd ?? r.doorToDoorPriceUsd) !== null ||
+            parseExplicitShippingRate(r.fob_price_usd ?? r.fobPriceUsd) !== null)
+      ),
+    [countryRates]
+  );
+  const isShippingConfigured = hasValidDoor || hasValidFob || hasValidCountryOverride;
 
   const usedCountryCodes = useMemo(
     () => new Set(countryRates.map((r) => String(r.country_code || "").trim().toUpperCase())),
@@ -58,8 +132,39 @@ export default function ProductShippingPricingSection({
     [usedCountryCodes]
   );
 
+  const handleDefaultDoorInputChange = (raw: string) => {
+    setRowSavedNotice(null);
+    if (raw.trim() === "") {
+      setD2dDraft("");
+      onDoorToDoorDefaultChange(null);
+      return;
+    }
+    if (!isValidDecimalDraftInput(raw)) {
+      setD2dDraft(raw);
+      return;
+    }
+    setD2dDraft(raw);
+    onDoorToDoorDefaultChange(parseRateInput(raw));
+  };
+
+  const handleDefaultFobInputChange = (raw: string) => {
+    setRowSavedNotice(null);
+    if (raw.trim() === "") {
+      setFobDraft("");
+      onFobDefaultChange(null);
+      return;
+    }
+    if (!isValidDecimalDraftInput(raw)) {
+      setFobDraft(raw);
+      return;
+    }
+    setFobDraft(raw);
+    onFobDefaultChange(parseRateInput(raw));
+  };
+
   const handleAddCountryRate = () => {
     setRowError(null);
+    setRowSavedNotice(null);
     const code = newCountryCode.trim().toUpperCase();
     if (!code) {
       setRowError("Select a destination country before adding a country-specific rate.");
@@ -74,11 +179,11 @@ export default function ProductShippingPricingSection({
     const parsedFob = newFobPrice.trim() !== "" ? parseRateInput(newFobPrice) : null;
 
     if (newDoorPrice.trim() !== "" && parsedDoor === null) {
-      setRowError("Door-to-Door override price must be a non-negative USD number.");
+      setRowError("Door-to-Door override price must be a non-negative USD decimal number.");
       return;
     }
     if (newFobPrice.trim() !== "" && parsedFob === null) {
-      setRowError("FOB override price must be a non-negative USD number.");
+      setRowError("FOB override price must be a non-negative USD decimal number.");
       return;
     }
     if (parsedDoor === null && parsedFob === null) {
@@ -86,11 +191,12 @@ export default function ProductShippingPricingSection({
       return;
     }
 
+    const countryDisplayName = COUNTRY_LOOKUP.get(code) || code;
     const nextRates: ProductShippingCountryRate[] = [
       ...countryRates,
       {
         country_code: code,
-        country_name: COUNTRY_LOOKUP.get(code) || code,
+        country_name: countryDisplayName,
         door_to_door_price_usd: parsedDoor,
         fob_price_usd: parsedFob,
         currency: "USD",
@@ -98,10 +204,18 @@ export default function ProductShippingPricingSection({
       },
     ];
 
+    setRowDrafts((prev) => ({
+      ...prev,
+      [code]: {
+        door: newDoorPrice.trim() !== "" ? newDoorPrice.trim() : "",
+        fob: newFobPrice.trim() !== "" ? newFobPrice.trim() : "",
+      },
+    }));
     onCountryRatesChange(nextRates);
     setNewCountryCode("");
     setNewDoorPrice("");
     setNewFobPrice("");
+    setRowSavedNotice(`Added override for ${countryDisplayName} (${code}). Save product to persist.`);
   };
 
   const handleUpdateCountryRow = (
@@ -110,13 +224,35 @@ export default function ProductShippingPricingSection({
     rawValue: string
   ) => {
     setRowError(null);
-    const parsed = rawValue.trim() === "" ? null : parseRateInput(rawValue);
-    if (rawValue.trim() !== "" && parsed === null) {
+    setRowSavedNotice(null);
+    const upperCode = countryCode.toUpperCase();
+    const draftKey = field === "door_to_door_price_usd" ? "door" : "fob";
+
+    setRowDrafts((prev) => {
+      const existing = prev[upperCode] || { door: "", fob: "" };
+      return {
+        ...prev,
+        [upperCode]: { ...existing, [draftKey]: rawValue },
+      };
+    });
+
+    if (rawValue.trim() === "") {
+      const nextRates = countryRates.map((row) =>
+        row.country_code.toUpperCase() === upperCode
+          ? { ...row, [field]: null }
+          : row
+      );
+      onCountryRatesChange(nextRates);
+      return;
+    }
+
+    const parsed = parseRateInput(rawValue);
+    if (parsed === null) {
       return;
     }
 
     const nextRates = countryRates.map((row) =>
-      row.country_code.toUpperCase() === countryCode.toUpperCase()
+      row.country_code.toUpperCase() === upperCode
         ? { ...row, [field]: parsed }
         : row
     );
@@ -125,9 +261,16 @@ export default function ProductShippingPricingSection({
 
   const handleRemoveCountryRow = (countryCode: string) => {
     setRowError(null);
+    setRowSavedNotice(null);
+    const upperCode = countryCode.toUpperCase();
+    setRowDrafts((prev) => {
+      const copy = { ...prev };
+      delete copy[upperCode];
+      return copy;
+    });
     onCountryRatesChange(
       countryRates.filter(
-        (r) => r.country_code.toUpperCase() !== countryCode.toUpperCase()
+        (r) => r.country_code.toUpperCase() !== upperCode
       )
     );
   };
@@ -141,18 +284,19 @@ export default function ProductShippingPricingSection({
             SHIPPING PRICING (USD / PIECE)
           </h2>
           <p className="text-[11px] text-muted-foreground mt-0.5">
-            Required product-level per-piece rates for Door-to-Door and FOB orders. Never prefilled automatically.
+            Independent per-piece rates (supports small decimals e.g. <code className="font-mono">0.00032</code>). Configure at least Door-to-Door OR FOB (or country overrides) to publish; leave unavailable methods blank.
           </p>
         </div>
 
         <span
+          data-testid="shipping-pricing-readiness-badge"
           className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider border ${
-            isDefaultComplete
+            isShippingConfigured
               ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25"
               : "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25"
           }`}
         >
-          {isDefaultComplete ? (
+          {isShippingConfigured ? (
             <>
               <CheckCircle2 size={12} />
               <span>Shipping Pricing Ready</span>
@@ -160,13 +304,13 @@ export default function ProductShippingPricingSection({
           ) : (
             <>
               <AlertCircle size={12} />
-              <span>Both Defaults Required to Publish</span>
+              <span>At Least One Method Required to Publish</span>
             </>
           )}
         </span>
       </div>
 
-      {/* Mandatory Product Default Shipping Prices */}
+      {/* Product Default Shipping Prices (Independently Nullable) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {/* Default Door-to-Door */}
         <div className="p-4 rounded-xl bg-secondary/30 border border-border/70 space-y-2">
@@ -176,7 +320,7 @@ export default function ProductShippingPricingSection({
               className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5"
             >
               <Truck size={14} className="text-primary" />
-              <span>Default Door-to-Door Price *</span>
+              <span>Default Door-to-Door Price</span>
             </label>
             <span className="text-[10px] font-mono font-bold uppercase text-muted-foreground">
               Aramex / UPS
@@ -191,15 +335,12 @@ export default function ProductShippingPricingSection({
               type="number"
               min="0"
               max="100000"
-              step="0.01"
-              value={
-                doorToDoorDefaultUsd !== null && doorToDoorDefaultUsd !== undefined
-                  ? doorToDoorDefaultUsd
-                  : ""
-              }
+              step="0.00000001"
+              inputMode="decimal"
+              value={d2dDraft}
               onWheel={handleNumberInputWheel}
-              onChange={(e) => onDoorToDoorDefaultChange(parseRateInput(e.target.value))}
-              placeholder="Enter USD / piece"
+              onChange={(e) => handleDefaultDoorInputChange(e.target.value)}
+              placeholder="Optional USD / piece (e.g. 0.00032)"
               className={`w-full h-10 pl-7 pr-16 rounded-xl border bg-card text-xs font-mono font-semibold text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/40 ${
                 errors.shipping_door_to_door_default_usd ? "border-red-500" : "border-border"
               }`}
@@ -209,7 +350,7 @@ export default function ProductShippingPricingSection({
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground leading-snug">
-            Applied per piece for global Door-to-Door orders unless a country override exists. Leave blank only in Draft.
+            Applied per piece for Door-to-Door orders unless a country override exists. Leave blank if Door-to-Door is unavailable (never coerced to $0).
           </p>
           {errors.shipping_door_to_door_default_usd && (
             <p className="text-xs font-semibold text-red-600 dark:text-red-400">
@@ -226,7 +367,7 @@ export default function ProductShippingPricingSection({
               className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5"
             >
               <Ship size={14} className="text-primary" />
-              <span>Default FOB Price *</span>
+              <span>Default FOB Price</span>
             </label>
             <span className="text-[10px] font-mono font-bold uppercase text-muted-foreground">
               Buyer Forwarder
@@ -241,15 +382,12 @@ export default function ProductShippingPricingSection({
               type="number"
               min="0"
               max="100000"
-              step="0.01"
-              value={
-                fobDefaultUsd !== null && fobDefaultUsd !== undefined
-                  ? fobDefaultUsd
-                  : ""
-              }
+              step="0.00000001"
+              inputMode="decimal"
+              value={fobDraft}
               onWheel={handleNumberInputWheel}
-              onChange={(e) => onFobDefaultChange(parseRateInput(e.target.value))}
-              placeholder="Enter USD / piece"
+              onChange={(e) => handleDefaultFobInputChange(e.target.value)}
+              placeholder="Optional USD / piece (e.g. 0.00032)"
               className={`w-full h-10 pl-7 pr-16 rounded-xl border bg-card text-xs font-mono font-semibold text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/40 ${
                 errors.shipping_fob_default_usd ? "border-red-500" : "border-border"
               }`}
@@ -259,7 +397,7 @@ export default function ProductShippingPricingSection({
             </span>
           </div>
           <p className="text-[11px] text-muted-foreground leading-snug">
-            Applied per piece for FOB orders (enter <code className="font-mono">0.00</code> explicitly if zero charge; blank blocks publish).
+            Applied per piece for FOB orders (enter <code className="font-mono">0.00</code> explicitly if zero charge; leave blank if FOB is unavailable).
           </p>
           {errors.shipping_fob_default_usd && (
             <p className="text-xs font-semibold text-red-600 dark:text-red-400">
@@ -279,7 +417,7 @@ export default function ProductShippingPricingSection({
                 Country-Specific Rate Overrides (Optional)
               </h3>
               <p className="text-[11px] text-muted-foreground">
-                Independent overrides per country and method. Leave either method blank to fall back to that method&apos;s product default.
+                Independent overrides per country and method. Leave either method blank to fall back to that method&apos;s product default (if configured).
               </p>
             </div>
           </div>
@@ -304,6 +442,7 @@ export default function ProductShippingPricingSection({
               value={newCountryCode}
               onChange={(code) => {
                 setRowError(null);
+                setRowSavedNotice(null);
                 setNewCountryCode(code);
               }}
               countries={availableCountries}
@@ -325,14 +464,17 @@ export default function ProductShippingPricingSection({
               id="new-shipping-country-d2d"
               type="number"
               min="0"
-              step="0.01"
+              max="100000"
+              step="0.00000001"
+              inputMode="decimal"
               value={newDoorPrice}
               onWheel={handleNumberInputWheel}
               onChange={(e) => {
                 setRowError(null);
+                setRowSavedNotice(null);
                 setNewDoorPrice(e.target.value);
               }}
-              placeholder={hasValidDoor ? `Default: $${Number(doorToDoorDefaultUsd).toFixed(2)}` : "Optional"}
+              placeholder={hasValidDoor ? `Default: ${formatPrice(doorToDoorDefaultUsd)}` : "Optional"}
               className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs font-mono text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/40"
             />
           </div>
@@ -348,14 +490,17 @@ export default function ProductShippingPricingSection({
               id="new-shipping-country-fob"
               type="number"
               min="0"
-              step="0.01"
+              max="100000"
+              step="0.00000001"
+              inputMode="decimal"
               value={newFobPrice}
               onWheel={handleNumberInputWheel}
               onChange={(e) => {
                 setRowError(null);
+                setRowSavedNotice(null);
                 setNewFobPrice(e.target.value);
               }}
-              placeholder={hasValidFob ? `Default: $${Number(fobDefaultUsd).toFixed(2)}` : "Optional"}
+              placeholder={hasValidFob ? `Default: ${formatPrice(fobDefaultUsd)}` : "Optional"}
               className="w-full h-9 px-3 rounded-lg border border-border bg-background text-xs font-mono text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/40"
             />
           </div>
@@ -365,11 +510,11 @@ export default function ProductShippingPricingSection({
               type="button"
               id="add-shipping-country-rate-btn"
               onClick={handleAddCountryRate}
-              className="w-full h-9 px-3 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-opacity"
+              className="w-full h-9 px-2.5 rounded-lg bg-foreground text-background hover:opacity-90 text-xs font-bold inline-flex items-center justify-center gap-1 cursor-pointer transition-opacity whitespace-nowrap"
               title="Add country shipping rate"
             >
               <Plus size={14} />
-              <span className="md:hidden">Add Country Rate</span>
+              <span>Add</span>
             </button>
           </div>
         </div>
@@ -377,6 +522,15 @@ export default function ProductShippingPricingSection({
         {(rowError || errors.shipping_country_rates) && (
           <p className="text-xs font-semibold text-red-600 dark:text-red-400">
             {rowError || errors.shipping_country_rates}
+          </p>
+        )}
+
+        {rowSavedNotice && !rowError && (
+          <p
+            data-testid="shipping-country-added-notice"
+            className="text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+          >
+            {rowSavedNotice}
           </p>
         )}
 
@@ -396,17 +550,16 @@ export default function ProductShippingPricingSection({
                 {countryRates.map((row) => {
                   const code = String(row.country_code || "").toUpperCase();
                   const countryName = row.country_name || COUNTRY_LOOKUP.get(code) || code;
-                  const doorVal =
-                    row.door_to_door_price_usd !== null && row.door_to_door_price_usd !== undefined
-                      ? String(row.door_to_door_price_usd)
-                      : "";
-                  const fobVal =
-                    row.fob_price_usd !== null && row.fob_price_usd !== undefined
-                      ? String(row.fob_price_usd)
-                      : "";
+                  const draft = rowDrafts[code];
+                  const doorVal = draft !== undefined
+                    ? draft.door
+                    : formatRateInputValue(row.door_to_door_price_usd ?? row.doorToDoorPriceUsd);
+                  const fobVal = draft !== undefined
+                    ? draft.fob
+                    : formatRateInputValue(row.fob_price_usd ?? row.fobPriceUsd);
 
                   return (
-                    <tr key={code} className="hover:bg-secondary/20">
+                    <tr key={code} data-country-row={code} className="hover:bg-secondary/20">
                       <td className="py-2.5 px-3 font-medium text-foreground">
                         <span>{countryName}</span>
                         <span className="ml-1.5 text-[10px] font-mono text-muted-foreground">
@@ -418,7 +571,9 @@ export default function ProductShippingPricingSection({
                           <input
                             type="number"
                             min="0"
-                            step="0.01"
+                            max="100000"
+                            step="0.00000001"
+                            inputMode="decimal"
                             value={doorVal}
                             onWheel={handleNumberInputWheel}
                             onChange={(e) =>
@@ -426,11 +581,11 @@ export default function ProductShippingPricingSection({
                             }
                             placeholder={
                               hasValidDoor
-                                ? `Default: $${Number(doorToDoorDefaultUsd).toFixed(2)}`
-                                : "Use default"
+                                ? `Default: ${formatPrice(doorToDoorDefaultUsd)}`
+                                : "Not configured"
                             }
                             aria-label={`${countryName} Door-to-Door price per piece`}
-                            className="w-32 h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-mono tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                            className="w-36 h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-mono tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
                           />
                           {doorVal === "" && hasValidDoor && (
                             <span className="text-[10px] text-muted-foreground whitespace-nowrap">
@@ -444,7 +599,9 @@ export default function ProductShippingPricingSection({
                           <input
                             type="number"
                             min="0"
-                            step="0.01"
+                            max="100000"
+                            step="0.00000001"
+                            inputMode="decimal"
                             value={fobVal}
                             onWheel={handleNumberInputWheel}
                             onChange={(e) =>
@@ -452,11 +609,11 @@ export default function ProductShippingPricingSection({
                             }
                             placeholder={
                               hasValidFob
-                                ? `Default: $${Number(fobDefaultUsd).toFixed(2)}`
-                                : "Use default"
+                                ? `Default: ${formatPrice(fobDefaultUsd)}`
+                                : "Not configured"
                             }
                             aria-label={`${countryName} FOB price per piece`}
-                            className="w-32 h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-mono tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                            className="w-36 h-8 px-2.5 rounded-lg border border-border bg-background text-xs font-mono tabular-nums text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
                           />
                           {fobVal === "" && hasValidFob && (
                             <span className="text-[10px] text-muted-foreground whitespace-nowrap">

@@ -37,7 +37,9 @@ describe("Product-Specific Per-Piece Shipping Pricing Engine & UI Contracts", ()
     assert.equal(parseExplicitShippingRate(-0.01), null);
     assert.equal(parseExplicitShippingRate("0"), 0);
     assert.equal(parseExplicitShippingRate(0), 0);
-    assert.equal(parseExplicitShippingRate("2.346"), 2.35);
+    assert.equal(parseExplicitShippingRate("2.346"), 2.346);
+    assert.equal(parseExplicitShippingRate("0.00032"), 0.00032);
+    assert.equal(parseExplicitShippingRate("0.00000125"), 0.00000125);
   });
 
   it("3. Resolves country override independently per method with zero cross-application", () => {
@@ -175,7 +177,7 @@ describe("Product-Specific Per-Piece Shipping Pricing Engine & UI Contracts", ()
 
     assert.ok(pricingSec.includes('id="product-shipping-d2d-default"'));
     assert.ok(pricingSec.includes('id="product-shipping-fob-default"'));
-    assert.ok(pricingSec.includes('placeholder="Enter USD / piece"'));
+    assert.ok(pricingSec.includes('placeholder="Optional USD / piece (e.g. 0.00032)"'));
     assert.ok(!shipSec.includes("product-unit-weight-kg"));
     assert.ok(formSrc.includes("shipping_door_to_door_default_usd"));
     assert.ok(formSrc.includes("shipping_fob_default_usd"));

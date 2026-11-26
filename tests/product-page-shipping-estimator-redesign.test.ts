@@ -94,7 +94,10 @@ function run() {
   // Verify JSX contains no rendered "Payable" text
   assert.ok(!/payable/i.test(estJsx), "JSX must not render the word Payable");
   // Verify per-piece total computation without weight multipliers
-  assert.ok(estSrc.includes("Math.round((merchandiseSubtotal + shippingTotal) * 100) / 100"));
+  assert.ok(
+    estSrc.includes("Math.round((merchandiseSubtotal + shippingTotal + Number.EPSILON) * 100) / 100") ||
+      estSrc.includes("Math.round((merchandiseSubtotal + shippingTotal) * 100) / 100")
+  );
 
   // 5. Two-option shipping selector (DOOR TO DOOR | FOB) + Country Selector
   assert.ok(!estSrc.includes("International Shipping & Landed Cost Estimator"));

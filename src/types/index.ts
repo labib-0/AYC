@@ -159,7 +159,9 @@ export interface ProductShippingCountryRate {
   country_code: string;
   country_name?: string;
   door_to_door_price_usd?: number | null;
+  doorToDoorPriceUsd?: number | null;
   fob_price_usd?: number | null;
+  fobPriceUsd?: number | null;
   currency?: string;
   is_active?: boolean;
 }

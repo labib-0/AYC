@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { formatPrice } from "@/lib/formatters";
 import { OrderItemRecord } from "@/services/order.service";
 import { ShoppingBag, Image as ImageIcon, CheckCircle2, Truck, Loader2 } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
@@ -144,13 +145,16 @@ export default function OrderItemsTable({
                       <span>
                         Shipping ({item.shipping_method === "fob" ? "FOB" : "Door-to-Door"}
                         {item.shipping_country_code ? ` → ${item.shipping_country_code}` : ""}):{" "}
-                        ${Number(item.shipping_rate_per_piece_usd).toFixed(2)}/pc × {item.quantity} ={" "}
+                        {formatPrice(item.shipping_rate_per_piece_usd)}/pc × {item.quantity} ={" "}
                         <strong>
-                          $
-                          {Number(
-                            item.shipping_line_total_usd ??
-                              Number(item.shipping_rate_per_piece_usd) * (item.quantity || 0)
-                          ).toFixed(2)}
+                          {formatPrice(
+                            Math.round(
+                              (Number(
+                                item.shipping_line_total_usd ??
+                                  Number(item.shipping_rate_per_piece_usd) * (item.quantity || 0)
+                              ) + Number.EPSILON) * 100
+                            ) / 100
+                          )}
                         </strong>
                       </span>
                     </div>

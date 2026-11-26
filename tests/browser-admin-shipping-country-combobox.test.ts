@@ -328,11 +328,16 @@ async function run() {
     await page.type("#new-shipping-country-d2d", "3.25");
     await page.click("#add-shipping-country-rate-btn");
 
-    // Verify existing GB values 2.1 / 0.65 were preserved alongside AU 3.25
+    // Verify existing GB values 2.10 / 0.65 were preserved alongside AU 3.25 and precision 0.00032 works
     const rowInputs = await page.$$eval("table tbody tr input", (els) =>
       els.map((el) => (el as HTMLInputElement).value)
     );
-    assert.deepEqual(rowInputs, ["2.1", "0.65", "3.25", ""]);
+    assert.deepEqual(rowInputs, ["2.10", "0.65", "3.25", ""]);
+
+    // Verify high-precision decimal input (0.00032) is accepted and preserved cleanly without truncation
+    await page.type("#product-shipping-d2d-default", "0.00032", { delay: 15 });
+    const d2dPrecisionVal = await page.$eval("#product-shipping-d2d-default", (el) => (el as HTMLInputElement).value);
+    assert.equal(d2dPrecisionVal, "0.00032");
 
     // Mobile viewport responsive verification (375x812, zero horizontal overflow in Pricing Section / Combobox)
     await page.setViewport({ width: 375, height: 812 });

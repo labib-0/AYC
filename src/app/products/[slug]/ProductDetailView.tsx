@@ -358,7 +358,13 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
   const [shippingSelection, setShippingSelection] = useState<ProductShippingSelectionState>(() => ({
     shippingMethod: getStoredShippingMethodPreference() ?? "door_to_door",
     countryCode: getPreferredShippingCountryCode(),
+    available: true,
+    hasAnyConfiguredAnywhere: true,
   }));
+
+  const isShippingPurchasable = product
+    ? (shippingSelection.available && shippingSelection.shippingMethod !== null)
+    : true;
 
   // Matching cart item for this product + variant size + exact shipping (method, country) tuple
   const matchingCartItem = useMemo(() => {
@@ -615,6 +621,14 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
 
     if (currentPrice <= 0) {
       setErrorMessage("This product does not have a configured customer selling price. Please contact our sales team.");
+      return;
+    }
+    if (!isShippingPurchasable) {
+      setErrorMessage(
+        shippingSelection.countryCode
+          ? `No shipping options are available for destination ${shippingSelection.countryCode}. Please select a supported destination country.`
+          : "Shipping pricing is not configured for this product yet."
+      );
       return;
     }
 
@@ -1217,18 +1231,19 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                   disabled={
                     isSubmitting ||
                     isSoldOut ||
+                    !isShippingPurchasable ||
                     ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) <= 0 && !isPreorder) ||
                     currentPrice <= 0
                   }
                   className={`w-full sm:flex-1 h-10 lg:h-11 px-5 rounded-xl font-display font-extrabold text-[13px] sm:text-[14px] uppercase tracking-wider transition-all duration-150 shadow-md flex items-center justify-center gap-2 group ${
-                    isSoldOut || ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) <= 0 && !isPreorder) || currentPrice <= 0
+                    isSoldOut || !isShippingPurchasable || ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) <= 0 && !isPreorder) || currentPrice <= 0
                       ? "bg-secondary text-muted-foreground border border-border cursor-not-allowed"
                       : feedbackMsg
                       ? "bg-emerald-600 text-white cursor-default"
                       : "bg-foreground text-background hover:bg-foreground/90 active:scale-[0.99] cursor-pointer"
                   }`}
                 >
-                  <ShoppingCart size={17} className={!isSoldOut && ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) > 0 || isPreorder) ? "group-hover:scale-110 transition-transform" : ""} />
+                  <ShoppingCart size={17} className={!isSoldOut && isShippingPurchasable && ((matchingCartItem ? Math.max(0, availableInventory - otherLinesQty) : availableInventory) > 0 || isPreorder) ? "group-hover:scale-110 transition-transform" : ""} />
                   <span>
                     {isSoldOut
                       ? "Sold Out"
@@ -1236,6 +1251,8 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                       ? "Out of Stock"
                       : currentPrice <= 0
                       ? "Quote Only"
+                      : !isShippingPurchasable
+                      ? "Shipping Unavailable"
                       : isSubmitting
                       ? isCartUpdate
                         ? "Updating..."

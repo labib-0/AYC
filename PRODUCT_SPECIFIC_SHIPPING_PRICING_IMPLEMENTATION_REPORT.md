@@ -418,3 +418,124 @@ Implemented the searchable, accessible country combobox specifically for **Shipp
    - `GET /api/v1/health`: HTTP `200` (`status: "ok"`, `commit_sha: "4426e0e480c45583a6cc7b7b661337af42f528a0"`, `release_id: "release_20261126_140412_4426e0e"`, database/cache/queue all `"ok"`).
    - Live browser & API checks: `/`, `/cart`, `/ayc/login`, `/products/girls-sweater` HTTP `200`; `Header DELIVER TO` manual selection (`LB`) persists cleanly across navigations without being overwritten by geolocation; `POST /api/v1/shipping/quote` rejects `discuss_directly` (`422 INVALID_SHIPPING_METHOD`) and returns independent Door-to-Door (`country_override` `$1.50` for `GB`) & FOB (`product_default` `$1.00`) rates for product `118`; zero JS `pageerror`s observed on public navigation & preference flows.
    - Reverted stale uncommitted backend working-tree leftovers (`CartController.php`, `OrderController.php`, `CreateOrderRequest.php`, `CommercialInvoiceService.php`, order confirmation Blade templates) cleanly back to `HEAD` (`4426e0e4`) before final verification.
+
+---
+
+## 11. High-Precision Decimals (`DECIMAL(18,8)`), Country Override Persistence & Conditional Shipping Method Availability (`2026-11-26`)
+
+### Root Causes Identified & Resolved
+1. **8-Decimal Precision Truncation (`0.00032` USD/PC -> `0.00`):**
+   - *Database & Eloquent:* `products.shipping_door_to_door_default_usd`, `products.shipping_fob_default_usd`, `product_shipping_country_rates.door_to_door_price_usd`, `product_shipping_country_rates.fob_price_usd`, `cart_items.applied_shipping_rate_usd`, and `order_items.shipping_rate_per_piece_usd` used `DECIMAL(10,2)` (`decimal:2` casts) and `order_items.shipping_line_total_usd` used `DECIMAL(12,2)` (`decimal:2`), rounding sub-cent rates such as `0.00032` down to `0.00`.
+   - *Backend & Frontend Parsing / Calculations:* `ProductShippingPricingService::parseExplicitRate()` and `parseExplicitShippingRate()` (`src/lib/shipping-calculator.ts`) rounded inputs to 2 decimal places (`round(..., 2)` / `roundTo(..., 2)`). `ProductShippingPricingService::calculateOrderShipping()` and `calculatePerPieceOrderShipping()` also rounded each line shipping total to 2 decimals before summing.
+   - *Admin Inputs & Storefront Display:* `ProductShippingPricingSection.tsx` used `step="0.01"` with `Math.round(... * 100) / 100`, while `formatPrice()` (`src/lib/formatters.ts`), Cart, MiniCart, `CheckoutModal`, `OrderItemsTable`, dashboard order detail, and PDF views (`commercial-invoice.blade.php`, `proforma-invoice.blade.php`) formatted per-piece rates with 2 decimal places.
+   - *Fix:*
+     - Added non-destructive PostgreSQL/SQL migration [2026_11_26_000007_upgrade_shipping_pricing_precision_to_decimal_18_8.php](backend/database/migrations/2026_11_26_000007_upgrade_shipping_pricing_precision_to_decimal_18_8.php) upgrading all shipping rate and line total columns to `DECIMAL(18,8)` while preserving every stored value and `NULL`.
+     - Updated Eloquent casts (`Product`, `ProductShippingCountryRate`, `CartItem`, `OrderItem`) to `decimal:8`.
+     - Preserved 8-decimal precision across `parseExplicitRate()`, `parseExplicitShippingRate()`, `calculateOrderShipping()`, and `calculatePerPieceOrderShipping()`, rounding shipping monetary totals to 2 decimal places at the final order currency stage (e.g., `$1.50/pc + $0.00032/pc × 200 pcs = $300.00 + $0.064 -> $0.06 shipping = $300.06`).
+     - Updated `formatPrice()` (`minimumFractionDigits: 2, maximumFractionDigits: 8`), added `formatRateInputValue()` and `DocumentHelper::formatPrecisionUsd()`, switched Admin rate inputs to string-draft decimal state with `step="0.00000001"`, and updated Cart, MiniCart, Checkout, Admin order table, Proforma Invoice, and Commercial Invoice displays.
+2. **Country-Specific Override Persistence & Draft Autosave Bugs:**
+   - *Stale Autosave Closure:* `ProductForm.tsx` `getCurrentDraftData` omitted `shippingDoorToDoorDefaultUsd`, `shippingFobDefaultUsd`, and `shippingCountryRates` from its `useCallback` dependencies, causing create-mode background autosave (`PUT /products/{id}`) to overwrite newly added country overrides with `[]`. Fixed dependencies and added response rehydration on draft/product save.
+   - *Keystroke & Sync Fixes:* Switched `ProductShippingPricingSection.tsx` default and country table inputs to string-draft state (`rowDrafts`) with `step="0.00000001"` and visible `+ Add` button, added `'BQ'` (`Bonaire, Sint Eustatius and Saba`) to `DocumentHelper::ISO_COUNTRY_NAMES` for 249-country parity with `ISO_COUNTRIES`, and updated `ProductController::update()` to sync `product_shipping_country_rates` in-place via `updateOrCreate` by `country_code` instead of blind delete-and-recreate (removing unused non-column `currency`/`is_active` keys).
+3. **Conditional Nullable Shipping Defaults & Dynamic Storefront Availability:**
+   - *Conditional Publish Validation:* Updated `ProductShippingPricingService::evaluateProductDefaults()`, `ProductPackagingValidationService::evaluate()` (now passing `$incomingCountryRates` and populating `has_shipping_pricing`), `ProductController::store()` / `update()` / `bulkPublish()`, `productService.bulkPublishProducts()`, and `ProductForm.tsx` / `ProductShippingPricingSection.tsx` so Door-to-Door and FOB defaults are independently nullable. A product may publish whenever **any** usable shipping method exists (Default Door-to-Door, Default FOB, or at least one active country override), while blank/null never converts to `0`.
+   - *Storefront Method Visibility:* Added `evaluateProductShippingMethodAvailability()` in `src/lib/shipping-calculator.ts` and updated `ProductShippingEstimator.tsx`, `ProductDetailView.tsx`, and `CheckoutModal.tsx`. Storefront PDP renders strictly available methods (Door-only, FOB-only, both, or unavailable notice with Add-to-Cart disabled), never shows the unavailable option as disabled, and automatically clears/switches selections when destination country changes.
+
+### Live Production Catalog Audit (`ayaan_production`, Read-Only at `2026-11-26`)
+- **Total active non-deleted products:** `168` (`0` published, `168` draft)
+- **Products with shipping configured:** `59` (`58` Door-to-Door only; `1` Door-to-Door + FOB; `0` duplicate country rows; `0` truncated `0.00` rates; all `59` become shipping-ready under the conditional rules)
+- **Products with no usable shipping anywhere:** `109` (remain `draft`)
+
+| Product ID | SKU | Door Default | FOB Default | Country Overrides | Available Methods | Readiness |
+|---|---|---:|---:|---|---|---|
+| 12 | `AY-APP-MEN-3838` | 12.00 | - | GB: D2D=9.00/FOB=-, IN: D2D=0.30/FOB=- | D2D | draft |
+| 13 | `AY-APP-MEN-7657` | 12.00 | - | IN: D2D=0.24/FOB=- | D2D | draft |
+| 16 | `AY-APP-MEN-5436` | 1.50 | - | IN: D2D=0.40/FOB=- | D2D | draft |
+| 18 | `AY-APP-MEN-8522` | 4.00 | - | GB: D2D=0.50/FOB=-, IN: D2D=0.60/FOB=- | D2D | draft |
+| 20 | `AY-APP-YIG-6318` | 0.60 | - | GB: D2D=0.50/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 23 | `AY-APP-MEN-2534` | 6.00 | - | IN: D2D=0.25/FOB=- | D2D | draft |
+| 26 | `GEN-APP-BOY-7305` | 0.60 | - | GB: D2D=0.50/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 43 | `NEX-UND-MEN-6979` | 0.80 | - | GB: D2D=0.65/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 48 | `MAR-SHI-MEN-4596` | 4.00 | - | GB: D2D=3.00/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 68 | `SLA-SHI-MEN-1822` | 4.00 | - | GB: D2D=3.00/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 69 | `WAL-TAN-LAD-4023` | 2.00 | - | GB: D2D=1.50/FOB=-, IN: D2D=0.16/FOB=- | D2D | draft |
+| 71 | `ZAR-TAN-LAD-1668` | 2.40 | - | GB: D2D=2.00/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 77 | `LAC-SHI-POL-1610` | 3.00 | - | GB: D2D=2.30/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 78 | `AME-SHI-AME-7022` | 3.00 | - | GB: D2D=2.30/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 79 | `USP-SHI-USP-4513` | 3.00 | - | GB: D2D=2.30/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 81 | `TOM-SHI-TOM-8353` | 3.00 | - | GB: D2D=2.30/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 82 | `ZAR-SHI-ZAR-2784` | 3.00 | - | GB: D2D=2.30/FOB=-, IN: D2D=0.25/FOB=- | D2D | draft |
+| 87 | `JAC-HOO-MEN-3545` | 4.00 | - | GB: D2D=3.00/FOB=-, IN: D2D=0.40/FOB=- | D2D | draft |
+| 91 | `OLD-HOO-MEN-4419` | 6.00 | - | GB: D2D=4.50/FOB=-, IN: D2D=0.40/FOB=- | D2D | draft |
+| 92 | `ZAR-TSH-BOY-8404` | 1.70 | - | GB: D2D=1.30/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 99 | `FBS-BOD-LAD-3837` | 2.50 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 112 | `HUR-TSH-MEN-4739` | 2.50 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 116 | `PUM-TSH-BOY-1081` | 2.00 | - | GB: D2D=1.50/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 117 | `NEX-SHO-BOY-8980` | 2.00 | - | GB: D2D=1.50/FOB=-, IN: D2D=0.20/FOB=- | D2D | draft |
+| 118 | `FAB-SWE-BOY-4024` | 2.00 | 1.00 | GB: D2D=1.50/FOB=-, IN: D2D=0.32/FOB=- | D2D+FOB | draft |
+| 119 | `ADM-SHO-LAD-7161` | 2.00 | - | GB: D2D=1.50/FOB=-, IN: D2D=0.20/FOB=- | D2D | draft |
+| 120 | `KIA-HOO-GIR-8310` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.35/FOB=- | D2D | draft |
+| 123 | `RIC-TSH-LAD-4251` | 1.70 | - | GB: D2D=1.30/FOB=-, IN: D2D=0.50/FOB=- | D2D | draft |
+| 127 | `CHA-TSH-BOY-2842` | 1.20 | - | GB: D2D=0.90/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 146 | `GAP-HOO--7336` | 3.00 | - | GB: D2D=2.25/FOB=-, IN: D2D=0.35/FOB=- | D2D | draft |
+| 152 | `ONL-CAR-LAD-2274` | 4.80 | - | GB: D2D=3.60/FOB=-, IN: D2D=0.30/FOB=- | D2D | draft |
+| 154 | `WOM-UND-LAD-6725` | 0.60 | - | GB: D2D=0.45/FOB=-, IN: D2D=0.14/FOB=- | D2D | draft |
+| 155 | `WOM-UND-LAD-5120` | 0.60 | - | GB: D2D=0.45/FOB=-, IN: D2D=0.14/FOB=- | D2D | draft |
+| 156 | `WOM-UND-LAD-9984` | 0.60 | - | GB: D2D=0.45/FOB=-, IN: D2D=0.14/FOB=- | D2D | draft |
+| 167 | `GEO-JEA-GIR-7256-01` | 2.50 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.26/FOB=- | D2D | draft |
+| 168 | `GEO-JEA-GIR-5520-01` | 2.50 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.26/FOB=- | D2D | draft |
+| 169 | `GEO-SHI-BOY-3384-01` | 1.75 | - | GB: D2D=1.30/FOB=-, IN: D2D=0.24/FOB=- | D2D | draft |
+| 170 | `GEO-JEA-GIR-3573-01` | 2.50 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.26/FOB=- | D2D | draft |
+| 171 | `GEO-SHI-BOY-3008-01` | 1.75 | - | GB: D2D=1.30/FOB=-, IN: D2D=0.24/FOB=- | D2D | draft |
+| 172 | `GEO-JEA-GIR-3725-01` | 2.50 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.26/FOB=- | D2D | draft |
+| 173 | `GEO-JEA-GIR-6553-01` | 1.50 | - | GB: D2D=1.15/FOB=-, IN: D2D=0.26/FOB=- | D2D | draft |
+| 174 | `GEO-JOG-GIR-4466-01` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.26/FOB=- | D2D | draft |
+| 175 | `GEO-JEA-BOY-2104-01` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.26/FOB=- | D2D | draft |
+| 179 | `NEX-UND-MEN-9217-01` | 0.85 | - | GB: D2D=0.65/FOB=-, IN: D2D=0.13/FOB=- | D2D | draft |
+| 184 | `-TAN--2644-05` | 1.20 | - | GB: D2D=0.90/FOB=-, IN: D2D=0.14/FOB=- | D2D | draft |
+| 210 | `OLD-JAC-MEN-8087-01` | 10.00 | - | GB: D2D=8.00/FOB=-, IN: D2D=0.40/FOB=- | D2D | draft |
+| 216 | `ZAR-KNI-ZAR-8168-01` | 2.00 | - | GB: D2D=1.50/FOB=-, IN: D2D=0.35/FOB=- | D2D | draft |
+| 222 | `HM-UND-LAD-1847-01` | 0.70 | - | GB: D2D=0.55/FOB=-, IN: D2D=0.12/FOB=- | D2D | draft |
+| 237 | `GUE-TSH-MEN-2005-01` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 238 | `LEV-TSH-LEV-2021-01` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 239 | `PUM-TSH-PUM-9941-01` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 245 | `CAL-BOX-PRE-1151-02` | 0.60 | - | GB: D2D=0.45/FOB=-, IN: D2D=0.12/FOB=- | D2D | draft |
+| 251 | `ZAR-TSH-BOY-2563-01` | 1.70 | - | GB: D2D=1.03/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 253 | `JAC-SWE-MEN-1589-01` | 4.00 | - | GB: D2D=3.00/FOB=-, IN: D2D=0.32/FOB=- | D2D | draft |
+| 254 | `AY-APP-MEN-2622-01` | 3.00 | - | GB: D2D=2.50/FOB=-, IN: D2D=0.20/FOB=- | D2D | draft |
+| 257 | `ORI-SWE-LAD-9735-01` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.33/FOB=- | D2D | draft |
+| 272 | `AYC-172` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 273 | `AYC-174` | 2.40 | - | GB: D2D=1.80/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+| 275 | `AYC-175` | 1.50 | - | GB: D2D=1.15/FOB=-, IN: D2D=0.15/FOB=- | D2D | draft |
+
+### Verification Results (Post-Final-Edit)
+- **TypeScript (`npx tsc --noEmit`)**: **0 errors**
+- **Targeted ESLint (`npx eslint ... --quiet`)**: **0 errors** across all modified source and test files
+- **Next.js Production Build (`npm run build`)**: **0 errors (`exit 0`)**
+- **Frontend Regression & Real Chrome E2E**:
+  - `tests/shipping-precision-conditional-availability.test.ts`: **5 / 5 passed**
+  - `tests/product-specific-shipping-pricing.test.ts`: **6 / 6 passed**
+  - `tests/pdp-shipping-estimator-header-sync-and-combobox.test.ts`: **6 / 6 passed**
+  - `tests/product-page-shipping-estimator-redesign.test.ts`: **PASS**
+  - `tests/admin-shipping-country-combobox.test.ts`: **4 / 4 passed**
+  - `tests/checkout-shipping-method-layout.test.ts`: **12 / 12 passed**
+  - `tests/product-serial-number-and-position-sorting.test.ts`: **20 / 20 passed**
+  - `tests/admin-storefront-featured-ordering-reconciliation.test.ts`: **7 / 7 passed**
+  - `tests/storefront-featured-products-ordering-cases.test.ts`: **10 / 10 passed**
+  - `tests/admin-drag-drop-reorder.test.ts`: **14 / 14 passed**
+  - `node --test tests/deploy-production-script.test.mjs`: **75 / 75 passed**
+  - `npx tsx tests/browser-admin-shipping-country-combobox.test.ts`: **PASS (15/15 Desktop `1280x800` & Mobile `375x812` checks + `0.00032` entry verified)**
+- **Backend PHPUnit (`ayaan_testing` PostgreSQL 16 + `2026_11_26_000007` applied)**:
+  - `tests/Feature/Shipping/` + `tests/Feature/Catalog/ShippingPricingPublishAndDraftResetTest.php`: **44 / 44 passed (`463` assertions)** including `ShippingPrecisionCountryPersistenceAndConditionalMethodsTest` (`0.00032`, `0.00001`, `0.00000125`, `0.35`, `1.7`, `12.00`, `0.00`, `null`, conditional publishing, full country edit/delete lifecycle, PI/CI `$0.00032/pc` rendering).
+
+### Pre-Deployment Backup & CI/CD Deployment Gate Status
+- **Production PostgreSQL Backup (`ayaan-vps`)**:
+  - **File:** `/var/backups/ayaan_pre_precision_conditional_20261126.dump` (`chmod 600`)
+  - **Size:** `683,956` bytes (`668K`)
+  - **SHA-256:** `716a986082b82b5e428c3ce35078017e610ee4622fe7d581a380c23475e11944`
+  - **Integrity (`pg_restore --list`)**: `726` TOC entries verified cleanly.
+- **Deployment Gate Blockers:**
+  - Active live VPS release remains `release_20261126_140412_4426e0e` (`4426e0e480c45583a6cc7b7b661337af42f528a0`).
+  - Canonical CI/CD production deployment via GitHub Actions on `ayaanclproject26-max/ayaan` remains blocked by:
+    1. `ENABLE_PRODUCTION_DEPLOYMENT=false` repository variable gate; and
+    2. GitHub account billing/runner limit blocking `ubuntu-latest` CI job execution (`2–4s` failure).
+  - Manual bypass of CI/CD or authorization gates was withheld cleanly; once the repository owner resolves GitHub Actions billing and sets `ENABLE_PRODUCTION_DEPLOYMENT=true`, GitHub Actions (`ENABLE_PRODUCTION_MIGRATIONS=true`) will run `scripts/deploy-production.sh` and apply migration `2026_11_26_000007`.

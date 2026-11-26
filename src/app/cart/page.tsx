@@ -565,7 +565,7 @@ export default function CartPage() {
                                         ? "Door to Door"
                                         : "Shipping Unset"}
                                       {itemCountry ? ` · ${itemCountry}` : ""}
-                                      {ratePerPc !== null ? ` ($${Number(ratePerPc).toFixed(2)}/pc)` : ""}
+                                      {ratePerPc !== null ? ` (${formatPrice(ratePerPc)}/pc)` : ""}
                                     </span>
                                   </div>
                                 );

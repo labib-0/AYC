@@ -131,6 +131,33 @@ class DocumentHelper
     public const DEFAULT_CURRENCY = 'USD';
 
     /**
+     * Format per-piece shipping USD amounts with at least 2 decimals and up to 8 decimals,
+     * preserving small values (e.g. $0.00032) without truncating them to $0.00.
+     */
+    public static function formatPrecisionUsd(float|int|string|null $amount): string
+    {
+        if ($amount === null || $amount === '' || ! is_numeric($amount)) {
+            return '$0.00';
+        }
+        $num = round((float) $amount, 8);
+        if (! is_finite($num)) {
+            return '$0.00';
+        }
+        if (abs($num) < 0.000000005) {
+            return '$0.00';
+        }
+        $sign = $num < 0 ? '-' : '';
+        $absStr = number_format(abs($num), 8, '.', '');
+        [$intPart, $decPart] = explode('.', $absStr);
+        $trimmedDec = rtrim($decPart, '0');
+        if (strlen($trimmedDec) < 2) {
+            $trimmedDec = str_pad($trimmedDec, 2, '0', STR_PAD_RIGHT);
+        }
+        $formattedInt = number_format((int) $intPart, 0, '.', ',');
+        return "{$sign}\${$formattedInt}.{$trimmedDec}";
+    }
+
+    /**
      * Get baseline default bank profile from system settings or configuration.
      */
     public static function getDefaultBankProfile(bool $includeRouting = true): array
@@ -668,6 +695,7 @@ class DocumentHelper
         'BM' => 'Bermuda',
         'BT' => 'Bhutan',
         'BO' => 'Bolivia',
+        'BQ' => 'Bonaire, Sint Eustatius and Saba',
         'BA' => 'Bosnia and Herzegovina',
         'BW' => 'Botswana',
         'BV' => 'Bouvet Island',

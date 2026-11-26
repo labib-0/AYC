@@ -18,8 +18,8 @@ class ProductShippingCountryRate extends Model
     ];
 
     protected $casts = [
-        'door_to_door_price_usd' => 'decimal:2',
-        'fob_price_usd' => 'decimal:2',
+        'door_to_door_price_usd' => 'decimal:8',
+        'fob_price_usd' => 'decimal:8',
     ];
 
     public function setCountryCodeAttribute(?string $value): void

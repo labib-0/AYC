@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
+import { formatPrice } from "@/lib/formatters";
 import { useAuth } from "@/lib/AuthContext";
 import { getOrderById, OrderRecord, OrderItemRecord } from "@/lib/services/orders";
 import { orderServiceClient, triggerBlobDownload } from "@/services/order.service";
@@ -51,10 +52,7 @@ interface Props {
 }
 
 function formatUSD(amount: number): string {
-  return `$${Number(amount || 0).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  })}`;
+  return formatPrice(amount);
 }
 
 // Client-side receipt validation limits (File exceeds 10MB limit)

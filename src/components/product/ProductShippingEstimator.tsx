@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/formatters";
 import { useOptionalPreferences } from "@/lib/PreferencesContext";
 import {
   calculateProductPackagingSummary,
+  evaluateProductShippingMethodAvailability,
   normalizeShippingCountryCode,
   resolveProductPerPieceShippingRate,
 } from "@/lib/shipping-calculator";
@@ -21,8 +22,10 @@ import {
 import ProductCountryCombobox from "./ProductCountryCombobox";
 
 export interface ProductShippingSelectionState {
-  shippingMethod: CustomerShippingMode;
+  shippingMethod: CustomerShippingMode | null;
   countryCode: string | null;
+  available: boolean;
+  hasAnyConfiguredAnywhere: boolean;
 }
 
 export interface ProductShippingEstimatorProps {
@@ -68,18 +71,58 @@ export default function ProductShippingEstimator({
 
   const activeCountryCode = normalizeShippingCountryCode(selectedCountryCode);
 
+  const packaging = useMemo(
+    () => calculateProductPackagingSummary(product, safeQty),
+    [product, safeQty]
+  );
+
+  const methodAvailability = useMemo(
+    () => evaluateProductShippingMethodAvailability(product, activeCountryCode),
+    [product, activeCountryCode]
+  );
+
+  // When country is selected, show strictly methods available for that country.
+  // Before a country is selected, show methods configured anywhere on the product.
+  const visibleMethods = useMemo(() => {
+    return activeCountryCode
+      ? methodAvailability.availableMethodsForCountry
+      : methodAvailability.configuredMethodsAnywhere;
+  }, [activeCountryCode, methodAvailability]);
+
+  const effectiveSelectedMode: CustomerShippingMode | null = useMemo(() => {
+    if (visibleMethods.length === 0) return null;
+    if (visibleMethods.includes(selectedMode)) return selectedMode;
+    return visibleMethods[0];
+  }, [visibleMethods, selectedMode]);
+
+  useEffect(() => {
+    if (effectiveSelectedMode && effectiveSelectedMode !== selectedMode) {
+      setSelectedMode(effectiveSelectedMode);
+    }
+  }, [effectiveSelectedMode, selectedMode]);
+
   // Avoid emitting identical selections to ProductDetailView on every re-render
   const lastEmittedRef = useRef<string>("");
   useEffect(() => {
     if (!onSelectionChange) return;
-    const key = `${selectedMode}|${activeCountryCode ?? ""}`;
+    const isSelectable = activeCountryCode
+      ? methodAvailability.availableMethodsForCountry.length > 0
+      : methodAvailability.hasAnyConfiguredAnywhere;
+    const key = `${effectiveSelectedMode ?? ""}|${activeCountryCode ?? ""}|${isSelectable}|${methodAvailability.hasAnyConfiguredAnywhere}`;
     if (lastEmittedRef.current === key) return;
     lastEmittedRef.current = key;
     onSelectionChange({
-      shippingMethod: selectedMode,
+      shippingMethod: effectiveSelectedMode,
       countryCode: activeCountryCode,
+      available: isSelectable,
+      hasAnyConfiguredAnywhere: methodAvailability.hasAnyConfiguredAnywhere,
     });
-  }, [selectedMode, activeCountryCode, onSelectionChange]);
+  }, [
+    effectiveSelectedMode,
+    activeCountryCode,
+    methodAvailability,
+    onSelectionChange,
+  ]);
 
   const handleSelectMode = (mode: CustomerShippingMode) => {
     setSelectedMode(mode);
@@ -96,11 +139,6 @@ export default function ProductShippingEstimator({
     }
   };
 
-  const packaging = useMemo(
-    () => calculateProductPackagingSummary(product, safeQty),
-    [product, safeQty]
-  );
-
   const resolvedDoorRate = useMemo(
     () => resolveProductPerPieceShippingRate(product, "door_to_door", activeCountryCode),
     [product, activeCountryCode]
@@ -111,27 +149,38 @@ export default function ProductShippingEstimator({
     [product, activeCountryCode]
   );
 
-  const activeResolution = selectedMode === "fob" ? resolvedFobRate : resolvedDoorRate;
-  const isDoorToDoor = selectedMode === "door_to_door";
+  const activeResolution =
+    effectiveSelectedMode === "fob"
+      ? resolvedFobRate
+      : effectiveSelectedMode === "door_to_door"
+      ? resolvedDoorRate
+      : null;
+  const isDoorToDoor = effectiveSelectedMode !== "fob";
 
-  const merchandiseSubtotal = Math.round(unitPrice * safeQty * 100) / 100;
-  const activeRatePerPiece = activeResolution.available && activeResolution.rateUsd !== null
-    ? activeResolution.rateUsd
-    : null;
+  const merchandiseSubtotal = Math.round((unitPrice * safeQty + Number.EPSILON) * 100) / 100;
+  const activeRatePerPiece =
+    activeResolution && activeResolution.available && activeResolution.rateUsd !== null
+      ? activeResolution.rateUsd
+      : null;
+
+  const shippingTotalExact =
+    activeRatePerPiece !== null
+      ? Math.round((activeRatePerPiece * safeQty + Number.EPSILON) * 1e8) / 1e8
+      : null;
 
   const shippingTotal =
-    activeRatePerPiece !== null
-      ? Math.round(activeRatePerPiece * safeQty * 100) / 100
+    shippingTotalExact !== null
+      ? Math.round((shippingTotalExact + Number.EPSILON) * 100) / 100
       : null;
 
   const estimatedUnitPrice =
     activeRatePerPiece !== null
-      ? Math.round((unitPrice + activeRatePerPiece) * 100) / 100
+      ? Math.round((unitPrice + activeRatePerPiece + Number.EPSILON) * 1e8) / 1e8
       : null;
 
   const totalWithShipping =
     shippingTotal !== null
-      ? Math.round((merchandiseSubtotal + shippingTotal) * 100) / 100
+      ? Math.round((merchandiseSubtotal + shippingTotal + Number.EPSILON) * 100) / 100
       : null;
 
   const formatVolume = (vol: number | null) => {
@@ -170,45 +219,60 @@ export default function ProductShippingEstimator({
         </h3>
       </div>
 
-      {/* Controls: Method Segmented Control + Searchable Destination Combobox */}
+      {/* Controls: Only Show Configured Available Methods + Searchable Destination Combobox */}
       <div className="space-y-2.5">
-        <div
-          className="grid grid-cols-2 gap-1.5 rounded-lg bg-secondary/60 p-1 border border-border/60"
-          role="radiogroup"
-          aria-label="Shipping Method"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={isDoorToDoor}
-            onClick={() => handleSelectMode("door_to_door")}
-            data-testid="pdp-shipping-mode-door-to-door"
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider transition-all min-w-0 ${
-              isDoorToDoor
-                ? "bg-background text-primary shadow-xs ring-1 ring-primary/30"
-                : "text-muted-foreground hover:text-foreground hover:bg-background/40"
-            }`}
+        {visibleMethods.length > 0 ? (
+          <div
+            className={`grid ${visibleMethods.length > 1 ? "grid-cols-2" : "grid-cols-1"} gap-1.5 rounded-lg bg-secondary/60 p-1 border border-border/60`}
+            role="radiogroup"
+            aria-label="Shipping Method"
           >
-            <Truck size={13} className="shrink-0" aria-hidden="true" />
-            <span className="truncate">DOOR TO DOOR</span>
-          </button>
+            {visibleMethods.includes("door_to_door") && (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectiveSelectedMode === "door_to_door"}
+                onClick={() => handleSelectMode("door_to_door")}
+                data-testid="pdp-shipping-mode-door-to-door"
+                className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider transition-all min-w-0 ${
+                  effectiveSelectedMode === "door_to_door"
+                    ? "bg-background text-primary shadow-xs ring-1 ring-primary/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40"
+                }`}
+              >
+                <Truck size={13} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">DOOR TO DOOR</span>
+              </button>
+            )}
 
-          <button
-            type="button"
-            role="radio"
-            aria-checked={!isDoorToDoor}
-            onClick={() => handleSelectMode("fob")}
-            data-testid="pdp-shipping-mode-fob"
-            className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider transition-all min-w-0 ${
-              !isDoorToDoor
-                ? "bg-background text-primary shadow-xs ring-1 ring-primary/30"
-                : "text-muted-foreground hover:text-foreground hover:bg-background/40"
-            }`}
+            {visibleMethods.includes("fob") && (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={effectiveSelectedMode === "fob"}
+                onClick={() => handleSelectMode("fob")}
+                data-testid="pdp-shipping-mode-fob"
+                className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider transition-all min-w-0 ${
+                  effectiveSelectedMode === "fob"
+                    ? "bg-background text-primary shadow-xs ring-1 ring-primary/30"
+                    : "text-muted-foreground hover:text-foreground hover:bg-background/40"
+                }`}
+              >
+                <Ship size={13} className="shrink-0" aria-hidden="true" />
+                <span className="truncate">FOB</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div
+            data-testid="pdp-shipping-unavailable-notice"
+            className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-300"
           >
-            <Ship size={13} className="shrink-0" aria-hidden="true" />
-            <span className="truncate">FOB</span>
-          </button>
-        </div>
+            {activeCountryCode
+              ? `No shipping options are available for destination ${activeCountryCode}.`
+              : "Shipping options are not configured for this product."}
+          </div>
+        )}
 
         <div className="space-y-1">
           <label
