@@ -414,13 +414,17 @@ class ProductOfferSheetService
 
     /**
      * Retrieve or assemble the canonical Offer Sheet for an Order.
+     * Starts directly with product presentation pages (never prepends an order summary cover page).
      * If 1 product: returns the product's canonical Offer Sheet.
-     * If multiple products: merges their canonical Offer Sheets.
+     * If multiple products: merges their canonical Offer Sheets in order.
      */
     public function getOrGenerateForOrder(Order $order): array
     {
         $productIds = $order->items->pluck('product_id')->filter()->unique()->values();
-        $products = Product::with(['images', 'brand'])->whereIn('id', $productIds)->get()->keyBy('id');
+        $products = Product::with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])
+            ->whereIn('id', $productIds)
+            ->get()
+            ->keyBy('id');
 
         $orderedProducts = [];
         foreach ($order->items as $item) {
@@ -434,34 +438,40 @@ class ProductOfferSheetService
 
         $cleanOrderNumber = preg_replace('/[^A-Za-z0-9_-]/', '', (string) $order->order_number);
         $targetFilename = "AYC_Offer_Sheet_{$cleanOrderNumber}.pdf";
+        $year = date('Y', strtotime($order->created_at ?: now()));
+        $docSuffix = substr((string) $order->order_number, -6);
+        $documentNumber = "ORD-{$year}-{$docSuffix}";
 
-        $orderDoc = $this->offerSheetService->generateForOrder($order, 'ORDER_SHEET');
-        // Render standalone Order Commercial & Shipping Summary page (items rendered only on summary when no product brochures exist)
-        $summaryPayload = $orderDoc;
-        if (!empty($orderedProducts)) {
-            $summaryPayload['summary_only_cover'] = true;
-            $summaryPayload['items'] = [];
-        }
-
-        $artifactService = app(CommercialPdfArtifactService::class);
-        $summaryDocType = empty($orderedProducts) ? 'OFFER_SHEET' : 'ORDER_SHEET_SUMMARY';
-        $summaryArtifact = $artifactService->getOrGenerateForOrder($order, $summaryDocType, $summaryPayload, false);
-
+        // Edge-case fallback for legacy/custom order items without linked Product records
         if (empty($orderedProducts)) {
-            $summaryArtifact['filename'] = $targetFilename;
-            return $summaryArtifact;
+            $orderDoc = $this->offerSheetService->generateForOrder($order, 'ORDER_SHEET');
+            $artifactService = app(CommercialPdfArtifactService::class);
+            $fallbackArtifact = $artifactService->getOrGenerateForOrder($order, 'OFFER_SHEET', $orderDoc, false);
+            $fallbackArtifact['filename'] = $targetFilename;
+            $fallbackArtifact['document_number'] = $orderDoc['doc_number'] ?? $documentNumber;
+            return $fallbackArtifact;
         }
 
         $productList = array_values($orderedProducts);
-        $binaries = [$summaryArtifact['content']];
-        $hashes = [$summaryArtifact['hash']];
+
+        // Single-product order: return the canonical product Offer Sheet directly (starts on Page 1)
+        if (count($productList) === 1) {
+            $singleArtifact = $this->getOrGenerate($productList[0]);
+            $singleArtifact['filename'] = $targetFilename;
+            $singleArtifact['document_number'] = $documentNumber;
+            return $singleArtifact;
+        }
+
+        // Multi-product order: merge ordered product Offer Sheets only (no summary cover page)
+        $binaries = [];
+        $hashes = [];
         foreach ($productList as $p) {
             $art = $this->getOrGenerate($p);
             $binaries[] = $art['content'];
             $hashes[] = $art['hash'];
         }
 
-        $mergedFingerprint = hash('sha256', 'order_offer_sheet_' . implode('|', $hashes));
+        $mergedFingerprint = hash('sha256', 'order_offer_sheet_v2_' . implode('|', $hashes));
         $cacheDir = "documents_cache/order_{$order->id}";
         $cacheFile = "{$cacheDir}/ORDER_OFFER_SHEET_{$mergedFingerprint}.pdf";
         $storageDisk = Storage::disk('local');
@@ -475,7 +485,7 @@ class ProductOfferSheetService
                     'filename' => $targetFilename,
                     'hash' => hash('sha256', $cachedContent),
                     'filesize' => strlen($cachedContent),
-                    'document_number' => $orderDoc['doc_number'] ?? "ORD-{$cleanOrderNumber}",
+                    'document_number' => $documentNumber,
                 ];
             }
         }
@@ -498,7 +508,7 @@ class ProductOfferSheetService
             'filename' => $targetFilename,
             'hash' => hash('sha256', $mergedBinary),
             'filesize' => strlen($mergedBinary),
-            'document_number' => $orderDoc['doc_number'] ?? "ORD-{$cleanOrderNumber}",
+            'document_number' => $documentNumber,
         ];
     }
 
