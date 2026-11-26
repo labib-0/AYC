@@ -42,3 +42,24 @@
 
 - Frontend redesign, hierarchy, calculation, and checkout regression suites executed via `npx tsx --no-cache` and `node --test tests/deploy-production-script.test.mjs`, TypeScript (`npx tsc --noEmit`), ESLint, and Next.js production build (`npm run build`).
 - Production VPS release executed via `scripts/deploy-production.sh --execute` following PostgreSQL backup and `--dry-run` preflight validation.
+
+---
+
+## Update — Product Subtotal Typography Strengthened (PR #56)
+
+**Date:** 2026-11-26
+
+**Change:** `CommerceSummary.tsx` — `PRODUCT SUBTOTAL` label and amount (`$XX.XX`) weights promoted from `font-medium` → `font-semibold`.
+
+| Element | Before | After |
+|---|---|---|
+| `PRODUCT SUBTOTAL` label | `font-medium` | `font-semibold` |
+| Amount (`$XX.XX`) | `font-medium` | `font-semibold` |
+| Font sizes | unchanged | unchanged |
+| Colors | unchanged | unchanged |
+| Spacing / layout | unchanged | unchanged |
+| Active tier badge | unchanged | unchanged |
+
+**Visual hierarchy preserved:** `ESTIMATED TOTAL WITH SHIPPING` retains `font-black` in `ProductShippingEstimator.tsx`, keeping the shipping-inclusive total as the dominant visual anchor. `font-semibold` on the subtotal provides intentional, consistent weight without competing.
+
+**Tests updated:** `tests/product-page-shipping-estimator-redesign.test.ts` line 65 assertion updated `font-medium` → `font-semibold`.
