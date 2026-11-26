@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect } from "react";
+import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { ISO_COUNTRIES, findCountry, getCountryFlag } from "./data/countries";
 
 export interface CountryInfo {
@@ -34,6 +34,33 @@ export interface UserPreferences {
 export const PREFERENCES_STORAGE_KEY = "ayaan_user_preferences";
 export const PREFERENCES_UPDATED_EVENT = "ayaan:preferences_updated";
 const STORAGE_KEY = PREFERENCES_STORAGE_KEY;
+
+export function hasManualCountrySelectionInStorage(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = localStorage.getItem(PREFERENCES_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    return Boolean(
+      parsed &&
+        parsed.isManual === true &&
+        /^[A-Z]{2}$/i.test(String(parsed.countryCode || "").trim())
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function resolveSafeGeolocationUpdate(
+  current: UserPreferences,
+  detected: UserPreferences,
+  storageHasManual: boolean
+): UserPreferences {
+  if (storageHasManual || current.isManual) {
+    return current;
+  }
+  return detected;
+}
 
 export function readStoredHeaderCountryCode(): string | null {
   if (typeof window === "undefined") return null;
@@ -124,6 +151,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     ...NEUTRAL_PREFERENCES,
   }));
   const [isLoaded, setIsLoaded] = useState(false);
+  const manualSelectionVersionRef = useRef(0);
 
   useEffect(() => {
     let isMounted = true;
@@ -134,6 +162,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     }
 
     async function initializePreferences() {
+      const initVersion = manualSelectionVersionRef.current;
       let savedPrefs: UserPreferences | null = null;
       try {
         const saved = localStorage.getItem(STORAGE_KEY);
@@ -159,7 +188,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       // If customer has saved preferences in localStorage, load them immediately!
       if (savedPrefs) {
         if (isMounted) {
-          setPreferences(savedPrefs);
+          setPreferences((prev) => (prev.isManual && !savedPrefs?.isManual ? prev : savedPrefs));
         }
         if (savedPrefs.isManual) {
           if (isMounted) {
@@ -174,6 +203,12 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
         const res = await fetch("/ayc/api/v1/geolocation/detect");
         if (res.ok) {
           const data = await res.json();
+          if (
+            manualSelectionVersionRef.current !== initVersion ||
+            hasManualCountrySelectionInStorage()
+          ) {
+            return;
+          }
           if (data && data.success && data.detected && data.country_code) {
             const countryCode = String(data.country_code).toUpperCase();
             const item = findCountry(countryCode);
@@ -190,10 +225,19 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
             };
 
             if (isMounted) {
-              setPreferences(detectedPrefs);
-              try {
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(detectedPrefs));
-              } catch {}
+              setPreferences((prev) => {
+                const next = resolveSafeGeolocationUpdate(
+                  prev,
+                  detectedPrefs,
+                  hasManualCountrySelectionInStorage()
+                );
+                if (next === detectedPrefs) {
+                  try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(detectedPrefs));
+                  } catch {}
+                }
+                return next;
+              });
             }
             return;
           }
@@ -203,11 +247,15 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
       }
 
       // Fallback: If detection returned false or errored, keep savedPrefs if present, else fallback
-      if (isMounted) {
+      if (
+        isMounted &&
+        manualSelectionVersionRef.current === initVersion &&
+        !hasManualCountrySelectionInStorage()
+      ) {
         if (savedPrefs) {
-          setPreferences(savedPrefs);
+          setPreferences((prev) => (prev.isManual ? prev : savedPrefs));
         } else {
-          setPreferences(NEUTRAL_PREFERENCES);
+          setPreferences((prev) => (prev.isManual ? prev : NEUTRAL_PREFERENCES));
         }
         setIsLoaded(true);
       }
@@ -242,11 +290,13 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
     const handleStorage = (event: StorageEvent) => {
       if (!event.key || event.key === STORAGE_KEY) {
+        manualSelectionVersionRef.current += 1;
         syncFromStorage();
       }
     };
 
     const handleCustomUpdate = (event: Event) => {
+      manualSelectionVersionRef.current += 1;
       const detail = (event as CustomEvent<UserPreferences>)?.detail;
       if (detail && typeof detail === "object") {
         setPreferences({
@@ -271,6 +321,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   }, []);
 
   const updateLocation = (countryCode: string, postalCode?: string) => {
+    manualSelectionVersionRef.current += 1;
     const item = findCountry(countryCode);
     const code = item ? item.code : (countryCode ? countryCode.toUpperCase() : "");
     const name = item ? item.name : (countryCode || "Select Country");
@@ -296,6 +347,8 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   };
 
   const clearLocation = () => {
+    manualSelectionVersionRef.current += 1;
+    const clearVersion = manualSelectionVersionRef.current;
     try {
       localStorage.removeItem(STORAGE_KEY);
     } catch {}
@@ -305,12 +358,18 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     fetch("/ayc/api/v1/geolocation/detect")
       .then((res) => res.json())
       .then((data) => {
+        if (
+          manualSelectionVersionRef.current !== clearVersion ||
+          hasManualCountrySelectionInStorage()
+        ) {
+          return;
+        }
         if (data && data.success && data.detected && data.country_code) {
           const code = String(data.country_code).toUpperCase();
           const item = findCountry(code);
           const name = data.country_name || (item ? item.name : code);
           const flag = getCountryFlag(code);
-          setPreferences(() => {
+          setPreferences((prev) => {
             const detectedPrefs: UserPreferences = {
               ...NEUTRAL_PREFERENCES,
               country: name,
@@ -319,10 +378,17 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
               isManual: false,
               lastUpdated: Date.now(),
             };
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(detectedPrefs));
-            } catch {}
-            return detectedPrefs;
+            const next = resolveSafeGeolocationUpdate(
+              prev,
+              detectedPrefs,
+              hasManualCountrySelectionInStorage()
+            );
+            if (next === detectedPrefs) {
+              try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(detectedPrefs));
+              } catch {}
+            }
+            return next;
           });
         }
       })
@@ -330,6 +396,9 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
   };
 
   const updateAllPreferences = (newPrefs: Partial<UserPreferences>) => {
+    if (newPrefs.isManual || newPrefs.countryCode !== undefined) {
+      manualSelectionVersionRef.current += 1;
+    }
     setPreferences((prev) => {
       const updated: UserPreferences = {
         ...prev,
