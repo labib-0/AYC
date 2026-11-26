@@ -75,6 +75,9 @@ class ProductController extends ApiController
 
         $user = $request->user() ?: auth('sanctum')->user();
         $isAdmin = (bool) ($user && $user->isAdmin());
+        if ($isAdmin) {
+            $query->with('offerSheet');
+        }
 
         // Status filter (defaults to 'published' for public storefront; non-admins can ONLY view published & non-hidden products with a valid customer price)
         if (!$isAdmin) {
@@ -2627,9 +2630,9 @@ class ProductController extends ApiController
             'cost_price' => $product->cost_price,
         ]);
 
-        // Automatically schedule Offer Sheet regeneration for every successful published product update
+        // Automatically schedule Offer Sheet regeneration for every successful non-deleted product update (published or draft)
         try {
-            if ($product->status === 'published') {
+            if (!$product->trashed()) {
                 Product::scheduleOfferSheetRegeneration((int) $product->id);
             }
         } catch (\Throwable $e) {
@@ -2876,6 +2879,8 @@ class ProductController extends ApiController
                     'demoted_to_draft_incomplete_packaging' => $demotedOnRestore,
                 ]);
             });
+
+            Product::scheduleOfferSheetRegeneration((int) $product->id);
 
             $restoreMessage = $demotedOnRestore
                 ? 'Product restored in draft status because mandatory packaging configuration is incomplete.'
@@ -3205,9 +3210,7 @@ class ProductController extends ApiController
 
         CatalogCacheService::invalidateProduct($product);
 
-        if ($product->status === 'published') {
-            \App\Jobs\GenerateProductOfferSheetJob::dispatch($product->id);
-        }
+        Product::scheduleOfferSheetRegeneration((int) $product->id);
 
         return $this->success(new \App\Http\Resources\Api\V1\ProductImageResource($productImage), 'Image uploaded successfully', 201);
     }
@@ -3247,9 +3250,7 @@ class ProductController extends ApiController
 
         CatalogCacheService::invalidateProduct($product);
 
-        if ($product->status === 'published') {
-            \App\Jobs\GenerateProductOfferSheetJob::dispatch($product->id);
-        }
+        Product::scheduleOfferSheetRegeneration((int) $product->id);
 
         return $this->success(null, 'Image deleted successfully');
     }
@@ -3282,9 +3283,7 @@ class ProductController extends ApiController
 
         CatalogCacheService::invalidateProduct($product);
 
-        if ($product->status === 'published') {
-            \App\Jobs\GenerateProductOfferSheetJob::dispatch($product->id);
-        }
+        Product::scheduleOfferSheetRegeneration((int) $product->id);
 
         $product->load('images');
         return $this->success(\App\Http\Resources\Api\V1\ProductImageResource::collection($product->images), 'Images reordered successfully');
@@ -3894,7 +3893,8 @@ class ProductController extends ApiController
         }
 
         try {
-            $artifact = $service->getOrGenerate($product, $request->boolean('force'));
+            $allowForce = $isAdmin && $request->boolean('force');
+            $artifact = $service->getOrGenerate($product, $allowForce);
         } catch (\Throwable $e) {
             \Illuminate\Support\Facades\Log::error("Offer Sheet generation failed for Product #{$product->id}: " . $e->getMessage(), [
                 'exception' => $e,
@@ -3932,7 +3932,9 @@ class ProductController extends ApiController
             return response($artifact['content'], 200, [
                 'Content-Type' => 'application/pdf',
                 'Content-Disposition' => ($request->query('download') ? 'attachment' : 'inline') . "; filename=\"{$artifact['filename']}\"",
-                'Cache-Control' => 'private, max-age=3600',
+                'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+                'Pragma' => 'no-cache',
+                'Expires' => '0',
                 'X-PDF-Cache' => $artifact['is_hit'] ? 'HIT' : 'MISS',
                 'X-PDF-Hash' => $artifact['hash'],
                 'X-PDF-Size' => (string) $artifact['filesize'],
@@ -3969,7 +3971,13 @@ class ProductController extends ApiController
         $productIds = $validated['product_ids'] ?? [];
         $skus = $validated['skus'] ?? [];
 
-        $query = Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles'])->where('status', 'published');
+        $user = $request->user() ?: auth('sanctum')->user();
+        $isAdmin = (bool) ($user && $user->isAdmin());
+
+        $query = Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles']);
+        if (!$isAdmin) {
+            $query->where('status', 'published');
+        }
         if (!empty($productIds)) {
             $products = $query->whereIn('id', $productIds)->get()->keyBy('id');
             $orderedProducts = [];
@@ -3989,7 +3997,7 @@ class ProductController extends ApiController
         }
 
         if (empty($orderedProducts)) {
-            return $this->error('No matching published products found for bulk Offer Sheet generation.', 404);
+            return $this->error('No matching products found for bulk Offer Sheet generation.', 404);
         }
 
         $service = app(\App\Services\Documents\ProductOfferSheetService::class);
@@ -3998,9 +4006,11 @@ class ProductController extends ApiController
         // If client only checks readiness, or if any product needs generation and client requested JSON
         if ($request->boolean('check_only') || $request->boolean('status_only')) {
             if (!$readiness['all_ready']) {
-                // Queue background generation for any pending/stale products
-                foreach ($readiness['pending_products'] as $pendingProduct) {
-                    \App\Jobs\GenerateProductOfferSheetJob::dispatch($pendingProduct->id, true);
+                if ($isAdmin) {
+                    // Queue background generation for any pending/stale products (authorized admins only)
+                    foreach ($readiness['pending_products'] as $pendingProduct) {
+                        \App\Jobs\GenerateProductOfferSheetJob::dispatch($pendingProduct->id, true);
+                    }
                 }
 
                 return $this->success([
@@ -4027,7 +4037,9 @@ class ProductController extends ApiController
             return response($artifact['content'], 200, [
                 'Content-Type' => 'application/pdf',
                 'Content-Disposition' => ($request->query('download') ? 'attachment' : 'inline') . "; filename=\"{$artifact['filename']}\"",
-                'Cache-Control' => 'private, max-age=3600',
+                'Cache-Control' => 'private, no-cache, no-store, must-revalidate',
+                'Pragma' => 'no-cache',
+                'Expires' => '0',
                 'X-PDF-Cache' => $artifact['is_hit'] ? 'HIT' : 'MISS',
                 'X-PDF-Hash' => $artifact['hash'],
                 'X-PDF-Size' => (string) $artifact['filesize'],
@@ -4044,5 +4056,128 @@ class ProductController extends ApiController
             'is_hit' => $artifact['is_hit'],
             'duration_ms' => $artifact['time_ms'],
         ], 'Combined Offer Sheet generated successfully');
+    }
+
+    /**
+     * POST /api/v1/products/{id}/offer-sheet/regenerate (Admin)
+     * Explicitly trigger individual product Offer Sheet regeneration or retry a failed job.
+     */
+    public function regenerateOfferSheet(Request $request, string $id): JsonResponse
+    {
+        $user = $request->user();
+        if ($user && !$this->authorization->can($user, 'product.edit')) {
+            return $this->forbidden("Forbidden: you do not have the 'product.edit' permission to regenerate Offer Sheets.");
+        }
+
+        $product = is_numeric($id)
+            ? Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles'])->find((int) $id)
+            : Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles'])->where('slug', $id)->orWhere('sku', $id)->first();
+
+        if (!$product) {
+            return $this->notFound('Product not found');
+        }
+
+        $service = app(\App\Services\Documents\ProductOfferSheetService::class);
+        $completeness = $service->validateCompleteness($product);
+        if (!$completeness['has_identity']) {
+            $reason = 'Missing required content: ' . implode(', ', $completeness['missing']);
+            $service->markNeedsAttention($product, $reason);
+            return $this->error("Product cannot generate an Offer Sheet: {$reason}", 422, [
+                'missing' => $completeness['missing'],
+            ]);
+        }
+
+        if ($request->boolean('async')) {
+            $fingerprint = $service->computeFingerprint($product);
+            \App\Models\ProductOfferSheet::updateOrCreate(
+                ['product_id' => $product->id],
+                [
+                    'sku' => $product->sku ?: "PROD-{$product->id}",
+                    'status' => \App\Models\ProductOfferSheet::STATUS_PROCESSING,
+                    'fingerprint' => $fingerprint,
+                    'error_message' => null,
+                ]
+            );
+            \App\Jobs\GenerateProductOfferSheetJob::dispatch((int) $product->id, true, $fingerprint);
+
+            return $this->success([
+                'product_id' => $product->id,
+                'sku' => $product->sku,
+                'status' => 'processing',
+                'fingerprint' => $fingerprint,
+            ], 'Offer Sheet regeneration queued');
+        }
+
+        $artifact = $service->getOrGenerate($product, true);
+
+        return $this->success([
+            'product_id' => $product->id,
+            'sku' => $product->sku,
+            'status' => 'ready',
+            'filename' => $artifact['filename'],
+            'filesize_bytes' => $artifact['filesize'],
+            'checksum_sha256' => $artifact['hash'],
+            'download_url' => url("/api/v1/products/{$product->id}/offer-sheet?download=1"),
+        ], 'Offer Sheet regenerated successfully');
+    }
+
+    /**
+     * POST /api/v1/products/offer-sheets/rebuild-all (Admin)
+     * Queue chunked background Offer Sheet reconstruction across all eligible non-deleted products.
+     */
+    public function rebuildAllOfferSheets(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user && !$this->authorization->can($user, 'product.edit')) {
+            return $this->forbidden("Forbidden: you do not have the 'product.edit' permission to bulk rebuild Offer Sheets.");
+        }
+
+        $force = $request->boolean('force', false);
+        $service = app(\App\Services\Documents\ProductOfferSheetService::class);
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+
+        $queued = 0;
+        $skippedCurrent = 0;
+        $needsAttention = [];
+
+        Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles'])
+            ->whereNull('deleted_at')
+            ->orderBy('id')
+            ->chunkById(25, function ($products) use ($service, $disk, $force, &$queued, &$skippedCurrent, &$needsAttention) {
+                foreach ($products as $product) {
+                    $completeness = $service->validateCompleteness($product);
+                    if (!$completeness['eligible']) {
+                        $reason = 'Needs attention — missing required content: ' . implode(', ', $completeness['missing']);
+                        $service->markNeedsAttention($product, $reason);
+                        $needsAttention[] = [
+                            'product_id' => $product->id,
+                            'sku' => $product->sku,
+                            'status' => $product->status,
+                            'missing' => $completeness['missing'],
+                        ];
+                        continue;
+                    }
+
+                    $fingerprint = $service->computeFingerprint($product);
+                    $record = \App\Models\ProductOfferSheet::where('product_id', $product->id)->first();
+                    $path = "product_offer_sheets/{$product->id}/OFFER_SHEET_{$fingerprint}.pdf";
+
+                    if (!$force && $record && $record->fingerprint === $fingerprint && $record->isReady() && $disk->exists($path)) {
+                        $skippedCurrent++;
+                        continue;
+                    }
+
+                    \App\Jobs\GenerateProductOfferSheetJob::dispatch((int) $product->id, $force, $fingerprint);
+                    $queued++;
+                }
+            });
+
+        return $this->success([
+            'status' => $queued > 0 ? 'processing' : 'ready',
+            'queued_count' => $queued,
+            'already_current_count' => $skippedCurrent,
+            'needs_attention_count' => count($needsAttention),
+            'needs_attention' => $needsAttention,
+        ], "Queued Offer Sheet rebuild for {$queued} product(s).");
     }
 }

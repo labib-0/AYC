@@ -34,6 +34,8 @@ export default function ProductOfferSheetModal({
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
   const [filename, setFilename] = useState<string>("");
   const [isCacheHit, setIsCacheHit] = useState<boolean>(false);
+  const [generatedAt, setGeneratedAt] = useState<string | null>(null);
+  const [isStale, setIsStale] = useState<boolean>(false);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
   const fetchOfferSheetRef = useRef<((force?: boolean) => Promise<void>) | null>(null);
@@ -163,6 +165,8 @@ export default function ProductOfferSheetModal({
         if (statusRes.ok) {
           const statusJson = await statusRes.json();
           const info = statusJson?.data;
+          setGeneratedAt(info?.generated_at || null);
+          setIsStale(Boolean(info?.is_stale));
 
           if (info?.is_processing) {
             setIsProcessing(true);
@@ -309,10 +313,16 @@ export default function ProductOfferSheetModal({
                     <CheckCircle2 size={10} /> Fast Persisted View
                   </span>
                 )}
+                {isStale && !loading && (
+                  <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                    Reconciled Latest
+                  </span>
+                )}
               </div>
               <p className="text-xs text-muted-foreground truncate max-w-md sm:max-w-lg mt-0.5">
                 {product.name}
                 {brandName ? ` • ${brandName}` : ""}
+                {generatedAt ? ` • Generated ${new Date(generatedAt).toLocaleString()}` : ""}
               </p>
             </div>
           </div>

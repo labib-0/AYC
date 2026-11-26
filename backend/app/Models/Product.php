@@ -279,9 +279,9 @@ class Product extends Model
         });
 
         static::saved(function (Product $product) {
-            // Requirement 1 & 2: Automatically generate or schedule regeneration of Offer Sheet
-            // Every successful edit and save of an already published product, or initial publication
-            if ($product->status === 'published') {
+            // Permanent rule: automatically schedule Offer Sheet generation/regeneration
+            // on every successful edit and save for all non-deleted products (draft and published).
+            if (!$product->trashed()) {
                 static::scheduleOfferSheetRegeneration((int) $product->id);
             }
         });
@@ -339,12 +339,17 @@ class Product extends Model
             try {
                 static::$offerSheetScheduledIds = array_values(array_diff(static::$offerSheetScheduledIds, [$productId]));
 
-                $p = Product::find($productId);
-                if (!$p || $p->status !== 'published') {
+                $p = Product::with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])->find($productId);
+                if (!$p || $p->trashed()) {
                     return;
                 }
 
                 $service = app(\App\Services\Documents\ProductOfferSheetService::class);
+                if (empty(trim((string) $p->name)) || empty(trim((string) $p->sku))) {
+                    $service->markNeedsAttention($p, 'Missing required product name or SKU for Offer Sheet generation.');
+                    return;
+                }
+
                 $cleanSku = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($p->sku ?: "PROD-{$p->id}"));
                 $fingerprint = $service->computeFingerprint($p);
 
@@ -358,7 +363,7 @@ class Product extends Model
                     ]
                 );
 
-                \App\Jobs\GenerateProductOfferSheetJob::dispatch($p->id, true);
+                \App\Jobs\GenerateProductOfferSheetJob::dispatch($p->id, true, $fingerprint);
             } catch (\Throwable $e) {
                 \Illuminate\Support\Facades\Log::warning("Failed to dispatch Offer Sheet regeneration for Product #{$productId}: " . $e->getMessage());
             }

@@ -208,6 +208,10 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         });
 
         Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
+            Route::post('/offer-sheets/rebuild-all', [ProductController::class, 'rebuildAllOfferSheets'])
+                ->middleware('permission:product.edit');
+            Route::post('/{id}/offer-sheet/regenerate', [ProductController::class, 'regenerateOfferSheet'])
+                ->middleware('permission:product.edit');
             Route::put('/reorder', [ProductController::class, 'reorder'])
                 ->middleware('permission:product.edit');
             Route::post('/reorder', [ProductController::class, 'reorder'])

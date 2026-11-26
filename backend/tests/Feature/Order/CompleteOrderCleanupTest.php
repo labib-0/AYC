@@ -397,4 +397,41 @@ class CompleteOrderCleanupTest extends TestCase
         $this->assertSame(0, $exitCode);
         $this->assertDatabaseCount('orders', 0);
     }
+
+    public function test_cleanup_removes_order_notifications_while_preserving_rfq_notifications(): void
+    {
+        DB::table('notifications')->insert([
+            [
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'type' => 'App\\Notifications\\OrderLifecycleNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $this->customer->id,
+                'data' => json_encode(['order_number' => 'AYN-TEST-001']),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'type' => 'App\\Notifications\\RfqCreatedNotification',
+                'notifiable_type' => User::class,
+                'notifiable_id' => $this->customer->id,
+                'data' => json_encode(['rfq_number' => 'RFQ-TEST-001']),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
+
+        $exitCode = $this->artisan('ayaan:cleanup-test-orders', [
+            '--execute' => true,
+            '--batch-id' => 'TEST_NOTIF_CLEANUP',
+        ])->run();
+
+        $this->assertSame(0, $exitCode);
+        $this->assertDatabaseMissing('notifications', [
+            'type' => 'App\\Notifications\\OrderLifecycleNotification',
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'type' => 'App\\Notifications\\RfqCreatedNotification',
+        ]);
+    }
 }

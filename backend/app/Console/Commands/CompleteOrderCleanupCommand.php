@@ -18,6 +18,7 @@ use App\Models\Quote;
 use App\Models\User;
 use App\Services\Cache\CatalogCacheService;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
@@ -35,6 +36,15 @@ class CompleteOrderCleanupCommand extends Command
                             {--batch-id= : Unique cleanup batch identifier}
                             {--dry-run : Simulate cleanup and inventory restoration without mutating database}
                             {--execute : Execute full inventory restoration and complete order cleanup}';
+
+    /**
+     * Console command aliases.
+     *
+     * @var array<int, string>
+     */
+    protected $aliases = [
+        'ayaan:cleanup-test-orders',
+    ];
 
     /**
      * The console command description.
@@ -59,6 +69,22 @@ class CompleteOrderCleanupCommand extends Command
         }
 
         $batchId = (string) ($this->option('batch-id') ?: 'CLEANUP_BATCH_' . date('Ymd_His') . '_' . substr(md5(uniqid('', true)), 0, 7));
+
+        $lock = Cache::lock('ayc_complete_order_cleanup_lock', 300);
+        if (!$lock->get()) {
+            $this->error('Another cleanup execution is already holding the exclusive lock. Aborting to prevent concurrent mutations.');
+            return self::FAILURE;
+        }
+
+        try {
+            return $this->executeCleanupPipeline($isDryRun, $isExecute, $batchId);
+        } finally {
+            optional($lock)->release();
+        }
+    }
+
+    protected function executeCleanupPipeline(bool $isDryRun, bool $isExecute, string $batchId): int
+    {
 
         $this->info('================================================================');
         $this->info('  AYAAN CLOTHING (AYC) — COMPLETE ORDER CLEANUP & INVENTORY RECONCILIATION');
@@ -94,6 +120,7 @@ class CompleteOrderCleanupCommand extends Command
             ['Order Status Events', $census['status_events']],
             ['Order Email Dispatches', $census['email_dispatches']],
             ['Order Idempotency Keys', $census['idempotency_keys']],
+            ['Order-Linked Notifications', $census['order_notifications']],
             ['Customer Accounts (Preserved)', $census['customers_total']],
             ['Administrator Accounts (Preserved)', $census['admins_total']],
             ['Product Catalog (Products Preserved)', $census['products_total']],
@@ -265,6 +292,17 @@ class CompleteOrderCleanupCommand extends Command
                 $this->line(" [✔] Deleted {$deletedOrders} operational orders");
             }
 
+            if (Schema::hasTable('notifications')) {
+                $deletedNotifications = DB::table('notifications')
+                    ->whereIn('type', [
+                        'App\\Notifications\\OrderLifecycleNotification',
+                        'App\\Notifications\\PaymentProofReceivedNotification',
+                        'App\\Notifications\\PaymentRejectedNotification',
+                    ])
+                    ->delete();
+                $this->line(" [✔] Deleted {$deletedNotifications} order-related notifications");
+            }
+
             // Step 5.5: Assert Invariants & Customer Account Integrity
             $this->line("\n[Step 4/4] Verifying Post-Cleanup System State & Invariants...");
             $postCensus = $this->gatherCensus();
@@ -276,6 +314,7 @@ class CompleteOrderCleanupCommand extends Command
                 ['Order Refunds', $census['refunds'], $postCensus['refunds'], '0'],
                 ['Status Events', $census['status_events'], $postCensus['status_events'], '0'],
                 ['Email Dispatches', $census['email_dispatches'], $postCensus['email_dispatches'], '0'],
+                ['Order Notifications', $census['order_notifications'], $postCensus['order_notifications'], '0'],
                 ['Customer Accounts', $census['customers_total'], $postCensus['customers_total'], (string) $census['customers_total']],
                 ['Admin Accounts', $census['admins_total'], $postCensus['admins_total'], (string) $census['admins_total']],
                 ['Product Catalog', $census['products_total'], $postCensus['products_total'], (string) $census['products_total']],
@@ -330,6 +369,13 @@ class CompleteOrderCleanupCommand extends Command
             'status_events'             => Schema::hasTable('order_status_events') ? DB::table('order_status_events')->count() : 0,
             'email_dispatches'          => Schema::hasTable('order_email_dispatches') ? DB::table('order_email_dispatches')->count() : 0,
             'idempotency_keys'          => Schema::hasTable('order_idempotency_keys') ? DB::table('order_idempotency_keys')->count() : 0,
+            'order_notifications'       => Schema::hasTable('notifications')
+                ? DB::table('notifications')->whereIn('type', [
+                    'App\\Notifications\\OrderLifecycleNotification',
+                    'App\\Notifications\\PaymentProofReceivedNotification',
+                    'App\\Notifications\\PaymentRejectedNotification',
+                ])->count()
+                : 0,
             'customers_total'           => DB::table('users')->where('role', User::ROLE_CUSTOMER)->count(),
             'admins_total'              => DB::table('users')->where('role', User::ROLE_ADMIN)->count(),
             'products_total'            => DB::table('products')->count(),
