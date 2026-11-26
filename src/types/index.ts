@@ -109,6 +109,28 @@ export interface Product {
   packageAllocations?: PackageAllocation[];
   shippingPackageProfiles?: ShippingPackageProfile[];
   shipping_package_profiles?: ShippingPackageProfile[];
+  shippingDoorToDoorDefaultUsd?: number | null;
+  shipping_door_to_door_default_usd?: number | null;
+  shippingFobDefaultUsd?: number | null;
+  shipping_fob_default_usd?: number | null;
+  shippingCountryRates?: ProductShippingCountryRate[];
+  shipping_country_rates?: ProductShippingCountryRate[];
+  isPackagingComplete?: boolean;
+  is_packaging_complete?: boolean;
+  shippingPricingComplete?: boolean;
+  shipping_pricing_complete?: boolean;
+  publishReadiness?: {
+    valid: boolean;
+    missing_fields: string[];
+    message: string;
+    summary?: Record<string, any>;
+  } | null;
+  publish_readiness?: {
+    valid: boolean;
+    missing_fields: string[];
+    message: string;
+    summary?: Record<string, any>;
+  } | null;
   unitWeightKg?: number | null;
   unit_weight_kg?: number | null;
   weightGrams?: number | null;
@@ -130,6 +152,16 @@ export interface Product {
   seo_description?: string;
   keywords?: string[];
   seo_keywords?: string[];
+}
+
+export interface ProductShippingCountryRate {
+  id?: string | number;
+  country_code: string;
+  country_name?: string;
+  door_to_door_price_usd?: number | null;
+  fob_price_usd?: number | null;
+  currency?: string;
+  is_active?: boolean;
 }
 
 export interface ShippingPackageProfile {

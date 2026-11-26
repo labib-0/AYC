@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Storage;
 
 class CommercialPdfArtifactService
 {
-    public const LAYOUT_VERSION = 'v14.0_weight_based_shipping_and_order_sheet_parity';
+    public const LAYOUT_VERSION = 'v15.0_per_piece_product_shipping_pricing';
 
     /**
      * Retrieve a cached commercial PDF artifact or render and persist it atomically.
@@ -267,6 +267,7 @@ class CommercialPdfArtifactService
             (float) $order->shipping_cost,
             $order->shipping_method ?? '',
             $order->shipping_delivery_mode ?? '',
+            $order->shipping_pricing_model ?? '',
             $order->shipping_rate_per_kg_usd !== null ? (string) (float) $order->shipping_rate_per_kg_usd : '',
             $order->shipping_weight_kg !== null ? (string) (float) $order->shipping_weight_kg : '',
             $order->shipping_included_in_payable ? '1' : '0',
@@ -344,6 +345,10 @@ class CommercialPdfArtifactService
                 (float) $it->line_total,
                 $it->unit_weight_kg !== null ? (string) (float) $it->unit_weight_kg : '',
                 $it->line_weight_kg !== null ? (string) (float) $it->line_weight_kg : '',
+                $it->shipping_method ?? '',
+                $it->shipping_country_code ?? '',
+                $it->shipping_rate_per_piece_usd !== null ? (string) (float) $it->shipping_rate_per_piece_usd : '',
+                $it->shipping_line_total_usd !== null ? (string) (float) $it->shipping_line_total_usd : '',
                 $it->product_name ?? '',
                 $it->sku ?? '',
                 $it->variant_title ?? '',
@@ -461,6 +466,10 @@ class CommercialPdfArtifactService
                 (float) $it->line_total,
                 $it->unit_weight_kg !== null ? (string) (float) $it->unit_weight_kg : '',
                 $it->line_weight_kg !== null ? (string) (float) $it->line_weight_kg : '',
+                $it->shipping_method ?? '',
+                $it->shipping_country_code ?? '',
+                $it->shipping_rate_per_piece_usd !== null ? (string) (float) $it->shipping_rate_per_piece_usd : '',
+                $it->shipping_line_total_usd !== null ? (string) (float) $it->shipping_line_total_usd : '',
                 $it->product_name ?? '',
                 $it->sku ?? '',
                 $it->variant_title ?? '',

@@ -31,7 +31,15 @@ Merchandise Subtotal: {{ $currency }} {{ number_format($order->subtotal, 2) }}
 Coupon Discount {{ $order->coupon_code ? "({$order->coupon_code})" : "" }}: -{{ $currency }} {{ number_format($order->discount_amount, 2) }}
 Net Merchandise Total: {{ $currency }} {{ number_format(max(0, $order->subtotal - $order->discount_amount), 2) }}
 @endif
-Shipping & Delivery:  @if((float)($order->shipping_cost ?? 0) > 0){{ $currency }} {{ number_format($order->shipping_cost, 2) }}@else Excluded (Arranged via WhatsApp / Email)@endif
+@php
+    $shipMethodSuffixText = '';
+    if ($order->shipping_pricing_model === 'per_piece_product') {
+        $shipMethodLabelText = $order->shipping_delivery_mode === 'fob' ? 'FOB' : 'Door-to-Door';
+        $shipCountryText = $order->shipping_country_code ? ' - ' . strtoupper($order->shipping_country_code) : '';
+        $shipMethodSuffixText = ' (' . $shipMethodLabelText . $shipCountryText . ')';
+    }
+@endphp
+Shipping & Delivery{{ $shipMethodSuffixText }}: @if($order->shipping_pricing_model === 'per_piece_product' || (float)($order->shipping_cost ?? 0) > 0){{ $currency }} {{ number_format($order->shipping_cost ?? 0, 2) }}@else Excluded (Arranged via WhatsApp / Email)@endif
 @if((float)($order->tax_amount ?? 0) > 0)
 @if($order->tax_rate !== null && (float)$order->tax_rate > 0)Tax ({{ number_format((float)$order->tax_rate, 2) }}%):@else Tax:@endif {{ $currency }} {{ number_format($order->tax_amount, 2) }}
 @endif

@@ -55,6 +55,7 @@ class EndToEndCanonicalLifecycleHardeningTest extends TestCase
 
         $this->product = Product::factory()->create([
             'name' => 'Premium Heavyweight Cotton T-Shirt',
+            'wholesale_price' => 20.00,
             'moq' => 10,
             'stock' => 200,
         ]);
@@ -99,6 +100,7 @@ class EndToEndCanonicalLifecycleHardeningTest extends TestCase
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'bank_transfer',
             'items' => [
                 [
@@ -146,7 +148,7 @@ class EndToEndCanonicalLifecycleHardeningTest extends TestCase
             'transaction_id' => 'SWIFT-BD-2026-9901',
             'payer_name' => 'Primary Buyer',
             'bank_name' => 'Pubali Bank Limited',
-            'payment_amount' => 1000.00,
+            'payment_amount' => 1050.00,
         ]);
 
         $resUpload->assertOk()

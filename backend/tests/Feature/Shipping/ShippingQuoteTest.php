@@ -35,6 +35,8 @@ class ShippingQuoteTest extends TestCase
             'moq' => 50,
             'stock' => 1000,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 3.10,
+            'shipping_fob_default_usd' => 1.05,
         ]);
 
         ProductVariant::create([
@@ -46,7 +48,7 @@ class ShippingQuoteTest extends TestCase
             'sku' => 'AYN-POLO-001-L',
         ]);
 
-        // Define Authoritative Physical Packaging Profile: 200 pcs = 4 cartons (60x40x30 cm), 88 kg gross
+        // Define Authoritative Physical Packaging Profile: 200 pcs = 4 cartons (60x40x30 cm), 88 kg gross (metadata only)
         ProductShippingPackageProfile::create([
             'product_id' => $this->product->id,
             'package_quantity' => 200,
@@ -64,26 +66,9 @@ class ShippingQuoteTest extends TestCase
         ]);
     }
 
-    public function test_shipping_quote_calculates_authoritative_packaging_and_calls_aramex_rate_calculator(): void
+    public function test_shipping_quote_calculates_authoritative_packaging_and_per_piece_rates_without_external_calls(): void
     {
-        Http::fake([
-            '*/Shipping/Service_1_0.svc/json/CalculateRate' => Http::response([
-                'HasErrors' => false,
-                'Notifications' => [],
-                'TotalAmount' => [
-                    'Value' => 620.00,
-                    'CurrencyCode' => 'USD',
-                ],
-                'RateDetails' => [
-                    'Amount' => 620.00,
-                    'CurrencyCode' => 'USD',
-                    'ChargeableWeight' => [
-                        'Value' => 88.0,
-                        'Unit' => 'KG',
-                    ],
-                ],
-            ], 200),
-        ]);
+        Http::fake();
 
         $payload = [
             'items' => [
@@ -103,6 +88,7 @@ class ShippingQuoteTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('success', true)
+            ->assertJsonPath('shipping_pricing_model', 'per_piece_product')
             ->assertJsonPath('currency', 'USD')
             ->assertJsonPath('shipment_specs.carton_count', 4);
 
@@ -110,72 +96,50 @@ class ShippingQuoteTest extends TestCase
         $this->assertEquals(88.0, (float) $response->json('shipment_specs.gross_weight'));
         $this->assertEquals(0.288, (float) $response->json('shipment_specs.cbm'));
 
+        // Zero outbound SOAP calls to legacy Aramex calculator
+        Http::assertNothingSent();
+
+        // 200 pcs * $3.10 = $620.00 Door-to-Door; 200 pcs * $1.05 = $210.00 FOB
         $quotes = $response->json('quotes');
         $this->assertCount(2, $quotes);
 
-        // 1. Aramex Express (Air)
-        $airQuote = $quotes[0];
-        $this->assertEquals('Aramex', $airQuote['carrier']);
-        $this->assertEquals('air', $airQuote['mode']);
-        $this->assertEquals(620.00, (float) $airQuote['amount']);
-        $this->assertEquals('USD', $airQuote['currency']);
-        $this->assertTrue($airQuote['is_available']);
+        $d2dQuote = $quotes[0];
+        $this->assertEquals('door_to_door', $d2dQuote['delivery_mode']);
+        $this->assertEquals(620.00, (float) $d2dQuote['amount']);
+        $this->assertEquals('USD', $d2dQuote['currency']);
+        $this->assertTrue($d2dQuote['is_available']);
 
-        // 2. Ocean Freight (Sea - Akij Logistics)
-        $seaQuote = $quotes[1];
-        $this->assertEquals('akij', $seaQuote['provider']);
-        $this->assertEquals('Akij Logistics', $seaQuote['carrier']);
-        $this->assertEquals('sea', $seaQuote['mode']);
-        $this->assertTrue((float) $seaQuote['amount'] > 0);
-        $this->assertEquals('USD', $seaQuote['currency']);
-        $this->assertTrue($seaQuote['is_available']);
+        $fobQuote = $quotes[1];
+        $this->assertEquals('fob', $fobQuote['delivery_mode']);
+        $this->assertEquals(210.00, (float) $fobQuote['amount']);
+        $this->assertEquals('USD', $fobQuote['currency']);
+        $this->assertTrue($fobQuote['is_available']);
     }
 
-    public function test_shipping_quote_handles_unserviceable_destination_safely(): void
+    public function test_shipping_quote_reports_unavailable_when_product_lacks_per_piece_rates(): void
     {
-        Http::fake([
-            '*/Shipping/Service_1_0.svc/json/CalculateRate' => Http::response([
-                'HasErrors' => true,
-                'Notifications' => [
-                    [
-                        'Code' => 'ERR_RATE',
-                        'Message' => 'Destination postal code is not currently serviced by Priority Express',
-                    ],
-                ],
-            ], 200),
+        $unconfigured = Product::create([
+            'name' => 'Draft Rate Polo',
+            'slug' => 'draft-rate-polo',
+            'sku' => 'AYN-DRAFT-01',
+            'wholesale_price' => 10.00,
+            'moq' => 10,
+            'stock' => 100,
+            'status' => 'published',
         ]);
 
-        $payload = [
-            'items' => [
-                [
-                    'product_id' => $this->product->id,
-                    'quantity' => 200,
-                ],
-            ],
+        $response = $this->postJson('/api/v1/shipping/quote', [
+            'items' => [['product_id' => $unconfigured->id, 'quantity' => 50]],
             'country_code' => 'US',
-            'city' => 'Remote Island',
-            'postal_code' => '99999',
-            'shipping_mode' => 'air',
-        ];
-
-        $response = $this->postJson('/api/v1/shipping/quote', $payload);
-
-        $response->assertStatus(200);
-        $quotes = $response->json('quotes');
-        $this->assertCount(1, $quotes);
-        $this->assertFalse($quotes[0]['is_available']);
-        $this->assertStringContainsString('not currently serviced', $quotes[0]['error_message']);
-    }
-
-    public function test_client_cannot_override_shipment_specs_with_tampered_values(): void
-    {
-        Http::fake([
-            '*/Shipping/Service_1_0.svc/json/CalculateRate' => Http::response([
-                'HasErrors' => false,
-                'TotalAmount' => ['Value' => 620.00, 'CurrencyCode' => 'USD'],
-            ], 200),
         ]);
 
+        $response->assertStatus(200)
+            ->assertJsonPath('modes.door_to_door.available', false)
+            ->assertJsonPath('modes.fob.available', false);
+    }
+
+    public function test_client_cannot_override_shipment_specs_or_rates_with_tampered_values(): void
+    {
         $tamperedPayload = [
             'items' => [
                 [
@@ -194,20 +158,16 @@ class ShippingQuoteTest extends TestCase
         $response = $this->postJson('/api/v1/shipping/quote', $tamperedPayload);
 
         $response->assertStatus(200)
-            ->assertJsonPath('shipment_specs.carton_count', 4);
+            ->assertJsonPath('shipment_specs.carton_count', 4)
+            ->assertJsonPath('modes.door_to_door.shipping_cost', 620);
 
         $this->assertEquals(88.0, (float) $response->json('shipment_specs.gross_weight'));
         $this->assertEquals(0.288, (float) $response->json('shipment_specs.cbm'));
     }
 
-    public function test_shipping_quote_is_cached_for_identical_queries(): void
+    public function test_shipping_quote_never_calls_external_carrier_api_across_repeated_queries(): void
     {
-        Http::fake([
-            '*/Shipping/Service_1_0.svc/json/CalculateRate' => Http::response([
-                'HasErrors' => false,
-                'TotalAmount' => ['Value' => 620.00, 'CurrencyCode' => 'USD'],
-            ], 200),
-        ]);
+        Http::fake();
 
         $payload = [
             'items' => [
@@ -221,16 +181,13 @@ class ShippingQuoteTest extends TestCase
             'postal_code' => '10001',
         ];
 
-        // First request
         $res1 = $this->postJson('/api/v1/shipping/quote', $payload);
-        $res1->assertStatus(200);
+        $res1->assertStatus(200)->assertJsonPath('modes.door_to_door.shipping_cost', 620);
 
-        // Second request (hits cache)
         $res2 = $this->postJson('/api/v1/shipping/quote', $payload);
-        $res2->assertStatus(200);
+        $res2->assertStatus(200)->assertJsonPath('modes.door_to_door.shipping_cost', 620);
 
-        // Only 1 outbound HTTP call made to Aramex
-        Http::assertSentCount(1);
+        Http::assertNothingSent();
     }
 
     public function test_shipping_quote_validates_input_fields(): void

@@ -3,7 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   calculateProductPackagingSummary,
-  calculateWeightBasedShipping,
+  calculatePerPieceOrderShipping,
+  resolveProductPerPieceShippingRate,
 } from "../src/lib/shipping-calculator";
 import { resolveStorefrontPricingTiers } from "../src/lib/product-pricing";
 
@@ -28,13 +29,12 @@ function run() {
   assert.ok(estJsx.includes("SHIPPING &amp; PRICE ESTIMATE"));
   assert.ok(!estSrc.includes("Estimated international shipping and price breakdown"));
 
-  // 2. Top 3 summary metrics: Package Volume | Gross Weight | Shipping Cost (never Shipping Rate /kg)
-  assert.ok(estSrc.includes("Package Volume"));
-  assert.ok(estSrc.includes("Gross Weight"));
-  assert.ok(estSrc.includes("Shipping Cost"));
-  assert.ok(estSrc.includes('testId: "pdp-estimated-shipping"'));
+  // 2. Physical packaging metadata bar & per-piece shipping breakdown (never /kg rate)
+  assert.ok(estJsx.includes("Shipment Specs:"));
   assert.ok(estJsx.includes('data-testid="pdp-packaging-summary"'));
-  assert.ok(estJsx.includes("data-testid={item.testId}"));
+  assert.ok(estJsx.includes('data-testid="pdp-estimated-shipping"'));
+  assert.ok(estJsx.includes('data-testid="pdp-shipping-rate-per-piece"'));
+  assert.ok(estJsx.includes('data-testid="pdp-shipping-country-select"'));
 
   assert.ok(!estSrc.includes("Shipping Rate"));
   assert.ok(!estSrc.includes("/kg"));
@@ -45,7 +45,8 @@ function run() {
 
   // 3. Per-piece breakdown exact labels & thin divider above Estimated Unit Price
   assert.ok(estJsx.includes("Product Price / Piece"));
-  assert.ok(estJsx.includes("Shipping / Piece"));
+  assert.ok(estJsx.includes("Door-to-Door Charge / Piece"));
+  assert.ok(estJsx.includes("FOB Charge / Piece"));
   assert.ok(estJsx.includes("Estimated Unit Price"));
   assert.ok(estJsx.includes("border-t border-border/50"));
   assert.ok(estJsx.includes('data-testid="pdp-estimated-price-per-piece"'));
@@ -67,11 +68,13 @@ function run() {
   assert.ok(!summarySrc.includes("font-extrabold"));
   assert.ok(!summarySrc.includes("font-black"));
 
-  // Bottom total reads strictly ESTIMATED TOTAL WITH SHIPPING + supporting caption
+  // Bottom total reads strictly ESTIMATED TOTAL WITH SHIPPING / ESTIMATED TOTAL WITH FOB
   assert.ok(estJsx.includes("ESTIMATED TOTAL WITH SHIPPING"));
+  assert.ok(estJsx.includes("ESTIMATED TOTAL WITH FOB"));
   assert.ok(estJsx.includes('"pdp-estimated-total-with-shipping"'));
   assert.ok(estJsx.includes('"pdp-estimated-fob-total"'));
-  assert.ok(estJsx.includes("Product subtotal + shipping cost"));
+  assert.ok(estJsx.includes("Product subtotal + Door-to-Door shipping"));
+  assert.ok(estJsx.includes("Product subtotal + FOB charge"));
   assert.ok(estJsx.includes('"pdp-estimated-total-caption"'));
   assert.ok(estJsx.includes("text-xl sm:text-2xl font-black font-mono text-primary"));
   // Standalone old ambiguous labels must be removed
@@ -80,26 +83,21 @@ function run() {
   assert.ok(!estSrc.includes("pdp-estimated-total-payable"));
   // Verify JSX contains no rendered "Payable" text
   assert.ok(!/payable/i.test(estJsx), "JSX must not render the word Payable");
-  // Verify no duplicate shipping fee computation inside component
-  assert.ok(estSrc.includes("Math.round((merchandiseSubtotal + shippingCost) * 100) / 100"));
+  // Verify per-piece total computation without weight multipliers
+  assert.ok(estSrc.includes("Math.round((merchandiseSubtotal + shippingTotal) * 100) / 100"));
 
-  // 5. Compact two-option shipping selector (DOOR TO DOOR | FOB) with no country dropdown or /kg rate exposure
+  // 5. Two-option shipping selector (DOOR TO DOOR | FOB) + Country Selector
   assert.ok(!estSrc.includes("International Shipping & Landed Cost Estimator"));
-  assert.ok(!estSrc.includes("pdp-destination-country"));
   assert.ok(estJsx.includes('role="radiogroup"'));
   assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-door-to-door"'));
   assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-fob"'));
   assert.ok(estJsx.includes("DOOR TO DOOR"));
   assert.ok(estJsx.includes("FOB"));
-  assert.ok(estJsx.includes("ESTIMATED FOB TOTAL"));
-  assert.ok(estJsx.includes("Product price only; freight arranged separately."));
+  assert.ok(!estSrc.includes("Freight arranged separately"));
   assert.ok(!pdpSrc.includes("ProductSelectedLogisticsRow"));
   assert.ok(pdpSrc.includes("<ProductShippingEstimator"));
 
   // Responsive layout & numeric alignment guards
-  assert.ok(estJsx.includes("grid-cols-1"));
-  assert.ok(estJsx.includes("sm:grid-cols-3"));
-  assert.ok(estJsx.includes("divide-y sm:divide-y-0 sm:divide-x"));
   assert.ok(estJsx.includes("min-w-0"));
   assert.ok(estJsx.includes("shrink-0"));
   assert.ok(summarySrc.includes("flex-wrap"));
@@ -123,13 +121,28 @@ function run() {
     "CheckoutModal must relabel Discuss Directly to FOB"
   );
 
-  // 7. Calculation consistency regressions using Product 252 full-stock specs
-  // Full stock profile: 967 pcs in 7 cartons, 16 kg gross per carton (112 kg total),
-  // 60x40x30 cm carton (0.072 m3 per carton).
+  // 7. Physical packaging & per-piece shipping regressions using Product 252 full-stock specs
   const sampleProduct = {
     id: 252,
+    name: "Girls Print Barrel Trousers",
     moq: 32,
     stock: 967,
+    shipping_door_to_door_default_usd: 2.50,
+    shipping_fob_default_usd: 0.75,
+    shipping_country_rates: [
+      {
+        country_code: "US",
+        door_to_door_price_usd: 2.10,
+        fob_price_usd: null,
+        is_active: true,
+      },
+      {
+        country_code: "DE",
+        door_to_door_price_usd: 2.25,
+        fob_price_usd: 0.55,
+        is_active: true,
+      },
+    ],
     shipping_package_profiles: [
       {
         is_active: true,
@@ -156,74 +169,48 @@ function run() {
   assert.ok((pkg200.grossWeightKg ?? 0) > (pkg64.grossWeightKg ?? 0));
   assert.ok((pkg200.totalCbm ?? 0) > (pkg32.totalCbm ?? 0));
 
-  const quote32 = calculateWeightBasedShipping(
+  // Global defaults apply when no country is selected or country has no override
+  const defaultDoor = resolveProductPerPieceShippingRate(sampleProduct, "door_to_door", null);
+  assert.equal(defaultDoor.available, true);
+  assert.equal(defaultDoor.rateUsd, 2.50);
+  assert.equal(defaultDoor.source, "product_default");
+
+  // US override only sets Door-to-Door -> FOB falls back to product FOB default ($0.75), NEVER cross-applied
+  const usDoor = resolveProductPerPieceShippingRate(sampleProduct, "door_to_door", "US");
+  assert.equal(usDoor.available, true);
+  assert.equal(usDoor.rateUsd, 2.10);
+  assert.equal(usDoor.source, "country_override");
+
+  const usFob = resolveProductPerPieceShippingRate(sampleProduct, "fob", "US");
+  assert.equal(usFob.available, true);
+  assert.equal(usFob.rateUsd, 0.75);
+  assert.equal(usFob.source, "product_default");
+
+  // Order total math at 32 pcs @ $2.00 + Door-to-Door DE ($2.25/pc) => $64 goods + $72 shipping = $136 total
+  const quoteDe32 = calculatePerPieceOrderShipping(
     [{ product: sampleProduct, quantity: 32, unitPrice: 2.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 64.0 }
+    "door_to_door",
+    "DE"
   );
-  assert.equal(quote32.isAvailable, true);
-  assert.equal(quote32.shippingCost, 44.48);
-  assert.equal(quote32.shippingPerPiece, 1.39);
-  assert.equal(quote32.effectiveUnitPriceWithShipping, 3.39);
-  assert.equal(quote32.totalPayable, 108.48);
+  assert.equal(quoteDe32.available, true);
+  assert.equal(quoteDe32.merchandiseSubtotal, 64.0);
+  assert.equal(quoteDe32.shippingCost, 72.0);
+  assert.equal(quoteDe32.totalPayable, 136.0);
 
-  const quote64 = calculateWeightBasedShipping(
-    [{ product: sampleProduct, quantity: 64, unitPrice: 2.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 128.0 }
-  );
-  assert.equal(quote64.isAvailable, true);
-  assert.ok((quote64.shippingCost ?? 0) > (quote32.shippingCost ?? 0));
-  assert.equal(
-    quote64.totalPayable,
-    Math.round((128 + (quote64.shippingCost ?? 0)) * 100) / 100
-  );
-
-  // Quantity jump to 200 pcs + tier price adjustment ($1.75) updates unit & total while keeping shippingCost proportional solely to weight
-  const quote200 = calculateWeightBasedShipping(
-    [{ product: sampleProduct, quantity: 200, unitPrice: 1.75 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 350.0 }
-  );
-  assert.equal(quote200.isAvailable, true);
-  assert.ok((quote200.shippingCost ?? 0) > (quote64.shippingCost ?? 0));
-  assert.equal(
-    quote200.totalPayable,
-    Math.round((350 + (quote200.shippingCost ?? 0)) * 100) / 100
-  );
-  assert.equal(
-    quote200.effectiveUnitPriceWithShipping,
-    Math.round((quote200.totalPayable / 200) * 100) / 100
-  );
-
-  // Admin rate update ($12 -> $15/kg) recalculates shipping without changing merchandise subtotal
-  const quoteRate15 = calculateWeightBasedShipping(
+  // FOB is also a priced per-piece option (DE override $0.55 * 32 = $17.60 -> $81.60 total)
+  const fobDe32 = calculatePerPieceOrderShipping(
     [{ product: sampleProduct, quantity: 32, unitPrice: 2.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 15, enabled: true, merchandiseSubtotal: 64.0 }
+    "fob",
+    "DE"
   );
-  assert.equal(quoteRate15.isAvailable, true);
-  assert.ok((quoteRate15.shippingCost ?? 0) > (quote32.shippingCost ?? 0));
-  assert.equal(
-    quoteRate15.totalPayable,
-    Math.round((64 + (quoteRate15.shippingCost ?? 0)) * 100) / 100
-  );
+  assert.equal(fobDe32.available, true);
+  assert.equal(fobDe32.shippingCost, 17.60);
+  assert.equal(fobDe32.totalPayable, 81.60);
 
-  // Missing weight & disabled weight shipping never fabricate $0 shipping cost
-  const missingWeightQuote = calculateWeightBasedShipping(
-    [{ product: { id: 999, moq: 32 }, quantity: 32, unitPrice: 2.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 64.0 }
-  );
-  assert.equal(missingWeightQuote.isAvailable, false);
-  assert.equal(missingWeightQuote.hasMissingWeights, true);
-  assert.equal(missingWeightQuote.shippingCost, null);
-  assert.equal(missingWeightQuote.shippingPerPiece, null);
-  assert.equal(missingWeightQuote.totalPayable, null);
-
-  const disabledQuote = calculateWeightBasedShipping(
-    [{ product: sampleProduct, quantity: 32, unitPrice: 2.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: false, merchandiseSubtotal: 64.0 }
-  );
-  assert.equal(disabledQuote.isAvailable, false);
-  assert.equal(disabledQuote.shippingCost, null);
-  assert.equal(disabledQuote.shippingPerPiece, null);
-  assert.equal(disabledQuote.totalPayable, null);
+  // Unconfigured product never fabricates $12 or $0
+  const unconfigured = resolveProductPerPieceShippingRate({ id: 999, name: "Draft Product" }, "door_to_door", "US");
+  assert.equal(unconfigured.available, false);
+  assert.equal(unconfigured.rateUsd, null);
 
   // Storefront tier resolution continues hiding unconfigured Bulk tier
   const tierVisibility = resolveStorefrontPricingTiers({
@@ -238,14 +225,14 @@ function run() {
   assert.equal(tierVisibility.bulkVisible, false);
   assert.equal(tierVisibility.fullStockVisible, true);
 
-  // 8. Exact AYC-175 fixture (100 pcs @ $1.00, 1 carton 60x40x30cm = 0.072m3, 22 kg gross @ $12/kg)
+  // 8. Exact AYC-175 physical specs + product-specific per-piece shipping parity
   const ayc175 = {
     id: 275,
     sku: "AYC-175",
     name: "G.Q.C Men's Solid Short Sleeve T-Shirt",
     moq: 100,
-    unit_weight_kg: null,
-    weight_grams: null,
+    shipping_door_to_door_default_usd: 1.85,
+    shipping_fob_default_usd: 0.45,
     shipping_package_profiles: [
       {
         is_active: true,
@@ -265,27 +252,25 @@ function run() {
   assert.equal(ayc175Pkg.totalCbm, 0.072);
   assert.equal(ayc175Pkg.grossWeightKg, 22);
 
-  const ayc175Door = calculateWeightBasedShipping(
+  const ayc175Door = calculatePerPieceOrderShipping(
     [{ product: ayc175, quantity: 100, unitPrice: 1.0 }],
-    { deliveryMode: "door_to_door", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 100 }
+    "door_to_door",
+    "US"
   );
-  assert.equal(ayc175Door.totalWeightKg, 22);
-  assert.equal(ayc175Door.shippingCost, 264);
-  assert.equal(ayc175Door.shippingPerPiece, 2.64);
-  assert.equal(ayc175Door.effectiveUnitPriceWithShipping, 3.64);
-  assert.equal(ayc175Door.totalPayable, 364);
+  assert.equal(ayc175Door.available, true);
+  assert.equal(ayc175Door.shippingCost, 185);
+  assert.equal(ayc175Door.totalPayable, 285);
 
-  const ayc175Fob = calculateWeightBasedShipping(
+  const ayc175Fob = calculatePerPieceOrderShipping(
     [{ product: ayc175, quantity: 100, unitPrice: 1.0 }],
-    { deliveryMode: "fob", ratePerKgUsd: 12, enabled: true, merchandiseSubtotal: 100 }
+    "fob",
+    "US"
   );
-  assert.equal(ayc175Fob.isAvailable, true);
-  assert.equal(ayc175Fob.shippingCost, 0);
-  assert.equal(ayc175Fob.shippingPerPiece, 0);
-  assert.equal(ayc175Fob.effectiveUnitPriceWithShipping, 1);
-  assert.equal(ayc175Fob.totalPayable, 100);
+  assert.equal(ayc175Fob.available, true);
+  assert.equal(ayc175Fob.shippingCost, 45);
+  assert.equal(ayc175Fob.totalPayable, 145);
 
-  console.log("PASS: ProductShippingEstimator final refinement, calculations, and boundaries verified");
+  console.log("PASS: ProductShippingEstimator per-piece pricing, country overrides, and boundaries verified");
 }
 
 run();

@@ -166,6 +166,26 @@ export interface B2BProductInput {
   package_allocations?: import("./index").PackageAllocation[];
   shippingPackageProfiles?: import("./index").ShippingPackageProfile[];
   shipping_package_profiles?: import("./index").ShippingPackageProfile[];
+  shippingDoorToDoorDefaultUsd?: number | null;
+  shipping_door_to_door_default_usd?: number | null;
+  shippingFobDefaultUsd?: number | null;
+  shipping_fob_default_usd?: number | null;
+  shippingCountryRates?: import("./index").ProductShippingCountryRate[];
+  shipping_country_rates?: import("./index").ProductShippingCountryRate[];
+  shippingPricingComplete?: boolean;
+  shipping_pricing_complete?: boolean;
+  publishReadiness?: {
+    valid: boolean;
+    missing_fields: string[];
+    message: string;
+    summary?: Record<string, any>;
+  } | null;
+  publish_readiness?: {
+    valid: boolean;
+    missing_fields: string[];
+    message: string;
+    summary?: Record<string, any>;
+  } | null;
   unitWeightKg?: number | null;
   unit_weight_kg?: number | null;
   weightGrams?: number | null;
@@ -180,15 +200,25 @@ export interface B2BProductInput {
     has_weight?: boolean;
     has_carton_count?: boolean;
     has_dimensions?: boolean;
+    has_shipping_pricing?: boolean;
+    has_door_to_door_default?: boolean;
+    has_fob_default?: boolean;
     carton_count?: number | null;
     unit_weight_kg?: number | null;
+    shipping_door_to_door_default_usd?: number | null;
+    shipping_fob_default_usd?: number | null;
   } | null;
   packaging_summary?: {
     has_weight?: boolean;
     has_carton_count?: boolean;
     has_dimensions?: boolean;
+    has_shipping_pricing?: boolean;
+    has_door_to_door_default?: boolean;
+    has_fob_default?: boolean;
     carton_count?: number | null;
     unit_weight_kg?: number | null;
+    shipping_door_to_door_default_usd?: number | null;
+    shipping_fob_default_usd?: number | null;
   } | null;
   isPackageAssortment?: boolean;
   fullStockQuantity?: number;

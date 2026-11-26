@@ -21,17 +21,20 @@ import {
 import { useCart, CartItem, getCartItemKey } from "@/lib/CartContext";
 import { useRfq } from "@/lib/RfqContext";
 import { useAuth } from "@/lib/AuthContext";
-import { useSiteSettings } from "@/lib/SiteSettingsContext";
-import { shippingService, type ShippingSettings } from "@/services/shipping.service";
 import {
-  calculateWeightBasedShipping,
-  DEFAULT_SHIPPING_RATE_PER_KG_USD,
+  analyzeCartShippingReconciliation,
+  calculatePerPieceOrderShipping,
+  resolveProductPerPieceShippingRate,
+  type CustomerPerPieceShippingMethod,
 } from "@/lib/shipping-calculator";
 import {
+  getPreferredShippingCountryCode,
   getPreferredShippingMode,
+  setPreferredShippingCountryCode,
   setPreferredShippingMode,
   type CustomerShippingMode,
 } from "@/lib/checkout/checkout-draft";
+import { ISO_COUNTRIES } from "@/lib/data/countries";
 import { formatPrice } from "@/lib/formatters";
 import CheckoutModal from "@/components/cart/CheckoutModal";
 import CartQuantityInput from "@/components/cart/CartQuantityInput";
@@ -56,54 +59,61 @@ export default function CartPage() {
   } = useCart();
   const { addToRfq } = useRfq();
   const { user } = useAuth();
-  const { settings: siteSettings } = useSiteSettings();
   const router = useRouter();
-  const [liveShippingSettings, setLiveShippingSettings] = useState<ShippingSettings | null>(null);
-  const [preferredMode, setPreferredMode] = useState<CustomerShippingMode>(() =>
-    getPreferredShippingMode()
+  const activeCartLines = useMemo(
+    () => (selectedItems.length > 0 ? selectedItems : items),
+    [selectedItems, items]
+  );
+  const cartReconciliation = useMemo(
+    () => analyzeCartShippingReconciliation(activeCartLines),
+    [activeCartLines]
   );
 
-  const handleSelectCartShippingMode = (mode: CustomerShippingMode) => {
+  const [preferredMode, setPreferredMode] = useState<CustomerShippingMode>(() =>
+    cartReconciliation.preselectedMethod ?? getPreferredShippingMode()
+  );
+  const [preferredCountryCode, setPreferredCountryCode] = useState<string>(() =>
+    cartReconciliation.preselectedCountryCode ?? getPreferredShippingCountryCode() ?? ""
+  );
+
+  // Sync consolidated view when uniform Case A is detected cleanly
+  useEffect(() => {
+    if (cartReconciliation.status === "uniform") {
+      if (cartReconciliation.preselectedMethod) {
+        setPreferredMode(cartReconciliation.preselectedMethod);
+      }
+      if (cartReconciliation.preselectedCountryCode) {
+        setPreferredCountryCode(cartReconciliation.preselectedCountryCode);
+      }
+    }
+  }, [cartReconciliation]);
+
+  const handleSelectCartShippingMode = (mode: CustomerPerPieceShippingMethod) => {
     setPreferredMode(mode);
     setPreferredShippingMode(mode);
   };
 
-  useEffect(() => {
-    let active = true;
-    shippingService
-      .getSettings()
-      .then((res) => {
-        if (active) setLiveShippingSettings(res);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
+  const handleSelectCartCountry = (code: string) => {
+    const clean = code ? code.trim().toUpperCase() : "";
+    setPreferredCountryCode(clean);
+    setPreferredShippingCountryCode(clean || null);
+  };
 
   const selectedShippingEstimate = useMemo(() => {
-    const activeLines = (selectedItems.length > 0 ? selectedItems : items).map((it) => ({
+    const activeLines = activeCartLines.map((it) => ({
       product: it.product,
       quantity: it.quantity,
       unitPrice: it.unitPrice ?? it.product.price ?? 0,
     }));
-    const rate = Number(
-      liveShippingSettings?.shipping_rate_per_kg_usd ??
-        siteSettings?.shipping?.rate_per_kg_usd ??
-        DEFAULT_SHIPPING_RATE_PER_KG_USD
+    return calculatePerPieceOrderShipping(
+      activeLines,
+      preferredMode,
+      preferredCountryCode || null,
+      {
+        merchandiseSubtotal: selectedSubtotal,
+      }
     );
-    const enabled =
-      liveShippingSettings !== null
-        ? liveShippingSettings.weight_shipping_enabled !== false
-        : siteSettings?.shipping?.weight_shipping_enabled !== false;
-
-    return calculateWeightBasedShipping(activeLines, {
-      deliveryMode: preferredMode,
-      ratePerKgUsd: rate,
-      enabled,
-      merchandiseSubtotal: selectedSubtotal,
-    });
-  }, [selectedItems, items, preferredMode, liveShippingSettings, siteSettings?.shipping, selectedSubtotal]);
+  }, [activeCartLines, preferredMode, preferredCountryCode, selectedSubtotal]);
 
   // Close the slide-over drawer when on dedicated cart page
   useEffect(() => {
@@ -539,6 +549,27 @@ export default function CartPage() {
                                   </span>
                                 )}
                               </div>
+                              {(() => {
+                                const itemMethod = item.shippingMethod ?? item.shipping_method ?? null;
+                                const itemCountry = item.shippingCountryCode ?? item.shipping_country_code ?? null;
+                                const resolvedPreview = itemMethod
+                                  ? resolveProductPerPieceShippingRate(item.product, itemMethod, itemCountry)
+                                  : null;
+                                const ratePerPc = item.appliedShippingRateUsd ?? resolvedPreview?.rateUsd ?? null;
+                                return (
+                                  <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[10.5px]">
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary/70 border border-border/70 font-mono text-foreground/85">
+                                      {itemMethod === "fob"
+                                        ? "FOB"
+                                        : itemMethod === "door_to_door"
+                                        ? "Door to Door"
+                                        : "Shipping Unset"}
+                                      {itemCountry ? ` · ${itemCountry}` : ""}
+                                      {ratePerPc !== null ? ` ($${Number(ratePerPc).toFixed(2)}/pc)` : ""}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                             </div>
                           </div>
 
@@ -627,11 +658,9 @@ export default function CartPage() {
                     </span>
                   </div>
                   <div className="flex justify-between text-muted-foreground font-medium">
-                    <span>Shipment Weight</span>
+                    <span>Merchandise Subtotal</span>
                     <span className="font-semibold text-foreground tabular-nums">
-                      {selectedShippingEstimate.totalWeightKg !== null
-                        ? `${Number(selectedShippingEstimate.totalWeightKg.toFixed(4)).toLocaleString()} kg`
-                        : "Missing product weight"}
+                      {formatPrice(selectedSubtotal)}
                     </span>
                   </div>
                   <div className="pt-1 space-y-1.5">
@@ -671,58 +700,85 @@ export default function CartPage() {
                       </button>
                     </div>
                   </div>
-                  {preferredMode === "door_to_door" ? (
-                    <>
-                      <div className="flex justify-between items-start text-muted-foreground font-medium gap-2">
-                        <div>
-                          <span>Door-to-Door Shipping</span>
-                          <span className="block text-[10px] text-muted-foreground/80">
-                            Freight included (or switch to FOB)
-                          </span>
-                        </div>
-                        <span className="font-semibold text-foreground tabular-nums text-right">
-                          {selectedShippingEstimate.isAvailable && selectedShippingEstimate.shippingCost !== null
-                            ? formatPrice(selectedShippingEstimate.shippingCost)
-                            : "Select FOB"}
-                        </span>
-                      </div>
 
-                      {selectedShippingEstimate.hasMissingWeights && selectedItems.length > 0 && (
-                        <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] leading-snug">
-                          Door-to-Door weight missing for:{" "}
-                          <strong>
-                            {selectedShippingEstimate.missingWeightProducts.map((m) => m.productName).join(", ")}
-                          </strong>
-                          . Choose FOB at checkout.
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <div className="flex justify-between items-start text-muted-foreground font-medium gap-2">
-                      <div>
-                        <span>Shipping Mode</span>
-                        <span className="block text-[10px] text-muted-foreground/80">
-                          Product price only; freight arranged separately
-                        </span>
-                      </div>
-                      <span className="font-semibold text-foreground text-right">
-                        FOB
-                      </span>
+                  {/* Consolidated Country Preview Selector */}
+                  <div className="space-y-1">
+                    <label
+                      htmlFor="cart-shipping-country"
+                      className="text-[11px] font-medium text-muted-foreground block"
+                    >
+                      Destination Country Preview
+                    </label>
+                    <select
+                      id="cart-shipping-country"
+                      value={preferredCountryCode}
+                      onChange={(e) => handleSelectCartCountry(e.target.value)}
+                      className="w-full h-9 px-2.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+                    >
+                      <option value="">All Countries (Product Default Rate)</option>
+                      {ISO_COUNTRIES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.name} ({c.code})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {cartReconciliation.status === "conflict" && (
+                    <div
+                      data-testid="cart-shipping-conflict-notice"
+                      className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] leading-snug"
+                    >
+                      {cartReconciliation.reason}
                     </div>
                   )}
 
+                  {cartReconciliation.status === "incomplete" && activeCartLines.length > 0 && (
+                    <div
+                      data-testid="cart-shipping-incomplete-notice"
+                      className="p-2.5 rounded-lg bg-secondary/60 border border-border text-muted-foreground text-[11px] leading-snug"
+                    >
+                      Final order shipping &amp; destination country will be confirmed at Checkout.
+                    </div>
+                  )}
+
+                  <div className="flex justify-between items-start text-muted-foreground font-medium gap-2">
+                    <div>
+                      <span>
+                        {preferredMode === "door_to_door"
+                          ? "Door-to-Door Shipping"
+                          : "FOB Shipping"}
+                        {preferredCountryCode ? ` (${preferredCountryCode})` : " (Default Rate)"}
+                      </span>
+                      <span className="block text-[10px] text-muted-foreground/80">
+                        Per-product USD/piece rate applied
+                      </span>
+                    </div>
+                    <span className="font-semibold text-foreground tabular-nums text-right">
+                      {selectedShippingEstimate.available && selectedShippingEstimate.shippingCost !== null
+                        ? formatPrice(selectedShippingEstimate.shippingCost)
+                        : "Pending"}
+                    </span>
+                  </div>
+
+                  {!selectedShippingEstimate.available &&
+                    selectedShippingEstimate.missingProducts.length > 0 &&
+                    selectedItems.length > 0 && (
+                      <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] leading-snug">
+                        Shipping price missing for:{" "}
+                        <strong>
+                          {selectedShippingEstimate.missingProducts.map((m) => m.productName).join(", ")}
+                        </strong>
+                        .
+                      </div>
+                    )}
+
                   <div className="pt-3 border-t border-border flex justify-between items-baseline">
                     <span className="font-bold uppercase tracking-wider text-foreground text-sm">
-                      {preferredMode === "fob"
-                        ? "Estimated FOB Total"
-                        : selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
-                        ? "Est. Total (Door-to-Door)"
-                        : "Estimated Subtotal"}
+                      {preferredMode === "fob" ? "Est. Total (with FOB)" : "Est. Total (Door-to-Door)"}
                     </span>
                     <span className="text-lg sm:text-xl font-bold text-foreground tabular-nums">
-                      {preferredMode === "fob"
-                        ? formatPrice(selectedSubtotal)
-                        : selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
+                      {selectedShippingEstimate.available && selectedShippingEstimate.totalPayable !== null
                         ? formatPrice(selectedShippingEstimate.totalPayable)
                         : formatPrice(selectedSubtotal)}
                     </span>

@@ -104,6 +104,8 @@ class OrderResource extends JsonResource
             'shipping_country_name' => \App\Services\Documents\DocumentHelper::resolveCountryName($this->shipping_country_code),
             'shipping_method' => $this->shipping_method,
             'shipping_delivery_mode' => $this->shipping_delivery_mode,
+            'shipping_pricing_model' => $this->shipping_pricing_model,
+            'is_per_piece_shipping' => $this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL,
             'shipping_rate_per_kg_usd' => $this->shipping_rate_per_kg_usd !== null ? (float) $this->shipping_rate_per_kg_usd : null,
             'shipping_weight_kg' => $this->shipping_weight_kg !== null ? (float) $this->shipping_weight_kg : null,
             'shipping_included_in_payable' => (bool) ($this->shipping_included_in_payable ?? false),

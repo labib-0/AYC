@@ -51,7 +51,8 @@ class CommercialInvoiceService
         $hasPaymentLedger = $order->payments && $order->payments->isNotEmpty();
 
         $collectibleTarget = $collectibleTotal ?? $totalPayable;
-        $includeShippingInPayable = (bool) ($order->shipping_included_in_payable ?? false);
+        $includeShippingInPayable = ($order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL)
+            || (bool) ($order->shipping_included_in_payable ?? false);
         // Door-to-Door checkout includes shipping in customer collectible total: NEVER fabricate a phantom settled shipping credit.
         $shippingSettled = $includeShippingInPayable
             ? 0.00
@@ -259,6 +260,10 @@ class CommercialInvoiceService
                 'quantity' => (int) $item->quantity,
                 'unit_price' => (float) $item->unit_price,
                 'line_total' => (float) $item->line_total,
+                'shipping_method' => $item->shipping_method ?? $order->shipping_delivery_mode,
+                'shipping_country_code' => $item->shipping_country_code ?? $order->shipping_country_code,
+                'shipping_rate_per_piece_usd' => $item->shipping_rate_per_piece_usd !== null ? (float) $item->shipping_rate_per_piece_usd : null,
+                'shipping_line_total_usd' => $item->shipping_line_total_usd !== null ? (float) $item->shipping_line_total_usd : null,
                 'size' => $item->size,
                 'color' => $item->color,
                 'package_breakdown' => $item->package_breakdown,
@@ -310,7 +315,9 @@ class CommercialInvoiceService
         return [
             'id' => "doc_COMMERCIAL_INVOICE_{$order->id}",
             'docNumber' => $invNumber,
+            'doc_number' => $invNumber,
             'docType' => 'COMMERCIAL_INVOICE',
+            'doc_type' => 'COMMERCIAL_INVOICE',
             'title' => 'COMMERCIAL INVOICE',
             'date' => date('Y-m-d', strtotime($order->created_at ?: now())),
             'validUntil' => date('Y-m-d', strtotime('+30 days', strtotime($order->created_at ?: now()))),
@@ -346,13 +353,20 @@ class CommercialInvoiceService
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_fee' => $shipping,
-                'shipping_fee_formatted' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
-                'shipping_display' => $shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded'),
+                'shipping_pricing_model' => $order->shipping_pricing_model,
+                'shipping_country_code' => $order->shipping_country_code,
+                'shipping_country_name' => DocumentHelper::resolveCountryName($order->shipping_country_code),
+                'shipping_fee_formatted' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+                    ? sprintf('%s%.2f', $currPrefix, $shipping)
+                    : ($shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded')),
+                'shipping_display' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+                    ? sprintf('%s%.2f', $currPrefix, $shipping)
+                    : ($shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded')),
                 'shipping_delivery_mode' => $order->shipping_delivery_mode,
-                'shipping_rate_per_kg_usd' => $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null,
+                'shipping_rate_per_kg_usd' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL ? null : ($order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null),
                 'shipping_weight_kg' => $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight,
-                'shipping_included_in_payable' => (bool) ($order->shipping_included_in_payable ?? false),
-                'is_shipping_excluded' => $shipping <= 0,
+                'shipping_included_in_payable' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL ? true : (bool) ($order->shipping_included_in_payable ?? false),
+                'is_shipping_excluded' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL ? false : ($shipping <= 0),
                 'tax_rate' => $taxRate,
                 'tax_label' => $taxLabel,
                 'tax_amount' => $taxAmount,
@@ -644,7 +658,9 @@ class CommercialInvoiceService
         return [
             'id' => "doc_COMMERCIAL_INVOICE_QT_{$quotation->id}",
             'docNumber' => $invNumber,
+            'doc_number' => $invNumber,
             'docType' => 'COMMERCIAL_INVOICE',
+            'doc_type' => 'COMMERCIAL_INVOICE',
             'title' => 'COMMERCIAL INVOICE',
             'date' => date('Y-m-d', strtotime($quotation->created_at ?: now())),
             'validUntil' => $quotation->valid_until ? $quotation->valid_until->format('Y-m-d') : date('Y-m-d', strtotime('+30 days')),

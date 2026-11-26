@@ -254,27 +254,17 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
             </div>
             <div className="min-w-0">
               <h3 className="text-sm font-bold text-foreground">
-                Weight-Based Shipping Rate (Door-to-Door USD/kg)
+                Legacy Weight-Based Shipping Rate (Historical Reference Only)
               </h3>
               <p className="text-xs text-muted-foreground">
-                Configure the authoritative global per-kilogram air freight rate applied to Door-to-Door wholesale orders.
+                Global $/kg weight-based calculation is superseded by product-specific per-piece Door-to-Door and FOB pricing. Retained only for historical order reference.
               </p>
             </div>
           </div>
           <span
-            className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border self-start sm:self-auto shrink-0 ${
-              weightShippingEnabled
-                ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
-                : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
-            }`}
+            className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full border self-start sm:self-auto shrink-0 bg-secondary text-muted-foreground border-border"
           >
-            <span>
-              {loadingShippingSettings
-                ? "Loading..."
-                : weightShippingEnabled
-                ? `Active · $${Number(ratePerKgUsd || 0).toFixed(2)}/kg`
-                : "Door-to-Door Disabled"}
-            </span>
+            <span>Legacy Reference</span>
           </span>
         </div>
 

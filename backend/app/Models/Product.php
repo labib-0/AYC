@@ -91,6 +91,8 @@ class Product extends Model
         'video_url',
         'weight_grams',
         'unit_weight_kg',
+        'shipping_door_to_door_default_usd',
+        'shipping_fob_default_usd',
         'is_demo',
         'seo_title',
         'seo_description',
@@ -128,6 +130,8 @@ class Product extends Model
         'estimated_delivery_date' => 'date',
         'weight_grams' => 'integer',
         'unit_weight_kg' => 'decimal:6',
+        'shipping_door_to_door_default_usd' => 'decimal:2',
+        'shipping_fob_default_usd' => 'decimal:2',
         'is_demo' => 'boolean',
         'keywords' => 'array',
         'previous_slugs' => 'array',
@@ -460,6 +464,11 @@ class Product extends Model
     public function shippingPackageProfiles(): HasMany
     {
         return $this->hasMany(ProductShippingPackageProfile::class)->orderBy('package_quantity', 'asc');
+    }
+
+    public function shippingCountryRates(): HasMany
+    {
+        return $this->hasMany(ProductShippingCountryRate::class)->orderBy('country_code', 'asc');
     }
 
     /**

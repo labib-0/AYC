@@ -332,6 +332,8 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'wholesale_price' => 30.00,
             'moq' => 5,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
         ]);
 
         ProductVariant::create([
@@ -353,7 +355,8 @@ class WholesalePricingAndOrderManagementTest extends TestCase
                     'quantity' => 10,
                 ],
             ],
-            'shipping_method' => 'discuss_directly',
+            'shipping_delivery_mode' => 'fob',
+            'shipping_country_code' => 'US',
         ]);
 
         $response->assertStatus(200)
@@ -387,6 +390,8 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'cost_price' => 28.00,
             'moq' => 5,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
         ]);
 
         $variant = ProductVariant::create([
@@ -420,7 +425,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
-            'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
         ]);
 
@@ -451,6 +456,8 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'cost_price' => 30.00,
             'moq' => 5,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
         ]);
 
         $variant = ProductVariant::create([
@@ -483,6 +490,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
         ]);
         $orderRes->assertStatus(201);
@@ -570,6 +578,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
         ]);
 
@@ -597,6 +606,8 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'wholesale_price' => 50.00,
             'moq' => 5,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
         ]);
 
         $variant = ProductVariant::create([
@@ -623,6 +634,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card', // paid order so inventory is decremented and can be restored upon cancellation
         ]);
         $orderRes->assertStatus(201);
@@ -659,6 +671,8 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'wholesale_price' => 40.00,
             'moq' => 1,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
         ]);
 
         ProductVariant::create([
@@ -677,6 +691,7 @@ class WholesalePricingAndOrderManagementTest extends TestCase
             'shipping_city' => 'Springfield',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
         ]);
         $orderRes->assertStatus(201);

@@ -63,6 +63,8 @@ class OrderShippingSnapshotTest extends TestCase
             'bulk_threshold' => 100,
             'bulk_price' => 8.50,
             'full_stock_price' => 7.00,
+            'shipping_door_to_door_default_usd' => 2.40,
+            'shipping_fob_default_usd' => 0.90,
         ]);
 
         ProductVariant::create([

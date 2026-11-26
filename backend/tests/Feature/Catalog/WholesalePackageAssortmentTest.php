@@ -70,6 +70,8 @@ class WholesalePackageAssortmentTest extends TestCase
             'cost_price' => 12.00,
             'moq' => 10,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
             'color_name' => 'Assorted',
             'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
@@ -231,6 +233,7 @@ class WholesalePackageAssortmentTest extends TestCase
             'shipping_region' => 'NJ',
             'shipping_postal_code' => '07102',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'net_30',
         ];
 

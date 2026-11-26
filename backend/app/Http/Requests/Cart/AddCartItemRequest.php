@@ -27,6 +27,12 @@ class AddCartItemRequest extends FormRequest
             'variant_id' => ['nullable', 'exists:product_variants,id'],
             'size' => ['nullable', 'string', 'max:50'],
             'quantity' => ['required', 'integer', 'min:1'],
+            'shipping_method' => ['nullable', 'string', 'max:32'],
+            'shippingMethod' => ['nullable', 'string', 'max:32'],
+            'shipping_country_code' => ['nullable', 'string', 'max:10'],
+            'shippingCountryCode' => ['nullable', 'string', 'max:10'],
+            'country_code' => ['nullable', 'string', 'max:10'],
+            'countryCode' => ['nullable', 'string', 'max:10'],
         ];
     }
 }

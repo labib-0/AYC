@@ -6,6 +6,10 @@ import { cartService, CartItemData, CartStockViolation } from "@/services/cart.s
 import { useAuth } from "./AuthContext";
 import { trackAddToCartConversion } from "@/lib/analytics/google-ads";
 import { trackMetaAddToCart } from "@/lib/analytics/meta-pixel";
+import {
+  analyzeCartShippingReconciliation,
+  type CartShippingReconciliationSummary,
+} from "@/lib/shipping-calculator";
 
 export interface CartItem {
   id?: string;
@@ -15,6 +19,13 @@ export interface CartItem {
   quantity: number;
   pricingMode?: string;
   pricing_mode?: string;
+  shippingMethod?: string | null;
+  shipping_method?: string | null;
+  shippingCountryCode?: string | null;
+  shipping_country_code?: string | null;
+  shippingCountryName?: string | null;
+  appliedShippingRateUsd?: number | null;
+  appliedShippingLineTotalUsd?: number | null;
   unitPrice?: number;
   lineTotal?: number;
   packageBreakdown?: import("@/types").PackageBreakdown[];
@@ -26,7 +37,9 @@ export const CART_DESELECTED_STORAGE_KEY = "ayc_cart_deselected_keys";
  * Canonical helper to reliably identify cart items across views.
  */
 export function getCartItemKey(item: CartItem): string {
-  return item.id || `${item.product.id}-${item.size || "default"}`;
+  const m = item.shippingMethod ?? item.shipping_method ?? "none";
+  const c = item.shippingCountryCode ?? item.shipping_country_code ?? "none";
+  return item.id || `${item.product.id}-${item.size || "default"}-${m}-${c}`;
 }
 
 function getStoredDeselectedKeys(): Set<string> {
@@ -66,8 +79,10 @@ interface CartContextType {
     quantity?: number,
     variantId?: string,
     packageBreakdown?: import("@/types").PackageBreakdown[],
-    pricingMode?: string
+    pricingMode?: string,
+    shippingSelection?: { shippingMethod?: string | null; countryCode?: string | null }
   ) => Promise<void>;
+  updateItemShipping: (itemId: string, shippingMethod: string | null, countryCode: string | null) => Promise<void>;
   removeFromCart: (productId: string, size: string, itemId?: string) => Promise<void>;
   bulkRemoveFromCart: (itemIds: (string | number)[]) => Promise<void>;
   updateQuantity: (productId: string, size: string, quantity: number, itemId?: string) => Promise<void>;
@@ -97,6 +112,7 @@ interface CartContextType {
   isIndeterminate: boolean;
   selectedSubtotal: number;
   selectedItems: CartItem[];
+  shippingReconciliation: CartShippingReconciliationSummary;
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined);
@@ -129,6 +145,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       color: i.color,
       quantity: i.quantity,
       pricingMode: i.pricing_mode,
+      shippingMethod: i.shipping_method ?? null,
+      shipping_method: i.shipping_method ?? null,
+      shippingCountryCode: i.shipping_country_code ?? null,
+      shipping_country_code: i.shipping_country_code ?? null,
+      shippingCountryName: i.shipping_country_name ?? null,
+      appliedShippingRateUsd: i.applied_shipping_rate_usd ?? null,
+      appliedShippingLineTotalUsd: i.applied_shipping_line_total_usd ?? null,
       unitPrice: i.unit_price,
       lineTotal: i.line_total,
       packageBreakdown: i.package_breakdown,
@@ -287,7 +310,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     quantity: number = 1,
     variantId?: string,
     packageBreakdown?: import("@/types").PackageBreakdown[],
-    pricingMode?: string
+    pricingMode?: string,
+    shippingSelection?: { shippingMethod?: string | null; countryCode?: string | null }
   ) => {
     try {
       setError(null);
@@ -296,7 +320,15 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       deselectedKeysRef.current.delete(potentialKey);
       persistDeselectedKeys(deselectedKeysRef.current);
 
-      const data = await cartService.addToCart(product, size, quantity, variantId, packageBreakdown, pricingMode);
+      const data = await cartService.addToCart(
+        product,
+        size,
+        quantity,
+        variantId,
+        packageBreakdown,
+        pricingMode,
+        shippingSelection
+      );
 
       if (data?.items) {
         data.items.forEach((it) => {
@@ -326,6 +358,21 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       }
     } catch (err: any) {
       setError(err?.message || "Failed to add item to cart");
+      throw err;
+    }
+  };
+
+  const updateItemShipping = async (
+    itemId: string,
+    shippingMethod: string | null,
+    countryCode: string | null
+  ) => {
+    try {
+      setError(null);
+      const data = await cartService.updateCartItemShipping(itemId, shippingMethod, countryCode);
+      applyCartData(data);
+    } catch (err: any) {
+      setError(err?.message || "Failed to update cart shipping selection");
       throw err;
     }
   };
@@ -425,11 +472,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     [items]
   );
 
+  const shippingReconciliation = useMemo(
+    () => analyzeCartShippingReconciliation(selectedItems.length > 0 ? selectedItems : items),
+    [selectedItems, items]
+  );
+
   return (
     <CartContext.Provider
       value={{
         items,
         addToCart,
+        updateItemShipping,
         removeFromCart,
         bulkRemoveFromCart,
         updateQuantity,
@@ -454,6 +507,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         isIndeterminate,
         selectedSubtotal,
         selectedItems,
+        shippingReconciliation,
       }}
     >
       {children}

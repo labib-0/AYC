@@ -67,6 +67,8 @@ class TwoRoleModelTest extends TestCase
             'bulk_threshold' => 200,
             'moq' => 50,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
             'is_package_assortment' => true,
         ]);
 
@@ -321,6 +323,7 @@ class TwoRoleModelTest extends TestCase
                 'shipping_region' => 'NY',
                 'shipping_postal_code' => '10001',
                 'shipping_country_code' => 'US',
+                'shipping_delivery_mode' => 'fob',
                 'payment_method' => 'card',
                 'items' => [
                     [

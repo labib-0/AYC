@@ -171,8 +171,9 @@ class OrderController extends ApiController
                 shippingSnapshotReq: $request->input('shipping_snapshot'),
                 otherCharges: (float) $request->input('other_charges', 0.0),
                 user: $user,
-                shippingDeliveryMode: $request->input('shipping_delivery_mode'),
-                shippingServiceType: $request->input('shipping_service_type')
+                shippingDeliveryMode: $request->input('shipping_delivery_mode') ?? $request->input('shippingDeliveryMode'),
+                shippingServiceType: $request->input('shipping_service_type'),
+                shippingCountryCode: $request->input('shipping_country_code') ?? $request->input('shippingCountryCode') ?? $request->input('country_code')
             );
 
             return $this->success($calc, 'Checkout preview calculated successfully');
@@ -448,11 +449,11 @@ class OrderController extends ApiController
                     $packageBreakdown = $item['package_breakdown'];
 
                     $product = is_numeric($productId)
-                        ? Product::with(['images', 'brand', 'pricingTiers', 'packageAllocations', 'variants', 'shippingPackageProfiles'])->find((int) $productId)
+                        ? Product::with(['images', 'brand', 'pricingTiers', 'packageAllocations', 'variants', 'shippingPackageProfiles', 'shippingCountryRates'])->find((int) $productId)
                         : null;
 
                     if (!$product && !empty($productId)) {
-                        $product = Product::with(['images', 'brand', 'pricingTiers', 'packageAllocations', 'variants', 'shippingPackageProfiles'])
+                        $product = Product::with(['images', 'brand', 'pricingTiers', 'packageAllocations', 'variants', 'shippingPackageProfiles', 'shippingCountryRates'])
                             ->where('slug', $productId)
                             ->orWhere('sku', $productId)
                             ->first();
@@ -727,43 +728,45 @@ class OrderController extends ApiController
                     totalQuantityOrItems: $validatedLines
                 );
 
-                // Authoritative Shipping & Weight-Based Calculations (USD)
+                // Authoritative Product-Specific Per-Piece Shipping & Physical Logistics Calculation (USD)
                 $weightShipping = app(\App\Services\Shipping\WeightBasedShippingService::class);
-                $deliveryMode = $weightShipping->normalizeDeliveryMode(
-                    $shippingMethodReq,
-                    $shippingDeliveryModeReq,
-                    $shippingServiceTypeReq
-                );
+                $productShippingPricing = app(\App\Services\Shipping\ProductShippingPricingService::class);
+                $rawDeliveryMode = $shippingDeliveryModeReq ?: ($shippingServiceTypeReq ?: $shippingMethodReq);
+                $deliveryMode = $productShippingPricing->normalizeMethod($rawDeliveryMode);
 
-                if ($deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_ARAMEX && ! \App\Models\SystemSetting::isAramexEnabled()) {
-                    throw new \InvalidArgumentException('Aramex shipping is currently disabled by administrator settings.');
+                if ($deliveryMode === null) {
+                    throw new \InvalidArgumentException('Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.');
                 }
 
-                $allowCostOverride = ($deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_ARAMEX);
-                $weightLines = array_map(
+                $pricingLines = array_map(
                     fn ($vl) => ['product' => $vl['product'], 'quantity' => $vl['quantity']],
                     $validatedLines
                 );
 
-                $shippingCalc = $weightShipping->calculateOrderShipping(
-                    lines: $weightLines,
-                    deliveryMode: $deliveryMode,
-                    options: [
-                        'shipping_method' => $shippingMethodReq,
-                        'carrier' => $carrierReq,
-                        'service_type' => $shippingServiceTypeReq,
-                        'shipping_cost_override' => ($allowCostOverride && $shippingCostReq !== null) ? (float) $shippingCostReq : null,
-                        'client_shipping_snapshot' => is_array($shippingSnapshotReq) ? $shippingSnapshotReq : null,
-                    ],
+                $shippingCalc = $productShippingPricing->calculateOrderShipping(
+                    lines: $pricingLines,
+                    rawMethod: $deliveryMode,
+                    rawCountryCode: $shippingCountryCode,
                     throwOnInvalid: true
                 );
 
+                // Packaging/weight retained purely as physical export logistics metadata
+                $physicalLogistics = $weightShipping->calculateOrderShipping(
+                    lines: $pricingLines,
+                    deliveryMode: 'fob',
+                    options: [
+                        'client_shipping_snapshot' => is_array($shippingSnapshotReq) ? $shippingSnapshotReq : null,
+                    ],
+                    throwOnInvalid: false
+                );
+
                 $shippingCost = (float) $shippingCalc['shipping_cost'];
-                $carrierName = $shippingCalc['carrier'];
+                $carrierName = $carrierReq ?: $shippingCalc['carrier'];
                 $shippingMethodName = $shippingCalc['shipping_method'];
-                $shippingRatePerKgUsd = $shippingCalc['rate_per_kg_usd'];
-                $shippingWeightKg = $shippingCalc['total_weight_kg'];
-                $shippingIncludedInPayable = (bool) $shippingCalc['shipping_included_in_payable'];
+                $shippingRatePerKgUsd = null;
+                $shippingWeightKg = $physicalLogistics['total_weight_kg'];
+                $shippingIncludedInPayable = true;
+                $shippingPricingModel = \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
 
                 $taxService = app(\App\Services\Tax\TaxCalculationService::class);
                 $taxCalc = $taxService->calculate($subtotal, $discountAmount);
@@ -772,9 +775,27 @@ class OrderController extends ApiController
                 $otherCharges = max(0.0, (float) $otherChargesReq);
                 $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $otherCharges, 2);
 
+                $physicalSnap = is_array($physicalLogistics['shipping_snapshot'] ?? null)
+                    ? $physicalLogistics['shipping_snapshot']
+                    : [];
+                $clientSnap = is_array($shippingSnapshotReq) ? $shippingSnapshotReq : [];
+
                 $immutableShippingSnapshot = array_merge(
-                    $shippingCalc['shipping_snapshot'],
+                    $clientSnap,
+                    $physicalSnap,
                     [
+                        'pricing_model' => $shippingPricingModel,
+                        'delivery_mode' => $shippingCalc['delivery_mode'] ?? $shippingDeliveryModeReq,
+                        'shipping_method' => $shippingMethodName,
+                        'country_code' => $shippingCountryCode,
+                        'quoted_shipping_charge' => $shippingCost,
+                        'gross_weight' => $physicalSnap['gross_weight'] ?? $shippingWeightKg,
+                        'net_weight' => $physicalSnap['net_weight'] ?? null,
+                        'total_cbm' => $physicalSnap['total_cbm'] ?? null,
+                        'cbm' => $physicalSnap['cbm'] ?? null,
+                        'carton_count' => $physicalSnap['carton_count'] ?? null,
+                        'carrier' => $carrierName,
+                        'per_piece_lines' => $shippingCalc['line_items'] ?? [],
                         'destination' => [
                             'name' => $shippingName,
                             'phone' => $shippingPhone,
@@ -814,6 +835,7 @@ class OrderController extends ApiController
                     'subtotal' => $subtotal,
                     'shipping_cost' => $shippingCost,
                     'shipping_delivery_mode' => $deliveryMode,
+                    'shipping_pricing_model' => $shippingPricingModel,
                     'shipping_rate_per_kg_usd' => $shippingRatePerKgUsd,
                     'shipping_weight_kg' => $shippingWeightKg,
                     'shipping_included_in_payable' => $shippingIncludedInPayable,
@@ -860,7 +882,8 @@ class OrderController extends ApiController
 
                 // Create Order Items and Decrement Inventory
                 foreach ($validatedLines as $idx => $line) {
-                    $wInfo = $shippingCalc['line_weights'][$idx] ?? null;
+                    $wInfo = $physicalLogistics['line_weights'][$idx] ?? null;
+                    $shipLine = $shippingCalc['line_items'][$idx] ?? null;
                     OrderItem::create([
                         'order_id' => $createdOrder->id,
                         'product_id' => $line['product_id'],
@@ -877,6 +900,10 @@ class OrderController extends ApiController
                         'quantity' => $line['quantity'],
                         'unit_weight_kg' => $wInfo['unit_weight_kg'] ?? null,
                         'line_weight_kg' => $wInfo['line_weight_kg'] ?? null,
+                        'shipping_method' => $shipLine['shipping_method'] ?? $deliveryMode,
+                        'shipping_country_code' => $shipLine['shipping_country_code'] ?? $shippingCountryCode,
+                        'shipping_rate_per_piece_usd' => $shipLine['rate_per_piece_usd'] ?? ($shipLine['shipping_rate_per_piece_usd'] ?? null),
+                        'shipping_line_total_usd' => $shipLine['line_shipping_total_usd'] ?? ($shipLine['shipping_line_total_usd'] ?? null),
                         'line_total' => $line['line_total'],
                         'package_breakdown' => $line['package_breakdown'],
                     ]);

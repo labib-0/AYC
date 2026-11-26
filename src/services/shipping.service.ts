@@ -14,6 +14,8 @@ export interface PackagingDefaults {
 }
 
 export interface ShippingSettings {
+  shipping_pricing_model?: "per_piece_product" | string;
+  weight_shipping_deprecated?: boolean;
   aramex_enabled: boolean;
   is_aramex_enabled?: boolean;
   aramex_status?: string;
@@ -156,17 +158,18 @@ export interface ShippingQuoteOption {
 
 export interface ShippingQuoteRequest {
   items: ShippingQuoteItem[];
-  country_code: string;
+  country_code?: string | null;
   city?: string;
   postal_code?: string;
   address1?: string;
-  shipping_mode?: "all" | "air" | "sea";
+  shipping_mode?: "all" | "air" | "sea" | "door_to_door" | "fob";
   delivery_mode?: string;
   discount_amount?: number;
 }
 
 export interface ShippingQuoteResponse {
   success: boolean;
+  shipping_pricing_model?: "per_piece_product" | string;
   origin: {
     name: string;
     company: string;
@@ -174,7 +177,7 @@ export interface ShippingQuoteResponse {
     country_code: string;
   };
   destination: {
-    country_code: string;
+    country_code: string | null;
     city: string;
     postal_code: string;
     line1?: string;
@@ -183,7 +186,10 @@ export interface ShippingQuoteResponse {
   currency: string;
   shipment_specs: ShipmentSpecs;
   quotes: ShippingQuoteOption[];
-  weight_based?: WeightBasedQuoteSummary;
+  door_to_door?: any;
+  fob?: any;
+  per_piece_pricing?: any;
+  weight_based?: WeightBasedQuoteSummary | null;
   items?: Array<{
     product_id: string | number;
     name: string;
@@ -191,6 +197,12 @@ export interface ShippingQuoteResponse {
     quantity: number;
     unit_price: number;
     line_total: number;
+    door_to_door_rate_usd?: number | null;
+    door_to_door_source?: string | null;
+    door_to_door_available?: boolean;
+    fob_rate_usd?: number | null;
+    fob_source?: string | null;
+    fob_available?: boolean;
     unit_weight_kg?: number | null;
     line_weight_kg?: number | null;
     weight_source?: string;
@@ -201,11 +213,13 @@ export interface ShippingQuoteResponse {
 }
 
 const DEFAULT_SHIPPING_SETTINGS: ShippingSettings = {
+  shipping_pricing_model: "per_piece_product",
+  weight_shipping_deprecated: true,
   aramex_enabled: false,
   is_aramex_enabled: false,
   aramex_status: "Coming Soon",
   shipping_rate_per_kg_usd: 12.0,
-  weight_shipping_enabled: true,
+  weight_shipping_enabled: false,
   default_carton_length_cm: 60,
   default_carton_width_cm: 40,
   default_carton_height_cm: 30,
@@ -221,7 +235,7 @@ const DEFAULT_SHIPPING_SETTINGS: ShippingSettings = {
     dimension_unit: "cm",
   },
   currency: "USD",
-  unit: "kg",
+  unit: "piece",
 };
 
 class ShippingService {

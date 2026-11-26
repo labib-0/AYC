@@ -104,6 +104,10 @@ class OfferSheetService
                 'line_total' => (float) $item->line_total,
                 'unit_weight_kg' => $item->unit_weight_kg !== null ? (float) $item->unit_weight_kg : null,
                 'line_weight_kg' => $item->line_weight_kg !== null ? (float) $item->line_weight_kg : null,
+                'shipping_method' => $item->shipping_method ?? $order->shipping_delivery_mode,
+                'shipping_country_code' => $item->shipping_country_code ?? $order->shipping_country_code,
+                'shipping_rate_per_piece_usd' => $item->shipping_rate_per_piece_usd !== null ? (float) $item->shipping_rate_per_piece_usd : null,
+                'shipping_line_total_usd' => $item->shipping_line_total_usd !== null ? (float) $item->shipping_line_total_usd : null,
                 'package_breakdown' => $item->package_breakdown ?? null,
                 'details' => $item->variant_title ?? null,
                 // ONLY the relevant applicable quantity pricing
@@ -117,11 +121,12 @@ class OfferSheetService
 
         $canonicalDocType = strtoupper(trim($docType));
         $shippingService = app(\App\Services\Shipping\WeightBasedShippingService::class);
+        $isPerPieceShipping = $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
         $deliveryMode = $order->shipping_delivery_mode
             ?: $shippingService->normalizeDeliveryMode($order->shipping_method);
-        $includeShipping = (bool) ($order->shipping_included_in_payable ?? false);
+        $includeShipping = $isPerPieceShipping ? true : (bool) ($order->shipping_included_in_payable ?? false);
         $shippingCost = (float) ($order->shipping_cost ?? 0.0);
-        $ratePerKg = $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null;
+        $ratePerKg = $isPerPieceShipping ? null : ($order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null);
         $weightKg = $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : null;
 
         return [
@@ -143,12 +148,16 @@ class OfferSheetService
             'buyerPhone' => $order->shipping_phone,
             'buyerAddress' => $order->shipping_address1 . ($order->shipping_address2 ? ', ' . $order->shipping_address2 : ''),
             'buyerCountry' => DocumentHelper::resolveCountryName($order->shipping_country_code),
+            'shipping_pricing_model' => $order->shipping_pricing_model,
+            'shipping_country_code' => $order->shipping_country_code,
             'shipping_delivery_mode' => $deliveryMode,
             'shipping_rate_per_kg_usd' => $ratePerKg,
             'shipping_weight_kg' => $weightKg,
             'shipping_included_in_payable' => $includeShipping,
             'order_summary' => [
                 'order_number' => $order->order_number,
+                'shipping_pricing_model' => $order->shipping_pricing_model,
+                'shipping_country_code' => $order->shipping_country_code,
                 'delivery_mode' => $deliveryMode,
                 'shipping_method' => $order->shipping_method ?: $shippingService->defaultShippingMethodLabel($deliveryMode),
                 'carrier' => $order->carrier ?: $shippingService->defaultCarrierLabel($deliveryMode),
@@ -169,6 +178,10 @@ class OfferSheetService
                     'unit_price' => $it['unit_price'],
                     'unit_weight_kg' => $it['unit_weight_kg'],
                     'line_weight_kg' => $it['line_weight_kg'],
+                    'shipping_method' => $it['shipping_method'],
+                    'shipping_country_code' => $it['shipping_country_code'],
+                    'shipping_rate_per_piece_usd' => $it['shipping_rate_per_piece_usd'],
+                    'shipping_line_total_usd' => $it['shipping_line_total_usd'],
                     'line_total' => $it['line_total'],
                 ], $items),
             ],
@@ -179,6 +192,8 @@ class OfferSheetService
                 'currency' => $order->currency ?: 'USD',
                 'goods_value' => (float) $order->subtotal,
                 'subtotal' => (float) $order->subtotal,
+                'shipping_pricing_model' => $order->shipping_pricing_model,
+                'shipping_country_code' => $order->shipping_country_code,
                 'shipping_charge' => $shippingCost,
                 'shipping_delivery_mode' => $deliveryMode,
                 'shipping_rate_per_kg_usd' => $ratePerKg,

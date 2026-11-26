@@ -263,12 +263,36 @@ class ProductResource extends JsonResource
             'weight_grams' => $this->weight_grams !== null ? (int) $this->weight_grams : null,
             'effective_unit_weight_kg' => app(\App\Services\Shipping\WeightBasedShippingService::class)
                 ->resolveProductUnitWeight($this->resource)['unit_weight_kg'],
+            'shipping_door_to_door_default_usd' => $this->shipping_door_to_door_default_usd !== null ? (float) $this->shipping_door_to_door_default_usd : null,
+            'shippingDoorToDoorDefaultUsd' => $this->shipping_door_to_door_default_usd !== null ? (float) $this->shipping_door_to_door_default_usd : null,
+            'shipping_fob_default_usd' => $this->shipping_fob_default_usd !== null ? (float) $this->shipping_fob_default_usd : null,
+            'shippingFobDefaultUsd' => $this->shipping_fob_default_usd !== null ? (float) $this->shipping_fob_default_usd : null,
+            'shipping_country_rates' => ($this->relationLoaded('shippingCountryRates')
+                ? $this->shippingCountryRates
+                : $this->shippingCountryRates()->orderBy('country_code')->get()
+            )->filter(fn ($r) => (bool) ($r->is_active ?? true))->values()->map(fn ($r) => [
+                'id' => (string) $r->id,
+                'country_code' => strtoupper((string) $r->country_code),
+                'country_name' => \App\Services\Documents\DocumentHelper::resolveCountryName((string) $r->country_code),
+                'door_to_door_price_usd' => $r->door_to_door_price_usd !== null ? (float) $r->door_to_door_price_usd : null,
+                'fob_price_usd' => $r->fob_price_usd !== null ? (float) $r->fob_price_usd : null,
+                'currency' => $r->currency ?: 'USD',
+                'is_active' => (bool) ($r->is_active ?? true),
+            ])->all(),
             ...($packagingEval = app(ProductPackagingValidationService::class)->evaluate($this->resource)) ? [
                 'is_packaging_complete' => $packagingEval['valid'],
                 'isPackagingComplete' => $packagingEval['valid'],
+                'shipping_pricing_complete' => (bool) ($packagingEval['summary']['has_shipping_pricing'] ?? false),
+                'shippingPricingComplete' => (bool) ($packagingEval['summary']['has_shipping_pricing'] ?? false),
                 'packaging_missing_fields' => $packagingEval['missing_fields'],
                 'packagingMissingFields' => $packagingEval['missing_fields'],
                 'packaging_summary' => $packagingEval['summary'],
+                'publish_readiness' => [
+                    'valid' => $packagingEval['valid'],
+                    'missing_fields' => $packagingEval['missing_fields'],
+                    'message' => $packagingEval['message'],
+                    'summary' => $packagingEval['summary'],
+                ],
             ] : [],
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

@@ -10,11 +10,12 @@ import { createOrder, OrderRecord } from "@/lib/services/orders";
 import {
   shippingService,
   ShipmentSpecs,
-  type WeightBasedQuoteSummary,
 } from "@/services/shipping.service";
 import {
-  calculateWeightBasedShipping,
-  DEFAULT_SHIPPING_RATE_PER_KG_USD,
+  analyzeCartShippingReconciliation,
+  calculatePerPieceOrderShipping,
+  normalizeShippingCountryCode,
+  type CustomerPerPieceShippingMethod,
 } from "@/lib/shipping-calculator";
 import {
   addressService,
@@ -295,8 +296,15 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   });
 
   const { settings: siteSettings } = useSiteSettings();
+  const cartReconciliation = useMemo(
+    () => analyzeCartShippingReconciliation(items),
+    [items]
+  );
+
   const [shippingMode, setShippingMode] = useState<ShippingMode>(() =>
-    getCheckoutDraft()?.shippingMode ?? getPreferredShippingMode()
+    cartReconciliation.preselectedMethod ??
+    getCheckoutDraft()?.shippingMode ??
+    getPreferredShippingMode()
   );
 
   const handleSelectShippingMode = useCallback((mode: ShippingMode) => {
@@ -304,13 +312,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     setPreferredShippingMode(mode);
     saveCheckoutDraft({ shippingMode: mode });
   }, []);
-  const [weightShippingRate, setWeightShippingRate] = useState<number>(
-    Number(siteSettings?.shipping?.rate_per_kg_usd ?? DEFAULT_SHIPPING_RATE_PER_KG_USD)
-  );
-  const [weightShippingEnabled, setWeightShippingEnabled] = useState<boolean>(
-    siteSettings?.shipping?.weight_shipping_enabled !== false
-  );
-  const [weightQuoteSummary, setWeightQuoteSummary] = useState<WeightBasedQuoteSummary | null>(null);
+  const [backendQuoteResponse, setBackendQuoteResponse] = useState<any>(null);
   const [weightQuoteError, setWeightQuoteError] = useState<string | null>(null);
   const [shipmentSpecs, setShipmentSpecs] = useState<ShipmentSpecs | null>(null);
 
@@ -620,10 +622,15 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           setSavedAddresses([draftAddr]);
         }
 
-        if (draft.shippingMode) {
+        if (cartReconciliation.status === "uniform" && cartReconciliation.preselectedMethod) {
+          setShippingMode(cartReconciliation.preselectedMethod);
+        } else if (draft.shippingMode) {
           setShippingMode(draft.shippingMode);
         } else {
           setShippingMode(getPreferredShippingMode());
+        }
+        if (cartReconciliation.status === "uniform" && cartReconciliation.preselectedCountryCode) {
+          if (!hasDraftDestination && !country) setCountry(cartReconciliation.preselectedCountryCode);
         }
         if (draft.specialInstructions) {
           setSpecialInstructions(draft.specialInstructions);
@@ -940,18 +947,37 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     }
   };
 
-  // Synchronize dynamic shipping settings (weight-based USD/kg rate, enable flag)
+  // Synchronize Case A cart preselection cleanly when checkout opens
   useEffect(() => {
     if (!isOpen) return;
-    shippingService.getSettings().then((settings) => {
-      const wEnabled = settings.weight_shipping_enabled !== false;
-      const wRate = Number(settings.shipping_rate_per_kg_usd ?? DEFAULT_SHIPPING_RATE_PER_KG_USD);
-      setWeightShippingEnabled(wEnabled);
-      setWeightShippingRate(Number.isFinite(wRate) && wRate >= 0 ? wRate : DEFAULT_SHIPPING_RATE_PER_KG_USD);
-    }).catch(() => {});
-  }, [isOpen]);
+    if (cartReconciliation.status === "uniform") {
+      if (cartReconciliation.preselectedMethod) {
+        setShippingMode(cartReconciliation.preselectedMethod);
+      }
+      if (
+        cartReconciliation.preselectedCountryCode &&
+        !selectedAddressRef.current?.country_code &&
+        !country
+      ) {
+        setCountry(cartReconciliation.preselectedCountryCode);
+      }
+    }
+  }, [isOpen, cartReconciliation, country]);
 
-  // Calculate live checkout shipping quotes (Door-to-Door weight-based & specs)
+  const activeDestinationCountryCode = useMemo(() => {
+    const selectedSavedAddr =
+      !isAddingNewAddress && selectedAddressId
+        ? savedAddresses.find((a) => String(a.id) === String(selectedAddressId)) || null
+        : null;
+    const savedCountry = selectedSavedAddr?.country_code || null;
+    return (
+      normalizeShippingCountryCode(isAddingNewAddress ? country : savedCountry || country) ||
+      cartReconciliation.preselectedCountryCode ||
+      null
+    );
+  }, [isAddingNewAddress, selectedAddressId, savedAddresses, country, cartReconciliation.preselectedCountryCode]);
+
+  // Fetch authoritative product-specific per-piece shipping quote & physical specs
   const fetchShippingQuote = useCallback(async () => {
     if (items.length === 0) return;
 
@@ -964,11 +990,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           quantity: i.quantity,
           pricing_mode: i.pricingMode || i.pricing_mode,
         })),
-        country_code: country || "US",
+        country_code: activeDestinationCountryCode || undefined,
         city: city.trim() || undefined,
         postal_code: postalCode.trim() || undefined,
         address1: address.trim() || undefined,
-        shipping_mode: "all",
+        shipping_mode: shippingMode,
         delivery_mode: shippingMode,
         discount_amount:
           appliedCoupon && appliedCoupon.validated_subtotal === subtotal
@@ -976,16 +1002,14 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             : 0,
       });
 
-      if (response?.weight_based) {
-        setWeightQuoteSummary(response.weight_based);
-      }
+      setBackendQuoteResponse(response);
       if (response?.shipment_specs) {
         setShipmentSpecs(response.shipment_specs);
       }
     } catch (err: any) {
       setWeightQuoteError(err?.message || null);
     }
-  }, [items, country, city, postalCode, address, shippingMode, appliedCoupon, subtotal]);
+  }, [items, activeDestinationCountryCode, city, postalCode, address, shippingMode, appliedCoupon, subtotal]);
 
   useEffect(() => {
     if (!isOpen || items.length === 0) return;
@@ -1047,56 +1071,76 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       : 0;
   const merchandiseAfterDiscount = Math.max(0, subtotal - discountAmount);
 
-  const localWeightEstimate = useMemo(
+  const perPieceDoorCalc = useMemo(
     () =>
-      calculateWeightBasedShipping(
+      calculatePerPieceOrderShipping(
         items.map((i) => ({
           product: i.product,
           quantity: i.quantity,
           unitPrice: i.unitPrice ?? i.product.price ?? 0,
         })),
+        "door_to_door",
+        activeDestinationCountryCode,
         {
-          deliveryMode: shippingMode,
-          ratePerKgUsd: weightShippingRate,
-          enabled: weightShippingEnabled,
           merchandiseSubtotal: subtotal,
           discountAmount,
+          requireCountry: Boolean(activeDestinationCountryCode),
         }
       ),
-    [items, shippingMode, weightShippingRate, weightShippingEnabled, subtotal, discountAmount]
+    [items, activeDestinationCountryCode, subtotal, discountAmount]
+  );
+
+  const perPieceFobCalc = useMemo(
+    () =>
+      calculatePerPieceOrderShipping(
+        items.map((i) => ({
+          product: i.product,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice ?? i.product.price ?? 0,
+        })),
+        "fob",
+        activeDestinationCountryCode,
+        {
+          merchandiseSubtotal: subtotal,
+          discountAmount,
+          requireCountry: Boolean(activeDestinationCountryCode),
+        }
+      ),
+    [items, activeDestinationCountryCode, subtotal, discountAmount]
   );
 
   if (!isOpen) return null;
 
-  const backendDoorInfo = weightQuoteSummary?.modes?.door_to_door;
-  const effectiveRatePerKg = weightQuoteSummary?.rate_per_kg_usd ?? localWeightEstimate.ratePerKgUsd;
-  const effectiveWeightEnabled = weightQuoteSummary?.enabled ?? weightShippingEnabled;
-  const effectiveTotalWeightKg = weightQuoteSummary?.total_weight_kg ?? localWeightEstimate.totalWeightKg;
-  const doorMissingProducts =
-    backendDoorInfo?.missing_weight_products && backendDoorInfo.missing_weight_products.length > 0
-      ? backendDoorInfo.missing_weight_products.map((m) => m.product_name)
-      : localWeightEstimate.missingWeightProducts.map((m) => m.productName);
-  const doorToDoorAvailable = Boolean(
-    effectiveWeightEnabled &&
-      (backendDoorInfo ? backendDoorInfo.available : !localWeightEstimate.hasMissingWeights)
+  const backendModeQuote =
+    shippingMode === "fob" ? backendQuoteResponse?.fob : backendQuoteResponse?.door_to_door;
+  const activePerPieceCalc = shippingMode === "fob" ? perPieceFobCalc : perPieceDoorCalc;
+
+  const doorToDoorAvailable = Boolean(perPieceDoorCalc.available);
+  const fobAvailable = Boolean(perPieceFobCalc.available);
+  const doorToDoorShippingCost = Number(
+    backendQuoteResponse?.door_to_door?.available && backendQuoteResponse?.door_to_door?.shipping_cost !== null
+      ? backendQuoteResponse.door_to_door.shipping_cost
+      : perPieceDoorCalc.shippingCost ?? 0
   );
-  const doorToDoorShippingCost = doorToDoorAvailable
-    ? Number(
-        backendDoorInfo?.shipping_cost ??
-          Math.round(((effectiveTotalWeightKg ?? 0) * effectiveRatePerKg) * 100) / 100
-      )
-    : 0;
-  const doorUnavailableReason =
-    backendDoorInfo?.error_message ||
-    (!effectiveWeightEnabled
-      ? "Door-to-Door weight-based shipping is currently disabled by administrator settings."
-      : doorMissingProducts.length > 0
-      ? `Door-to-Door shipping is unavailable because package weight is not configured for: ${Array.from(new Set(doorMissingProducts)).join(", ")}. Please select FOB.`
-      : weightQuoteError);
+  const fobShippingCost = Number(
+    backendQuoteResponse?.fob?.available && backendQuoteResponse?.fob?.shipping_cost !== null
+      ? backendQuoteResponse.fob.shipping_cost
+      : perPieceFobCalc.shippingCost ?? 0
+  );
+
+  const doorUnavailableReason = !doorToDoorAvailable
+    ? perPieceDoorCalc.errorMessage || weightQuoteError
+    : weightQuoteError;
+
+  const activeModeAvailable = Boolean(
+    activeDestinationCountryCode &&
+      (shippingMode === "fob" ? fobAvailable : doorToDoorAvailable) &&
+      (backendModeQuote ? backendModeQuote.available !== false : true)
+  );
 
   const activeShippingCost =
-    shippingMode === "door_to_door" ? doorToDoorShippingCost : 0;
-  const total = merchandiseAfterDiscount + activeShippingCost;
+    shippingMode === "door_to_door" ? doorToDoorShippingCost : fobShippingCost;
+  const total = merchandiseAfterDiscount + (activeModeAvailable ? activeShippingCost : 0);
 
   // Apply Promo Code Handler
   const handleApplyCoupon = async () => {
@@ -1197,10 +1241,16 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       }
     }
 
-    if (shippingMode === "door_to_door" && !doorToDoorAvailable) {
+    if (!activeDestinationCountryCode) {
+      notifyCheckoutError("Please select a shipping destination country before confirming your order.");
+      isSubmittingRef.current = false;
+      return;
+    }
+
+    if (!activePerPieceCalc.available) {
       notifyCheckoutError(
-        doorUnavailableReason ||
-          "Door-to-Door weight-based shipping is unavailable for one or more selected items. Please choose FOB."
+        activePerPieceCalc.errorMessage ||
+          "Selected shipping option is unavailable because one or more products lack shipping pricing defaults."
       );
       isSubmittingRef.current = false;
       return;
@@ -1272,33 +1322,43 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         carrierTitle = "Buyer Designated Freight Forwarder (FOB)";
       }
 
-      const selectedCharge =
-        shippingMode === "door_to_door" ? doorToDoorShippingCost : 0;
+      const selectedCharge = activeShippingCost;
+      const finalCountryCode = activeDestinationCountryCode || dest.country;
 
-      // Consignee snapshot — authoritative weight & rate recomputed server-side
+      // Consignee snapshot — authoritative per-piece product shipping recomputed server-side
       const shippingSnapshot = {
+        pricing_model: "per_piece_product",
         provider:
           shippingMode === "door_to_door"
-            ? "ayaan_weight_shipping"
-            : "fob_buyer_arranged",
+            ? "ayaan_per_piece_door_to_door"
+            : "ayaan_per_piece_fob",
         delivery_mode: deliveryMode,
         mode: shippingMode === "fob" ? "fob" : "air",
         shipping_method: shippingMethodTitle,
         carrier: carrierTitle,
-        rate_per_kg_usd: shippingMode === "door_to_door" ? effectiveRatePerKg : null,
-        shipping_weight_kg: effectiveTotalWeightKg ?? undefined,
-        shipping_included_in_payable: shippingMode === "door_to_door",
-        quoted_shipping_charge: selectedCharge > 0 ? selectedCharge : null,
+        country_code: finalCountryCode,
+        shipping_included_in_payable: true,
+        quoted_shipping_charge: selectedCharge,
+        line_items: activePerPieceCalc.lineItems.map((li) => ({
+          product_id: li.productId,
+          product_name: li.productName,
+          sku: li.sku,
+          quantity: li.quantity,
+          shipping_method: li.method,
+          shipping_country_code: finalCountryCode,
+          shipping_rate_per_piece_usd: li.ratePerPieceUsd,
+          shipping_line_total_usd: li.lineShippingTotalUsd,
+          rate_source: li.rateSource,
+        })),
         currency: "USD",
         package_quantity: shipmentSpecs?.package_quantity || items.reduce((s, i) => s + i.quantity, 0),
         carton_count: shipmentSpecs?.carton_count || 1,
         carton_dimensions: shipmentSpecs?.carton_dimensions,
-        gross_weight: effectiveTotalWeightKg || shipmentSpecs?.gross_weight || undefined,
+        gross_weight: shipmentSpecs?.gross_weight || undefined,
         net_weight: shipmentSpecs?.net_weight,
         weight_unit: "kg",
         cbm: shipmentSpecs?.cbm,
         total_cbm: shipmentSpecs?.total_cbm,
-        chargeable_weight: effectiveTotalWeightKg ?? undefined,
         quote_reference_id: undefined,
         quoted_at: undefined,
         is_provisional: false,
@@ -1308,7 +1368,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         notes:
           specialInstructions.trim() ||
           (shippingMode === "fob"
-            ? "FOB — Product price only; freight arranged separately under agreed FOB workflow."
+            ? "FOB — Buyer arranges freight forwarding; per-piece FOB handling rate applied."
             : undefined),
         destination: {
           name: dest.name,
@@ -1320,7 +1380,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           city: dest.city,
           region: dest.state || undefined,
           postal_code: dest.postalCode,
-          country_code: dest.country,
+          country_code: finalCountryCode,
         },
       };
 
@@ -1338,7 +1398,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         shippingCity: dest.city,
         shippingRegion: dest.state || undefined,
         shippingPostalCode: dest.postalCode,
-        shippingCountryCode: dest.country,
+        shippingCountryCode: finalCountryCode,
         shippingMethod: shippingMethodTitle,
         carrier: carrierTitle,
         shippingCost: selectedCharge,
@@ -1674,7 +1734,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <div className="flex items-start justify-between gap-3 text-xs">
                     <span className="text-muted-foreground font-medium shrink-0">Shipping Arrangement:</span>
                     <span className="font-semibold text-foreground text-right break-words min-w-0">
-                      {isDoorToDoor ? (
+                      {confirmedOrder.is_per_piece_shipping || confirmedOrder.shipping_pricing_model === "per_piece_product" ? (
+                        `$${Number(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (${
+                          isFob ? "FOB" : "Door-to-Door"
+                        }${confirmedOrder.shipping_country_code ? ` · ${confirmedOrder.shipping_country_code}` : ""})`
+                      ) : isDoorToDoor ? (
                         `$${Number(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (Door-to-Door${
                           confirmedOrder.shipping_weight_kg != null
                             ? ` · ${Number(confirmedOrder.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg`
@@ -1819,8 +1883,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       })
     : null;
 
-  const hasConfirmedShipping =
-    shippingMode === "door_to_door" && doorToDoorAvailable;
+  const hasConfirmedShipping = activeModeAvailable;
 
   return (
     <>
@@ -2114,15 +2177,40 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
 
             {/* ─── 2. SHIPPING SERVICE ─────────────────────────────────────── */}
             <div className="space-y-3">
-              <h3 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
-                <Plane size={15} className="text-primary" />
-                <span>2. Shipping Service &amp; Transportation Method</span>
-              </h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-foreground flex items-center gap-1.5">
+                  <Plane size={15} className="text-primary" />
+                  <span>2. Consolidated Order Shipping Method &amp; Country</span>
+                </h3>
+                {activeDestinationCountryCode && (
+                  <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-secondary text-foreground">
+                    Destination: {activeDestinationCountryCode}
+                  </span>
+                )}
+              </div>
+
+              {cartReconciliation.status === "conflict" && (
+                <div
+                  data-testid="checkout-shipping-conflict-banner"
+                  className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs leading-snug"
+                >
+                  {cartReconciliation.reason}
+                </div>
+              )}
+
+              {cartReconciliation.status === "incomplete" && items.length > 0 && (
+                <div
+                  data-testid="checkout-shipping-incomplete-banner"
+                  className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-800 dark:text-sky-300 text-xs leading-snug"
+                >
+                  Select one shipping method (DOOR TO DOOR or FOB) and confirm destination country. Every item will calculate its exact per-piece shipping charge once for this order.
+                </div>
+              )}
 
               {/* Global Order Shipping Selector: Strictly Two Options (Door to Door | FOB) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
 
-                {/* Option A — DOOR TO DOOR (Aramex / UPS Weight-Based USD/kg) */}
+                {/* Option A — DOOR TO DOOR (Per-Piece Product Pricing) */}
                 <button
                   type="button"
                   id="shipping-option-door-to-door"
@@ -2147,21 +2235,19 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       </div>
                       {!doorToDoorAvailable ? (
                         <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
-                          Weight Required
+                          Unavailable
                         </span>
                       ) : shippingMode === "door_to_door" ? (
                         <CheckCircle2 size={15} className="text-foreground shrink-0" />
                       ) : null}
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-snug">
-                      Delivered to your destination through Aramex or UPS. Shipping charges are calculated based on the configured shipment weight.
+                      Delivered via Aramex or UPS using each product&apos;s USD-per-piece Door-to-Door rate{activeDestinationCountryCode ? ` for ${activeDestinationCountryCode}` : ""}.
                     </p>
                   </div>
                   <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-2">
                     <span className="text-[10px] text-muted-foreground font-mono truncate">
-                      {doorToDoorAvailable && effectiveTotalWeightKg !== null
-                        ? `${Number(effectiveTotalWeightKg.toFixed(4)).toLocaleString()} kg × $${effectiveRatePerKg.toFixed(2)}/kg`
-                        : "Configured weight required"}
+                      {perPieceDoorCalc.totalQuantity} pcs total
                     </span>
                     {doorToDoorAvailable ? (
                       <span className="font-bold text-sm text-foreground font-mono shrink-0">
@@ -2169,20 +2255,23 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       </span>
                     ) : (
                       <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-                        Unavailable
+                        Rate missing
                       </span>
                     )}
                   </div>
                 </button>
 
-                {/* Option B — FOB (Product price only; freight arranged separately) */}
+                {/* Option B — FOB (Per-Piece Product Pricing) */}
                 <button
                   type="button"
                   id="shipping-option-fob"
                   data-shipping-mode="fob"
-                  onClick={() => handleSelectShippingMode("fob")}
+                  disabled={!fobAvailable}
+                  onClick={() => fobAvailable && handleSelectShippingMode("fob")}
                   className={`p-3.5 rounded-xl text-left transition-all cursor-pointer relative flex flex-col justify-between w-full min-w-0 h-full ${
-                    shippingMode === "fob"
+                    !fobAvailable
+                      ? "border border-amber-300/70 dark:border-amber-800/50 bg-amber-50/40 dark:bg-amber-950/15 text-muted-foreground cursor-not-allowed"
+                      : shippingMode === "fob"
                       ? "border-2 border-foreground bg-secondary/30"
                       : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10"
                   }`}
@@ -2197,61 +2286,59 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       {shippingMode === "fob" && <CheckCircle2 size={15} className="text-foreground shrink-0" />}
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-snug">
-                      Free On Board — Product price only; freight arranged separately with our export team.
+                      Buyer arranges freight forwarding; per-product FOB USD/piece handling rates apply{activeDestinationCountryCode ? ` for ${activeDestinationCountryCode}` : ""}.
                     </p>
                   </div>
-                  <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-1">
-                    <span className="text-[10px] text-amber-600 dark:text-amber-400 font-semibold">
-                      Freight arranged separately
+                  <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-2">
+                    <span className="text-[10px] text-muted-foreground font-mono truncate">
+                      {perPieceFobCalc.totalQuantity} pcs total
                     </span>
-                    {shippingMode === "fob" && (
-                      <a
-                        href={getWhatsAppUrl(manualShippingWhatsAppMsg)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-[#25D366]/10 text-[#25D366] text-[10px] font-bold uppercase tracking-wider hover:bg-[#25D366]/20 transition-colors shrink-0"
-                      >
-                        INQUIRE
-                      </a>
+                    {fobAvailable ? (
+                      <span className="font-bold text-sm text-foreground font-mono shrink-0">
+                        {formatPrice(fobShippingCost)} USD
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
+                        Rate missing
+                      </span>
                     )}
                   </div>
                 </button>
               </div>
 
-              {!doorToDoorAvailable && doorUnavailableReason && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex items-start gap-2">
-                    <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
-                    <span>{doorUnavailableReason}</span>
-                  </div>
-                  {shippingMode === "door_to_door" && (
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectShippingMode("fob")}
-                        className="px-2.5 py-1 rounded-lg bg-card border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
-                      >
-                        Select FOB
-                      </button>
-                    </div>
-                  )}
+              {!activeModeAvailable && doorUnavailableReason && (
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+                  <span>{doorUnavailableReason}</span>
                 </div>
               )}
 
-              {/* Door-to-Door Weight Summary Bar */}
-              {shippingMode === "door_to_door" && doorToDoorAvailable && effectiveTotalWeightKg !== null && (
-                <div className="py-2 px-3 rounded-lg border border-border/60 bg-secondary/10 font-sans">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="text-foreground font-medium flex items-center gap-2">
+              {/* Consolidated Per-Item Shipping Breakdown */}
+              {activePerPieceCalc.lineItems.length > 0 && activeModeAvailable && (
+                <div className="py-2.5 px-3 rounded-lg border border-border/60 bg-secondary/10 font-sans space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-foreground">
+                    <span className="flex items-center gap-1.5">
                       <Package size={14} className="text-muted-foreground" />
                       <span>
-                        {totalItemQuantity} pcs · {Number(effectiveTotalWeightKg.toFixed(4)).toLocaleString()} kg total weight @ ${effectiveRatePerKg.toFixed(2)}/kg
+                        {shippingMode === "fob" ? "FOB" : "Door-to-Door"} Shipping ({activeDestinationCountryCode})
                       </span>
-                    </div>
-                    <span className="font-mono font-bold text-foreground">
-                      {formatPrice(doorToDoorShippingCost)} USD
                     </span>
+                    <span className="font-mono font-bold">
+                      {formatPrice(activeShippingCost)} USD
+                    </span>
+                  </div>
+                  <div className="space-y-1 border-t border-border/40 pt-1.5">
+                    {activePerPieceCalc.lineItems.map((li, i) => (
+                      <div key={`${li.productId}-${i}`} className="flex items-center justify-between text-[11px] text-muted-foreground gap-2">
+                        <span className="truncate">
+                          {li.productName} ({li.quantity} pcs × ${Number(li.ratePerPieceUsd ?? 0).toFixed(2)}/pc
+                          {li.rateSource === "country_override" ? ` · ${activeDestinationCountryCode} Rate` : ""})
+                        </span>
+                        <span className="font-mono text-foreground shrink-0">
+                          {formatPrice(li.lineShippingTotalUsd ?? 0)}
+                        </span>
+                      </div>
+                    ))}
                   </div>
                 </div>
               )}
@@ -2418,27 +2505,24 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 <div>
                   <span>
                     {shippingMode === "door_to_door"
-                      ? "Door-to-Door Weight Shipping"
+                      ? "Door-to-Door Shipping"
                       : "FOB Shipping"}
+                    {activeDestinationCountryCode ? ` (${activeDestinationCountryCode})` : ""}
                   </span>
-                  {shippingMode === "door_to_door" && doorToDoorAvailable && effectiveTotalWeightKg !== null ? (
-                    <span className="block text-[11px] text-muted-foreground/80 font-normal">
-                      {Number(effectiveTotalWeightKg.toFixed(4)).toLocaleString()} kg × ${effectiveRatePerKg.toFixed(2)}/kg
-                    </span>
-                  ) : !hasConfirmedShipping ? (
-                    <span className="block text-[11px] text-muted-foreground/75 font-normal">
-                      Product price only; freight arranged separately
-                    </span>
-                  ) : null}
+                  <span className="block text-[11px] text-muted-foreground/80 font-normal">
+                    {activeModeAvailable
+                      ? `Per-product USD/piece rate applied across ${items.reduce((s, i) => s + i.quantity, 0)} pcs`
+                      : "Select shipping destination country above"}
+                  </span>
                 </div>
                 <div className="text-right">
-                  {hasConfirmedShipping ? (
+                  {activeModeAvailable ? (
                     <span className="text-foreground font-semibold font-mono text-sm">
                       {formatPrice(activeShippingCost)} USD
                     </span>
                   ) : (
                     <span className="text-amber-600 dark:text-amber-400 font-semibold text-xs">
-                      FOB (Arranged separately)
+                      Select Country
                     </span>
                   )}
                 </div>
@@ -2448,7 +2532,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               <div className="pt-2.5 border-t border-border flex justify-between items-baseline">
                 <div>
                   <span className="font-bold text-foreground text-sm uppercase tracking-wide">
-                    {shippingMode === "fob" ? "Estimated FOB Total" : "Order Total"}
+                    {shippingMode === "fob" ? "Order Total (with FOB)" : "Order Total"}
                   </span>
                 </div>
                 <div className="text-right">

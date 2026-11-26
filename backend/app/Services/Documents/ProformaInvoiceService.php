@@ -202,6 +202,10 @@ class ProformaInvoiceService
                 'quantity' => $qty,
                 'unit_price' => $uPrice,
                 'line_total' => $lTotal,
+                'shipping_method' => $item->shipping_method ?? $order->shipping_delivery_mode,
+                'shipping_country_code' => $item->shipping_country_code ?? $order->shipping_country_code,
+                'shipping_rate_per_piece_usd' => $item->shipping_rate_per_piece_usd !== null ? (float) $item->shipping_rate_per_piece_usd : null,
+                'shipping_line_total_usd' => $item->shipping_line_total_usd !== null ? (float) $item->shipping_line_total_usd : null,
                 'size' => $item->size ?? null,
                 'color' => $item->color ?? null,
                 'package_breakdown' => $item->package_breakdown ?? null,
@@ -223,20 +227,7 @@ class ProformaInvoiceService
         $discount = (float) $order->discount_amount;
         $merchandisePayable = max(0, round($subtotal - $discount, 2));
 
-        $weightShippingService = app(\App\Services\Shipping\WeightBasedShippingService::class);
-        $deliveryMode = $order->shipping_delivery_mode
-            ?: $weightShippingService->normalizeDeliveryMode($order->shipping_method);
-        $includeShipping = (bool) ($order->shipping_included_in_payable ?? false);
-        $ratePerKgUsd = $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null;
-        $shippingWeightKg = $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight;
-
-        if ($includeShipping) {
-            $shipping = max(0.0, round((float) ($order->shipping_cost ?? 0.0), 2));
-        } else {
-            // Shipping is excluded from PI calculation when not included at checkout
-            $shipping = 0.00;
-        }
-
+        $isPerPieceShipping = $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
         $taxRate = isset($snapshot['tax']['rate_percent'])
             ? (float) $snapshot['tax']['rate_percent']
             : (isset($order->tax_rate) && $order->tax_rate !== null ? (float) $order->tax_rate : null);
@@ -250,6 +241,29 @@ class ProformaInvoiceService
         }
 
         $otherCharges = (float) ($order->other_charges ?? 0.0);
+
+        $weightShippingService = app(\App\Services\Shipping\WeightBasedShippingService::class);
+        $deliveryMode = $order->shipping_delivery_mode
+            ?: $weightShippingService->normalizeDeliveryMode($order->shipping_method);
+        $legacyShippingIncludedInTotal = ! $isPerPieceShipping
+            && ! ($order->shipping_included_in_payable ?? false)
+            && ((float) ($order->shipping_cost ?? 0) > 0)
+            && ! in_array(strtolower((string) $deliveryMode), ['fob', 'discuss_directly'], true)
+            && abs((float) $order->total_amount - ($merchandisePayable + $taxAmount + (float) $order->shipping_cost + $otherCharges)) < 0.05;
+
+        $includeShipping = $isPerPieceShipping
+            ? true
+            : ((bool) ($order->shipping_included_in_payable ?? false) || $legacyShippingIncludedInTotal);
+        $ratePerKgUsd = $isPerPieceShipping ? null : ($order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null);
+        $shippingWeightKg = $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight;
+
+        if ($includeShipping) {
+            $shipping = max(0.0, round((float) ($order->shipping_cost ?? 0.0), 2));
+        } else {
+            // Shipping is excluded from PI calculation when not included at checkout
+            $shipping = 0.00;
+        }
+
         $totalPayable = round($merchandisePayable + $taxAmount + $shipping + $otherCharges, 2);
         $grandTotal = $totalPayable;
 
@@ -266,7 +280,9 @@ class ProformaInvoiceService
         return [
             'id' => "doc_PROFORMA_INVOICE_{$order->id}",
             'docNumber' => $piNumber,
+            'doc_number' => $piNumber,
             'docType' => 'PROFORMA_INVOICE',
+            'doc_type' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
             'date' => $issueDate->format('Y-m-d'),
             'validityDays' => $validityDays,
@@ -297,28 +313,44 @@ class ProformaInvoiceService
             'total_cbm_formatted' => $shipmentTotals['total_cbm_formatted'],
             'total_gross_weight_formatted' => $shipmentTotals['total_gross_weight_formatted'],
             'shipping_delivery_mode' => $deliveryMode,
+            'shipping_pricing_model' => $order->shipping_pricing_model,
+            'shipping_country_code' => $buyerCountryCode ?: ($rawCountry ?: null),
+            'shipping_country_name' => $buyerCountryName,
             'shipping_rate_per_kg_usd' => $ratePerKgUsd,
             'shipping_weight_kg' => $shippingWeightKg,
             'shipping_included_in_payable' => $includeShipping,
             'shipping_charge_text' => $includeShipping
                 ? ('$' . number_format($shipping, 2))
                 : ($deliveryMode === 'fob' ? '$0.00 (FOB — Buyer Arranges)' : 'Excluded'),
-            'shippingArrangement' => match ($deliveryMode) {
-                'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
-                'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
-                default => 'Discuss Directly on WhatsApp or Email',
-            },
-            'shipping_arrangement' => match ($deliveryMode) {
-                'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
-                'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
-                default => 'Discuss Directly on WhatsApp or Email',
-            },
+            'shippingArrangement' => $isPerPieceShipping
+                ? match ($deliveryMode) {
+                    'fob' => "FOB Freight — Per-Piece Product Shipping ({$buyerCountryName})",
+                    default => "Door-to-Door Delivery (Aramex / UPS) — Per-Piece Product Shipping ({$buyerCountryName})",
+                }
+                : match ($deliveryMode) {
+                    'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
+                    'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
+                    default => 'Discuss Directly on WhatsApp or Email',
+                },
+            'shipping_arrangement' => $isPerPieceShipping
+                ? match ($deliveryMode) {
+                    'fob' => "FOB Freight — Per-Piece Product Shipping ({$buyerCountryName})",
+                    default => "Door-to-Door Delivery (Aramex / UPS) — Per-Piece Product Shipping ({$buyerCountryName})",
+                }
+                : match ($deliveryMode) {
+                    'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
+                    'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
+                    default => 'Discuss Directly on WhatsApp or Email',
+                },
             'financials' => [
                 'currency' => $order->currency ?: 'USD',
                 'subtotal' => $subtotal,
                 'goods_value' => $subtotal,
                 'shipping_charge' => $shipping,
                 'shipping_delivery_mode' => $deliveryMode,
+                'shipping_pricing_model' => $order->shipping_pricing_model,
+                'shipping_country_code' => $buyerCountryCode ?: ($rawCountry ?: null),
+                'shipping_country_name' => $buyerCountryName,
                 'shipping_rate_per_kg_usd' => $ratePerKgUsd,
                 'shipping_weight_kg' => $shippingWeightKg,
                 'shipping_included_in_payable' => $includeShipping,
@@ -517,7 +549,9 @@ class ProformaInvoiceService
         return [
             'id' => "doc_PROFORMA_INVOICE_QT_{$quotation->id}",
             'docNumber' => $piNumber,
+            'doc_number' => $piNumber,
             'docType' => 'PROFORMA_INVOICE',
+            'doc_type' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
             'date' => $issueDate->format('Y-m-d'),
             'validityDays' => $validityDays,

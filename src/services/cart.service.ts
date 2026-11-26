@@ -99,6 +99,12 @@ export interface CartItemData {
   color?: string;
   quantity: number;
   pricing_mode?: string;
+  shipping_method?: string | null;
+  shipping_country_code?: string | null;
+  shipping_country_name?: string | null;
+  applied_shipping_rate_usd?: number | null;
+  applied_shipping_line_total_usd?: number | null;
+  shipping_rate_source?: string | null;
   unit_price: number;
   line_total: number;
   package_breakdown?: import("@/types").PackageBreakdown[];
@@ -113,20 +119,23 @@ export interface CartData {
   total_units?: number;
   subtotal: number;
   currency: string;
+  shipping_reconciliation?: import("@/lib/shipping-calculator").CartShippingReconciliationSummary | any;
 }
 
 export class CartService {
   private localKey = "ayaan_cart";
 
   /**
-   * Generates a stable unique key for cart items based on product, variant, and size
+   * Generates a stable unique key for cart items including shipping selection tuple
    */
   public getCartItemKey(item: any): string {
     if (!item) return "";
     const pid = item.product_id || item.product?.id || "";
     const vid = item.product_variant_id || item.variant?.id || "";
     const size = item.size || "Standard Assorted";
-    return `${pid}_${vid}_${size}`;
+    const shipMethod = item.shipping_method || "none";
+    const shipCountry = item.shipping_country_code || "none";
+    return `${pid}_${vid}_${size}_${shipMethod}_${shipCountry}`;
   }
 
   /**
@@ -159,7 +168,14 @@ export class CartService {
           const subtotal = Math.round(
             normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.line_total) || ((Number(item.unit_price) || 0) * item.quantity)), 0) * 100
           ) / 100;
-          return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
+          return {
+            items: normalizedItems,
+            total_items,
+            total_units,
+            subtotal,
+            currency: "USD",
+            shipping_reconciliation: cartData.shipping_reconciliation,
+          };
         }
       } catch {
         // Fallback to local storage if API call fails or offline
@@ -209,12 +225,22 @@ export class CartService {
     quantity: number = 1,
     variantId?: string,
     packageBreakdown?: import("@/types").PackageBreakdown[],
-    pricingMode?: string
+    pricingMode?: string,
+    shippingSelection?: {
+      shippingMethod?: string | null;
+      countryCode?: string | null;
+    }
   ): Promise<CartData> {
+    const selectedMethod = shippingSelection?.shippingMethod || null;
+    const selectedCountry = shippingSelection?.countryCode ? String(shippingSelection.countryCode).trim().toUpperCase() : null;
     const currentCart = await this.getCart();
     const items = [...currentCart.items];
     const existingIndex = items.findIndex(
-      (item) => String(item.product.id) === String(product.id) && item.size === (size || "Standard Assorted")
+      (item) =>
+        String(item.product.id) === String(product.id) &&
+        item.size === (size || "Standard Assorted") &&
+        (item.shipping_method || null) === selectedMethod &&
+        (item.shipping_country_code || null) === selectedCountry
     );
 
     const newQty = existingIndex > -1 ? items[existingIndex].quantity + quantity : quantity;
@@ -241,14 +267,21 @@ export class CartService {
     // Authoritative backend validation
     if (!isFrontendOnly()) {
       try {
-        const res = await apiClient.post<any>("/cart/items", {
+        const payload: any = {
           product_id: product.id,
           product_variant_id: variantId,
           variant_id: variantId,
           size: size || "Standard Assorted",
           quantity: quantity,
           pricing_mode: pricingMode,
-        });
+        };
+        if (selectedMethod) {
+          payload.shipping_method = selectedMethod;
+        }
+        if (selectedCountry) {
+          payload.shipping_country_code = selectedCountry;
+        }
+        const res = await apiClient.post<any>("/cart/items", payload);
 
         const cartData = res?.data || res;
         if (cartData && Array.isArray(cartData.items)) {
@@ -257,7 +290,14 @@ export class CartService {
           const total_items = normalizedItems.length;
           const total_units = normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
           const subtotal = normalizedItems.reduce((sum: number, item: any) => sum + (((item.unit_price ?? item.product?.price) || 0) * item.quantity), 0);
-          return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
+          return {
+            items: normalizedItems,
+            total_items,
+            total_units,
+            subtotal,
+            currency: "USD",
+            shipping_reconciliation: cartData.shipping_reconciliation,
+          };
         }
       } catch (err: any) {
         const errorData = err?.data?.data || err?.data;
@@ -330,6 +370,8 @@ export class CartService {
         size: size || "Standard Assorted",
         quantity,
         pricing_mode: pricingMode,
+        shipping_method: selectedMethod,
+        shipping_country_code: selectedCountry,
         unit_price: unitPrice,
         line_total: unitPrice * quantity,
         package_breakdown: packageBreakdown,
@@ -398,7 +440,14 @@ export class CartService {
           const subtotal = Math.round(
             normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.line_total) || ((Number(item.unit_price) || 0) * item.quantity)), 0) * 100
           ) / 100;
-          return { items: normalizedItems, total_items, total_units, subtotal, currency: "USD" };
+          return {
+            items: normalizedItems,
+            total_items,
+            total_units,
+            subtotal,
+            currency: "USD",
+            shipping_reconciliation: cartData.shipping_reconciliation,
+          };
         }
       } catch (err: any) {
         const errorData = err?.data?.data || err?.data;
@@ -731,6 +780,16 @@ export class CartService {
       pricingTiers: rawProd.pricingTiers ?? rawProd.pricing_tiers,
       shippingPackageProfiles: rawProd.shippingPackageProfiles ?? rawProd.shipping_package_profiles,
       shipping_package_profiles: rawProd.shipping_package_profiles ?? rawProd.shippingPackageProfiles,
+      shippingDoorToDoorDefaultUsd:
+        rawProd.shippingDoorToDoorDefaultUsd ?? rawProd.shipping_door_to_door_default_usd ?? null,
+      shipping_door_to_door_default_usd:
+        rawProd.shipping_door_to_door_default_usd ?? rawProd.shippingDoorToDoorDefaultUsd ?? null,
+      shippingFobDefaultUsd:
+        rawProd.shippingFobDefaultUsd ?? rawProd.shipping_fob_default_usd ?? null,
+      shipping_fob_default_usd:
+        rawProd.shipping_fob_default_usd ?? rawProd.shippingFobDefaultUsd ?? null,
+      shippingCountryRates: rawProd.shippingCountryRates ?? rawProd.shipping_country_rates ?? [],
+      shipping_country_rates: rawProd.shipping_country_rates ?? rawProd.shippingCountryRates ?? [],
       unitWeightKg: rawProd.unitWeightKg ?? rawProd.unit_weight_kg ?? null,
       unit_weight_kg: rawProd.unit_weight_kg ?? rawProd.unitWeightKg ?? null,
       weightGrams: rawProd.weightGrams ?? rawProd.weight_grams ?? null,
@@ -763,9 +822,71 @@ export class CartService {
       color: raw.color,
       quantity,
       pricing_mode: pricingMode,
+      shipping_method: raw.shipping_method ?? null,
+      shipping_country_code: raw.shipping_country_code ?? null,
+      shipping_country_name: raw.shipping_country_name ?? null,
+      applied_shipping_rate_usd:
+        raw.applied_shipping_rate_usd !== undefined && raw.applied_shipping_rate_usd !== null
+          ? Number(raw.applied_shipping_rate_usd)
+          : null,
+      applied_shipping_line_total_usd:
+        raw.applied_shipping_line_total_usd !== undefined && raw.applied_shipping_line_total_usd !== null
+          ? Number(raw.applied_shipping_line_total_usd)
+          : null,
+      shipping_rate_source: raw.shipping_rate_source ?? null,
       unit_price: unitPrice,
       line_total: raw.line_total !== undefined && Number(raw.line_total) > 0 ? Number(raw.line_total) : Math.round(unitPrice * quantity * 100) / 100,
       package_breakdown: raw.package_breakdown,
+    };
+  }
+
+  /**
+   * Update shipping selection on a cart line item (or apply consolidated selection across items).
+   */
+  async updateCartItemShipping(
+    itemId: string,
+    shippingMethod: string | null,
+    countryCode: string | null
+  ): Promise<CartData> {
+    const cleanCountry = countryCode ? String(countryCode).trim().toUpperCase() : null;
+    const isBackendItem = /^\d+$/.test(String(itemId));
+    if (!isFrontendOnly() && isBackendItem) {
+      const res = await apiClient.put<any>(`/cart/${itemId}`, {
+        shipping_method: shippingMethod,
+        shipping_country_code: cleanCountry,
+      });
+      const cartData = res?.data || res;
+      if (cartData && Array.isArray(cartData.items)) {
+        const normalizedItems = cartData.items.map((i: any) => this.normalizeCartItem(i));
+        this.saveLocal(normalizedItems);
+        const total_items = normalizedItems.length;
+        const total_units = normalizedItems.reduce((sum: number, item: any) => sum + (Number(item.quantity) || 0), 0);
+        const subtotal = normalizedItems.reduce((sum: number, item: any) => sum + (((item.unit_price ?? item.product?.price) || 0) * item.quantity), 0);
+        return {
+          items: normalizedItems,
+          total_items,
+          total_units,
+          subtotal,
+          currency: "USD",
+          shipping_reconciliation: cartData.shipping_reconciliation,
+        };
+      }
+    }
+
+    const currentCart = await this.getCart();
+    const updatedItems = currentCart.items.map((item) =>
+      String(item.id) === String(itemId)
+        ? {
+            ...item,
+            shipping_method: shippingMethod,
+            shipping_country_code: cleanCountry,
+          }
+        : item
+    );
+    this.saveLocal(updatedItems);
+    return {
+      ...currentCart,
+      items: updatedItems,
     };
   }
 

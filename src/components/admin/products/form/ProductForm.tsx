@@ -27,7 +27,10 @@ import ProductImagesSection from "./ProductImagesSection";
 import ProductPricingSection from "./ProductPricingSection";
 import ProductPackageBreakdownSection, { DEFAULT_PACKAGE_ASSORTMENT_MESSAGE } from "./ProductPackageBreakdownSection";
 import ProductShippingSection from "./ProductShippingSection";
+import ProductShippingPricingSection from "./ProductShippingPricingSection";
 import ProductSeoSection from "./ProductSeoSection";
+import { ProductShippingCountryRate } from "@/types";
+import { parseExplicitShippingRate } from "@/lib/shipping-calculator";
 import {
   buildProductDescriptionTemplate,
   syncProductDescription,
@@ -307,6 +310,27 @@ export default function ProductForm({
   });
   const shippingProfilesModifiedRef = useRef(false);
   const dimensionsModifiedRef = useRef(false);
+  const shippingPricingModifiedRef = useRef(false);
+
+  const [shippingDoorToDoorDefaultUsd, setShippingDoorToDoorDefaultUsd] = useState<number | null>(() =>
+    parseExplicitShippingRate(
+      initialData?.shippingDoorToDoorDefaultUsd ??
+        (initialData as any)?.shipping_door_to_door_default_usd
+    )
+  );
+  const [shippingFobDefaultUsd, setShippingFobDefaultUsd] = useState<number | null>(() =>
+    parseExplicitShippingRate(
+      initialData?.shippingFobDefaultUsd ??
+        (initialData as any)?.shipping_fob_default_usd
+    )
+  );
+  const [shippingCountryRates, setShippingCountryRates] = useState<ProductShippingCountryRate[]>(() => {
+    const raw =
+      initialData?.shippingCountryRates ??
+      (initialData as any)?.shipping_country_rates ??
+      [];
+    return Array.isArray(raw) ? raw : [];
+  });
 
   const [shippingProfiles, setShippingProfiles] = useState<ShippingPackageProfile[]>(() => {
     const raw = initialData?.shippingPackageProfiles || initialData?.shipping_package_profiles;
@@ -655,6 +679,24 @@ export default function ProductForm({
       if (incomingUnitWeight !== undefined && incomingUnitWeight !== null && Number(incomingUnitWeight) > 0) {
         setUnitWeightKg((current) => current ?? Number(incomingUnitWeight));
       }
+      if (!shippingPricingModifiedRef.current) {
+        const incD2d = parseExplicitShippingRate(
+          initialData.shippingDoorToDoorDefaultUsd ?? (initialData as any)?.shipping_door_to_door_default_usd
+        );
+        if (incD2d !== null) {
+          setShippingDoorToDoorDefaultUsd((curr) => curr ?? incD2d);
+        }
+        const incFob = parseExplicitShippingRate(
+          initialData.shippingFobDefaultUsd ?? (initialData as any)?.shipping_fob_default_usd
+        );
+        if (incFob !== null) {
+          setShippingFobDefaultUsd((curr) => curr ?? incFob);
+        }
+        const incRates = initialData.shippingCountryRates ?? (initialData as any)?.shipping_country_rates;
+        if (Array.isArray(incRates) && incRates.length > 0) {
+          setShippingCountryRates((curr) => (curr.length > 0 ? curr : incRates));
+        }
+      }
       const incomingSupplierName = initialData.supplierName ?? initialData.supplier_name ?? (typeof initialData.supplier === 'string' ? initialData.supplier : initialData.supplier?.name);
       if (incomingSupplierName !== undefined) {
         setSupplierName(incomingSupplierName || "");
@@ -833,6 +875,9 @@ export default function ProductForm({
       packageAllocations,
       shippingPackageProfiles: shippingProfiles,
       unitWeightKg,
+      shippingDoorToDoorDefaultUsd,
+      shippingFobDefaultUsd,
+      shippingCountryRates,
       isNew,
       newUntil,
       isHot,
@@ -1053,6 +1098,15 @@ export default function ProductForm({
       }
       if (d.shippingPackageProfiles && d.shippingPackageProfiles.length > 0) setShippingProfiles(d.shippingPackageProfiles);
       if (d.unitWeightKg !== undefined) setUnitWeightKg(d.unitWeightKg ?? null);
+      if ((d as any).shippingDoorToDoorDefaultUsd !== undefined) {
+        setShippingDoorToDoorDefaultUsd(parseExplicitShippingRate((d as any).shippingDoorToDoorDefaultUsd));
+      }
+      if ((d as any).shippingFobDefaultUsd !== undefined) {
+        setShippingFobDefaultUsd(parseExplicitShippingRate((d as any).shippingFobDefaultUsd));
+      }
+      if (Array.isArray((d as any).shippingCountryRates)) {
+        setShippingCountryRates((d as any).shippingCountryRates);
+      }
       if (d.isNew !== undefined) setIsNew(d.isNew);
       if (d.newUntil !== undefined) setNewUntil(d.newUntil);
       if (d.isHot !== undefined) setIsHot(d.isHot);
@@ -1082,7 +1136,7 @@ export default function ProductForm({
     productId, name, slug, brand, brandId, categoryId, audience, designType,
     material, description, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold,
     bulkPrice, fullStockPrice, costPrice, stock, customMoq,
-    colors, sizes, packageAllocations, shippingProfiles, isNew, isHot,
+    colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingFobDefaultUsd, shippingCountryRates, isNew, isHot,
     isFeatured, isPreorder, isSoldOut, estimatedDeliveryDate
   ]);
 
@@ -1479,11 +1533,17 @@ export default function ProductForm({
     if (!Number.isFinite(hgtVal) || hgtVal <= 0) {
       errs.carton_height = "Carton height must be greater than 0.";
     }
-    const hasUnitWt = unitWeightKg !== null && Number.isFinite(Number(unitWeightKg)) && Number(unitWeightKg) > 0;
     const hasProfileWt = activeProfile?.gross_weight !== undefined && activeProfile?.gross_weight !== null && Number(activeProfile.gross_weight) > 0;
-    if (!hasUnitWt && !hasProfileWt) {
-      errs.shipping_weight = "Shipping weight is required (enter Unit Weight kg/pc or Carton Gross Weight) before publishing.";
-      errs.unit_weight_kg = errs.shipping_weight;
+    const hasLegacyUnitWt = unitWeightKg !== null && Number.isFinite(Number(unitWeightKg)) && Number(unitWeightKg) > 0;
+    if (!hasProfileWt && !hasLegacyUnitWt) {
+      errs.shipping_weight = "Gross Weight per Carton (> 0 kg) is required before publishing.";
+    }
+
+    if (parseExplicitShippingRate(shippingDoorToDoorDefaultUsd) === null) {
+      errs.shipping_door_to_door_default_usd = "Default Door-to-Door shipping price (USD/piece) is required before publishing.";
+    }
+    if (parseExplicitShippingRate(shippingFobDefaultUsd) === null) {
+      errs.shipping_fob_default_usd = "Default FOB shipping price (USD/piece) is required before publishing.";
     }
 
     setErrors(errs);
@@ -1719,6 +1779,12 @@ export default function ProductForm({
               : []),
         unitWeightKg: unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : null,
         unit_weight_kg: unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : null,
+        shippingDoorToDoorDefaultUsd: parseExplicitShippingRate(shippingDoorToDoorDefaultUsd),
+        shipping_door_to_door_default_usd: parseExplicitShippingRate(shippingDoorToDoorDefaultUsd),
+        shippingFobDefaultUsd: parseExplicitShippingRate(shippingFobDefaultUsd),
+        shipping_fob_default_usd: parseExplicitShippingRate(shippingFobDefaultUsd),
+        shippingCountryRates: shippingCountryRates,
+        shipping_country_rates: shippingCountryRates,
         shippingPackageProfiles: (() => {
           const valid = shippingProfiles
             .filter((p) => p && (Number(p.gross_weight) > 0 || Number(p.carton_count) > 0 || (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0)))
@@ -2269,19 +2335,48 @@ export default function ProductForm({
             isAutoGenerated={isProductDescriptionTemplate(description)}
           />
 
-          {/* Section 3: Packaging (Immediately after Basic Specifications) */}
+          {/* Section 3: Packaging & Carton Logistics (Physical dimensions & weight only) */}
           <ProductShippingSection
             profiles={shippingProfiles}
             moq={moq}
             onChange={handleShippingProfilesChange}
-            unitWeightKg={unitWeightKg}
-            onUnitWeightKgChange={(val) => {
-              setUnitWeightKg(val);
-              if (errors.shipping_weight || errors.unit_weight_kg) {
+            errors={errors}
+          />
+
+          {/* Section 3B: Per-Piece Product Shipping Pricing (Door-to-Door & FOB) */}
+          <ProductShippingPricingSection
+            doorToDoorDefaultUsd={shippingDoorToDoorDefaultUsd}
+            fobDefaultUsd={shippingFobDefaultUsd}
+            countryRates={shippingCountryRates}
+            onDoorToDoorDefaultChange={(val) => {
+              shippingPricingModifiedRef.current = true;
+              setShippingDoorToDoorDefaultUsd(val);
+              if (errors.shipping_door_to_door_default_usd) {
                 setErrors((prev) => {
                   const copy = { ...prev };
-                  delete copy.shipping_weight;
-                  delete copy.unit_weight_kg;
+                  delete copy.shipping_door_to_door_default_usd;
+                  return copy;
+                });
+              }
+            }}
+            onFobDefaultChange={(val) => {
+              shippingPricingModifiedRef.current = true;
+              setShippingFobDefaultUsd(val);
+              if (errors.shipping_fob_default_usd) {
+                setErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.shipping_fob_default_usd;
+                  return copy;
+                });
+              }
+            }}
+            onCountryRatesChange={(rates) => {
+              shippingPricingModifiedRef.current = true;
+              setShippingCountryRates(rates);
+              if (errors.shipping_country_rates) {
+                setErrors((prev) => {
+                  const copy = { ...prev };
+                  delete copy.shipping_country_rates;
                   return copy;
                 });
               }

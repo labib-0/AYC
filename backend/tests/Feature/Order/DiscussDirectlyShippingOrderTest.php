@@ -61,6 +61,8 @@ class DiscussDirectlyShippingOrderTest extends TestCase
             'bulk_threshold' => 100,
             'bulk_price' => 10.00,
             'full_stock_price' => 8.50,
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
         ]);
 
         ProductVariant::create([
@@ -73,7 +75,7 @@ class DiscussDirectlyShippingOrderTest extends TestCase
         ]);
     }
 
-    public function test_order_creation_with_discuss_directly_shipping_persists_unconfirmed_freight_and_exact_carrier(): void
+    public function test_new_customer_checkout_rejects_discuss_directly_while_preserving_legacy_historical_orders(): void
     {
         $payload = [
             'email' => 'procurement@atlanticapparel.com',
@@ -89,19 +91,6 @@ class DiscussDirectlyShippingOrderTest extends TestCase
             'carrier' => 'AYAAN CLOTHING Export Desk',
             'shipping_cost' => 0.00,
             'other_charges' => 0.00,
-            'shipping_snapshot' => [
-                'provider' => 'ayaan_logistics',
-                'mode' => 'air',
-                'shipping_method' => 'Discuss Directly — Freight Arranged by Export Team',
-                'carrier' => 'AYAAN CLOTHING Export Desk',
-                'quoted_shipping_charge' => null,
-                'currency' => 'USD',
-                'package_quantity' => 50,
-                'carton_count' => 1,
-                'gross_weight' => 12.5,
-                'weight_unit' => 'kg',
-                'notes' => 'Freight to be confirmed separately by AYAAN CLOTHING export team.',
-            ],
             'items' => [
                 [
                     'product_id' => $this->product->id,
@@ -113,37 +102,56 @@ class DiscussDirectlyShippingOrderTest extends TestCase
         $response = $this->actingAs($this->customer)
             ->postJson('/api/v1/orders', $payload);
 
-        $response->assertStatus(201);
-        $orderData = $response->json('data');
+        $response->assertStatus(422);
 
-        $this->assertNotEmpty($orderData['id']);
-        $this->assertEquals('Discuss Directly — Freight Arranged by Export Team', $orderData['shipping_method']);
-        $this->assertEquals('AYAAN CLOTHING Export Desk', $orderData['carrier']);
-        $this->assertEquals(0.00, (float) $orderData['shipping_cost']);
+        // Historical discuss_directly orders already in database remain completely readable & immutable
+        $legacyOrder = Order::create([
+            'order_number' => 'AYN-HIST-DISCUSS-01',
+            'user_id' => $this->customer->id,
+            'email' => 'procurement@atlanticapparel.com',
+            'shipping_name' => 'Sophia Martinez',
+            'shipping_phone' => '+1 415 555 0192',
+            'shipping_address1' => '100 Market Street, Suite 400',
+            'shipping_city' => 'San Francisco',
+            'shipping_region' => 'CA',
+            'shipping_postal_code' => '94105',
+            'shipping_country_code' => 'US',
+            'status' => 'confirmed',
+            'payment_status' => 'pending',
+            'fulfillment_status' => 'unfulfilled',
+            'currency' => 'USD',
+            'payment_method' => 'proforma_invoice',
+            'shipping_method' => 'Discuss Directly — Freight Arranged by Export Team',
+            'shipping_delivery_mode' => 'discuss_directly',
+            'shipping_included_in_payable' => false,
+            'shipping_pricing_model' => null,
+            'carrier' => 'AYAAN CLOTHING Export Desk',
+            'subtotal' => 600.00,
+            'shipping_cost' => 0.00,
+            'other_charges' => 0.00,
+            'total_amount' => 600.00,
+            'shipping_snapshot' => [
+                'provider' => 'ayaan_logistics',
+                'mode' => 'air',
+                'shipping_method' => 'Discuss Directly — Freight Arranged by Export Team',
+                'carrier' => 'AYAAN CLOTHING Export Desk',
+                'quoted_shipping_charge' => null,
+                'currency' => 'USD',
+                'notes' => 'Freight to be confirmed separately by AYAAN CLOTHING export team.',
+            ],
+        ]);
 
-        // Check database record
-        $order = Order::find($orderData['id']);
-        $this->assertNotNull($order);
-        $this->assertEquals(0.00, (float) $order->shipping_cost);
-        $this->assertEquals('Discuss Directly — Freight Arranged by Export Team', $order->shipping_method);
-        $this->assertEquals('AYAAN CLOTHING Export Desk', $order->carrier);
-
-        // Subtotal = 50 * $12.00 = $600.00
-        $subtotal = 600.00;
-        $expectedTotal = $subtotal; // $600.00 (Zero fabricated freight charge, zero export VAT)
-        $this->assertEquals($expectedTotal, (float) $order->total_amount);
-
-        // Verify customer details endpoint returns exact shipping values
+        // Verify customer details endpoint preserves exact legacy shipping values
         $customerRes = $this->actingAs($this->customer)
-            ->getJson("/api/v1/orders/{$order->id}");
+            ->getJson("/api/v1/orders/{$legacyOrder->id}");
         $customerRes->assertStatus(200);
         $this->assertEquals('Discuss Directly — Freight Arranged by Export Team', $customerRes->json('data.shipping_method'));
         $this->assertEquals('AYAAN CLOTHING Export Desk', $customerRes->json('data.carrier'));
         $this->assertEquals(0.00, (float) $customerRes->json('data.shipping_cost'));
 
-        // Verify admin details endpoint returns exact shipping values
+        // Verify admin details endpoint preserves exact legacy shipping values
         $adminRes = $this->actingAs($this->admin, 'sanctum')
-            ->getJson("/api/v1/admin/orders/{$order->id}");
+            ->getJson("/api/v1/admin/orders/{$legacyOrder->id}");
         $adminRes->assertStatus(200);
         $this->assertEquals('Discuss Directly — Freight Arranged by Export Team', $adminRes->json('data.shipping_method'));
         $this->assertEquals('AYAAN CLOTHING Export Desk', $adminRes->json('data.carrier'));

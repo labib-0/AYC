@@ -96,6 +96,7 @@ class Order extends Model
         'shipping_rate_per_kg_usd',
         'shipping_weight_kg',
         'shipping_included_in_payable',
+        'shipping_pricing_model',
         'carrier',
         'tracking_number',
         'shipment_id',
@@ -467,8 +468,11 @@ class Order extends Model
             || stripos($this->shipping_method ?: '', 'Sea') !== false;
 
         $deliveryMode = $this->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? null);
+        $isPerPieceModel = $this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
         $carrierName = $isSea ? 'Akij Logistics' : ($this->carrier ?: match ($deliveryMode) {
-            'door_to_door' => 'AYAAN CLOTHING Door-to-Door Air Freight',
+            'door_to_door' => $isPerPieceModel
+                ? 'AYAAN CLOTHING Door-to-Door (Aramex / UPS)'
+                : 'AYAAN CLOTHING Door-to-Door Air Freight',
             'fob' => 'Buyer Designated Freight Forwarder (FOB)',
             'discuss_directly' => 'AYAAN CLOTHING Export Desk',
             default => 'Aramex',
@@ -797,7 +801,8 @@ class Order extends Model
         $taxAmount = (float) ($this->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
 
         $shipping = $shippingFee !== null ? max(0.0, round($shippingFee, 2)) : (float) ($this->shipping_cost ?? 0.0);
-        $includeShippingInCollectible = (bool) ($this->shipping_included_in_payable ?? false);
+        $includeShippingInCollectible = ($this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL)
+            || (bool) ($this->shipping_included_in_payable ?? false);
         $collectibleTotal = $includeShippingInCollectible
             ? max(0.0, round($netMerchandise + $taxAmount + $shipping, 2))
             : max(0.0, round($netMerchandise + $taxAmount, 2));

@@ -25,7 +25,14 @@ class CheckoutTest extends TestCase
     public function test_authenticated_customer_can_create_order_from_cart(): void
     {
         $user = User::factory()->create();
-        $product = Product::factory()->create(['wholesale_price' => 45.00, 'msrp_price' => 45.00, 'moq' => 1, 'status' => 'published']);
+        $product = Product::factory()->create([
+            'wholesale_price' => 45.00,
+            'msrp_price' => 45.00,
+            'moq' => 1,
+            'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
+        ]);
         $variant = ProductVariant::factory()->create(['product_id' => $product->id, 'size' => 'M', 'stock' => 50]);
 
         // Add to cart
@@ -35,7 +42,7 @@ class CheckoutTest extends TestCase
             'quantity' => 2,
         ]);
 
-        // Checkout
+        // Checkout with explicit Door-to-Door method
         $response = $this->actingAs($user, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $user->email,
             'shipping_name' => 'John Buyer',
@@ -43,6 +50,7 @@ class CheckoutTest extends TestCase
             'shipping_city' => 'New York',
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'door_to_door',
             'payment_method' => 'card',
         ]);
 
@@ -91,7 +99,14 @@ class CheckoutTest extends TestCase
     public function test_server_calculates_prices_and_client_prices_are_ignored(): void
     {
         $user = User::factory()->create();
-        $product = Product::factory()->create(['wholesale_price' => 100.00, 'msrp_price' => 100.00, 'moq' => 1, 'status' => 'published']);
+        $product = Product::factory()->create([
+            'wholesale_price' => 100.00,
+            'msrp_price' => 100.00,
+            'moq' => 1,
+            'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
+        ]);
         $variant = ProductVariant::factory()->create(['product_id' => $product->id, 'size' => 'L', 'stock' => 20]);
 
         // Place order directly with bogus prices in payload
@@ -102,6 +117,7 @@ class CheckoutTest extends TestCase
             'shipping_city' => 'Chicago',
             'shipping_postal_code' => '60601',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'cod',
             'items' => [
                 [
@@ -240,6 +256,7 @@ class CheckoutTest extends TestCase
             'shipping_city' => 'City',
             'shipping_postal_code' => '12345',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'items' => [
                 ['product_id' => $product->id, 'size' => 'M', 'quantity' => 3],
             ],

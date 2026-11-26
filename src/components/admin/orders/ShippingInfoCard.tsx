@@ -66,11 +66,11 @@ export default function ShippingInfoCard({ order }: ShippingInfoCardProps) {
             {order.shipping_weight_kg != null && (
               <div className="p-3 rounded-xl bg-secondary/30 border border-border/60 space-y-0.5">
                 <span className="text-[10px] font-bold uppercase text-muted-foreground">
-                  Billable Weight
+                  {order.is_per_piece_shipping ? "Shipment Weight (Logistics)" : "Billable Weight"}
                 </span>
                 <span className="font-mono font-bold text-foreground block">
                   {Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg
-                  {order.shipping_rate_per_kg_usd != null
+                  {!order.is_per_piece_shipping && order.shipping_rate_per_kg_usd != null
                     ? ` ($${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg)`
                     : ""}
                 </span>

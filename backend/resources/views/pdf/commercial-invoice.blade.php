@@ -442,6 +442,11 @@
                         @if(!empty($stdPkg))
                             <div style="font-size: 8.0pt; color: #64748b; margin-top: 2px;">{{ $stdPkg }}</div>
                         @endif
+                        @if(($fin['shipping_pricing_model'] ?? null) === 'per_piece_product' && isset($item['shipping_rate_per_piece_usd']) && $item['shipping_rate_per_piece_usd'] !== null)
+                            <div style="font-size: 7.4pt; color: #475569; margin-top: 2px;">
+                                Shipping ({{ strtolower((string)($item['shipping_method'] ?? ($fin['shipping_delivery_mode'] ?? 'door_to_door'))) === 'fob' ? 'FOB' : 'Door-to-Door' }}@if(!empty($item['shipping_country_code'])) → {{ strtoupper((string)$item['shipping_country_code']) }}@endif): {{ $currPrefix }}{{ number_format((float)$item['shipping_rate_per_piece_usd'], 2) }}/pc &times; {{ number_format($qty) }} = {{ $currPrefix }}{{ number_format((float)($item['shipping_line_total_usd'] ?? round((float)$item['shipping_rate_per_piece_usd'] * $qty, 2)), 2) }}
+                            </div>
+                        @endif
                     </td>
                     <td class="font-bold" style="color: #0f172a; font-size: 8.8pt; white-space: nowrap;">{{ $item['sku'] ?? 'AYN-SKU' }}</td>
                     <td class="text-right font-bold" style="white-space: nowrap; font-size: 8.8pt; padding-right: 4px;">{{ number_format($qty) }} pcs</td>
@@ -565,20 +570,24 @@
                         </tr>
                         {{-- EXPLICIT ADMIN-CONFIRMED OR WEIGHT-BASED SHIPPING FEE ROW --}}
                         @php
+                            $ciPricingModel = $fin['shipping_pricing_model'] ?? ($doc['shipping_pricing_model'] ?? null);
                             $ciDeliveryMode = $doc['shipping_delivery_mode'] ?? ($fin['shipping_delivery_mode'] ?? null);
+                            $ciCountryCode = $fin['shipping_country_code'] ?? ($doc['shipping_country_code'] ?? null);
                             $ciRatePerKg = $fin['shipping_rate_per_kg_usd'] ?? ($doc['shipping_rate_per_kg_usd'] ?? null);
                             $ciWeightKg = $fin['shipping_weight_kg'] ?? ($doc['shipping_weight_kg'] ?? null);
                         @endphp
                         <tr>
                             <td class="totals-line" style="color: #475569;">
                                 Shipping Fee:
-                                @if($ciDeliveryMode === 'door_to_door' && $ciWeightKg !== null && $ciRatePerKg !== null)
+                                @if($ciPricingModel === 'per_piece_product')
+                                    <span style="font-size: 7.5pt; color: #64748b;">({{ $ciDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }}@if($ciCountryCode) — {{ strtoupper($ciCountryCode) }}@endif, per-piece)</span>
+                                @elseif($ciDeliveryMode === 'door_to_door' && $ciWeightKg !== null && $ciRatePerKg !== null)
                                     <span style="font-size: 7.5pt; color: #64748b;">({{ rtrim(rtrim(number_format((float)$ciWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$ciRatePerKg, 2) }}/kg)</span>
                                 @elseif($ciDeliveryMode === 'fob' && $shipping <= 0)
                                     <span style="font-size: 7.5pt; color: #64748b;">(FOB)</span>
                                 @endif
                             </td>
-                            @if ($shipping > 0)
+                            @if ($ciPricingModel === 'per_piece_product' || $shipping > 0)
                                 <td class="totals-line text-right totals-num" style="color: #0f172a;">{{ $currPrefix }}{{ number_format($shipping, 2) }}</td>
                             @elseif($ciDeliveryMode === 'fob')
                                 <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold;">{{ $currPrefix }}0.00 (FOB)</td>

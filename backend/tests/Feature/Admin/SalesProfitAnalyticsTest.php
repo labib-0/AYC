@@ -50,6 +50,8 @@ class SalesProfitAnalyticsTest extends TestCase
             'cost_price' => 30.00,
             'status' => 'published',
             'audience' => 'UNISEX',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
         ], $attributes));
     }
 
@@ -192,6 +194,7 @@ class SalesProfitAnalyticsTest extends TestCase
             'shipping_city' => 'Dhaka',
             'shipping_postal_code' => '1230',
             'shipping_country_code' => 'BD',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
             'items' => [
                 [

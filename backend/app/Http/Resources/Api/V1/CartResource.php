@@ -28,6 +28,9 @@ class CartResource extends JsonResource
             return round($unitPrice * $item->quantity, 2);
         });
 
+        $reconciliation = app(\App\Services\Shipping\ProductShippingPricingService::class)
+            ->summarizeCartReconciliation($items);
+
         return [
             'id' => (string) $this->id,
             'user_id' => $this->user_id ? (string) $this->user_id : null,
@@ -36,6 +39,7 @@ class CartResource extends JsonResource
             'items' => CartItemResource::collection($this->whenLoaded('items')),
             'total_items' => (int) $totalItems,
             'subtotal' => round((float) $subtotal, 2),
+            'shipping_reconciliation' => $reconciliation,
             'currency' => 'USD',
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),

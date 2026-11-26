@@ -75,6 +75,8 @@ class CouponManagerCommissionTest extends TestCase
             'msrp_price' => 100.00,
             'status' => 'published',
             'weight_grams' => 600,
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
         ]);
         $this->product->categories()->attach($category->id);
 
@@ -1999,7 +2001,8 @@ class CouponManagerCommissionTest extends TestCase
                 ],
             ],
             couponCode: $coupon->code,
-            shippingMethod: 'discuss_directly'
+            shippingMethod: 'fob',
+            shippingCountryCode: 'US'
         );
 
         $snapshot = $calc['commission_snapshot'];

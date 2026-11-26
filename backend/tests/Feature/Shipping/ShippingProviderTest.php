@@ -48,6 +48,8 @@ class ShippingProviderTest extends TestCase
             'moq' => 50,
             'stock' => 2000,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 3.10,
+            'shipping_fob_default_usd' => 1.15,
         ]);
 
         ProductShippingPackageProfile::create([
@@ -65,38 +67,7 @@ class ShippingProviderTest extends TestCase
         ]);
     }
 
-    public function test_air_shipping_queries_aramex_and_does_not_call_akij(): void
-    {
-        Http::fake([
-            '*/Shipping/Service_1_0.svc/json/CalculateRate' => Http::response([
-                'HasErrors' => false,
-                'Notifications' => [],
-                'TotalAmount' => ['Value' => 620.00, 'CurrencyCode' => 'USD'],
-                'RateDetails' => ['ChargeableWeight' => ['Value' => 88.0]],
-            ], 200),
-        ]);
-
-        $response = $this->postJson('/api/v1/shipping/quote', [
-            'items' => [['product_id' => $this->product->id, 'quantity' => 200]],
-            'country_code' => 'US',
-            'city' => 'New York',
-            'postal_code' => '10001',
-            'shipping_mode' => 'air',
-        ]);
-
-        $response->assertStatus(200);
-        $quotes = $response->json('quotes');
-        $this->assertCount(1, $quotes);
-
-        $air = $quotes[0];
-        $this->assertEquals('aramex', $air['provider']);
-        $this->assertEquals('Aramex', $air['carrier']);
-        $this->assertEquals('air', $air['mode']);
-        $this->assertEquals(620.00, (float) $air['amount']);
-        Http::assertSentCount(1);
-    }
-
-    public function test_sea_shipping_uses_akij_logistics_and_does_not_call_aramex(): void
+    public function test_shipping_quote_returns_door_to_door_per_piece_without_calling_external_providers(): void
     {
         Http::fake();
 
@@ -105,32 +76,43 @@ class ShippingProviderTest extends TestCase
             'country_code' => 'US',
             'city' => 'New York',
             'postal_code' => '10001',
-            'shipping_mode' => 'sea',
         ]);
 
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertJsonPath('shipping_pricing_model', 'per_piece_product')
+            ->assertJsonPath('modes.door_to_door.shipping_cost', 620);
+
         $quotes = $response->json('quotes');
-        $this->assertCount(1, $quotes);
-
-        $sea = $quotes[0];
-        $this->assertEquals('akij', $sea['provider']);
-        $this->assertEquals('Akij Logistics', $sea['carrier']);
-        $this->assertEquals('sea', $sea['mode']);
-        $this->assertStringContainsString('Chattogram Sea Port', $sea['port_of_loading']);
-        $this->assertTrue((float) $sea['amount'] > 0);
-
-        // 0 live calls made to Aramex parcel API
+        $this->assertCount(2, $quotes);
+        $this->assertEquals('door_to_door', $quotes[0]['delivery_mode']);
+        $this->assertEquals(620.00, (float) $quotes[0]['amount']);
         Http::assertNothingSent();
     }
 
-    public function test_all_mode_returns_both_aramex_air_and_akij_sea(): void
+    public function test_shipping_quote_returns_fob_per_piece_without_calling_external_providers(): void
     {
-        Http::fake([
-            '*/Shipping/Service_1_0.svc/json/CalculateRate' => Http::response([
-                'HasErrors' => false,
-                'TotalAmount' => ['Value' => 620.00, 'CurrencyCode' => 'USD'],
-            ], 200),
+        Http::fake();
+
+        $response = $this->postJson('/api/v1/shipping/quote', [
+            'items' => [['product_id' => $this->product->id, 'quantity' => 200]],
+            'country_code' => 'US',
+            'city' => 'New York',
+            'postal_code' => '10001',
         ]);
+
+        $response->assertStatus(200)
+            ->assertJsonPath('modes.fob.shipping_cost', 230);
+
+        $quotes = $response->json('quotes');
+        $this->assertCount(2, $quotes);
+        $this->assertEquals('fob', $quotes[1]['delivery_mode']);
+        $this->assertEquals(230.00, (float) $quotes[1]['amount']);
+        Http::assertNothingSent();
+    }
+
+    public function test_all_mode_returns_both_door_to_door_and_fob_quotes(): void
+    {
+        Http::fake();
 
         $response = $this->postJson('/api/v1/shipping/quote', [
             'items' => [['product_id' => $this->product->id, 'quantity' => 200]],
@@ -144,11 +126,11 @@ class ShippingProviderTest extends TestCase
         $quotes = $response->json('quotes');
         $this->assertCount(2, $quotes);
 
-        $this->assertEquals('aramex', $quotes[0]['provider']);
-        $this->assertEquals('Aramex', $quotes[0]['carrier']);
+        $this->assertEquals('door_to_door', $quotes[0]['delivery_mode']);
+        $this->assertEquals(620.00, (float) $quotes[0]['amount']);
 
-        $this->assertEquals('akij', $quotes[1]['provider']);
-        $this->assertEquals('Akij Logistics', $quotes[1]['carrier']);
+        $this->assertEquals('fob', $quotes[1]['delivery_mode']);
+        $this->assertEquals(230.00, (float) $quotes[1]['amount']);
     }
 
     public function test_admin_can_update_akij_sea_freight_quote_and_order_snapshot(): void

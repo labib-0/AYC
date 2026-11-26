@@ -151,6 +151,7 @@ class EmailVerificationTest extends TestCase
             'shipping_city' => 'Dallas',
             'shipping_postal_code' => '75001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
             'items' => [
                 [
@@ -190,6 +191,8 @@ class EmailVerificationTest extends TestCase
         ]);
 
         $response = $this->actingAs($unverifiedCustomer, 'sanctum')->postJson('/api/v1/checkout/validate', [
+            'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'items' => [
                 [
                     'product_id' => $product->id,
@@ -231,6 +234,7 @@ class EmailVerificationTest extends TestCase
             'shipping_city' => 'New York',
             'shipping_postal_code' => '10002',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
             'items' => [
                 [
@@ -518,6 +522,7 @@ class EmailVerificationTest extends TestCase
             'shipping_city' => 'Anytown',
             'shipping_postal_code' => '12345',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
             'items' => [
                 [

@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Services\Shipping\PackageCalculatorService;
+use App\Services\Shipping\ProductShippingPricingService;
 use InvalidArgumentException;
 
 class OrderCalculationService
@@ -45,7 +46,8 @@ class OrderCalculationService
         ?float $taxAmountOverride = null,
         string $quantityPolicy = self::QUANTITY_POLICY_STOREFRONT_WHOLESALE,
         ?string $shippingDeliveryMode = null,
-        ?string $shippingServiceType = null
+        ?string $shippingServiceType = null,
+        ?string $shippingCountryCode = null
     ): array {
         if (!in_array($quantityPolicy, [
             self::QUANTITY_POLICY_STOREFRONT_WHOLESALE,
@@ -95,6 +97,7 @@ class OrderCalculationService
                 'packageAllocations',
                 'variants',
                 'shippingPackageProfiles',
+                'shippingCountryRates',
             ])->find($productId);
 
             if (!$product || $product->status !== 'published') {
@@ -323,47 +326,119 @@ class OrderCalculationService
 
         $totalDiscountAmount = min($subtotal, round($couponDiscountAmount + $manualDiscountAmount, 2));
 
-        // 5. Authoritative Shipping & Physical Weight Calculation (USD)
+        // 5. Authoritative Shipping & Physical Logistics Specs Calculation (USD)
         $weightShipping = app(\App\Services\Shipping\WeightBasedShippingService::class);
-        $deliveryMode = $weightShipping->normalizeDeliveryMode(
-            $shippingMethod,
-            $shippingDeliveryMode,
-            $shippingServiceType
-        );
+        $productShippingPricing = app(ProductShippingPricingService::class);
+        $isPos = ($quantityPolicy === self::QUANTITY_POLICY_ADMIN_POS_CUSTOM);
 
-        $isPos = ($quantityPolicy === self::QUANTITY_POLICY_ADMIN_POS_CUSTOM)
-            || $deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_POS_HANDOVER;
+        if ($isPos) {
+            $deliveryMode = $weightShipping->normalizeDeliveryMode(
+                $shippingMethod,
+                $shippingDeliveryMode,
+                $shippingServiceType
+            );
+            $weightLines = array_map(fn ($vl) => ['product' => $vl['product'], 'quantity' => $vl['quantity']], $validatedLines);
 
-        if ($deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_ARAMEX && ! \App\Models\SystemSetting::isAramexEnabled()) {
-            throw new InvalidArgumentException('Aramex shipping is currently disabled by administrator settings.');
-        }
+            $shippingCalc = $weightShipping->calculateOrderShipping(
+                lines: $weightLines,
+                deliveryMode: $deliveryMode,
+                options: [
+                    'shipping_method' => $shippingMethod,
+                    'carrier' => $carrier,
+                    'service_type' => $shippingServiceType,
+                    'shipping_cost_override' => $shippingCostOverride,
+                    'include_pos_shipping_in_payable' => ($shippingCostOverride ?? 0) > 0,
+                    'client_shipping_snapshot' => $shippingSnapshotReq,
+                ],
+                throwOnInvalid: true
+            );
 
-        $allowCostOverride = $isPos || ($deliveryMode === \App\Services\Shipping\WeightBasedShippingService::MODE_ARAMEX);
-        $weightLines = array_map(fn ($vl) => ['product' => $vl['product'], 'quantity' => $vl['quantity']], $validatedLines);
+            $shippingCost = (float) $shippingCalc['shipping_cost'];
+            $carrierName = $shippingCalc['carrier'];
+            $shippingMethodName = $shippingCalc['shipping_method'];
+            $shippingRatePerKgUsd = $shippingCalc['rate_per_kg_usd'];
+            $shippingWeightKg = $shippingCalc['total_weight_kg'];
+            $shippingIncludedInPayable = (bool) $shippingCalc['shipping_included_in_payable'];
+            $shippingPricingModel = null;
+            $resolvedCountryCode = $productShippingPricing->normalizeCountryCode($shippingCountryCode);
+            $immutableShippingSnapshot = $shippingCalc['shipping_snapshot'];
 
-        $shippingCalc = $weightShipping->calculateOrderShipping(
-            lines: $weightLines,
-            deliveryMode: $deliveryMode,
-            options: [
-                'shipping_method' => $shippingMethod,
-                'carrier' => $carrier,
-                'service_type' => $shippingServiceType,
-                'shipping_cost_override' => $allowCostOverride ? $shippingCostOverride : null,
-                'include_pos_shipping_in_payable' => $isPos && ($shippingCostOverride ?? 0) > 0,
-                'client_shipping_snapshot' => $shippingSnapshotReq,
-            ],
-            throwOnInvalid: true
-        );
+            foreach ($validatedLines as $idx => $vl) {
+                $wInfo = $shippingCalc['line_weights'][$idx] ?? null;
+                $validatedLines[$idx]['unit_weight_kg'] = $wInfo['unit_weight_kg'] ?? null;
+                $validatedLines[$idx]['line_weight_kg'] = $wInfo['line_weight_kg'] ?? null;
+                $validatedLines[$idx]['shipping_method'] = $deliveryMode;
+                $validatedLines[$idx]['shipping_country_code'] = $resolvedCountryCode;
+                $validatedLines[$idx]['shipping_rate_per_piece_usd'] = null;
+                $validatedLines[$idx]['shipping_line_total_usd'] = null;
+            }
+        } else {
+            $rawMode = $shippingDeliveryMode ?: ($shippingServiceType ?: $shippingMethod);
+            $normalizedMethod = $productShippingPricing->normalizeMethod($rawMode);
+            if ($normalizedMethod === null) {
+                throw new InvalidArgumentException('Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.');
+            }
 
-        $shippingCost = (float) $shippingCalc['shipping_cost'];
-        $carrierName = $shippingCalc['carrier'];
-        $shippingMethodName = $shippingCalc['shipping_method'];
-        $immutableShippingSnapshot = $shippingCalc['shipping_snapshot'];
+            $pricingLines = array_map(fn ($vl) => ['product' => $vl['product'], 'quantity' => $vl['quantity']], $validatedLines);
+            $shippingCalc = $productShippingPricing->calculateOrderShipping(
+                lines: $pricingLines,
+                rawMethod: $normalizedMethod,
+                rawCountryCode: $shippingCountryCode,
+                throwOnInvalid: true
+            );
 
-        foreach ($validatedLines as $idx => $vl) {
-            $wInfo = $shippingCalc['line_weights'][$idx] ?? null;
-            $validatedLines[$idx]['unit_weight_kg'] = $wInfo['unit_weight_kg'] ?? null;
-            $validatedLines[$idx]['line_weight_kg'] = $wInfo['line_weight_kg'] ?? null;
+            // Physical carton weight is strictly logistics metadata (never multiplied into shipping price)
+            $physicalLogistics = $weightShipping->calculateOrderShipping(
+                lines: $pricingLines,
+                deliveryMode: 'fob',
+                options: ['client_shipping_snapshot' => $shippingSnapshotReq],
+                throwOnInvalid: false
+            );
+
+            $deliveryMode = $shippingCalc['delivery_mode'];
+            $shippingCost = (float) $shippingCalc['shipping_cost'];
+            $carrierName = $carrier ?: $shippingCalc['carrier'];
+            $shippingMethodName = $shippingCalc['shipping_method'];
+            $shippingRatePerKgUsd = null;
+            $shippingWeightKg = $physicalLogistics['total_weight_kg'] ?? null;
+            $shippingIncludedInPayable = true;
+            $shippingPricingModel = ProductShippingPricingService::PRICING_MODEL;
+            $resolvedCountryCode = $shippingCalc['country_code'];
+
+            $physicalSnap = is_array($physicalLogistics['shipping_snapshot'] ?? null)
+                ? $physicalLogistics['shipping_snapshot']
+                : [];
+            $clientSnap = is_array($shippingSnapshotReq) ? $shippingSnapshotReq : [];
+
+            $immutableShippingSnapshot = array_merge(
+                $clientSnap,
+                $physicalSnap,
+                [
+                    'pricing_model' => $shippingPricingModel,
+                    'delivery_mode' => $deliveryMode,
+                    'shipping_method' => $shippingMethodName,
+                    'country_code' => $resolvedCountryCode,
+                    'quoted_shipping_charge' => $shippingCost,
+                    'gross_weight' => $physicalSnap['gross_weight'] ?? $shippingWeightKg,
+                    'net_weight' => $physicalSnap['net_weight'] ?? null,
+                    'total_cbm' => $physicalSnap['total_cbm'] ?? null,
+                    'cbm' => $physicalSnap['cbm'] ?? null,
+                    'carton_count' => $physicalSnap['carton_count'] ?? null,
+                    'carrier' => $carrierName,
+                    'per_piece_lines' => $shippingCalc['line_items'] ?? [],
+                ]
+            );
+
+            foreach ($validatedLines as $idx => $vl) {
+                $wInfo = $physicalLogistics['line_weights'][$idx] ?? null;
+                $shipLine = $shippingCalc['line_items'][$idx] ?? null;
+                $validatedLines[$idx]['unit_weight_kg'] = $wInfo['unit_weight_kg'] ?? null;
+                $validatedLines[$idx]['line_weight_kg'] = $wInfo['line_weight_kg'] ?? null;
+                $validatedLines[$idx]['shipping_method'] = $shipLine['shipping_method'] ?? $deliveryMode;
+                $validatedLines[$idx]['shipping_country_code'] = $shipLine['shipping_country_code'] ?? $resolvedCountryCode;
+                $validatedLines[$idx]['shipping_rate_per_piece_usd'] = $shipLine['shipping_rate_per_piece_usd'] ?? null;
+                $validatedLines[$idx]['shipping_line_total_usd'] = $shipLine['shipping_line_total_usd'] ?? null;
+            }
         }
 
         // 6. Taxes and Final Grand Total (USD)
@@ -403,10 +478,12 @@ class OrderCalculationService
             'shipping_cost' => round($shippingCost, 2),
             'shipping_method' => $shippingMethodName,
             'shipping_delivery_mode' => $deliveryMode,
-            'shipping_rate_per_kg_usd' => $shippingCalc['rate_per_kg_usd'],
-            'shipping_weight_kg' => $shippingCalc['total_weight_kg'],
-            'shipping_included_in_payable' => (bool) $shippingCalc['shipping_included_in_payable'],
-            'total_weight_kg' => $shippingCalc['total_weight_kg'],
+            'shipping_country_code' => $resolvedCountryCode,
+            'shipping_pricing_model' => $shippingPricingModel,
+            'shipping_rate_per_kg_usd' => $shippingRatePerKgUsd,
+            'shipping_weight_kg' => $shippingWeightKg,
+            'shipping_included_in_payable' => $shippingIncludedInPayable,
+            'total_weight_kg' => $shippingWeightKg,
             'carrier' => $carrierName,
             'shipping_snapshot' => $immutableShippingSnapshot,
             'tax_rate' => $taxRatePercent,

@@ -38,6 +38,7 @@ export default function MiniCart() {
     isIndeterminate,
     selectedSubtotal,
     selectedItems,
+    shippingReconciliation,
   } = useCart();
   const { addToRfq } = useRfq();
   const { user } = useAuth();
@@ -463,6 +464,17 @@ export default function MiniCart() {
                               )}
                             </span>
                           )}
+                          {(item.shippingMethod ?? item.shipping_method) && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-secondary text-foreground/80 border border-border/70">
+                              {(item.shippingMethod ?? item.shipping_method) === "fob" ? "FOB" : "D2D"}
+                              {(item.shippingCountryCode ?? item.shipping_country_code)
+                                ? ` · ${item.shippingCountryCode ?? item.shipping_country_code}`
+                                : ""}
+                              {item.appliedShippingRateUsd != null
+                                ? ` ($${Number(item.appliedShippingRateUsd).toFixed(2)}/pc)`
+                                : ""}
+                            </span>
+                          )}
                         </div>
 
                         {/* Stepper + Delete Action */}
@@ -521,6 +533,12 @@ export default function MiniCart() {
                 {formatPrice(selectedSubtotal)}
               </span>
             </div>
+
+            {shippingReconciliation.hasConflictingSelections && items.length > 0 && (
+              <div className="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-800 dark:text-sky-300 text-[11px] font-medium">
+                Items have different PDP shipping choices. You&apos;ll confirm one method &amp; country at checkout.
+              </div>
+            )}
 
             {stockViolations.length > 0 && (
               <div className="p-2 rounded-lg bg-destructive/10 border border-destructive/20 text-destructive text-xs font-semibold flex items-center gap-2">

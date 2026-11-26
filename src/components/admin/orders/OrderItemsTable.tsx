@@ -139,6 +139,22 @@ export default function OrderItemsTable({
                   <div className="text-muted-foreground font-mono text-xs pt-0.5">
                     ${Number(item.unit_price || 0).toFixed(2)} × {item.quantity} units
                   </div>
+                  {item.shipping_rate_per_piece_usd !== undefined && item.shipping_rate_per_piece_usd !== null && (
+                    <div className="text-[11px] font-mono text-sky-700 dark:text-sky-300 bg-sky-500/5 border border-sky-500/20 rounded-lg px-2 py-1 inline-flex items-center gap-1.5 mt-1">
+                      <span>
+                        Shipping ({item.shipping_method === "fob" ? "FOB" : "Door-to-Door"}
+                        {item.shipping_country_code ? ` → ${item.shipping_country_code}` : ""}):{" "}
+                        ${Number(item.shipping_rate_per_piece_usd).toFixed(2)}/pc × {item.quantity} ={" "}
+                        <strong>
+                          $
+                          {Number(
+                            item.shipping_line_total_usd ??
+                              Number(item.shipping_rate_per_piece_usd) * (item.quantity || 0)
+                          ).toFixed(2)}
+                        </strong>
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

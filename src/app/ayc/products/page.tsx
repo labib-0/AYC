@@ -17,7 +17,7 @@ import {
 import { brandService } from "@/services/brand.service";
 import { categoryService } from "@/services/category.service";
 import { productDraftService } from "@/lib/services/product-draft.service";
-import { toggleProductStorefrontVisibility, toggleProductFeatured, toggleProductPin } from "@/services/product.service";
+import { productService, toggleProductStorefrontVisibility, toggleProductFeatured, toggleProductPin } from "@/services/product.service";
 import { homepageService } from "@/services/homepage.service";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 import { apiClient } from "@/services/api-client";
@@ -848,32 +848,27 @@ function AdminProductsContent() {
   // ── Bulk Actions ──
   const handleBulkPublish = async () => {
     const ids = Array.from(selectedIds);
-    let successCount = 0;
-    let failedCount = 0;
-    let firstErrorMessage = "";
-    for (const id of ids) {
-      try {
-        await togglePublishStatus(id, "published");
-        successCount++;
-      } catch (err: any) {
-        failedCount++;
-        if (!firstErrorMessage) {
-          firstErrorMessage = err?.data?.message || err?.message || "Missing required packaging configuration.";
-        }
+    if (ids.length === 0) return;
+
+    try {
+      const result = await productService.bulkPublishProducts(ids);
+      if (result.failed_count > 0 && result.published_count === 0) {
+        const firstMsg = result.failed[0]?.message || "Mandatory Door-to-Door/FOB shipping pricing or packaging configuration is incomplete.";
+        addToast("error", `Blocked ${result.failed_count} product${result.failed_count !== 1 ? "s" : ""}: ${firstMsg}`);
+      } else if (result.failed_count > 0) {
+        const firstMsg = result.failed[0]?.message || "incomplete setup";
+        addToast(
+          "error",
+          `Published ${result.published_count} product${result.published_count !== 1 ? "s" : ""}; ${result.failed_count} remained in Draft (${firstMsg}).`
+        );
+      } else {
+        addToast(
+          "success",
+          `${result.published_count} product${result.published_count !== 1 ? "s" : ""} published.`
+        );
       }
-    }
-    if (failedCount > 0 && successCount === 0) {
-      addToast("error", `Blocked ${failedCount} product${failedCount !== 1 ? "s" : ""}: ${firstErrorMessage}`);
-    } else if (failedCount > 0) {
-      addToast(
-        "error",
-        `Published ${successCount} product${successCount !== 1 ? "s" : ""}; ${failedCount} stayed in Draft (${firstErrorMessage}).`
-      );
-    } else {
-      addToast(
-        "success",
-        `${successCount} product${successCount !== 1 ? "s" : ""} published.`
-      );
+    } catch (err: any) {
+      addToast("error", err?.data?.message || err?.message || "Failed to publish selected products.");
     }
     setSelectedIds(new Set());
     await Promise.all([loadProducts(), loadGlobalMetrics()]);

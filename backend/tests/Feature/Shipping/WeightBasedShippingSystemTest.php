@@ -99,6 +99,8 @@ class WeightBasedShippingSystemTest extends TestCase
             'wholesale_price' => 10.00,
             'stock' => 1000,
             'is_hidden_from_storefront' => false,
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 0.85,
         ], $attrs));
 
         ProductVariant::create([
@@ -126,12 +128,14 @@ class WeightBasedShippingSystemTest extends TestCase
 
     public function test_worked_reference_example_reconciles_232_pcs_45_kg_at_12_usd_per_kg(): void
     {
-        // Reference case: $1.40 x 232 pcs, 45 kg carton total, $12/kg rate -> $324.80 goods + $540.00 shipping = $864.80 ($3.73/pc)
+        // Product-specific per-piece quote API + legacy WeightBasedShippingService unit parity
         $product = $this->createProductWithStock([
             'name' => 'Boys Cotton Tee Batch',
             'wholesale_price' => 1.40,
             'moq' => 232,
             'stock' => 464,
+            'shipping_door_to_door_default_usd' => 2.33,
+            'shipping_fob_default_usd' => 0.75,
         ]);
 
         ProductShippingPackageProfile::create([
@@ -142,30 +146,41 @@ class WeightBasedShippingSystemTest extends TestCase
             'carton_width' => 40,
             'carton_height' => 30,
             'dimension_unit' => 'cm',
-            'gross_weight' => 15.0, // 3 cartons * 15 kg = 45.0 kg
+            'gross_weight' => 15.0, // 3 cartons * 15 kg = 45.0 kg (physical metadata only)
             'net_weight' => 14.0,
             'weight_unit' => 'kg',
             'is_active' => true,
         ]);
 
+        // Legacy weight-based service unit method still calculates accurately for historical compatibility
+        $legacySummary = $this->weightShipping->buildShippingQuoteSummary([
+            ['product' => $product, 'quantity' => 232],
+        ], goodsValue: 324.80);
+        $this->assertEquals(45.0, (float) $legacySummary['total_weight_kg']);
+        $this->assertEquals(540.0, (float) $legacySummary['modes']['door_to_door']['shipping_cost']);
+
+        // Storefront quote endpoint strictly uses product-specific USD/piece rates & retains physical specs
         $quoteRes = $this->postJson('/api/v1/shipping/quote', [
             'items' => [['product_id' => $product->id, 'quantity' => 232]],
             'country_code' => 'US',
         ]);
 
+        // 232 * $2.33 = $540.56 Door-to-Door; 232 * $0.75 = $174.00 FOB
         $quoteRes->assertStatus(200)
-            ->assertJsonPath('weight_based.enabled', true)
-            ->assertJsonPath('weight_based.rate_per_kg_usd', 12)
-            ->assertJsonPath('weight_based.modes.door_to_door.available', true)
-            ->assertJsonPath('weight_based.modes.door_to_door.shipping_cost', 540)
-            ->assertJsonPath('weight_based.modes.door_to_door.total_payable', 864.8)
-            ->assertJsonPath('weight_based.modes.door_to_door.shipping_per_piece', 2.33)
-            ->assertJsonPath('weight_based.modes.door_to_door.effective_unit_price_with_shipping', 3.73)
-            ->assertJsonMissingPath('weight_based.modes.discuss_directly')
-            ->assertJsonPath('weight_based.modes.fob.shipping_cost', 0)
-            ->assertJsonPath('weight_based.modes.fob.total_payable', 324.8);
+            ->assertJsonPath('shipping_pricing_model', 'per_piece_product')
+            ->assertJsonPath('weight_based.enabled', false)
+            ->assertJsonPath('weight_based.rate_per_kg_usd', null)
+            ->assertJsonPath('modes.door_to_door.available', true)
+            ->assertJsonPath('modes.door_to_door.shipping_cost', 540.56)
+            ->assertJsonPath('modes.door_to_door.total_payable', 865.36)
+            ->assertJsonPath('modes.door_to_door.shipping_included_in_payable', true)
+            ->assertJsonPath('modes.fob.available', true)
+            ->assertJsonPath('modes.fob.shipping_cost', 174)
+            ->assertJsonPath('modes.fob.total_payable', 498.8)
+            ->assertJsonPath('modes.fob.shipping_included_in_payable', true)
+            ->assertJsonMissingPath('modes.discuss_directly');
 
-        $this->assertEquals(45.0, (float) $quoteRes->json('weight_based.total_weight_kg'));
+        $this->assertEquals(45.0, (float) $quoteRes->json('shipment_specs.gross_weight'));
     }
 
     public function test_unrounded_multi_line_weight_aggregation_avoids_ceil_and_single_round(): void
@@ -195,26 +210,26 @@ class WeightBasedShippingSystemTest extends TestCase
 
     public function test_missing_weight_blocks_door_to_door_but_allows_fob_and_discuss_directly(): void
     {
-        $noWeight = $this->createProductWithStock([
-            'name' => 'No Weight Linen Trouser',
+        // Unconfigured product (null shipping defaults) blocks BOTH Door-to-Door and FOB without fabricating $0 or $12/kg
+        $unconfigured = $this->createProductWithStock([
+            'name' => 'No Rate Linen Trouser',
             'wholesale_price' => 15.00,
             'unit_weight_kg' => null,
             'weight_grams' => null,
+            'shipping_door_to_door_default_usd' => null,
+            'shipping_fob_default_usd' => null,
         ]);
 
-        // 1. Quote shows door_to_door unavailable naming the missing product and exposes only door_to_door + fob
         $quoteRes = $this->postJson('/api/v1/shipping/quote', [
-            'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
+            'items' => [['product_id' => $unconfigured->id, 'quantity' => 10]],
             'country_code' => 'GB',
         ]);
         $quoteRes->assertStatus(200)
-            ->assertJsonPath('weight_based.has_missing_weights', true)
-            ->assertJsonPath('weight_based.modes.door_to_door.available', false)
-            ->assertJsonMissingPath('weight_based.modes.discuss_directly')
-            ->assertJsonPath('weight_based.modes.fob.available', true);
-        $this->assertStringContainsString('No Weight Linen Trouser', (string) $quoteRes->json('weight_based.modes.door_to_door.error_message'));
+            ->assertJsonPath('modes.door_to_door.available', false)
+            ->assertJsonPath('modes.fob.available', false)
+            ->assertJsonMissingPath('modes.discuss_directly');
 
-        // 2. Submitting door_to_door order fails with 422
+        // Checkout fails for unconfigured rates under Door-to-Door and FOB
         $failRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'Buyer One',
@@ -224,11 +239,20 @@ class WeightBasedShippingSystemTest extends TestCase
             'shipping_country_code' => 'GB',
             'shipping_delivery_mode' => 'door_to_door',
             'payment_method' => 'proforma_invoice',
-            'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
+            'items' => [['product_id' => $unconfigured->id, 'quantity' => 10]],
         ]);
         $failRes->assertStatus(422);
 
-        // 3. Customer checkout rejects standalone Aramex mode while supporting FOB and legacy Discuss Directly
+        // Weightless product WITH configured per-piece shipping rates succeeds for priced FOB & Door-to-Door
+        $configured = $this->createProductWithStock([
+            'name' => 'Configured Per-Piece Trouser',
+            'wholesale_price' => 15.00,
+            'unit_weight_kg' => null,
+            'weight_grams' => null,
+            'shipping_door_to_door_default_usd' => 3.50,
+            'shipping_fob_default_usd' => 1.25,
+        ]);
+
         $fobRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'Buyer One',
@@ -238,42 +262,29 @@ class WeightBasedShippingSystemTest extends TestCase
             'shipping_country_code' => 'GB',
             'shipping_delivery_mode' => 'fob',
             'payment_method' => 'proforma_invoice',
-            'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
+            'items' => [['product_id' => $configured->id, 'quantity' => 10]],
         ]);
         $fobRes->assertStatus(201)
             ->assertJsonPath('data.shipping_delivery_mode', 'fob')
-            ->assertJsonPath('data.shipping_cost', 0)
-            ->assertJsonPath('data.shipping_included_in_payable', false);
+            ->assertJsonPath('data.shipping_pricing_model', 'per_piece_product')
+            ->assertJsonPath('data.shipping_included_in_payable', true);
+        $this->assertEquals(12.50, (float) $fobRes->json('data.shipping_cost'));
+        $this->assertEquals(162.50, (float) $fobRes->json('data.total_amount'));
 
-        $aramexRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
-            'email' => $this->customer->email,
-            'shipping_name' => 'Buyer One',
-            'shipping_address1' => '100 Downing St',
-            'shipping_city' => 'London',
-            'shipping_postal_code' => 'SW1A 2AA',
-            'shipping_country_code' => 'GB',
-            'shipping_delivery_mode' => 'aramex',
-            'payment_method' => 'proforma_invoice',
-            'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
-        ]);
-        $aramexRes->assertStatus(422);
-
-        // 4. Legacy Discuss Directly submissions remain backward compatible at $0.00 shipping
-        $discussRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
-            'email' => $this->customer->email,
-            'shipping_name' => 'Buyer One',
-            'shipping_address1' => '100 Downing St',
-            'shipping_city' => 'London',
-            'shipping_postal_code' => 'SW1A 2AA',
-            'shipping_country_code' => 'GB',
-            'shipping_delivery_mode' => 'discuss_directly',
-            'payment_method' => 'proforma_invoice',
-            'items' => [['product_id' => $noWeight->id, 'quantity' => 10]],
-        ]);
-        $discussRes->assertStatus(201)
-            ->assertJsonPath('data.shipping_delivery_mode', 'discuss_directly')
-            ->assertJsonPath('data.shipping_cost', 0)
-            ->assertJsonPath('data.shipping_included_in_payable', false);
+        // Customer checkout strictly rejects aramex and discuss_directly
+        foreach (['aramex', 'discuss_directly'] as $rejectedMode) {
+            $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
+                'email' => $this->customer->email,
+                'shipping_name' => 'Buyer One',
+                'shipping_address1' => '100 Downing St',
+                'shipping_city' => 'London',
+                'shipping_postal_code' => 'SW1A 2AA',
+                'shipping_country_code' => 'GB',
+                'shipping_delivery_mode' => $rejectedMode,
+                'payment_method' => 'proforma_invoice',
+                'items' => [['product_id' => $configured->id, 'quantity' => 10]],
+            ])->assertStatus(422);
+        }
     }
 
     public function test_door_to_door_checkout_ignores_tampering_keeps_tax_on_merchandise_and_prevents_phantom_payments(): void
@@ -285,11 +296,13 @@ class WeightBasedShippingSystemTest extends TestCase
             'name' => 'Heavyweight Fleece Hoodie',
             'wholesale_price' => 20.00,
             'unit_weight_kg' => 0.500000,
+            'shipping_door_to_door_default_usd' => 6.00,
+            'shipping_fob_default_usd' => 2.00,
         ]);
 
         // 10 pcs @ $20.00 = $200 merchandise; tax = 5% of $200 = $10.00 (never taxes shipping);
-        // 10 * 0.5kg = 5.0 kg * $12/kg = $60.00 shipping; total payable = $270.00.
-        // Client sends tampered unit_price ($1), shipping_cost ($0), shipping_weight_kg ($0.1)
+        // 10 pcs * $6.00/pc = $60.00 shipping; total payable = $270.00.
+        // Client sends tampered unit_price ($1), shipping_cost ($0)
         $res = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'Tamper Guard Buyer',
@@ -299,15 +312,15 @@ class WeightBasedShippingSystemTest extends TestCase
             'shipping_country_code' => 'CA',
             'shipping_delivery_mode' => 'door_to_door',
             'shipping_cost' => 0.00,
-            'shipping_weight_kg' => 0.1,
             'payment_method' => 'proforma_invoice',
             'items' => [
-                ['product_id' => $product->id, 'quantity' => 10],
+                ['product_id' => $product->id, 'quantity' => 10, 'unit_price' => 1.00],
             ],
         ]);
 
         $res->assertStatus(201)
             ->assertJsonPath('data.shipping_delivery_mode', 'door_to_door')
+            ->assertJsonPath('data.shipping_pricing_model', 'per_piece_product')
             ->assertJsonPath('data.shipping_included_in_payable', true)
             ->assertJsonPath('data.payment_status', 'pending');
 
@@ -315,11 +328,9 @@ class WeightBasedShippingSystemTest extends TestCase
         $this->assertEquals(200.00, (float) $order->subtotal);
         $this->assertEquals(10.00, (float) $order->tax_amount); // strictly 5% of $200 merchandise
         $this->assertEquals(60.00, (float) $order->shipping_cost);
-        $this->assertEquals(12.00, (float) $order->shipping_rate_per_kg_usd);
-        $this->assertEquals(5.0, (float) $order->shipping_weight_kg);
         $this->assertEquals(270.00, (float) $order->total_amount);
-        $this->assertEquals(0.5, (float) $order->items->first()->unit_weight_kg);
-        $this->assertEquals(5.0, (float) $order->items->first()->line_weight_kg);
+        $this->assertEquals(6.00, (float) $order->items->first()->shipping_rate_per_piece_usd);
+        $this->assertEquals(60.00, (float) $order->items->first()->shipping_line_total_usd);
 
         // Zero Phantom Payment on Commercial Invoice when unpaid!
         $ciService = app(CommercialInvoiceService::class);
@@ -357,9 +368,11 @@ class WeightBasedShippingSystemTest extends TestCase
             'unit_weight_kg' => 0.1939655,
             'moq' => 232,
             'stock' => 1000,
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 0.90,
         ]);
 
-        // Place Door-to-Door order under $12.00/kg rate
+        // Place Door-to-Door order under $2.50/pc product rate (232 * 2.50 = $580.00)
         $orderRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'Parity Buyer',
@@ -372,34 +385,27 @@ class WeightBasedShippingSystemTest extends TestCase
             'items' => [['product_id' => $product->id, 'quantity' => 232]],
         ]);
         $orderRes->assertStatus(201);
-        $order = Order::findOrFail($orderRes->json('data.id'));
-        $origRate = (float) $order->shipping_rate_per_kg_usd;
+        $order = Order::with('items')->findOrFail($orderRes->json('data.id'));
         $origShip = (float) $order->shipping_cost;
         $origTotal = (float) $order->total_amount;
+        $this->assertEquals(580.00, $origShip);
 
-        // Admin increases shipping rate to $20.00/kg
-        $this->actingAs($this->superAdmin, 'sanctum')
-            ->patchJson('/api/v1/admin/settings/shipping', [
-                'shipping_rate_per_kg_usd' => 20.00,
-                'weight_shipping_enabled' => true,
-            ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.shipping_rate_per_kg_usd', 20);
+        // Admin increases product Door-to-Door rate to $5.00/pc
+        $product->update(['shipping_door_to_door_default_usd' => 5.00]);
 
-        // Historical order preserves original $12.00/kg rate and totals
-        $freshOrder = $order->fresh();
-        $this->assertEquals($origRate, (float) $freshOrder->shipping_rate_per_kg_usd);
+        // Historical order preserves original $2.50/pc rate and totals
+        $freshOrder = $order->fresh(['items']);
+        $this->assertEquals(2.50, (float) $freshOrder->items->first()->shipping_rate_per_piece_usd);
         $this->assertEquals($origShip, (float) $freshOrder->shipping_cost);
         $this->assertEquals($origTotal, (float) $freshOrder->total_amount);
 
-        // Future quotes reflect new $20.00/kg rate
+        // Future quotes reflect new $5.00/pc rate (232 * 5.00 = $1,160.00)
         $futureQuote = $this->postJson('/api/v1/shipping/quote', [
             'items' => [['product_id' => $product->id, 'quantity' => 232]],
             'country_code' => 'US',
         ]);
         $futureQuote->assertStatus(200)
-            ->assertJsonPath('weight_based.rate_per_kg_usd', 20)
-            ->assertJsonPath('weight_based.modes.door_to_door.shipping_cost', 900);
+            ->assertJsonPath('modes.door_to_door.shipping_cost', 1160);
 
         // Verify SHA-256 parity between API PDF download and email attachment generation
         $pdfRes = $this->actingAs($this->customer, 'sanctum')
@@ -417,20 +423,6 @@ class WeightBasedShippingSystemTest extends TestCase
         $offerArtifact = $offerService->getOrGenerateForOrder($freshOrder);
         $this->assertNotEmpty($offerArtifact['content']);
         $this->assertStringStartsWith('%PDF-', $offerArtifact['content']);
-
-        // Preview sandbox endpoint check
-        $this->actingAs($this->superAdmin, 'sanctum')
-            ->postJson('/api/v1/admin/settings/shipping/preview', [
-                'weight_kg' => 45,
-                'rate_per_kg_usd' => 12,
-                'quantity' => 232,
-                'goods_value' => 324.80,
-            ])
-            ->assertStatus(200)
-            ->assertJsonPath('data.shipping_cost', 540)
-            ->assertJsonPath('data.total_payable', 864.8)
-            ->assertJsonPath('data.shipping_per_piece', 2.33)
-            ->assertJsonPath('data.effective_unit_price_with_shipping', 3.73);
     }
 
     public function test_rbac_enforcement_for_shipping_rate_manage(): void

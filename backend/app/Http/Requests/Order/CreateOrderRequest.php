@@ -62,6 +62,9 @@ class CreateOrderRequest extends FormRequest
         if ($this->has('shippingMethod') && !$this->has('shipping_method')) {
             $merge['shipping_method'] = $this->input('shippingMethod');
         }
+        if ($this->has('shippingDeliveryMode') && !$this->has('shipping_delivery_mode')) {
+            $merge['shipping_delivery_mode'] = $this->input('shippingDeliveryMode');
+        }
         if ($this->has('shippingCost') && !$this->has('shipping_cost')) {
             $merge['shipping_cost'] = $this->input('shippingCost');
         }
@@ -130,39 +133,60 @@ class CreateOrderRequest extends FormRequest
             $deliveryModeInput = strtolower(trim((string) $this->input('shipping_delivery_mode', '')));
             $serviceType = strtolower(trim((string) ($this->input('shipping_service_type') ?? '')));
 
-            $disallowedCustomerModes = ['aramex'];
-            if (in_array($deliveryModeInput, $disallowedCustomerModes, true) || in_array($serviceType, $disallowedCustomerModes, true)) {
+            $disallowedCustomerModes = [
+                'aramex',
+                'discuss_directly',
+                'discuss directly',
+                'discuss-directly',
+                'manual',
+                'weight_based',
+                'pos_handover',
+            ];
+
+            if (
+                in_array($deliveryModeInput, $disallowedCustomerModes, true)
+                || in_array($serviceType, $disallowedCustomerModes, true)
+                || in_array($method, $disallowedCustomerModes, true)
+            ) {
                 $validator->errors()->add(
                     'shipping_delivery_mode',
                     'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
                 );
-                return;
-            }
-
-            if (
-                $deliveryModeInput === ''
-                && $method !== ''
-                && str_contains($method, 'aramex')
-                && !str_contains($method, 'door')
-            ) {
-                $validator->errors()->add(
-                    'shipping_method',
-                    'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
-                );
+                if ($this->filled('shipping_method')) {
+                    $validator->errors()->add(
+                        'shipping_method',
+                        'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
+                    );
+                }
                 return;
             }
 
             if ($deliveryModeInput !== '') {
                 $allowedModes = [
-                    'door_to_door', 'door-to-door', 'door to door', 'weight_based',
-                    'fob', 'free on board',
-                    'discuss_directly', 'discuss directly', 'manual', 'pos_handover',
+                    'door_to_door', 'door-to-door', 'door to door', 'd2d',
+                    'fob', 'free on board', 'free_on_board',
                 ];
                 if (! in_array($deliveryModeInput, $allowedModes, true)) {
                     $validator->errors()->add(
                         'shipping_delivery_mode',
-                        "Unsupported shipping delivery mode '{$deliveryModeInput}'."
+                        'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
                     );
+                    return;
+                }
+            } elseif ($method === '') {
+                $validator->errors()->add(
+                    'shipping_delivery_mode',
+                    'Please select a shipping method (DOOR TO DOOR or FOB) before placing your order.'
+                );
+                return;
+            } else {
+                $normalizedFromMethod = app(\App\Services\Shipping\ProductShippingPricingService::class)->normalizeMethod($method);
+                if ($normalizedFromMethod === null) {
+                    $validator->errors()->add(
+                        'shipping_method',
+                        'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
+                    );
+                    return;
                 }
             }
         });

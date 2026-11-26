@@ -2,15 +2,13 @@
 
 import { ShippingPackageProfile } from "@/types";
 import { calculateTotalCbm } from "@/lib/services/shipping-package";
-import { convertWeightToKg, resolveProductUnitWeight } from "@/lib/shipping-calculator";
+import { convertWeightToKg } from "@/lib/shipping-calculator";
 import { handleNumberInputWheel } from "@/components/common/GlobalNumberInputWheelGuard";
 
 interface ProductShippingSectionProps {
   profiles: ShippingPackageProfile[];
   moq: number;
   onChange: (profiles: ShippingPackageProfile[]) => void;
-  unitWeightKg?: number | null;
-  onUnitWeightKgChange?: (value: number | null) => void;
   errors?: Record<string, string>;
 }
 
@@ -18,11 +16,9 @@ export default function ProductShippingSection({
   profiles,
   moq,
   onChange,
-  unitWeightKg,
-  onUnitWeightKgChange,
   errors = {},
 }: ProductShippingSectionProps) {
-  // Always work with one authoritative shipping profile
+  // Always work with one authoritative packaging profile
   const profile: ShippingPackageProfile = profiles[0] || {
     package_quantity: moq > 0 ? moq : 0,
     dimension_unit: "cm",
@@ -73,131 +69,38 @@ export default function ProductShippingSection({
     : null;
 
   const totalGrossWeightKg = useMemoKg(totalGrossWeight, profile.weight_unit);
-  const derivedProfileUnitWeightKg =
-    totalGrossWeightKg !== null && profile.package_quantity > 0
-      ? Number((totalGrossWeightKg / profile.package_quantity).toFixed(6))
-      : null;
-
-  const hasUnitCartonWeightConflict = Boolean(
-    unitWeightKg &&
-      unitWeightKg > 0 &&
-      derivedProfileUnitWeightKg &&
-      derivedProfileUnitWeightKg > 0 &&
-      Math.abs(unitWeightKg - derivedProfileUnitWeightKg) / derivedProfileUnitWeightKg > 0.1
-  );
-
-  const effectiveResolvedWeight = resolveProductUnitWeight(
-    {
-      moq,
-      unit_weight_kg: unitWeightKg,
-      shipping_package_profiles: [profile],
-    },
-    moq > 0 ? moq : profile.package_quantity
-  );
+  const isPackagingComplete = Boolean(cartonCount && hasDimensions && hasGrossWeight);
 
   return (
     <div className="bg-card border border-border/80 rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs">
       {/* Section Name: PACKAGING */}
       <div className="border-b border-border/60 pb-3 flex items-center justify-between gap-2">
-        <h2 className="text-sm font-bold text-foreground tracking-tight uppercase">
-          PACKAGING &amp; SHIPPING WEIGHT
-        </h2>
+        <div>
+          <h2 className="text-sm font-bold text-foreground tracking-tight uppercase">
+            PACKAGING &amp; CARTON LOGISTICS
+          </h2>
+          <p className="text-[11px] text-muted-foreground mt-0.5">
+            Physical carton specs for packing lists &amp; warehouse docs. Does not multiply shipping charges.
+          </p>
+        </div>
         <span
           className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-            effectiveResolvedWeight.isAvailable
+            isPackagingComplete
               ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20"
               : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
           }`}
         >
-          {effectiveResolvedWeight.isAvailable && effectiveResolvedWeight.unitWeightKg !== null
-            ? `Effective: ${effectiveResolvedWeight.unitWeightKg} kg/pc`
-            : "Door-to-Door Weight Unconfigured"}
+          {isPackagingComplete
+            ? `Packaging Ready${totalGrossWeightKg !== null ? ` · ${totalGrossWeightKg.toFixed(1)} kg` : ""}`
+            : "Packaging Incomplete"}
         </span>
       </div>
 
-      {/* Explicit Unit Shipping Weight (kg/pc) */}
-      <div className="p-4 rounded-xl bg-primary/5 border border-primary/20 space-y-2.5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <label
-            htmlFor="product-unit-weight-kg"
-            className="text-xs font-bold uppercase tracking-wider text-foreground"
-          >
-            Unit Shipping Weight (kg / piece)
-          </label>
-          {derivedProfileUnitWeightKg !== null && onUnitWeightKgChange && (
-            <button
-              type="button"
-              onClick={() => onUnitWeightKgChange(derivedProfileUnitWeightKg)}
-              className="text-[11px] font-semibold text-primary hover:underline cursor-pointer text-left sm:text-right"
-            >
-              Use carton-derived weight ({derivedProfileUnitWeightKg} kg/pc)
-            </button>
-          )}
+      {(errors.shipping_weight || errors.carton_dimensions) && (
+        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-xs font-semibold text-red-600 dark:text-red-400">
+          {errors.shipping_weight || errors.carton_dimensions}
         </div>
-        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-          <div className="relative flex-1">
-            <input
-              id="product-unit-weight-kg"
-              type="number"
-              step="0.000001"
-              min="0.000001"
-              max="1000"
-              value={unitWeightKg !== undefined && unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : ""}
-              onWheel={handleNumberInputWheel}
-              onChange={(e) => {
-                if (!onUnitWeightKgChange) return;
-                const raw = e.target.value.trim();
-                if (raw === "") {
-                  onUnitWeightKgChange(null);
-                  return;
-                }
-                const parsed = parseFloat(raw);
-                onUnitWeightKgChange(Number.isFinite(parsed) && parsed > 0 ? parsed : null);
-              }}
-              placeholder="e.g. 0.193966 (optional if Carton Weight is filled)"
-              className="w-full h-10 px-3.5 pr-14 rounded-xl border border-border bg-card text-xs font-mono font-medium text-foreground tabular-nums focus:outline-none focus:ring-2 focus:ring-ring/40"
-            />
-            <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-bold uppercase text-muted-foreground">
-              KG / PC
-            </span>
-          </div>
-          {unitWeightKg !== undefined && unitWeightKg !== null && unitWeightKg > 0 && (
-            <div className="text-[11px] font-mono text-muted-foreground shrink-0">
-              = {(unitWeightKg * 1000).toFixed(2)} g/pc
-            </div>
-          )}
-        </div>
-        <p className="text-[11px] text-muted-foreground leading-relaxed">
-          Supports up to 6 decimals (e.g. <code className="font-mono">0.193966</code> kg for 45 kg / 232 pcs). Leave blank to derive automatically from the Carton Details below; products without either weight cannot be published or use Door-to-Door shipping.
-        </p>
-        {hasUnitCartonWeightConflict && unitWeightKg && derivedProfileUnitWeightKg && (
-          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] space-y-2">
-            <p className="leading-snug font-medium">
-              Warning: Unit weight (<strong>{unitWeightKg} kg/pc</strong>) differs from carton-derived weight (
-              <strong>{derivedProfileUnitWeightKg} kg/pc</strong> for {profile.package_quantity} pcs / {totalGrossWeightKg} kg).
-              Door-to-Door shipping prioritizes Unit Shipping Weight first and would charge{" "}
-              <strong>{(unitWeightKg * (moq > 0 ? moq : profile.package_quantity)).toFixed(2)} kg</strong> instead of{" "}
-              <strong>{totalGrossWeightKg?.toFixed(2)} kg</strong> at MOQ.
-            </p>
-            {onUnitWeightKgChange && (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => onUnitWeightKgChange(null)}
-                  className="px-2.5 py-1 rounded-md bg-background border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
-                >
-                  Clear override &amp; use carton weight ({derivedProfileUnitWeightKg} kg/pc)
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-        {(errors.shipping_weight || errors.unit_weight_kg) && (
-          <p className="text-xs font-semibold text-red-600 dark:text-red-400">
-            {errors.shipping_weight || errors.unit_weight_kg}
-          </p>
-        )}
-      </div>
+      )}
 
       <div className="p-4 rounded-xl bg-secondary/30 border border-border/70 space-y-4">
         <h3 className="text-xs font-bold uppercase tracking-wider text-foreground">

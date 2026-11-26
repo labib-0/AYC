@@ -9564,6 +9564,44 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ValidationErrorResponse'
+  /products/bulk-publish:
+    post:
+      summary: bulkPublish in ProductController
+      operationId: post_products_bulk_publish
+      tags:
+        - Product
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Bulk publish completed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: object
+        '401':
+          description: Unauthenticated
+        '403':
+          description: 'Forbidden: requires permission product.publish'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
   /products/bulk-offer-sheet:
     post:
       summary: bulkOfferSheet in ProductController
@@ -12034,6 +12072,38 @@ components:
             - 'null'
           format: float
           example: 0.193966
+        shipping_door_to_door_default_usd:
+          type:
+            - number
+            - 'null'
+          format: float
+          example: 2.5
+        shipping_fob_default_usd:
+          type:
+            - number
+            - 'null'
+          format: float
+          example: 1.0
+        shipping_country_rates:
+          type: array
+          items:
+            type: object
+            properties:
+              country_code:
+                type: string
+                example: US
+              door_to_door_price_usd:
+                type:
+                  - number
+                  - 'null'
+                format: float
+                example: 3.1
+              fob_price_usd:
+                type:
+                  - number
+                  - 'null'
+                format: float
+                example: 0.85
         sort_order:
           type: integer
           example: 1
@@ -12132,6 +12202,15 @@ components:
         shipping_included_in_payable:
           type: boolean
           example: true
+        shipping_pricing_model:
+          type:
+            - string
+            - 'null'
+          enum:
+            - per_piece_product
+            - weight_based_legacy
+            - 'null'
+          example: per_piece_product
         total_amount:
           type: number
           format: float

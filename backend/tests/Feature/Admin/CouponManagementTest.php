@@ -49,6 +49,8 @@ class CouponManagementTest extends TestCase
             'wholesale_price' => 20.00,
             'msrp_price' => 45.00,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
         ]);
         $this->product->categories()->attach($category->id);
 
@@ -218,6 +220,7 @@ class CouponManagementTest extends TestCase
             'shipping_region' => 'IL',
             'shipping_postal_code' => '60601',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'coupon_code' => 'CHECKOUT10',
             'items' => [
                 [

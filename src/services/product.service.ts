@@ -514,6 +514,42 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     packageAllocations: packageAllocations,
     shippingPackageProfiles: shippingPackageProfiles,
     shipping_package_profiles: shippingPackageProfiles,
+    shippingDoorToDoorDefaultUsd:
+      p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
+        ? Number(p.shippingDoorToDoorDefaultUsd)
+        : p.shipping_door_to_door_default_usd !== undefined && p.shipping_door_to_door_default_usd !== null
+        ? Number(p.shipping_door_to_door_default_usd)
+        : null,
+    shipping_door_to_door_default_usd:
+      p.shipping_door_to_door_default_usd !== undefined && p.shipping_door_to_door_default_usd !== null
+        ? Number(p.shipping_door_to_door_default_usd)
+        : p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
+        ? Number(p.shippingDoorToDoorDefaultUsd)
+        : null,
+    shippingFobDefaultUsd:
+      p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
+        ? Number(p.shippingFobDefaultUsd)
+        : p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
+        ? Number(p.shipping_fob_default_usd)
+        : null,
+    shipping_fob_default_usd:
+      p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
+        ? Number(p.shipping_fob_default_usd)
+        : p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
+        ? Number(p.shippingFobDefaultUsd)
+        : null,
+    shippingCountryRates: Array.isArray(p.shippingCountryRates ?? p.shipping_country_rates)
+      ? (p.shippingCountryRates ?? p.shipping_country_rates)
+      : [],
+    shipping_country_rates: Array.isArray(p.shipping_country_rates ?? p.shippingCountryRates)
+      ? (p.shipping_country_rates ?? p.shippingCountryRates)
+      : [],
+    isPackagingComplete: p.isPackagingComplete ?? p.is_packaging_complete,
+    is_packaging_complete: p.is_packaging_complete ?? p.isPackagingComplete,
+    shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete,
+    shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete,
+    publishReadiness: p.publishReadiness ?? p.publish_readiness ?? null,
+    publish_readiness: p.publish_readiness ?? p.publishReadiness ?? null,
     unitWeightKg: p.unitWeightKg !== undefined && p.unitWeightKg !== null ? Number(p.unitWeightKg) : (p.unit_weight_kg !== undefined && p.unit_weight_kg !== null ? Number(p.unit_weight_kg) : null),
     unit_weight_kg: p.unit_weight_kg !== undefined && p.unit_weight_kg !== null ? Number(p.unit_weight_kg) : (p.unitWeightKg !== undefined && p.unitWeightKg !== null ? Number(p.unitWeightKg) : null),
     weightGrams: p.weightGrams !== undefined && p.weightGrams !== null ? Number(p.weightGrams) : (p.weight_grams !== undefined && p.weight_grams !== null ? Number(p.weight_grams) : null),
@@ -680,6 +716,42 @@ export function toStorefrontProduct(p: any): Product {
     packageAllocations: p.packageAllocations || p.package_allocations,
     shippingPackageProfiles: p.shippingPackageProfiles || p.shipping_package_profiles,
     shipping_package_profiles: p.shipping_package_profiles || p.shippingPackageProfiles,
+    shippingDoorToDoorDefaultUsd:
+      p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
+        ? Number(p.shippingDoorToDoorDefaultUsd)
+        : p.shipping_door_to_door_default_usd !== undefined && p.shipping_door_to_door_default_usd !== null
+        ? Number(p.shipping_door_to_door_default_usd)
+        : null,
+    shipping_door_to_door_default_usd:
+      p.shipping_door_to_door_default_usd !== undefined && p.shipping_door_to_door_default_usd !== null
+        ? Number(p.shipping_door_to_door_default_usd)
+        : p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
+        ? Number(p.shippingDoorToDoorDefaultUsd)
+        : null,
+    shippingFobDefaultUsd:
+      p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
+        ? Number(p.shippingFobDefaultUsd)
+        : p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
+        ? Number(p.shipping_fob_default_usd)
+        : null,
+    shipping_fob_default_usd:
+      p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
+        ? Number(p.shipping_fob_default_usd)
+        : p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
+        ? Number(p.shippingFobDefaultUsd)
+        : null,
+    shippingCountryRates: Array.isArray(p.shippingCountryRates ?? p.shipping_country_rates)
+      ? (p.shippingCountryRates ?? p.shipping_country_rates)
+      : [],
+    shipping_country_rates: Array.isArray(p.shipping_country_rates ?? p.shippingCountryRates)
+      ? (p.shipping_country_rates ?? p.shippingCountryRates)
+      : [],
+    isPackagingComplete: p.isPackagingComplete ?? p.is_packaging_complete,
+    is_packaging_complete: p.is_packaging_complete ?? p.isPackagingComplete,
+    shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete,
+    shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete,
+    publishReadiness: p.publishReadiness ?? p.publish_readiness ?? null,
+    publish_readiness: p.publish_readiness ?? p.publishReadiness ?? null,
     unitWeightKg: p.unitWeightKg ?? p.unit_weight_kg ?? null,
     unit_weight_kg: p.unit_weight_kg ?? p.unitWeightKg ?? null,
     weightGrams: p.weightGrams ?? p.weight_grams ?? null,
@@ -1265,6 +1337,12 @@ export class ProductService {
 
     if (input.packageAllocations !== undefined) payload.package_allocations = input.packageAllocations;
     if (input.shippingPackageProfiles !== undefined) payload.shipping_package_profiles = input.shippingPackageProfiles;
+    if (input.shippingDoorToDoorDefaultUsd !== undefined) payload.shipping_door_to_door_default_usd = input.shippingDoorToDoorDefaultUsd;
+    else if (input.shipping_door_to_door_default_usd !== undefined) payload.shipping_door_to_door_default_usd = input.shipping_door_to_door_default_usd;
+    if (input.shippingFobDefaultUsd !== undefined) payload.shipping_fob_default_usd = input.shippingFobDefaultUsd;
+    else if (input.shipping_fob_default_usd !== undefined) payload.shipping_fob_default_usd = input.shipping_fob_default_usd;
+    if (input.shippingCountryRates !== undefined) payload.shipping_country_rates = input.shippingCountryRates;
+    else if (input.shipping_country_rates !== undefined) payload.shipping_country_rates = input.shipping_country_rates;
     if (input.unitWeightKg !== undefined) payload.unit_weight_kg = input.unitWeightKg;
     else if (input.unit_weight_kg !== undefined) payload.unit_weight_kg = input.unit_weight_kg;
     if (input.weightGrams !== undefined) payload.weight_grams = input.weightGrams;
@@ -1900,6 +1978,60 @@ export class ProductService {
     };
     mockStore.saveProduct(updated);
     return { success: true, is_pinned: nextPinned };
+  }
+
+  /**
+   * Bulk publish eligible products individually while leaving incomplete drafts unpublished.
+   */
+  async bulkPublishProducts(productIds: Array<string | number>): Promise<{
+    published_ids: string[];
+    published_count: number;
+    failed_count: number;
+    failed: Array<{ id: string; sku: string | null; name: string | null; missing_fields: string[]; message: string }>;
+    message: string;
+  }> {
+    const cleanIds = productIds.map((id) => Number(id)).filter((id) => Number.isFinite(id) && id > 0);
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>("/products/bulk-publish", { product_ids: cleanIds });
+      const data = res?.data || {};
+      if (typeof window !== "undefined") {
+        homepageService.invalidateStorefrontCache();
+      }
+      return {
+        published_ids: Array.isArray(data.published_ids) ? data.published_ids : [],
+        published_count: Number(data.published_count ?? 0),
+        failed_count: Number(data.failed_count ?? 0),
+        failed: Array.isArray(data.failed) ? data.failed : [],
+        message: res?.message || "",
+      };
+    }
+
+    const publishedIds: string[] = [];
+    const failed: Array<{ id: string; sku: string | null; name: string | null; missing_fields: string[]; message: string }> = [];
+    for (const id of cleanIds) {
+      const prod = mockStore.getProductByIdOrSlug(String(id));
+      if (!prod) continue;
+      if (prod.shippingDoorToDoorDefaultUsd === null || prod.shippingDoorToDoorDefaultUsd === undefined || prod.shippingFobDefaultUsd === null || prod.shippingFobDefaultUsd === undefined) {
+        failed.push({
+          id: String(prod.id),
+          sku: prod.sku || null,
+          name: prod.name || null,
+          missing_fields: ["shipping_door_to_door_default_usd", "shipping_fob_default_usd"],
+          message: "Missing mandatory Door-to-Door or FOB shipping rates.",
+        });
+        continue;
+      }
+      mockStore.saveProduct({ ...prod, status: "published" });
+      publishedIds.push(String(prod.id));
+    }
+
+    return {
+      published_ids: publishedIds,
+      published_count: publishedIds.length,
+      failed_count: failed.length,
+      failed,
+      message: `${publishedIds.length} published`,
+    };
   }
 }
 
