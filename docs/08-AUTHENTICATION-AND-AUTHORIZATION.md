@@ -53,7 +53,7 @@ sequenceDiagram
     BE-->>Customer: 302 to Google Consent Screen
     Customer->>Google: Grant consent
     Google-->>BE: GET /api/v1/auth/google/callback?code=...&state=...
-    BE->>BE: Verify email_verified=true, reject admin & soft-deleted users
+    BE->>BE: Verify email_verified=true, reject admin & mismatched google_id claims
     BE->>BE: Create/link customer (email_verified_at=now()) & mint Sanctum token
     BE->>Redis: PUT google_auth_ticket:{ticket} = {token, user_id, intended} (TTL 2m)
     BE-->>Customer: 302 to FRONTEND/auth/callback?ticket=... + HttpOnly cookie (2m, Lax)

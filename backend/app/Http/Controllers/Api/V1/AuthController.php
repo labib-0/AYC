@@ -22,6 +22,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends ApiController
@@ -38,12 +39,12 @@ class AuthController extends ApiController
         }
 
         // Normalize email: trim and lowercase before validation to guarantee case-insensitive duplicate prevention
-        $rawEmail = (string) $request->input('email', '');
-        $normalizedEmail = strtolower(trim($rawEmail));
+        $normalizedEmail = User::normalizeEmail((string) $request->input('email', '')) ?? '';
         $request->merge(['email' => $normalizedEmail]);
 
-        // Explicit case-insensitive duplicate check across entire users table
-        if (! empty($normalizedEmail) && User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->exists()) {
+        // Case-insensitive duplicate check restricted strictly to non-deleted (active) identities.
+        // Soft-deleted / archived / reset customer accounts never block new registrations.
+        if (! empty($normalizedEmail) && User::whereNormalizedEmail($normalizedEmail)->exists()) {
             throw ValidationException::withMessages([
                 'email' => ['This email cannot be used for a new registration. Try signing in to your existing account, use password recovery, or register with another email address.'],
             ]);
@@ -51,7 +52,7 @@ class AuthController extends ApiController
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users', 'email')->whereNull('deleted_at')],
             'password' => ['required', 'string', 'min:6'],
             'password_confirmation' => ['nullable', 'string', 'same:password'],
             'phone' => ['nullable', 'string', 'max:50'],
@@ -70,6 +71,7 @@ class AuthController extends ApiController
             'company_name' => $validated['company_name'] ?? null,
             'tax_id' => $validated['tax_id'] ?? null,
             'role' => User::ROLE_CUSTOMER,
+            'status' => 'active',
         ]);
 
         // When verification is enabled, send challenge and attach browser-binding cookie
@@ -148,8 +150,9 @@ class AuthController extends ApiController
     protected function authenticate(LoginRequest $request, string $requiredRole): JsonResponse
     {
         $validated = $request->validated();
+        $normalizedEmail = User::normalizeEmail((string) $validated['email']) ?? '';
 
-        $user = User::where('email', $validated['email'])->first();
+        $user = User::whereNormalizedEmail($normalizedEmail)->first();
 
         // 1. Verify user exists and credentials match
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
@@ -355,14 +358,14 @@ class AuthController extends ApiController
      */
     public function resetPassword(ResetPasswordRequest $request): JsonResponse
     {
-        $email = strtolower(trim((string) $request->input('email')));
+        $email = User::normalizeEmail((string) $request->input('email')) ?? '';
         $token = (string) $request->input('token');
         $password = (string) $request->input('password');
 
-        $user = User::where('email', $email)->first();
+        $user = User::whereNormalizedEmail($email)->first();
 
         // Security boundary: customer reset endpoint must NEVER reset an administrator account
-        if (! $user || ! $user->isCustomer()) {
+        if (! $user || ! $user->isCustomer() || in_array($user->status, ['suspended', 'banned', 'inactive'])) {
             throw ValidationException::withMessages([
                 'email' => ['The password reset token is invalid or has expired.'],
             ]);
@@ -453,7 +456,7 @@ class AuthController extends ApiController
      */
     public function adminResetPassword(ResetPasswordRequest $request): JsonResponse
     {
-        $email = strtolower(trim((string) $request->input('email')));
+        $email = User::normalizeEmail((string) $request->input('email')) ?? '';
         $token = (string) $request->input('token');
         $password = (string) $request->input('password');
 
@@ -463,7 +466,7 @@ class AuthController extends ApiController
             ]);
         }
 
-        $admin = User::where('email', $email)->first();
+        $admin = User::whereNormalizedEmail($email)->first();
 
         // Security boundary: admin reset endpoint must NEVER reset a customer account
         if (! $admin || ! $admin->isAdmin()) {

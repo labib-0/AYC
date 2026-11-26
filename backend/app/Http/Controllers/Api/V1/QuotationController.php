@@ -282,7 +282,9 @@ class QuotationController extends ApiController
         });
 
         // Dispatch Customer Notification
-        $customerUser = $quotation->user_id ? User::find($quotation->user_id) : User::where('email', $quotation->buyer_email)->first();
+        $customerUser = $quotation->user_id
+            ? User::find($quotation->user_id)
+            : User::whereNormalizedEmail($quotation->buyer_email)->first();
         if ($customerUser) {
             $customerUser->notify(new QuotationCreatedNotification($quotation));
         }
