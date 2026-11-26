@@ -97,3 +97,23 @@ Completed two cohesive storefront & pricing improvements without altering admin 
 - `npx tsc --noEmit`: **`0` errors**
 - `npx eslint` on modified TS/TSX files: **`0` errors** (`82` pre-existing warnings)
 - `npm run build`: **Exit `0`** (`71/71` routes compiled)
+
+---
+
+## 6. GitHub Synchronization, Production Deployment & Live Verification
+
+- **Canonical Repository / Branch:** `ayaanclproject26-max/ayaan` (`main`)
+- **Code & Test Release (PR `#51`):** `4dd45779b9360864d9c5e889a79b4bbfea2802e1` (`release_20261126_013253_4dd4577` via `scripts/deploy-production.sh --execute`)
+- **Pre-Release Database Backup (Verified Restore):** `/var/backups/ayaan_pre_estimator_pricing_20261126_013127.dump` (`658K`, restored cleanly into isolated verification DB: `products=249`)
+- **GitHub Actions CI Status:** Blocked by GitHub account billing/quota restriction (`Backend Validation`, `Frontend Validation` exited in `3s` with `steps: 0`; `E2E` skipped); all verification gates were executed directly in local and live production environments.
+- **Live Verification (`4dd45779b9360864d9c5e889a79b4bbfea2802e1` on `https://ayaanclothing.com`):**
+  - `GET /api/v1/health`: HTTP `200`, `commit_sha: "4dd45779b9360864d9c5e889a79b4bbfea2802e1"`, `release_id: "release_20261126_013253_4dd4577"`, `database: ok`, `redis: ok`, `queue: ok`.
+  - `POST /api/v1/shipping/quote` (`product_id=252`, `quantity=32`): Confirmed `cbm=0.072`, `gross_weight=3.706308`, `total_weight_kg=3.706308`, `shipping_cost=44.48`, `shipping_per_piece=1.39`, `effective_unit_price_with_shipping=3.39`, `total_payable=108.48`.
+  - `POST /api/v1/shipping/quote` (`product_id=252`, `quantity=32`, `pricing_mode="bulk"`): Rejected with **HTTP `422`** (`INVALID_PRICING_TIER`: *"Bulk pricing is not enabled or configured for 'GIRLS PRINT BARREL TROUSERS'."*).
+  - `GET /products/girls-print-barrel-trousers-01`: HTTP `200`, contains `SHIPPING & PRICE ESTIMATE`, `Calculated Shipping Weight`, `Estimated Price / Piece`, `ESTIMATED TOTAL PAYABLE`; absent `"Optional, disabled"`, `pdp-destination-country`, and `product-selected-logistics-row`.
+  - Active bundle chunks verified to retain both `DOOR TO DOOR` and `DISCUSS DIRECTLY` checkout options.
+  - PM2 (`ayaan-customer` PID `2626757`, `ayaan-admin` PID `2626782`) and Supervisor (`ayaan-worker` PID `2626827`) verified `online` / `RUNNING`.
+
+### Remaining Limitations
+- Interactive headless Chrome (`chrome_devtools` MCP) and local Chromium/Playwright binaries were unavailable in this session, so pixel screenshot inspection on desktop and mobile viewports was not performed (verified via automated layout tests, SSR HTML, API parity, and production build instead).
+- Following this report update, a documentation-sync commit was merged to `main` and deployed to `ayaan-vps` via `scripts/deploy-production.sh --execute` with identical runtime source code so local `main`, GitHub `origin/main`, and production VPS `/var/www/ayaan/current` share the exact same final commit SHA.
