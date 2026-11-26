@@ -51,34 +51,36 @@ describe("Phase 1 & 2: Global Page-Size Options & Core Standards", () => {
 
 describe("Phase 3: Module-by-Module Integration of Page-Size Options [5, 10, 20, 50, 'all']", () => {
   const reorderableModules = [
-    { name: "Products", file: "src/app/ayc/products/page.tsx" },
-    { name: "Categories", file: "src/app/ayc/categories/page.tsx" },
-    { name: "Brands", file: "src/app/ayc/brands/page.tsx" },
-    { name: "Homepage Ticker", file: "src/components/admin/homepage/HomepageTickerManager.tsx" },
-    { name: "Homepage Featured Products", file: "src/components/admin/homepage/FeaturedProductManager.tsx" },
-    { name: "Homepage Hot Sale Categories", file: "src/components/admin/homepage/HotSaleCategoryManager.tsx" },
-    { name: "Homepage Shop By Brand", file: "src/components/admin/homepage/ShopByBrandManager.tsx" },
+    { name: "Products", file: "src/app/ayc/products/page.tsx", usesLoadMore: true },
+    { name: "Categories", file: "src/app/ayc/categories/page.tsx", usesLoadMore: false },
+    { name: "Brands", file: "src/app/ayc/brands/page.tsx", usesLoadMore: false },
+    { name: "Homepage Ticker", file: "src/components/admin/homepage/HomepageTickerManager.tsx", usesLoadMore: false },
+    { name: "Homepage Featured Products", file: "src/components/admin/homepage/FeaturedProductManager.tsx", usesLoadMore: false },
+    { name: "Homepage Hot Sale Categories", file: "src/components/admin/homepage/HotSaleCategoryManager.tsx", usesLoadMore: false },
+    { name: "Homepage Shop By Brand", file: "src/components/admin/homepage/ShopByBrandManager.tsx", usesLoadMore: false },
   ];
 
   for (const mod of reorderableModules) {
-    it(`${mod.name} uses PAGE_SIZE_OPTIONS with 'all' support`, () => {
+    it(`${mod.name} supports progressive/all listing configuration`, () => {
       const fullPath = path.join(process.cwd(), mod.file);
       assert.ok(fs.existsSync(fullPath), `${mod.file} must exist`);
       const content = fs.readFileSync(fullPath, "utf-8");
       assert.ok(
-        content.includes("PAGE_SIZE_OPTIONS") || content.includes("AdminPageSize"),
-        `${mod.name} must integrate PAGE_SIZE_OPTIONS or AdminPageSize`
+        mod.usesLoadMore
+          ? content.includes("ADMIN_PRODUCTS_PAGE_SIZE") && content.includes("onLoadMore")
+          : content.includes("PAGE_SIZE_OPTIONS") || content.includes("AdminPageSize"),
+        `${mod.name} must integrate progressive Load More or PAGE_SIZE_OPTIONS`
       );
     });
   }
 });
 
 describe("Phase 4: Automatic 'Clear Filters to Reorder' Workflow", () => {
-  it("Products page handleClearFilters clears filters, sets perPage to 'all', and resets to page 1", () => {
+  it("Products page handleClearFilters clears filters, restores manual sequence, and resets to page 1", () => {
     const filePath = path.join(process.cwd(), "src/app/ayc/products/page.tsx");
     const content = fs.readFileSync(filePath, "utf-8");
     assert.ok(content.includes("handleClearFilters"), "Must implement handleClearFilters");
-    assert.ok(content.includes('setPerPage("all")'), "Must set perPage to 'all'");
+    assert.ok(content.includes('sort: "manual"'), "Must reset sort to manual");
     assert.ok(content.includes("setCurrentPage(1)"), "Must reset to page 1");
     assert.ok(content.includes('search: ""'), "Must clear search term in filters");
     assert.ok(content.includes("Reordering enabled"), "Must inform administrator that reordering is enabled");

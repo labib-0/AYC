@@ -244,12 +244,16 @@ describe("Phase 5: Brands Reordering System", () => {
 });
 
 describe("Phase 7 & 8: Search/Filter Guard and Regression Protection", () => {
-  it("Admin page size is standard 5 records across modules", () => {
+  it("Admin page sizes enforce module standards (10 progressive on Products, 5 on Categories & Brands)", () => {
     const categoryPageFile = path.join(rootDir, "src/app/ayc/categories/page.tsx");
     const productPageFile = path.join(rootDir, "src/app/ayc/products/page.tsx");
     const brandPageFile = path.join(rootDir, "src/app/ayc/brands/page.tsx");
 
-    for (const file of [categoryPageFile, productPageFile, brandPageFile]) {
+    assert.ok(
+      fs.readFileSync(productPageFile, "utf-8").includes("ADMIN_PRODUCTS_PAGE_SIZE"),
+      `${productPageFile} must enforce ADMIN_PRODUCTS_PAGE_SIZE`
+    );
+    for (const file of [categoryPageFile, brandPageFile]) {
       const content = fs.readFileSync(file, "utf-8");
       assert.ok(content.includes("DEFAULT_ADMIN_PAGE_SIZE"), `${file} must enforce DEFAULT_ADMIN_PAGE_SIZE`);
     }

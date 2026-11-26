@@ -431,13 +431,12 @@ describe("4. Source Code Static Integrity Verifications", () => {
   const cwd = process.cwd();
   const pageSource = fs.readFileSync(path.join(cwd, "src/app/ayc/products/page.tsx"), "utf-8");
 
-  it("Products page calculates isReorderEligible using complete 6-factor guard", () => {
+  it("Products page calculates isReorderEligible using unfiltered manual sequence guard", () => {
     assert.ok(pageSource.includes("isReorderEligible"), "Must define isReorderEligible");
     assert.ok(pageSource.includes("!hasActiveFilters"), "Requires !hasActiveFilters");
-    assert.ok(pageSource.includes("isAll"), "Requires isAll (perPage === 'all')");
     assert.ok(pageSource.includes("!loading"), "Requires !loading");
     assert.ok(pageSource.includes("!error"), "Requires !error");
-    assert.ok(pageSource.includes("totalProducts > 0"), "Requires totalProducts > 0");
+    assert.ok(pageSource.includes("displayedCount > 0"), "Requires loaded products > 0");
   });
 
   it("Products page passes hideDisabledBanner={true} to TableReorderBanner", () => {
@@ -461,9 +460,9 @@ describe("4. Source Code Static Integrity Verifications", () => {
     );
   });
 
-  it("handleClearFilters resets filters, sets perPage='all', and sets page=1", () => {
+  it("handleClearFilters resets filters and resets page to 1", () => {
     assert.ok(pageSource.includes("handleClearFilters"), "Must implement handleClearFilters");
-    assert.ok(pageSource.includes("setPerPage(\"all\")"), "Must set perPage to 'all'");
+    assert.ok(pageSource.includes("ADMIN_PRODUCTS_PAGE_SIZE"), "Products uses 10-per-page progressive Load More");
     assert.ok(pageSource.includes("setCurrentPage(1)"), "Must set currentPage to 1");
   });
 });

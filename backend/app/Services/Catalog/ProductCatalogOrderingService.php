@@ -49,8 +49,10 @@ class ProductCatalogOrderingService
 
             $targetPosition = $pinnedCount + 1;
 
-            // Atomically shift down all existing unpinned products with sort_order >= targetPosition
+            // Atomically shift down only unpinned products with sort_order >= targetPosition
+            // so pinned ranks remain untouched and no duplicate sort_order ranks are introduced.
             Product::where('id', '!=', $product->id)
+                ->whereRaw("NOT {$pinnedCond}")
                 ->where('sort_order', '>=', $targetPosition)
                 ->increment('sort_order');
 
@@ -78,8 +80,9 @@ class ProductCatalogOrderingService
 
     /**
      * Handle when a product transitions to published (direct creation as published, or draft publication).
-     * If the product is pinned, it joins the pinned group.
-     * Otherwise, it is automatically inserted at the first unpinned position (Rule C).
+     * If the product is already pinned with a valid pinned_order, preserve its exact position!
+     * If pinned without a valid pinned_order (> 0), append to the pinned group without displacing ranked items.
+     * Otherwise, unpinned products without an explicit existing slot occupy the first unpinned position (Rule C).
      */
     public function handleProductPublished(Product $product): int
     {
@@ -87,11 +90,28 @@ class ProductCatalogOrderingService
 
         if ($isPinned) {
             return DB::transaction(function () use ($product) {
-                $isPg = DB::connection()->getDriverName() === 'pgsql';
-                $pinnedCond = $isPg
-                    ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
-                    : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
+                $existingPinnedRank = (int) ($product->pinned_order ?? 0);
+                if ($existingPinnedRank <= 0) {
+                    $existingPinnedRank = (int) ($product->featured_sort_order ?? 0);
+                }
 
+                if ($existingPinnedRank > 0) {
+                    $preservedSort = (int) ($product->sort_order ?? 0) > 0
+                        ? (int) $product->sort_order
+                        : $existingPinnedRank;
+
+                    HomepageFeaturedProduct::updateOrCreate(
+                        ['product_id' => $product->id],
+                        ['sort_order' => $existingPinnedRank, 'is_active' => true]
+                    );
+
+                    CatalogCacheService::invalidateAll();
+                    CatalogCacheService::bumpFeaturedVersion();
+
+                    return $preservedSort;
+                }
+
+                $pinnedCond = Product::authoritativePinnedConditionSql();
                 $maxPinnedOrder = (int) (Product::where('id', '!=', $product->id)
                     ->whereRaw($pinnedCond)
                     ->max('pinned_order') ?? 0);
@@ -112,10 +132,12 @@ class ProductCatalogOrderingService
                 $product->pinned_order = $newPinnedOrder;
                 $product->featured_sort_order = $newPinnedOrder;
 
+                $this->normalizeCatalogPositions();
+
                 CatalogCacheService::invalidateAll();
                 CatalogCacheService::bumpFeaturedVersion();
 
-                return $newPinnedOrder;
+                return (int) $product->fresh()->sort_order;
             });
         }
 
@@ -124,33 +146,49 @@ class ProductCatalogOrderingService
 
     /**
      * Handle pinning an existing product:
-     * Product joins the pinned group at the next pinned rank, and catalog positions are normalized.
+     * If already pinned with a valid rank (> 0), preserve its rank cleanly.
+     * Otherwise, product joins the pinned group at the next pinned rank, and catalog positions are normalized.
      */
     public function handleProductPinned(Product $product): void
     {
         DB::transaction(function () use ($product) {
-            $isPg = DB::connection()->getDriverName() === 'pgsql';
-            $pinnedCond = $isPg
-                ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
-                : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
+            $pinnedCond = Product::authoritativePinnedConditionSql();
 
-            $maxPinnedOrder = (int) (Product::where('id', '!=', $product->id)
-                ->whereRaw($pinnedCond)
-                ->max('pinned_order') ?? 0);
-            $newPinnedOrder = $maxPinnedOrder + 1;
+            $existingRank = ($product->is_pinned || $product->is_featured)
+                ? max((int) ($product->pinned_order ?? 0), (int) ($product->featured_sort_order ?? 0))
+                : 0;
 
-            HomepageFeaturedProduct::updateOrCreate(
-                ['product_id' => $product->id],
-                ['sort_order' => $newPinnedOrder, 'is_active' => true]
-            );
+            if ($existingRank > 0) {
+                HomepageFeaturedProduct::updateOrCreate(
+                    ['product_id' => $product->id],
+                    ['sort_order' => $existingRank, 'is_active' => true]
+                );
 
-            Product::where('id', $product->id)->update([
-                'is_pinned' => true,
-                'is_featured' => true,
-                'pinned_order' => $newPinnedOrder,
-                'featured_sort_order' => $newPinnedOrder,
-                'sort_order' => $newPinnedOrder,
-            ]);
+                Product::where('id', $product->id)->update([
+                    'is_pinned' => true,
+                    'is_featured' => true,
+                    'pinned_order' => $existingRank,
+                    'featured_sort_order' => $existingRank,
+                ]);
+            } else {
+                $maxPinnedOrder = (int) (Product::where('id', '!=', $product->id)
+                    ->whereRaw($pinnedCond)
+                    ->max('pinned_order') ?? 0);
+                $newPinnedOrder = $maxPinnedOrder + 1;
+
+                HomepageFeaturedProduct::updateOrCreate(
+                    ['product_id' => $product->id],
+                    ['sort_order' => $newPinnedOrder, 'is_active' => true]
+                );
+
+                Product::where('id', $product->id)->update([
+                    'is_pinned' => true,
+                    'is_featured' => true,
+                    'pinned_order' => $newPinnedOrder,
+                    'featured_sort_order' => $newPinnedOrder,
+                    'sort_order' => $newPinnedOrder,
+                ]);
+            }
 
             $this->normalizeCatalogPositions();
         });
@@ -193,17 +231,8 @@ class ProductCatalogOrderingService
     public function normalizeCatalogPositions(): void
     {
         DB::transaction(function () {
-            $isPg = DB::connection()->getDriverName() === 'pgsql';
-            $pinnedCond = $isPg
-                ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
-                : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
-
             $allProducts = Product::query()
-                ->orderByRaw("CASE WHEN {$pinnedCond} THEN 0 ELSE 1 END ASC")
-                ->orderByRaw("CASE WHEN {$pinnedCond} THEN COALESCE(pinned_order, featured_sort_order, sort_order, 0) ELSE NULL END ASC")
-                ->orderByRaw("CASE WHEN {$pinnedCond} THEN id ELSE NULL END ASC")
-                ->orderBy('sort_order', 'asc')
-                ->orderBy('id', 'asc')
+                ->authoritativeCatalogOrder()
                 ->lockForUpdate()
                 ->get();
 

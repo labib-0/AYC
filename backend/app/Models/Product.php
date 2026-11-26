@@ -1156,21 +1156,33 @@ class Product extends Model
         });
     }
 
+    public static function authoritativePinnedConditionSql(): string
+    {
+        $isPg = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql';
+        return $isPg
+            ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
+            : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
+    }
+
+    public static function authoritativePinnedOrderExprSql(): string
+    {
+        return 'COALESCE(NULLIF(pinned_order, 0), NULLIF(featured_sort_order, 0), NULLIF(sort_order, 0), 2147483647)';
+    }
+
     /**
      * Authoritative catalog ordering scope:
      * 1. Actively pinned / featured products appear first in designated pinned order
-     * 2. Unpinned products follow in newest / catalog sequence
+     * 2. Unpinned products follow in catalog sort_order sequence
      */
     public function scopeAuthoritativeCatalogOrder($query)
     {
-        $isPg = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql';
-        $pinnedCond = $isPg
-            ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
-            : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
+        $pinnedCond = self::authoritativePinnedConditionSql();
+        $pinnedRankExpr = self::authoritativePinnedOrderExprSql();
 
         return $query
             ->orderByRaw("CASE WHEN {$pinnedCond} THEN 0 ELSE 1 END ASC")
-            ->orderByRaw("CASE WHEN {$pinnedCond} THEN COALESCE(pinned_order, featured_sort_order, sort_order, 0) ELSE NULL END ASC")
+            ->orderByRaw("CASE WHEN {$pinnedCond} THEN {$pinnedRankExpr} ELSE NULL END ASC")
+            ->orderByRaw("CASE WHEN {$pinnedCond} THEN sort_order ELSE NULL END ASC")
             ->orderByRaw("CASE WHEN {$pinnedCond} THEN id ELSE NULL END ASC")
             ->orderBy('sort_order', 'asc')
             ->orderBy('id', 'asc');

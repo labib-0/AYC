@@ -12,6 +12,11 @@ export const PAGE_SIZE_OPTIONS: readonly AdminPageSize[] = [5, 10, 20, 50, "all"
  */
 export const DEFAULT_ADMIN_PAGE_SIZE: AdminPageSize = 5;
 
+/**
+ * Admin Products progressive Load More batch size (10 items initially and per Load More click).
+ */
+export const ADMIN_PRODUCTS_PAGE_SIZE = 10 as const;
+
 export interface PaginationMeta {
   currentPage: number;
   totalPages: number;
