@@ -361,11 +361,11 @@ class WeightBasedShippingService
         if ($mode === self::MODE_DOOR_TO_DOOR) {
             if (! $weightEnabled) {
                 $isAvailable = false;
-                $errorMessage = 'Door-to-Door weight-based shipping is currently disabled. Please choose Discuss Directly.';
+                $errorMessage = 'Door-to-Door weight-based shipping is currently disabled. Please choose FOB.';
             } elseif ($hasMissingWeights) {
                 $isAvailable = false;
                 $names = implode(', ', array_unique(array_map(fn ($m) => (string) $m['product_name'], $missingProducts)));
-                $errorMessage = "Door-to-Door weight-based shipping is unavailable because product weight is not configured for: {$names}. Please choose Discuss Directly.";
+                $errorMessage = "Door-to-Door weight-based shipping is unavailable because package weight is not configured for: {$names}. Please choose FOB.";
             } else {
                 $appliedRate = $ratePerKg;
                 $shippingCost = round(($totalWeightKg ?? 0.0) * $ratePerKg, 2);
@@ -474,7 +474,7 @@ class WeightBasedShippingService
         float $taxAmount = 0.0
     ): array {
         $doorToDoor = $this->calculateOrderShipping($lines, self::MODE_DOOR_TO_DOOR);
-        $discussDirectly = $this->calculateOrderShipping($lines, self::MODE_DISCUSS_DIRECTLY);
+        $fobMode = $this->calculateOrderShipping($lines, self::MODE_FOB);
 
         $netGoods = max(0.0, round($goodsValue - $discountAmount, 2));
         $basePayable = round($netGoods + $taxAmount, 2);
@@ -513,15 +513,15 @@ class WeightBasedShippingService
                     'error_message' => $doorToDoor['error_message'],
                     'missing_weight_products' => $doorToDoor['missing_weight_products'],
                 ],
-                'discuss_directly' => [
+                'fob' => [
                     'available' => true,
-                    'delivery_mode' => self::MODE_DISCUSS_DIRECTLY,
-                    'label' => 'DISCUSS DIRECTLY',
+                    'delivery_mode' => self::MODE_FOB,
+                    'label' => 'FOB',
                     'shipping_cost' => 0.00,
                     'total_payable' => $basePayable,
                     'shipping_included_in_payable' => false,
-                    'total_weight_kg' => $discussDirectly['total_weight_kg'],
-                    'description' => 'Our export team will discuss shipping arrangements and freight charges with you after your order is placed.',
+                    'total_weight_kg' => $fobMode['total_weight_kg'],
+                    'description' => 'Product price only; freight arranged separately under FOB terms.',
                 ],
             ],
         ];
@@ -617,8 +617,8 @@ class WeightBasedShippingService
         $pkgQty = max(1, (int) ($profile->package_quantity ?: 1));
         $profileCartonCount = max(1, (int) ($profile->carton_count ?: 1));
 
-        // Exact tier / range match uses full configured tier values; fallback tiers scale strictly by qty / package_quantity
-        if ($exactProfile !== null) {
+        // Exact single-quantity match uses configured carton count cleanly; range or fallback quantities scale strictly by qty / package_quantity
+        if ($exactProfile !== null && $exactProfile->quantity_max === null) {
             $scaleFactor = 1.0;
             $lineCartons = $profileCartonCount;
         } else {

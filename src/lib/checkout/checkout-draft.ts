@@ -28,13 +28,15 @@ export interface CheckoutDestinationDraft {
   label?: string;
 }
 
+export type CustomerShippingMode = "door_to_door" | "fob";
+
 export interface CheckoutDraftState {
   version: 1;
   createdAt: number;
   expiresAt: number;
   destination: CheckoutDestinationDraft | null;
   selectedAddressId?: string | number | null;
-  shippingMode: "door_to_door" | "manual";
+  shippingMode: CustomerShippingMode;
   transportMethod: "air" | "sea" | "land";
   shippingServiceType: string;
   specialInstructions: string;
@@ -47,19 +49,59 @@ export interface CheckoutDraftState {
 
 export const CHECKOUT_DRAFT_STORAGE_KEY = "ayc_guest_checkout_draft_v1";
 export const CHECKOUT_OPEN_STORAGE_KEY = "ayaan_open_checkout";
+export const PREFERRED_SHIPPING_MODE_STORAGE_KEY = "ayc_preferred_shipping_mode_v1";
 export const CHECKOUT_DRAFT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
+
+export function normalizeCustomerShippingPreference(raw?: string | null): CustomerShippingMode {
+  const clean = String(raw || "").trim().toLowerCase();
+  if (clean === "fob" || clean === "manual" || clean === "discuss_directly" || clean === "discuss directly") {
+    return "fob";
+  }
+  return "door_to_door";
+}
+
+export function getPreferredShippingMode(): CustomerShippingMode {
+  if (typeof window === "undefined") return "door_to_door";
+  try {
+    const raw = sessionStorage.getItem(PREFERRED_SHIPPING_MODE_STORAGE_KEY);
+    if (raw) {
+      return normalizeCustomerShippingPreference(raw);
+    }
+    const draft = getCheckoutDraft();
+    if (draft?.shippingMode) {
+      return draft.shippingMode;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return "door_to_door";
+}
+
+export function setPreferredShippingMode(mode: CustomerShippingMode): void {
+  if (typeof window === "undefined") return;
+  try {
+    sessionStorage.setItem(PREFERRED_SHIPPING_MODE_STORAGE_KEY, normalizeCustomerShippingPreference(mode));
+  } catch {
+    // ignore storage access issues
+  }
+}
 
 /**
  * Saves or updates the current checkout state in tab-scoped session storage.
  */
 export function saveCheckoutDraft(
-  data: Partial<Omit<CheckoutDraftState, "version" | "createdAt" | "expiresAt">>
+  data: Partial<Omit<CheckoutDraftState, "version" | "createdAt" | "expiresAt" | "shippingMode">> & {
+    shippingMode?: CustomerShippingMode | "manual" | "discuss_directly" | string;
+  }
 ): CheckoutDraftState | null {
   if (typeof window === "undefined") return null;
 
   try {
     const existing = getCheckoutDraft();
     const now = Date.now();
+    const resolvedMode = data.shippingMode
+      ? normalizeCustomerShippingPreference(data.shippingMode)
+      : existing?.shippingMode || "door_to_door";
 
     const updated: CheckoutDraftState = {
       version: 1,
@@ -67,7 +109,7 @@ export function saveCheckoutDraft(
       expiresAt: now + CHECKOUT_DRAFT_TTL_MS,
       destination: data.destination !== undefined ? data.destination : (existing?.destination || null),
       selectedAddressId: data.selectedAddressId !== undefined ? data.selectedAddressId : (existing?.selectedAddressId || null),
-      shippingMode: data.shippingMode || existing?.shippingMode || "door_to_door",
+      shippingMode: resolvedMode,
       transportMethod: data.transportMethod || existing?.transportMethod || "air",
       shippingServiceType: data.shippingServiceType || existing?.shippingServiceType || "door_to_door",
       specialInstructions: data.specialInstructions !== undefined ? data.specialInstructions : (existing?.specialInstructions || ""),
@@ -109,7 +151,7 @@ export function getCheckoutDraft(): CheckoutDraftState | null {
     }
 
     const rawMode = String((parsed as any).shippingMode || "door_to_door");
-    parsed.shippingMode = rawMode === "manual" || rawMode === "discuss_directly" ? "manual" : "door_to_door";
+    parsed.shippingMode = normalizeCustomerShippingPreference(rawMode);
 
     return parsed;
   } catch {

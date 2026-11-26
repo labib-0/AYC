@@ -27,6 +27,11 @@ import {
   calculateWeightBasedShipping,
   DEFAULT_SHIPPING_RATE_PER_KG_USD,
 } from "@/lib/shipping-calculator";
+import {
+  getPreferredShippingMode,
+  setPreferredShippingMode,
+  type CustomerShippingMode,
+} from "@/lib/checkout/checkout-draft";
 import { formatPrice } from "@/lib/formatters";
 import CheckoutModal from "@/components/cart/CheckoutModal";
 import CartQuantityInput from "@/components/cart/CartQuantityInput";
@@ -54,6 +59,14 @@ export default function CartPage() {
   const { settings: siteSettings } = useSiteSettings();
   const router = useRouter();
   const [liveShippingSettings, setLiveShippingSettings] = useState<ShippingSettings | null>(null);
+  const [preferredMode, setPreferredMode] = useState<CustomerShippingMode>(() =>
+    getPreferredShippingMode()
+  );
+
+  const handleSelectCartShippingMode = (mode: CustomerShippingMode) => {
+    setPreferredMode(mode);
+    setPreferredShippingMode(mode);
+  };
 
   useEffect(() => {
     let active = true;
@@ -85,12 +98,12 @@ export default function CartPage() {
         : siteSettings?.shipping?.weight_shipping_enabled !== false;
 
     return calculateWeightBasedShipping(activeLines, {
-      deliveryMode: "door_to_door",
+      deliveryMode: preferredMode,
       ratePerKgUsd: rate,
       enabled,
       merchandiseSubtotal: selectedSubtotal,
     });
-  }, [selectedItems, items, liveShippingSettings, siteSettings?.shipping, selectedSubtotal]);
+  }, [selectedItems, items, preferredMode, liveShippingSettings, siteSettings?.shipping, selectedSubtotal]);
 
   // Close the slide-over drawer when on dedicated cart page
   useEffect(() => {
@@ -621,38 +634,95 @@ export default function CartPage() {
                         : "Missing product weight"}
                     </span>
                   </div>
-                  <div className="flex justify-between items-start text-muted-foreground font-medium gap-2">
-                    <div>
-                      <span>Door-to-Door Est.</span>
-                      <span className="block text-[10px] text-muted-foreground/80">
-                        @ ${selectedShippingEstimate.ratePerKgUsd.toFixed(2)}/kg (or Discuss Directly at checkout)
-                      </span>
-                    </div>
-                    <span className="font-semibold text-foreground tabular-nums text-right">
-                      {selectedShippingEstimate.isAvailable && selectedShippingEstimate.shippingCost !== null
-                        ? formatPrice(selectedShippingEstimate.shippingCost)
-                        : "Select Discuss Directly"}
+                  <div className="pt-1 space-y-1.5">
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                      Preferred Shipping Mode
                     </span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Preferred shipping mode"
+                      className="grid grid-cols-2 gap-1.5 rounded-lg border border-border/80 bg-secondary/40 p-1"
+                    >
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={preferredMode === "door_to_door"}
+                        onClick={() => handleSelectCartShippingMode("door_to_door")}
+                        className={`px-2 py-1.5 rounded text-[10.5px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                          preferredMode === "door_to_door"
+                            ? "bg-foreground text-background shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        DOOR TO DOOR
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={preferredMode === "fob"}
+                        onClick={() => handleSelectCartShippingMode("fob")}
+                        className={`px-2 py-1.5 rounded text-[10.5px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                          preferredMode === "fob"
+                            ? "bg-foreground text-background shadow-2xs"
+                            : "text-muted-foreground hover:text-foreground"
+                        }`}
+                      >
+                        FOB
+                      </button>
+                    </div>
                   </div>
+                  {preferredMode === "door_to_door" ? (
+                    <>
+                      <div className="flex justify-between items-start text-muted-foreground font-medium gap-2">
+                        <div>
+                          <span>Door-to-Door Shipping</span>
+                          <span className="block text-[10px] text-muted-foreground/80">
+                            Freight included (or switch to FOB)
+                          </span>
+                        </div>
+                        <span className="font-semibold text-foreground tabular-nums text-right">
+                          {selectedShippingEstimate.isAvailable && selectedShippingEstimate.shippingCost !== null
+                            ? formatPrice(selectedShippingEstimate.shippingCost)
+                            : "Select FOB"}
+                        </span>
+                      </div>
 
-                  {selectedShippingEstimate.hasMissingWeights && selectedItems.length > 0 && (
-                    <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] leading-snug">
-                      Door-to-Door weight missing for:{" "}
-                      <strong>
-                        {selectedShippingEstimate.missingWeightProducts.map((m) => m.productName).join(", ")}
-                      </strong>
-                      . Choose Discuss Directly at checkout.
+                      {selectedShippingEstimate.hasMissingWeights && selectedItems.length > 0 && (
+                        <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] leading-snug">
+                          Door-to-Door weight missing for:{" "}
+                          <strong>
+                            {selectedShippingEstimate.missingWeightProducts.map((m) => m.productName).join(", ")}
+                          </strong>
+                          . Choose FOB at checkout.
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <div className="flex justify-between items-start text-muted-foreground font-medium gap-2">
+                      <div>
+                        <span>Shipping Mode</span>
+                        <span className="block text-[10px] text-muted-foreground/80">
+                          Product price only; freight arranged separately
+                        </span>
+                      </div>
+                      <span className="font-semibold text-foreground text-right">
+                        FOB
+                      </span>
                     </div>
                   )}
 
                   <div className="pt-3 border-t border-border flex justify-between items-baseline">
                     <span className="font-bold uppercase tracking-wider text-foreground text-sm">
-                      {selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
+                      {preferredMode === "fob"
+                        ? "Estimated FOB Total"
+                        : selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
                         ? "Est. Total (Door-to-Door)"
                         : "Estimated Subtotal"}
                     </span>
                     <span className="text-lg sm:text-xl font-bold text-foreground tabular-nums">
-                      {selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
+                      {preferredMode === "fob"
+                        ? formatPrice(selectedSubtotal)
+                        : selectedShippingEstimate.isAvailable && selectedShippingEstimate.totalPayable !== null
                         ? formatPrice(selectedShippingEstimate.totalPayable)
                         : formatPrice(selectedSubtotal)}
                     </span>

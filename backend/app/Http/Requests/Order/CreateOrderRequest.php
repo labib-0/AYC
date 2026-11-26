@@ -130,25 +130,24 @@ class CreateOrderRequest extends FormRequest
             $deliveryModeInput = strtolower(trim((string) $this->input('shipping_delivery_mode', '')));
             $serviceType = strtolower(trim((string) ($this->input('shipping_service_type') ?? '')));
 
-            $disallowedCustomerModes = ['fob', 'aramex'];
+            $disallowedCustomerModes = ['aramex'];
             if (in_array($deliveryModeInput, $disallowedCustomerModes, true) || in_array($serviceType, $disallowedCustomerModes, true)) {
                 $validator->errors()->add(
                     'shipping_delivery_mode',
-                    'Only DOOR TO DOOR and DISCUSS DIRECTLY shipping methods are available for customer checkout.'
+                    'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
                 );
                 return;
             }
 
             if (
                 $deliveryModeInput === ''
-                && (
-                    preg_match('/\bfob\b/i', $method) === 1
-                    || ($method !== '' && str_contains($method, 'aramex') && !str_contains($method, 'door'))
-                )
+                && $method !== ''
+                && str_contains($method, 'aramex')
+                && !str_contains($method, 'door')
             ) {
                 $validator->errors()->add(
                     'shipping_method',
-                    'Only DOOR TO DOOR and DISCUSS DIRECTLY shipping methods are available for customer checkout.'
+                    'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
                 );
                 return;
             }
@@ -156,6 +155,7 @@ class CreateOrderRequest extends FormRequest
             if ($deliveryModeInput !== '') {
                 $allowedModes = [
                     'door_to_door', 'door-to-door', 'door to door', 'weight_based',
+                    'fob', 'free on board',
                     'discuss_directly', 'discuss directly', 'manual', 'pos_handover',
                 ];
                 if (! in_array($deliveryModeInput, $allowedModes, true)) {

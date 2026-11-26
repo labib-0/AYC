@@ -433,7 +433,7 @@ Every non-GET write route (`POST`, `PUT`, `PATCH`, `DELETE`) inspected across `b
   "idempotency_key": "ck_20261125_001",
   "shipping_name": "Alex Buyer", "shipping_address1": "100 Commerce Way",
   "shipping_city": "Chicago", "shipping_postal_code": "60601", "shipping_country_code": "US",
-  "payment_method": "proforma_invoice", "shipping_method": "discuss_directly",
+  "payment_method": "proforma_invoice", "shipping_method": "fob",
   "coupon_code": "SUMMER10"
 }
 // Response: { "success": true, "data": { "id": 1501, "order_number": "ORD-202611-0042", "status": "pending", "payment_status": "pending", "total_amount": 4865.50, "balance_due": 4865.50 } }

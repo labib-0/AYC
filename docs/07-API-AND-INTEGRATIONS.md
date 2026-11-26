@@ -186,7 +186,7 @@ All routes below live inside the `prefix('admin')->middleware(['auth:sanctum', '
   "shipping_city": "Chicago",
   "shipping_postal_code": "60601",
   "shipping_country_code": "US",
-  "shipping_mode": "discuss_directly",
+  "shipping_mode": "fob",
   "payment_method": "proforma_invoice",
   "coupon_code": "SUMMER10",
   "website_url_hp": "",

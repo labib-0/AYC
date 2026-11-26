@@ -78,6 +78,14 @@ export default function ProductShippingSection({
       ? Number((totalGrossWeightKg / profile.package_quantity).toFixed(6))
       : null;
 
+  const hasUnitCartonWeightConflict = Boolean(
+    unitWeightKg &&
+      unitWeightKg > 0 &&
+      derivedProfileUnitWeightKg &&
+      derivedProfileUnitWeightKg > 0 &&
+      Math.abs(unitWeightKg - derivedProfileUnitWeightKg) / derivedProfileUnitWeightKg > 0.1
+  );
+
   const effectiveResolvedWeight = resolveProductUnitWeight(
     {
       moq,
@@ -162,6 +170,28 @@ export default function ProductShippingSection({
         <p className="text-[11px] text-muted-foreground leading-relaxed">
           Supports up to 6 decimals (e.g. <code className="font-mono">0.193966</code> kg for 45 kg / 232 pcs). Leave blank to derive automatically from the Carton Details below; products without either weight cannot be published or use Door-to-Door shipping.
         </p>
+        {hasUnitCartonWeightConflict && unitWeightKg && derivedProfileUnitWeightKg && (
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] space-y-2">
+            <p className="leading-snug font-medium">
+              Warning: Unit weight (<strong>{unitWeightKg} kg/pc</strong>) differs from carton-derived weight (
+              <strong>{derivedProfileUnitWeightKg} kg/pc</strong> for {profile.package_quantity} pcs / {totalGrossWeightKg} kg).
+              Door-to-Door shipping prioritizes Unit Shipping Weight first and would charge{" "}
+              <strong>{(unitWeightKg * (moq > 0 ? moq : profile.package_quantity)).toFixed(2)} kg</strong> instead of{" "}
+              <strong>{totalGrossWeightKg?.toFixed(2)} kg</strong> at MOQ.
+            </p>
+            {onUnitWeightKgChange && (
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => onUnitWeightKgChange(null)}
+                  className="px-2.5 py-1 rounded-md bg-background border border-border text-[11px] font-semibold text-foreground hover:bg-secondary cursor-pointer"
+                >
+                  Clear override &amp; use carton weight ({derivedProfileUnitWeightKg} kg/pc)
+                </button>
+              </div>
+            )}
+          </div>
+        )}
         {(errors.shipping_weight || errors.unit_weight_kg) && (
           <p className="text-xs font-semibold text-red-600 dark:text-red-400">
             {errors.shipping_weight || errors.unit_weight_kg}

@@ -80,7 +80,8 @@ export interface WeightBasedQuoteSummary {
   items: WeightBasedQuoteItem[];
   modes: {
     door_to_door: WeightBasedModeOption;
-    discuss_directly: WeightBasedModeOption;
+    fob?: WeightBasedModeOption;
+    discuss_directly?: WeightBasedModeOption;
   };
 }
 

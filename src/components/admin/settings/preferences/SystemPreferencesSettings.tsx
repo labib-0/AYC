@@ -338,7 +338,7 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
                 </button>
               </div>
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                When enabled, product pages and checkout default to Door-to-Door (Aramex / UPS) weight-based shipping whenever product weights are configured. Discuss Directly remains available for export desk coordination.
+                When enabled, product pages and checkout default to Door-to-Door (Aramex / UPS) weight-based shipping whenever product weights are configured. FOB remains available when freight is arranged separately.
               </p>
             </div>
           </div>
@@ -571,7 +571,7 @@ export default function SystemPreferencesSettings({ onNotify }: SystemPreference
               </span>
             </div>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              Customers always see Door to Door (Aramex / UPS @ ${Number(ratePerKgUsd || 12).toFixed(2)}/kg) and Discuss Directly at checkout. Carrier selection is managed internally by export operations.
+              Customers always see Door to Door (Aramex / UPS @ ${Number(ratePerKgUsd || 12).toFixed(2)}/kg) and FOB at checkout. Carrier selection is managed internally by export operations.
             </p>
           </div>
           <div className="shrink-0 flex items-center gap-3 w-full sm:w-auto">

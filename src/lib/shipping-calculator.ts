@@ -463,12 +463,12 @@ export function calculateWeightBasedShipping(
     if (!weightEnabled) {
       isAvailable = false;
       shippingCost = null;
-      errorMessage = "Door-to-Door weight-based shipping is currently disabled. Please choose Discuss Directly.";
+      errorMessage = "Door-to-Door weight-based shipping is currently disabled. Please choose FOB.";
     } else if (hasMissingWeights) {
       isAvailable = false;
       shippingCost = null;
       const names = Array.from(new Set(missingWeightProducts.map((m) => m.productName))).join(", ");
-      errorMessage = `Door-to-Door weight-based shipping is unavailable because product weight is not configured for: ${names}. Please choose Discuss Directly.`;
+      errorMessage = `Door-to-Door weight-based shipping is unavailable because package weight is not configured for: ${names}. Please choose FOB.`;
     } else {
       appliedRatePerKgUsd = ratePerKg;
       shippingCost = roundTo((totalWeightKg ?? 0) * ratePerKg, 2);
@@ -601,7 +601,7 @@ export function calculateProductPackagingSummary(
         Number(b.package_quantity ?? b.min_quantity ?? 0)
     )[0];
 
-  const isExactTier = Boolean(rangeMatch);
+  const isExactTier = Boolean(exactMatch);
   const pkgQty = Math.max(
     1,
     Number(fallbackProfile.package_quantity ?? fallbackProfile.min_quantity ?? 1)
