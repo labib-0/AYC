@@ -578,3 +578,47 @@ Following explicit repository-owner authorization for a controlled direct SSH de
 1. **GitHub Actions Runner & Workflow Variable Gate:** GitHub Actions runners remain blocked on account billing limits, and `ENABLE_PRODUCTION_DEPLOYMENT` remains `false`; automated GitHub-triggered pushes to `main` cannot deploy until both are cleared by the repository owner.
 2. **Checkout Modal Authenticated Submission Scope:** Live verification exercised `/cart` DOM rendering, guest `POST /api/v1/cart/items`, and `POST /api/v1/checkout/validate` without calling `POST /api/v1/orders` or opening real customer sessions so zero production orders or payments were generated. Full order & PI/CI PDF generation with `$0.00032` remains covered by `ShippingPrecisionCountryPersistenceAndConditionalMethodsTest` (`44/44` shipping suite tests passing on PostgreSQL 16).
 3. **Host Workspace Note:** `/var/www/ayaan` root git checkout was left untouched by the single-pointer script (`current` points atomically to `release_20261126_170051_4ae427a`), so `deploy-production.sh`'s trailing `git rev-parse HEAD` print emitted the root checkout SHA (`8d33048a`), whereas runtime `RELEASE_METADATA.json` and `/api/v1/health` both verify `4ae427ae94e8d1e540334d79b36c35f746ecfa39`.
+
+---
+
+## 13. Prominent Door-to-Door / FOB Selector Cards & Aramex / UPS SVG Logo Integration (`2026-11-26`)
+
+### UI & Carrier Asset Changes
+- **Component Updated:** `src/components/product/ProductShippingEstimator.tsx`
+- **Supplied Carrier SVG Asset Paths:**
+  - `public/brands/aramex.svg` (URL `/brands/aramex.svg`, `viewBox="0 0 79.374825 12.914946"`, original `#E12626` vector mark preserved with `alt="Aramex"`, `h-3.5 w-auto object-contain`)
+  - `public/brands/ups.svg` (URL `/brands/ups.svg`, `viewBox="0 0 52.242191 61.978519"`, original `#301506` / `#fab80a` shield preserved with `alt="UPS"`, `h-[22px] w-auto object-contain`)
+- **Card Titles & Supporting Descriptions:**
+  - **DOOR TO DOOR** (`data-testid="pdp-shipping-mode-door-to-door"`): `"Delivered to your destination by Aramex or UPS."` plus compact horizontal carrier row containing both `/brands/aramex.svg` and `/brands/ups.svg`.
+  - **FOB** (`data-testid="pdp-shipping-mode-fob"`): `"International shipping arranged by buyer."` with zero courier marks/logos.
+- **Selected vs. Unselected Styling (`getShippingCardClasses`, `ShippingCardHeader`):**
+  - *Selected:* Pure white surface (`bg-white`), dark navy/near-black text (`text-[#0F172A]`), bold `2px` border (`border-2 border-[#0F172A]`), `font-bold` title, subtle elevation (`shadow-sm`), and solid dark radio badge with checkmark.
+  - *Unselected:* Warm neutral surface (`bg-secondary/85`, `border border-border/90`), readable dark grey text (`text-slate-800` / `text-slate-600`, `font-semibold` title), and clear hollow circular radio border. Neither available card uses disabled opacity.
+- **Accessibility & Responsive Layout:**
+  - WAI-ARIA `role="radiogroup"` (`aria-label="Shipping Method"`), `role="radio"`, descriptive `aria-label` and `aria-checked`, visible `focus-visible:ring-2 focus-visible:ring-primary`, and arrow-key selection/focus switching (`ArrowLeft` / `ArrowRight` / `ArrowUp` / `ArrowDown`).
+  - `grid-cols-1 sm:grid-cols-2 gap-2.5 items-stretch` renders equal-width, equal-height side-by-side cards on desktop (`1280px+`) and full-width stacked touch cards on mobile (`375px`), keeping the synced `ProductCountryCombobox` (`#pdp-shipping-country`) directly underneath and preserving all conditional Door-only / FOB-only / unavailable rules and 8-decimal per-piece pricing.
+
+### Test & Build Verification (Post-Final-Code-Edit)
+- **TypeScript (`npx tsc --noEmit`):** **0 errors**
+- **ESLint (changed UI & test files via `npx eslint ... --quiet`):** **0 errors** (`npm run lint -- --quiet` repo-wide reports `8` pre-existing errors in unrelated files under `marketing`, `forgot-password`, `login`, `signup`, `CheckoutModal.tsx`, `tests/quantity-stepper-boundary.test.ts` and **0 errors** in touched files)
+- **Next.js Production Build (`npm run build`):** **0 errors (`exit 0`)**
+- **Shipping & Catalog Test Suites:**
+  - `tests/pdp-shipping-method-cards-and-carrier-logos.test.ts`: **5 / 5 passed**
+  - `tests/product-page-shipping-estimator-redesign.test.ts`: **PASS**
+  - `tests/pdp-shipping-estimator-header-sync-and-combobox.test.ts`: **6 / 6 passed**
+  - `tests/shipping-precision-conditional-availability.test.ts`: **5 / 5 passed**
+  - `tests/product-specific-shipping-pricing.test.ts`: **6 / 6 passed**
+  - `tests/product-serial-number-and-position-sorting.test.ts`: **20 / 20 passed**
+  - `tests/admin-storefront-featured-ordering-reconciliation.test.ts`: **7 / 7 passed**
+  - `tests/storefront-featured-products-ordering-cases.test.ts`: **10 / 10 passed**
+  - `tests/admin-drag-drop-reorder.test.ts`: **14 / 14 passed**
+  - `node --test tests/deploy-production-script.test.mjs`: **75 / 75 passed**
+- **Real Headless Chrome Verification (`tests/browser-pdp-shipping-method-cards.test.ts`):**
+  - **PASS** across Desktop (`1280x900`) & Mobile (`375x812`): verified HTTP `200` on `/brands/aramex.svg` and `/brands/ups.svg`, preserved vector aspect ratios, white/dark-bordered selected vs neutral unselected states, zero courier logos on FOB card, `ArrowLeft` keyboard switching, `GB` country override recalculation (`$1.90/pc`), conditional single-card Door-only (`$0.00032/pc`) & FOB-only (`$1.25/pc`) views, and zero horizontal overflow on mobile.
+
+### GitHub SHA & Production Deployment Gate Status
+- **Implementation Commit SHA:** `0e3a47b8108c179d9dd8d6b9116b55a593a421ba` (`feat/pdp-shipping-method-cards-logos`, merged to canonical `ayaanclproject26-max/ayaan` `main`).
+- **Production Deployment Status:** **Blocked on authorized CI/CD gates (not bypassed):**
+  1. GitHub repository variable `ENABLE_PRODUCTION_DEPLOYMENT` is `false`.
+  2. GitHub Actions account billing/runner restriction fails automated validation & deploy workflows in ~`3s`.
+  3. Live VPS (`ayaan-vps`) remains on the previously verified PR `#71` release `release_20261126_170051_4ae427a` (`4ae427ae94e8d1e540334d79b36c35f746ecfa39`); therefore live production PDP verification of these new selector cards & `/brands/{aramex,ups}.svg` logos awaits GitHub Actions billing resolution and repository-owner authorization (`ENABLE_PRODUCTION_DEPLOYMENT=true`).
