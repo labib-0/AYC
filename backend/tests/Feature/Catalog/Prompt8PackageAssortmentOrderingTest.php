@@ -48,6 +48,8 @@ class Prompt8PackageAssortmentOrderingTest extends TestCase
             'bulk_price' => 12.00,
             'moq' => 12,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
         ]);
 
         $defaultStock = [
@@ -161,6 +163,7 @@ class Prompt8PackageAssortmentOrderingTest extends TestCase
             'shipping_region' => 'OR',
             'shipping_postal_code' => '97477',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
         ];
     }

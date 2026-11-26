@@ -47,7 +47,7 @@ class CartController extends ApiController
     public function index(Request $request): JsonResponse
     {
         $cart = $this->getActiveCart($request);
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles', 'items.product.shippingCountryRates']);
 
         return $this->success(new CartResource($cart), 'Cart retrieved successfully');
     }
@@ -58,11 +58,50 @@ class CartController extends ApiController
     public function addItem(AddCartItemRequest $request): JsonResponse
     {
         $cart = $this->getActiveCart($request);
+        $shippingPricing = app(\App\Services\Shipping\ProductShippingPricingService::class);
+
+        $hasMethodInput = $request->has('shipping_method') || $request->has('shippingMethod');
+        $rawShippingMethod = $request->input('shipping_method') ?? $request->input('shippingMethod');
+        $shippingMethod = null;
+        if ($hasMethodInput && $rawShippingMethod !== null && trim((string) $rawShippingMethod) !== '') {
+            $shippingMethod = $shippingPricing->normalizeMethod((string) $rawShippingMethod);
+            if ($shippingMethod === null) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'INVALID_SHIPPING_METHOD',
+                    'message' => 'Only DOOR TO DOOR and FOB shipping methods are supported.',
+                    'errors' => [
+                        'shipping_method' => ['Only DOOR TO DOOR and FOB shipping methods are supported.'],
+                    ],
+                ], 422);
+            }
+        }
+
+        $rawCountryInput = $request->input('shipping_country_code')
+            ?? $request->input('shippingCountryCode')
+            ?? $request->input('country_code')
+            ?? $request->input('countryCode');
+        $shippingCountryCode = null;
+        if ($rawCountryInput !== null && trim((string) $rawCountryInput) !== '') {
+            $resolvedCountry = \App\Services\Documents\DocumentHelper::resolveCountryCode(trim((string) $rawCountryInput))
+                ?: $shippingPricing->normalizeCountryCode((string) $rawCountryInput);
+            if ($resolvedCountry === null || !isset(\App\Services\Documents\DocumentHelper::ISO_COUNTRY_NAMES[$resolvedCountry])) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'INVALID_SHIPPING_COUNTRY',
+                    'message' => "Invalid shipping country code '{$rawCountryInput}'.",
+                    'errors' => [
+                        'shipping_country_code' => ["Invalid shipping country code '{$rawCountryInput}'."],
+                    ],
+                ], 422);
+            }
+            $shippingCountryCode = $resolvedCountry;
+        }
 
         $rawProductId = $request->input('product_id');
         $product = is_numeric($rawProductId)
-            ? Product::with(['variants', 'pricingTiers', 'packageAllocations'])->find((int) $rawProductId)
-            : Product::with(['variants', 'pricingTiers', 'packageAllocations'])->where('slug', $rawProductId)->orWhere('sku', $rawProductId)->first();
+            ? Product::with(['variants', 'pricingTiers', 'packageAllocations', 'shippingCountryRates'])->find((int) $rawProductId)
+            : Product::with(['variants', 'pricingTiers', 'packageAllocations', 'shippingCountryRates'])->where('slug', $rawProductId)->orWhere('sku', $rawProductId)->first();
 
         if (!$product) {
             return $this->notFound('Product not found');
@@ -153,10 +192,38 @@ class CartController extends ApiController
             ], 422);
         }
 
-        // Check if item already exists in cart
+        $appliedShippingRateUsd = null;
+        if ($shippingMethod !== null) {
+            $resolvedShipRate = $shippingPricing->resolveProductRate($product, $shippingMethod, $shippingCountryCode);
+            if (! $resolvedShipRate['available']) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'SHIPPING_RATE_UNAVAILABLE',
+                    'message' => $resolvedShipRate['error'] ?? 'Shipping rate is not configured for this product.',
+                    'errors' => [
+                        'shipping_method' => [$resolvedShipRate['error'] ?? 'Shipping rate is not configured for this product.'],
+                    ],
+                ], 422);
+            }
+            $appliedShippingRateUsd = (float) $resolvedShipRate['rate_per_piece_usd'];
+        }
+
+        // Check if item already exists in cart with the EXACT same variant & shipping configuration
+        // Differing (shipping_method, shipping_country_code) selections MUST create distinct cart lines
+        // without overwriting existing selections.
         $cartItemQuery = $cart->items()->where('product_id', $productId);
         if (!$hasAllocations && $variantId) {
             $cartItemQuery->where('product_variant_id', $variantId);
+        }
+        if ($shippingMethod !== null) {
+            $cartItemQuery->where('shipping_method', $shippingMethod);
+        } else {
+            $cartItemQuery->whereNull('shipping_method');
+        }
+        if ($shippingCountryCode !== null) {
+            $cartItemQuery->where('shipping_country_code', $shippingCountryCode);
+        } else {
+            $cartItemQuery->whereNull('shipping_country_code');
         }
         $cartItem = $cartItemQuery->first();
 
@@ -371,6 +438,9 @@ class CartController extends ApiController
                 'package_breakdown' => $packageBreakdown,
                 'product_variant_id' => $hasAllocations ? null : ($variant ? $variant->id : $cartItem->product_variant_id),
                 'size' => $hasAllocations ? 'Assorted' : ($variant ? $variant->size : ($size ?: ($cartItem->size ?: 'Assorted'))),
+                'shipping_method' => $shippingMethod,
+                'shipping_country_code' => $shippingCountryCode,
+                'applied_shipping_rate_usd' => $appliedShippingRateUsd,
             ]);
         } else {
             $cart->items()->create([
@@ -380,10 +450,13 @@ class CartController extends ApiController
                 'quantity' => $newQuantity,
                 'pricing_mode' => $pricingMode,
                 'package_breakdown' => $packageBreakdown,
+                'shipping_method' => $shippingMethod,
+                'shipping_country_code' => $shippingCountryCode,
+                'applied_shipping_rate_usd' => $appliedShippingRateUsd,
             ]);
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles', 'items.product.shippingCountryRates']);
 
         return $this->success(new CartResource($cart), 'Item added to cart', 200);
     }
@@ -394,7 +467,8 @@ class CartController extends ApiController
     public function updateItem(UpdateCartItemRequest $request, ?string $itemId = null): JsonResponse
     {
         $cart = $this->getActiveCart($request);
-        $quantity = (int) $request->input('quantity');
+        $shippingPricing = app(\App\Services\Shipping\ProductShippingPricingService::class);
+        $hasQtyInput = $request->has('quantity') && $request->input('quantity') !== null;
         $pricingMode = $request->input('pricing_mode') ?? $request->input('pricingMode');
 
         // Locate item
@@ -418,11 +492,64 @@ class CartController extends ApiController
             return $this->notFound('Cart item not found');
         }
 
-        if ($quantity <= 0) {
+        $quantity = $hasQtyInput ? (int) $request->input('quantity') : (int) $cartItem->quantity;
+
+        $hasMethodUpdate = $request->has('shipping_method') || $request->has('shippingMethod');
+        $rawMethodUpdate = $request->input('shipping_method') ?? $request->input('shippingMethod');
+        $updatedShippingMethod = $cartItem->shipping_method;
+        if ($hasMethodUpdate) {
+            if ($rawMethodUpdate === null || trim((string) $rawMethodUpdate) === '') {
+                $updatedShippingMethod = null;
+            } else {
+                $normalizedMethod = $shippingPricing->normalizeMethod((string) $rawMethodUpdate);
+                if ($normalizedMethod === null) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'INVALID_SHIPPING_METHOD',
+                        'message' => 'Only DOOR TO DOOR and FOB shipping methods are supported.',
+                        'errors' => [
+                            'shipping_method' => ['Only DOOR TO DOOR and FOB shipping methods are supported.'],
+                        ],
+                    ], 422);
+                }
+                $updatedShippingMethod = $normalizedMethod;
+            }
+        }
+
+        $hasCountryUpdate = $request->has('shipping_country_code')
+            || $request->has('shippingCountryCode')
+            || $request->has('country_code')
+            || $request->has('countryCode');
+        $rawCountryUpdate = $request->input('shipping_country_code')
+            ?? $request->input('shippingCountryCode')
+            ?? $request->input('country_code')
+            ?? $request->input('countryCode');
+        $updatedCountryCode = $cartItem->shipping_country_code;
+        if ($hasCountryUpdate) {
+            if ($rawCountryUpdate === null || trim((string) $rawCountryUpdate) === '') {
+                $updatedCountryCode = null;
+            } else {
+                $resolvedCountry = \App\Services\Documents\DocumentHelper::resolveCountryCode(trim((string) $rawCountryUpdate))
+                    ?: $shippingPricing->normalizeCountryCode((string) $rawCountryUpdate);
+                if ($resolvedCountry === null || !isset(\App\Services\Documents\DocumentHelper::ISO_COUNTRY_NAMES[$resolvedCountry])) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'INVALID_SHIPPING_COUNTRY',
+                        'message' => "Invalid shipping country code '{$rawCountryUpdate}'.",
+                        'errors' => [
+                            'shipping_country_code' => ["Invalid shipping country code '{$rawCountryUpdate}'."],
+                        ],
+                    ], 422);
+                }
+                $updatedCountryCode = $resolvedCountry;
+            }
+        }
+
+        if ($hasQtyInput && $quantity <= 0) {
             $cartItem->delete();
         } else {
             // Stock & MOQ verification
-            $product = $cartItem->product()->with(['variants', 'pricingTiers', 'packageAllocations'])->first();
+            $product = $cartItem->product()->with(['variants', 'pricingTiers', 'packageAllocations', 'shippingCountryRates'])->first();
             
             if ($product) {
                 if ($product->is_sold_out) {
@@ -670,7 +797,25 @@ class CartController extends ApiController
                         ], 422);
                     }
 
-                    $updatePayload = ['quantity' => $quantity];
+                    $appliedRate = null;
+                    if ($updatedShippingMethod !== null) {
+                        $rateRes = $shippingPricing->resolveProductRate($product, $updatedShippingMethod, $updatedCountryCode);
+                        if (!$rateRes['available']) {
+                            return response()->json([
+                                'success' => false,
+                                'error_code' => 'SHIPPING_RATE_UNAVAILABLE',
+                                'message' => $rateRes['error'] ?? 'Shipping rate unavailable.',
+                            ], 422);
+                        }
+                        $appliedRate = (float) $rateRes['rate_per_piece_usd'];
+                    }
+
+                    $updatePayload = [
+                        'quantity' => $quantity,
+                        'shipping_method' => $updatedShippingMethod,
+                        'shipping_country_code' => $updatedCountryCode,
+                        'applied_shipping_rate_usd' => $appliedRate,
+                    ];
                     if ($pricingMode) {
                         $updatePayload['pricing_mode'] = $pricingMode;
                     } elseif ($isFullStock) {
@@ -683,7 +828,14 @@ class CartController extends ApiController
                     $cartItem->update($updatePayload);
                 }
             } else {
-                $updatePayload = ['quantity' => $quantity];
+                $updatePayload = [
+                    'quantity' => $quantity,
+                    'shipping_method' => $updatedShippingMethod,
+                    'shipping_country_code' => $updatedCountryCode,
+                ];
+                if ($updatedShippingMethod === null) {
+                    $updatePayload['applied_shipping_rate_usd'] = null;
+                }
                 if ($request->has('pricing_mode') || $request->has('pricingMode')) {
                     $updatePayload['pricing_mode'] = $pricingMode;
                 }
@@ -691,7 +843,7 @@ class CartController extends ApiController
             }
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.packageAllocations', 'items.product.shippingPackageProfiles', 'items.product.shippingCountryRates']);
 
         return $this->success(new CartResource($cart), 'Cart updated successfully');
     }
@@ -719,7 +871,7 @@ class CartController extends ApiController
         // Strictly delete ONLY items belonging to this cart (ownership isolation)
         $deletedCount = $cart->items()->whereIn('id', $itemIds)->delete();
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles', 'items.product.shippingCountryRates']);
 
         return $this->success(
             new CartResource($cart),
@@ -762,7 +914,7 @@ class CartController extends ApiController
             $cartItem->delete();
         }
 
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles', 'items.product.shippingCountryRates']);
 
         return $this->success(new CartResource($cart), 'Item removed from cart');
     }
@@ -774,7 +926,7 @@ class CartController extends ApiController
     {
         $cart = $this->getActiveCart($request);
         $cart->items()->delete();
-        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
+        $cart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles', 'items.product.shippingCountryRates']);
 
         return $this->success(new CartResource($cart), 'Cart cleared successfully');
     }
@@ -800,7 +952,7 @@ class CartController extends ApiController
             $guestCart = Cart::where('session_id', $sessionId)
                 ->where('status', 'active')
                 ->whereNull('user_id')
-                ->with('items.variant', 'items.product.variants')
+                ->with('items.variant', 'items.product.variants', 'items.product.shippingCountryRates')
                 ->first();
 
             if ($guestCart && $guestCart->items->isNotEmpty()) {
@@ -810,10 +962,20 @@ class CartController extends ApiController
                         ? (int) $guestItem->variant->stock 
                         : (int) ($guestItem->product ? ($guestItem->product->variants->isNotEmpty() ? $guestItem->product->variants->sum('stock') : $guestItem->product->getTotalAvailableStock()) : 9999);
 
-                    $existing = $userCart->items()
+                    $existingQuery = $userCart->items()
                         ->where('product_id', $guestItem->product_id)
-                        ->where('size', $guestItem->size)
-                        ->first();
+                        ->where('size', $guestItem->size);
+                    if ($guestItem->shipping_method !== null) {
+                        $existingQuery->where('shipping_method', $guestItem->shipping_method);
+                    } else {
+                        $existingQuery->whereNull('shipping_method');
+                    }
+                    if ($guestItem->shipping_country_code !== null) {
+                        $existingQuery->where('shipping_country_code', $guestItem->shipping_country_code);
+                    } else {
+                        $existingQuery->whereNull('shipping_country_code');
+                    }
+                    $existing = $existingQuery->first();
 
                     if ($isPreorder) {
                         $targetQty = $guestItem->quantity;
@@ -821,6 +983,7 @@ class CartController extends ApiController
                             $existing->update([
                                 'quantity' => $existing->quantity + $targetQty,
                                 'product_variant_id' => $guestItem->product_variant_id ?: $existing->product_variant_id,
+                                'applied_shipping_rate_usd' => $guestItem->applied_shipping_rate_usd ?? $existing->applied_shipping_rate_usd,
                             ]);
                         } else {
                             $userCart->items()->create([
@@ -828,6 +991,11 @@ class CartController extends ApiController
                                 'product_variant_id' => $guestItem->product_variant_id,
                                 'size' => $guestItem->size,
                                 'quantity' => $targetQty,
+                                'pricing_mode' => $guestItem->pricing_mode,
+                                'package_breakdown' => $guestItem->package_breakdown,
+                                'shipping_method' => $guestItem->shipping_method,
+                                'shipping_country_code' => $guestItem->shipping_country_code,
+                                'applied_shipping_rate_usd' => $guestItem->applied_shipping_rate_usd,
                             ]);
                         }
                     } else {
@@ -839,6 +1007,7 @@ class CartController extends ApiController
                             $existing->update([
                                 'quantity' => max(1, $combinedQty),
                                 'product_variant_id' => $guestItem->product_variant_id ?: $existing->product_variant_id,
+                                'applied_shipping_rate_usd' => $guestItem->applied_shipping_rate_usd ?? $existing->applied_shipping_rate_usd,
                             ]);
                         } else {
                             $userCart->items()->create([
@@ -846,6 +1015,11 @@ class CartController extends ApiController
                                 'product_variant_id' => $guestItem->product_variant_id,
                                 'size' => $guestItem->size,
                                 'quantity' => max(1, $combinedQty),
+                                'pricing_mode' => $guestItem->pricing_mode,
+                                'package_breakdown' => $guestItem->package_breakdown,
+                                'shipping_method' => $guestItem->shipping_method,
+                                'shipping_country_code' => $guestItem->shipping_country_code,
+                                'applied_shipping_rate_usd' => $guestItem->applied_shipping_rate_usd,
                             ]);
                         }
                     }
@@ -855,7 +1029,7 @@ class CartController extends ApiController
             }
         }
 
-        $userCart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles']);
+        $userCart->load(['items.product.images', 'items.product.brand', 'items.variant', 'items.product.pricingTiers', 'items.product.shippingPackageProfiles', 'items.product.shippingCountryRates']);
 
         return $this->success(new CartResource($userCart), 'Cart merged successfully');
     }

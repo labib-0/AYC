@@ -7,6 +7,7 @@ use App\Models\Product;
 use App\Models\SystemSetting;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Shipping\PackageCalculatorService;
+use App\Services\Shipping\ProductShippingPricingService;
 use App\Services\Shipping\ShippingManagerService;
 use App\Services\Shipping\WeightBasedShippingService;
 use App\Services\Tax\TaxCalculationService;
@@ -19,13 +20,16 @@ class ShippingController extends Controller
 {
     protected ShippingManagerService $shippingManager;
     protected WeightBasedShippingService $weightShipping;
+    protected ProductShippingPricingService $productShippingPricing;
 
     public function __construct(
         ShippingManagerService $shippingManager,
-        WeightBasedShippingService $weightShipping
+        WeightBasedShippingService $weightShipping,
+        ProductShippingPricingService $productShippingPricing
     ) {
         $this->shippingManager = $shippingManager;
         $this->weightShipping = $weightShipping;
+        $this->productShippingPricing = $productShippingPricing;
     }
 
     /**
@@ -176,7 +180,7 @@ class ShippingController extends Controller
     }
 
     /**
-     * Calculate authoritative weight-based shipping & physical packaging quotes
+     * Calculate authoritative product-specific per-piece shipping quotes and physical packaging specs
      * POST /api/v1/shipping/quote
      */
     public function quote(Request $request): JsonResponse
@@ -186,12 +190,12 @@ class ShippingController extends Controller
             'items.*.product_id' => ['required'],
             'items.*.quantity' => ['required', 'integer', 'min:1'],
             'items.*.pricing_mode' => ['nullable', 'string'],
-            'country_code' => ['required', 'string', 'size:2'],
+            'country_code' => ['nullable', 'string', 'max:10'],
             'city' => ['nullable', 'string', 'max:100'],
             'postal_code' => ['nullable', 'string', 'max:20'],
             'address1' => ['nullable', 'string', 'max:255'],
-            'shipping_mode' => ['nullable', 'string', 'in:all,air,sea,weight_based,door_to_door,fob,discuss_directly'],
-            'delivery_mode' => ['nullable', 'string', 'max:32'],
+            'shipping_mode' => ['nullable', 'string', 'max:50'],
+            'delivery_mode' => ['nullable', 'string', 'max:50'],
             'discount_amount' => ['nullable', 'numeric', 'min:0'],
         ]);
 
@@ -203,15 +207,38 @@ class ShippingController extends Controller
             ], 422);
         }
 
+        $rawRequestedMode = $request->input('delivery_mode') ?? $request->input('shipping_mode');
+        if ($rawRequestedMode !== null && trim((string) $rawRequestedMode) !== '' && !in_array(strtolower(trim((string) $rawRequestedMode)), ['all', 'per_piece_product'], true)) {
+            $normalizedReq = $this->productShippingPricing->normalizeMethod((string) $rawRequestedMode);
+            if ($normalizedReq === null) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'INVALID_SHIPPING_METHOD',
+                    'message' => 'Only DOOR TO DOOR and FOB shipping methods are supported.',
+                ], 422);
+            }
+        }
+
+        $rawCountry = $request->input('country_code');
+        $countryCode = null;
+        if ($rawCountry !== null && trim((string) $rawCountry) !== '') {
+            $countryCode = $this->productShippingPricing->normalizeCountryCode((string) $rawCountry);
+            if ($countryCode === null || !isset(\App\Services\Documents\DocumentHelper::ISO_COUNTRY_NAMES[$countryCode])) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'INVALID_SHIPPING_COUNTRY',
+                    'message' => "Invalid shipping country code '{$rawCountry}'.",
+                ], 422);
+            }
+        }
+
         $itemsInput = $request->input('items', []);
-        $countryCode = strtoupper(trim($request->input('country_code')));
-        $city = trim($request->input('city') ?: 'New York');
-        $postalCode = trim($request->input('postal_code') ?: '10001');
-        $address1 = trim($request->input('address1') ?: 'Destination Address');
-        $shippingMode = $request->input('shipping_mode', 'all');
+        $city = trim((string) ($request->input('city') ?: ''));
+        $postalCode = trim((string) ($request->input('postal_code') ?: ''));
+        $address1 = trim((string) ($request->input('address1') ?: ''));
         $discountAmount = max(0.0, (float) $request->input('discount_amount', 0.0));
 
-        // 1. Authoritative Physical Packaging, Weight & Goods Value Calculation
+        // 1. Authoritative Physical Packaging (logistics only) & Goods Value Calculation
         $totalCartons = 0;
         $hasProfileCartons = false;
         $totalGrossWeight = 0.0;
@@ -224,7 +251,7 @@ class ShippingController extends Controller
         $goodsValue = 0.0;
         $primaryDimensions = null;
         $itemBreakdowns = [];
-        $weightLines = [];
+        $pricingLines = [];
 
         foreach ($itemsInput as $rawItem) {
             $productId = $rawItem['product_id'];
@@ -233,11 +260,11 @@ class ShippingController extends Controller
             $totalQuantity += $qty;
 
             $product = is_numeric($productId)
-                ? Product::with(['shippingPackageProfiles', 'variants', 'pricingTiers'])->find((int) $productId)
+                ? Product::with(['shippingPackageProfiles', 'shippingCountryRates', 'variants', 'pricingTiers'])->find((int) $productId)
                 : null;
 
             if (! $product) {
-                $product = Product::with(['shippingPackageProfiles', 'variants', 'pricingTiers'])
+                $product = Product::with(['shippingPackageProfiles', 'shippingCountryRates', 'variants', 'pricingTiers'])
                     ->where('slug', $productId)
                     ->orWhere('sku', $productId)
                     ->first();
@@ -264,19 +291,30 @@ class ShippingController extends Controller
             $unitPrice = $product->getUnitPriceForQuantity($qty, $pricingMode);
             $goodsValue += round($unitPrice * $qty, 2);
 
-            $weightLines[] = [
+            $pricingLines[] = [
                 'product' => $product,
                 'quantity' => $qty,
             ];
 
-            // Authoritative profile specs (per carton * carton_count, normalized to kg — ZERO fabricated defaults)
+            $doorResolved = $this->productShippingPricing->resolveProductRate(
+                $product,
+                ProductShippingPricingService::MODE_DOOR_TO_DOOR,
+                $countryCode
+            );
+            $fobResolved = $this->productShippingPricing->resolveProductRate(
+                $product,
+                ProductShippingPricingService::MODE_FOB,
+                $countryCode
+            );
+
+            // Physical packaging metadata only (carton weight / CBM do NOT multiply shipping price)
             $specs = $product->calculateShipmentSpecsForQuantity($qty);
+            $pkgSpecs = $this->weightShipping->calculateLinePackagingSpecs($product, $qty);
             $unitWeightResolved = $this->weightShipping->resolveProductUnitWeight($product, $qty);
             $lineWeightKg = $unitWeightResolved['is_available'] && $unitWeightResolved['unit_weight_exact'] !== null
                 ? round((float) $unitWeightResolved['unit_weight_exact'] * $qty, 6)
                 : null;
 
-            $pkgSpecs = $this->weightShipping->calculateLinePackagingSpecs($product, $qty);
             if ($specs['status'] === 'available') {
                 $hasProfileCartons = true;
                 $totalCartons += (int) ($specs['carton_count'] ?? 1);
@@ -302,11 +340,8 @@ class ShippingController extends Controller
             } elseif ($pkgSpecs['matched']) {
                 $hasProfileCartons = true;
                 $totalCartons += $pkgSpecs['carton_count'];
-                $lineGrossKg = $unitWeightResolved['source'] === 'package_profile' && $pkgSpecs['gross_weight_kg'] > 0
-                    ? $pkgSpecs['gross_weight_kg']
-                    : ($lineWeightKg ?? $pkgSpecs['gross_weight_kg']);
-                if ($lineGrossKg > 0) {
-                    $totalGrossWeight += $lineGrossKg;
+                if ($pkgSpecs['gross_weight_kg'] > 0) {
+                    $totalGrossWeight += $pkgSpecs['gross_weight_kg'];
                     $hasAnyWeight = true;
                 }
                 if ($pkgSpecs['net_weight_kg'] !== null && $pkgSpecs['net_weight_kg'] > 0) {
@@ -332,17 +367,21 @@ class ShippingController extends Controller
                 'quantity' => $qty,
                 'unit_price' => $unitPrice,
                 'line_total' => round($unitPrice * $qty, 2),
+                'door_to_door_rate_usd' => $doorResolved['rate_per_piece_usd'],
+                'door_to_door_source' => $doorResolved['source'],
+                'door_to_door_available' => $doorResolved['available'],
+                'fob_rate_usd' => $fobResolved['rate_per_piece_usd'],
+                'fob_source' => $fobResolved['source'],
+                'fob_available' => $fobResolved['available'],
                 'unit_weight_kg' => $unitWeightResolved['unit_weight_kg'],
                 'line_weight_kg' => $lineWeightKg,
-                'weight_source' => $unitWeightResolved['source'],
-                'weight_available' => $unitWeightResolved['is_available'],
-                'weight_error' => $unitWeightResolved['error'],
             ];
         }
 
         $taxCalc = app(TaxCalculationService::class)->calculate($goodsValue, $discountAmount);
-        $weightBased = $this->weightShipping->buildShippingQuoteSummary(
-            $weightLines,
+        $pricingSummary = $this->productShippingPricing->buildQuoteSummary(
+            $pricingLines,
+            $countryCode,
             $goodsValue,
             $discountAmount,
             (float) ($taxCalc['tax_amount'] ?? 0.0)
@@ -357,7 +396,7 @@ class ShippingController extends Controller
             'weight_unit' => 'KG',
             'cbm' => $hasProfileCbm ? round($totalCbm, 4) : null,
             'total_cbm' => $hasProfileCbm ? round($totalCbm, 4) : null,
-            'total_weight_kg' => $weightBased['total_weight_kg'],
+            'total_weight_kg' => $hasAnyWeight ? round($totalGrossWeight, 6) : null,
         ];
 
         $destination = [
@@ -370,33 +409,29 @@ class ShippingController extends Controller
 
         $origin = $this->shippingManager->getOriginAddress();
 
-        $quoteResult = [];
-        if (in_array($shippingMode, ['all', 'air', 'sea'], true) && $hasAnyWeight) {
-            // Prepare safe carrier specs for external Aramex/Akij APIs only when positive specs exist
-            $carrierSpecs = array_merge($shipmentSpecs, [
-                'carton_count' => $hasProfileCartons ? max(1, $totalCartons) : 1,
-                'gross_weight' => max(0.01, round($totalGrossWeight, 2)),
-                'net_weight' => $hasAnyNetWeight ? round($totalNetWeight, 2) : round($totalGrossWeight * 0.9, 2),
-                'cbm' => $hasProfileCbm ? round($totalCbm, 4) : 0.001,
-                'total_cbm' => $hasProfileCbm ? round($totalCbm, 4) : 0.001,
-                'carton_dimensions' => $primaryDimensions ?? ['length' => 60.0, 'width' => 40.0, 'height' => 30.0, 'unit' => 'cm'],
-            ]);
-
-            $cacheFingerprint = md5(json_encode([
-                'items' => $itemsInput,
-                'dest' => $destination,
-                'mode' => $shippingMode,
-                'specs' => $carrierSpecs,
-            ]));
-            $cacheKey = "shipping_quote_{$cacheFingerprint}";
-
-            $quoteResult = Cache::remember($cacheKey, 600, function () use ($destination, $carrierSpecs, $goodsValue, $shippingMode) {
-                return $this->shippingManager->getQuotes($destination, $carrierSpecs, $goodsValue, $shippingMode);
-            });
+        $quotes = [];
+        foreach (['door_to_door', 'fob'] as $mKey) {
+            $mData = $pricingSummary['modes'][$mKey] ?? null;
+            if (! $mData) {
+                continue;
+            }
+            $quotes[] = [
+                'delivery_mode' => $mKey,
+                'label' => $mData['label'] ?? strtoupper(str_replace('_', ' ', $mKey)),
+                'carrier' => $this->productShippingPricing->defaultCarrierLabel($mKey),
+                'mode' => 'per_piece',
+                'amount' => $mData['shipping_cost'],
+                'shipping_per_piece' => $mData['shipping_per_piece'],
+                'total_payable' => $mData['total_payable'],
+                'currency' => 'USD',
+                'is_available' => (bool) ($mData['available'] ?? false),
+                'error_message' => $mData['error_message'] ?? null,
+            ];
         }
 
         return response()->json([
             'success' => true,
+            'shipping_pricing_model' => ProductShippingPricingService::PRICING_MODEL,
             'origin' => [
                 'name' => $origin['name'] ?? 'Ayaan Clothing Export Division',
                 'company' => $origin['company_name'] ?? config('business.name', 'AYAAN CLOTHING'),
@@ -406,12 +441,22 @@ class ShippingController extends Controller
             'destination' => $destination,
             'goods_value' => round($goodsValue, 2),
             'currency' => 'USD',
-            'rate_per_kg_usd' => $weightBased['rate_per_kg_usd'],
-            'weight_shipping_enabled' => $weightBased['enabled'],
-            'total_weight_kg' => $weightBased['total_weight_kg'],
-            'weight_based' => $weightBased,
+            'modes' => $pricingSummary['modes'],
+            'door_to_door' => $pricingSummary['modes']['door_to_door'],
+            'fob' => $pricingSummary['modes']['fob'],
+            'per_piece_pricing' => $pricingSummary,
+            'rate_per_kg_usd' => null,
+            'weight_shipping_enabled' => false,
+            'total_weight_kg' => $shipmentSpecs['total_weight_kg'],
+            'weight_based' => [
+                'enabled' => false,
+                'deprecated' => true,
+                'rate_per_kg_usd' => null,
+                'total_weight_kg' => $shipmentSpecs['total_weight_kg'],
+                'modes' => $pricingSummary['modes'],
+            ],
             'shipment_specs' => $shipmentSpecs,
-            'quotes' => $quoteResult,
+            'quotes' => $quotes,
             'items' => $itemBreakdowns,
         ]);
     }
@@ -425,6 +470,8 @@ class ShippingController extends Controller
         $packagingDefaults = SystemSetting::getPackagingDefaults();
 
         return [
+            'shipping_pricing_model' => ProductShippingPricingService::PRICING_MODEL,
+            'weight_shipping_deprecated' => true,
             'aramex_enabled' => $aramexEnabled,
             'is_aramex_enabled' => $aramexEnabled,
             'aramex_status' => $aramexEnabled ? 'enabled' : 'disabled',
@@ -436,7 +483,7 @@ class ShippingController extends Controller
             'default_carton_dimension_unit' => $packagingDefaults['default_carton_dimension_unit'],
             'packaging_defaults' => $packagingDefaults,
             'currency' => 'USD',
-            'unit' => 'kg',
+            'unit' => 'piece',
         ];
     }
 }

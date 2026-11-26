@@ -54,6 +54,8 @@ class ShippingSettingsTest extends TestCase
             'moq' => 10,
             'stock' => 500,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 3.00,
+            'shipping_fob_default_usd' => 1.00,
         ]);
 
         $this->variant = ProductVariant::create([
@@ -160,19 +162,44 @@ class ShippingSettingsTest extends TestCase
             ->assertJsonValidationErrors(['shipping_method']);
     }
 
-    public function test_order_creation_accepts_manual_when_aramex_is_disabled(): void
+    public function test_order_creation_accepts_fob_and_rejects_legacy_discuss_directly(): void
     {
         $token = $this->customer->createToken('customer-token')->plainTextToken;
 
+        // Legacy DISCUSS DIRECTLY is rejected in new customer checkout
+        $discussRes = $this->withHeader('Authorization', "Bearer {$token}")
+            ->postJson('/api/v1/orders', [
+                'email' => $this->customer->email,
+                'shipping_method' => 'DISCUSS DIRECTLY',
+                'payment_method' => 'proforma_invoice',
+                'shipping_name' => 'Demo Customer',
+                'shipping_phone' => '+971501234567',
+                'shipping_address1' => 'Business Bay Tower',
+                'shipping_city' => 'Dubai',
+                'shipping_country_code' => 'AE',
+                'shipping_postal_code' => '00000',
+                'items' => [
+                    [
+                        'product_id' => $this->product->id,
+                        'variant_id' => $this->variant->id,
+                        'quantity' => 20,
+                        'unit_price' => 15.00,
+                    ],
+                ],
+            ]);
+        $discussRes->assertStatus(422)
+            ->assertJsonValidationErrors(['shipping_delivery_mode']);
+
+        // Authoritative FOB method succeeds with product-specific per-piece charge
         $payload = [
             'email' => $this->customer->email,
-            'shipping_method' => 'DISCUSS DIRECTLY',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'proforma_invoice',
             'shipping_name' => 'Demo Customer',
             'shipping_phone' => '+971501234567',
             'shipping_address1' => 'Business Bay Tower',
             'shipping_city' => 'Dubai',
-            'shipping_country' => 'AE',
+            'shipping_country_code' => 'AE',
             'shipping_postal_code' => '00000',
             'items' => [
                 [
@@ -194,7 +221,9 @@ class ShippingSettingsTest extends TestCase
 
         $this->assertDatabaseHas('orders', [
             'user_id' => $this->customer->id,
-            'shipping_method' => 'DISCUSS DIRECTLY',
+            'shipping_delivery_mode' => 'fob',
+            'shipping_pricing_model' => 'per_piece_product',
+            'shipping_cost' => 20.00,
         ]);
     }
 }

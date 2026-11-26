@@ -18,11 +18,15 @@ class CartItem extends Model
         'quantity',
         'pricing_mode',
         'package_breakdown',
+        'shipping_method',
+        'shipping_country_code',
+        'applied_shipping_rate_usd',
     ];
 
     protected $casts = [
         'quantity' => 'integer',
         'package_breakdown' => 'array',
+        'applied_shipping_rate_usd' => 'decimal:2',
     ];
 
     public function cart(): BelongsTo

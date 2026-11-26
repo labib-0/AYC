@@ -1434,6 +1434,18 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                     <div className="text-base sm:text-lg font-black font-mono text-slate-900 dark:text-white">
                       {formatUSD(item.line_total || item.unit_price * item.quantity)}
                     </div>
+                    {item.shipping_rate_per_piece_usd != null && (
+                      <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+                        Shipping ({item.shipping_method === "fob" ? "FOB" : "Door-to-Door"}
+                        {item.shipping_country_code ? ` · ${item.shipping_country_code}` : ""}):{" "}
+                        {formatUSD(item.shipping_rate_per_piece_usd)}/pc (
+                        {formatUSD(
+                          item.shipping_line_total_usd ??
+                            Number(item.shipping_rate_per_piece_usd) * item.quantity
+                        )}
+                        )
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -1524,7 +1536,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                     <span className="text-slate-500">Billable Shipping Weight:</span>
                     <span className="font-semibold font-mono text-slate-900 dark:text-white">
                       {Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg
-                      {order.shipping_rate_per_kg_usd != null
+                      {!order.is_per_piece_shipping && order.shipping_rate_per_kg_usd != null
                         ? ` @ $${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg`
                         : ""}
                     </span>
@@ -1594,13 +1606,18 @@ export default function CustomerOrderDetailPage({ params }: Props) {
 
               <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
                 <span>
-                  Shipping &amp; Freight Charges ({order.carrier || "Export Freight"})
-                  {order.shipping_delivery_mode === "door_to_door" && order.shipping_weight_kg != null && order.shipping_rate_per_kg_usd != null
+                  Shipping &amp; Freight Charges ({order.carrier || "Export Freight"}
+                  {order.is_per_piece_shipping && order.shipping_country_code
+                    ? ` · ${order.shipping_delivery_mode === "fob" ? "FOB" : "Door-to-Door"} → ${order.shipping_country_code}`
+                    : ""})
+                  {!order.is_per_piece_shipping && order.shipping_delivery_mode === "door_to_door" && order.shipping_weight_kg != null && order.shipping_rate_per_kg_usd != null
                     ? ` · ${Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg × $${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg`
                     : ""}
                 </span>
                 <span className="font-semibold font-mono text-slate-900 dark:text-white">
-                  {Number(order.shipping_cost) > 0
+                  {order.is_per_piece_shipping
+                    ? formatUSD(order.shipping_cost)
+                    : Number(order.shipping_cost) > 0
                     ? formatUSD(order.shipping_cost)
                     : order.shipping_delivery_mode === "fob"
                     ? "$0.00 (FOB)"

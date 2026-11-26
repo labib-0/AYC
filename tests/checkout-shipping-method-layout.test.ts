@@ -44,12 +44,12 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /Delivered to your destination through Aramex or UPS\. Shipping charges are calculated based on the configured shipment weight\./,
-      "DOOR TO DOOR subtitle must explain combined Aramex or UPS weight-based delivery"
+      /Delivered via Aramex or UPS using each product&apos;s USD-per-piece Door-to-Door rate/,
+      "DOOR TO DOOR subtitle must explain combined Aramex or UPS per-piece product rate delivery"
     );
     assert.ok(
       !checkoutModalContent.includes("DISCUSS DIRECTLY"),
-      "DISCUSS DIRECTLY must be relabelled to FOB"
+      "DISCUSS DIRECTLY must be removed completely from customer checkout"
     );
     assert.ok(
       !checkoutModalContent.includes('id="shipping-option-aramex"'),
@@ -57,7 +57,7 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("4. Backend WeightBasedShippingService exposes two customer-facing options (door_to_door & fob)", () => {
+  it("4. Shipping service exposes two customer-facing options (door_to_door & fob)", () => {
     assert.match(
       shippingServiceContent,
       /door_to_door/,
@@ -65,33 +65,38 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       shippingServiceContent,
-      /fob\?:\s*WeightBasedModeOption/,
+      /fob\?:\s*(WeightBasedModeOption|PerPieceModeQuote)/,
       "Shipping service quote summary must expose fob"
     );
   });
 
-  it("5. Checkout initializes shipping mode from preferred/draft state and highlights FOB when selected", () => {
-    assert.match(
-      checkoutModalContent,
-      /getCheckoutDraft\(\)\?\.shippingMode\s*\?\?\s*getPreferredShippingMode\(\)/,
-      "CheckoutModal must inherit preferred shippingMode from PDP/Cart draft"
-    );
+  it("5. Checkout initializes shipping mode cleanly and highlights FOB when selected", () => {
     assert.match(
       checkoutModalContent,
       /shippingMode\s*===\s*"fob"\s*\?\s*"border-2\s+border-foreground\s+bg-secondary\/30"/,
       "FOB card must have clear selected styling when shippingMode is fob"
     );
-  });
-
-  it("6. Door-to-Door unavailability blocks submission with FOB guidance", () => {
     assert.match(
       checkoutModalContent,
-      /if\s*\(\s*shippingMode\s*===\s*"door_to_door"\s*&&\s*!doorToDoorAvailable\s*\)\s*\{[\s\S]*?notifyCheckoutError\(/,
-      "Order submission must reject Door-to-Door when weights are missing"
+      /type\s+ShippingMode\s*=\s*CustomerShippingMode/,
+      "CheckoutModal uses CustomerShippingMode (door_to_door | fob)"
     );
   });
 
-  it("7. Delivery mode titles and zero-charge FOB rules are preserved", () => {
+  it("6. Missing country or unavailable shipping rate blocks submission cleanly", () => {
+    assert.match(
+      checkoutModalContent,
+      /if\s*\(\s*!activePerPieceCalc\.available\s*\)\s*\{[\s\S]*?notifyCheckoutError\(/,
+      "Order submission must reject checkout when product-specific per-piece rate is missing"
+    );
+    assert.match(
+      checkoutModalContent,
+      /if\s*\(\s*!activeDestinationCountryCode\s*\)\s*\{[\s\S]*?notifyCheckoutError\(/,
+      "Order submission must require destination country selection"
+    );
+  });
+
+  it("7. Delivery mode titles and per-piece shipping fee submission are preserved", () => {
     assert.match(
       checkoutModalContent,
       /shippingMethodTitle\s*=\s*"FOB \(FREE ON BOARD\)";/,
@@ -104,8 +109,8 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /const\s+selectedCharge\s*=\s*[\s\S]*?shippingMode\s*===\s*"door_to_door"[\s\S]*?doorToDoorShippingCost[\s\S]*?:\s*0;/,
-      "FOB must submit zero automatic shipping charge"
+      /const\s+selectedCharge\s*=\s*activeShippingCost;/,
+      "Checkout must submit authoritative per-piece activeShippingCost for both Door-to-Door and FOB"
     );
   });
 
@@ -123,25 +128,20 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     assert.match(
       orderDetailsContent,
       /order\.shipping_weight_kg/,
-      "Order details must display weight-based shipping weight when present"
+      "Order details must display historical weight metadata when present"
     );
   });
 
-  it("9. FOB freight remains separately arranged: displays 'Freight arranged separately' and does not invent charges", () => {
+  it("9. FOB uses per-product FOB handling rates and never invents $0/free default copy", () => {
     assert.match(
       checkoutModalContent,
-      /Freight arranged separately/,
-      "FOB card must display 'Freight arranged separately'"
+      /Buyer arranges freight forwarding; per-product FOB USD\/piece handling rates apply/,
+      "FOB card must explain priced per-product FOB handling rate"
     );
     assert.match(
       checkoutModalContent,
-      /Product price only; freight arranged separately under agreed FOB workflow\./,
-      "Notes must state product price only and separately arranged freight under FOB"
-    );
-    assert.match(
-      checkoutModalContent,
-      /INQUIRE/,
-      "FOB card must retain INQUIRE WhatsApp link"
+      /FOB — Buyer arranges freight forwarding; per-piece FOB handling rate applied\./,
+      "Order notes must reflect per-piece FOB handling rate"
     );
   });
 
@@ -175,8 +175,8 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /Weight Required[\s\S]*?shrink-0/,
-      "Weight Required badge must have shrink-0"
+      /Rate missing[\s\S]*?shrink-0/,
+      "Rate missing badge must have shrink-0"
     );
   });
 

@@ -4,20 +4,23 @@ namespace App\Services\Catalog;
 
 use App\Models\Product;
 use App\Models\ProductShippingPackageProfile;
+use App\Services\Shipping\ProductShippingPricingService;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Authoritative validator for mandatory product packaging configuration.
+ * Authoritative validator for mandatory product packaging and per-piece shipping pricing configuration.
  *
  * Enforces the platform invariant that no product may enter or remain in
- * `published` status without complete packaging metadata:
+ * `published` status without:
  *   1. Positive carton count (>= 1 integer) on an active packaging specification.
- *   2. Valid positive shipping weight (> 0 kg via unit_weight_kg, weight_grams, or active profile gross_weight).
+ *   2. Valid positive packaging weight (carton profile gross_weight or legacy weight).
  *   3. Valid positive master carton dimensions (length > 0, width > 0, height > 0).
+ *   4. Explicitly configured default Door-to-Door USD/piece shipping price (non-null >= 0).
+ *   5. Explicitly configured default FOB USD/piece shipping price (non-null >= 0).
  */
 class ProductPackagingValidationService
 {
-    public const PUBLISH_BLOCKED_SUMMARY = 'Product cannot be published. Please configure carton count, shipping weight, and master carton dimensions before publishing.';
+    public const PUBLISH_BLOCKED_SUMMARY = 'Product cannot be published. Please configure carton count, master carton dimensions, carton weight, Default Door-to-Door price, and Default FOB price before publishing.';
 
     /**
      * Evaluate whether a product (optionally with pending incoming payload overrides)
@@ -156,10 +159,21 @@ class ProductPackagingValidationService
         if (!$hasValidWeight) {
             $missingFields[] = 'shipping_weight';
             $weightMsg = $explicitInvalidUnitWeight || $explicitInvalidGrams
-                ? 'Shipping weight must be strictly greater than 0 kg.'
-                : 'A valid positive shipping weight (Unit Weight in kg/pc or Carton Gross Weight in kg) is required before publishing.';
-            $errors['unit_weight_kg'] = [$weightMsg];
+                ? 'Carton gross weight must be strictly greater than 0 kg.'
+                : 'A valid positive Gross Weight per Carton (> 0 kg) is required before publishing.';
             $errors['shipping_weight'] = [$weightMsg];
+        }
+
+        $pricingEval = app(ProductShippingPricingService::class)
+            ->evaluateProductDefaults($product, $incomingProductData);
+
+        if (! $pricingEval['valid']) {
+            foreach ($pricingEval['missing_fields'] as $mf) {
+                $missingFields[] = $mf;
+            }
+            foreach ($pricingEval['errors'] as $field => $msgs) {
+                $errors[$field] = $msgs;
+            }
         }
 
         $missingFields = array_values(array_unique($missingFields));
@@ -168,11 +182,17 @@ class ProductPackagingValidationService
         $message = self::PUBLISH_BLOCKED_SUMMARY;
         if (!$valid) {
             $readable = [];
+            if (in_array('shipping_door_to_door_default_usd', $missingFields, true)) {
+                $readable[] = 'Default Door-to-Door USD/piece price';
+            }
+            if (in_array('shipping_fob_default_usd', $missingFields, true)) {
+                $readable[] = 'Default FOB USD/piece price';
+            }
             if (in_array('carton_count', $missingFields, true)) {
                 $readable[] = 'carton count (>= 1)';
             }
             if (in_array('shipping_weight', $missingFields, true)) {
-                $readable[] = 'positive shipping weight (> 0 kg)';
+                $readable[] = 'positive carton weight (> 0 kg)';
             }
             if (
                 in_array('carton_dimensions', $missingFields, true)
@@ -194,6 +214,10 @@ class ProductPackagingValidationService
                 'has_weight' => $hasValidWeight,
                 'has_carton_count' => $hasValidCartonCount,
                 'has_dimensions' => $hasValidDimensions,
+                'has_door_to_door_default' => $pricingEval['door_to_door_default_usd'] !== null,
+                'has_fob_default' => $pricingEval['fob_default_usd'] !== null,
+                'door_to_door_default_usd' => $pricingEval['door_to_door_default_usd'],
+                'fob_default_usd' => $pricingEval['fob_default_usd'],
                 'carton_count' => $resolvedCartonCount,
                 'unit_weight_kg' => $unitWeightKg,
             ],

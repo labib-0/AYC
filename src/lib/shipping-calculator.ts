@@ -661,3 +661,456 @@ export function calculateProductPackagingSummary(
     weightUnit: "KG",
   };
 }
+
+// ============================================================================
+// PRODUCT-SPECIFIC PER-PIECE SHIPPING PRICING ENGINE (DOOR TO DOOR & FOB)
+// ============================================================================
+
+export type CustomerPerPieceShippingMethod = "door_to_door" | "fob";
+
+export interface ProductShippingCountryRateLike {
+  id?: string | number;
+  country_code?: string | null;
+  countryCode?: string | null;
+  country_name?: string | null;
+  door_to_door_price_usd?: number | string | null;
+  doorToDoorPriceUsd?: number | string | null;
+  fob_price_usd?: number | string | null;
+  fobPriceUsd?: number | string | null;
+  currency?: string | null;
+  is_active?: boolean | null;
+}
+
+export interface ProductShippingPricingLike extends ProductWeightLike {
+  shipping_door_to_door_default_usd?: number | string | null;
+  shippingDoorToDoorDefaultUsd?: number | string | null;
+  shipping_fob_default_usd?: number | string | null;
+  shippingFobDefaultUsd?: number | string | null;
+  shipping_country_rates?: ProductShippingCountryRateLike[] | null;
+  shippingCountryRates?: ProductShippingCountryRateLike[] | null;
+}
+
+export interface ResolvedPerPieceShippingRate {
+  available: boolean;
+  method: CustomerPerPieceShippingMethod | null;
+  countryCode: string | null;
+  rateUsd: number | null;
+  source: "country_override" | "product_default" | "unavailable";
+  error: string | null;
+}
+
+export interface PerPieceShippingLineInput {
+  product: ProductShippingPricingLike;
+  quantity: number;
+  unitPrice?: number;
+}
+
+export interface PerPieceShippingLineBreakdown {
+  productId: string;
+  productName: string;
+  sku: string;
+  quantity: number;
+  method: CustomerPerPieceShippingMethod;
+  countryCode: string | null;
+  ratePerPieceUsd: number | null;
+  lineShippingTotalUsd: number | null;
+  rateSource: "country_override" | "product_default" | "unavailable";
+  available: boolean;
+  error: string | null;
+}
+
+export interface PerPieceOrderShippingResult {
+  shippingPricingModel: "per_piece_product";
+  shippingMethod: CustomerPerPieceShippingMethod | null;
+  shippingMethodLabel: string;
+  countryCode: string | null;
+  available: boolean;
+  errorMessage: string | null;
+  totalQuantity: number;
+  shippingCost: number | null;
+  shippingPerPieceAverage: number | null;
+  shippingIncludedInPayable: true;
+  merchandiseSubtotal: number;
+  netMerchandiseValue: number;
+  taxAmount: number;
+  otherCharges: number;
+  totalPayable: number | null;
+  effectiveUnitPriceWithShipping: number | null;
+  missingProducts: MissingWeightProductItem[];
+  lineItems: PerPieceShippingLineBreakdown[];
+}
+
+export interface CartShippingReconciliationSummary {
+  status: "empty" | "uniform" | "conflict" | "incomplete";
+  requiresSelection: boolean;
+  hasConflictingSelections: boolean;
+  preselectedMethod: CustomerPerPieceShippingMethod | null;
+  preselectedCountryCode: string | null;
+  distinctMethods: CustomerPerPieceShippingMethod[];
+  distinctCountries: string[];
+  missingSelectionCount: number;
+  reason: string | null;
+}
+
+export function normalizeCustomerPerPieceShippingMethod(
+  raw?: string | null
+): CustomerPerPieceShippingMethod | null {
+  if (!raw) return null;
+  const clean = String(raw).trim().toLowerCase();
+  if (
+    clean === "door_to_door" ||
+    clean === "door-to-door" ||
+    clean === "door to door" ||
+    clean === "d2d"
+  ) {
+    return "door_to_door";
+  }
+  if (
+    clean === "fob" ||
+    clean === "free on board" ||
+    clean === "free_on_board" ||
+    clean.startsWith("fob ")
+  ) {
+    return "fob";
+  }
+  return null;
+}
+
+export function normalizeShippingCountryCode(raw?: string | null): string | null {
+  if (!raw) return null;
+  const clean = String(raw).trim().toUpperCase();
+  return /^[A-Z]{2}$/.test(clean) ? clean : null;
+}
+
+export function parseExplicitShippingRate(raw: unknown): number | null {
+  if (raw === null || raw === undefined || raw === "") {
+    return null;
+  }
+  if (typeof raw === "boolean") {
+    return null;
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (trimmed === "") {
+      return null;
+    }
+    const num = Number(trimmed);
+    if (!Number.isFinite(num) || num < 0) {
+      return null;
+    }
+    return roundTo(num, 2);
+  }
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num < 0) {
+    return null;
+  }
+  return roundTo(num, 2);
+}
+
+/**
+ * Resolve authoritative USD-per-piece shipping rate for a product, method, and optional ISO-2 country.
+ * Strict resolution order:
+ *   1. Active product country override for the chosen method ONLY (no cross-application).
+ *   2. Product default rate for the chosen method.
+ *   3. Unavailable (NEVER falls back to $12/kg or fabricated $0).
+ */
+export function resolveProductPerPieceShippingRate(
+  product: ProductShippingPricingLike | null | undefined,
+  rawMethod?: string | null,
+  rawCountryCode?: string | null
+): ResolvedPerPieceShippingRate {
+  const method = normalizeCustomerPerPieceShippingMethod(rawMethod);
+  const countryCode = normalizeShippingCountryCode(rawCountryCode);
+
+  if (!method) {
+    return {
+      available: false,
+      method: null,
+      countryCode,
+      rateUsd: null,
+      source: "unavailable",
+      error: "Please select DOOR TO DOOR or FOB shipping.",
+    };
+  }
+
+  if (!product) {
+    return {
+      available: false,
+      method,
+      countryCode,
+      rateUsd: null,
+      source: "unavailable",
+      error: "Product shipping configuration is missing.",
+    };
+  }
+
+  const overrides = product.shipping_country_rates ?? product.shippingCountryRates ?? [];
+  if (countryCode && Array.isArray(overrides)) {
+    const matched = overrides.find((row) => {
+      if (row.is_active === false) return false;
+      const code = normalizeShippingCountryCode(row.country_code ?? row.countryCode);
+      return code === countryCode;
+    });
+
+    if (matched) {
+      const overrideVal = parseExplicitShippingRate(
+        method === "door_to_door"
+          ? (matched.door_to_door_price_usd ?? matched.doorToDoorPriceUsd)
+          : (matched.fob_price_usd ?? matched.fobPriceUsd)
+      );
+      if (overrideVal !== null) {
+        return {
+          available: true,
+          method,
+          countryCode,
+          rateUsd: overrideVal,
+          source: "country_override",
+          error: null,
+        };
+      }
+    }
+  }
+
+  const defaultVal = parseExplicitShippingRate(
+    method === "door_to_door"
+      ? (product.shipping_door_to_door_default_usd ?? product.shippingDoorToDoorDefaultUsd)
+      : (product.shipping_fob_default_usd ?? product.shippingFobDefaultUsd)
+  );
+
+  if (defaultVal !== null) {
+    return {
+      available: true,
+      method,
+      countryCode,
+      rateUsd: defaultVal,
+      source: "product_default",
+      error: null,
+    };
+  }
+
+  const label = method === "door_to_door" ? "Door-to-Door" : "FOB";
+  return {
+    available: false,
+    method,
+    countryCode,
+    rateUsd: null,
+    source: "unavailable",
+    error: `Default ${label} shipping price per piece is not configured for '${product.name || "this product"}'.`,
+  };
+}
+
+/**
+ * Authoritatively calculate aggregate order shipping under one consolidated shipping method & country.
+ * Shipping is ALWAYS charged ONCE as SUM(product_rate_per_piece * quantity).
+ */
+export function calculatePerPieceOrderShipping(
+  lines: PerPieceShippingLineInput[],
+  rawMethod?: string | null,
+  rawCountryCode?: string | null,
+  options: {
+    merchandiseSubtotal?: number;
+    discountAmount?: number;
+    taxAmount?: number;
+    otherCharges?: number;
+    requireCountry?: boolean;
+  } = {}
+): PerPieceOrderShippingResult {
+  const method = normalizeCustomerPerPieceShippingMethod(rawMethod);
+  const countryCode = normalizeShippingCountryCode(rawCountryCode);
+  const methodLabel = method === "fob" ? "FOB" : method === "door_to_door" ? "DOOR TO DOOR" : "Unselected";
+
+  let totalQuantity = 0;
+  let computedSubtotal = 0;
+  let aggregateShipping = 0;
+  const lineItems: PerPieceShippingLineBreakdown[] = [];
+  const missingProducts: MissingWeightProductItem[] = [];
+
+  for (const line of lines) {
+    const qty = Math.max(0, Math.round(Number(line.quantity || 0)));
+    if (qty <= 0) continue;
+    totalQuantity += qty;
+
+    const unitPrice = Number(line.unitPrice ?? 0);
+    if (Number.isFinite(unitPrice) && unitPrice > 0) {
+      computedSubtotal += roundTo(unitPrice * qty, 2);
+    }
+
+    const resolved = method
+      ? resolveProductPerPieceShippingRate(line.product, method, countryCode)
+      : {
+          available: false,
+          method: null,
+          countryCode,
+          rateUsd: null,
+          source: "unavailable" as const,
+          error: "Please select DOOR TO DOOR or FOB shipping.",
+        };
+
+    const pid = String(line.product?.id ?? "");
+    const pName = String(line.product?.name ?? "Product");
+    const pSku = String(line.product?.sku ?? "");
+
+    if (!resolved.available || resolved.rateUsd === null || !method) {
+      missingProducts.push({
+        productId: pid,
+        productName: pName,
+        sku: pSku,
+        reason: resolved.error || "Shipping rate not configured.",
+      });
+      lineItems.push({
+        productId: pid,
+        productName: pName,
+        sku: pSku,
+        quantity: qty,
+        method: method ?? "door_to_door",
+        countryCode,
+        ratePerPieceUsd: null,
+        lineShippingTotalUsd: null,
+        rateSource: "unavailable",
+        available: false,
+        error: resolved.error,
+      });
+      continue;
+    }
+
+    const lineShipping = roundTo(resolved.rateUsd * qty, 2);
+    aggregateShipping = roundTo(aggregateShipping + lineShipping, 2);
+    lineItems.push({
+      productId: pid,
+      productName: pName,
+      sku: pSku,
+      quantity: qty,
+      method,
+      countryCode,
+      ratePerPieceUsd: resolved.rateUsd,
+      lineShippingTotalUsd: lineShipping,
+      rateSource: resolved.source,
+      available: true,
+      error: null,
+    });
+  }
+
+  const merchandiseSubtotal = roundTo(
+    options.merchandiseSubtotal !== undefined ? options.merchandiseSubtotal : computedSubtotal,
+    2
+  );
+  const discountAmount = Math.min(merchandiseSubtotal, Math.max(0, roundTo(options.discountAmount ?? 0, 2)));
+  const netMerchandiseValue = Math.max(0, roundTo(merchandiseSubtotal - discountAmount, 2));
+  const taxAmount = Math.max(0, roundTo(options.taxAmount ?? 0, 2));
+  const otherCharges = Math.max(0, roundTo(options.otherCharges ?? 0, 2));
+
+  const missingCountry = Boolean(options.requireCountry) && !countryCode;
+  const available = Boolean(method) && !missingCountry && missingProducts.length === 0 && totalQuantity > 0;
+  const shippingCost = available ? aggregateShipping : null;
+  const shippingPerPieceAverage = available && shippingCost !== null && totalQuantity > 0
+    ? roundTo(shippingCost / totalQuantity, 4)
+    : null;
+  const totalPayable = available && shippingCost !== null
+    ? roundTo(netMerchandiseValue + taxAmount + shippingCost + otherCharges, 2)
+    : null;
+  const effectiveUnitPriceWithShipping = available && totalPayable !== null && totalQuantity > 0
+    ? roundTo(totalPayable / totalQuantity, 2)
+    : null;
+
+  let errorMessage: string | null = null;
+  if (!method) {
+    errorMessage = "Please select a shipping method (DOOR TO DOOR or FOB).";
+  } else if (missingCountry) {
+    errorMessage = "Please select a shipping destination country.";
+  } else if (missingProducts.length > 0) {
+    errorMessage = missingProducts[0].reason;
+  }
+
+  return {
+    shippingPricingModel: "per_piece_product",
+    shippingMethod: method,
+    shippingMethodLabel: methodLabel,
+    countryCode,
+    available,
+    errorMessage,
+    totalQuantity,
+    shippingCost,
+    shippingPerPieceAverage,
+    shippingIncludedInPayable: true,
+    merchandiseSubtotal,
+    netMerchandiseValue,
+    taxAmount,
+    otherCharges,
+    totalPayable,
+    effectiveUnitPriceWithShipping,
+    missingProducts,
+    lineItems,
+  };
+}
+
+/**
+ * Analyze cart items to determine whether Checkout can auto-preselect Case A
+ * or must ask the customer for a single consolidated shipping selection (Cases B & C).
+ */
+export function analyzeCartShippingReconciliation(
+  items: Array<{
+    shipping_method?: string | null;
+    shipping_country_code?: string | null;
+  }>
+): CartShippingReconciliationSummary {
+  if (!items || items.length === 0) {
+    return {
+      status: "empty",
+      requiresSelection: true,
+      hasConflictingSelections: false,
+      preselectedMethod: null,
+      preselectedCountryCode: null,
+      distinctMethods: [],
+      distinctCountries: [],
+      missingSelectionCount: 0,
+      reason: null,
+    };
+  }
+
+  const methods: CustomerPerPieceShippingMethod[] = [];
+  const countries: string[] = [];
+  let missingSelectionCount = 0;
+
+  for (const item of items) {
+    const method = normalizeCustomerPerPieceShippingMethod(item.shipping_method);
+    const country = normalizeShippingCountryCode(item.shipping_country_code);
+    if (!method || !country) {
+      missingSelectionCount++;
+    }
+    if (method && !methods.includes(method)) {
+      methods.push(method);
+    }
+    if (country && !countries.includes(country)) {
+      countries.push(country);
+    }
+  }
+
+  if (missingSelectionCount === 0 && methods.length === 1 && countries.length === 1) {
+    return {
+      status: "uniform",
+      requiresSelection: false,
+      hasConflictingSelections: false,
+      preselectedMethod: methods[0],
+      preselectedCountryCode: countries[0],
+      distinctMethods: methods,
+      distinctCountries: countries,
+      missingSelectionCount: 0,
+      reason: null,
+    };
+  }
+
+  const hasConflict = methods.length > 1 || countries.length > 1;
+  return {
+    status: hasConflict ? "conflict" : "incomplete",
+    requiresSelection: true,
+    hasConflictingSelections: hasConflict,
+    preselectedMethod: methods.length === 1 ? methods[0] : null,
+    preselectedCountryCode: countries.length === 1 ? countries[0] : null,
+    distinctMethods: methods,
+    distinctCountries: countries,
+    missingSelectionCount,
+    reason: hasConflict
+      ? "Items in your cart have differing shipping methods or destination countries. Please select one consolidated shipping method and country for this order."
+      : "Please select one shipping method (DOOR TO DOOR or FOB) and destination country for your order.",
+  };
+}

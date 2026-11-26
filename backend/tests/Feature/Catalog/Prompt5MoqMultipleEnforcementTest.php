@@ -43,6 +43,8 @@ class Prompt5MoqMultipleEnforcementTest extends TestCase
             'bulk_price' => 16.00,
             'moq' => $moq,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
         ]);
 
         // Create variants for Black and White
@@ -332,6 +334,7 @@ class Prompt5MoqMultipleEnforcementTest extends TestCase
             'shipping_region' => 'NY',
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
         ];
 

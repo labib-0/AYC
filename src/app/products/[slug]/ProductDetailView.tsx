@@ -36,7 +36,13 @@ import PricingTierOption from "@/components/product/PricingTierOption";
 import QuantityStepper from "@/components/product/QuantityStepper";
 import CommerceSummary from "@/components/product/CommerceSummary";
 import PackageAssortmentMatrix from "@/components/product/PackageAssortmentMatrix";
-import ProductShippingEstimator from "@/components/product/ProductShippingEstimator";
+import ProductShippingEstimator, {
+  type ProductShippingSelectionState,
+} from "@/components/product/ProductShippingEstimator";
+import {
+  getPreferredShippingCountryCode,
+  getStoredShippingMethodPreference,
+} from "@/lib/checkout/checkout-draft";
 import SpecificationCard from "@/components/product/SpecificationCard";
 import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs";
 import { trackMetaViewContent } from "@/lib/analytics/meta-pixel";
@@ -349,10 +355,22 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     return sizesList.length > 0 ? (sizesList.length === 1 ? sizesList[0] : "Assorted") : "";
   }, [sizesList]);
 
-  // Matching cart item for this product (exact size match or single line)
+  const [shippingSelection, setShippingSelection] = useState<ProductShippingSelectionState>(() => ({
+    shippingMethod: getStoredShippingMethodPreference() ?? "door_to_door",
+    countryCode: getPreferredShippingCountryCode(),
+  }));
+
+  // Matching cart item for this product + variant size + exact shipping (method, country) tuple
   const matchingCartItem = useMemo(() => {
     if (!product || !cartItems || !Array.isArray(cartItems)) return undefined;
-    const lines = cartItems.filter((item) => String(item.product?.id) === String(product.id));
+    const selMethod = shippingSelection.shippingMethod || null;
+    const selCountry = shippingSelection.countryCode || null;
+    const lines = cartItems.filter(
+      (item) =>
+        String(item.product?.id) === String(product.id) &&
+        (item.shippingMethod ?? item.shipping_method ?? null) === selMethod &&
+        (item.shippingCountryCode ?? item.shipping_country_code ?? null) === selCountry
+    );
     if (lines.length === 0) return undefined;
     if (!resolvedSize || resolvedSize === "Assorted" || resolvedSize === "Standard Assorted") {
       const assortedMatch = lines.find((item) =>
@@ -362,7 +380,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     }
     const sizeMatch = lines.find((item) => item.size?.toLowerCase() === resolvedSize.toLowerCase());
     return sizeMatch || lines[0];
-  }, [product, cartItems, resolvedSize]);
+  }, [product, cartItems, resolvedSize, shippingSelection]);
 
   const isCartUpdate = Boolean(matchingCartItem);
 
@@ -673,7 +691,11 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
             ? "full_stock"
             : hasBulkTier && isBulk
             ? "bulk"
-            : "standard"
+            : "standard",
+          {
+            shippingMethod: shippingSelection.shippingMethod,
+            countryCode: shippingSelection.countryCode,
+          }
         );
         setFeedbackMsg("Added to cart");
       }
@@ -1126,6 +1148,7 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
                   quantity={quantity}
                   unitPrice={currentPrice}
                   pricingMode={isFullStock ? "full_stock" : isBulk ? "bulk" : "standard"}
+                  onSelectionChange={setShippingSelection}
                 />
               )}
             </div>

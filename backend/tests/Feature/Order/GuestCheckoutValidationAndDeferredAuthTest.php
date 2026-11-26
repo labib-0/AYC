@@ -117,8 +117,8 @@ class GuestCheckoutValidationAndDeferredAuthTest extends TestCase
                 ],
             ],
             'coupon_code' => 'GUESTSAVE10',
-            'shipping_method' => 'Discuss Directly — Freight Arranged by Export Team',
-            'carrier' => 'AYAAN CLOTHING Export Desk',
+            'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
         ]);
 
         $response->assertStatus(200);
@@ -128,6 +128,7 @@ class GuestCheckoutValidationAndDeferredAuthTest extends TestCase
                 'lines',
                 'subtotal',
                 'discount_amount',
+                'shipping_cost',
                 'total_amount',
             ],
         ]);
@@ -135,7 +136,8 @@ class GuestCheckoutValidationAndDeferredAuthTest extends TestCase
         $data = $response->json('data');
         $this->assertEquals(500.00, (float) $data['subtotal']);
         $this->assertEquals(50.00, (float) $data['discount_amount']);
-        $this->assertEquals(450.00, (float) $data['total_amount']);
+        $this->assertEquals(50.00, (float) $data['shipping_cost']);
+        $this->assertEquals(500.00, (float) $data['total_amount']);
     }
 
     /**
@@ -243,9 +245,7 @@ class GuestCheckoutValidationAndDeferredAuthTest extends TestCase
             'shipping_region' => 'CA',
             'shipping_postal_code' => '90001',
             'shipping_country_code' => 'US',
-            'shipping_method' => 'Discuss Directly — Freight Arranged by Export Team',
-            'carrier' => 'AYAAN CLOTHING Export Desk',
-            'shipping_cost' => 0,
+            'shipping_delivery_mode' => 'fob',
             'coupon_code' => 'GUESTSAVE10',
             'payment_method' => 'proforma_invoice',
             'special_instructions' => 'Please notify 24 hours prior to delivery.',
@@ -292,6 +292,7 @@ class GuestCheckoutValidationAndDeferredAuthTest extends TestCase
             'shipping_city' => 'Los Angeles',
             'shipping_postal_code' => '90001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'proforma_invoice',
         ];
 

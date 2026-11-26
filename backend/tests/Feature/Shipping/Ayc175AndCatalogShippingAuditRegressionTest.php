@@ -67,7 +67,9 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
             'bulk_threshold' => 500,
             'bulk_price' => 1.00,
             'full_stock_price' => 1.00,
-            'unit_weight_kg' => 1.833333, // pre-fix stale bug that produced $2,200
+            'unit_weight_kg' => 1.833333, // pre-fix stale bug cleared by migration 000004
+            'shipping_door_to_door_default_usd' => 2.64,
+            'shipping_fob_default_usd' => 0.90,
         ]);
         ProductVariant::create([
             'product_id' => $p175->id,
@@ -101,6 +103,8 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
             'wholesale_price' => 1.40,
             'full_stock_price' => 1.40,
             'unit_weight_kg' => 5.000000,
+            'shipping_door_to_door_default_usd' => 2.40,
+            'shipping_fob_default_usd' => 0.80,
         ]);
         ProductShippingPackageProfile::create([
             'product_id' => $p172->id,
@@ -115,47 +119,49 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // Run the cleanup migration up() directly and confirm deterministic clearing
+        // Run the cleanup migration up() directly and confirm deterministic clearing of stale unit_weight_kg
         $migration = require database_path('migrations/2026_11_26_000004_clear_stale_unit_weight_on_ayc_tshirts_with_carton_profiles.php');
         $migration->up();
 
         $this->assertNull($p175->fresh()->unit_weight_kg);
         $this->assertNull($p172->fresh()->unit_weight_kg);
 
-        // Verify AYC-175 at qty 100: 22 kg * $12/kg = $264.00 Door-to-Door (not $2,200!), $100.00 FOB
+        // Verify AYC-175 at qty 100: physical packaging = 22 kg / 0.072 CBM; per-piece shipping = $2.64/pc Door-to-Door & $0.90/pc FOB
         $quote175 = $this->postJson('/api/v1/shipping/quote', [
             'items' => [['product_id' => $p175->id, 'quantity' => 100, 'pricing_mode' => 'standard']],
             'country_code' => 'US',
         ]);
         $quote175->assertStatus(200)
+            ->assertJsonPath('shipping_pricing_model', 'per_piece_product')
             ->assertJsonPath('goods_value', 100)
             ->assertJsonPath('shipment_specs.gross_weight', 22)
             ->assertJsonPath('shipment_specs.total_cbm', 0.072)
-            ->assertJsonPath('weight_based.modes.door_to_door.available', true)
-            ->assertJsonPath('weight_based.modes.door_to_door.shipping_cost', 264)
-            ->assertJsonPath('weight_based.modes.door_to_door.shipping_per_piece', 2.64)
-            ->assertJsonPath('weight_based.modes.door_to_door.effective_unit_price_with_shipping', 3.64)
-            ->assertJsonPath('weight_based.modes.door_to_door.total_payable', 364)
-            ->assertJsonPath('weight_based.modes.fob.shipping_cost', 0)
-            ->assertJsonPath('weight_based.modes.fob.total_payable', 100);
-        $this->assertEquals(22.0, (float) $quote175->json('total_weight_kg'));
+            ->assertJsonPath('modes.door_to_door.available', true)
+            ->assertJsonPath('modes.door_to_door.shipping_cost', 264)
+            ->assertJsonPath('modes.door_to_door.shipping_per_piece', 2.64)
+            ->assertJsonPath('modes.door_to_door.effective_unit_price_with_shipping', 3.64)
+            ->assertJsonPath('modes.door_to_door.total_payable', 364)
+            ->assertJsonPath('modes.fob.available', true)
+            ->assertJsonPath('modes.fob.shipping_cost', 90)
+            ->assertJsonPath('modes.fob.total_payable', 190);
+        $this->assertEquals(22.0, (float) $quote175->json('shipment_specs.gross_weight'));
 
-        // Verify full stock (1450 pcs) scales proportionally: 14.5 * 22 = 319 kg * $12 = $3,828.00
+        // Verify full stock (1450 pcs) scales proportionally: 1450 * $2.64 = $3,828.00 shipping, $5,278.00 total
         $quoteFull = $this->postJson('/api/v1/shipping/quote', [
             'items' => [['product_id' => $p175->id, 'quantity' => 1450, 'pricing_mode' => 'full_stock']],
             'country_code' => 'US',
         ]);
         $quoteFull->assertStatus(200)
-            ->assertJsonPath('weight_based.modes.door_to_door.shipping_cost', 3828)
-            ->assertJsonPath('weight_based.modes.door_to_door.total_payable', 5278);
+            ->assertJsonPath('modes.door_to_door.shipping_cost', 3828)
+            ->assertJsonPath('modes.door_to_door.total_payable', 5278);
 
-        // Verify AYC-172 at qty 100: 20 kg * $12/kg = $240.00 (not $6,000!)
+        // Verify AYC-172 at qty 100: 100 * $2.40 = $240.00
         $quote172 = $this->postJson('/api/v1/shipping/quote', [
             'items' => [['product_id' => $p172->id, 'quantity' => 100]],
             'country_code' => 'US',
         ]);
         $quote172->assertStatus(200)
-            ->assertJsonPath('weight_based.modes.door_to_door.shipping_cost', 240);
+            ->assertJsonPath('modes.door_to_door.shipping_cost', 240);
     }
 
     public function test_range_profile_multi_carton_conversion_and_order_level_fob_vs_door_to_door(): void
@@ -171,6 +177,8 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
             'moq' => 50,
             'stock' => 600,
             'wholesale_price' => 5.00,
+            'shipping_door_to_door_default_usd' => 1.63,
+            'shipping_fob_default_usd' => 0.75,
         ]);
         ProductVariant::create([
             'product_id' => $prod->id,
@@ -193,14 +201,14 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
             'is_active' => true,
         ]);
 
-        // For 250 pcs: 2.5x of 100 pcs -> 2.5 * (30 lbs * 0.45359237) = 34.019428 kg
+        // For 250 pcs: 2.5x of 100 pcs -> 2.5 * (30 lbs * 0.45359237) = 34.019428 kg physical weight
         $svc = app(WeightBasedShippingService::class);
         $specs250 = $svc->calculateLinePackagingSpecs($prod, 250);
         $expectedKg250 = round(2.5 * PackageCalculatorService::convertWeightToKg(30.0, 'lbs', 10), 6);
         $this->assertEquals(5, $specs250['carton_count']);
         $this->assertEqualsWithDelta($expectedKg250, $specs250['gross_weight_kg'], 0.0001);
 
-        // Place FOB order even when customer prefers FOB -> zero automatic shipping fee
+        // Place FOB order -> priced per-piece FOB ($0.75/pc * 100 = $75.00), included in total ($575.00)
         $fobOrderRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'FOB Buyer',
@@ -214,11 +222,12 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
         ]);
         $fobOrderRes->assertStatus(201)
             ->assertJsonPath('data.shipping_delivery_mode', 'fob')
-            ->assertJsonPath('data.shipping_cost', 0)
-            ->assertJsonPath('data.total_amount', 500)
-            ->assertJsonPath('data.shipping_included_in_payable', false);
+            ->assertJsonPath('data.shipping_pricing_model', 'per_piece_product')
+            ->assertJsonPath('data.shipping_cost', 75)
+            ->assertJsonPath('data.total_amount', 575)
+            ->assertJsonPath('data.shipping_included_in_payable', true);
 
-        // Place Door-to-Door order -> single order-level shipping fee at $12/kg
+        // Place Door-to-Door order -> $1.63/pc * 100 = $163.00 shipping, $663.00 total
         $d2dOrderRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'D2D Buyer',
@@ -232,10 +241,8 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
         ]);
         $d2dOrderRes->assertStatus(201);
         $d2dOrder = Order::findOrFail($d2dOrderRes->json('data.id'));
-        $expectedKg100 = PackageCalculatorService::convertWeightToKg(30.0, 'lbs', 6);
-        $expectedShip100 = round($expectedKg100 * 12.00, 2);
         $this->assertEquals('door_to_door', $d2dOrder->shipping_delivery_mode);
-        $this->assertEqualsWithDelta($expectedShip100, (float) $d2dOrder->shipping_cost, 0.01);
-        $this->assertEqualsWithDelta(500.00 + $expectedShip100, (float) $d2dOrder->total_amount, 0.01);
+        $this->assertEquals(163.00, (float) $d2dOrder->shipping_cost);
+        $this->assertEquals(663.00, (float) $d2dOrder->total_amount);
     }
 }

@@ -8,11 +8,14 @@ use App\Http\Resources\Api\V1\ProductResource;
 use App\Models\CartItem;
 use App\Models\HomepageFeaturedProduct;
 use App\Models\Product;
+use App\Models\ProductShippingCountryRate;
 use App\Models\ProductShippingPackageProfile;
 use App\Models\WishlistItem;
 use App\Services\Audit\ActivityLogger;
 use App\Services\Cache\CatalogCacheService;
+use App\Services\Documents\DocumentHelper;
 use App\Services\Shipping\PackageCalculatorService;
+use App\Services\Shipping\ProductShippingPricingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -71,7 +74,7 @@ class ProductController extends ApiController
     public function index(ProductQueryRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $query = Product::with(['brand', 'categories', 'images', 'variants', 'pricingTiers', 'shippingPackageProfiles']);
+        $query = Product::with(['brand', 'categories', 'images', 'variants', 'pricingTiers', 'shippingPackageProfiles', 'shippingCountryRates']);
 
         $user = $request->user() ?: auth('sanctum')->user();
         $isAdmin = (bool) ($user && $user->isAdmin());
@@ -686,6 +689,8 @@ class ProductController extends ApiController
                             'variants.inventories',
                             'pricingTiers',
                             'packageAllocations',
+                            'shippingPackageProfiles',
+                            'shippingCountryRates',
                         ])
                         ->get()
                         ->sortBy(function ($product) use ($pageIds) {
@@ -734,7 +739,7 @@ class ProductController extends ApiController
         // For public/customer requests, serve safely from tier-specific cache
         if (!$isAdmin) {
             $cached = CatalogCacheService::rememberProduct($slugOrId, (bool) $isCustomer, function () use ($slugOrId) {
-                $p = Product::with(['brand', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles'])
+                $p = Product::with(['brand', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
                     ->where('is_hidden_from_storefront', false)
                     ->where(function ($q) use ($slugOrId) {
                         $q->where('slug', $slugOrId);
@@ -756,7 +761,7 @@ class ProductController extends ApiController
             return $this->success($cached, 'Product retrieved');
         }
 
-        $product = Product::with(['brand', 'supplier', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles'])
+        $product = Product::with(['brand', 'supplier', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
             ->where(function ($q) use ($slugOrId) {
                 $q->where('slug', $slugOrId);
                 $q->orWhere('sku', $slugOrId);
@@ -850,6 +855,7 @@ class ProductController extends ApiController
         } elseif ($request->has('unit_weight_kg') && $request->input('unit_weight_kg') === '') {
             $request->merge(['unit_weight_kg' => null]);
         }
+        $this->normalizeShippingPricingInputs($request);
 
         $rawSlug = $request->input('slug');
         if (!empty($rawSlug)) {
@@ -981,6 +987,9 @@ class ProductController extends ApiController
             'pricing_tiers' => ['nullable', 'array'],
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
+            'shipping_door_to_door_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'shipping_fob_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'shipping_country_rates' => ['nullable', 'array'],
             'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
@@ -994,6 +1003,8 @@ class ProductController extends ApiController
             'standard_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
             'full_stock_price.required' => 'Full stock price is required.',
             'full_stock_price.gt' => 'Full stock price must be greater than 0.',
+            'shipping_door_to_door_default_usd.min' => 'Default Door-to-Door shipping price cannot be negative.',
+            'shipping_fob_default_usd.min' => 'Default FOB shipping price cannot be negative.',
         ]);
 
         if ($request->boolean('is_sold_out') && $request->boolean('is_preorder')) {
@@ -1028,12 +1039,13 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to configure product variants.");
         }
 
-        if ((!empty($validated['package_allocations']) || !empty($validated['shipping_package_profiles'])) && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.shipping_profile.manage')) {
-            return $this->forbidden("Forbidden: you do not have permission to configure shipping profiles.");
+        if ((!empty($validated['package_allocations']) || !empty($validated['shipping_package_profiles']) || $request->has('shipping_country_rates')) && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.shipping_profile.manage') && !$this->authorization->can($user, 'product.pricing.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to configure shipping profiles or shipping rates.");
         }
 
         $productData = collect($validated)->except([
             'categories', 'images', 'variants', 'pricing_tiers', 'package_allocations', 'shipping_package_profiles',
+            'shipping_country_rates', 'shippingCountryRates', 'shippingDoorToDoorDefaultUsd', 'shippingFobDefaultUsd',
             'new_brand_name', 'new_brand_logo', 'brand', 'designType',
             'sizeDescription', 'colourDescription', 'packageAssortmentVisible', 'packageAssortmentMessage',
             'seoTitle', 'seoDescription', 'seo_keywords',
@@ -1044,6 +1056,14 @@ class ProductController extends ApiController
             'initial_stock', 'initialStock', 'stock',
             'supplierName', 'supplierId',
         ])->toArray();
+
+        $pricingHelper = app(ProductShippingPricingService::class);
+        if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
+            $productData['shipping_door_to_door_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_door_to_door_default_usd']);
+        }
+        if (array_key_exists('shipping_fob_default_usd', $validated)) {
+            $productData['shipping_fob_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_fob_default_usd']);
+        }
 
         if ($request->has('supplier_name') || $request->has('supplierName') || is_string($request->input('supplier'))) {
             $productData['supplier_name'] = $request->input('supplier_name');
@@ -1325,6 +1345,12 @@ class ProductController extends ApiController
             }
         }
 
+        try {
+            $validatedCountryRates = $this->extractValidatedCountryRates($request);
+        } catch (\InvalidArgumentException $e) {
+            return $this->error($e->getMessage(), 422, ['shipping_country_rates' => [$e->getMessage()]]);
+        }
+
         if ($isPublished) {
             $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
                 new Product(),
@@ -1347,7 +1373,7 @@ class ProductController extends ApiController
         while ($attempts < $maxAttempts) {
             try {
                 $product = DB::transaction(function () use (
-                    &$productData, $validated, $request, $moq, $user, $initialStock, $shippingProfiles
+                    &$productData, $validated, $request, $moq, $user, $initialStock, $shippingProfiles, $validatedCountryRates
                 ) {
             // Set purchase_price_updated_at when cost_price > 0 is provided
             if (isset($productData['cost_price']) && (float) $productData['cost_price'] > 0) {
@@ -1589,8 +1615,21 @@ class ProductController extends ApiController
                 }
             }
 
+            if ($validatedCountryRates !== null) {
+                foreach ($validatedCountryRates as $cr) {
+                    ProductShippingCountryRate::create([
+                        'product_id' => $product->id,
+                        'country_code' => $cr['country_code'],
+                        'door_to_door_price_usd' => $cr['door_to_door_price_usd'],
+                        'fob_price_usd' => $cr['fob_price_usd'],
+                        'currency' => $cr['currency'],
+                        'is_active' => $cr['is_active'],
+                    ]);
+                }
+            }
+
             if ($product->status === 'published') {
-                $product->load('shippingPackageProfiles');
+                $product->load(['shippingPackageProfiles', 'shippingCountryRates']);
                 app(ProductPackagingValidationService::class)->ensureCanPublish($product);
             }
 
@@ -1620,7 +1659,8 @@ class ProductController extends ApiController
             'variants.inventories',
             'pricingTiers',
             'packageAllocations',
-            'shippingPackageProfiles'
+            'shippingPackageProfiles',
+            'shippingCountryRates',
         ]);
 
         CatalogCacheService::invalidateProduct($product);
@@ -1715,6 +1755,7 @@ class ProductController extends ApiController
         } elseif ($request->has('unit_weight_kg') && $request->input('unit_weight_kg') === '') {
             $request->merge(['unit_weight_kg' => null]);
         }
+        $this->normalizeShippingPricingInputs($request);
         if ($request->has('supplierId') && !$request->has('supplier_id')) {
             $request->merge(['supplier_id' => $request->input('supplierId')]);
         }
@@ -1884,6 +1925,9 @@ class ProductController extends ApiController
             'pricing_tiers' => ['nullable', 'array'],
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
+            'shipping_door_to_door_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'shipping_fob_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'shipping_country_rates' => ['nullable', 'array'],
             'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
@@ -1894,6 +1938,8 @@ class ProductController extends ApiController
             'wholesale_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
             'standard_price.required' => 'Standard unit price is required to publish.',
             'standard_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
+            'shipping_door_to_door_default_usd.min' => 'Default Door-to-Door shipping price cannot be negative.',
+            'shipping_fob_default_usd.min' => 'Default FOB shipping price cannot be negative.',
         ]);
 
         $effectiveSoldOut = $request->has('is_sold_out')
@@ -1982,13 +2028,17 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to manage product variants.");
         }
 
-        // Package and shipping profile protection
-        if ($request->hasAny(['shipping_package_profiles', 'package_allocations']) && !$this->authorization->can($user, 'product.edit') && !$this->authorization->can($user, 'product.shipping_profile.manage')) {
-            return $this->forbidden("Forbidden: you do not have permission to manage shipping profiles.");
+        // Package, shipping profile, and shipping rate protection
+        if ($request->hasAny(['shipping_package_profiles', 'package_allocations', 'shipping_country_rates', 'shippingCountryRates', 'shipping_door_to_door_default_usd', 'shippingDoorToDoorDefaultUsd', 'shipping_fob_default_usd', 'shippingFobDefaultUsd'])
+            && !$this->authorization->can($user, 'product.edit')
+            && !$this->authorization->can($user, 'product.shipping_profile.manage')
+            && !$this->authorization->can($user, 'product.pricing.manage')) {
+            return $this->forbidden("Forbidden: you do not have permission to manage shipping profiles or rates.");
         }
 
         $productData = collect($validated)->except([
             'categories', 'images', 'variants', 'pricing_tiers', 'package_allocations', 'shipping_package_profiles',
+            'shipping_country_rates', 'shippingCountryRates', 'shippingDoorToDoorDefaultUsd', 'shippingFobDefaultUsd',
             'new_brand_name', 'new_brand_logo', 'brand', 'designType',
             'sizeDescription', 'colourDescription', 'packageAssortmentVisible', 'packageAssortmentMessage',
             'seoTitle', 'seoDescription', 'seo_keywords',
@@ -1998,6 +2048,14 @@ class ProductController extends ApiController
             'fullStockPrice', 'costPrice', 'unitWeightKg',
             'supplierName', 'supplierId',
         ])->toArray();
+
+        $pricingHelper = app(ProductShippingPricingService::class);
+        if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
+            $productData['shipping_door_to_door_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_door_to_door_default_usd']);
+        }
+        if (array_key_exists('shipping_fob_default_usd', $validated)) {
+            $productData['shipping_fob_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_fob_default_usd']);
+        }
 
         if ($request->has('supplier_name') || $request->has('supplierName') || is_string($request->input('supplier'))) {
             $productData['supplier_name'] = $request->input('supplier_name');
@@ -2214,6 +2272,12 @@ class ProductController extends ApiController
             $validatedShippingProfiles = $shippingProfiles;
         }
 
+        try {
+            $validatedCountryRates = $this->extractValidatedCountryRates($request);
+        } catch (\InvalidArgumentException $e) {
+            return $this->error($e->getMessage(), 422, ['shipping_country_rates' => [$e->getMessage()]]);
+        }
+
         if ($effectiveStatus === 'published') {
             $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
                 $product,
@@ -2306,6 +2370,7 @@ class ProductController extends ApiController
                     $user,
                     $effectiveMoq,
                     $validatedShippingProfiles,
+                    $validatedCountryRates,
                     &$variantsMap,
                     $isTransitionToPublished
                 ) {
@@ -2601,8 +2666,23 @@ class ProductController extends ApiController
                         }
                     }
 
+                    // Sync Country-Specific Shipping Rate overrides if supplied
+                    if ($validatedCountryRates !== null) {
+                        $product->shippingCountryRates()->delete();
+                        foreach ($validatedCountryRates as $cr) {
+                            ProductShippingCountryRate::create([
+                                'product_id' => $product->id,
+                                'country_code' => $cr['country_code'],
+                                'door_to_door_price_usd' => $cr['door_to_door_price_usd'],
+                                'fob_price_usd' => $cr['fob_price_usd'],
+                                'currency' => $cr['currency'],
+                                'is_active' => $cr['is_active'],
+                            ]);
+                        }
+                    }
+
                     if ($product->status === 'published') {
-                        $product->load('shippingPackageProfiles');
+                        $product->load(['shippingPackageProfiles', 'shippingCountryRates']);
                         app(ProductPackagingValidationService::class)->ensureCanPublish($product);
                     }
                 });
@@ -2619,7 +2699,7 @@ class ProductController extends ApiController
             }
         }
 
-        $product->load(['brand', 'supplier', 'categories', 'images', 'variants', 'pricingTiers', 'packageAllocations', 'shippingPackageProfiles']);
+        $product->load(['brand', 'supplier', 'categories', 'images', 'variants', 'pricingTiers', 'packageAllocations', 'shippingPackageProfiles', 'shippingCountryRates']);
 
         CatalogCacheService::invalidateProduct($product);
         ActivityLogger::log('product.updated', $product, [
@@ -2760,7 +2840,7 @@ class ProductController extends ApiController
         }
 
         $query = Product::onlyTrashed()
-            ->with(['brand', 'categories', 'images', 'variants']);
+            ->with(['brand', 'categories', 'images', 'variants', 'shippingPackageProfiles', 'shippingCountryRates']);
 
         if ($request->filled('search')) {
             $search = trim((string) $request->input('search'));
@@ -2864,6 +2944,7 @@ class ProductController extends ApiController
                 if ($restoredProductId) {
                     $product->product_id = $restoredProductId;
                 }
+                $product->loadMissing(['shippingPackageProfiles', 'shippingCountryRates']);
                 if ($product->status === 'published' && !app(ProductPackagingValidationService::class)->isComplete($product)) {
                     $product->status = 'draft';
                     $demotedOnRestore = true;
@@ -2883,10 +2964,10 @@ class ProductController extends ApiController
             Product::scheduleOfferSheetRegeneration((int) $product->id);
 
             $restoreMessage = $demotedOnRestore
-                ? 'Product restored in draft status because mandatory packaging configuration is incomplete.'
+                ? 'Product restored in draft status because mandatory shipping pricing or packaging configuration is incomplete.'
                 : 'Product restored successfully';
 
-            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants', 'shippingPackageProfiles'])), $restoreMessage);
+            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants', 'shippingPackageProfiles', 'shippingCountryRates'])), $restoreMessage);
         } catch (\Exception $e) {
             Log::error('Product restoration error: ' . $e->getMessage(), [
                 'product_id' => $product->id,
@@ -2916,7 +2997,7 @@ class ProductController extends ApiController
         $products = Product::query()
             ->storefrontVisible()
             ->whereNull('deleted_at')
-            ->with(['brand', 'categories', 'images', 'variants'])
+            ->with(['brand', 'categories', 'images', 'variants', 'pricingTiers', 'shippingPackageProfiles', 'shippingCountryRates'])
             ->inRandomOrder()
             ->limit(12)
             ->get();
@@ -4179,5 +4260,225 @@ class ProductController extends ApiController
             'needs_attention_count' => count($needsAttention),
             'needs_attention' => $needsAttention,
         ], "Queued Offer Sheet rebuild for {$queued} product(s).");
+    }
+
+    /**
+     * POST /api/v1/products/bulk-publish (Admin)
+     * Publishes eligible products individually while leaving incomplete drafts unpublished
+     * with exact missing requirements reported per product.
+     */
+    public function bulkPublish(Request $request): JsonResponse
+    {
+        $rawIds = $request->input('product_ids', $request->input('ids', []));
+        if (!is_array($rawIds) || empty($rawIds)) {
+            return $this->error('Please provide at least one product ID to publish.', 422, [
+                'product_ids' => ['Please provide at least one product ID to publish.'],
+            ]);
+        }
+
+        $ids = array_values(array_unique(array_filter(array_map('intval', $rawIds), fn ($id) => $id > 0)));
+        if (empty($ids)) {
+            return $this->error('No valid product IDs were provided.', 422);
+        }
+
+        $user = $request->user();
+        $packagingValidator = app(ProductPackagingValidationService::class);
+        $publishedIds = [];
+        $failed = [];
+
+        $products = Product::with(['shippingPackageProfiles', 'shippingCountryRates', 'pricingTiers'])
+            ->whereIn('id', $ids)
+            ->get()
+            ->keyBy('id');
+
+        foreach ($ids as $id) {
+            /** @var Product|null $product */
+            $product = $products->get($id);
+            if (!$product) {
+                $failed[] = [
+                    'id' => (string) $id,
+                    'sku' => null,
+                    'name' => null,
+                    'missing_fields' => ['not_found'],
+                    'message' => 'Product not found.',
+                ];
+                continue;
+            }
+
+            $missing = [];
+            if (empty(trim((string) $product->name)) || strlen(trim((string) $product->name)) < 3) {
+                $missing[] = 'name';
+            }
+            if ($product->wholesale_price === null || (float) $product->wholesale_price <= 0) {
+                $missing[] = 'wholesale_price';
+            }
+            if ($product->full_stock_price === null || (float) $product->full_stock_price <= 0) {
+                $missing[] = 'full_stock_price';
+            }
+            if ($product->moq === null || (int) $product->moq < 1) {
+                $missing[] = 'moq';
+            }
+            if ((bool) $product->is_preorder && empty($product->estimated_delivery_date)) {
+                $missing[] = 'estimated_delivery_date';
+            }
+
+            $eval = $packagingValidator->evaluate($product);
+            if (!$eval['valid']) {
+                $missing = array_values(array_unique(array_merge($missing, $eval['missing_fields'])));
+            }
+
+            if (!empty($missing)) {
+                $failed[] = [
+                    'id' => (string) $product->id,
+                    'sku' => $product->sku,
+                    'name' => $product->name,
+                    'missing_fields' => $missing,
+                    'message' => $eval['valid']
+                        ? 'Missing mandatory pricing or catalog fields before publishing.'
+                        : $eval['message'],
+                ];
+                continue;
+            }
+
+            if ($product->status !== 'published') {
+                DB::transaction(function () use ($product, $user) {
+                    $product->status = 'published';
+                    $product->save();
+                    $this->catalogOrderingService->handleProductPublished($product);
+                    CatalogCacheService::invalidateProduct($product);
+                    ActivityLogger::log('product.bulk_published', $product, [
+                        'name' => $product->name,
+                        'sku' => $product->sku,
+                        'admin_id' => $user?->id,
+                    ]);
+                });
+                Product::scheduleOfferSheetRegeneration((int) $product->id);
+            }
+
+            $publishedIds[] = (string) $product->id;
+        }
+
+        $publishedCount = count($publishedIds);
+        $failedCount = count($failed);
+        $statusCode = $publishedCount === 0 && $failedCount > 0 ? 422 : 200;
+
+        $message = $failedCount === 0
+            ? "{$publishedCount} product" . ($publishedCount === 1 ? '' : 's') . ' published successfully.'
+            : ($publishedCount > 0
+                ? "{$publishedCount} product(s) published; {$failedCount} remained in Draft due to incomplete shipping pricing or packaging setup."
+                : "Could not publish {$failedCount} product(s): mandatory Door-to-Door/FOB shipping pricing or packaging configuration is incomplete.");
+
+        return response()->json([
+            'status' => $statusCode === 200 ? 'success' : 'error',
+            'success' => $statusCode === 200,
+            'message' => $message,
+            'data' => [
+                'published_ids' => $publishedIds,
+                'published_count' => $publishedCount,
+                'failed_count' => $failedCount,
+                'failed' => $failed,
+            ],
+        ], $statusCode);
+    }
+
+    /**
+     * Normalize camelCase/snake_case product-specific shipping pricing inputs without fabricating defaults.
+     */
+    private function normalizeShippingPricingInputs(Request $request): void
+    {
+        if ($request->has('shippingDoorToDoorDefaultUsd') && !$request->has('shipping_door_to_door_default_usd')) {
+            $raw = $request->input('shippingDoorToDoorDefaultUsd');
+            $request->merge(['shipping_door_to_door_default_usd' => $raw === '' ? null : $raw]);
+        } elseif ($request->has('shipping_door_to_door_default_usd') && $request->input('shipping_door_to_door_default_usd') === '') {
+            $request->merge(['shipping_door_to_door_default_usd' => null]);
+        }
+
+        if ($request->has('shippingFobDefaultUsd') && !$request->has('shipping_fob_default_usd')) {
+            $raw = $request->input('shippingFobDefaultUsd');
+            $request->merge(['shipping_fob_default_usd' => $raw === '' ? null : $raw]);
+        } elseif ($request->has('shipping_fob_default_usd') && $request->input('shipping_fob_default_usd') === '') {
+            $request->merge(['shipping_fob_default_usd' => null]);
+        }
+
+        if ($request->has('shippingCountryRates') && !$request->has('shipping_country_rates')) {
+            $request->merge(['shipping_country_rates' => $request->input('shippingCountryRates')]);
+        }
+    }
+
+    /**
+     * Validate and normalize per-product country shipping override rows.
+     *
+     * @return array<int, array{country_code: string, door_to_door_price_usd: float|null, fob_price_usd: float|null, currency: string, is_active: bool}>|null
+     */
+    private function extractValidatedCountryRates(Request $request): ?array
+    {
+        if (!$request->has('shipping_country_rates')) {
+            return null;
+        }
+
+        $rawRows = $request->input('shipping_country_rates');
+        if ($rawRows === null) {
+            return [];
+        }
+        if (!is_array($rawRows)) {
+            throw new \InvalidArgumentException('Shipping country rates must be an array.');
+        }
+
+        $pricingHelper = app(ProductShippingPricingService::class);
+        $seenCountries = [];
+        $normalized = [];
+
+        foreach ($rawRows as $index => $row) {
+            if (!is_array($row)) {
+                throw new \InvalidArgumentException('Each shipping country rate entry must be an object.');
+            }
+
+            $rawCode = $row['country_code'] ?? $row['countryCode'] ?? null;
+            $countryCode = DocumentHelper::resolveCountryCode(trim((string) $rawCode))
+                ?: $pricingHelper->normalizeCountryCode(is_string($rawCode) ? $rawCode : null);
+
+            if ($countryCode === null || !isset(DocumentHelper::ISO_COUNTRY_NAMES[$countryCode])) {
+                $rowLabel = $index + 1;
+                throw new \InvalidArgumentException("Row #{$rowLabel}: Please select a valid destination country.");
+            }
+
+            if (in_array($countryCode, $seenCountries, true)) {
+                $countryName = DocumentHelper::resolveCountryName($countryCode);
+                throw new \InvalidArgumentException("Duplicate country rate for {$countryName} ({$countryCode}). Each country may appear at most once per product.");
+            }
+            $seenCountries[] = $countryCode;
+
+            $rawDoor = $row['door_to_door_price_usd'] ?? $row['doorToDoorPriceUsd'] ?? null;
+            $rawFob = $row['fob_price_usd'] ?? $row['fobPriceUsd'] ?? null;
+
+            if ($rawDoor !== null && $rawDoor !== '') {
+                if (!is_numeric($rawDoor) || (float) $rawDoor < 0) {
+                    throw new \InvalidArgumentException("{$countryCode}: Door-to-Door override price must be a non-negative USD number.");
+                }
+            }
+            if ($rawFob !== null && $rawFob !== '') {
+                if (!is_numeric($rawFob) || (float) $rawFob < 0) {
+                    throw new \InvalidArgumentException("{$countryCode}: FOB override price must be a non-negative USD number.");
+                }
+            }
+
+            $doorPrice = $pricingHelper->parseExplicitRate($rawDoor);
+            $fobPrice = $pricingHelper->parseExplicitRate($rawFob);
+
+            if ($doorPrice === null && $fobPrice === null) {
+                $countryName = DocumentHelper::resolveCountryName($countryCode);
+                throw new \InvalidArgumentException("{$countryName} ({$countryCode}): Please enter a Door-to-Door or FOB override price.");
+            }
+
+            $normalized[] = [
+                'country_code' => $countryCode,
+                'door_to_door_price_usd' => $doorPrice,
+                'fob_price_usd' => $fobPrice,
+                'currency' => strtoupper(trim((string) ($row['currency'] ?? 'USD'))) ?: 'USD',
+                'is_active' => array_key_exists('is_active', $row) ? (bool) $row['is_active'] : true,
+            ];
+        }
+
+        return $normalized;
     }
 }

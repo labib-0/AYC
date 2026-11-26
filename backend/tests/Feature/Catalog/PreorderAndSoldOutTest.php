@@ -60,6 +60,8 @@ class PreorderAndSoldOutTest extends TestCase
             'brand' => 'Ayaan',
             'audience' => 'MEN',
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
             'wholesale_price' => 20.00,
             'bulk_threshold' => 50,
             'bulk_price' => 18.00,
@@ -405,6 +407,7 @@ class PreorderAndSoldOutTest extends TestCase
             'shipping_city' => 'New York',
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
         ]);
 

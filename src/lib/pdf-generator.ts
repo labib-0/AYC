@@ -2323,9 +2323,12 @@ export function generateCommercialInvoiceDoc(order: OrderRecord, commercialDoc?:
   doc.setTextColor(71, 85, 105);
   doc.text("Shipping Fee:", summaryX + 3, subY);
   doc.setFont("helvetica", "bold");
-  if (shipping <= 0) {
+  const isPerPieceOrder =
+    (order as any).shipping_pricing_model === "per_piece_product" ||
+    Boolean((order as any).is_per_piece_shipping);
+  if (!isPerPieceOrder && shipping <= 0) {
     doc.setTextColor(71, 85, 105);
-    doc.text("Excluded", summaryX + summaryBoxWidth - 3, subY, { align: "right" });
+    doc.text(order.shipping_delivery_mode === "fob" ? "$0.00 (FOB)" : "Excluded", summaryX + summaryBoxWidth - 3, subY, { align: "right" });
   } else {
     doc.setTextColor(15, 23, 42);
     doc.text(fmtUSD(shipping), summaryX + summaryBoxWidth - 3, subY, { align: "right" });

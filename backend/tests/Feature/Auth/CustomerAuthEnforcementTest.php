@@ -96,6 +96,8 @@ class CustomerAuthEnforcementTest extends TestCase
     public function test_guest_checkout_validate_is_rejected_with_401(): void
     {
         $res = $this->postJson('/api/v1/checkout/validate', [
+            'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'items' => [
                 [
                     'product_id' => $this->product->id,
@@ -122,6 +124,7 @@ class CustomerAuthEnforcementTest extends TestCase
             'shipping_city' => 'New York',
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
             'items' => [
                 [
@@ -166,6 +169,8 @@ class CustomerAuthEnforcementTest extends TestCase
     {
         $res = $this->actingAs($this->customer, 'sanctum')
             ->postJson('/api/v1/checkout/validate', [
+                'shipping_country_code' => 'US',
+                'shipping_delivery_mode' => 'fob',
                 'items' => [
                     [
                         'product_id' => $this->product->id,
@@ -195,6 +200,7 @@ class CustomerAuthEnforcementTest extends TestCase
                 'shipping_city' => 'New York',
                 'shipping_postal_code' => '10001',
                 'shipping_country_code' => 'US',
+                'shipping_delivery_mode' => 'fob',
                 'payment_method' => 'card',
                 'items' => [
                     [

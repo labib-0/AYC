@@ -1,34 +1,42 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { Loader2 } from "lucide-react";
-import {
-  shippingService,
-  type ShipmentSpecs,
-  type ShippingSettings,
-  type WeightBasedQuoteSummary,
-} from "@/services/shipping.service";
-import { useSiteSettings } from "@/lib/SiteSettingsContext";
+import { Globe2, Truck, Ship, Package, AlertCircle } from "lucide-react";
+import type { ProductShippingCountryRate } from "@/types";
+import { ISO_COUNTRIES } from "@/lib/data/countries";
 import {
   calculateProductPackagingSummary,
-  calculateWeightBasedShipping,
-  DEFAULT_SHIPPING_RATE_PER_KG_USD,
-  type ProductWeightLike,
+  normalizeCustomerPerPieceShippingMethod,
+  normalizeShippingCountryCode,
+  resolveProductPerPieceShippingRate,
+  type CustomerPerPieceShippingMethod,
+  type ProductShippingPricingLike,
 } from "@/lib/shipping-calculator";
 import {
-  getPreferredShippingMode,
+  getPreferredShippingCountryCode,
+  getStoredShippingMethodPreference,
+  setPreferredShippingCountryCode,
   setPreferredShippingMode,
-  type CustomerShippingMode,
 } from "@/lib/checkout/checkout-draft";
 import { formatPrice } from "@/lib/formatters";
 
+export interface ProductShippingSelectionState {
+  shippingMethod: CustomerPerPieceShippingMethod | null;
+  countryCode: string | null;
+}
+
 export interface ProductShippingEstimatorProps {
-  product: ProductWeightLike & { id: string | number; name?: string };
+  product: ProductShippingPricingLike & { id: string | number; name?: string };
   quantity: number;
   unitPrice: number;
   pricingMode?: "standard" | "bulk" | "full_stock";
-  onShippingModeChange?: (mode: CustomerShippingMode) => void;
+  onShippingModeChange?: (mode: CustomerPerPieceShippingMethod) => void;
+  onSelectionChange?: (selection: ProductShippingSelectionState) => void;
 }
+
+const COUNTRY_NAME_MAP = new Map(
+  ISO_COUNTRIES.map((c) => [c.code.toUpperCase(), c.name])
+);
 
 function formatWeightKg(kg: number | null): string {
   if (kg === null || !Number.isFinite(kg) || kg <= 0) return "";
@@ -46,185 +54,102 @@ export default function ProductShippingEstimator({
   product,
   quantity,
   unitPrice,
-  pricingMode = "standard",
   onShippingModeChange,
+  onSelectionChange,
 }: ProductShippingEstimatorProps) {
-  const { settings: siteSettings } = useSiteSettings();
-  const [selectedMode, setSelectedMode] = useState<CustomerShippingMode>(() =>
-    getPreferredShippingMode()
-  );
-  const [liveSettings, setLiveSettings] = useState<ShippingSettings | null>(null);
-  const [backendQuote, setBackendQuote] = useState<WeightBasedQuoteSummary | null>(null);
-  const [backendSpecs, setBackendSpecs] = useState<ShipmentSpecs | null>(null);
-  const [quoteLoading, setQuoteLoading] = useState<boolean>(false);
+  const [selectedMode, setSelectedMode] = useState<CustomerPerPieceShippingMethod>(() => {
+    const stored = getStoredShippingMethodPreference();
+    return stored ?? "door_to_door";
+  });
+  const [selectedCountryCode, setSelectedCountryCode] = useState<string>(() => {
+    return getPreferredShippingCountryCode() ?? "";
+  });
 
-  const handleSelectMode = (mode: CustomerShippingMode) => {
+  // Notify parent whenever selection changes cleanly
+  useEffect(() => {
+    onSelectionChange?.({
+      shippingMethod: selectedMode,
+      countryCode: normalizeShippingCountryCode(selectedCountryCode),
+    });
+  }, [selectedMode, selectedCountryCode, onSelectionChange]);
+
+  const handleSelectMode = (mode: CustomerPerPieceShippingMethod) => {
     setSelectedMode(mode);
     setPreferredShippingMode(mode);
     onShippingModeChange?.(mode);
   };
 
-  useEffect(() => {
-    let active = true;
-    shippingService
-      .getSettings()
-      .then((res) => {
-        if (active) setLiveSettings(res);
-      })
-      .catch(() => {
-        // Fallback smoothly to public siteSettings
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const configuredRate = Number(
-    liveSettings?.shipping_rate_per_kg_usd ??
-      siteSettings?.shipping?.rate_per_kg_usd ??
-      DEFAULT_SHIPPING_RATE_PER_KG_USD
-  );
-  const weightEnabled =
-    liveSettings !== null
-      ? liveSettings.weight_shipping_enabled !== false
-      : siteSettings?.shipping?.weight_shipping_enabled !== false;
+  const handleSelectCountry = (rawCode: string) => {
+    const normalized = normalizeShippingCountryCode(rawCode) ?? "";
+    setSelectedCountryCode(normalized);
+    setPreferredShippingCountryCode(normalized || null);
+  };
 
   const safeQty = Math.max(1, quantity);
   const merchandiseSubtotal = Math.round(safeQty * unitPrice * 100) / 100;
+  const activeCountryCode = normalizeShippingCountryCode(selectedCountryCode);
 
-  const localEstimate = useMemo(
-    () =>
-      calculateWeightBasedShipping(
-        [
-          {
-            product,
-            quantity: safeQty,
-            unitPrice,
-          },
-        ],
-        {
-          deliveryMode: "door_to_door",
-          ratePerKgUsd: configuredRate,
-          enabled: weightEnabled,
-          merchandiseSubtotal,
-        }
-      ),
-    [product, safeQty, unitPrice, configuredRate, weightEnabled, merchandiseSubtotal]
+  const doorResolved = useMemo(
+    () => resolveProductPerPieceShippingRate(product, "door_to_door", activeCountryCode),
+    [product, activeCountryCode]
   );
 
+  const fobResolved = useMemo(
+    () => resolveProductPerPieceShippingRate(product, "fob", activeCountryCode),
+    [product, activeCountryCode]
+  );
+
+  const activeResolution = selectedMode === "fob" ? fobResolved : doorResolved;
+  const isFobMode = selectedMode === "fob";
+
+  const activeRatePerPiece = activeResolution.available && activeResolution.rateUsd !== null
+    ? activeResolution.rateUsd
+    : null;
+
+  const shippingTotal = activeRatePerPiece !== null
+    ? Math.round(activeRatePerPiece * safeQty * 100) / 100
+    : null;
+
+  const estimatedUnitPrice = activeRatePerPiece !== null
+    ? Math.round((unitPrice + activeRatePerPiece) * 100) / 100
+    : unitPrice;
+
+  const estimatedTotal = shippingTotal !== null
+    ? Math.round((merchandiseSubtotal + shippingTotal) * 100) / 100
+    : merchandiseSubtotal;
+
+  // Physical packaging details shown strictly as shipment metadata (non-pricing)
   const localPackaging = useMemo(
     () => calculateProductPackagingSummary(product, safeQty),
     [product, safeQty]
   );
 
-  // Synchronize authoritative backend quote & scaled packaging specs when quantity or tier changes
-  useEffect(() => {
-    if (!product?.id || quantity <= 0 || unitPrice <= 0) {
-      setBackendQuote(null);
-      setBackendSpecs(null);
-      return;
-    }
+  const displayCbm = formatCbmVolume(localPackaging.totalCbm);
+  const displayGrossWeight = formatWeightKg(localPackaging.grossWeightKg);
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      setQuoteLoading(true);
-      try {
-        const res = await shippingService.getShippingQuotes({
-          items: [
-            {
-              product_id: product.id,
-              quantity: safeQty,
-              pricing_mode: pricingMode,
-            },
-          ],
-          country_code: "US",
-          shipping_mode: "all",
-          delivery_mode: "door_to_door",
-        });
-        if (!cancelled) {
-          setBackendQuote(res?.weight_based ?? null);
-          setBackendSpecs(res?.shipment_specs ?? null);
-        }
-      } catch {
-        if (!cancelled) {
-          setBackendQuote(null);
-          setBackendSpecs(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setQuoteLoading(false);
-        }
-      }
-    }, 200);
+  // Put product's configured country overrides near top for quick buyer access
+  const countryOptions = useMemo(() => {
+    const rawOverrides = (product.shipping_country_rates ?? product.shippingCountryRates ?? []) as ProductShippingCountryRate[];
+    const overrideCodes = new Set(
+      rawOverrides
+        .filter((r) => r.is_active !== false && r.country_code)
+        .map((r) => String(r.country_code).toUpperCase())
+    );
+    const special = ISO_COUNTRIES.filter((c) => overrideCodes.has(c.code.toUpperCase()));
+    const rest = ISO_COUNTRIES.filter((c) => !overrideCodes.has(c.code.toUpperCase()));
+    return { special, rest, overrideCodes };
+  }, [product.shipping_country_rates, product.shippingCountryRates]);
 
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [product?.id, safeQty, quantity, unitPrice, pricingMode]);
-
-  const resolvedRatePerKg = backendQuote?.rate_per_kg_usd ?? localEstimate.ratePerKgUsd;
-  const resolvedWeightEnabled = backendQuote?.enabled ?? weightEnabled;
-  const resolvedTotalWeightKg = backendQuote?.total_weight_kg ?? localEstimate.totalWeightKg;
-
-  const backendDoor = backendQuote?.modes?.door_to_door;
-  const shippingAvailable = Boolean(
-    resolvedWeightEnabled &&
-      (backendDoor ? backendDoor.available : localEstimate.isAvailable && !localEstimate.hasMissingWeights)
-  );
-
-  const shippingCost = shippingAvailable
-    ? backendDoor?.available && backendDoor.shipping_cost !== null
-      ? backendDoor.shipping_cost
-      : resolvedTotalWeightKg !== null
-      ? Math.round(resolvedTotalWeightKg * resolvedRatePerKg * 100) / 100
-      : null
+  const activeCountryName = activeCountryCode
+    ? COUNTRY_NAME_MAP.get(activeCountryCode) || activeCountryCode
     : null;
 
-  const estimatedTotal =
-    shippingCost !== null
-      ? backendDoor?.total_payable ??
-        Math.round((merchandiseSubtotal + shippingCost) * 100) / 100
-      : merchandiseSubtotal;
-
-  const shippingPerPiece =
-    shippingCost !== null && safeQty > 0
-      ? backendDoor?.shipping_per_piece ??
-        Math.round((shippingCost / safeQty) * 100) / 100
+  const rateSourceBadge =
+    activeResolution.source === "country_override" && activeCountryCode
+      ? `${activeCountryCode} Rate`
+      : activeResolution.available
+      ? "Global Default"
       : null;
-
-  const estimatedPricePerPiece =
-    shippingAvailable && shippingPerPiece !== null && safeQty > 0
-      ? backendDoor?.effective_unit_price_with_shipping ??
-        Math.round((estimatedTotal / safeQty) * 100) / 100
-      : unitPrice;
-
-  const rawCbm = backendSpecs?.total_cbm ?? backendSpecs?.cbm ?? localPackaging.totalCbm;
-  const displayCbm = formatCbmVolume(rawCbm !== undefined && rawCbm !== null ? Number(rawCbm) : null);
-
-  const rawGrossWeight = backendSpecs?.gross_weight ?? localPackaging.grossWeightKg;
-  const displayGrossWeight = formatWeightKg(
-    rawGrossWeight !== undefined && rawGrossWeight !== null ? Number(rawGrossWeight) : null
-  );
-
-  const isFobMode = selectedMode === "fob";
-
-  const packagingItems = isFobMode
-    ? []
-    : ([
-        displayCbm ? { label: "Package Volume", value: displayCbm } : null,
-        displayGrossWeight ? { label: "Gross Weight", value: displayGrossWeight } : null,
-        shippingAvailable && shippingCost !== null
-          ? {
-              label: "Shipping Cost",
-              value: formatPrice(shippingCost),
-              testId: "pdp-estimated-shipping",
-            }
-          : null,
-      ].filter(Boolean) as Array<{ label: string; value: string; testId?: string }>);
-
-  const displayedUnitPrice = isFobMode ? unitPrice : estimatedPricePerPiece;
-  const displayedTotal = isFobMode ? merchandiseSubtotal : estimatedTotal;
 
   return (
     <section
@@ -232,19 +157,12 @@ export default function ProductShippingEstimator({
       data-testid="pdp-shipping-estimator"
       className="rounded-lg border border-border/80 bg-card text-card-foreground divide-y divide-border/60"
     >
-      {/* Header + Compact Two-Option Shipping Mode Selector */}
+      {/* Header + Strictly Two Shipping Options (DOOR TO DOOR | FOB) */}
       <div className="px-3.5 py-2.5 sm:px-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
           <h3 className="text-[11px] font-display font-bold uppercase tracking-wider text-foreground">
             SHIPPING &amp; PRICE ESTIMATE
           </h3>
-          {quoteLoading && !isFobMode && (
-            <Loader2
-              size={13}
-              aria-label="Updating shipping estimate"
-              className="animate-spin text-muted-foreground shrink-0"
-            />
-          )}
         </div>
 
         <div
@@ -258,13 +176,14 @@ export default function ProductShippingEstimator({
             aria-checked={selectedMode === "door_to_door"}
             data-testid="pdp-shipping-mode-door-to-door"
             onClick={() => handleSelectMode("door_to_door")}
-            className={`px-2.5 py-1 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer inline-flex items-center gap-1 ${
               selectedMode === "door_to_door"
                 ? "bg-foreground text-background shadow-2xs"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            DOOR TO DOOR
+            <Truck size={11} />
+            <span>DOOR TO DOOR</span>
           </button>
           <button
             type="button"
@@ -272,64 +191,91 @@ export default function ProductShippingEstimator({
             aria-checked={selectedMode === "fob"}
             data-testid="pdp-shipping-mode-fob"
             onClick={() => handleSelectMode("fob")}
-            className={`px-2.5 py-1 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+            className={`px-2.5 py-1 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer inline-flex items-center gap-1 ${
               selectedMode === "fob"
                 ? "bg-foreground text-background shadow-2xs"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
-            FOB
+            <Ship size={11} />
+            <span>FOB</span>
           </button>
         </div>
       </div>
 
-      {/* A. Top Summary Metrics (Door to Door only) */}
-      {!isFobMode && packagingItems.length > 0 && (
-        <div
-          data-testid="pdp-packaging-summary"
-          className={`grid grid-cols-1 ${
-            packagingItems.length === 3
-              ? "sm:grid-cols-3"
-              : packagingItems.length === 2
-              ? "sm:grid-cols-2"
-              : ""
-          } divide-y sm:divide-y-0 sm:divide-x divide-border/60`}
+      {/* Destination Country Selector */}
+      <div className="px-3.5 py-2.5 sm:px-4 bg-secondary/20 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <label
+          htmlFor="pdp-shipping-country"
+          className="text-[11px] font-semibold text-muted-foreground flex items-center gap-1.5 shrink-0"
         >
-          {packagingItems.map((item) => (
-            <div
-              key={item.label}
-              className="px-3.5 py-2 sm:px-4 flex sm:block items-baseline justify-between gap-2"
-            >
-              <span className="text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground block">
-                {item.label}
-              </span>
-              <span
-                data-testid={item.testId}
-                className="font-mono text-xs sm:text-[13px] font-semibold text-foreground tabular-nums text-right sm:text-left sm:mt-0.5 block"
-              >
-                {item.value}
-              </span>
-            </div>
-          ))}
+          <Globe2 size={13} className="text-foreground/70" />
+          <span>Destination Country</span>
+        </label>
+        <div className="flex items-center gap-2 min-w-0 flex-1 sm:max-w-[260px]">
+          <select
+            id="pdp-shipping-country"
+            data-testid="pdp-shipping-country-select"
+            value={selectedCountryCode}
+            onChange={(e) => handleSelectCountry(e.target.value)}
+            className="w-full h-8 px-2.5 rounded-md border border-border bg-background text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40"
+          >
+            <option value="">All Countries (Product Default Rate)</option>
+            {countryOptions.special.length > 0 && (
+              <optgroup label="Custom Rates for This Product">
+                {countryOptions.special.map((c) => (
+                  <option key={`sp-${c.code}`} value={c.code}>
+                    {c.name} ({c.code}) ★
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            <optgroup label="All Countries">
+              {countryOptions.rest.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.name} ({c.code})
+                </option>
+              ))}
+            </optgroup>
+          </select>
+        </div>
+      </div>
+
+      {/* Non-Configured Fallback Notice (when draft or missing rate) */}
+      {!activeResolution.available && (
+        <div
+          data-testid="pdp-shipping-unavailable"
+          className="px-3.5 py-2.5 sm:px-4 bg-amber-500/10 text-xs text-amber-800 dark:text-amber-300 flex items-start gap-2"
+        >
+          <AlertCircle size={14} className="shrink-0 mt-0.5" />
+          <span>
+            {activeResolution.error ||
+              "Per-piece shipping pricing is not yet configured for this product. You may still add items and confirm at checkout."}
+          </span>
         </div>
       )}
 
-      {!isFobMode && (!shippingAvailable || shippingCost === null) && (
-        <p
-          data-testid="pdp-shipping-unavailable"
-          className="px-3.5 py-2 sm:px-4 text-xs text-muted-foreground"
-        >
-          Door-to-Door estimation requires configured package weight for this product. Select{" "}
-          <button
-            type="button"
-            onClick={() => handleSelectMode("fob")}
-            className="font-semibold underline text-foreground cursor-pointer"
+      {/* A. Method Summary Bar */}
+      <div className="px-3.5 py-2 sm:px-4 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+        <span>
+          {isFobMode
+            ? "FOB: Buyer arranges freight forwarder; AYAAN applies per-piece FOB handling charge."
+            : "Door to Door: Delivered via Aramex or UPS."}
+          {activeCountryName ? ` (${activeCountryName})` : ""}
+        </span>
+        {rateSourceBadge && (
+          <span
+            data-testid="pdp-shipping-rate-source"
+            className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded border ${
+              activeResolution.source === "country_override"
+                ? "bg-primary/10 text-primary border-primary/25"
+                : "bg-secondary text-foreground/80 border-border"
+            }`}
           >
-            FOB
-          </button>{" "}
-          for merchandise pricing with separately arranged freight.
-        </p>
-      )}
+            {rateSourceBadge}
+          </span>
+        )}
+      </div>
 
       {/* B. Price Breakdown */}
       <div className="px-3.5 py-2.5 sm:px-4 space-y-1.5 text-xs">
@@ -339,58 +285,84 @@ export default function ProductShippingEstimator({
             {formatPrice(unitPrice)}
           </span>
         </div>
-        {isFobMode ? (
-          <div className="flex items-baseline justify-between gap-3">
-            <span className="text-muted-foreground">Product Subtotal</span>
-            <span
-              data-testid="pdp-fob-product-subtotal"
-              className="font-mono text-foreground tabular-nums text-right"
-            >
-              {formatPrice(merchandiseSubtotal)}
-            </span>
-          </div>
-        ) : (
-          shippingAvailable &&
-          shippingPerPiece !== null && (
-            <div className="flex items-baseline justify-between gap-3">
-              <span className="text-muted-foreground">Shipping / Piece</span>
-              <span className="font-mono text-foreground tabular-nums text-right">
-                {formatPrice(shippingPerPiece)}
-              </span>
-            </div>
-          )
-        )}
+
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-muted-foreground">
+            {isFobMode ? "FOB Charge / Piece" : "Door-to-Door Charge / Piece"}
+          </span>
+          <span
+            data-testid="pdp-shipping-rate-per-piece"
+            className="font-mono text-foreground tabular-nums text-right"
+          >
+            {activeRatePerPiece !== null ? formatPrice(activeRatePerPiece) : "Not Configured"}
+          </span>
+        </div>
+
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="text-muted-foreground">
+            {isFobMode ? "Estimated FOB Charge Total" : "Estimated Shipping Total"} ({safeQty.toLocaleString()} pcs)
+          </span>
+          <span
+            data-testid="pdp-estimated-shipping"
+            className="font-mono text-foreground tabular-nums text-right"
+          >
+            {shippingTotal !== null ? formatPrice(shippingTotal) : "—"}
+          </span>
+        </div>
+
         <div className="pt-1.5 border-t border-border/50 flex items-baseline justify-between gap-3">
           <span className="font-semibold text-foreground">Estimated Unit Price</span>
           <span
             data-testid="pdp-estimated-price-per-piece"
             className="font-mono font-semibold text-foreground tabular-nums text-right"
           >
-            {formatPrice(displayedUnitPrice)}
+            {formatPrice(estimatedUnitPrice)}
           </span>
         </div>
       </div>
+
+      {/* Physical Packaging Reference (Informational Only — Never Used in Shipping Price Math) */}
+      {(displayCbm || displayGrossWeight || localPackaging.cartonCount) && (
+        <div
+          data-testid="pdp-packaging-summary"
+          className="px-3.5 py-2 sm:px-4 bg-secondary/10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground"
+        >
+          <span className="inline-flex items-center gap-1 font-medium text-foreground/80">
+            <Package size={12} />
+            <span>Shipment Specs:</span>
+          </span>
+          {localPackaging.cartonCount ? (
+            <span className="font-mono">{localPackaging.cartonCount} ctn</span>
+          ) : null}
+          {displayGrossWeight ? (
+            <span className="font-mono">{displayGrossWeight} gross</span>
+          ) : null}
+          {displayCbm ? <span className="font-mono">{displayCbm}</span> : null}
+        </div>
+      )}
 
       {/* C. Final Estimate Total */}
       <div className="px-3.5 py-3 sm:px-4 sm:py-3.5 space-y-1">
         <div className="flex items-start sm:items-baseline justify-between gap-3">
           <span className="min-w-0 text-[11px] sm:text-xs font-display font-bold uppercase tracking-wider text-foreground leading-snug">
-            {isFobMode ? "ESTIMATED FOB TOTAL" : "ESTIMATED TOTAL WITH SHIPPING"}
+            {isFobMode ? "ESTIMATED TOTAL WITH FOB" : "ESTIMATED TOTAL WITH SHIPPING"}
           </span>
           <span
             data-testid={isFobMode ? "pdp-estimated-fob-total" : "pdp-estimated-total-with-shipping"}
             className="shrink-0 text-xl sm:text-2xl font-black font-mono text-primary tabular-nums text-right"
           >
-            {formatPrice(displayedTotal)}
+            {formatPrice(estimatedTotal)}
           </span>
         </div>
         <p
           data-testid={isFobMode ? "pdp-fob-note" : "pdp-estimated-total-caption"}
           className="text-[11px] text-muted-foreground leading-snug"
         >
-          {isFobMode
-            ? "Product price only; freight arranged separately."
-            : "Product subtotal + shipping cost"}
+          {activeRatePerPiece !== null
+            ? isFobMode
+              ? `Product subtotal + FOB charge ($${activeRatePerPiece.toFixed(2)}/pc × ${safeQty.toLocaleString()} pcs)`
+              : `Product subtotal + Door-to-Door shipping ($${activeRatePerPiece.toFixed(2)}/pc × ${safeQty.toLocaleString()} pcs)`
+            : "Product subtotal (select or configure shipping at checkout)"}
         </p>
       </div>
     </section>

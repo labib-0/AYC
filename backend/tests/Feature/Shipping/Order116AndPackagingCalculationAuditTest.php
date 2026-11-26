@@ -69,6 +69,8 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'moq' => 200,
             'unit_weight_kg' => null,
             'weight_grams' => null,
+            'shipping_door_to_door_default_usd' => 3.00, // 200 * 3.00 = $600.00
+            'shipping_fob_default_usd' => 1.00,
             'status' => 'published',
         ]);
         ProductShippingPackageProfile::create([
@@ -94,6 +96,8 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'moq' => 232,
             'unit_weight_kg' => null,
             'weight_grams' => null,
+            'shipping_door_to_door_default_usd' => 2.00, // 232 * 2.00 = $464.00
+            'shipping_fob_default_usd' => 0.75,
             'status' => 'published',
         ]);
         ProductShippingPackageProfile::create([
@@ -119,6 +123,8 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'moq' => 32,
             'unit_weight_kg' => null,
             'weight_grams' => null,
+            'shipping_door_to_door_default_usd' => 5.64, // 32 * 5.64 = $180.48 (Sum = $1,244.48)
+            'shipping_fob_default_usd' => 1.20,
             'status' => 'published',
         ]);
         ProductShippingPackageProfile::create([
@@ -157,9 +163,8 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
         ]);
         $quoteRes->assertStatus(200);
         $this->assertEquals(1048.80, (float) $quoteRes->json('goods_value'));
-        $this->assertEquals(103.706308, (float) $quoteRes->json('total_weight_kg'));
-        $this->assertEquals(1244.48, (float) $quoteRes->json('weight_based.modes.door_to_door.shipping_cost'));
-        $this->assertEquals(2293.28, (float) $quoteRes->json('weight_based.modes.door_to_door.total_payable'));
+        $this->assertEquals(1244.48, (float) $quoteRes->json('modes.door_to_door.shipping_cost'));
+        $this->assertEquals(2293.28, (float) $quoteRes->json('modes.door_to_door.total_payable'));
         $this->assertEquals(6, (int) $quoteRes->json('shipment_specs.carton_count'));
         $this->assertEquals(103.706308, (float) $quoteRes->json('shipment_specs.gross_weight'));
         $this->assertEquals(0.432, (float) $quoteRes->json('shipment_specs.total_cbm'));
@@ -185,14 +190,13 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
         $orderId = $orderRes->json('data.id') ?? $orderRes->json('id');
         $order = Order::with(['items', 'payments'])->findOrFail($orderId);
 
-        // Verify stored financial and physical figures
+        // Verify stored financial and physical figures under per-piece pricing
         $this->assertEquals(1048.80, (float) $order->subtotal);
-        $this->assertEquals(103.706308, (float) $order->shipping_weight_kg);
-        $this->assertEquals(12.00, (float) $order->shipping_rate_per_kg_usd);
+        $this->assertEquals('per_piece_product', $order->shipping_pricing_model);
         $this->assertEquals(1244.48, (float) $order->shipping_cost);
         $this->assertEquals(2293.28, (float) $order->total_amount);
 
-        // Critical Bug Fix Check: Carton count = 6 (2+3+1), CBM = 0.4320, Gross Weight = 103.706308 (NOT 212 kg / 12 cartons)
+        // Critical Check: Physical packaging metadata retains exact Carton count = 6 (2+3+1), CBM = 0.4320, Gross Weight = 103.706308 kg
         $snap = $order->shipping_snapshot;
         $this->assertEquals(6, (int) $snap['carton_count']);
         $this->assertEqualsWithDelta(103.706308, (float) $snap['gross_weight'], 0.0001);
@@ -200,10 +204,10 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
         $this->assertTrue((bool) ($snap['packaging_scaled'] ?? false));
         $this->assertEquals('pending', $order->payment_status);
 
-        // Per-line weight verification
+        // Per-line shipping snapshot verification
         $item3 = $order->items->firstWhere('product_id', $p3->id);
-        $this->assertEquals(0.115822, (float) $item3->unit_weight_kg);
-        $this->assertEquals(3.706308, (float) $item3->line_weight_kg);
+        $this->assertEquals(5.64, (float) $item3->shipping_rate_per_piece_usd);
+        $this->assertEquals(180.48, (float) $item3->shipping_line_total_usd);
 
         // Documents Parity (PI, CI, Offer Sheet, Packing List, Order Summary API)
         $pi = app(ProformaInvoiceService::class)->generateForOrder($order);
@@ -327,8 +331,8 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
     {
         [$p1, $p2, $p3] = $this->createOrder116Products();
 
-        // 8. Admin changes rate to $15.50/kg and tax = 10%, customer applies $48.80 discount
-        SystemSetting::set('shipping_rate_per_kg_usd', '15.50', 'shipping');
+        // 8. Tax = 10% on net merchandise ONLY ($1,048.80 - $48.80 = $1,000.00 -> $100.00 tax);
+        // Shipping = $1,244.48 -> Total = $1,000 + $100 + $1,244.48 = $2,344.48
         SystemSetting::set('tax_enabled', '1', 'tax');
         SystemSetting::set('tax_rate_percent', '10', 'tax');
 
@@ -353,27 +357,23 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
         $orderId = $orderRes->json('data.id') ?? $orderRes->json('id');
         $order = Order::findOrFail($orderId);
 
-        // Net merchandise = 1048.80 - 48.80 = 1000.00 -> Tax (10% of net merchandise ONLY) = 100.00
-        // Shipping = 103.706308 * 15.50 = 1607.447774 -> 1607.45
-        // Total = 1000.00 + 100.00 + 1607.45 = 2707.45
         $this->assertEquals(100.00, (float) $order->tax_amount);
-        $this->assertEquals(1607.45, (float) $order->shipping_cost);
-        $this->assertEquals(2707.45, (float) $order->total_amount);
+        $this->assertEquals(1244.48, (float) $order->shipping_cost);
+        $this->assertEquals(2344.48, (float) $order->total_amount);
 
-        // 11 & 12. Mutate product profile & global rate AFTER order creation -> historical order MUST stay unchanged
-        SystemSetting::set('shipping_rate_per_kg_usd', '25.00', 'shipping');
+        // 11 & 12. Mutate product per-piece shipping rates AFTER order creation -> historical order MUST stay unchanged
+        $p1->update(['shipping_door_to_door_default_usd' => 9.99]);
         $p3->shippingPackageProfiles()->update(['gross_weight' => 99.0, 'carton_count' => 20]);
 
         $order->refresh();
-        $this->assertEquals(15.50, (float) $order->shipping_rate_per_kg_usd);
-        $this->assertEquals(1607.45, (float) $order->shipping_cost);
-        $this->assertEquals(2707.45, (float) $order->total_amount);
+        $this->assertEquals(1244.48, (float) $order->shipping_cost);
+        $this->assertEquals(2344.48, (float) $order->total_amount);
         $piHistorical = app(ProformaInvoiceService::class)->generateForOrder($order);
         $this->assertEquals(6, (int) $piHistorical['shipping_snapshot']['carton_count']);
         $this->assertEquals(103.71, (float) $piHistorical['shipping_snapshot']['gross_weight']);
 
-        // 10. Discuss Directly -> $0 shipping charge, payable = net merchandise + tax
-        $discussRes = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
+        // 10. New customer checkout rejects discuss_directly, while historical discuss_directly orders stay immutable
+        $this->actingAs($this->customer)->postJson('/api/v1/orders', [
             'shipping_name' => 'Discuss Buyer',
             'shipping_phone' => '1234567890',
             'email' => 'discuss@example.test',
@@ -386,20 +386,28 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'items' => [
                 ['product_id' => $p1->id, 'quantity' => 200, 'unit_price' => 3.30],
             ],
+        ])->assertStatus(422);
+
+        $legacyDiscuss = Order::factory()->create([
+            'user_id' => $this->customer->id,
+            'email' => 'legacy-discuss@example.test',
+            'subtotal' => 660.00,
+            'tax_amount' => 0.00,
+            'shipping_cost' => 0.00,
+            'total_amount' => 660.00,
+            'shipping_delivery_mode' => 'discuss_directly',
+            'shipping_included_in_payable' => false,
+            'shipping_pricing_model' => null,
+            'shipping_method' => 'Discuss Directly',
         ]);
-        $discussRes->assertStatus(201);
-        $dId = $discussRes->json('data.id') ?? $discussRes->json('id');
-        $dOrder = Order::findOrFail($dId);
-        $this->assertEquals(0.00, (float) $dOrder->shipping_cost);
-        $this->assertFalse((bool) $dOrder->shipping_included_in_payable);
-        $dPiHtml = View::make('pdf.proforma-invoice', ['doc' => app(ProformaInvoiceService::class)->generateForOrder($dOrder)])->render();
+        $dPiHtml = View::make('pdf.proforma-invoice', ['doc' => app(ProformaInvoiceService::class)->generateForOrder($legacyDiscuss)])->render();
         $this->assertStringContainsString('Excluded', $dPiHtml);
     }
 
     public function test_17_missing_weight_blocks_door_to_door_but_allows_discuss_directly(): void
     {
-        $noWeightProduct = Product::factory()->create([
-            'name' => 'No Weight Product',
+        $unconfiguredRateProduct = Product::factory()->withoutShippingPricing()->create([
+            'name' => 'No Rate Product',
             'wholesale_price' => 15.00,
             'stock' => 200,
             'moq' => 10,
@@ -408,8 +416,8 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'status' => 'published',
         ]);
 
-        // Door-to-Door must be blocked when product weight is missing
-        $failRes = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
+        // Both Door-to-Door and FOB blocked when product shipping pricing is missing
+        $failD2d = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
             'shipping_name' => 'Blocked Buyer',
             'shipping_phone' => '1234567890',
             'email' => 'blocked@example.test',
@@ -420,27 +428,26 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'shipping_delivery_mode' => 'door_to_door',
             'payment_method' => 'proforma_invoice',
             'items' => [
-                ['product_id' => $noWeightProduct->id, 'quantity' => 50, 'unit_price' => 15.00],
+                ['product_id' => $unconfiguredRateProduct->id, 'quantity' => 50, 'unit_price' => 15.00],
             ],
         ]);
-        $this->assertContains($failRes->status(), [422, 400]);
+        $this->assertContains($failD2d->status(), [422, 400]);
 
-        // Discuss Directly must still be allowed
-        $okRes = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
-            'shipping_name' => 'Allowed Buyer',
+        $failFob = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
+            'shipping_name' => 'Blocked FOB Buyer',
             'shipping_phone' => '1234567890',
-            'email' => 'allowed@example.test',
+            'email' => 'blocked-fob@example.test',
             'shipping_address1' => '1 Main St',
             'shipping_city' => 'London',
             'shipping_postal_code' => 'SW1A 1AA',
             'shipping_country_code' => 'GB',
-            'shipping_delivery_mode' => 'discuss_directly',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'proforma_invoice',
             'items' => [
-                ['product_id' => $noWeightProduct->id, 'quantity' => 50, 'unit_price' => 15.00],
+                ['product_id' => $unconfiguredRateProduct->id, 'quantity' => 50, 'unit_price' => 15.00],
             ],
         ]);
-        $okRes->assertStatus(201);
+        $this->assertContains($failFob->status(), [422, 400]);
     }
 
     public function test_18_pending_payment_not_treated_as_paid_while_confirmed_payment_settles_balance(): void
@@ -465,21 +472,21 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
         $orderId = $orderRes->json('data.id') ?? $orderRes->json('id');
         $order = Order::with('payments')->findOrFail($orderId);
 
-        // Total = 660.00 + (40kg * 12) = 1140.00; initial pending payment must leave paid=0, balance=1140.00
+        // Total = $660.00 goods + (200 * $3.00 = $600.00) shipping = $1,260.00; initial pending payment must leave paid=0
         $auth = $order->calculateAuthoritativeTotal();
-        $this->assertEquals(1140.00, $auth['total_amount']);
-        $this->assertEquals(1140.00, $auth['commercial_invoice_total']);
+        $this->assertEquals(1260.00, $auth['total_amount']);
+        $this->assertEquals(1260.00, $auth['commercial_invoice_total']);
         $ciPending = app(CommercialInvoiceService::class)->generateForOrder($order);
         $this->assertEquals(0.00, (float) $ciPending['financials']['paid_amount']);
-        $this->assertEquals(1140.00, (float) $ciPending['financials']['balance_due']);
+        $this->assertEquals(1260.00, (float) $ciPending['financials']['balance_due']);
         $this->assertFalse($ciPending['is_payment_verified']);
 
-        // Confirm payment -> paid = 1140.00, balance = 0.00, is_payment_verified = true
+        // Confirm payment -> paid = 1260.00, balance = 0.00, is_payment_verified = true
         Payment::where('order_id', $order->id)->update(['status' => 'confirmed', 'confirmed_at' => now()]);
-        $order->update(['payment_status' => 'paid', 'paid_amount' => 1140.00]);
+        $order->update(['payment_status' => 'paid', 'paid_amount' => 1260.00]);
         $order->load('payments');
         $ciPaid = app(CommercialInvoiceService::class)->generateForOrder($order);
-        $this->assertEquals(1140.00, (float) $ciPaid['financials']['paid_amount']);
+        $this->assertEquals(1260.00, (float) $ciPaid['financials']['paid_amount']);
         $this->assertEquals(0.00, (float) $ciPaid['financials']['balance_due']);
         $this->assertTrue($ciPaid['is_payment_verified']);
     }

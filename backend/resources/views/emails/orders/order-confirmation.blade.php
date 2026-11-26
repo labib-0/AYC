@@ -60,13 +60,23 @@
                 <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">{{ $currency }} {{ number_format(max(0, $order->subtotal - $order->discount_amount), 2) }}</td>
             </tr>
             @endif
+            @php
+                $shipMethodSuffix = '';
+                if ($order->shipping_pricing_model === 'per_piece_product') {
+                    $shipMethodLabel = $order->shipping_delivery_mode === 'fob' ? 'FOB' : 'Door-to-Door';
+                    $shipCountry = $order->shipping_country_code ? ' — ' . strtoupper($order->shipping_country_code) : '';
+                    $shipMethodSuffix = ' (' . $shipMethodLabel . $shipCountry . ')';
+                }
+            @endphp
             <tr>
-                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">Shipping &amp; Delivery:</td>
-                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #64748b;">
-                    @if((float)($order->shipping_cost ?? 0) > 0)
-                        {{ $currency }} {{ number_format($order->shipping_cost, 2) }}
+                <td style="padding: 5px 0; font-weight: 500; color: #64748b;">
+                    Shipping &amp; Delivery{{ $shipMethodSuffix }}:
+                </td>
+                <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">
+                    @if($order->shipping_pricing_model === 'per_piece_product' || (float)($order->shipping_cost ?? 0) > 0)
+                        {{ $currency }} {{ number_format($order->shipping_cost ?? 0, 2) }}
                     @else
-                        Excluded (Arranged via WhatsApp / Email)
+                        <span style="color: #64748b;">Excluded (Arranged via WhatsApp / Email)</span>
                     @endif
                 </td>
             </tr>

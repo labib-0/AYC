@@ -27,6 +27,10 @@ export interface OrderItemRecord {
   quantity: number;
   unit_weight_kg?: number | null;
   line_weight_kg?: number | null;
+  shipping_method?: string | null;
+  shipping_country_code?: string | null;
+  shipping_rate_per_piece_usd?: number | null;
+  shipping_line_total_usd?: number | null;
   line_total: number;
   line_total_cents: number;
   fulfillment_status?: "unfulfilled" | "shipped" | "delivered" | string;
@@ -176,6 +180,8 @@ export interface OrderRecord {
   transport_method?: string;
   shipping_service_type?: string;
   shipping_delivery_mode?: string | null;
+  shipping_pricing_model?: string | null;
+  is_per_piece_shipping?: boolean;
   shipping_rate_per_kg_usd?: number | null;
   shipping_weight_kg?: number | null;
   shipping_included_in_payable?: boolean;
@@ -843,6 +849,16 @@ export class OrderService {
             quantity: Number(i.quantity) || 1,
             unit_weight_kg: i.unit_weight_kg !== undefined && i.unit_weight_kg !== null ? Number(i.unit_weight_kg) : null,
             line_weight_kg: i.line_weight_kg !== undefined && i.line_weight_kg !== null ? Number(i.line_weight_kg) : null,
+            shipping_method: i.shipping_method ?? null,
+            shipping_country_code: i.shipping_country_code ?? null,
+            shipping_rate_per_piece_usd:
+              i.shipping_rate_per_piece_usd !== undefined && i.shipping_rate_per_piece_usd !== null
+                ? Number(i.shipping_rate_per_piece_usd)
+                : null,
+            shipping_line_total_usd:
+              i.shipping_line_total_usd !== undefined && i.shipping_line_total_usd !== null
+                ? Number(i.shipping_line_total_usd)
+                : null,
             line_total: lineTotal,
             line_total_cents: Math.round(lineTotal * 100),
             fulfillment_status: i.fulfillment_status,
@@ -893,6 +909,11 @@ export class OrderService {
       transport_method: raw.transport_method || raw.shipping_snapshot?.mode,
       shipping_service_type: raw.shipping_service_type || raw.shipping_snapshot?.service_type,
       shipping_delivery_mode: raw.shipping_delivery_mode || raw.shipping_snapshot?.delivery_mode || null,
+      shipping_pricing_model: raw.shipping_pricing_model || raw.shipping_snapshot?.pricing_model || null,
+      is_per_piece_shipping: Boolean(
+        raw.is_per_piece_shipping ??
+          ((raw.shipping_pricing_model || raw.shipping_snapshot?.pricing_model) === "per_piece_product")
+      ),
       shipping_rate_per_kg_usd:
         raw.shipping_rate_per_kg_usd !== undefined && raw.shipping_rate_per_kg_usd !== null
           ? Number(raw.shipping_rate_per_kg_usd)

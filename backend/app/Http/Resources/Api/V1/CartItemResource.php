@@ -30,6 +30,17 @@ class CartItemResource extends JsonResource
             ? $product->images->pluck('image_url')->filter()->values()->all()
             : ['/placeholder.jpg'];
 
+        $shippingPricingService = app(\App\Services\Shipping\ProductShippingPricingService::class);
+        $lineMethod = $shippingPricingService->normalizeMethod($this->shipping_method);
+        $lineCountryCode = $shippingPricingService->normalizeCountryCode($this->shipping_country_code);
+        $liveRateInfo = ($product && $lineMethod)
+            ? $shippingPricingService->resolveProductRate($product, $lineMethod, $lineCountryCode)
+            : null;
+        $appliedRate = ($liveRateInfo && $liveRateInfo['available'])
+            ? (float) $liveRateInfo['rate_per_piece_usd']
+            : ($this->applied_shipping_rate_usd !== null ? (float) $this->applied_shipping_rate_usd : null);
+        $appliedShippingLineTotal = $appliedRate !== null ? round($appliedRate * (int) $this->quantity, 2) : null;
+
         return [
             'id' => (string) $this->id,
             'cart_id' => (string) $this->cart_id,
@@ -39,6 +50,12 @@ class CartItemResource extends JsonResource
             'color' => $variant ? $variant->color : ($product ? $product->color_name : null),
             'quantity' => (int) $this->quantity,
             'pricing_mode' => $this->pricing_mode,
+            'shipping_method' => $lineMethod,
+            'shipping_country_code' => $lineCountryCode,
+            'shipping_country_name' => $lineCountryCode ? \App\Services\Documents\DocumentHelper::resolveCountryName($lineCountryCode) : null,
+            'applied_shipping_rate_usd' => $appliedRate,
+            'applied_shipping_line_total_usd' => $appliedShippingLineTotal,
+            'shipping_rate_source' => $liveRateInfo['source'] ?? null,
             'unit_price' => $unitPrice,
             'line_total' => $lineTotal,
             'product' => $product ? [
@@ -94,6 +111,20 @@ class CartItemResource extends JsonResource
                 'unit_weight_kg' => $product->unit_weight_kg !== null ? (float) $product->unit_weight_kg : null,
                 'unitWeightKg' => $product->unit_weight_kg !== null ? (float) $product->unit_weight_kg : null,
                 'weight_grams' => $product->weight_grams !== null ? (int) $product->weight_grams : null,
+                'shipping_door_to_door_default_usd' => $product->shipping_door_to_door_default_usd !== null ? (float) $product->shipping_door_to_door_default_usd : null,
+                'shipping_fob_default_usd' => $product->shipping_fob_default_usd !== null ? (float) $product->shipping_fob_default_usd : null,
+                'shipping_country_rates' => ($product->relationLoaded('shippingCountryRates')
+                    ? $product->shippingCountryRates
+                    : $product->shippingCountryRates()->orderBy('country_code')->get()
+                )->filter(fn ($r) => (bool) ($r->is_active ?? true))->values()->map(fn ($r) => [
+                    'id' => (string) $r->id,
+                    'country_code' => strtoupper((string) $r->country_code),
+                    'country_name' => \App\Services\Documents\DocumentHelper::resolveCountryName((string) $r->country_code),
+                    'door_to_door_price_usd' => $r->door_to_door_price_usd !== null ? (float) $r->door_to_door_price_usd : null,
+                    'fob_price_usd' => $r->fob_price_usd !== null ? (float) $r->fob_price_usd : null,
+                    'currency' => $r->currency ?: 'USD',
+                    'is_active' => (bool) ($r->is_active ?? true),
+                ])->all(),
                 'effective_unit_weight_kg' => app(\App\Services\Shipping\WeightBasedShippingService::class)
                     ->resolveProductUnitWeight($product, (int) $this->quantity)['unit_weight_kg'],
                 'shipping_package_profiles' => $product->relationLoaded('shippingPackageProfiles')

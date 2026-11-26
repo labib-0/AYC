@@ -50,14 +50,72 @@ export interface CheckoutDraftState {
 export const CHECKOUT_DRAFT_STORAGE_KEY = "ayc_guest_checkout_draft_v1";
 export const CHECKOUT_OPEN_STORAGE_KEY = "ayaan_open_checkout";
 export const PREFERRED_SHIPPING_MODE_STORAGE_KEY = "ayc_preferred_shipping_mode_v1";
+export const PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY = "ayc_preferred_shipping_country_v1";
 export const CHECKOUT_DRAFT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 export function normalizeCustomerShippingPreference(raw?: string | null): CustomerShippingMode {
   const clean = String(raw || "").trim().toLowerCase();
-  if (clean === "fob" || clean === "manual" || clean === "discuss_directly" || clean === "discuss directly") {
+  if (clean === "fob" || clean === "free on board" || clean === "free_on_board") {
     return "fob";
   }
   return "door_to_door";
+}
+
+export function normalizeNullableShippingMethod(raw?: string | null): CustomerShippingMode | null {
+  if (!raw) return null;
+  const clean = String(raw).trim().toLowerCase();
+  if (clean === "door_to_door" || clean === "door-to-door" || clean === "door to door" || clean === "d2d") {
+    return "door_to_door";
+  }
+  if (clean === "fob" || clean === "free on board" || clean === "free_on_board") {
+    return "fob";
+  }
+  return null;
+}
+
+export function getStoredShippingMethodPreference(): CustomerShippingMode | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(PREFERRED_SHIPPING_MODE_STORAGE_KEY);
+    if (raw) {
+      return normalizeNullableShippingMethod(raw);
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return null;
+}
+
+export function getPreferredShippingCountryCode(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = sessionStorage.getItem(PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY);
+    if (raw && /^[a-zA-Z]{2}$/.test(raw.trim())) {
+      return raw.trim().toUpperCase();
+    }
+    const draft = getCheckoutDraft();
+    const draftCode = draft?.destination?.country_code;
+    if (draftCode && /^[a-zA-Z]{2}$/.test(draftCode.trim())) {
+      return draftCode.trim().toUpperCase();
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return null;
+}
+
+export function setPreferredShippingCountryCode(code?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const clean = code ? String(code).trim().toUpperCase() : "";
+    if (/^[A-Z]{2}$/.test(clean)) {
+      sessionStorage.setItem(PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY, clean);
+    } else {
+      sessionStorage.removeItem(PREFERRED_SHIPPING_COUNTRY_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage access issues
+  }
 }
 
 export function getPreferredShippingMode(): CustomerShippingMode {
@@ -69,7 +127,7 @@ export function getPreferredShippingMode(): CustomerShippingMode {
     }
     const draft = getCheckoutDraft();
     if (draft?.shippingMode) {
-      return draft.shippingMode;
+      return normalizeCustomerShippingPreference(draft.shippingMode);
     }
   } catch {
     // ignore storage access issues
@@ -77,9 +135,13 @@ export function getPreferredShippingMode(): CustomerShippingMode {
   return "door_to_door";
 }
 
-export function setPreferredShippingMode(mode: CustomerShippingMode): void {
+export function setPreferredShippingMode(mode: CustomerShippingMode | null): void {
   if (typeof window === "undefined") return;
   try {
+    if (!mode) {
+      sessionStorage.removeItem(PREFERRED_SHIPPING_MODE_STORAGE_KEY);
+      return;
+    }
     sessionStorage.setItem(PREFERRED_SHIPPING_MODE_STORAGE_KEY, normalizeCustomerShippingPreference(mode));
   } catch {
     // ignore storage access issues

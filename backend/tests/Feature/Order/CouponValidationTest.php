@@ -42,6 +42,8 @@ class CouponValidationTest extends TestCase
             'wholesale_price' => 20.00,
             'msrp_price' => 45.00,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 0.00,
+            'shipping_fob_default_usd' => 0.00,
         ]);
         $this->product->categories()->attach($category->id);
 
@@ -489,7 +491,8 @@ class CouponValidationTest extends TestCase
                 ],
             ],
             couponCode: 'EJMULTEST',
-            shippingMethod: 'discuss_directly'
+            shippingMethod: 'fob',
+            shippingCountryCode: 'US'
         );
 
         $this->assertEquals(500.00, $result['subtotal']);
@@ -520,6 +523,7 @@ class CouponValidationTest extends TestCase
             'shipping_region' => 'IL',
             'shipping_postal_code' => '60601',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'coupon_code' => 'CHECKOUTUSAGE',
             'items' => [
                 [

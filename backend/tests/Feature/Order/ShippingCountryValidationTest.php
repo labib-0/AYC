@@ -81,8 +81,7 @@ class ShippingCountryValidationTest extends TestCase
             'shipping_address1' => 'Road 12, Sector 4, Uttara',
             'shipping_city' => 'Thakurgaon',
             'shipping_postal_code' => '5100',
-            'shipping_method' => 'manual',
-            'carrier' => 'Discuss Directly',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'bank_transfer',
         ], $overrides);
     }

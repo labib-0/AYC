@@ -1029,6 +1029,8 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
         // Step 5: Validate checkout
         $checkoutValidateResponse = $this->actingAs($this->customer, 'sanctum')
             ->postJson('/api/v1/checkout/validate', [
+                'shipping_country_code' => 'BD',
+                'shipping_delivery_mode' => 'fob',
                 'items' => [
                     [
                         'product_id' => $this->product->id,
@@ -1061,7 +1063,7 @@ class AuthoritativeInventoryCancellationAndRepurchaseTest extends TestCase
                 'subtotal' => 200.00,
                 'total_amount' => 200.00,
                 'currency' => 'USD',
-                'shipping_method' => 'discuss_directly',
+                'shipping_delivery_mode' => 'fob',
                 'payment_method' => 'bank_transfer', // bank_transfer is NOT auto-decremented on order creation
             ]);
 

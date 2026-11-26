@@ -222,6 +222,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
                 ->middleware('permission:product.edit');
             Route::post('/', [ProductController::class, 'store'])
                 ->middleware('permission:product.create');
+            Route::post('/bulk-publish', [ProductController::class, 'bulkPublish'])
+                ->middleware('permission:product.publish');
             Route::put('/{id}', [ProductController::class, 'update'])
                 ->middleware('permission:product.edit|product.save_draft');
             Route::patch('/{id}/toggle-storefront-visibility', [ProductController::class, 'toggleStorefrontVisibility'])

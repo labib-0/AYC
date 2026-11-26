@@ -74,6 +74,8 @@ class ProductPackagingValidationTest extends TestCase
             'full_stock_price' => 11.00,
             'moq' => 20,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 0.90,
         ], $overrides);
     }
 
@@ -342,6 +344,8 @@ class ProductPackagingValidationTest extends TestCase
             'wholesale_price' => 8.00,
             'full_stock_price' => 7.00,
             'unit_weight_kg' => 0.60,
+            'shipping_door_to_door_default_usd' => 7.20,
+            'shipping_fob_default_usd' => 1.50,
             'moq' => 1,
             'stock' => 200,
             'status' => 'published',
@@ -378,6 +382,8 @@ class ProductPackagingValidationTest extends TestCase
             'wholesale_price' => 10.00,
             'full_stock_price' => 9.00,
             'unit_weight_kg' => 0.40,
+            'shipping_door_to_door_default_usd' => 4.80,
+            'shipping_fob_default_usd' => 1.20,
             'moq' => 1,
             'stock' => 200,
             'status' => 'published',
@@ -421,7 +427,6 @@ class ProductPackagingValidationTest extends TestCase
         $orderRes->assertStatus(201)
             ->assertJsonPath('data.shipping_delivery_mode', 'door_to_door')
             ->assertJsonPath('data.shipping_cost', 96)
-            ->assertJsonPath('data.shipping_weight_kg', 8)
             ->assertJsonPath('data.total_amount', 226);
 
         // Historical FOB order record remains queryable with its original delivery mode & totals intact
@@ -481,6 +486,8 @@ class ProductPackagingValidationTest extends TestCase
             'wholesale_price' => 14.50,
             'full_stock_price' => 13.00,
             'unit_weight_kg' => 0.55,
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
             'moq' => 10,
             'status' => 'published',
         ]);

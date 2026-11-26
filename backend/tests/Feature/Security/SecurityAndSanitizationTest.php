@@ -330,6 +330,8 @@ class SecurityAndSanitizationTest extends TestCase
             'wholesale_price' => 20.00,
             'msrp_price' => 45.00,
             'status' => 'published',
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
         ]);
         $variant = \App\Models\ProductVariant::create([
             'product_id' => $product->id,
@@ -346,6 +348,7 @@ class SecurityAndSanitizationTest extends TestCase
             'shipping_city' => 'New York',
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'card',
             'items' => [
                 [

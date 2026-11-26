@@ -44,7 +44,17 @@ class ProductFactory extends Factory
             'is_limited_deal' => false,
             'is_best_deal' => false,
             'weight_grams' => fake()->numberBetween(150, 600),
+            'shipping_door_to_door_default_usd' => 2.50,
+            'shipping_fob_default_usd' => 1.00,
         ];
+    }
+
+    public function withoutShippingPricing(): static
+    {
+        return $this->state(fn () => [
+            'shipping_door_to_door_default_usd' => null,
+            'shipping_fob_default_usd' => null,
+        ]);
     }
 
     public function featured(): static
