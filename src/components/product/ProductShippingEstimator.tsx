@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Truck, Ship } from "lucide-react";
+import { Truck, Check } from "lucide-react";
 import { Product } from "@/types";
 import { B2BProductInput } from "@/types/b2b";
 import { formatPrice } from "@/lib/formatters";
@@ -35,6 +35,60 @@ export interface ProductShippingEstimatorProps {
   pricingMode?: "standard" | "bulk" | "full_stock";
   className?: string;
   onSelectionChange?: (selection: ProductShippingSelectionState) => void;
+}
+
+function getShippingCardClasses(selected: boolean): string {
+  const base =
+    "group flex flex-col justify-between text-left h-full min-w-0 rounded-xl p-3 sm:p-3.5 transition-all duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-1";
+  if (selected) {
+    return `${base} bg-white text-[#0F172A] border-2 border-[#0F172A] shadow-sm`;
+  }
+  return `${base} bg-secondary/85 text-slate-800 border border-border/90 hover:bg-secondary hover:border-slate-400/80 dark:bg-secondary/45 dark:text-slate-100 dark:hover:border-slate-500`;
+}
+
+function ShippingCardHeader({
+  title,
+  description,
+  selected,
+}: {
+  title: string;
+  description: string;
+  selected: boolean;
+}) {
+  return (
+    <div className="w-full min-w-0 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <span
+          className={`text-[13px] sm:text-sm uppercase tracking-wide leading-tight ${
+            selected
+              ? "font-bold text-[#0F172A]"
+              : "font-semibold text-slate-800 dark:text-slate-100"
+          }`}
+        >
+          {title}
+        </span>
+        <span
+          aria-hidden="true"
+          className={`w-4 h-4 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+            selected
+              ? "bg-[#0F172A] border-2 border-[#0F172A] text-white"
+              : "bg-transparent border-2 border-slate-500/75 dark:border-slate-400"
+          }`}
+        >
+          {selected && <Check size={10} strokeWidth={3} />}
+        </span>
+      </div>
+      <p
+        className={`text-[11.5px] leading-snug ${
+          selected
+            ? "font-medium text-slate-700"
+            : "font-normal text-slate-600 dark:text-slate-300"
+        }`}
+      >
+        {description}
+      </p>
+    </div>
+  );
 }
 
 /**
@@ -129,6 +183,33 @@ export default function ProductShippingEstimator({
     setPreferredShippingMode(mode);
   };
 
+  const handleRadioKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    currentMode: CustomerShippingMode
+  ) => {
+    if (visibleMethods.length < 2) return;
+    if (
+      e.key === "ArrowRight" ||
+      e.key === "ArrowDown" ||
+      e.key === "ArrowLeft" ||
+      e.key === "ArrowUp"
+    ) {
+      e.preventDefault();
+      const idx = visibleMethods.indexOf(currentMode);
+      const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+      const nextIdx = (idx + delta + visibleMethods.length) % visibleMethods.length;
+      const nextMode = visibleMethods[nextIdx];
+      handleSelectMode(nextMode);
+      const nextTestId =
+        nextMode === "door_to_door"
+          ? "pdp-shipping-mode-door-to-door"
+          : "pdp-shipping-mode-fob";
+      e.currentTarget.parentElement
+        ?.querySelector<HTMLButtonElement>(`[data-testid="${nextTestId}"]`)
+        ?.focus();
+    }
+  };
+
   const handleSelectCountry = (countryCode: string) => {
     const normalized = normalizeShippingCountryCode(countryCode) ?? "";
     setSelectedCountryCode(normalized);
@@ -156,6 +237,8 @@ export default function ProductShippingEstimator({
       ? resolvedDoorRate
       : null;
   const isDoorToDoor = effectiveSelectedMode !== "fob";
+  const isDoorSelected = effectiveSelectedMode === "door_to_door";
+  const isFobSelected = effectiveSelectedMode === "fob";
 
   const merchandiseSubtotal = Math.round((unitPrice * safeQty + Number.EPSILON) * 100) / 100;
   const activeRatePerPiece =
@@ -219,11 +302,13 @@ export default function ProductShippingEstimator({
         </h3>
       </div>
 
-      {/* Controls: Only Show Configured Available Methods + Searchable Destination Combobox */}
-      <div className="space-y-2.5">
+      {/* Controls: Prominent Method Selection Cards + Searchable Destination Combobox */}
+      <div className="space-y-3">
         {visibleMethods.length > 0 ? (
           <div
-            className={`grid ${visibleMethods.length > 1 ? "grid-cols-2" : "grid-cols-1"} gap-1.5 rounded-lg bg-secondary/60 p-1 border border-border/60`}
+            className={`grid ${
+              visibleMethods.length > 1 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"
+            } gap-2.5 items-stretch`}
             role="radiogroup"
             aria-label="Shipping Method"
           >
@@ -231,17 +316,40 @@ export default function ProductShippingEstimator({
               <button
                 type="button"
                 role="radio"
-                aria-checked={effectiveSelectedMode === "door_to_door"}
+                aria-checked={isDoorSelected}
+                aria-label="DOOR TO DOOR — Delivered to your destination by Aramex or UPS."
                 onClick={() => handleSelectMode("door_to_door")}
+                onKeyDown={(e) => handleRadioKeyDown(e, "door_to_door")}
                 data-testid="pdp-shipping-mode-door-to-door"
-                className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider transition-all min-w-0 ${
-                  effectiveSelectedMode === "door_to_door"
-                    ? "bg-background text-primary shadow-xs ring-1 ring-primary/30"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/40"
-                }`}
+                className={getShippingCardClasses(isDoorSelected)}
               >
-                <Truck size={13} className="shrink-0" aria-hidden="true" />
-                <span className="truncate">DOOR TO DOOR</span>
+                <ShippingCardHeader
+                  title="DOOR TO DOOR"
+                  description="Delivered to your destination by Aramex or UPS."
+                  selected={isDoorSelected}
+                />
+
+                <div
+                  className="mt-2.5 pt-1 flex items-center gap-3 flex-wrap"
+                  data-testid="pdp-door-to-door-carrier-logos"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brands/aramex.svg"
+                    alt="Aramex"
+                    width={79}
+                    height={13}
+                    className="h-3.5 w-auto max-w-full object-contain shrink-0 select-none"
+                  />
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brands/ups.svg"
+                    alt="UPS"
+                    width={52}
+                    height={62}
+                    className="h-[22px] w-auto max-w-full object-contain shrink-0 select-none"
+                  />
+                </div>
               </button>
             )}
 
@@ -249,17 +357,18 @@ export default function ProductShippingEstimator({
               <button
                 type="button"
                 role="radio"
-                aria-checked={effectiveSelectedMode === "fob"}
+                aria-checked={isFobSelected}
+                aria-label="FOB — International shipping arranged by buyer."
                 onClick={() => handleSelectMode("fob")}
+                onKeyDown={(e) => handleRadioKeyDown(e, "fob")}
                 data-testid="pdp-shipping-mode-fob"
-                className={`flex items-center justify-center gap-1.5 rounded-md px-2.5 py-2 text-[11px] font-bold uppercase tracking-wider transition-all min-w-0 ${
-                  effectiveSelectedMode === "fob"
-                    ? "bg-background text-primary shadow-xs ring-1 ring-primary/30"
-                    : "text-muted-foreground hover:text-foreground hover:bg-background/40"
-                }`}
+                className={getShippingCardClasses(isFobSelected)}
               >
-                <Ship size={13} className="shrink-0" aria-hidden="true" />
-                <span className="truncate">FOB</span>
+                <ShippingCardHeader
+                  title="FOB"
+                  description="International shipping arranged by buyer."
+                  selected={isFobSelected}
+                />
               </button>
             )}
           </div>
