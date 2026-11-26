@@ -59,6 +59,8 @@ export interface PaginatedProductsResult {
     total: number;
     from: number | null;
     to: number | null;
+    has_previous?: boolean;
+    prev_page?: number | null;
     has_more?: boolean;
     next_page?: number | null;
     counts?: {
@@ -978,6 +980,16 @@ export class ProductService {
                 total: Number(rawMeta.total ?? items.length),
                 from: rawMeta.from != null ? Number(rawMeta.from) : null,
                 to: rawMeta.to != null ? Number(rawMeta.to) : null,
+                has_previous:
+                  typeof rawMeta.has_previous === "boolean"
+                    ? rawMeta.has_previous
+                    : Number(rawMeta.current_page ?? 1) > 1,
+                prev_page:
+                  rawMeta.prev_page !== undefined
+                    ? (rawMeta.prev_page != null ? Number(rawMeta.prev_page) : null)
+                    : (Number(rawMeta.current_page ?? 1) > 1
+                        ? Number(rawMeta.current_page ?? 1) - 1
+                        : null),
                 has_more:
                   typeof rawMeta.has_more === "boolean"
                     ? rawMeta.has_more
@@ -1028,6 +1040,8 @@ export class ProductService {
         total: filtered.length,
         from: filtered.length > 0 ? start + 1 : null,
         to: filtered.length > 0 ? Math.min(start + perPage, filtered.length) : null,
+        has_previous: page > 1,
+        prev_page: page > 1 ? page - 1 : null,
         has_more: page < lastPage,
         next_page: page < lastPage ? page + 1 : null,
       },

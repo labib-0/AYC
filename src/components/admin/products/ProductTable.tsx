@@ -36,6 +36,7 @@ interface ProductTableProps {
   isFirstItem?: (globalIndex: number) => boolean;
   isLastItem?: (globalIndex: number) => boolean;
   getRowVisualClass?: (globalIndex: number) => string;
+  editReturnUrl?: string;
   pagination?: React.ReactNode;
 }
 
@@ -201,6 +202,7 @@ export default function ProductTable({
   isFirstItem,
   isLastItem,
   getRowVisualClass,
+  editReturnUrl,
   pagination,
 }: ProductTableProps) {
   const allSelected = products.length > 0 && products.every((p) => selectedIds.has(p.id));
@@ -373,7 +375,8 @@ export default function ProductTable({
                   }}
                   onChange={(e) => onSelectAll(e.target.checked)}
                   className="w-3.5 h-3.5 rounded border-border accent-foreground cursor-pointer align-middle"
-                  aria-label="Select all products"
+                  aria-label="Select all products on this page"
+                  title="Select all products on this page"
                 />
               </th>
               {PRODUCT_COLUMNS.slice(2).map((col) => (
@@ -428,6 +431,7 @@ export default function ProductTable({
                   onMarkSoldOut={onMarkSoldOut}
                   onViewOfferSheet={onViewOfferSheet}
                   onSort={onSortProduct}
+                  editReturnUrl={editReturnUrl}
                 />
               );
             })}

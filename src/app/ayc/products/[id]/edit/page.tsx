@@ -22,7 +22,22 @@ export default function EditProductPage({
   const [error, setError] = useState<string | null>(null);
 
   const isUnderAdminPath = pathname.startsWith("/ayc") || pathname.startsWith("/admin");
-  const backHref = isUnderAdminPath ? "/ayc/products" : "/products";
+  const defaultBackHref = isUnderAdminPath ? "/ayc/products" : "/products";
+  const [backHref, setBackHref] = useState<string>(defaultBackHref);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const returnTo = params.get("returnTo");
+    if (
+      returnTo &&
+      (returnTo.startsWith("/ayc/products") || returnTo.startsWith("/products"))
+    ) {
+      setBackHref(returnTo);
+    } else {
+      setBackHref(defaultBackHref);
+    }
+  }, [defaultBackHref]);
 
   useEffect(() => {
     async function load() {
@@ -120,6 +135,7 @@ export default function EditProductPage({
           key={`${product.id}-${version}`}
           initialData={product}
           mode="edit"
+          backHref={backHref}
           onSubmit={handleUpdate}
         />
       </div>

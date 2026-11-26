@@ -51,13 +51,13 @@ describe("Phase 1 & 2: Global Page-Size Options & Core Standards", () => {
 
 describe("Phase 3: Module-by-Module Integration of Page-Size Options [5, 10, 20, 50, 'all']", () => {
   const reorderableModules = [
-    { name: "Products", file: "src/app/ayc/products/page.tsx", usesLoadMore: true },
-    { name: "Categories", file: "src/app/ayc/categories/page.tsx", usesLoadMore: false },
-    { name: "Brands", file: "src/app/ayc/brands/page.tsx", usesLoadMore: false },
-    { name: "Homepage Ticker", file: "src/components/admin/homepage/HomepageTickerManager.tsx", usesLoadMore: false },
-    { name: "Homepage Featured Products", file: "src/components/admin/homepage/FeaturedProductManager.tsx", usesLoadMore: false },
-    { name: "Homepage Hot Sale Categories", file: "src/components/admin/homepage/HotSaleCategoryManager.tsx", usesLoadMore: false },
-    { name: "Homepage Shop By Brand", file: "src/components/admin/homepage/ShopByBrandManager.tsx", usesLoadMore: false },
+    { name: "Products", file: "src/app/ayc/products/page.tsx", isProducts: true },
+    { name: "Categories", file: "src/app/ayc/categories/page.tsx", isProducts: false },
+    { name: "Brands", file: "src/app/ayc/brands/page.tsx", isProducts: false },
+    { name: "Homepage Ticker", file: "src/components/admin/homepage/HomepageTickerManager.tsx", isProducts: false },
+    { name: "Homepage Featured Products", file: "src/components/admin/homepage/FeaturedProductManager.tsx", isProducts: false },
+    { name: "Homepage Hot Sale Categories", file: "src/components/admin/homepage/HotSaleCategoryManager.tsx", isProducts: false },
+    { name: "Homepage Shop By Brand", file: "src/components/admin/homepage/ShopByBrandManager.tsx", isProducts: false },
   ];
 
   for (const mod of reorderableModules) {
@@ -66,10 +66,10 @@ describe("Phase 3: Module-by-Module Integration of Page-Size Options [5, 10, 20,
       assert.ok(fs.existsSync(fullPath), `${mod.file} must exist`);
       const content = fs.readFileSync(fullPath, "utf-8");
       assert.ok(
-        mod.usesLoadMore
-          ? content.includes("ADMIN_PRODUCTS_PAGE_SIZE") && content.includes("onLoadMore")
+        mod.isProducts
+          ? content.includes("ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS") && content.includes("onPageChange") && content.includes("onPerPageChange")
           : content.includes("PAGE_SIZE_OPTIONS") || content.includes("AdminPageSize"),
-        `${mod.name} must integrate progressive Load More or PAGE_SIZE_OPTIONS`
+        `${mod.name} must integrate numbered pagination or PAGE_SIZE_OPTIONS`
       );
     });
   }

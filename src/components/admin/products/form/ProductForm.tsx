@@ -44,6 +44,7 @@ interface ProductFormProps {
   initialData?: Partial<B2BProductInput>;
   mode: "create" | "edit";
   resumeDraft?: boolean;
+  backHref?: string;
   onSubmit: (data: B2BProductInput) => Promise<B2BProductInput | null | void>;
 }
 
@@ -51,6 +52,7 @@ export default function ProductForm({
   initialData,
   mode,
   resumeDraft = false,
+  backHref: propBackHref,
   onSubmit,
 }: ProductFormProps) {
   const router = useRouter();
@@ -74,7 +76,7 @@ export default function ProductForm({
 
   // Navigation back link context
   const isUnderAdminPath = pathname.startsWith("/ayc") || pathname.startsWith("/admin");
-  const backHref = isUnderAdminPath ? "/ayc/products" : "/products";
+  const backHref = propBackHref || (isUnderAdminPath ? "/ayc/products" : "/products");
 
   // Reference Data State
   const [brands, setBrands] = useState<Array<{ id: string; name: string; logo_url?: string }>>([]);

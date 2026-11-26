@@ -59,6 +59,7 @@ interface ProductTableRowProps {
   isLast?: boolean;
   rowVisualClass?: string;
   initialMenuOpen?: boolean;
+  editReturnUrl?: string;
 }
 
 export default function ProductTableRow({
@@ -90,6 +91,7 @@ export default function ProductTableRow({
   isLast = false,
   rowVisualClass = "",
   initialMenuOpen = false,
+  editReturnUrl,
 }: ProductTableRowProps) {
   // Row sequence number in current filtered and paginated view
   const displaySerial =
@@ -305,9 +307,13 @@ export default function ProductTableRow({
   ) && !isFeaturedExpired;
 
   const isUnderAdminPath = Boolean(pathname?.startsWith("/ayc") || pathname?.startsWith("/admin"));
-  const editHref = product.id === "draft_local_new"
+  const baseEditHref = product.id === "draft_local_new"
     ? (isUnderAdminPath ? "/ayc/products/new?resume=true" : "/products/new?resume=true")
     : (isUnderAdminPath ? `/ayc/products/${product.id}/edit` : `/products/${product.id}/edit`);
+  const editHref =
+    product.id !== "draft_local_new" && editReturnUrl
+      ? `${baseEditHref}?returnTo=${encodeURIComponent(editReturnUrl)}`
+      : baseEditHref;
   const storefrontHref = getProductCanonicalUrl(product);
 
   return (

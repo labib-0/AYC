@@ -62,8 +62,87 @@ import {
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { AdminPageGate } from "@/components/admin/auth/AdminPageGate";
 import { PermissionGate } from "@/components/admin/auth/PermissionGate";
-import { ADMIN_PRODUCTS_PAGE_SIZE } from "@/types/admin-listing";
+import {
+  AdminPageSize,
+  ADMIN_PRODUCTS_PAGE_SIZE,
+  ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS,
+  calculatePaginationRange,
+} from "@/types/admin-listing";
 import { useTableReorder, TableReorderBanner } from "@/components/admin/ordered-list";
+
+function parseProductsPageSize(raw: string | null): number {
+  const parsed = raw ? Number(raw) : NaN;
+  return (ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS as readonly number[]).includes(parsed)
+    ? parsed
+    : ADMIN_PRODUCTS_PAGE_SIZE;
+}
+
+function parseProductsPageNumber(raw: string | null): number {
+  const parsed = raw ? parseInt(raw, 10) : NaN;
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+}
+
+function parseProductsUrlState(params: { get(name: string): string | null }): {
+  page: number;
+  perPage: number;
+  filters: ProductFilters;
+} {
+  const statusParam = params.get("status");
+  const status =
+    statusParam === "draft" || statusParam === "published" || statusParam === "featured"
+      ? statusParam
+      : "all";
+
+  const tabParam = params.get("tab");
+  const availParam = params.get("availability");
+  const stockControlParam = params.get("stock_control");
+  const availability =
+    tabParam === "stock-control" || availParam === "low_stock" || stockControlParam === "true"
+      ? "low_stock"
+      : availParam || "all";
+
+  return {
+    page: parseProductsPageNumber(params.get("page")),
+    perPage: parseProductsPageSize(params.get("per_page")),
+    filters: {
+      search: params.get("search") || "",
+      brand: params.get("brand") || "all",
+      audience: params.get("audience") || "all",
+      status,
+      category: params.get("category") || "all",
+      designType: params.get("design_type") || "all",
+      purchasePriceStatus: params.get("purchase_price_status") || "all",
+      availability,
+      sort: params.get("sort") || "manual",
+    },
+  };
+}
+
+function buildProductsUrlQuery(
+  page: number,
+  perPage: number,
+  filters: ProductFilters
+): string {
+  const params = new URLSearchParams();
+  if (page > 1 || perPage !== ADMIN_PRODUCTS_PAGE_SIZE) {
+    params.set("page", String(page));
+    params.set("per_page", String(perPage));
+  }
+  if (filters.search.trim()) params.set("search", filters.search.trim());
+  if (filters.brand !== "all") params.set("brand", filters.brand);
+  if (filters.audience !== "all") params.set("audience", filters.audience);
+  if (filters.status && filters.status !== "all") params.set("status", filters.status);
+  if (filters.category !== "all") params.set("category", filters.category);
+  if (filters.designType !== "all") params.set("design_type", filters.designType);
+  if (filters.purchasePriceStatus !== "all") {
+    params.set("purchase_price_status", filters.purchasePriceStatus);
+  }
+  if (filters.availability && filters.availability !== "all") {
+    params.set("availability", filters.availability);
+  }
+  if (filters.sort && filters.sort !== "manual") params.set("sort", filters.sort);
+  return params.toString();
+}
 
 function mapProductToInventoryRecord(product: B2BProductInput): InventoryRecord {
   const parsedId =
@@ -106,36 +185,16 @@ function AdminProductsContent() {
   const canPublish = isSuperAdmin || can("product.publish");
   const canDeleteOrRestore = isSuperAdmin || can("product.delete") || can("product.restore");
 
-  // Read initial status filter from URL if present
-  const initialStatusParam = searchParams.get("status");
-  const initialStatus =
-    initialStatusParam === "draft" || initialStatusParam === "published"
-      ? initialStatusParam
-      : "all";
+  const initialUrlState = useMemo(() => parseProductsUrlState(searchParams), [searchParams]);
 
-  // Initial availability parameter from URL or redirect
-  const tabParam = searchParams.get("tab");
-  const availParam = searchParams.get("availability");
-  const stockControlParam = searchParams.get("stock_control");
-  const initialAvailability =
-    tabParam === "stock-control" || availParam === "low_stock" || stockControlParam === "true"
-      ? "low_stock"
-      : (availParam || "all");
-
-  // ── Data State (10-per-page Progressive Load More) ──
+  // ── Data State (Server-side Numbered Pagination, default 10 products/page) ──
   const [products, setProducts] = useState<B2BProductInput[]>([]);
-  const productsRef = useRef<B2BProductInput[]>([]);
-  useEffect(() => {
-    productsRef.current = products;
-  }, [products]);
   const [filteredTotal, setFilteredTotal] = useState<number>(0);
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState<number>(initialUrlState.page);
+  const [perPage, setPerPage] = useState<number>(initialUrlState.perPage);
+  const [totalPages, setTotalPages] = useState<number>(1);
   const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
-  const isLoadingMoreRef = useRef<boolean>(false);
 
   // ── Global Authoritative Catalog Metrics ──
   const [metricsLoading, setMetricsLoading] = useState(true);
@@ -150,36 +209,64 @@ function AdminProductsContent() {
   });
 
   // ── Filter State ──
-  const [filters, setFilters] = useState<ProductFilters>({
-    search: "",
-    brand: "all",
-    audience: "all",
-    status: initialStatus,
-    category: "all",
-    designType: "all",
-    purchasePriceStatus: "all",
-    availability: initialAvailability,
-    sort: "manual",
-  });
+  const [filters, setFilters] = useState<ProductFilters>(initialUrlState.filters);
 
-  // ── Sync URL with Status & Availability Filter ──
+  // ── Selection & Pinning State ──
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [pinningIds, setPinningIds] = useState<Set<string>>(new Set());
+
+  // History synchronization flags
+  const isInitialUrlMountRef = useRef(true);
+  const skipNextUrlSyncRef = useRef(false);
+  const pushNextUrlChangeRef = useRef(false);
+
+  const currentListQuery = useMemo(
+    () => buildProductsUrlQuery(currentPage, perPage, filters),
+    [currentPage, perPage, filters]
+  );
+  const currentListUrl = useMemo(
+    () => `${pathname}${currentListQuery ? `?${currentListQuery}` : ""}`,
+    [pathname, currentListQuery]
+  );
+
+  // ── Sync URL Query String (page, per_page, active filters) ──
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const currentParams = new URLSearchParams(window.location.search);
-    if (filters.status && filters.status !== "all") {
-      currentParams.set("status", filters.status);
-    } else {
-      currentParams.delete("status");
+    if (isInitialUrlMountRef.current) {
+      isInitialUrlMountRef.current = false;
+      return;
     }
-    if (filters.availability && filters.availability !== "all") {
-      currentParams.set("availability", filters.availability);
-    } else {
-      currentParams.delete("availability");
+    if (skipNextUrlSyncRef.current) {
+      skipNextUrlSyncRef.current = false;
+      return;
     }
-    const queryString = currentParams.toString();
-    const targetUrl = `${pathname}${queryString ? `?${queryString}` : ""}`;
-    window.history.replaceState(null, "", targetUrl);
-  }, [filters.status, filters.availability, pathname]);
+
+    const currentQuery = window.location.search.replace(/^\?/, "");
+    if (currentQuery !== currentListQuery) {
+      if (pushNextUrlChangeRef.current) {
+        window.history.pushState(null, "", currentListUrl);
+      } else {
+        window.history.replaceState(null, "", currentListUrl);
+      }
+    }
+    pushNextUrlChangeRef.current = false;
+  }, [currentListQuery, currentListUrl]);
+
+  // Restore page, page size, and filters on Browser Back/Forward
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePopState = () => {
+      const nextState = parseProductsUrlState(new URLSearchParams(window.location.search));
+      skipNextUrlSyncRef.current = true;
+      pushNextUrlChangeRef.current = false;
+      setCurrentPage(nextState.page);
+      setPerPage(nextState.perPage);
+      setFilters(nextState.filters);
+      setSelectedIds(new Set());
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   // Handle URL redirect query params from former /ayc/inventory
   useEffect(() => {
@@ -188,12 +275,9 @@ function AdminProductsContent() {
     const currentStockControl = searchParams.get("stock_control");
     if (currentTab === "stock-control" || currentAvail === "low_stock" || currentStockControl === "true") {
       setFilters((prev) => ({ ...prev, availability: "low_stock" }));
+      setCurrentPage(1);
     }
   }, [searchParams]);
-
-  // ── Selection & Pinning State ──
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [pinningIds, setPinningIds] = useState<Set<string>>(new Set());
 
   // ── Modals ──
   const [deleteTarget, setDeleteTarget] = useState<B2BProductInput | null>(null);
@@ -241,10 +325,6 @@ function AdminProductsContent() {
   // ── Search Request In-Flight Management (Protects against stale overwrites) ──
   const searchRequestIdRef = useRef<number>(0);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const currentPageRef = useRef<number>(1);
-  useEffect(() => {
-    currentPageRef.current = currentPage;
-  }, [currentPage]);
 
   // ── Helpers ──
   const addToast = useCallback((type: "success" | "error", message: string) => {
@@ -313,7 +393,7 @@ function AdminProductsContent() {
     Boolean(filters.sort && filters.sort !== "manual");
 
   const buildQueryParams = useCallback(
-    (page: number, perPageCount: number = ADMIN_PRODUCTS_PAGE_SIZE): ProductQueryParams => ({
+    (page: number = currentPage, perPageCount: number = perPage): ProductQueryParams => ({
       isAdmin: true,
       page,
       per_page: perPageCount,
@@ -329,7 +409,7 @@ function AdminProductsContent() {
       availability:
         filters.availability && filters.availability !== "all" ? (filters.availability as any) : undefined,
     }),
-    [filters]
+    [filters, currentPage, perPage]
   );
 
   const syncMetricsFromResponseCounts = useCallback(
@@ -360,8 +440,8 @@ function AdminProductsContent() {
     []
   );
 
-  // ── Initial / Filtered Page 1 Load (Strictly first 10 products) ──
-  const loadInitialProducts = useCallback(async () => {
+  // ── Load Authoritative Paginated Products Page (10 per page default) ──
+  const loadProducts = useCallback(async () => {
     const currentRequestId = ++searchRequestIdRef.current;
 
     if (abortControllerRef.current) {
@@ -369,16 +449,13 @@ function AdminProductsContent() {
     }
     const abortController = new AbortController();
     abortControllerRef.current = abortController;
-    isLoadingMoreRef.current = false;
 
     setLoading(true);
-    setLoadingMore(false);
     setError(null);
-    setLoadMoreError(null);
 
     try {
       const res = await getProductsPaginated(
-        buildQueryParams(1, ADMIN_PRODUCTS_PAGE_SIZE),
+        buildQueryParams(currentPage, perPage),
         abortController.signal
       );
 
@@ -397,15 +474,23 @@ function AdminProductsContent() {
       }
 
       const total = Number(res.meta.total ?? deduplicated.length);
-      const serverHasMore =
-        typeof res.meta.has_more === "boolean"
-          ? res.meta.has_more
-          : deduplicated.length < total;
+      const serverLastPage = Math.max(
+        1,
+        Number(res.meta.last_page ?? Math.ceil(total / Math.max(1, perPage)))
+      );
+
+      // If current page became out of range after deletion or filter narrowing, clamp safely
+      if (deduplicated.length === 0 && currentPage > 1 && total > 0 && serverLastPage < currentPage) {
+        setFilteredTotal(total);
+        setTotalPages(serverLastPage);
+        syncMetricsFromResponseCounts(res.meta.counts);
+        setCurrentPage(serverLastPage);
+        return;
+      }
 
       setProducts(deduplicated);
-      setCurrentPage(1);
       setFilteredTotal(total);
-      setHasMore(serverHasMore);
+      setTotalPages(serverLastPage);
       syncMetricsFromResponseCounts(res.meta.counts);
     } catch (err: unknown) {
       if ((err as any)?.name === "AbortError" || abortController.signal.aborted) {
@@ -419,127 +504,54 @@ function AdminProductsContent() {
         setLoading(false);
       }
     }
-  }, [buildQueryParams, syncMetricsFromResponseCounts]);
-
-  // ── Progressive Load More (Appends next 10 products without duplicates or resets) ──
-  const handleLoadMore = useCallback(async () => {
-    if (isLoadingMoreRef.current || loading || !hasMore) {
-      return;
-    }
-
-    const requestSnapshotId = searchRequestIdRef.current;
-    const nextPage = currentPageRef.current + 1;
-    isLoadingMoreRef.current = true;
-    setLoadingMore(true);
-    setLoadMoreError(null);
-
-    try {
-      const res = await getProductsPaginated(
-        buildQueryParams(nextPage, ADMIN_PRODUCTS_PAGE_SIZE),
-        abortControllerRef.current?.signal
-      );
-
-      if (requestSnapshotId !== searchRequestIdRef.current) {
-        return;
-      }
-
-      let updatedCount = productsRef.current.length;
-      setProducts((prev) => {
-        const seenIds = new Set<string>(prev.map((item) => String(item.id || item.productId)));
-        const merged = [...prev];
-        for (const item of res.data) {
-          const key = String(item.id || item.productId);
-          if (!seenIds.has(key)) {
-            seenIds.add(key);
-            merged.push(item);
-          }
-        }
-        updatedCount = merged.length;
-        return merged;
-      });
-
-      const total = Number(res.meta.total ?? updatedCount);
-      const serverHasMore =
-        typeof res.meta.has_more === "boolean"
-          ? res.meta.has_more
-          : updatedCount < total;
-
-      setCurrentPage(nextPage);
-      setFilteredTotal(total);
-      setHasMore(serverHasMore && res.data.length > 0);
-      syncMetricsFromResponseCounts(res.meta.counts);
-    } catch (err: unknown) {
-      if ((err as any)?.name === "AbortError") {
-        return;
-      }
-      if (requestSnapshotId === searchRequestIdRef.current) {
-        setLoadMoreError(err instanceof Error ? err.message : "Failed to load more products.");
-      }
-    } finally {
-      isLoadingMoreRef.current = false;
-      setLoadingMore(false);
-    }
-  }, [loading, hasMore, buildQueryParams, syncMetricsFromResponseCounts]);
-
-  // ── Reload Currently Expanded Window After In-Place Mutations ──
-  const reloadLoadedProducts = useCallback(async () => {
-    const requestId = ++searchRequestIdRef.current;
-    const pagesLoaded = Math.max(1, currentPageRef.current);
-    const windowSize = pagesLoaded * ADMIN_PRODUCTS_PAGE_SIZE;
-
-    try {
-      let fetched: B2BProductInput[] = [];
-      let latestMeta: any = null;
-
-      if (windowSize <= 100) {
-        const res = await getProductsPaginated(buildQueryParams(1, windowSize));
-        if (requestId !== searchRequestIdRef.current) return;
-        fetched = res.data;
-        latestMeta = res.meta;
-      } else {
-        for (let p = 1; p <= pagesLoaded; p++) {
-          const res = await getProductsPaginated(buildQueryParams(p, ADMIN_PRODUCTS_PAGE_SIZE));
-          if (requestId !== searchRequestIdRef.current) return;
-          fetched.push(...res.data);
-          latestMeta = res.meta;
-          if (!res.meta.has_more || res.data.length === 0) break;
-        }
-      }
-
-      const seenIds = new Set<string>();
-      const deduplicated: B2BProductInput[] = [];
-      for (const item of fetched) {
-        const key = String(item.id || item.productId);
-        if (!seenIds.has(key)) {
-          seenIds.add(key);
-          deduplicated.push(item);
-        }
-      }
-
-      const total = Number(latestMeta?.total ?? deduplicated.length);
-      const effectivePages = Math.max(1, Math.ceil(deduplicated.length / ADMIN_PRODUCTS_PAGE_SIZE));
-
-      setProducts(deduplicated);
-      setCurrentPage(effectivePages);
-      setFilteredTotal(total);
-      setHasMore(deduplicated.length < total);
-      syncMetricsFromResponseCounts(latestMeta?.counts);
-    } catch {
-      // Preserve visible state on background refresh failure
-    }
-  }, [buildQueryParams, syncMetricsFromResponseCounts]);
+  }, [buildQueryParams, currentPage, perPage, syncMetricsFromResponseCounts]);
 
   useEffect(() => {
-    loadInitialProducts();
-  }, [loadInitialProducts]);
+    loadProducts();
+  }, [loadProducts]);
 
-  // Clear selection on filter change
+  // Scope selection to active page/filter view so bulk actions never target hidden rows
   useEffect(() => {
     setSelectedIds(new Set());
-  }, [filters]);
+  }, [filters, currentPage, perPage]);
+
+  const handleFiltersChange = useCallback(
+    (next: ProductFilters | ((prev: ProductFilters) => ProductFilters)) => {
+      pushNextUrlChangeRef.current = false;
+      setFilters((prev) => (typeof next === "function" ? next(prev) : next));
+      setCurrentPage(1);
+      setSelectedIds(new Set());
+    },
+    []
+  );
+
+  const handlePageChange = useCallback(
+    (nextPage: number) => {
+      const targetPage = Math.max(1, Math.min(nextPage, Math.max(1, totalPages)));
+      if (targetPage === currentPage) return;
+      pushNextUrlChangeRef.current = true;
+      setCurrentPage(targetPage);
+      setSelectedIds(new Set());
+    },
+    [currentPage, totalPages]
+  );
+
+  const handlePerPageChange = useCallback(
+    (nextSize: AdminPageSize) => {
+      const normalized = parseProductsPageSize(String(nextSize));
+      if (normalized === perPage && currentPage === 1) return;
+      pushNextUrlChangeRef.current = true;
+      setPerPage(normalized);
+      setCurrentPage(1);
+      setSelectedIds(new Set());
+    },
+    [perPage, currentPage]
+  );
 
   const totalProducts = filteredTotal;
   const displayedCount = products.length;
+  const pageStartIndex = (currentPage - 1) * perPage;
+  const paginationRange = calculatePaginationRange(currentPage, perPage, totalProducts);
 
   // ── KPI Disambiguation ──
   // Identifies whether a KPI card is driving the primary filter AND whether
@@ -586,7 +598,7 @@ function AdminProductsContent() {
   const pinnedLoadedCount = useMemo(() => products.filter(isProductPinned).length, [products]);
   const effectivePinnedCount = globalPinnedCount ?? pinnedLoadedCount;
 
-  // Persistent Reordering Hook (operates across currently loaded sequence)
+  // Persistent Reordering Hook (operates within current page window with global sort_order offsets)
   const reorder = useTableReorder<B2BProductInput>({
     items: products,
     onItemsChange: (newItems) => {
@@ -594,11 +606,11 @@ function AdminProductsContent() {
       const nonPinned = newItems.filter((p) => !isProductPinned(p));
       const updated = [...pinned, ...nonPinned].map((item, idx) => ({
         ...item,
-        sort_order: idx + 1,
-        sortOrder: idx + 1,
-        catalogPosition: idx + 1,
-        catalog_position: idx + 1,
-        position: idx + 1,
+        sort_order: pageStartIndex + idx + 1,
+        sortOrder: pageStartIndex + idx + 1,
+        catalogPosition: pageStartIndex + idx + 1,
+        catalog_position: pageStartIndex + idx + 1,
+        position: pageStartIndex + idx + 1,
       }));
       setProducts(updated);
     },
@@ -614,7 +626,7 @@ function AdminProductsContent() {
       const nonPinned = newItems.filter((p) => !isProductPinned(p));
       const safeSequence = [...pinned, ...nonPinned];
       await reorderProducts(
-        safeSequence.map((p, idx) => ({ id: p.id, sort_order: idx + 1 }))
+        safeSequence.map((p, idx) => ({ id: p.id, sort_order: pageStartIndex + idx + 1 }))
       );
       if (typeof window !== "undefined") {
         homepageService.invalidateStorefrontCache();
@@ -622,57 +634,61 @@ function AdminProductsContent() {
       }
       return safeSequence.map((item, idx) => ({
         ...item,
-        sort_order: idx + 1,
-        sortOrder: idx + 1,
-        catalogPosition: idx + 1,
-        catalog_position: idx + 1,
-        position: idx + 1,
+        sort_order: pageStartIndex + idx + 1,
+        sortOrder: pageStartIndex + idx + 1,
+        catalogPosition: pageStartIndex + idx + 1,
+        catalog_position: pageStartIndex + idx + 1,
+        position: pageStartIndex + idx + 1,
       }));
     },
     showToast: (message, type) => addToast(type, message),
   });
 
-  // Guarded group boundary controls
+  // Guarded group boundary controls within current page
   const customIsFirstItem = useCallback(
-    (globalIdx: number) => {
-      // First item of non-pinned group cannot move up into pinned group
-      if (pinnedLoadedCount > 0 && globalIdx === pinnedLoadedCount) {
+    (localIdx: number) => {
+      if (localIdx <= 0) return true;
+      const currentItem = products[localIdx];
+      const prevItem = products[localIdx - 1];
+      if (currentItem && prevItem && !isProductPinned(currentItem) && isProductPinned(prevItem)) {
         return true;
       }
-      return globalIdx === 0;
+      return false;
     },
-    [pinnedLoadedCount]
+    [products]
   );
 
   const customIsLastItem = useCallback(
-    (globalIdx: number) => {
-      // Last item of pinned group cannot move down into non-pinned group
-      if (pinnedLoadedCount > 0 && globalIdx === pinnedLoadedCount - 1) {
+    (localIdx: number) => {
+      if (localIdx >= products.length - 1) return true;
+      const currentItem = products[localIdx];
+      const nextItem = products[localIdx + 1];
+      if (currentItem && nextItem && isProductPinned(currentItem) && !isProductPinned(nextItem)) {
         return true;
       }
-      return globalIdx === products.length - 1;
+      return false;
     },
-    [pinnedLoadedCount, products.length]
+    [products]
   );
 
   const handleMoveUp = useCallback(
-    async (globalIdx: number) => {
-      if (pinnedLoadedCount > 0 && globalIdx === pinnedLoadedCount) {
+    async (localIdx: number) => {
+      if (customIsFirstItem(localIdx)) {
         return;
       }
-      await reorder.moveUp(globalIdx);
+      await reorder.moveUp(localIdx);
     },
-    [pinnedLoadedCount, reorder]
+    [customIsFirstItem, reorder]
   );
 
   const handleMoveDown = useCallback(
-    async (globalIdx: number) => {
-      if (pinnedLoadedCount > 0 && globalIdx === pinnedLoadedCount - 1) {
+    async (localIdx: number) => {
+      if (customIsLastItem(localIdx)) {
         return;
       }
-      await reorder.moveDown(globalIdx);
+      await reorder.moveDown(localIdx);
     },
-    [pinnedLoadedCount, reorder]
+    [customIsLastItem, reorder]
   );
 
   // ── Product Position Calculation ──
@@ -687,9 +703,9 @@ function AdminProductsContent() {
       }
       const so = product.sort_order ?? product.sortOrder;
       if (typeof so === "number" && so > 0) return so;
-      return localIndex + 1;
+      return pageStartIndex + localIndex + 1;
     },
-    []
+    [pageStartIndex]
   );
 
   const catalogTotal = useMemo(() => {
@@ -723,18 +739,18 @@ function AdminProductsContent() {
     async (product: B2BProductInput, newPos: number) => {
       await moveProductToPosition(product.id, newPos);
       addToast("success", `Product "${product.name || product.productId}" moved to position ${newPos} successfully.`);
-      await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+      await Promise.all([loadProducts(), loadGlobalMetrics()]);
       if (typeof window !== "undefined") {
         homepageService.invalidateStorefrontCache();
         window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
       }
     },
-    [addToast, reloadLoadedProducts, loadGlobalMetrics]
+    [addToast, loadProducts, loadGlobalMetrics]
   );
 
   // ── Status Filter Click from Summary Cards ──
   const handleStatusFilterClick = (targetStatus: "all" | "published" | "draft" | "featured") => {
-    setFilters((prev) => ({
+    handleFiltersChange((prev) => ({
       ...prev,
       status: targetStatus,
       ...(targetStatus === "all" ? { availability: "all", purchasePriceStatus: "all" } : {}),
@@ -787,7 +803,7 @@ function AdminProductsContent() {
         homepageService.invalidateStorefrontCache();
         window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
       }
-      Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]).catch(() => {});
+      Promise.all([loadProducts(), loadGlobalMetrics()]).catch(() => {});
     } catch (err: any) {
       // Restore previous state on failure
       setProducts(previousProducts);
@@ -825,7 +841,7 @@ function AdminProductsContent() {
     try {
       await togglePublishStatus(product.id, newStatus);
       addToast("success", `Product ${newStatus === "published" ? "published" : "unpublished"}.`);
-      await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+      await Promise.all([loadProducts(), loadGlobalMetrics()]);
     } catch (err: any) {
       const msg =
         err?.data?.message ||
@@ -843,7 +859,7 @@ function AdminProductsContent() {
         "success",
         `Product is now ${!isHidden ? "hidden from" : "visible on"} storefront.`
       );
-      await reloadLoadedProducts();
+      await loadProducts();
     } catch {
       addToast("error", "Failed to update storefront visibility.");
     }
@@ -869,7 +885,7 @@ function AdminProductsContent() {
           next.delete(deleteTarget.id);
           return next;
         });
-        await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+        await Promise.all([loadProducts(), loadGlobalMetrics()]);
         return;
       }
 
@@ -882,7 +898,7 @@ function AdminProductsContent() {
         next.delete(deleteTarget.id);
         return next;
       });
-      await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+      await Promise.all([loadProducts(), loadGlobalMetrics()]);
     } catch (err: any) {
       const msg =
         err?.data?.message ||
@@ -901,7 +917,7 @@ function AdminProductsContent() {
       await markProductSoldOut(soldOutTarget.id, reason);
       addToast("success", `"${soldOutTarget.name}" has been marked as sold out.`);
       setSoldOutTarget(null);
-      await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+      await Promise.all([loadProducts(), loadGlobalMetrics()]);
     } catch (err: any) {
       const msg =
         err?.data?.message ||
@@ -939,7 +955,7 @@ function AdminProductsContent() {
       addToast("error", err?.data?.message || err?.message || "Failed to publish selected products.");
     }
     setSelectedIds(new Set());
-    await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+    await Promise.all([loadProducts(), loadGlobalMetrics()]);
   };
 
   const handleBulkUnpublish = async () => {
@@ -958,7 +974,7 @@ function AdminProductsContent() {
       `${successCount} product${successCount !== 1 ? "s" : ""} unpublished.`
     );
     setSelectedIds(new Set());
-    await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+    await Promise.all([loadProducts(), loadGlobalMetrics()]);
   };
 
   const handleBulkOfferSheet = async () => {
@@ -1113,6 +1129,7 @@ function AdminProductsContent() {
   };
 
   const handleClearFilters = () => {
+    pushNextUrlChangeRef.current = false;
     setFilters({
       search: "",
       brand: "all",
@@ -1136,7 +1153,7 @@ function AdminProductsContent() {
   const inventoryRecords: InventoryRecord[] = products.map(mapProductToInventoryRecord);
 
   const handleToggleLowStockFilter = () => {
-    setFilters((prev) => ({
+    handleFiltersChange((prev) => ({
       ...prev,
       availability: prev.availability === "low_stock" ? "all" : "low_stock",
       ...(prev.availability !== "low_stock" ? { status: "all", purchasePriceStatus: "all" } : {}),
@@ -1155,7 +1172,7 @@ function AdminProductsContent() {
 
   const handleMutationSuccess = (message: string) => {
     addToast("success", message);
-    Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+    Promise.all([loadProducts(), loadGlobalMetrics()]);
   };
 
   const handleOpenBulkAdjust = () => {
@@ -1224,7 +1241,7 @@ function AdminProductsContent() {
       );
       setIsBulkAdjustOpen(false);
       setSelectedIds(new Set());
-      await Promise.all([reloadLoadedProducts(), loadGlobalMetrics()]);
+      await Promise.all([loadProducts(), loadGlobalMetrics()]);
     } catch (err: unknown) {
       setBulkError(
         (err as Error)?.message ||
@@ -1303,7 +1320,7 @@ function AdminProductsContent() {
         onLowStockClick={handleToggleLowStockFilter}
         isLowStockActive={filters.availability === "low_stock"}
         onPurchasePricePendingClick={() =>
-          setFilters((f) => ({
+          handleFiltersChange((f) => ({
             ...f,
             purchasePriceStatus: f.purchasePriceStatus === "pending" ? "all" : "pending",
             ...(f.purchasePriceStatus !== "pending" ? { status: "all", availability: "all" } : {}),
@@ -1345,7 +1362,7 @@ function AdminProductsContent() {
       {/* Search & Filters */}
       <ProductSearchFilters
         filters={filters}
-        onFilterChange={setFilters}
+        onFilterChange={handleFiltersChange}
         brands={brandsList}
         categories={categoriesList}
       />
@@ -1368,10 +1385,10 @@ function AdminProductsContent() {
         hideDisabledBanner={true}
         onClearFilters={handleClearFilters}
         isReady={isReorderEligible}
-        readyMessage={`Showing ${displayedCount} of ${totalProducts} products in manual sequence. Drag handles, Move Up / Down, and Sort are enabled.`}
+        readyMessage={`Showing ${paginationRange.from}–${paginationRange.to} of ${totalProducts} products in manual sequence. Drag handles, Move Up / Down, and Sort are enabled.`}
       />
 
-      {/* Product Table with integrated Progressive Load More footer */}
+      {/* Product Table with integrated Numbered Pagination footer */}
       <ProductTable
         products={products}
         loading={loading}
@@ -1390,30 +1407,45 @@ function AdminProductsContent() {
         onViewOfferSheet={handleViewOfferSheet}
         getProductPosition={getProductPosition}
         onSortProduct={handleOpenSortModal}
-        onRetry={loadInitialProducts}
+        onRetry={loadProducts}
         onClearFilters={handleClearFilters}
         hasActiveFilters={hasActiveFilters}
-        startIndex={0}
+        startIndex={pageStartIndex}
+        editReturnUrl={currentListUrl}
         showReorderControls={isReorderEligible}
         isReorderDisabled={!isReorderEligible}
         disabledReason={reorder.disabledReason}
-        onPointerDown={isReorderEligible ? reorder.handlePointerDown : undefined}
-        onMoveUp={isReorderEligible ? handleMoveUp : undefined}
-        onMoveDown={isReorderEligible ? handleMoveDown : undefined}
-        isFirstItem={customIsFirstItem}
-        isLastItem={customIsLastItem}
-        getRowVisualClass={isReorderEligible ? reorder.getRowVisualClass : undefined}
+        onPointerDown={
+          isReorderEligible
+            ? (e, _globalIdx, localIdx) => reorder.handlePointerDown(e, localIdx, localIdx)
+            : undefined
+        }
+        onMoveUp={
+          isReorderEligible
+            ? (globalIdx) => handleMoveUp(globalIdx - pageStartIndex)
+            : undefined
+        }
+        onMoveDown={
+          isReorderEligible
+            ? (globalIdx) => handleMoveDown(globalIdx - pageStartIndex)
+            : undefined
+        }
+        isFirstItem={(globalIdx) => customIsFirstItem(globalIdx - pageStartIndex)}
+        isLastItem={(globalIdx) => customIsLastItem(globalIdx - pageStartIndex)}
+        getRowVisualClass={
+          isReorderEligible
+            ? (globalIdx) => reorder.getRowVisualClass(globalIdx - pageStartIndex)
+            : undefined
+        }
         pagination={
           !loading && !error && products.length > 0 ? (
             <ProductPagination
-              loadedCount={products.length}
+              currentPage={currentPage}
+              totalPages={totalPages}
               totalItems={filteredTotal}
-              hasMore={hasMore}
-              loadingMore={loadingMore}
-              loadMoreError={loadMoreError}
-              onLoadMore={handleLoadMore}
-              onRetryLoadMore={handleLoadMore}
-              pageSize={ADMIN_PRODUCTS_PAGE_SIZE}
+              perPage={perPage}
+              onPageChange={handlePageChange}
+              onPerPageChange={handlePerPageChange}
             />
           ) : undefined
         }
@@ -1434,7 +1466,7 @@ function AdminProductsContent() {
         onClose={() => setIsTrashModalOpen(false)}
         onProductRestored={(prodName) => {
           addToast("success", `Product "${prodName}" restored successfully.`);
-          reloadLoadedProducts();
+          loadProducts();
           loadGlobalMetrics();
         }}
         onError={(msg) => addToast("error", msg)}
