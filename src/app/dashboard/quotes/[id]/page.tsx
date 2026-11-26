@@ -602,7 +602,11 @@ export default function CustomerQuotationDetailPage({ params }: Props) {
 
         <div className="max-w-md ml-auto space-y-2 text-xs">
           <div className="flex justify-between text-slate-600 dark:text-slate-400">
-            <span>FOB Products Subtotal</span>
+            <span>
+              {!quotation.incoterm || quotation.incoterm.toUpperCase() === "FOB"
+                ? "FOB Products Subtotal"
+                : "Products Subtotal"}
+            </span>
             <span className="font-semibold text-slate-900 dark:text-white">
               {formatUSD(quotation.subtotal)}
             </span>

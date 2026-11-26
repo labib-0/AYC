@@ -1582,7 +1582,11 @@ export default function CustomerOrderDetailPage({ params }: Props) {
 
             <div className="space-y-2.5 text-xs">
               <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
-                <span>FOB Products Subtotal</span>
+                <span>
+                  {order.shipping_delivery_mode === "fob"
+                    ? "FOB Products Subtotal"
+                    : "Products Subtotal"}
+                </span>
                 <span className="font-semibold font-mono text-slate-900 dark:text-white">
                   {formatUSD(order.subtotal)}
                 </span>

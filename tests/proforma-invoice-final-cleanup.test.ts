@@ -31,11 +31,13 @@ function runProformaInvoiceFinalCleanupAudit() {
   // File paths
   const bladePath = path.join(cwd, "backend/resources/views/pdf/proforma-invoice.blade.php");
   const piServicePath = path.join(cwd, "backend/app/Services/Documents/ProformaInvoiceService.php");
+  const weightShippingPath = path.join(cwd, "backend/app/Services/Shipping/WeightBasedShippingService.php");
   const artifactServicePath = path.join(cwd, "backend/app/Services/Documents/CommercialPdfArtifactService.php");
   const pdfGeneratorPath = path.join(cwd, "src/lib/pdf-generator.ts");
 
   const bladeCode = fs.readFileSync(bladePath, "utf-8");
   const piServiceCode = fs.readFileSync(piServicePath, "utf-8");
+  const weightShippingCode = fs.readFileSync(weightShippingPath, "utf-8");
   const artifactServiceCode = fs.readFileSync(artifactServicePath, "utf-8");
   const pdfGeneratorCode = fs.readFileSync(pdfGeneratorPath, "utf-8");
 
@@ -49,8 +51,9 @@ function runProformaInvoiceFinalCleanupAudit() {
   const expectedTotalCbm = Number((line1Cbm + line2Cbm + line3Cbm).toFixed(4));
   const piServiceAggregatesCbm =
     piServiceCode.includes("calculateShipmentTotals(Order $order)") &&
-    piServiceCode.includes("$lineCbm = $lineCartons * $cartonCbm;") &&
-    piServiceCode.includes("$totalCbm += $lineCbm;");
+    piServiceCode.includes("summarizeOrderShipmentTotals") &&
+    weightShippingCode.includes("'cbm' => $lineCartons * $cartonCbm") &&
+    weightShippingCode.includes("$totalCbm += $pkgSpecs['cbm'];");
 
   assert(
     piServiceAggregatesCbm && expectedTotalCbm === 0.8518,
@@ -67,9 +70,9 @@ function runProformaInvoiceFinalCleanupAudit() {
   const line3Weight = 26 * 1.46; // 26 cartons * 1.46 kg = 37.96 kg
   const expectedTotalWeight = Number((line1Weight + line2Weight + line3Weight).toFixed(1));
   const piServiceAggregatesWeight =
-    piServiceCode.includes("$perCartonGw = (float) $profile->gross_weight;") &&
-    piServiceCode.includes("$lineGw = $lineCartons * $perCartonGw;") &&
-    piServiceCode.includes("$totalGrossWeight += $lineGw;");
+    weightShippingCode.includes("(float) $profile->gross_weight * $profileCartonCount") &&
+    weightShippingCode.includes("$lineGrossKg = round($totalTierGrossKg * $scaleFactor, 6);") &&
+    weightShippingCode.includes("$totalGrossWeight += $pkgSpecs['gross_weight_kg'] > 0");
 
   assert(
     piServiceAggregatesWeight && expectedTotalWeight === 87.0,
@@ -81,18 +84,17 @@ function runProformaInvoiceFinalCleanupAudit() {
   // ─────────────────────────────────────────────────────────────────────────
   // CRITERION 3: Ordered quantities larger than an MOQ package are handled correctly
   // ─────────────────────────────────────────────────────────────────────────
-  // MOQ basis package scaling: ceil(qty / pkgQty) * profileCartons
+  // Proportional scaling: ceil((qty / pkgQty) * profileCartons)
   const scaleMoqCartons = (qty: number, pkgQty: number, profileCartons: number) => {
-    const packages = Math.ceil(qty / pkgQty);
-    return packages * profileCartons;
+    return Math.max(1, Math.ceil((qty / pkgQty) * profileCartons));
   };
   const moqQty = 100;
   const orderedQty = 200;
   const profileCartonCount = 13;
   const scaledCartons = scaleMoqCartons(orderedQty, moqQty, profileCartonCount);
   const piServiceHasScaling =
-    piServiceCode.includes("$packages = (int) ceil($qty / $pkgQty);") &&
-    piServiceCode.includes("$lineCartons = $packages * $profileCartonCount;");
+    weightShippingCode.includes("$scaleFactor = $qty / $pkgQty;") &&
+    weightShippingCode.includes("$lineCartons = max(1, (int) ceil($scaleFactor * $profileCartonCount));");
 
   assert(
     piServiceHasScaling && scaledCartons === 26,
@@ -104,11 +106,12 @@ function runProformaInvoiceFinalCleanupAudit() {
   // ─────────────────────────────────────────────────────────────────────────
   // CRITERION 4: Per-carton gross weight is multiplied by the appropriate carton count
   // ─────────────────────────────────────────────────────────────────────────
-  // Must multiply per-carton weight by lineCartons (not total order qty or MOQ carton count)
+  // Must multiply per-carton weight by profileCartonCount and scale by qty / pkgQty
   const perCartonWeight = 3.5;
   const calculatedLineWeight = scaledCartons * perCartonWeight;
   const piServiceMultipliesCartons =
-    piServiceCode.includes("$lineGw = $lineCartons * $perCartonGw;");
+    weightShippingCode.includes("(float) $profile->gross_weight * $profileCartonCount") &&
+    weightShippingCode.includes("round($totalTierGrossKg * $scaleFactor, 6)");
 
   assert(
     piServiceMultipliesCartons && calculatedLineWeight === 91.0,

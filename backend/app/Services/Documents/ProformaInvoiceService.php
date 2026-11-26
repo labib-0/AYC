@@ -43,136 +43,7 @@ class ProformaInvoiceService
      */
     public function calculateShipmentTotals(Order $order): array
     {
-        $order->loadMissing(['items.product.shippingPackageProfiles']);
-
-        $totalCbm = 0.0;
-        $totalGrossWeight = 0.0;
-        $totalCartons = 0;
-        $hasMissingProfile = false;
-        $missingProductIds = [];
-        $fallbackWeightKg = 0.0;
-        $hasFallbackWeight = false;
-
-        $snapshot = $order->shipping_snapshot ?? [];
-
-        foreach ($order->items as $item) {
-            $product = $item->product ?? ($item->product_id ? Product::with('shippingPackageProfiles')->find($item->product_id) : null);
-            $qty = (int) ($item->quantity ?? 1);
-
-            if ($item->line_weight_kg !== null && (float) $item->line_weight_kg > 0) {
-                $fallbackWeightKg += (float) $item->line_weight_kg;
-                $hasFallbackWeight = true;
-            } elseif ($product) {
-                $unitW = app(\App\Services\Shipping\WeightBasedShippingService::class)->resolveProductUnitWeight($product, $qty);
-                if ($unitW['is_available'] && $unitW['unit_weight_exact'] !== null) {
-                    $fallbackWeightKg += (float) $unitW['unit_weight_exact'] * $qty;
-                    $hasFallbackWeight = true;
-                }
-            }
-
-            if (!$product) {
-                $hasMissingProfile = true;
-                $missingProductIds[] = $item->product_id ?: $item->id;
-                continue;
-            }
-
-            // Find applicable package profile for the ordered quantity
-            $profile = method_exists($product, 'findShippingPackageProfileForQuantity')
-                ? $product->findShippingPackageProfileForQuantity($qty)
-                : null;
-
-            // If no direct tier match, try the first active profile
-            if (!$profile && $product->shippingPackageProfiles) {
-                $profile = $product->shippingPackageProfiles->where('is_active', true)->first()
-                    ?? $product->shippingPackageProfiles->first();
-            }
-
-            if (!$profile) {
-                $hasMissingProfile = true;
-                $missingProductIds[] = $product->id;
-                continue;
-            }
-
-            // Determine carton volume
-            $cartonCbm = PackageCalculatorService::calculateCartonCbm(
-                (float) $profile->carton_length,
-                (float) $profile->carton_width,
-                (float) $profile->carton_height,
-                $profile->dimension_unit ?: 'cm'
-            );
-
-            // Determine number of cartons for this line item based on profile package quantity
-            $pkgQty = (int) ($profile->package_quantity ?: 1);
-            $profileCartonCount = max(1, (int) ($profile->carton_count ?: 1));
-
-            if ($qty <= $pkgQty) {
-                $lineCartons = $profileCartonCount;
-            } else {
-                // Scale cartons proportionally when quantity exceeds package quantity
-                $packages = (int) ceil($qty / $pkgQty);
-                $lineCartons = $packages * $profileCartonCount;
-            }
-
-            $totalCartons += $lineCartons;
-
-            // Line CBM = line cartons * carton volume
-            $lineCbm = $lineCartons * $cartonCbm;
-            $totalCbm += $lineCbm;
-
-            // Line Gross Weight: gross_weight on profile is defined per-carton (converted to KG)
-            $weightUnit = $profile->weight_unit ?: 'kg';
-            $perCartonGw = (float) $profile->gross_weight;
-            $perCartonGw = PackageCalculatorService::convertWeightToKg($perCartonGw, $weightUnit, 6);
-            $lineGw = $lineCartons * $perCartonGw;
-            $totalGrossWeight += $lineGw;
-        }
-
-        if ($totalGrossWeight <= 0.0) {
-            if ($order->shipping_weight_kg !== null && (float) $order->shipping_weight_kg > 0) {
-                $totalGrossWeight = (float) $order->shipping_weight_kg;
-            } elseif ($hasFallbackWeight && $fallbackWeightKg > 0.0) {
-                $totalGrossWeight = $fallbackWeightKg;
-            }
-        }
-
-        // If no products were resolved from items, check shipping snapshot fallback
-        if ($totalCartons === 0 && (!empty($snapshot['cbm']) || !empty($snapshot['total_cbm']) || !empty($snapshot['gross_weight']))) {
-            $totalCbm = (float) ($snapshot['cbm'] ?? $snapshot['total_cbm'] ?? 0);
-            $totalGrossWeight = $totalGrossWeight > 0.0 ? $totalGrossWeight : (float) ($snapshot['gross_weight'] ?? 0);
-            $totalCartons = (int) ($snapshot['carton_count'] ?? 0);
-            $hasMissingProfile = false;
-        }
-
-        // If completely missing package profile data and no valid figures
-        if ($hasMissingProfile && $totalCbm <= 0.0 && $totalGrossWeight <= 0.0) {
-            return [
-                'total_cbm' => null,
-                'total_gross_weight' => null,
-                'carton_count' => 0,
-                'total_cbm_formatted' => 'Pending Package Profile',
-                'total_gross_weight_formatted' => 'Pending Package Profile',
-                'has_missing_profile' => true,
-                'missing_product_ids' => array_unique($missingProductIds),
-            ];
-        }
-
-        $formattedCbm = $totalCbm > 0.0 ? number_format(round($totalCbm, 4), 4) . ' m³' : 'Pending Package Profile';
-        $roundedGw = $totalGrossWeight > 0.0 ? round($totalGrossWeight, 2) : null;
-        $formattedGw = $roundedGw !== null
-            ? ((floor($roundedGw) == $roundedGw)
-                ? number_format($roundedGw, 0) . ' KG'
-                : rtrim(rtrim(number_format($roundedGw, 2, '.', ''), '0'), '.') . ' KG')
-            : 'Pending Package Profile';
-
-        return [
-            'total_cbm' => $totalCbm > 0.0 ? round($totalCbm, 4) : null,
-            'total_gross_weight' => $roundedGw,
-            'carton_count' => $totalCartons,
-            'total_cbm_formatted' => $formattedCbm,
-            'total_gross_weight_formatted' => $formattedGw,
-            'has_missing_profile' => $hasMissingProfile && $totalCbm <= 0.0,
-            'missing_product_ids' => $hasMissingProfile && $totalCbm <= 0.0 ? array_unique($missingProductIds) : [],
-        ];
+        return app(\App\Services\Shipping\WeightBasedShippingService::class)->summarizeOrderShipmentTotals($order, 'KG');
     }
 
     /**
@@ -188,9 +59,10 @@ class ProformaInvoiceService
         $hasMissingProfile = false;
         $missingProductIds = [];
 
+        $weightShipping = app(\App\Services\Shipping\WeightBasedShippingService::class);
         foreach ($quotation->items as $item) {
             $product = $item->product ?? ($item->product_id ? Product::with('shippingPackageProfiles')->find($item->product_id) : null);
-            $qty = (int) ($item->quantity ?? 1);
+            $qty = max(1, (int) ($item->quantity ?? 1));
 
             if (!$product) {
                 $hasMissingProfile = true;
@@ -198,43 +70,16 @@ class ProformaInvoiceService
                 continue;
             }
 
-            $profile = method_exists($product, 'findShippingPackageProfileForQuantity')
-                ? $product->findShippingPackageProfileForQuantity($qty)
-                : null;
-
-            if (!$profile && $product->shippingPackageProfiles) {
-                $profile = $product->shippingPackageProfiles->where('is_active', true)->first()
-                    ?? $product->shippingPackageProfiles->first();
-            }
-
-            if (!$profile) {
+            $pkgSpecs = $weightShipping->calculateLinePackagingSpecs($product, $qty);
+            if (!$pkgSpecs['matched']) {
                 $hasMissingProfile = true;
                 $missingProductIds[] = $product->id;
                 continue;
             }
 
-            $cartonCbm = PackageCalculatorService::calculateCartonCbm(
-                (float) $profile->carton_length,
-                (float) $profile->carton_width,
-                (float) $profile->carton_height,
-                $profile->dimension_unit ?: 'cm'
-            );
-
-            $pkgQty = (int) ($profile->package_quantity ?: 1);
-            $profileCartonCount = max(1, (int) ($profile->carton_count ?: 1));
-
-            if ($qty <= $pkgQty) {
-                $lineCartons = $profileCartonCount;
-            } else {
-                $packages = (int) ceil($qty / $pkgQty);
-                $lineCartons = $packages * $profileCartonCount;
-            }
-
-            $totalCartons += $lineCartons;
-            $totalCbm += ($lineCartons * $cartonCbm);
-            $weightUnit = $profile->weight_unit ?: 'kg';
-            $perCartonGw = PackageCalculatorService::convertWeightToKg((float) $profile->gross_weight, $weightUnit, 6);
-            $totalGrossWeight += ($lineCartons * $perCartonGw);
+            $totalCartons += $pkgSpecs['carton_count'];
+            $totalCbm += $pkgSpecs['cbm'];
+            $totalGrossWeight += $pkgSpecs['gross_weight_kg'];
         }
 
         if ($hasMissingProfile && $totalCbm <= 0.0) {
@@ -365,11 +210,12 @@ class ProformaInvoiceService
         })->toArray();
 
         $shipmentTotals = $this->calculateShipmentTotals($order);
+        $orderShippingSnapshot = is_array($order->shipping_snapshot) ? $order->shipping_snapshot : [];
 
-        $cartonCount = $shipmentTotals['carton_count'] > 0 ? $shipmentTotals['carton_count'] : (int) ($snapshot['carton_count'] ?? 0);
-        $grossWeight = $shipmentTotals['total_gross_weight'] !== null ? $shipmentTotals['total_gross_weight'] : ($order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : (isset($snapshot['gross_weight']) ? (float) $snapshot['gross_weight'] : null));
-        $netWeight = isset($snapshot['net_weight']) ? (float) $snapshot['net_weight'] : null;
-        $cbm = $shipmentTotals['total_cbm'] !== null ? $shipmentTotals['total_cbm'] : (isset($snapshot['cbm']) ? (float) $snapshot['cbm'] : (isset($snapshot['total_cbm']) ? (float) $snapshot['total_cbm'] : null));
+        $cartonCount = $shipmentTotals['carton_count'] > 0 ? $shipmentTotals['carton_count'] : (int) ($orderShippingSnapshot['carton_count'] ?? 0);
+        $grossWeight = $shipmentTotals['total_gross_weight'] !== null ? $shipmentTotals['total_gross_weight'] : ($order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : (isset($orderShippingSnapshot['gross_weight']) ? (float) $orderShippingSnapshot['gross_weight'] : null));
+        $netWeight = $shipmentTotals['total_net_weight'] ?? (isset($orderShippingSnapshot['net_weight']) ? (float) $orderShippingSnapshot['net_weight'] : null);
+        $cbm = $shipmentTotals['total_cbm'] !== null ? $shipmentTotals['total_cbm'] : (isset($orderShippingSnapshot['cbm']) ? (float) $orderShippingSnapshot['cbm'] : (isset($orderShippingSnapshot['total_cbm']) ? (float) $orderShippingSnapshot['total_cbm'] : null));
 
         $currency = $order->currency ?: ($docDefaults['currency'] ?? 'USD');
         $snapshot = DocumentHelper::ensureCommercialIdentitySnapshot($order, $currency);
@@ -496,7 +342,7 @@ class ProformaInvoiceService
                 'net_merchandise_value' => $merchandisePayable,
                 'amount_in_words' => DocumentHelper::numberToWords($grandTotal, $order->currency ?: 'USD'),
             ],
-            'shipping_snapshot' => array_merge($snapshot, [
+            'shipping_snapshot' => array_merge($orderShippingSnapshot, [
                 'delivery_mode' => $deliveryMode,
                 'rate_per_kg_usd' => $ratePerKgUsd,
                 'shipping_weight_kg' => $shippingWeightKg,
