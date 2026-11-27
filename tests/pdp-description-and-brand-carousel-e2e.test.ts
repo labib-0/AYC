@@ -444,6 +444,7 @@ async function run() {
         const photo = document.querySelector(".pdp-ref .photo") as HTMLElement;
         const thumbs = document.querySelector(".pdp-ref .thumbs") as HTMLElement;
         const desc = document.querySelector(".pdp-ref .pdp-desc-section") as HTMLElement;
+        const summaryName = document.querySelector(".pdp-ref .pdp-desc-summary-name") as HTMLElement;
         const order = document.querySelector(".pdp-ref .order") as HTMLElement;
         const carousel = document.querySelector(".pdp-ref .pdp-brand-carousel-section") as HTMLElement;
         return {
@@ -451,12 +452,16 @@ async function run() {
           photoTop: photo.getBoundingClientRect().top,
           thumbsTop: thumbs.getBoundingClientRect().top,
           descTop: desc.getBoundingClientRect().top,
+          summaryNameHeight: summaryName ? summaryName.getBoundingClientRect().height : 0,
           orderTop: order.getBoundingClientRect().top,
           carouselTop: carousel.getBoundingClientRect().top,
         };
       });
 
       assert.equal(metrics.overflowPx, 0, `Horizontal overflow at ${vp.width}px: ${metrics.overflowPx}`);
+      if (vp.width <= 480) {
+        assert.ok(metrics.summaryNameHeight > 0 && metrics.summaryNameHeight < 90, `${vp.name}: summary name should hug content without vertical flex inflation, got ${metrics.summaryNameHeight}`);
+      }
       if (vp.width <= 850) {
         assert.ok(metrics.photoTop < metrics.thumbsTop, `${vp.name}: photo must precede thumbs`);
         assert.ok(metrics.thumbsTop < metrics.descTop, `${vp.name}: thumbs must precede Product Description`);

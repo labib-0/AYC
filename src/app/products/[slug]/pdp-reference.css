@@ -1537,6 +1537,11 @@
     gap: 10px;
   }
 
+  .pdp-ref .pdp-desc-summary-name {
+    flex: none;
+    width: 100%;
+  }
+
   .pdp-ref .pdp-desc-split-row.has-two,
   .pdp-ref .pdp-desc-specs-grid {
     grid-template-columns: 1fr;
