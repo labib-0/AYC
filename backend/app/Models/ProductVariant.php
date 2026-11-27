@@ -43,4 +43,20 @@ class ProductVariant extends Model
     {
         return $this->hasMany(Inventory::class);
     }
+
+    /**
+     * Authoritative single-pool stock for this variant (inventories first, column fallback only if uninitialized).
+     */
+    public function getAvailableStock(): int
+    {
+        $inventories = $this->relationLoaded('inventories')
+            ? $this->inventories
+            : tap($this->inventories()->get(), fn ($rows) => $this->setRelation('inventories', $rows));
+
+        if ($inventories->isNotEmpty()) {
+            return max(0, (int) $inventories->sum('quantity'));
+        }
+
+        return max(0, (int) ($this->stock ?? 0));
+    }
 }

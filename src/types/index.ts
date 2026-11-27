@@ -123,16 +123,36 @@ export interface Product {
   has_door_to_door_pricing?: boolean;
   publishReadiness?: {
     valid: boolean;
+    is_ready_to_publish?: boolean;
+    packaging_valid?: boolean;
+    is_below_moq?: boolean;
+    stock_meets_moq?: boolean;
+    available_stock?: number;
+    moq?: number;
     missing_fields: string[];
+    blockers?: Array<{ code: string; severity: string; label: string; message: string }>;
+    primary_blocker?: { code: string; severity: string; label: string; message: string } | null;
     message: string;
     summary?: Record<string, any>;
   } | null;
   publish_readiness?: {
     valid: boolean;
+    is_ready_to_publish?: boolean;
+    packaging_valid?: boolean;
+    is_below_moq?: boolean;
+    stock_meets_moq?: boolean;
+    available_stock?: number;
+    moq?: number;
     missing_fields: string[];
+    blockers?: Array<{ code: string; severity: string; label: string; message: string }>;
+    primary_blocker?: { code: string; severity: string; label: string; message: string } | null;
     message: string;
     summary?: Record<string, any>;
   } | null;
+  isBelowMoq?: boolean;
+  is_below_moq?: boolean;
+  isReadyToPublish?: boolean;
+  is_ready_to_publish?: boolean;
   unitWeightKg?: number | null;
   unit_weight_kg?: number | null;
   weightGrams?: number | null;

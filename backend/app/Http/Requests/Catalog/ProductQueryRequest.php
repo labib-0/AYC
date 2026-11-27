@@ -65,6 +65,7 @@ class ProductQueryRequest extends FormRequest
             'is_preorder' => ['nullable', 'boolean'],
             'is_sold_out' => ['nullable', 'boolean'],
             'availability' => ['nullable', 'string', 'in:ready_stock,preorder,sold_out,low_stock,out_of_stock,all'],
+            'shipping_fee_status' => ['nullable', 'string', 'in:all,pending,configured'],
             'purchase_price_status' => ['nullable', 'string', 'in:all,pending,updated'],
             'in_stock' => ['nullable', 'boolean'],
             'sort' => ['nullable', 'string', 'in:price_asc,price_desc,newest,oldest,created_at_desc,created_at_asc,popular,hot,featured,name_asc,name_desc,manual,sort_order'],

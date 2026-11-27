@@ -11,6 +11,7 @@ export interface ProductFilters {
   status: string;
   category: string;
   designType: string;
+  shippingFeeStatus: string;
   purchasePriceStatus: string;
   availability: string;
   sort?: string;
@@ -52,6 +53,12 @@ const PURCHASE_PRICE_STATUSES = [
   { value: "all", label: "All Purchase Prices" },
   { value: "pending", label: "Purchase Price Pending" },
   { value: "updated", label: "Purchase Price Updated" },
+];
+
+const SHIPPING_FEE_STATUSES = [
+  { value: "all", label: "All Shipping Fees" },
+  { value: "pending", label: "Shipping Fee Pending" },
+  { value: "configured", label: "Door-to-Door Set" },
 ];
 
 const DESIGN_TYPES = [
@@ -99,6 +106,7 @@ export default function ProductSearchFilters({
     filters.status !== "all" ||
     filters.category !== "all" ||
     filters.designType !== "all" ||
+    filters.shippingFeeStatus !== "all" ||
     filters.purchasePriceStatus !== "all" ||
     (filters.availability && filters.availability !== "all") ||
     filters.search.trim() !== "";
@@ -109,6 +117,7 @@ export default function ProductSearchFilters({
     filters.status !== "all",
     filters.category !== "all",
     filters.designType !== "all",
+    filters.shippingFeeStatus !== "all",
     filters.purchasePriceStatus !== "all",
     filters.availability && filters.availability !== "all",
   ].filter(Boolean).length;
@@ -149,6 +158,14 @@ export default function ProductSearchFilters({
       const found = DESIGN_TYPES.find((d) => d.value === filters.designType);
       chips.push({ key: "designType", label: `Design: ${found?.label ?? filters.designType}`, resetValue: "all" });
     }
+    if (filters.shippingFeeStatus !== "all") {
+      const found = SHIPPING_FEE_STATUSES.find((s) => s.value === filters.shippingFeeStatus);
+      chips.push({
+        key: "shippingFeeStatus",
+        label: `Shipping Fee: ${filters.shippingFeeStatus === "pending" ? "Pending" : (found?.label ?? filters.shippingFeeStatus)}`,
+        resetValue: "all",
+      });
+    }
     if (filters.purchasePriceStatus !== "all") {
       const found = PURCHASE_PRICE_STATUSES.find((s) => s.value === filters.purchasePriceStatus);
       chips.push({
@@ -170,6 +187,7 @@ export default function ProductSearchFilters({
       status: "all",
       category: "all",
       designType: "all",
+      shippingFeeStatus: "all",
       purchasePriceStatus: "all",
       availability: "all",
     });
@@ -338,6 +356,19 @@ export default function ProductSearchFilters({
             {DESIGN_TYPES.map((d) => (
               <option key={d.value} value={d.value}>
                 {d.label}
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={filters.shippingFeeStatus}
+            onChange={(e) => update("shippingFeeStatus", e.target.value)}
+            className={`${selectClasses} ${filters.shippingFeeStatus === "pending" ? "text-amber-600 dark:text-amber-400 border-amber-300 dark:border-amber-700" : ""}`}
+            aria-label="Filter by shipping fee status"
+          >
+            {SHIPPING_FEE_STATUSES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
               </option>
             ))}
           </select>

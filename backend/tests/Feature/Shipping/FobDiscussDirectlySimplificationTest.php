@@ -128,6 +128,7 @@ class FobDiscussDirectlySimplificationTest extends TestCase
             'standard_price' => 12.00,
             'full_stock_price' => 10.50,
             'moq' => 10,
+            'initial_stock' => 100,
             'status' => 'published',
             'shipping_door_to_door_default_usd' => null,
             'shipping_fob_default_usd' => 1.50, // legacy input must be ignored/nulled

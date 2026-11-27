@@ -59,6 +59,8 @@ class ProductController extends ApiController
                 'low_stock' => $metrics['low_stock_products'],
                 'low_stock_products' => $metrics['low_stock_products'],
                 'low_stock_items' => $metrics['low_stock_products'],
+                'shipping_fee_pending' => $metrics['shipping_fee_pending_products'] ?? 0,
+                'shipping_fee_pending_products' => $metrics['shipping_fee_pending_products'] ?? 0,
                 'price_pending' => $metrics['price_pending_products'],
                 'purchase_price_pending' => $metrics['price_pending_products'],
                 'featured' => $metrics['featured_products'] ?? 0,
@@ -379,6 +381,16 @@ class ProductController extends ApiController
             });
         }
 
+        // Shipping Fee status filter (admin-only: pending = missing both default & country Door-to-Door USD rates)
+        if ($isAdmin && $request->filled('shipping_fee_status')) {
+            $sfs = $request->input('shipping_fee_status');
+            if ($sfs === 'pending') {
+                $query->shippingFeePending();
+            } elseif ($sfs === 'configured') {
+                $query->shippingFeeConfigured();
+            }
+        }
+
         // Purchase Price status filter (admin-only)
         if ($request->filled('purchase_price_status')) {
             $pps = $request->input('purchase_price_status');
@@ -572,6 +584,7 @@ class ProductController extends ApiController
                         'draft' => $metrics['draft_products'],
                         'archived' => $metrics['archived_products'],
                         'low_stock' => $metrics['low_stock_products'],
+                        'shipping_fee_pending' => $metrics['shipping_fee_pending_products'] ?? 0,
                         'price_pending' => $metrics['price_pending_products'],
                         'featured' => $metrics['featured_products'] ?? 0,
                         'pinned' => (int) Product::query()->whereRaw(Product::authoritativePinnedConditionSql())->count(),
@@ -801,7 +814,7 @@ class ProductController extends ApiController
             return $this->success($cached, 'Product retrieved');
         }
 
-        $product = Product::with(['brand', 'supplier', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
+        $product = Product::with(['brand', 'supplier', 'categories', 'images', 'variants.inventories', 'directInventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
             ->where(function ($q) use ($slugOrId) {
                 $q->where('slug', $slugOrId);
                 $q->orWhere('sku', $slugOrId);
@@ -1388,17 +1401,30 @@ class ProductController extends ApiController
         }
 
         if ($isPublished) {
-            $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
+            $variantsForReadiness = $request->has('variants') && is_array($request->input('variants'))
+                ? $request->input('variants')
+                : null;
+            $tiersForReadiness = $hasPricingTiers && is_array($request->input('pricing_tiers'))
+                ? $request->input('pricing_tiers')
+                : null;
+            $prospectiveInitialStock = $variantsForReadiness !== null
+                ? array_reduce($variantsForReadiness, fn ($carry, $v) => $carry + max(0, (int) ($v['stock'] ?? 0)), 0)
+                : max(0, (int) $effectiveInitialStock);
+
+            $readinessEval = app(ProductPackagingValidationService::class)->evaluatePublishReadiness(
                 new Product(),
                 $productData,
                 $shippingProfiles ?? [],
-                $validatedCountryRates ?? []
+                $validatedCountryRates ?? [],
+                $variantsForReadiness,
+                $tiersForReadiness,
+                $prospectiveInitialStock
             );
-            if (!$packagingEval['valid']) {
+            if (!$readinessEval['valid']) {
                 return response()->json([
                     'status' => 'error',
-                    'message' => $packagingEval['message'],
-                    'errors' => $packagingEval['errors'],
+                    'message' => $readinessEval['message'],
+                    'errors' => $readinessEval['errors'],
                 ], 422);
             }
         }
@@ -1673,7 +1699,7 @@ class ProductController extends ApiController
             }
 
             if ($product->status === 'published') {
-                $product->load(['shippingPackageProfiles', 'shippingCountryRates']);
+                $product->load(['shippingPackageProfiles', 'shippingCountryRates', 'variants.inventories', 'directInventories', 'pricingTiers']);
                 app(ProductPackagingValidationService::class)->ensureCanPublish($product);
             }
 
@@ -2330,19 +2356,74 @@ class ProductController extends ApiController
             return $this->error($e->getMessage(), 422, ['shipping_country_rates' => [$e->getMessage()]]);
         }
 
+        $previousStatusBeforeUpdate = $product->status;
+        $previousMoqBeforeUpdate = (int) ($product->moq ?? 1);
+        $isTransitionToPublished = ($previousStatusBeforeUpdate !== 'published' && $effectiveStatus === 'published');
+        $isMoqIncreasedWhilePublished = ($previousStatusBeforeUpdate === 'published' && $effectiveStatus === 'published' && $effectiveMoq > $previousMoqBeforeUpdate);
+        $enforceMoqStockRuleOnUpdate = $isTransitionToPublished || $isMoqIncreasedWhilePublished;
+
         if ($effectiveStatus === 'published') {
-            $packagingEval = app(ProductPackagingValidationService::class)->evaluate(
-                $product,
-                $productData,
-                $validatedShippingProfiles,
-                $validatedCountryRates
-            );
-            if (!$packagingEval['valid']) {
-                return response()->json([
-                    'status' => 'error',
-                    'message' => $packagingEval['message'],
-                    'errors' => $packagingEval['errors'],
-                ], 422);
+            $packagingValidator = app(ProductPackagingValidationService::class);
+            if ($enforceMoqStockRuleOnUpdate) {
+                $variantsForReadiness = $request->has('variants') && is_array($request->input('variants'))
+                    ? $request->input('variants')
+                    : null;
+                $tiersForReadiness = $request->has('pricing_tiers') && is_array($request->input('pricing_tiers'))
+                    ? $request->input('pricing_tiers')
+                    : null;
+                $product->loadMissing(['variants.inventories', 'directInventories', 'pricingTiers']);
+                $prospectiveUpdateStock = null;
+                if ($variantsForReadiness !== null) {
+                    if (count($variantsForReadiness) > 0) {
+                        $prospectiveUpdateStock = array_reduce(
+                            $variantsForReadiness,
+                            function ($carry, $v) use ($product) {
+                                if (array_key_exists('stock', $v) && $v['stock'] !== null) {
+                                    return $carry + max(0, (int) $v['stock']);
+                                }
+                                $existing = !empty($v['id']) ? $product->variants->firstWhere('id', (int) $v['id']) : null;
+                                if ($existing) {
+                                    return $carry + $existing->getAvailableStock();
+                                }
+                                return $carry;
+                            },
+                            0
+                        );
+                    } else {
+                        $prospectiveUpdateStock = max(0, (int) ($request->input('stock') ?? $request->input('initial_stock') ?? $product->stock ?? 0));
+                    }
+                }
+
+                $readinessEval = $packagingValidator->evaluatePublishReadiness(
+                    $product,
+                    $productData,
+                    $validatedShippingProfiles,
+                    $validatedCountryRates,
+                    $variantsForReadiness,
+                    $tiersForReadiness,
+                    $prospectiveUpdateStock
+                );
+                if (!$readinessEval['valid']) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => $readinessEval['message'],
+                        'errors' => $readinessEval['errors'],
+                    ], 422);
+                }
+            } else {
+                $packagingEval = $packagingValidator->evaluate(
+                    $product,
+                    $productData,
+                    $validatedShippingProfiles,
+                    $validatedCountryRates
+                );
+                if (!$packagingEval['valid']) {
+                    return response()->json([
+                        'status' => 'error',
+                        'message' => $packagingEval['message'],
+                        'errors' => $packagingEval['errors'],
+                    ], 422);
+                }
             }
         }
 
@@ -2426,6 +2507,7 @@ class ProductController extends ApiController
                     $validatedCountryRates,
                     &$variantsMap,
                     $isTransitionToPublished,
+                    $enforceMoqStockRuleOnUpdate,
                     $wasPinnedBeforeUpdate
                 ) {
                     $product->update($productData);
@@ -2750,8 +2832,13 @@ class ProductController extends ApiController
                     }
 
                     if ($product->status === 'published') {
-                        $product->load(['shippingPackageProfiles', 'shippingCountryRates']);
-                        app(ProductPackagingValidationService::class)->ensureCanPublish($product);
+                        $product->load(['shippingPackageProfiles', 'shippingCountryRates', 'variants.inventories', 'directInventories', 'pricingTiers']);
+                        $packagingValidator = app(ProductPackagingValidationService::class);
+                        if ($enforceMoqStockRuleOnUpdate) {
+                            $packagingValidator->ensureCanPublish($product);
+                        } else {
+                            $packagingValidator->ensurePackagingValid($product);
+                        }
                     }
                 });
                 break;
@@ -3012,8 +3099,8 @@ class ProductController extends ApiController
                 if ($restoredProductId) {
                     $product->product_id = $restoredProductId;
                 }
-                $product->loadMissing(['shippingPackageProfiles', 'shippingCountryRates']);
-                if ($product->status === 'published' && !app(ProductPackagingValidationService::class)->isComplete($product)) {
+                $product->loadMissing(['shippingPackageProfiles', 'shippingCountryRates', 'variants.inventories', 'directInventories', 'pricingTiers']);
+                if ($product->status === 'published' && !app(ProductPackagingValidationService::class)->evaluatePublishReadiness($product)['valid']) {
                     $product->status = 'draft';
                     $demotedOnRestore = true;
                 }
@@ -3032,10 +3119,10 @@ class ProductController extends ApiController
             Product::scheduleOfferSheetRegeneration((int) $product->id);
 
             $restoreMessage = $demotedOnRestore
-                ? 'Product restored in draft status because mandatory shipping pricing or packaging configuration is incomplete.'
+                ? 'Product restored in draft status because publish readiness requirements (packaging, pricing/MOQ, or sufficient available stock) are not satisfied.'
                 : 'Product restored successfully';
 
-            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants', 'shippingPackageProfiles', 'shippingCountryRates'])), $restoreMessage);
+            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants.inventories', 'directInventories', 'pricingTiers', 'shippingPackageProfiles', 'shippingCountryRates'])), $restoreMessage);
         } catch (\Exception $e) {
             Log::error('Product restoration error: ' . $e->getMessage(), [
                 'product_id' => $product->id,
@@ -4428,7 +4515,14 @@ class ProductController extends ApiController
         $publishedIds = [];
         $failed = [];
 
-        $products = Product::with(['shippingPackageProfiles', 'shippingCountryRates', 'pricingTiers'])
+        $products = Product::with([
+            'shippingPackageProfiles',
+            'shippingCountryRates',
+            'pricingTiers',
+            'variants.inventories',
+            'directInventories',
+            'packageAllocations',
+        ])
             ->whereIn('id', $ids)
             ->get()
             ->keyBy('id');
@@ -4447,11 +4541,22 @@ class ProductController extends ApiController
                 continue;
             }
 
+            // Re-evaluate fresh authoritative DB inventory, packaging, pricing, and MOQ state before publishing
+            $product = Product::with([
+                'shippingPackageProfiles',
+                'shippingCountryRates',
+                'pricingTiers',
+                'variants.inventories',
+                'directInventories',
+                'packageAllocations',
+            ])->find($product->id) ?? $product;
+
             $missing = [];
             if (empty(trim((string) $product->name)) || strlen(trim((string) $product->name)) < 3) {
                 $missing[] = 'name';
             }
-            if ($product->wholesale_price === null || (float) $product->wholesale_price <= 0) {
+            $hasTierPrice = $product->pricingTiers->contains(fn ($t) => (float) ($t->unit_price ?? 0) > 0);
+            if (($product->wholesale_price === null || (float) $product->wholesale_price <= 0) && !$hasTierPrice) {
                 $missing[] = 'wholesale_price';
             }
             if ($product->full_stock_price === null || (float) $product->full_stock_price <= 0) {
@@ -4462,6 +4567,29 @@ class ProductController extends ApiController
             }
             if ((bool) $product->is_preorder && empty($product->estimated_delivery_date)) {
                 $missing[] = 'estimated_delivery_date';
+            }
+
+            $readinessEval = $packagingValidator->evaluatePublishReadiness($product);
+            if (!$readinessEval['valid'] || !empty($missing)) {
+                $mergedMissing = array_values(array_unique(array_merge($missing, $readinessEval['missing_fields'])));
+                $msg = $readinessEval['is_below_moq'] && $readinessEval['packaging_valid'] && empty($missing)
+                    ? $readinessEval['message']
+                    : (!$readinessEval['valid']
+                        ? $readinessEval['message']
+                        : 'Product cannot be published until pricing, MOQ, packaging, and available stock meet publication requirements.');
+                if ($readinessEval['is_below_moq'] && !str_contains($msg, 'below the minimum order quantity')) {
+                    $avail = (int) ($readinessEval['available_stock'] ?? 0);
+                    $moqReq = (int) ($readinessEval['moq'] ?? 1);
+                    $msg .= " Available stock ({$avail} pcs) is below the minimum order quantity ({$moqReq} pcs).";
+                }
+                $failed[] = [
+                    'id' => (string) $product->id,
+                    'sku' => $product->sku,
+                    'name' => $product->name,
+                    'missing_fields' => $mergedMissing,
+                    'message' => $msg,
+                ];
+                continue;
             }
 
             $eval = $packagingValidator->evaluate($product);

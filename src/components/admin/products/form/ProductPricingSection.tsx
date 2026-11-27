@@ -425,26 +425,48 @@ export default function ProductPricingSection({
                         </p>
                       </div>
                     )
-                  ) : (
-                    <div>
-                      <label className="block min-[860px]:hidden text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
-                        AVAILABLE STOCK
-                      </label>
-                      <div className="h-10 px-3 rounded-xl border border-border bg-secondary/30 flex items-center justify-between gap-2 overflow-hidden">
-                        <span className="text-[11px] font-medium text-foreground truncate shrink">
-                          Available Stock:
-                        </span>
-                        <span className="text-[11px] font-mono font-bold text-muted-foreground tabular-nums shrink-0 whitespace-nowrap">
-                          {availableStock !== undefined && availableStock !== null
-                            ? `${Number(availableStock).toLocaleString()} PCS`
-                            : "0 PCS"}
-                        </span>
+                  ) : (() => {
+                    const numericAvail = availableStock !== undefined && availableStock !== null ? Number(availableStock) : 0;
+                    const belowMoqEdit = moq > 0 && numericAvail < moq;
+                    return (
+                      <div>
+                        <label className="block min-[860px]:hidden text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1">
+                          AVAILABLE STOCK
+                        </label>
+                        <div
+                          title="Authoritative Available Stock"
+                          className={`h-10 px-2.5 rounded-xl border flex items-center justify-between gap-1.5 overflow-hidden ${
+                            belowMoqEdit
+                              ? "border-amber-400 bg-amber-50/70 dark:border-amber-700 dark:bg-amber-950/30"
+                              : "border-border bg-secondary/30"
+                          }`}
+                        >
+                          <span className="text-[11px] font-medium text-foreground whitespace-nowrap shrink-0">
+                            Stock:
+                          </span>
+                          <span
+                            className={`text-[11px] font-mono font-bold tabular-nums shrink-0 whitespace-nowrap ${
+                              belowMoqEdit ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"
+                            }`}
+                          >
+                            {availableStock !== undefined && availableStock !== null
+                              ? `${numericAvail.toLocaleString()} PCS`
+                              : "0 PCS"}
+                          </span>
+                        </div>
+                        {belowMoqEdit ? (
+                          <p className="text-[10px] text-amber-700 dark:text-amber-300 font-semibold mt-1 flex items-center gap-1">
+                            <AlertCircle size={11} className="shrink-0" />
+                            Below MOQ ({numericAvail.toLocaleString()} &lt; {moq.toLocaleString()} PCS) — Managed via Inventory module
+                          </p>
+                        ) : (
+                          <p className="text-[10px] text-muted-foreground mt-1">
+                            Managed via dedicated Inventory module
+                          </p>
+                        )}
                       </div>
-                      <p className="text-[10px] text-muted-foreground mt-1">
-                        Managed via dedicated Inventory module
-                      </p>
-                    </div>
-                  )}
+                    );
+                  })()}
                 </div>
 
                 {/* Unit Price */}

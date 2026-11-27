@@ -1507,6 +1507,18 @@ export default function ProductForm({
 
     if (moq <= 0) errs.moq = "Minimum order quantity (MOQ) must be greater than 0.";
 
+    const effectiveAvailStock = isEdit
+      ? Number(availableStockState ?? initialData?.availableStock ?? (initialData as any)?.available_stock ?? 0)
+      : Number(stock ?? availableStockState ?? 0);
+
+    const enforceMoqStock = !isEdit || initialData?.status !== "published" || (initialData?.moq !== undefined && moq > Number(initialData.moq));
+    let belowMoqValidationMsg: string | null = null;
+    if (moq > 0 && enforceMoqStock && effectiveAvailStock < moq) {
+      belowMoqValidationMsg = `Cannot publish this product: available stock (${effectiveAvailStock} pcs) is below the minimum order quantity (${moq} pcs).`;
+      errs.stock = belowMoqValidationMsg;
+      if (!errs.moq) errs.moq = belowMoqValidationMsg;
+    }
+
     if (bulkPricingEnabled) {
       if (bulkThreshold === undefined || bulkThreshold <= moq) {
         errs.bulkThreshold = `Bulk threshold (${bulkThreshold || 0}) must be strictly greater than MOQ (${moq}).`;
@@ -1555,7 +1567,11 @@ export default function ProductForm({
 
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
-      setGeneralError("Please review the highlighted fields before publishing.");
+      setGeneralError(belowMoqValidationMsg && Object.keys(errs).every((k) => k === "stock" || k === "moq")
+        ? belowMoqValidationMsg
+        : (belowMoqValidationMsg
+            ? `Please review highlighted fields. ${belowMoqValidationMsg}`
+            : "Please review the highlighted fields before publishing."));
       return false;
     }
     setGeneralError(null);
@@ -2013,6 +2029,23 @@ export default function ProductForm({
               >
                 {status}
               </span>
+              {(() => {
+                const effAvail = isEdit
+                  ? Number(availableStockState ?? initialData?.availableStock ?? (initialData as any)?.available_stock ?? 0)
+                  : Number(stock ?? availableStockState ?? 0);
+                if (moq > 0 && effAvail < moq) {
+                  return (
+                    <span
+                      id="badge-header-below-moq"
+                      className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60"
+                      title={`Available stock (${effAvail} pcs) is below MOQ (${moq} pcs)`}
+                    >
+                      BELOW MOQ
+                    </span>
+                  );
+                }
+                return null;
+              })()}
             </div>
             <p className="text-xs text-muted-foreground mt-0.5">
               {isEdit
@@ -2104,22 +2137,42 @@ export default function ProductForm({
             </button>
           )}
 
-          {((isEdit && status === "published" && canEdit) || canPublish) && (
-            <button
-              type="button"
-              id="publish-product-btn"
-              onClick={() => handleSaveWithStatus("published")}
-              disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider bg-foreground text-background hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center gap-1.5 shadow-xs cursor-pointer"
-            >
-              {isSubmitting ? (
-                <span className="w-3.5 h-3.5 border-2 border-background/30 border-t-background rounded-full animate-spin" />
-              ) : (
-                <Globe size={13} />
-              )}
-              <span>{isEdit ? (status === "published" ? "Save Changes" : "Publish Product") : "Publish Product"}</span>
-            </button>
-          )}
+          {((isEdit && status === "published" && canEdit) || canPublish) && (() => {
+            const effAvail = isEdit
+              ? Number(availableStockState ?? initialData?.availableStock ?? (initialData as any)?.available_stock ?? 0)
+              : Number(stock ?? availableStockState ?? 0);
+            const isBlockedByMoq = (!isEdit || status !== "published") && moq > 0 && effAvail < moq;
+            const publishTooltip = isBlockedByMoq
+              ? `Cannot publish: available stock (${effAvail} pcs) is below MOQ (${moq} pcs).`
+              : undefined;
+
+            return (
+              <button
+                type="button"
+                id="publish-product-btn"
+                data-below-moq={isBlockedByMoq ? "true" : undefined}
+                onClick={() => handleSaveWithStatus("published")}
+                disabled={isSubmitting || isBlockedByMoq}
+                title={publishTooltip}
+                className={`px-4 py-2 rounded-xl text-xs font-bold uppercase tracking-wider transition-opacity flex items-center gap-1.5 shadow-xs ${
+                  isBlockedByMoq
+                    ? "bg-muted text-muted-foreground border border-border cursor-not-allowed opacity-70"
+                    : "bg-foreground text-background hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                }`}
+              >
+                {isSubmitting ? (
+                  <span className="w-3.5 h-3.5 border-2 border-background/30 border-t-background rounded-full animate-spin" />
+                ) : (
+                  <Globe size={13} />
+                )}
+                <span>
+                  {isEdit
+                    ? (status === "published" ? "Save Changes" : (isBlockedByMoq ? "Publish Blocked (Below MOQ)" : "Publish Product"))
+                    : (isBlockedByMoq ? "Publish Blocked (Below MOQ)" : "Publish Product")}
+                </span>
+              </button>
+            );
+          })()}
         </div>
       </div>
 
@@ -2166,6 +2219,90 @@ export default function ProductForm({
           </button>
         </div>
       )}
+
+      {/* Below-MOQ Inventory Readiness Warning & Remediation Guidance */}
+      {(() => {
+        const effectiveAvailStock = isEdit
+          ? Number(availableStockState ?? initialData?.availableStock ?? (initialData as any)?.available_stock ?? 0)
+          : Number(stock ?? availableStockState ?? 0);
+        const isFormBelowMoq = moq > 0 && effectiveAvailStock < moq;
+        if (!isFormBelowMoq) return null;
+
+        const isDraftOrNew = !isEdit || status !== "published";
+        const stockUrl = initialData?.id
+          ? `/ayc/products/stock?search=${encodeURIComponent(sku || productId || String(initialData.id))}`
+          : "/ayc/products/stock";
+
+        return (
+          <div
+            id="banner-below-moq-readiness"
+            role="status"
+            className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle size={16} className="shrink-0 text-amber-600 dark:text-amber-400 mt-0.5" />
+              <div className="space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-amber-200/80 text-amber-950 dark:bg-amber-900/80 dark:text-amber-100 border border-amber-400/50">
+                    BELOW MOQ
+                  </span>
+                  <span className="font-semibold">
+                    {isDraftOrNew
+                      ? `Cannot publish this product: available stock (${effectiveAvailStock.toLocaleString()} pcs) is below the minimum order quantity (${moq.toLocaleString()} pcs).`
+                      : `Available stock (${effectiveAvailStock.toLocaleString()} pcs) is below the minimum order quantity (${moq.toLocaleString()} pcs).`}
+                  </span>
+                </div>
+                <p className="text-[11px] text-amber-800/90 dark:text-amber-300/90">
+                  {isDraftOrNew
+                    ? "Save changes as Draft, increase available inventory to reach MOQ, or update the MOQ before publishing."
+                    : "Storefront buyers cannot fulfill MOQ until inventory is replenished or MOQ is lowered."}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  const moqEl = document.getElementById("pricing-standard-moq-input");
+                  if (moqEl) {
+                    moqEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                    moqEl.focus();
+                  }
+                }}
+                className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-amber-400/60 bg-white/80 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 transition-colors cursor-pointer"
+              >
+                Adjust MOQ
+              </button>
+              {canAdjustInventory && (
+                isEdit ? (
+                  <Link
+                    href={stockUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-600 text-white hover:bg-amber-700 transition-colors"
+                  >
+                    Adjust Inventory
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const stockEl = document.getElementById("pricing-full-stock-initial-stock-input");
+                      if (stockEl) {
+                        stockEl.scrollIntoView({ behavior: "smooth", block: "center" });
+                        stockEl.focus();
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-amber-600 text-white hover:bg-amber-700 transition-colors cursor-pointer"
+                  >
+                    Set Initial Stock
+                  </button>
+                )
+              )}
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Main Form 2-Column Responsive Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

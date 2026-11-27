@@ -1,17 +1,20 @@
 "use client";
 
-import { Package, CheckCircle2, FileText, AlertTriangle, Clock, Star } from "lucide-react";
+import { Package, CheckCircle2, FileText, AlertTriangle, Truck, Clock, Star } from "lucide-react";
 
 interface ProductSummaryMetricsProps {
   total: number;
   published: number;
   draft: number;
   lowStock: number;
+  shippingFeePending?: number;
   purchasePricePending?: number;
   featured?: number;
   activeStatus?: string;
   loading?: boolean;
   onStatusClick?: (status: "all" | "published" | "draft" | "featured") => void;
+  onShippingFeePendingClick?: () => void;
+  isShippingFeePendingActive?: boolean;
   onPurchasePricePendingClick?: () => void;
   isPricePendingActive?: boolean;
   onLowStockClick?: () => void;
@@ -25,11 +28,14 @@ export default function ProductSummaryMetrics({
   published,
   draft,
   lowStock,
+  shippingFeePending,
   purchasePricePending,
   featured = 0,
   activeStatus = "all",
   loading = false,
   onStatusClick,
+  onShippingFeePendingClick,
+  isShippingFeePendingActive = false,
   onPurchasePricePendingClick,
   isPricePendingActive = false,
   onLowStockClick,
@@ -38,11 +44,12 @@ export default function ProductSummaryMetrics({
   isFeaturedActive: propIsFeaturedActive,
 }: ProductSummaryMetricsProps) {
   const baseCard =
-    "border rounded-xl px-4 py-3.5 flex items-center gap-3 transition-all duration-150 text-left w-full cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+    "border rounded-xl px-3.5 py-3 flex items-center gap-2.5 transition-all duration-150 text-left w-full min-w-0 cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
-  const isTotalActive = activeStatus === "all" && !isPricePendingActive && !isLowStockActive;
-  const isPublishedActive = activeStatus === "published" && !isLowStockActive;
-  const isDraftActive = activeStatus === "draft" && !isLowStockActive;
+  const isTotalActive =
+    activeStatus === "all" && !isPricePendingActive && !isShippingFeePendingActive && !isLowStockActive;
+  const isPublishedActive = activeStatus === "published" && !isLowStockActive && !isShippingFeePendingActive;
+  const isDraftActive = activeStatus === "draft" && !isLowStockActive && !isShippingFeePendingActive;
   const isFeaturedActive =
     propIsFeaturedActive !== undefined
       ? propIsFeaturedActive
@@ -103,7 +110,9 @@ export default function ProductSummaryMetrics({
   ];
 
   const cols =
-    purchasePricePending !== undefined
+    shippingFeePending !== undefined && purchasePricePending !== undefined
+      ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-7 gap-2.5"
+      : purchasePricePending !== undefined || shippingFeePending !== undefined
       ? "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3"
       : "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3";
 
@@ -132,29 +141,90 @@ export default function ProductSummaryMetrics({
             <div className="min-w-0 flex-1">
               <div className="flex items-center justify-between gap-1">
                 <p
-                  className={`text-[11px] font-bold uppercase tracking-widest truncate ${
+                  className={`text-[10px] font-bold uppercase tracking-wider leading-tight line-clamp-2 ${
                     c.isActive ? "text-foreground" : "text-muted-foreground"
                   }`}
                 >
                   {c.label}
                 </p>
-                {c.isActive && c.id !== "all" && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Active
-                  </span>
-                )}
               </div>
               {loading ? (
                 <div className="h-6 w-14 bg-secondary animate-pulse rounded mt-0.5" />
               ) : (
-                <p className="text-lg font-bold tabular-nums text-foreground leading-tight mt-0.5">
-                  {c.value.toLocaleString()}
-                </p>
+                <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                  <p className="text-lg font-bold tabular-nums text-foreground leading-tight">
+                    {c.value.toLocaleString()}
+                  </p>
+                  {c.isActive && c.id !== "all" && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground shrink-0">
+                      Active
+                    </span>
+                  )}
+                </div>
               )}
             </div>
           </Component>
         );
       })}
+
+      {shippingFeePending !== undefined && (
+        <button
+          type="button"
+          id="card-metric-shipping-fee-pending"
+          data-metric="shipping_fee_pending"
+          onClick={onShippingFeePendingClick}
+          aria-pressed={isShippingFeePendingActive}
+          className={`${baseCard} ${
+            isShippingFeePendingActive
+              ? "bg-amber-500/15 dark:bg-amber-950/40 border-amber-500 ring-2 ring-amber-500/30 shadow-xs"
+              : shippingFeePending > 0
+              ? "border-amber-300 dark:border-amber-700 hover:bg-amber-50/50 dark:hover:bg-amber-950/20 bg-card"
+              : "border-border/60 bg-card hover:bg-secondary/40"
+          }`}
+          title={
+            isShippingFeePendingActive
+              ? "Click to clear Shipping Fee Pending filter"
+              : "Filter by products without an explicit Door-to-Door shipping rate"
+          }
+        >
+          <div
+            className={`shrink-0 ${
+              isShippingFeePendingActive || shippingFeePending > 0
+                ? "text-amber-600 dark:text-amber-400"
+                : "text-muted-foreground"
+            }`}
+          >
+            <Truck size={18} strokeWidth={isShippingFeePendingActive ? 2.5 : 2} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <p
+                className={`text-[10px] font-bold uppercase tracking-wider leading-tight line-clamp-2 ${
+                  isShippingFeePendingActive || shippingFeePending > 0
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-muted-foreground"
+                }`}
+              >
+                Shipping Fee Pending
+              </p>
+            </div>
+            {loading ? (
+              <div className="h-6 w-14 bg-secondary animate-pulse rounded mt-0.5" />
+            ) : (
+              <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                <p className="text-lg font-bold tabular-nums text-foreground leading-tight">
+                  {shippingFeePending.toLocaleString()}
+                </p>
+                {isShippingFeePendingActive && (
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 shrink-0">
+                    Active
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        </button>
+      )}
 
       {purchasePricePending !== undefined && (
         <button
@@ -184,7 +254,7 @@ export default function ProductSummaryMetrics({
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-1">
               <p
-                className={`text-[11px] font-bold uppercase tracking-widest truncate ${
+                className={`text-[10px] font-bold uppercase tracking-wider leading-tight line-clamp-2 ${
                   isPricePendingActive || purchasePricePending > 0
                     ? "text-amber-600 dark:text-amber-400"
                     : "text-muted-foreground"
@@ -192,18 +262,20 @@ export default function ProductSummaryMetrics({
               >
                 Cost Pending
               </p>
-              {isPricePendingActive && (
-                <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Active
-                </span>
-              )}
             </div>
             {loading ? (
               <div className="h-6 w-14 bg-secondary animate-pulse rounded mt-0.5" />
             ) : (
-              <p className="text-lg font-bold tabular-nums text-foreground leading-tight mt-0.5">
-                {purchasePricePending.toLocaleString()}
-              </p>
+              <div className="flex items-baseline justify-between gap-1 mt-0.5">
+                <p className="text-lg font-bold tabular-nums text-foreground leading-tight">
+                  {purchasePricePending.toLocaleString()}
+                </p>
+                {isPricePendingActive && (
+                  <span className="text-[9px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 shrink-0">
+                    Active
+                  </span>
+                )}
+              </div>
             )}
           </div>
         </button>
@@ -229,24 +301,26 @@ export default function ProductSummaryMetrics({
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-1">
             <p
-              className={`text-[11px] font-bold uppercase tracking-widest truncate ${
+              className={`text-[10px] font-bold uppercase tracking-wider leading-tight line-clamp-2 ${
                 isFeaturedActive ? "text-foreground" : "text-muted-foreground"
               }`}
             >
               Featured
             </p>
-            {isFeaturedActive && (
-              <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground">
-                Active
-              </span>
-            )}
           </div>
           {loading ? (
             <div className="h-6 w-14 bg-secondary animate-pulse rounded mt-0.5" />
           ) : (
-            <p className="text-lg font-bold tabular-nums text-foreground leading-tight mt-0.5">
-              {featured.toLocaleString()}
-            </p>
+            <div className="flex items-baseline justify-between gap-1 mt-0.5">
+              <p className="text-lg font-bold tabular-nums text-foreground leading-tight">
+                {featured.toLocaleString()}
+              </p>
+              {isFeaturedActive && (
+                <span className="text-[9px] font-bold uppercase tracking-wider text-muted-foreground shrink-0">
+                  Active
+                </span>
+              )}
+            </div>
           )}
         </div>
       </button>

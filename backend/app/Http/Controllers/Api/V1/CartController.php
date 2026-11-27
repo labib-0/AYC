@@ -259,9 +259,9 @@ class CartController extends ApiController
             : ($hasAllocations
                 ? (int) ($product->getCompletePackageStock() > 0 ? $product->getCompletePackageStock() : $product->getTotalAvailableStock())
                 : ($variant
-                    ? (int) $variant->stock
+                    ? $variant->getAvailableStock()
                     : ($product->variants->isNotEmpty()
-                        ? (int) $product->variants->sum('stock')
+                        ? (int) $product->getTotalAvailableStock()
                         : (int) ($product->getCompletePackageStock() > 0 ? $product->getCompletePackageStock() : $product->getTotalAvailableStock()))));
 
         if ($isFullStock) {
@@ -404,7 +404,7 @@ class CartController extends ApiController
                             strtolower(trim($var->size ?? '')) === strtolower(trim($bd['size'] ?? ''))
                         );
                     }
-                    $av = $vMatch ? (int) $vMatch->stock : 0;
+                    $av = $vMatch ? $vMatch->getAvailableStock() : 0;
                     if ($av < $needed) {
                         $cLabel = $bd['color'] ?? '';
                         $sLabel = $bd['size'] ?? '';
@@ -740,7 +740,7 @@ class CartController extends ApiController
                                         strtolower(trim($var->size ?? '')) === strtolower(trim($bd['size'] ?? ''))
                                     );
                                 }
-                                $av = $vMatch ? (int) $vMatch->stock : 0;
+                                $av = $vMatch ? $vMatch->getAvailableStock() : 0;
                                 if ($av < $needed) {
                                     $cLabel = $bd['color'] ?? '';
                                     $sLabel = $bd['size'] ?? '';
