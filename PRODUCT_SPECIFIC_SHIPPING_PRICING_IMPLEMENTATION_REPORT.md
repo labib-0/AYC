@@ -1,6 +1,6 @@
 # AYAAN CLOTHING — Product-Specific Shipping Pricing Implementation Report
 
-> **Supersession Notice (`2026-11-27` — PR `#79`):** The priced FOB configuration, country FOB override table column, and FOB publish-blocking gate documented in this historical report have been **superseded** by [`FOB_DISCUSS_DIRECTLY_SHIPPING_SIMPLIFICATION_REPORT.md`](FOB_DISCUSS_DIRECTLY_SHIPPING_SIMPLIFICATION_REPORT.md). Under the active business rules deployed in `release_20261127_081755_3a2b574`, **Door-to-Door** remains the sole AYAAN-priced per-piece shipping method (with optional defaults and ISO-2 country overrides), while **FOB — DISCUSS DIRECTLY** is always available as a buyer-arranged freight option with zero FOB fee calculation and zero publish blocking. Historical records below are preserved verbatim as verification history.
+> **Supersession Notice (`2026-11-27` — PR `#79` & PR `#81`):** The priced FOB configuration, country FOB override table column, and FOB publish-blocking gate documented in this historical report were **superseded** by [`FOB_DISCUSS_DIRECTLY_SHIPPING_SIMPLIFICATION_REPORT.md`](FOB_DISCUSS_DIRECTLY_SHIPPING_SIMPLIFICATION_REPORT.md) (PR `#79`), and refined in **PR `#81`** (`release_20261127_091651_e030d48`) so the customer-facing buyer-arranged option renders strictly with title **`FOB`** and description **`International shipping arranged by buyer.`** (without `"Discuss Directly"`). **Door-to-Door** remains the sole AYAAN-priced per-piece shipping method, while **FOB** is always available at `$0.00` AYC shipping fee with zero publish blocking. Historical records below are preserved verbatim as verification history.
 
 **Date:** 2026-11-26  
 **Scope:** Full-stack redesign of shipping pricing from global `$12.00/kg` weight multiplication to product-specific Door-to-Door and FOB USD-per-piece pricing with independent ISO-2 country overrides, mandatory publish validation, non-destructive live catalog draft reset, cart/checkout reconciliation, and contract/documentation synchronization.
@@ -672,4 +672,25 @@ Following explicit repository-owner authorization for a direct Hostinger VPS SSH
 
 ### Remaining / Outstanding Issues
 1. **GitHub Actions Runner Billing & CI Variable:** GitHub Actions remains blocked by account billing/spending limits, and `ENABLE_PRODUCTION_DEPLOYMENT` remains `false`; automated GitHub-triggered pushes to `main` await repository-owner billing and variable updates.
-2. **Pre-Existing Unrelated Workspace Files & Lint Baseline:** Local unrelated edits (`ProformaInvoiceService.php`, `OrderCalculationService.php`, `CheckoutModal.tsx`) and pre-existing repo-wide ESLint errors (`8` errors outside modified files) remain outside the PR `#73` scope.
+2. **Pre-Existing Unrelated Workspace Files & Lint Baseline:** Local unrelated edits and pre-existing repo-wide ESLint errors outside modified files remain outside release scope.
+
+---
+
+## 15. PR `#81` Customer FOB UI Simplification & Direct Hostinger VPS Deployment (`2026-11-27`)
+
+### Scope of Shipping Refinement
+- Simplified customer-facing FOB copy from `FOB — DISCUSS DIRECTLY` / `FOB — Discuss Directly` to **`FOB`** with description **`International shipping arranged by buyer.`** across:
+  - Storefront PDP shipping cards, breakdown (`Buyer Arranged`), disabled Door-to-Door notice, and summary caption (`src/components/product/ProductShippingEstimator.tsx`, `src/lib/shipping-calculator.ts`).
+  - Cart item pill, mode toggle, and summary (`src/app/cart/page.tsx`) and Mini-Cart item badge (`src/components/cart/MiniCart.tsx`).
+  - Checkout shipping card, confirmation modal, and order summary (`src/components/cart/CheckoutModal.tsx`, `src/app/dashboard/orders/[id]/page.tsx`).
+  - Commercial PDF/Email/API copy for new FOB orders (`ProductShippingPricingService`, `ShippingController`, `OrderController`, `OrderCalculationService`, `Order::getDocumentPayload()`, `CommercialInvoiceService`, `OfferSheetService`, `ProformaInvoiceService`, `proforma-invoice.blade.php`, `commercial-invoice.blade.php`, `order-confirmation*.blade.php`, `src/lib/pdf-generator.ts`), while keeping legacy `'fob_discuss_directly'` internal codes and historical pre-simplification `discuss_directly` / priced-FOB order rendering intact.
+- Resolved a pre-existing failure in `ProformaInvoiceService::generateForOrder()` where legacy `'Aramex Air Express'` orders without `shipping_delivery_mode` falsely matched `$legacyShippingIncludedInTotal`; narrowed `$legacyShippingIncludedInTotal` to require explicit `shipping_delivery_mode === 'door_to_door'`, restoring `ProformaInvoiceConsistencyTest::test_pi_with_positive_explicitly_priced_shipping_aramex`.
+
+### Release, Backup & Live Verification (`release_20261127_091651_e030d48`)
+- **PR & Commit:** Merged [`ayaanclproject26-max/ayaan#81`](https://github.com/ayaanclproject26-max/ayaan/pull/81) to canonical `main` at **`e030d48525fbdd7f20fe56a8ce7b8b93767f5818`**.
+- **Pre-Deploy PostgreSQL Backup (`ayaan_production`):** `/var/backups/ayaan_pre_fob_ui_all_pag_20261127.dump` (`chmod 600`, `680K`, SHA-256 `b7efe13a07b5df8da30039e7e5e3527a4463e7986636a248b7ec3ab0f8c9bbf3`, `727` `pg_restore --list` entries).
+- **VPS Release & Runtime Daemons:** Activated `/var/www/ayaan/current -> /var/www/ayaan/releases/release_20261127_091651_e030d48` via `/var/www/ayaan/scripts/deploy-production.sh` (checksum `24e9afaba31ae226f5e8a8929455084b8531fe1845a2eb37ccd8cb0b1e3623f8`, zero pending migrations). Gates `0–5` passed (`42/42` chunks `200 OK`); PM2 `ayaan-customer` (`PID 2733572`) and `ayaan-admin` (`PID 2733597`) `online`; Supervisor `ayaan-worker` (`PID 2733642`) `RUNNING`.
+- **Live Health & Quote Checks:**
+  - `GET https://ayaanclothing.com/api/v1/health`: HTTP `200`, `commit_sha: "e030d48525fbdd7f20fe56a8ce7b8b93767f5818"`, `release_id: "release_20261127_091651_e030d48"`, `database: "ok"`, `redis: "ok"`.
+  - `POST https://ayaanclothing.com/api/v1/shipping/quote` (`product_id=275`, `quantity=100`, `country_code=US`): `modes.door_to_door.label = "DOOR TO DOOR"` (`$1.50/pc`, `$150.00` shipping, `$250.00` total payable) and `modes.fob.label = "FOB"`, `description = "International shipping arranged by buyer."`, `shipping_cost = 0`, `total_payable = 100`, `shipping_included_in_payable = false`.
+- **Live Headless Chrome UI Check (`https://ayaanclothing.com` — read-only, zero orders placed):** Verified PDP `[data-testid="pdp-shipping-mode-fob"]` displays `FOB` + `International shipping arranged by buyer.` (`0` courier logos, `Buyer Arranged`, `$100.00` subtotal total) and `/cart` renders `FOB · BD`, `DOOR TO DOOR | FOB`, `FOB (BD): Buyer Arranged`, `International shipping arranged by buyer.`, and `EST. FOB TOTAL $100.00`.
