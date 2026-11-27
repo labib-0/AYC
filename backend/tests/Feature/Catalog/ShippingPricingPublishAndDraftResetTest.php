@@ -167,6 +167,7 @@ class ShippingPricingPublishAndDraftResetTest extends TestCase
             'standard_price' => 12.00,
             'full_stock_price' => 10.00,
             'moq' => 10,
+            'initial_stock' => 100,
             'status' => 'draft',
             'shipping_package_profiles' => [[
                 'package_quantity' => 10,

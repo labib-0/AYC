@@ -28,6 +28,7 @@ export async function getProductStatistics(): Promise<{
   draft: number;
   archived: number;
   lowStock: number;
+  shippingFeePending: number;
   purchasePricePending: number;
   featured: number;
 }> {

@@ -211,7 +211,245 @@ class ProductPackagingValidationService
     }
 
     /**
-     * Quick boolean check for existing persisted product.
+     * Evaluate full publish readiness across prioritized product, packaging,
+     * pricing/MOQ, and authoritative available-to-sell inventory vs MOQ checks.
+     *
+     * Priority order:
+     *   1. Missing mandatory product information
+     *   2. Missing mandatory packaging
+     *   3. Missing customer pricing or valid MOQ configuration
+     *   4. Available-to-sell stock below configured MOQ
+     *   5. Conflicting availability states (e.g. Pre-Order + Sold Out)
+     *
+     * Note: Missing Door-to-Door shipping rate NEVER blocks publishing because
+     * FOB is always available.
+     *
+     * @param  Product  $product
+     * @param  array|null  $incomingProductData
+     * @param  array|null  $incomingProfiles
+     * @param  array|null  $incomingCountryRates
+     * @param  array|null  $incomingVariants
+     * @param  array|null  $incomingPricingTiers
+     * @param  int|null  $explicitProspectiveStock  Authoritative override (e.g. initial creation stock)
+     */
+    public function evaluatePublishReadiness(
+        Product $product,
+        ?array $incomingProductData = null,
+        ?array $incomingProfiles = null,
+        ?array $incomingCountryRates = null,
+        ?array $incomingVariants = null,
+        ?array $incomingPricingTiers = null,
+        ?int $explicitProspectiveStock = null
+    ): array {
+        $packaging = $this->evaluate($product, $incomingProductData, $incomingProfiles, $incomingCountryRates);
+
+        $errors = [];
+        $missingFields = [];
+        $blockers = [];
+
+        // 1. Mandatory product information
+        $productIdVal = trim((string) ($incomingProductData['product_id'] ?? $product->product_id ?? ''));
+        $nameVal = trim((string) ($incomingProductData['name'] ?? $product->name ?? ''));
+        $infoMissing = [];
+        if ($productIdVal === '') {
+            $infoMissing[] = 'product_id';
+            $errors['product_id'] = ['Product ID is required before publishing.'];
+        }
+        if ($nameVal === '' || mb_strlen($nameVal) < 3) {
+            $infoMissing[] = 'name';
+            $errors['name'] = ['Product name (at least 3 characters) is required before publishing.'];
+        }
+        if (!empty($infoMissing)) {
+            $missingFields = array_merge($missingFields, $infoMissing);
+            $blockers[] = [
+                'code' => 'missing_product_info',
+                'severity' => 'error',
+                'label' => 'Missing Info',
+                'message' => 'Product ID and valid Product Name are required before publishing.',
+            ];
+        }
+
+        // 2. Mandatory packaging configuration
+        if (!$packaging['valid']) {
+            $missingFields = array_merge($missingFields, $packaging['missing_fields']);
+            $errors = array_merge($errors, $packaging['errors']);
+            $blockers[] = [
+                'code' => 'missing_packaging',
+                'severity' => 'error',
+                'label' => 'Missing Packaging',
+                'message' => $packaging['message'],
+            ];
+        }
+
+        // 3. Pricing & MOQ configuration (+ Pre-Order required date)
+        $moqRaw = $incomingProductData !== null && array_key_exists('moq', $incomingProductData)
+            ? $incomingProductData['moq']
+            : $product->moq;
+        $effectiveMoq = is_numeric($moqRaw) ? (int) $moqRaw : 0;
+
+        $wholesaleRaw = $incomingProductData !== null && array_key_exists('wholesale_price', $incomingProductData)
+            ? $incomingProductData['wholesale_price']
+            : $product->wholesale_price;
+        $wholesaleVal = is_numeric($wholesaleRaw) ? (float) $wholesaleRaw : 0.0;
+
+        $tiers = $incomingPricingTiers !== null
+            ? collect($incomingPricingTiers)
+            : ($product->exists
+                ? ($product->relationLoaded('pricingTiers') ? $product->pricingTiers : $product->pricingTiers()->get())
+                : collect());
+
+        $hasPositiveTierPrice = $tiers->contains(function ($tier) {
+            $price = is_array($tier) ? ($tier['unit_price'] ?? null) : ($tier->unit_price ?? null);
+            return is_numeric($price) && (float) $price > 0;
+        });
+
+        $pricingMissing = [];
+        if ($wholesaleVal <= 0 && !$hasPositiveTierPrice) {
+            $pricingMissing[] = 'standard_price';
+            $errors['wholesale_price'] = ['Standard unit price must be greater than $0.00 to publish.'];
+        }
+        if ($effectiveMoq < 1) {
+            $pricingMissing[] = 'moq';
+            $errors['moq'] = ['Minimum order quantity (MOQ) must be at least 1 piece to publish.'];
+        }
+
+        $isPreorder = $incomingProductData !== null && array_key_exists('is_preorder', $incomingProductData)
+            ? (bool) $incomingProductData['is_preorder']
+            : (bool) $product->is_preorder;
+        $isSoldOut = $incomingProductData !== null && array_key_exists('is_sold_out', $incomingProductData)
+            ? (bool) $incomingProductData['is_sold_out']
+            : (bool) $product->is_sold_out;
+        $estDelivery = $incomingProductData !== null && array_key_exists('estimated_delivery_date', $incomingProductData)
+            ? $incomingProductData['estimated_delivery_date']
+            : $product->estimated_delivery_date;
+
+        if ($isPreorder && empty($estDelivery)) {
+            $pricingMissing[] = 'estimated_delivery_date';
+            $errors['estimated_delivery_date'] = ['Estimated delivery date is required when publishing a Pre-Order product.'];
+        }
+
+        if (!empty($pricingMissing)) {
+            $missingFields = array_merge($missingFields, $pricingMissing);
+            $firstPricingError = $errors[$pricingMissing[0]][0]
+                ?? $errors['wholesale_price'][0]
+                ?? 'Valid customer unit pricing and MOQ (>= 1) are required before publishing.';
+            $blockers[] = [
+                'code' => 'missing_pricing_or_moq',
+                'severity' => 'error',
+                'label' => 'Pricing / MOQ Required',
+                'message' => $firstPricingError,
+            ];
+        }
+
+        // 4. Authoritative available-to-sell inventory vs configured MOQ
+        $availableStock = $this->resolveAuthoritativeAvailableStock(
+            $product,
+            $incomingProductData,
+            $incomingVariants,
+            $explicitProspectiveStock
+        );
+
+        $isBelowMoq = $effectiveMoq >= 1 && $availableStock < $effectiveMoq;
+        $belowMoqMessage = null;
+        if ($isBelowMoq) {
+            $belowMoqMessage = "Cannot publish this product: available stock ({$availableStock} pcs) is below the minimum order quantity ({$effectiveMoq} pcs).";
+            $missingFields[] = 'available_stock';
+            $errors['stock'] = [$belowMoqMessage];
+            $errors['available_stock'] = [$belowMoqMessage];
+            if (!isset($errors['moq'])) {
+                $errors['moq'] = [$belowMoqMessage];
+            }
+            $blockers[] = [
+                'code' => 'below_moq',
+                'severity' => 'warning',
+                'label' => 'BELOW MOQ',
+                'message' => $belowMoqMessage,
+            ];
+        }
+
+        // 5. Other availability / configuration blockers
+        if ($isPreorder && $isSoldOut) {
+            $missingFields[] = 'is_sold_out';
+            $conflictMsg = 'A product cannot be marked as both Pre-Order and Sold Out. Please choose either Pre-Order or Sold Out.';
+            $errors['is_sold_out'] = [$conflictMsg];
+            $blockers[] = [
+                'code' => 'conflicting_availability',
+                'severity' => 'error',
+                'label' => 'Availability Conflict',
+                'message' => $conflictMsg,
+            ];
+        }
+
+        $missingFields = array_values(array_unique($missingFields));
+        $valid = empty($errors);
+        $primaryBlocker = $blockers[0] ?? null;
+        $message = $valid
+            ? 'Ready to publish.'
+            : ($primaryBlocker['message'] ?? self::PUBLISH_BLOCKED_SUMMARY);
+
+        return [
+            'valid' => $valid,
+            'is_ready_to_publish' => $valid,
+            'packaging_valid' => (bool) $packaging['valid'],
+            'is_below_moq' => $isBelowMoq,
+            'stock_meets_moq' => !$isBelowMoq,
+            'available_stock' => $availableStock,
+            'moq' => $effectiveMoq,
+            'missing_fields' => $missingFields,
+            'blockers' => $blockers,
+            'primary_blocker' => $primaryBlocker,
+            'errors' => $errors,
+            'message' => $message,
+            'summary' => array_merge($packaging['summary'], [
+                'is_below_moq' => $isBelowMoq,
+                'stock_meets_moq' => !$isBelowMoq,
+                'available_stock' => $availableStock,
+                'moq' => $effectiveMoq,
+            ]),
+        ];
+    }
+
+    /**
+     * Resolve authoritative available-to-sell inventory for publish checks.
+     * Never trusts stale `products.stock` on existing products that track inventory records.
+     */
+    private function resolveAuthoritativeAvailableStock(
+        Product $product,
+        ?array $incomingProductData = null,
+        ?array $incomingVariants = null,
+        ?int $explicitProspectiveStock = null
+    ): int {
+        if ($explicitProspectiveStock !== null) {
+            return max(0, $explicitProspectiveStock);
+        }
+
+        if (!$product->exists) {
+            if (is_array($incomingVariants) && count($incomingVariants) > 0) {
+                $sum = 0;
+                foreach ($incomingVariants as $variant) {
+                    $qty = is_array($variant) ? ($variant['stock'] ?? 0) : ($variant->stock ?? 0);
+                    $sum += max(0, (int) $qty);
+                }
+                return $sum;
+            }
+
+            if ($incomingProductData !== null) {
+                if (array_key_exists('initial_stock', $incomingProductData) && $incomingProductData['initial_stock'] !== null) {
+                    return max(0, (int) $incomingProductData['initial_stock']);
+                }
+                if (array_key_exists('stock', $incomingProductData) && $incomingProductData['stock'] !== null) {
+                    return max(0, (int) $incomingProductData['stock']);
+                }
+            }
+
+            return 0;
+        }
+
+        return max(0, (int) $product->getTotalAvailableStock());
+    }
+
+    /**
+     * Quick boolean check for existing persisted product publish readiness.
      */
     public function isComplete(Product $product): bool
     {
@@ -219,15 +457,45 @@ class ProductPackagingValidationService
     }
 
     /**
-     * Throw Laravel ValidationException if product does not meet publish packaging requirements.
+     * Throw Laravel ValidationException if product does not meet packaging requirements.
      */
-    public function ensureCanPublish(
+    public function ensurePackagingValid(
         Product $product,
         ?array $incomingProductData = null,
         ?array $incomingProfiles = null,
         ?array $incomingCountryRates = null
     ): void {
         $result = $this->evaluate($product, $incomingProductData, $incomingProfiles, $incomingCountryRates);
+        if (!$result['valid']) {
+            throw ValidationException::withMessages(array_merge(
+                $result['errors'],
+                ['status' => [$result['message']]]
+            ));
+        }
+    }
+
+    /**
+     * Throw Laravel ValidationException if product does not meet full publish requirements
+     * (mandatory info, packaging, pricing/MOQ, and available stock >= MOQ).
+     */
+    public function ensureCanPublish(
+        Product $product,
+        ?array $incomingProductData = null,
+        ?array $incomingProfiles = null,
+        ?array $incomingCountryRates = null,
+        ?array $incomingVariants = null,
+        ?array $incomingPricingTiers = null,
+        ?int $explicitProspectiveStock = null
+    ): void {
+        $result = $this->evaluatePublishReadiness(
+            $product,
+            $incomingProductData,
+            $incomingProfiles,
+            $incomingCountryRates,
+            $incomingVariants,
+            $incomingPricingTiers,
+            $explicitProspectiveStock
+        );
         if (!$result['valid']) {
             throw ValidationException::withMessages(array_merge(
                 $result['errors'],

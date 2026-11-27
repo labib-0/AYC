@@ -67,6 +67,7 @@ class DashboardController extends ApiController
             'archived_products' => 0,
             'low_stock_products' => 0,
             'low_stock_items' => 0,
+            'shipping_fee_pending_products' => 0,
             'price_pending_products' => 0,
         ];
 
@@ -254,6 +255,8 @@ class DashboardController extends ApiController
             'revenue' => $revenue,
             'low_stock_items' => $lowStockItems,
             'low_stock_products' => $lowStockItems,
+            'shipping_fee_pending_products' => $productMetrics['shipping_fee_pending_products'] ?? 0,
+            'shipping_fee_pending' => $productMetrics['shipping_fee_pending_products'] ?? 0,
             'sales' => $sales,
             'gross_profit' => $grossProfit,
             'units_sold' => $unitsSold,

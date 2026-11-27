@@ -68,6 +68,8 @@ class AdminProductMetricsService
 
         $pricePendingProducts = Product::whereNull('purchase_price_updated_at')->count();
 
+        $shippingFeePendingProducts = Product::shippingFeePending()->count();
+
         $featuredProducts = Product::where('is_featured', true)
             ->where(function ($q) {
                 $q->whereNull('featured_until')->orWhere('featured_until', '>', now());
@@ -83,6 +85,8 @@ class AdminProductMetricsService
             'archived_products' => $archivedProducts,
             'low_stock_products' => $lowStockProducts,
             'low_stock_items' => $lowStockProducts,
+            'shipping_fee_pending_products' => $shippingFeePendingProducts,
+            'shipping_fee_pending' => $shippingFeePendingProducts,
             'price_pending_products' => $pricePendingProducts,
             'featured_products' => $featuredProducts,
             'featured' => $featuredProducts,

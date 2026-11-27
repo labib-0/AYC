@@ -27,6 +27,8 @@ class DashboardResource extends JsonResource
             'revenue' => isset($this['revenue']) && $this['revenue'] !== null ? (float) $this['revenue'] : null,
             'low_stock_items' => (int) ($this['low_stock_items'] ?? 0),
             'low_stock_products' => (int) ($this['low_stock_products'] ?? $this['low_stock_items'] ?? 0),
+            'shipping_fee_pending_products' => (int) ($this['shipping_fee_pending_products'] ?? 0),
+            'shipping_fee_pending' => (int) ($this['shipping_fee_pending_products'] ?? 0),
             'sales' => isset($this['sales']) && $this['sales'] !== null ? (float) $this['sales'] : null,
             'gross_profit' => isset($this['gross_profit']) && $this['gross_profit'] !== null ? (float) $this['gross_profit'] : null,
             'units_sold' => isset($this['units_sold']) && $this['units_sold'] !== null ? (int) $this['units_sold'] : null,

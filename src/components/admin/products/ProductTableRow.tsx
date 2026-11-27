@@ -541,22 +541,61 @@ export default function ProductTableRow({
           >
             {product.status}
           </span>
-          {!isPublished && (product.is_packaging_complete === false || product.isPackagingComplete === false) && (
-            <span
-              className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-300/70 dark:border-red-800/60 whitespace-nowrap"
-              title={`Missing required fields before publish: ${(product.packaging_missing_fields || product.packagingMissingFields || []).join(", ") || "packaging specifications"}`}
-            >
-              Missing Packaging
-            </span>
-          )}
-          {!isPublished && (product.is_packaging_complete === true || product.isPackagingComplete === true) && (
-            <span
-              className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 whitespace-nowrap"
-              title="Mandatory packaging configured — ready to publish"
-            >
-              Ready to Publish
-            </span>
-          )}
+          {(() => {
+            const effMoq = Number(product.moq) > 0 ? Number(product.moq) : 1;
+            const backendBelowMoq = product.is_below_moq ?? product.isBelowMoq ?? product.publish_readiness?.is_below_moq ?? product.publishReadiness?.is_below_moq;
+            const rowBelowMoq = typeof backendBelowMoq === "boolean" ? backendBelowMoq : availableStock < effMoq;
+            const packagingIncomplete = product.is_packaging_complete === false || product.isPackagingComplete === false;
+            const packagingComplete = (product.is_packaging_complete === true || product.isPackagingComplete === true) && !packagingIncomplete;
+            const hasValidPrice = Number(product.wholesalePrice ?? product.standardPrice ?? 0) > 0
+              || (Array.isArray(product.pricingTiers) && product.pricingTiers.some((t) => Number(t.unit_price) > 0));
+            const hasValidInfo = Boolean(product.name && product.name.trim().length >= 3);
+            const backendReadyFlag = product.is_ready_to_publish ?? product.isReadyToPublish ?? product.publish_readiness?.is_ready_to_publish ?? product.publish_readiness?.valid ?? product.publishReadiness?.is_ready_to_publish ?? product.publishReadiness?.valid;
+            const isReadyToPublish = !isPublished && packagingComplete && !rowBelowMoq && hasValidPrice && hasValidInfo && effMoq >= 1 && backendReadyFlag !== false;
+
+            return (
+              <>
+                {!isPublished && packagingIncomplete && (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-300/70 dark:border-red-800/60 whitespace-nowrap"
+                    title={`Missing required fields before publish: ${(product.packaging_missing_fields || product.packagingMissingFields || []).join(", ") || "packaging specifications"}`}
+                  >
+                    Missing Packaging
+                  </span>
+                )}
+                {rowBelowMoq && (
+                  <span
+                    data-testid={`badge-below-moq-${product.id}`}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300 dark:border-amber-800/60 whitespace-nowrap"
+                    title={
+                      isPublished
+                        ? `Already published, but available stock (${availableStock.toLocaleString()} pcs) is below MOQ (${effMoq.toLocaleString()} pcs). Restock or lower MOQ before new orders can fulfill MOQ.`
+                        : `Cannot publish: available stock (${availableStock.toLocaleString()} pcs) is below MOQ (${effMoq.toLocaleString()} pcs).`
+                    }
+                  >
+                    Below MOQ
+                  </span>
+                )}
+                {!isPublished && !packagingIncomplete && !rowBelowMoq && (!hasValidPrice || !hasValidInfo || effMoq < 1 || backendReadyFlag === false) && (
+                  <span
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 whitespace-nowrap"
+                    title={product.publish_readiness?.message || product.publishReadiness?.message || "Complete pricing, info, and MOQ requirements before publishing."}
+                  >
+                    Incomplete
+                  </span>
+                )}
+                {isReadyToPublish && (
+                  <span
+                    data-testid={`badge-ready-to-publish-${product.id}`}
+                    className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 whitespace-nowrap"
+                    title="Mandatory info, packaging, pricing, and MOQ stock requirements satisfied — ready to publish"
+                  >
+                    Ready to Publish
+                  </span>
+                )}
+              </>
+            );
+          })()}
           {isSoldOut && (
             <span
               className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-zinc-900 text-white dark:bg-zinc-800 dark:text-zinc-200 whitespace-nowrap"
@@ -819,32 +858,49 @@ export default function ProductTableRow({
                   </button>
                 )}
 
-                {(isSuperAdmin || can("product.publish")) && onTogglePublish && (
-                  <>
-                    <div className="h-px bg-border/60 my-1" />
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenuOpen(false);
-                        onTogglePublish(product);
-                      }}
-                      className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors w-full text-left cursor-pointer"
-                    >
-                      {isPublished ? (
-                        <>
-                          <ArrowDownCircle size={13} className="text-amber-600" />
-                          Unpublish
-                        </>
-                      ) : (
-                        <>
-                          <ArrowUpCircle size={13} className="text-emerald-600" />
-                          Publish
-                        </>
-                      )}
-                    </button>
-                  </>
-                )}
+                {(isSuperAdmin || can("product.publish")) && onTogglePublish && (() => {
+                  const effMoq = Number(product.moq) > 0 ? Number(product.moq) : 1;
+                  const backendBelowMoq = product.is_below_moq ?? product.isBelowMoq ?? product.publish_readiness?.is_below_moq ?? product.publishReadiness?.is_below_moq;
+                  const rowBelowMoq = typeof backendBelowMoq === "boolean" ? backendBelowMoq : availableStock < effMoq;
+                  const publishBlockedByStock = !isPublished && rowBelowMoq;
+                  const publishBlockedTooltip = publishBlockedByStock
+                    ? `Cannot publish: available stock (${availableStock} pcs) is below MOQ (${effMoq} pcs).`
+                    : undefined;
+
+                  return (
+                    <>
+                      <div className="h-px bg-border/60 my-1" />
+                      <button
+                        type="button"
+                        role="menuitem"
+                        disabled={publishBlockedByStock}
+                        title={publishBlockedTooltip}
+                        onClick={() => {
+                          if (publishBlockedByStock) return;
+                          setMenuOpen(false);
+                          onTogglePublish(product);
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2 text-xs font-semibold w-full text-left transition-colors ${
+                          publishBlockedByStock
+                            ? "text-amber-700 dark:text-amber-400 bg-amber-50/60 dark:bg-amber-950/20 opacity-75 cursor-not-allowed"
+                            : "text-foreground hover:bg-secondary cursor-pointer"
+                        }`}
+                      >
+                        {isPublished ? (
+                          <>
+                            <ArrowDownCircle size={13} className="text-amber-600" />
+                            Unpublish
+                          </>
+                        ) : (
+                          <>
+                            <ArrowUpCircle size={13} className={publishBlockedByStock ? "text-amber-500" : "text-emerald-600"} />
+                            <span>{publishBlockedByStock ? "Publish (Below MOQ)" : "Publish"}</span>
+                          </>
+                        )}
+                      </button>
+                    </>
+                  );
+                })()}
 
                 {(isSuperAdmin || can("product.delete")) && onDelete && (
                   <>

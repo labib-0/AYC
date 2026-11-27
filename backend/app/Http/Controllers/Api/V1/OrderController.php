@@ -468,7 +468,7 @@ class OrderController extends ApiController
                         throw new \Exception("Product '{$product->name}' is sold out and cannot be purchased.", 422);
                     }
 
-                    $totalStock = $product->variants->isNotEmpty() ? (int) $product->variants->sum('stock') : (int) $product->getTotalAvailableStock();
+                    $totalStock = (int) $product->getTotalAvailableStock();
 
                     // Server-Side Authoritative MOQ, Increment, and Pricing Tier Enforcement
                     if ($pricingMode !== null && ($pricingError = $product->validatePricingModeSelection((string) $pricingMode, $quantity)) !== null) {

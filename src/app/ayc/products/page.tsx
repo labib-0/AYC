@@ -114,6 +114,7 @@ function parseProductsUrlState(params: { get(name: string): string | null }): {
       status,
       category: params.get("category") || "all",
       designType: params.get("design_type") || "all",
+      shippingFeeStatus: params.get("shipping_fee_status") || "all",
       purchasePriceStatus: params.get("purchase_price_status") || "all",
       availability,
       sort: params.get("sort") || "manual",
@@ -140,6 +141,9 @@ function buildProductsUrlQuery(
   if (filters.status && filters.status !== "all") params.set("status", filters.status);
   if (filters.category !== "all") params.set("category", filters.category);
   if (filters.designType !== "all") params.set("design_type", filters.designType);
+  if (filters.shippingFeeStatus !== "all") {
+    params.set("shipping_fee_status", filters.shippingFeeStatus);
+  }
   if (filters.purchasePriceStatus !== "all") {
     params.set("purchase_price_status", filters.purchasePriceStatus);
   }
@@ -211,6 +215,7 @@ function AdminProductsContent() {
     published: 0,
     draft: 0,
     lowStock: 0,
+    shippingFeePending: 0,
     purchasePricePending: 0,
     featured: 0,
   });
@@ -354,6 +359,7 @@ function AdminProductsContent() {
         published: stats.published,
         draft: stats.draft,
         lowStock: stats.lowStock,
+        shippingFeePending: stats.shippingFeePending ?? 0,
         purchasePricePending: stats.purchasePricePending,
         featured: stats.featured || 0,
       });
@@ -395,6 +401,7 @@ function AdminProductsContent() {
     filters.status !== "all" ||
     filters.category !== "all" ||
     filters.designType !== "all" ||
+    filters.shippingFeeStatus !== "all" ||
     filters.purchasePriceStatus !== "all" ||
     Boolean(filters.availability && filters.availability !== "all") ||
     Boolean(filters.sort && filters.sort !== "manual");
@@ -413,6 +420,7 @@ function AdminProductsContent() {
       is_featured: filters.status === "featured" ? true : undefined,
       category: filters.category !== "all" ? filters.category : undefined,
       design_type: filters.designType !== "all" ? filters.designType : undefined,
+      shipping_fee_status: filters.shippingFeeStatus !== "all" ? filters.shippingFeeStatus : undefined,
       purchase_price_status: filters.purchasePriceStatus !== "all" ? filters.purchasePriceStatus : undefined,
       availability:
         filters.availability && filters.availability !== "all" ? (filters.availability as any) : undefined,
@@ -427,19 +435,21 @@ function AdminProductsContent() {
       draft: number;
       archived: number;
       low_stock: number;
+      shipping_fee_pending?: number;
       price_pending: number;
       featured: number;
       pinned?: number;
     }) => {
       if (!counts) return;
-      setGlobalMetrics({
+      setGlobalMetrics((prev) => ({
         total: counts.total,
         published: counts.published,
         draft: counts.draft,
         lowStock: counts.low_stock,
+        shippingFeePending: counts.shipping_fee_pending ?? prev.shippingFeePending,
         purchasePricePending: counts.price_pending,
         featured: counts.featured ?? 0,
-      });
+      }));
       setMetricsLoading(false);
       if (counts.pinned !== undefined) {
         setGlobalPinnedCount(counts.pinned);
@@ -583,6 +593,8 @@ function AdminProductsContent() {
     if (filters.status === "draft") return { label: "Draft", count: globalMetrics.draft };
     if (filters.status === "published") return { label: "Published", count: globalMetrics.published };
     if (filters.status === "featured") return { label: "Featured", count: globalMetrics.featured };
+    if (filters.shippingFeeStatus === "pending")
+      return { label: "Shipping Fee Pending", count: globalMetrics.shippingFeePending };
     if (filters.purchasePriceStatus === "pending")
       return { label: "Cost Pending", count: globalMetrics.purchasePricePending };
     return null;
@@ -770,9 +782,10 @@ function AdminProductsContent() {
     handleFiltersChange((prev) => ({
       ...prev,
       status: targetStatus,
-      ...(targetStatus === "all" ? { availability: "all", purchasePriceStatus: "all" } : {}),
+      ...(targetStatus === "all" ? { availability: "all", purchasePriceStatus: "all", shippingFeeStatus: "all" } : {}),
       availability: "all",
       purchasePriceStatus: "all",
+      shippingFeeStatus: "all",
     }));
   };
 
@@ -954,7 +967,7 @@ function AdminProductsContent() {
     try {
       const result = await productService.bulkPublishProducts(ids);
       if (result.failed_count > 0 && result.published_count === 0) {
-        const firstMsg = result.failed[0]?.message || "Mandatory Door-to-Door/FOB shipping pricing or packaging configuration is incomplete.";
+        const firstMsg = result.failed[0]?.message || "Mandatory publish readiness requirements (packaging, pricing/MOQ, or sufficient available stock) are incomplete.";
         addToast("error", `Blocked ${result.failed_count} product${result.failed_count !== 1 ? "s" : ""}: ${firstMsg}`);
       } else if (result.failed_count > 0) {
         const firstMsg = result.failed[0]?.message || "incomplete setup";
@@ -1154,6 +1167,7 @@ function AdminProductsContent() {
       status: "all",
       category: "all",
       designType: "all",
+      shippingFeeStatus: "all",
       purchasePriceStatus: "all",
       availability: "all",
       sort: "manual",
@@ -1173,7 +1187,9 @@ function AdminProductsContent() {
     handleFiltersChange((prev) => ({
       ...prev,
       availability: prev.availability === "low_stock" ? "all" : "low_stock",
-      ...(prev.availability !== "low_stock" ? { status: "all", purchasePriceStatus: "all" } : {}),
+      ...(prev.availability !== "low_stock"
+        ? { status: "all", purchasePriceStatus: "all", shippingFeeStatus: "all" }
+        : {}),
     }));
   };
 
@@ -1329,6 +1345,7 @@ function AdminProductsContent() {
         published={globalMetrics.published}
         draft={globalMetrics.draft}
         lowStock={globalMetrics.lowStock}
+        shippingFeePending={globalMetrics.shippingFeePending}
         purchasePricePending={globalMetrics.purchasePricePending}
         featured={globalMetrics.featured}
         activeStatus={filters.status}
@@ -1336,11 +1353,23 @@ function AdminProductsContent() {
         onStatusClick={handleStatusFilterClick}
         onLowStockClick={handleToggleLowStockFilter}
         isLowStockActive={filters.availability === "low_stock"}
+        onShippingFeePendingClick={() =>
+          handleFiltersChange((f) => ({
+            ...f,
+            shippingFeeStatus: f.shippingFeeStatus === "pending" ? "all" : "pending",
+            ...(f.shippingFeeStatus !== "pending"
+              ? { status: "all", availability: "all", purchasePriceStatus: "all" }
+              : {}),
+          }))
+        }
+        isShippingFeePendingActive={filters.shippingFeeStatus === "pending"}
         onPurchasePricePendingClick={() =>
           handleFiltersChange((f) => ({
             ...f,
             purchasePriceStatus: f.purchasePriceStatus === "pending" ? "all" : "pending",
-            ...(f.purchasePriceStatus !== "pending" ? { status: "all", availability: "all" } : {}),
+            ...(f.shippingFeeStatus !== "pending"
+              ? { status: "all", availability: "all", shippingFeeStatus: "all" }
+              : { status: "all", availability: "all", shippingFeeStatus: "all" }),
           }))
         }
         isPricePendingActive={filters.purchasePriceStatus === "pending"}

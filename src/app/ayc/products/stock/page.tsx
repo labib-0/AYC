@@ -70,6 +70,7 @@ function FullPageStockManagementContent() {
     status: "all",
     category: "all",
     designType: "all",
+    shippingFeeStatus: "all",
     purchasePriceStatus: "all",
     availability: "all",
   });

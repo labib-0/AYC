@@ -448,7 +448,7 @@ class Product extends Model
 
     public function directInventories(): HasMany
     {
-        return $this->hasMany(Inventory::class);
+        return $this->hasMany(Inventory::class)->whereNull('product_variant_id');
     }
 
     public function pricingTiers(): HasMany
@@ -1052,7 +1052,9 @@ class Product extends Model
             if ($this->relationLoaded('directInventories')) {
                 $directInvs = $this->directInventories;
             } else {
-                $directInvs = Inventory::where('product_id', $this->id)->get();
+                $directInvs = Inventory::where('product_id', $this->id)
+                    ->whereNull('product_variant_id')
+                    ->get();
                 $this->setRelation('directInventories', $directInvs);
             }
             if ($directInvs->isNotEmpty()) {
@@ -1505,5 +1507,32 @@ class Product extends Model
             'unit_weight_kg' => $derivedUnitWeightKg,
             'notes' => $profile->notes,
         ];
+    }
+
+    /**
+     * Scope: Products without an explicit Door-to-Door shipping rate
+     * (neither default Door-to-Door USD rate nor any country-level Door-to-Door rate).
+     * FOB rates and carton metadata do not satisfy Door-to-Door pricing.
+     */
+    public function scopeShippingFeePending($query)
+    {
+        return $query->whereNull('shipping_door_to_door_default_usd')
+            ->whereDoesntHave('shippingCountryRates', function ($q) {
+                $q->whereNotNull('door_to_door_price_usd');
+            });
+    }
+
+    /**
+     * Scope: Products that have an explicit Door-to-Door default rate ($0.00 counts)
+     * or at least one explicit country-level Door-to-Door override ($0.00 counts).
+     */
+    public function scopeShippingFeeConfigured($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNotNull('shipping_door_to_door_default_usd')
+                ->orWhereHas('shippingCountryRates', function ($cr) {
+                    $cr->whereNotNull('door_to_door_price_usd');
+                });
+        });
     }
 }

@@ -46,6 +46,7 @@ export interface ProductQueryParams {
   exclude?: string;
   product_id?: string;
   productId?: string;
+  shipping_fee_status?: string;
   purchase_price_status?: string;
 }
 
@@ -71,6 +72,7 @@ export interface PaginatedProductsResult {
       draft: number;
       archived: number;
       low_stock: number;
+      shipping_fee_pending: number;
       price_pending: number;
       featured: number;
       pinned?: number;
@@ -554,6 +556,10 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
       : [],
     isPackagingComplete: p.isPackagingComplete ?? p.is_packaging_complete,
     is_packaging_complete: p.is_packaging_complete ?? p.isPackagingComplete,
+    isBelowMoq: p.isBelowMoq ?? p.is_below_moq ?? p.publishReadiness?.is_below_moq ?? p.publish_readiness?.is_below_moq,
+    is_below_moq: p.is_below_moq ?? p.isBelowMoq ?? p.publish_readiness?.is_below_moq ?? p.publishReadiness?.is_below_moq,
+    isReadyToPublish: p.isReadyToPublish ?? p.is_ready_to_publish ?? p.publishReadiness?.is_ready_to_publish ?? p.publishReadiness?.valid,
+    is_ready_to_publish: p.is_ready_to_publish ?? p.isReadyToPublish ?? p.publish_readiness?.is_ready_to_publish ?? p.publish_readiness?.valid,
     shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete ?? true,
     shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete ?? true,
     publishReadiness: p.publishReadiness ?? p.publish_readiness ?? null,
@@ -766,6 +772,10 @@ export function toStorefrontProduct(p: any): Product {
       : [],
     isPackagingComplete: p.isPackagingComplete ?? p.is_packaging_complete,
     is_packaging_complete: p.is_packaging_complete ?? p.isPackagingComplete,
+    isBelowMoq: p.isBelowMoq ?? p.is_below_moq ?? p.publishReadiness?.is_below_moq ?? p.publish_readiness?.is_below_moq,
+    is_below_moq: p.is_below_moq ?? p.isBelowMoq ?? p.publish_readiness?.is_below_moq ?? p.publishReadiness?.is_below_moq,
+    isReadyToPublish: p.isReadyToPublish ?? p.is_ready_to_publish ?? p.publishReadiness?.is_ready_to_publish ?? p.publishReadiness?.valid,
+    is_ready_to_publish: p.is_ready_to_publish ?? p.isReadyToPublish ?? p.publish_readiness?.is_ready_to_publish ?? p.publish_readiness?.valid,
     shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete ?? true,
     shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete ?? true,
     publishReadiness: p.publishReadiness ?? p.publish_readiness ?? null,
@@ -810,16 +820,40 @@ export function generateProductSku(brand: string, category: string, name: string
   return `${b}-${c}-${n}-${rand}`;
 }
 
+/**
+ * Authoritative client-side mirror of whether a product is missing all
+ * Door-to-Door shipping rates (both default USD and country overrides).
+ * FOB and carton metadata do not count as Door-to-Door pricing.
+ */
+export function isProductShippingFeePending(p: B2BProductInput): boolean {
+  const def = p.shippingDoorToDoorDefaultUsd ?? (p as any).shipping_door_to_door_default_usd;
+  if (def !== null && def !== undefined && !isNaN(Number(def))) {
+    return false;
+  }
+  const rates = p.shippingCountryRates ?? (p as any).shipping_country_rates ?? [];
+  if (Array.isArray(rates)) {
+    const hasCountryD2d = rates.some((r: any) => {
+      const val = r?.door_to_door_price_usd ?? r?.doorToDoorPriceUsd;
+      return val !== null && val !== undefined && !isNaN(Number(val));
+    });
+    if (hasCountryD2d) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export class ProductService {
   /**
    * Fetch authoritative Admin product statistics from backend
    */
-   async getProductStatistics(): Promise<{
+  async getProductStatistics(): Promise<{
     total: number;
     published: number;
     draft: number;
     archived: number;
     lowStock: number;
+    shippingFeePending: number;
     purchasePricePending: number;
     featured: number;
   }> {
@@ -834,6 +868,7 @@ export class ProductService {
             draft: Number(data.draft ?? data.draft_products ?? 0),
             archived: Number(data.archived ?? data.archived_products ?? 0),
             lowStock: Number(data.low_stock ?? data.low_stock_products ?? data.low_stock_items ?? 0),
+            shippingFeePending: Number(data.shipping_fee_pending ?? data.shipping_fee_pending_products ?? 0),
             purchasePricePending: Number(data.price_pending ?? data.purchase_price_pending ?? 0),
             featured: Number(data.featured ?? data.featured_products ?? 0),
           };
@@ -851,6 +886,7 @@ export class ProductService {
               draft: Number(dashData.draft_products || 0),
               archived: Number(dashData.archived_products || 0),
               lowStock: Number(dashData.low_stock_items ?? dashData.low_stock_products ?? 0),
+              shippingFeePending: Number(dashData.shipping_fee_pending ?? dashData.shipping_fee_pending_products ?? 0),
               purchasePricePending: 0,
               featured: Number(dashData.featured_products ?? dashData.featured ?? 0),
             };
@@ -870,6 +906,7 @@ export class ProductService {
       const effectiveMoq = p.moq && Number(p.moq) > 1 ? Number(p.moq) : 1;
       return avail < effectiveMoq;
     }).length;
+    const shippingFeePending = all.filter((p) => isProductShippingFeePending(p)).length;
 
     const now = Date.now();
     const featured = all.filter((p) => {
@@ -888,6 +925,7 @@ export class ProductService {
       draft,
       archived,
       lowStock,
+      shippingFeePending,
       purchasePricePending: all.filter((p) => (p as any).purchasePriceUpdated === false).length,
       featured,
     };
@@ -1001,6 +1039,7 @@ export class ProductService {
                       draft: Number(rawMeta.counts.draft ?? 0),
                       archived: Number(rawMeta.counts.archived ?? 0),
                       low_stock: Number(rawMeta.counts.low_stock ?? 0),
+                      shipping_fee_pending: Number(rawMeta.counts.shipping_fee_pending ?? 0),
                       price_pending: Number(rawMeta.counts.price_pending ?? 0),
                       featured: Number(rawMeta.counts.featured ?? 0),
                       pinned: rawMeta.counts.pinned !== undefined ? Number(rawMeta.counts.pinned) : undefined,
@@ -1826,6 +1865,11 @@ export class ProductService {
           const s = p.availableStock !== undefined ? Number(p.availableStock) : Number(p.stock || 0);
           if (s > 0) return false;
         }
+      }
+      if (options?.shipping_fee_status === "pending") {
+        if (!isProductShippingFeePending(p)) return false;
+      } else if (options?.shipping_fee_status === "configured") {
+        if (isProductShippingFeePending(p)) return false;
       }
       return true;
     });
