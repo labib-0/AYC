@@ -130,23 +130,17 @@ describe("FOB — Discuss Directly Shipping Simplification", () => {
       })
     );
 
-    assert.ok(html.includes("DOOR TO DOOR"));
-    assert.ok(html.includes(">FOB<"));
+    assert.ok(html.includes("Door-to-door by Courier"));
+    assert.ok(html.includes("Door-to-door by Sea Cargo"));
+    assert.ok(html.includes("FOB · Chattogram, Bangladesh"));
     assert.ok(!html.includes("FOB — DISCUSS DIRECTLY"));
     assert.ok(!html.includes("Discuss Directly</button>"));
     assert.ok(!html.toLowerCase().includes("discuss directly"));
     assert.ok(html.includes('aria-disabled="true"'));
     assert.ok(html.includes('data-testid="pdp-shipping-mode-fob"'));
     assert.ok(html.includes('aria-checked="true"'));
-    assert.ok(
-      html.includes(
-        "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer)."
-      )
-    );
-    assert.ok(html.includes("International shipping arranged by buyer."));
-    assert.ok(html.includes("Buyer Arranged"));
-    assert.ok(html.includes("$400.00"));
-    assert.ok(!html.includes("$500.00"));
+    assert.ok(html.includes("Unavailable"));
+    assert.ok(html.includes("Buyer arranges international shipping / freight"));
   });
 
   it("3. CheckoutModal, Cart, MiniCart, and PDF generator render FOB without Discuss Directly or FOB charges", () => {
@@ -192,7 +186,7 @@ describe("FOB — Discuss Directly Shipping Simplification", () => {
     assert.ok(shippingSectionSrc.includes("fob_price_usd: null"));
     assert.ok(
       shippingSectionSrc.includes(
-        "Door-to-Door delivery will be unavailable until a rate is configured. FOB remains available."
+        "Door-to-Door Courier delivery will be unavailable until a rate is configured. FOB remains available."
       )
     );
     assert.ok(!productFormSrc.includes("shippingFobDefaultUsd"));

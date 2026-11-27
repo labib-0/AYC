@@ -99,9 +99,9 @@ class ShippingQuoteTest extends TestCase
         // Zero outbound SOAP calls to legacy Aramex calculator
         Http::assertNothingSent();
 
-        // 200 pcs * $3.10 = $620.00 Door-to-Door; FOB = $0.00 (Discuss Directly, Buyer Arranged)
+        // 200 pcs * $3.10 = $620.00 Door-to-Door; Sea Cargo = unavailable; FOB = $0.00 (Buyer Arranged)
         $quotes = $response->json('quotes');
-        $this->assertCount(2, $quotes);
+        $this->assertCount(3, $quotes);
 
         $d2dQuote = $quotes[0];
         $this->assertEquals('door_to_door', $d2dQuote['delivery_mode']);
@@ -109,7 +109,12 @@ class ShippingQuoteTest extends TestCase
         $this->assertEquals('USD', $d2dQuote['currency']);
         $this->assertTrue($d2dQuote['is_available']);
 
-        $fobQuote = $quotes[1];
+        $seaQuote = $quotes[1];
+        $this->assertEquals('sea_cargo', $seaQuote['delivery_mode']);
+        $this->assertNull($seaQuote['amount']);
+        $this->assertFalse((bool) $seaQuote['is_available']);
+
+        $fobQuote = $quotes[2];
         $this->assertEquals('fob', $fobQuote['delivery_mode']);
         $this->assertEquals(0.00, (float) $fobQuote['amount']);
         $this->assertEquals('USD', $fobQuote['currency']);

@@ -83,9 +83,11 @@ class ShippingProviderTest extends TestCase
             ->assertJsonPath('modes.door_to_door.shipping_cost', 620);
 
         $quotes = $response->json('quotes');
-        $this->assertCount(2, $quotes);
+        $this->assertCount(3, $quotes);
         $this->assertEquals('door_to_door', $quotes[0]['delivery_mode']);
         $this->assertEquals(620.00, (float) $quotes[0]['amount']);
+        $this->assertEquals('sea_cargo', $quotes[1]['delivery_mode']);
+        $this->assertEquals('fob', $quotes[2]['delivery_mode']);
         Http::assertNothingSent();
     }
 
@@ -105,9 +107,9 @@ class ShippingProviderTest extends TestCase
             ->assertJsonPath('modes.fob.shipping_included_in_payable', false);
 
         $quotes = $response->json('quotes');
-        $this->assertCount(2, $quotes);
-        $this->assertEquals('fob', $quotes[1]['delivery_mode']);
-        $this->assertEquals(0.00, (float) $quotes[1]['amount']);
+        $this->assertCount(3, $quotes);
+        $this->assertEquals('fob', $quotes[2]['delivery_mode']);
+        $this->assertEquals(0.00, (float) $quotes[2]['amount']);
         Http::assertNothingSent();
     }
 
@@ -125,14 +127,16 @@ class ShippingProviderTest extends TestCase
 
         $response->assertStatus(200);
         $quotes = $response->json('quotes');
-        $this->assertCount(2, $quotes);
+        $this->assertCount(3, $quotes);
 
         $this->assertEquals('door_to_door', $quotes[0]['delivery_mode']);
         $this->assertEquals(620.00, (float) $quotes[0]['amount']);
 
-        $this->assertEquals('fob', $quotes[1]['delivery_mode']);
-        $this->assertEquals(0.00, (float) $quotes[1]['amount']);
-        $this->assertFalse((bool) $quotes[1]['shipping_included_in_payable']);
+        $this->assertEquals('sea_cargo', $quotes[1]['delivery_mode']);
+
+        $this->assertEquals('fob', $quotes[2]['delivery_mode']);
+        $this->assertEquals(0.00, (float) $quotes[2]['amount']);
+        $this->assertFalse((bool) $quotes[2]['shipping_included_in_payable']);
     }
 
     public function test_admin_can_update_akij_sea_freight_quote_and_order_snapshot(): void

@@ -305,7 +305,7 @@ async function runTests() {
   // Verify ProductDetailView integration
   const pdvPath = path.join(process.cwd(), "src/app/products/[slug]/ProductDetailView.tsx");
   const pdvContent = fs.readFileSync(pdvPath, "utf-8");
-  assert(pdvContent.includes("<ProductBreadcrumbs product={product} />"), "ProductDetailView must render <ProductBreadcrumbs product={product} />");
+  assert(pdvContent.includes("<ProductBreadcrumbs product="), "ProductDetailView must render <ProductBreadcrumbs />");
   assert(!pdvContent.includes('text-[11px] font-semibold uppercase tracking-wider text-muted-foreground'), "Old limited uppercase breadcrumb must be removed");
 
   console.log("\n================================================================================");

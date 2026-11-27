@@ -179,6 +179,7 @@ class ProductSpecificShippingPricingTest extends TestCase
             'standard_price' => 10.00,
             'full_stock_price' => 8.50,
             'moq' => 10,
+            'initial_stock' => 50,
             'status' => 'published',
             'shipping_door_to_door_default_usd' => 2.50,
             'shipping_fob_default_usd' => 0.75,

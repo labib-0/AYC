@@ -58,7 +58,9 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
       pricingSecSrc.includes('searchPlaceholder="Search country or country code..."')
     );
     assert.ok(pricingSecSrc.includes('testIdPrefix="admin-shipping-country"'));
-    assert.ok(pricingSecSrc.includes("countries={availableCountries}"));
+    assert.ok(pricingSecSrc.includes("countries={availableDoorCountries}"));
+    assert.ok(pricingSecSrc.includes('testIdPrefix="admin-sea-cargo-country"'));
+    assert.ok(pricingSecSrc.includes("countries={availableSeaCountries}"));
 
     // Combobox accessibility, scroll container, checkmark, and keyboard navigation semantics
     assert.ok(comboboxSrc.includes('role="combobox"'));
