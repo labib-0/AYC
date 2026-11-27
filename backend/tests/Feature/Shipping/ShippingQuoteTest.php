@@ -99,7 +99,7 @@ class ShippingQuoteTest extends TestCase
         // Zero outbound SOAP calls to legacy Aramex calculator
         Http::assertNothingSent();
 
-        // 200 pcs * $3.10 = $620.00 Door-to-Door; 200 pcs * $1.05 = $210.00 FOB
+        // 200 pcs * $3.10 = $620.00 Door-to-Door; FOB = $0.00 (Discuss Directly, Buyer Arranged)
         $quotes = $response->json('quotes');
         $this->assertCount(2, $quotes);
 
@@ -111,9 +111,10 @@ class ShippingQuoteTest extends TestCase
 
         $fobQuote = $quotes[1];
         $this->assertEquals('fob', $fobQuote['delivery_mode']);
-        $this->assertEquals(210.00, (float) $fobQuote['amount']);
+        $this->assertEquals(0.00, (float) $fobQuote['amount']);
         $this->assertEquals('USD', $fobQuote['currency']);
         $this->assertTrue($fobQuote['is_available']);
+        $this->assertFalse((bool) $fobQuote['shipping_included_in_payable']);
     }
 
     public function test_shipping_quote_reports_unavailable_when_product_lacks_per_piece_rates(): void
@@ -135,7 +136,8 @@ class ShippingQuoteTest extends TestCase
 
         $response->assertStatus(200)
             ->assertJsonPath('modes.door_to_door.available', false)
-            ->assertJsonPath('modes.fob.available', false);
+            ->assertJsonPath('modes.fob.available', true)
+            ->assertJsonPath('modes.fob.shipping_cost', 0);
     }
 
     public function test_client_cannot_override_shipment_specs_or_rates_with_tampered_values(): void

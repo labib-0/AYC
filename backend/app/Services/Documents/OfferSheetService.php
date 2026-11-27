@@ -124,8 +124,9 @@ class OfferSheetService
         $isPerPieceShipping = $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
         $deliveryMode = $order->shipping_delivery_mode
             ?: $shippingService->normalizeDeliveryMode($order->shipping_method);
-        $includeShipping = $isPerPieceShipping ? true : (bool) ($order->shipping_included_in_payable ?? false);
-        $shippingCost = (float) ($order->shipping_cost ?? 0.0);
+        $isPerPieceDoor = $isPerPieceShipping && strtolower((string) $deliveryMode) !== 'fob';
+        $includeShipping = $isPerPieceDoor ? true : (bool) ($order->shipping_included_in_payable ?? false);
+        $shippingCost = $includeShipping ? (float) ($order->shipping_cost ?? 0.0) : 0.0;
         $ratePerKg = $isPerPieceShipping ? null : ($order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null);
         $weightKg = $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : null;
 
@@ -213,14 +214,16 @@ class OfferSheetService
             'currency' => $order->currency ?: ($docDefaults['currency'] ?? 'USD'),
             'paymentTerms' => $order->payment_method === 'card' ? 'Prepaid Full in Advance' : ($docDefaults['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)'),
             'shippingTerms' => match ($deliveryMode) {
-                'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
-                'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
+                'door_to_door' => $isPerPieceDoor ? 'Door-to-Door (Aramex / UPS)' : 'Door-to-Door Weight-Based Air Freight',
+                'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
                 default => ($docDefaults['shipping_terms'] ?? 'Discuss Directly — Shipping Arranged Separately'),
             },
             'incoterm' => $deliveryMode === 'fob' ? 'FOB' : ($docDefaults['incoterm'] ?? 'DAP'),
             'notes' => $deliveryMode === 'door_to_door'
-                ? 'Commercial Order Offer Sheet with weight-based Door-to-Door shipping included.'
-                : ($docDefaults['offer_sheet_notes'] ?? 'Commercial Offer only — Not an invoice. Shipping arranged separately.'),
+                ? 'Commercial Order Offer Sheet with Door-to-Door shipping included.'
+                : ($deliveryMode === 'fob'
+                    ? 'Commercial Order Offer Sheet — FOB — Discuss Directly. International freight is arranged separately by the buyer.'
+                    : ($docDefaults['offer_sheet_notes'] ?? 'Commercial Offer only — Not an invoice. Shipping arranged separately.')),
             'bankDetails' => DocumentHelper::getBankDetails(),
             'bank_details' => DocumentHelper::getBankDetails(),
             // Intentionally NO volume pricing tiers table! Only relevant pricing shown.

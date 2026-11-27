@@ -51,7 +51,9 @@ class CommercialInvoiceService
         $hasPaymentLedger = $order->payments && $order->payments->isNotEmpty();
 
         $collectibleTarget = $collectibleTotal ?? $totalPayable;
-        $includeShippingInPayable = ($order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL)
+        $isPerPieceDoor = ($order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL)
+            && strtolower((string) $order->shipping_delivery_mode) !== 'fob';
+        $includeShippingInPayable = $isPerPieceDoor
             || (bool) ($order->shipping_included_in_payable ?? false);
         // Door-to-Door checkout includes shipping in customer collectible total: NEVER fabricate a phantom settled shipping credit.
         $shippingSettled = $includeShippingInPayable
@@ -347,52 +349,73 @@ class CommercialInvoiceService
             'items' => $items,
             'product_gallery' => $allGalleryImages,
             'shipment_summary' => $shipmentTotals,
-            'financials' => [
-                'currency' => $currency,
-                'subtotal' => $subtotal,
-                'goods_value' => $subtotal,
-                'shipping_charge' => $shipping,
-                'shipping_fee' => $shipping,
-                'shipping_pricing_model' => $order->shipping_pricing_model,
-                'shipping_country_code' => $order->shipping_country_code,
-                'shipping_country_name' => DocumentHelper::resolveCountryName($order->shipping_country_code),
-                'shipping_fee_formatted' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+            'financials' => (function () use (
+                $order,
+                $currency,
+                $currPrefix,
+                $subtotal,
+                $discount,
+                $netMerchandise,
+                $shipping,
+                $taxRate,
+                $taxLabel,
+                $taxAmount,
+                $collectibleTotal,
+                $totalPayable,
+                $grossWeight,
+                $accounting
+            ) {
+                $isPerPieceDoor = $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+                    && strtolower((string) $order->shipping_delivery_mode) !== 'fob';
+                $shippingIncludedInPayable = $isPerPieceDoor || (bool) ($order->shipping_included_in_payable ?? false);
+                $isFobMode = strtolower((string) $order->shipping_delivery_mode) === 'fob';
+                $feeText = ($isPerPieceDoor || $shipping > 0)
                     ? sprintf('%s%.2f', $currPrefix, $shipping)
-                    : ($shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded')),
-                'shipping_display' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
-                    ? sprintf('%s%.2f', $currPrefix, $shipping)
-                    : ($shipping > 0 ? sprintf('%s%.2f', $currPrefix, $shipping) : ($order->shipping_delivery_mode === 'fob' ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded')),
-                'shipping_delivery_mode' => $order->shipping_delivery_mode,
-                'shipping_rate_per_kg_usd' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL ? null : ($order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null),
-                'shipping_weight_kg' => $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight,
-                'shipping_included_in_payable' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL ? true : (bool) ($order->shipping_included_in_payable ?? false),
-                'is_shipping_excluded' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL ? false : ($shipping <= 0),
-                'tax_rate' => $taxRate,
-                'tax_label' => $taxLabel,
-                'tax_amount' => $taxAmount,
-                'tax' => $taxAmount,
-                'net_merchandise_value' => $netMerchandise,
-                'merchandise_total' => $netMerchandise,
-                'discount_amount' => $discount,
-                'coupon_code' => $order->coupon_code,
-                'coupon_discount_amount' => (float) ($order->coupon_discount_amount ?? max(0, $discount - (float) ($order->manual_discount_amount ?? 0))),
-                'manual_discount_amount' => (float) ($order->manual_discount_amount ?? 0),
-                'customer_collectible_total' => $collectibleTotal,
-                'customer_verified_paid_amount' => $accounting['customer_verified_paid_amount'],
-                'customer_balance_due' => $accounting['customer_balance_due'],
-                'commercial_invoice_shipping_settled_amount' => $accounting['commercial_invoice_shipping_settled_amount'],
-                'commercial_invoice_amount_paid' => $accounting['commercial_invoice_amount_paid'],
-                'commercial_invoice_balance_due' => $accounting['commercial_invoice_balance_due'],
-                'commercial_invoice_total' => $accounting['commercial_invoice_total'],
-                'commercial_invoice_payment_status' => $accounting['commercial_invoice_payment_status'],
-                'paid_amount' => $accounting['commercial_invoice_amount_paid'],
-                'amount_paid' => $accounting['commercial_invoice_amount_paid'],
-                'balance_due' => $accounting['commercial_invoice_balance_due'],
-                'payment_status' => $accounting['commercial_invoice_payment_status'],
-                'grand_total' => $totalPayable,
-                'total_payable' => $totalPayable,
-                'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $currency),
-            ],
+                    : ($isFobMode ? sprintf('%s0.00 (FOB — Discuss Directly)', $currPrefix) : 'Excluded');
+
+                return [
+                    'currency' => $currency,
+                    'subtotal' => $subtotal,
+                    'goods_value' => $subtotal,
+                    'shipping_charge' => $shipping,
+                    'shipping_fee' => $shipping,
+                    'shipping_pricing_model' => $order->shipping_pricing_model,
+                    'shipping_country_code' => $order->shipping_country_code,
+                    'shipping_country_name' => DocumentHelper::resolveCountryName($order->shipping_country_code),
+                    'shipping_fee_formatted' => $feeText,
+                    'shipping_display' => $feeText,
+                    'shipping_delivery_mode' => $order->shipping_delivery_mode,
+                    'shipping_rate_per_kg_usd' => $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL ? null : ($order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null),
+                    'shipping_weight_kg' => $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight,
+                    'shipping_included_in_payable' => $shippingIncludedInPayable,
+                    'is_shipping_excluded' => $isPerPieceDoor ? false : ($shipping <= 0),
+                    'tax_rate' => $taxRate,
+                    'tax_label' => $taxLabel,
+                    'tax_amount' => $taxAmount,
+                    'tax' => $taxAmount,
+                    'net_merchandise_value' => $netMerchandise,
+                    'merchandise_total' => $netMerchandise,
+                    'discount_amount' => $discount,
+                    'coupon_code' => $order->coupon_code,
+                    'coupon_discount_amount' => (float) ($order->coupon_discount_amount ?? max(0, $discount - (float) ($order->manual_discount_amount ?? 0))),
+                    'manual_discount_amount' => (float) ($order->manual_discount_amount ?? 0),
+                    'customer_collectible_total' => $collectibleTotal,
+                    'customer_verified_paid_amount' => $accounting['customer_verified_paid_amount'],
+                    'customer_balance_due' => $accounting['customer_balance_due'],
+                    'commercial_invoice_shipping_settled_amount' => $accounting['commercial_invoice_shipping_settled_amount'],
+                    'commercial_invoice_amount_paid' => $accounting['commercial_invoice_amount_paid'],
+                    'commercial_invoice_balance_due' => $accounting['commercial_invoice_balance_due'],
+                    'commercial_invoice_total' => $accounting['commercial_invoice_total'],
+                    'commercial_invoice_payment_status' => $accounting['commercial_invoice_payment_status'],
+                    'paid_amount' => $accounting['commercial_invoice_amount_paid'],
+                    'amount_paid' => $accounting['commercial_invoice_amount_paid'],
+                    'balance_due' => $accounting['commercial_invoice_balance_due'],
+                    'payment_status' => $accounting['commercial_invoice_payment_status'],
+                    'grand_total' => $totalPayable,
+                    'total_payable' => $totalPayable,
+                    'amount_in_words' => DocumentHelper::numberToWords($totalPayable, $currency),
+                ];
+            })(),
             'estimated_shipping_data' => [
                 'carrier' => $order->carrier ?: ($snapshot['carrier'] ?? 'AYAAN CLOTHING Export Desk'),
                 'shipping_method' => $order->shipping_method ?: ($snapshot['shipping_method'] ?? 'Discuss Directly'),
@@ -413,7 +436,7 @@ class CommercialInvoiceService
                 $mode = $order->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? 'discuss_directly');
                 $carrier = $isSea ? 'Akij Logistics' : ($order->carrier ?: match ($mode) {
                     'door_to_door' => 'AYAAN CLOTHING Door-to-Door Air Freight',
-                    'fob' => 'Buyer Designated Freight Forwarder (FOB)',
+                    'fob' => 'Buyer Arranged International Freight (FOB — Discuss Directly)',
                     'aramex' => 'Aramex',
                     default => 'AYAAN CLOTHING Export Desk',
                 });

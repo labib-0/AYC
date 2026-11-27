@@ -119,6 +119,8 @@ export interface Product {
   is_packaging_complete?: boolean;
   shippingPricingComplete?: boolean;
   shipping_pricing_complete?: boolean;
+  hasDoorToDoorPricing?: boolean;
+  has_door_to_door_pricing?: boolean;
   publishReadiness?: {
     valid: boolean;
     missing_fields: string[];

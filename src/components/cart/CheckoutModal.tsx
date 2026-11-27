@@ -644,7 +644,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 setAppliedCoupon(res.coupon);
               }
             })
-            .catch(() => {});
+            .catch(() => { });
         }
       }
 
@@ -666,7 +666,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 setPromoError(res.error);
                 setFlashToast("warning", `Promo code '${draft.appliedCouponCode}' is no longer applicable: ${res.error}`);
               }
-            }).catch(() => {});
+            }).catch(() => { });
           }
         }
       } else if (!hasDraftDestination) {
@@ -1103,24 +1103,20 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         {
           merchandiseSubtotal: subtotal,
           discountAmount,
-          requireCountry: Boolean(activeDestinationCountryCode),
+          requireCountry: false,
         }
       ),
     [items, activeDestinationCountryCode, subtotal, discountAmount]
   );
 
-  // If the selected shipping mode is unavailable for the active destination country
-  // while the alternative method IS available, automatically switch to the valid method.
+  // If Door-to-Door is unavailable for the selected items or destination country,
+  // automatically switch to FOB — Discuss Directly.
   useEffect(() => {
-    if (!activeDestinationCountryCode) return;
     const doorOk = Boolean(perPieceDoorCalc.available);
-    const fobOk = Boolean(perPieceFobCalc.available);
-    if (shippingMode === "door_to_door" && !doorOk && fobOk) {
+    if (shippingMode === "door_to_door" && !doorOk) {
       setShippingMode("fob");
-    } else if (shippingMode === "fob" && !fobOk && doorOk) {
-      setShippingMode("door_to_door");
     }
-  }, [activeDestinationCountryCode, shippingMode, perPieceDoorCalc.available, perPieceFobCalc.available]);
+  }, [activeDestinationCountryCode, shippingMode, perPieceDoorCalc.available]);
 
   if (!isOpen) return null;
 
@@ -1128,32 +1124,34 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     shippingMode === "fob" ? backendQuoteResponse?.fob : backendQuoteResponse?.door_to_door;
   const activePerPieceCalc = shippingMode === "fob" ? perPieceFobCalc : perPieceDoorCalc;
 
-  const doorToDoorAvailable = Boolean(perPieceDoorCalc.available);
-  const fobAvailable = Boolean(perPieceFobCalc.available);
+  const doorToDoorAvailable = Boolean(
+    perPieceDoorCalc.available &&
+      (backendQuoteResponse?.door_to_door ? backendQuoteResponse.door_to_door.available !== false : true)
+  );
+  const fobAvailable = true;
   const doorToDoorShippingCost = Number(
     backendQuoteResponse?.door_to_door?.available && backendQuoteResponse?.door_to_door?.shipping_cost !== null
       ? backendQuoteResponse.door_to_door.shipping_cost
       : perPieceDoorCalc.shippingCost ?? 0
   );
-  const fobShippingCost = Number(
-    backendQuoteResponse?.fob?.available && backendQuoteResponse?.fob?.shipping_cost !== null
-      ? backendQuoteResponse.fob.shipping_cost
-      : perPieceFobCalc.shippingCost ?? 0
-  );
+  const fobShippingCost = 0;
 
   const doorUnavailableReason = !doorToDoorAvailable
-    ? perPieceDoorCalc.errorMessage || weightQuoteError
+    ? "Door-to-Door delivery is not currently available for all items in this order. Choose FOB to discuss shipping arrangements with our export team."
     : weightQuoteError;
 
-  const activeModeAvailable = Boolean(
-    activeDestinationCountryCode &&
-      (shippingMode === "fob" ? fobAvailable : doorToDoorAvailable) &&
-      (backendModeQuote ? backendModeQuote.available !== false : true)
-  );
+  const activeModeAvailable =
+    shippingMode === "fob"
+      ? true
+      : Boolean(
+          activeDestinationCountryCode &&
+            doorToDoorAvailable &&
+            (backendModeQuote ? backendModeQuote.available !== false : true)
+        );
 
   const activeShippingCost =
     shippingMode === "door_to_door" ? doorToDoorShippingCost : fobShippingCost;
-  const total = merchandiseAfterDiscount + (activeModeAvailable ? activeShippingCost : 0);
+  const total = merchandiseAfterDiscount + (shippingMode === "door_to_door" && activeModeAvailable ? activeShippingCost : 0);
 
   // Apply Promo Code Handler
   const handleApplyCoupon = async () => {
@@ -1263,7 +1261,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     if (!activePerPieceCalc.available) {
       notifyCheckoutError(
         activePerPieceCalc.errorMessage ||
-          "Selected shipping option is unavailable because one or more products lack shipping pricing defaults."
+        "Selected shipping option is unavailable because one or more products lack shipping pricing defaults."
       );
       isSubmittingRef.current = false;
       return;
@@ -1331,38 +1329,51 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         shippingMethodTitle = "DOOR TO DOOR";
         carrierTitle = "Aramex / UPS (Export Operations Assigned)";
       } else {
-        shippingMethodTitle = "FOB (FREE ON BOARD)";
-        carrierTitle = "Buyer Designated Freight Forwarder (FOB)";
+        shippingMethodTitle = "FOB — DISCUSS DIRECTLY";
+        carrierTitle = "Buyer Arranged International Freight (FOB — Discuss Directly)";
       }
 
-      const selectedCharge = activeShippingCost;
+      const selectedCharge = shippingMode === "door_to_door" ? doorToDoorShippingCost : 0;
       const finalCountryCode = activeDestinationCountryCode || dest.country;
 
-      // Consignee snapshot — authoritative per-piece product shipping recomputed server-side
+      // Consignee snapshot — authoritative shipping mode & door-to-door calculation recomputed server-side
       const shippingSnapshot = {
-        pricing_model: "per_piece_product",
+        pricing_model: shippingMode === "door_to_door" ? "per_piece_product" : "fob_discuss_directly",
         provider:
           shippingMode === "door_to_door"
             ? "ayaan_per_piece_door_to_door"
-            : "ayaan_per_piece_fob",
+            : "ayaan_fob_discuss_directly",
         delivery_mode: deliveryMode,
         mode: shippingMode === "fob" ? "fob" : "air",
         shipping_method: shippingMethodTitle,
         carrier: carrierTitle,
         country_code: finalCountryCode,
-        shipping_included_in_payable: true,
-        quoted_shipping_charge: selectedCharge,
-        line_items: activePerPieceCalc.lineItems.map((li) => ({
-          product_id: li.productId,
-          product_name: li.productName,
-          sku: li.sku,
-          quantity: li.quantity,
-          shipping_method: li.method,
-          shipping_country_code: finalCountryCode,
-          shipping_rate_per_piece_usd: li.ratePerPieceUsd,
-          shipping_line_total_usd: li.lineShippingTotalUsd,
-          rate_source: li.rateSource,
-        })),
+        shipping_included_in_payable: shippingMode === "door_to_door",
+        quoted_shipping_charge: shippingMode === "door_to_door" ? selectedCharge : null,
+        line_items:
+          shippingMode === "door_to_door"
+            ? activePerPieceCalc.lineItems.map((li) => ({
+                product_id: li.productId,
+                product_name: li.productName,
+                sku: li.sku,
+                quantity: li.quantity,
+                shipping_method: li.method,
+                shipping_country_code: finalCountryCode,
+                shipping_rate_per_piece_usd: li.ratePerPieceUsd,
+                shipping_line_total_usd: li.lineShippingTotalUsd,
+                rate_source: li.rateSource,
+              }))
+            : activePerPieceCalc.lineItems.map((li) => ({
+                product_id: li.productId,
+                product_name: li.productName,
+                sku: li.sku,
+                quantity: li.quantity,
+                shipping_method: "fob",
+                shipping_country_code: finalCountryCode,
+                shipping_rate_per_piece_usd: null,
+                shipping_line_total_usd: null,
+                rate_source: "fob_discuss_directly",
+              })),
         currency: "USD",
         package_quantity: shipmentSpecs?.package_quantity || items.reduce((s, i) => s + i.quantity, 0),
         carton_count: shipmentSpecs?.carton_count || 1,
@@ -1381,7 +1392,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         notes:
           specialInstructions.trim() ||
           (shippingMode === "fob"
-            ? "FOB — Buyer arranges freight forwarding; per-piece FOB handling rate applied."
+            ? "FOB — Discuss Directly. International shipping is arranged separately by the buyer."
             : undefined),
         destination: {
           name: dest.name,
@@ -1667,215 +1678,215 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
           className="relative z-10 bg-card border border-border/80 w-full max-w-xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-full max-h-[calc(100dvh-1.25rem)] sm:max-h-[min(90dvh,840px)] animate-in zoom-in-95 duration-200"
           onClick={(e) => e.stopPropagation()}
         >
-            {/* Modal Header (Pinned) */}
-            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-border bg-amber-500/5 shrink-0">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                  <CheckCircle2 size={22} />
+          {/* Modal Header (Pinned) */}
+          <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-border bg-amber-500/5 shrink-0">
+            <div className="flex items-center gap-3">
+              <div className="p-2.5 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                <CheckCircle2 size={22} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h2 id="order-placed-heading" className="text-base sm:text-lg font-bold font-display text-foreground">
+                    Order Placed
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50">
+                    Payment Pending
+                  </span>
                 </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 id="order-placed-heading" className="text-base sm:text-lg font-bold font-display text-foreground">
-                      Order Placed
-                    </h2>
-                    <span className="px-2 py-0.5 rounded-full text-[0.625rem] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/50">
-                      Payment Pending
+                <p className="text-xs text-muted-foreground font-mono font-bold">
+                  Ref: #{confirmedOrder.order_number}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close order confirmation modal"
+              className="p-2 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+            >
+              <X size={20} />
+            </button>
+          </div>
+
+          {/* Modal Body (Independently Scrollable) */}
+          <div className="p-5 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto font-sans">
+            <div className="p-4 sm:p-5 rounded-2xl bg-secondary/30 border border-border space-y-3 text-xs">
+              <p className="text-foreground leading-relaxed text-xs sm:text-[13px]">
+                Your order has been placed and is awaiting payment. Open your order to enter your payment details. You may also upload payment proof to help our team verify your payment.
+              </p>
+
+              {/* Consignee Snapshot Recap */}
+              <div className="pt-2.5 border-t border-border/60 text-muted-foreground space-y-1.5">
+                <div className="flex items-start justify-between gap-3 text-xs">
+                  <span className="text-muted-foreground font-medium shrink-0">Consignee:</span>
+                  <span className="font-bold text-foreground text-right break-words min-w-0">
+                    {confirmedOrder.shipping_company ? `${confirmedOrder.shipping_company} (${confirmedOrder.shipping_name})` : confirmedOrder.shipping_name}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3 text-xs">
+                  <span className="text-muted-foreground font-medium shrink-0">Destination:</span>
+                  <span className="text-foreground text-right break-words min-w-0">
+                    {confirmedOrder.shipping_city}, {confirmedOrder.shipping_country_code}
+                  </span>
+                </div>
+                {confirmedOrder.destination_port && (
+                  <div className="flex items-start justify-between gap-3 text-xs">
+                    <span className="text-muted-foreground font-medium shrink-0">Destination Port:</span>
+                    <span className="text-foreground font-mono font-bold text-right break-words min-w-0">
+                      {confirmedOrder.destination_port}
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground font-mono font-bold">
-                    Ref: #{confirmedOrder.order_number}
-                  </p>
+                )}
+              </div>
+
+              {/* Financial Summary */}
+              <div className="pt-2.5 border-t border-border/60 space-y-1.5">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="text-muted-foreground font-medium shrink-0">
+                    Merchandise Value ({confirmedOrder.items?.length || 0} items):
+                  </span>
+                  <span className="font-semibold text-foreground font-mono text-right shrink-0">
+                    ${confirmedOrder.subtotal.toFixed(2)} USD
+                  </span>
+                </div>
+                {confirmedOrder.discount_amount > 0 && (
+                  <div className="flex items-center justify-between gap-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
+                    <span className="shrink-0">Discount ({confirmedOrder.coupon_code || confirmedOrder.promo_code || "Promo"}):</span>
+                    <span className="font-bold font-mono text-right shrink-0">-${confirmedOrder.discount_amount.toFixed(2)} USD</span>
+                  </div>
+                )}
+                <div className="flex items-start justify-between gap-3 text-xs">
+                  <span className="text-muted-foreground font-medium shrink-0">Shipping Arrangement:</span>
+                  <span className="font-semibold text-foreground text-right break-words min-w-0">
+                    {confirmedOrder.is_per_piece_shipping || confirmedOrder.shipping_pricing_model === "per_piece_product" ? (
+                      `$${Number(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (${isFob ? "FOB" : "Door-to-Door"
+                      }${confirmedOrder.shipping_country_code ? ` · ${confirmedOrder.shipping_country_code}` : ""})`
+                    ) : isFob ? (
+                      <span className="text-sky-600 dark:text-sky-400">
+                        FOB — Discuss Directly ($0.00 · Freight arranged by buyer)
+                      </span>
+                    ) : isDoorToDoor ? (
+                      `$${Number(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (Door-to-Door${confirmedOrder.shipping_weight_kg != null
+                        ? ` · ${Number(confirmedOrder.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg`
+                        : ""
+                      })`
+                    ) : isManual ? (
+                      <span className="text-amber-600 dark:text-amber-400">To be confirmed separately</span>
+                    ) : (
+                      `$${(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (${confirmedOrder.shipping_method})`
+                    )}
+                  </span>
                 </div>
               </div>
+
+              {/* Final Displayed Total */}
+              <div className="pt-2.5 border-t border-border flex items-center justify-between gap-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  {isManual && !isDoorToDoor ? "Merchandise Total (USD):" : "Grand Total (USD):"}
+                </span>
+                <span className="text-base sm:text-lg font-black text-primary font-mono text-right shrink-0">
+                  ${confirmedOrder.total_amount.toFixed(2)} USD
+                </span>
+              </div>
+            </div>
+
+            {/* Commercial Documents */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
+                  <FileText size={14} className="text-primary" />
+                  <span>Commercial Documents</span>
+                </h3>
+              </div>
+
               <button
                 type="button"
-                onClick={onClose}
-                aria-label="Close order confirmation modal"
-                className="p-2 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                onClick={handleDownloadProformaInvoice}
+                disabled={isDownloadingPI}
+                className="w-full h-13 px-4 rounded-xl border border-border bg-card hover:bg-secondary/50 transition-colors flex items-center justify-between text-left cursor-pointer group disabled:opacity-50"
               >
-                <X size={20} />
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <FileText size={16} />
+                  </div>
+                  <span className="text-xs font-bold text-foreground truncate">
+                    Proforma Invoice (PI)
+                  </span>
+                </div>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-secondary transition-colors shrink-0">
+                  {isDownloadingPI ? (
+                    <RefreshCw size={16} className="animate-spin text-primary" />
+                  ) : (
+                    <Download size={16} />
+                  )}
+                </div>
               </button>
-            </div>
 
-            {/* Modal Body (Independently Scrollable) */}
-            <div className="p-5 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto font-sans">
-              <div className="p-4 sm:p-5 rounded-2xl bg-secondary/30 border border-border space-y-3 text-xs">
-                <p className="text-foreground leading-relaxed text-xs sm:text-[13px]">
-                  Your order has been placed and is awaiting payment. Open your order to enter your payment details. You may also upload payment proof to help our team verify your payment.
-                </p>
+              {piError && (
+                <p className="text-[11px] text-destructive">{piError}</p>
+              )}
 
-                {/* Consignee Snapshot Recap */}
-                <div className="pt-2.5 border-t border-border/60 text-muted-foreground space-y-1.5">
-                  <div className="flex items-start justify-between gap-3 text-xs">
-                    <span className="text-muted-foreground font-medium shrink-0">Consignee:</span>
-                    <span className="font-bold text-foreground text-right break-words min-w-0">
-                      {confirmedOrder.shipping_company ? `${confirmedOrder.shipping_company} (${confirmedOrder.shipping_name})` : confirmedOrder.shipping_name}
-                    </span>
+              <button
+                type="button"
+                onClick={handleDownloadOfferSheets}
+                disabled={isGeneratingOfferSheets}
+                className="w-full h-13 px-4 rounded-xl border border-border bg-card hover:bg-secondary/50 transition-colors flex items-center justify-between text-left cursor-pointer group disabled:opacity-50"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <FileText size={16} />
                   </div>
-                  <div className="flex items-start justify-between gap-3 text-xs">
-                    <span className="text-muted-foreground font-medium shrink-0">Destination:</span>
-                    <span className="text-foreground text-right break-words min-w-0">
-                      {confirmedOrder.shipping_city}, {confirmedOrder.shipping_country_code}
-                    </span>
-                  </div>
-                  {confirmedOrder.destination_port && (
-                    <div className="flex items-start justify-between gap-3 text-xs">
-                      <span className="text-muted-foreground font-medium shrink-0">Destination Port:</span>
-                      <span className="text-foreground font-mono font-bold text-right break-words min-w-0">
-                        {confirmedOrder.destination_port}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Financial Summary */}
-                <div className="pt-2.5 border-t border-border/60 space-y-1.5">
-                  <div className="flex items-center justify-between gap-3 text-xs">
-                    <span className="text-muted-foreground font-medium shrink-0">
-                      Merchandise Value ({confirmedOrder.items?.length || 0} items):
-                    </span>
-                    <span className="font-semibold text-foreground font-mono text-right shrink-0">
-                      ${confirmedOrder.subtotal.toFixed(2)} USD
-                    </span>
-                  </div>
-                  {confirmedOrder.discount_amount > 0 && (
-                    <div className="flex items-center justify-between gap-3 text-xs text-emerald-600 dark:text-emerald-400 font-medium">
-                      <span className="shrink-0">Discount ({confirmedOrder.coupon_code || confirmedOrder.promo_code || "Promo"}):</span>
-                      <span className="font-bold font-mono text-right shrink-0">-${confirmedOrder.discount_amount.toFixed(2)} USD</span>
-                    </div>
-                  )}
-                  <div className="flex items-start justify-between gap-3 text-xs">
-                    <span className="text-muted-foreground font-medium shrink-0">Shipping Arrangement:</span>
-                    <span className="font-semibold text-foreground text-right break-words min-w-0">
-                      {confirmedOrder.is_per_piece_shipping || confirmedOrder.shipping_pricing_model === "per_piece_product" ? (
-                        `$${Number(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (${
-                          isFob ? "FOB" : "Door-to-Door"
-                        }${confirmedOrder.shipping_country_code ? ` · ${confirmedOrder.shipping_country_code}` : ""})`
-                      ) : isDoorToDoor ? (
-                        `$${Number(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (Door-to-Door${
-                          confirmedOrder.shipping_weight_kg != null
-                            ? ` · ${Number(confirmedOrder.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg`
-                            : ""
-                        })`
-                      ) : isFob ? (
-                        <span className="text-sky-600 dark:text-sky-400">FOB — $0.00 (Buyer Arranges Freight)</span>
-                      ) : isManual ? (
-                        <span className="text-amber-600 dark:text-amber-400">To be confirmed separately</span>
-                      ) : (
-                        `$${(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (${confirmedOrder.shipping_method})`
-                      )}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Final Displayed Total */}
-                <div className="pt-2.5 border-t border-border flex items-center justify-between gap-3">
-                  <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    {isManual && !isDoorToDoor ? "Merchandise Total (USD):" : "Grand Total (USD):"}
-                  </span>
-                  <span className="text-base sm:text-lg font-black text-primary font-mono text-right shrink-0">
-                    ${confirmedOrder.total_amount.toFixed(2)} USD
+                  <span className="text-xs font-bold text-foreground truncate">
+                    Product Offer Sheets
                   </span>
                 </div>
-              </div>
-
-              {/* Commercial Documents */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-                    <FileText size={14} className="text-primary" />
-                    <span>Commercial Documents</span>
-                  </h3>
+                <div className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-secondary transition-colors shrink-0">
+                  {isGeneratingOfferSheets ? (
+                    <RefreshCw size={16} className="animate-spin text-primary" />
+                  ) : (
+                    <Download size={16} />
+                  )}
                 </div>
+              </button>
 
-                <button
-                  type="button"
-                  onClick={handleDownloadProformaInvoice}
-                  disabled={isDownloadingPI}
-                  className="w-full h-13 px-4 rounded-xl border border-border bg-card hover:bg-secondary/50 transition-colors flex items-center justify-between text-left cursor-pointer group disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <FileText size={16} />
-                    </div>
-                    <span className="text-xs font-bold text-foreground truncate">
-                      Proforma Invoice (PI)
-                    </span>
-                  </div>
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-secondary transition-colors shrink-0">
-                    {isDownloadingPI ? (
-                      <RefreshCw size={16} className="animate-spin text-primary" />
-                    ) : (
-                      <Download size={16} />
-                    )}
-                  </div>
-                </button>
-
-                {piError && (
-                  <p className="text-[11px] text-destructive">{piError}</p>
-                )}
-
-                <button
-                  type="button"
-                  onClick={handleDownloadOfferSheets}
-                  disabled={isGeneratingOfferSheets}
-                  className="w-full h-13 px-4 rounded-xl border border-border bg-card hover:bg-secondary/50 transition-colors flex items-center justify-between text-left cursor-pointer group disabled:opacity-50"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                      <FileText size={16} />
-                    </div>
-                    <span className="text-xs font-bold text-foreground truncate">
-                      Product Offer Sheets
-                    </span>
-                  </div>
-                  <div className="w-8 h-8 rounded-lg flex items-center justify-center text-muted-foreground group-hover:text-foreground group-hover:bg-secondary transition-colors shrink-0">
-                    {isGeneratingOfferSheets ? (
-                      <RefreshCw size={16} className="animate-spin text-primary" />
-                    ) : (
-                      <Download size={16} />
-                    )}
-                  </div>
-                </button>
-
-                {offerSheetError && (
-                  <p className="text-[11px] text-destructive">{offerSheetError}</p>
-                )}
-              </div>
+              {offerSheetError && (
+                <p className="text-[11px] text-destructive">{offerSheetError}</p>
+              )}
             </div>
+          </div>
 
-            {/* Modal Footer (Pinned Actions) */}
-            <div className="shrink-0 px-5 sm:px-6 py-3.5 sm:py-4 border-t border-border bg-card/95 backdrop-blur-xs pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <a
-                  href={getWhatsAppUrl(getCommercialOrderWhatsAppMessage(confirmedOrder))}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="py-3 px-4 rounded-xl bg-[#25D366]/10 hover:bg-[#25D366]/20 border border-[#25D366]/30 text-[#25D366] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <MessageCircle size={15} />
-                  <span>Contact on WhatsApp</span>
-                </a>
+          {/* Modal Footer (Pinned Actions) */}
+          <div className="shrink-0 px-5 sm:px-6 py-3.5 sm:py-4 border-t border-border bg-card/95 backdrop-blur-xs pb-[calc(0.875rem+env(safe-area-inset-bottom,0px))]">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <a
+                href={getWhatsAppUrl(getCommercialOrderWhatsAppMessage(confirmedOrder))}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="py-3 px-4 rounded-xl bg-[#25D366]/10 hover:bg-[#25D366]/20 border border-[#25D366]/30 text-[#25D366] font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <MessageCircle size={15} />
+                <span>Contact on WhatsApp</span>
+              </a>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    if (user) {
-                      router.push(`/dashboard/orders/${confirmedOrder.id}`);
-                    } else {
-                      router.push(`/search`);
-                    }
-                  }}
-                  className="py-3 px-4 rounded-xl border border-amber-500/40 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
-                >
-                  <span>{user ? "View Order & Submit Payment" : "Continue Browsing"}</span>
-                  <ArrowRight size={14} />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (user) {
+                    router.push(`/dashboard/orders/${confirmedOrder.id}`);
+                  } else {
+                    router.push(`/search`);
+                  }
+                }}
+                className="py-3 px-4 rounded-xl border border-amber-500/40 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition-colors cursor-pointer shadow-xs"
+              >
+                <span>{user ? "View Order & Submit Payment" : "Continue Browsing"}</span>
+                <ArrowRight size={14} />
+              </button>
             </div>
           </div>
         </div>
+      </div>
     );
   }
 
@@ -1883,17 +1894,17 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const selectedAddress = savedAddresses.find((a) => String(a.id) === selectedAddressId) || null;
   const selectedAddressValidation = selectedAddress
     ? validateAddressFields({
-        name: selectedAddress.name || selectedAddress.contact_name,
-        company_name: selectedAddress.company_name,
-        email: selectedAddress.email || user?.email,
-        phone: selectedAddress.phone || user?.phone,
-        address_line_1: selectedAddress.address_line_1,
-        address_line_2: selectedAddress.address_line_2,
-        city: selectedAddress.city,
-        state: selectedAddress.state,
-        postal_code: selectedAddress.postal_code,
-        country_code: selectedAddress.country_code,
-      })
+      name: selectedAddress.name || selectedAddress.contact_name,
+      company_name: selectedAddress.company_name,
+      email: selectedAddress.email || user?.email,
+      phone: selectedAddress.phone || user?.phone,
+      address_line_1: selectedAddress.address_line_1,
+      address_line_2: selectedAddress.address_line_2,
+      city: selectedAddress.city,
+      state: selectedAddress.state,
+      postal_code: selectedAddress.postal_code,
+      country_code: selectedAddress.country_code,
+    })
     : null;
 
   const hasConfirmedShipping = activeModeAvailable;
@@ -1903,35 +1914,34 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       <div
         data-testid="checkout-modal-overlay"
         aria-hidden={addressFormMode !== null}
-        className={`fixed inset-0 z-[220] flex items-center justify-center p-2.5 sm:p-4 md:p-6 overflow-hidden ${
-          addressFormMode !== null ? "hidden pointer-events-none" : "animate-in fade-in duration-200"
-        }`}
+        className={`fixed inset-0 z-[220] flex items-center justify-center p-2.5 sm:p-4 md:p-6 overflow-hidden ${addressFormMode !== null ? "hidden pointer-events-none" : "animate-in fade-in duration-200"
+          }`}
         onClick={(e) => {
           if (e.target === e.currentTarget && !loading && !isSubmittingRef.current) {
             onClose();
           }
         }}
       >
-      {/* Explicit backdrop layer */}
-      <div
-        data-testid="checkout-modal-backdrop"
-        className="fixed inset-0 bg-ink/60 backdrop-blur-xs transition-opacity cursor-pointer"
-        onClick={() => {
-          if (!loading && !isSubmittingRef.current) {
-            onClose();
-          }
-        }}
-        aria-hidden="true"
-      />
-      <form
-        id="checkout-order-form"
-        onSubmit={handlePlaceOrder}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="checkout-modal-title"
-        className="relative z-10 bg-card border border-border/80 w-full max-w-2xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-full max-h-[calc(100dvh-1.25rem)] sm:max-h-[min(90dvh,840px)] animate-in zoom-in-95 duration-200"
-        onClick={(e) => e.stopPropagation()}
-      >
+        {/* Explicit backdrop layer */}
+        <div
+          data-testid="checkout-modal-backdrop"
+          className="fixed inset-0 bg-ink/60 backdrop-blur-xs transition-opacity cursor-pointer"
+          onClick={() => {
+            if (!loading && !isSubmittingRef.current) {
+              onClose();
+            }
+          }}
+          aria-hidden="true"
+        />
+        <form
+          id="checkout-order-form"
+          onSubmit={handlePlaceOrder}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="checkout-modal-title"
+          className="relative z-10 bg-card border border-border/80 w-full max-w-2xl rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden flex flex-col h-full max-h-[calc(100dvh-1.25rem)] sm:max-h-[min(90dvh,840px)] animate-in zoom-in-95 duration-200"
+          onClick={(e) => e.stopPropagation()}
+        >
           <HoneypotField value={honeypot} onChange={setHoneypot} />
           {/* Modal Header (Pinned) */}
           <div className="flex items-center justify-between px-5 sm:px-6 py-3.5 sm:py-4 border-b border-border bg-card shrink-0">
@@ -2062,11 +2072,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                           <div
                             key={addr.id}
                             onClick={() => handleSelectAddress(addr)}
-                            className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all relative flex flex-col justify-between ${
-                              isSelected
-                                ? "border-amber-500 bg-amber-50/20 dark:bg-amber-950/20 shadow-xs ring-1 ring-amber-500/50"
-                                : "border-border/80 bg-card hover:border-foreground/40 hover:bg-secondary/20"
-                            }`}
+                            className={`p-3.5 rounded-2xl border text-left cursor-pointer transition-all relative flex flex-col justify-between ${isSelected
+                              ? "border-amber-500 bg-amber-50/20 dark:bg-amber-950/20 shadow-xs ring-1 ring-amber-500/50"
+                              : "border-border/80 bg-card hover:border-foreground/40 hover:bg-secondary/20"
+                              }`}
                           >
                             <div className="space-y-2">
                               {/* Card header: label + default badge + edit button + select indicator */}
@@ -2216,11 +2225,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   data-testid="checkout-shipping-incomplete-banner"
                   className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-800 dark:text-sky-300 text-xs leading-snug"
                 >
-                  Select one shipping method (DOOR TO DOOR or FOB) and confirm destination country. Every item will calculate its exact per-piece shipping charge once for this order.
+                  Select one shipping method (DOOR TO DOOR or FOB — DISCUSS DIRECTLY) and confirm destination country for this order.
                 </div>
               )}
 
-              {/* Global Order Shipping Selector: Strictly Two Options (Door to Door | FOB) */}
+              {/* Global Order Shipping Selector: Strictly Two Options (DOOR TO DOOR | FOB — DISCUSS DIRECTLY) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
 
                 {/* Option A — DOOR TO DOOR (Per-Piece Product Pricing) */}
@@ -2229,25 +2238,25 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   id="shipping-option-door-to-door"
                   data-shipping-mode="door_to_door"
                   disabled={!doorToDoorAvailable}
+                  aria-disabled={!doorToDoorAvailable}
                   onClick={() => doorToDoorAvailable && handleSelectShippingMode("door_to_door")}
-                  className={`p-3.5 rounded-xl text-left transition-all relative flex flex-col justify-between w-full min-w-0 h-full ${
-                    !doorToDoorAvailable
-                      ? "border border-amber-300/70 dark:border-amber-800/50 bg-amber-50/40 dark:bg-amber-950/15 text-muted-foreground cursor-not-allowed"
-                      : shippingMode === "door_to_door"
+                  className={`p-3.5 rounded-xl text-left transition-all relative flex flex-col justify-between w-full min-w-0 h-full ${!doorToDoorAvailable
+                    ? "border border-border/60 bg-muted/60 dark:bg-muted/30 text-muted-foreground opacity-65 cursor-not-allowed"
+                    : shippingMode === "door_to_door"
                       ? "border-2 border-foreground bg-secondary/30 cursor-pointer"
                       : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10 cursor-pointer"
-                  }`}
+                    }`}
                 >
                   <div className="w-full space-y-1.5">
                     <div className="flex items-center justify-between w-full gap-2">
                       <div className="flex items-center gap-1.5 shrink-0">
                         <Plane size={15} className={doorToDoorAvailable && shippingMode === "door_to_door" ? "text-foreground" : "text-muted-foreground"} />
-                        <span className="font-bold text-xs uppercase tracking-wide text-foreground">
+                        <span className={`font-bold text-xs uppercase tracking-wide ${doorToDoorAvailable ? "text-foreground" : "text-muted-foreground"}`}>
                           DOOR TO DOOR
                         </span>
                       </div>
                       {!doorToDoorAvailable ? (
-                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 shrink-0">
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border shrink-0">
                           Unavailable
                         </span>
                       ) : shippingMode === "door_to_door" ? (
@@ -2255,7 +2264,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       ) : null}
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-snug">
-                      Delivered via Aramex or UPS using each product&apos;s USD-per-piece Door-to-Door rate{activeDestinationCountryCode ? ` for ${activeDestinationCountryCode}` : ""}.
+                      Delivered to your destination by Aramex or UPS{activeDestinationCountryCode ? ` (${activeDestinationCountryCode})` : ""}.
                     </p>
                   </div>
                   <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-2">
@@ -2267,73 +2276,65 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                         {formatPrice(doorToDoorShippingCost)} USD
                       </span>
                     ) : (
-                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-                        Rate missing
+                      <span className="text-[11px] font-medium text-muted-foreground shrink-0">
+                        Unavailable
                       </span>
                     )}
                   </div>
                 </button>
 
-                {/* Option B — FOB (Per-Piece Product Pricing) */}
+                {/* Option B — FOB — DISCUSS DIRECTLY (Always Available, Buyer Arranged Freight) */}
                 <button
                   type="button"
                   id="shipping-option-fob"
                   data-shipping-mode="fob"
-                  disabled={!fobAvailable}
                   onClick={() => fobAvailable && handleSelectShippingMode("fob")}
-                  className={`p-3.5 rounded-xl text-left transition-all cursor-pointer relative flex flex-col justify-between w-full min-w-0 h-full ${
-                    !fobAvailable
-                      ? "border border-amber-300/70 dark:border-amber-800/50 bg-amber-50/40 dark:bg-amber-950/15 text-muted-foreground cursor-not-allowed"
-                      : shippingMode === "fob"
-                      ? "border-2 border-foreground bg-secondary/30"
-                      : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10"
-                  }`}
+                  className={`p-3.5 rounded-xl text-left transition-all cursor-pointer relative flex flex-col justify-between w-full min-w-0 h-full ${shippingMode === "fob"
+                    ? "border-2 border-foreground bg-secondary/30"
+                    : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10"
+                    }`}
                 >
                   <div className="w-full space-y-1.5">
                     <div className="flex items-center justify-between w-full gap-2">
-                      <span className={`font-bold text-xs uppercase tracking-wide ${
-                        shippingMode === "fob" ? "text-foreground" : "text-foreground/80"
-                      }`}>
-                        FOB
+                      <span className={`font-bold text-xs uppercase tracking-wide ${shippingMode === "fob" ? "text-foreground" : "text-foreground/80"
+                        }`}>
+                        FOB — DISCUSS DIRECTLY
                       </span>
                       {shippingMode === "fob" && <CheckCircle2 size={15} className="text-foreground shrink-0" />}
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-snug">
-                      Buyer arranges freight forwarding; per-product FOB USD/piece handling rates apply{activeDestinationCountryCode ? ` for ${activeDestinationCountryCode}` : ""}.
+                      International shipping is arranged by the buyer. Contact our export team to discuss shipping arrangements.
                     </p>
                   </div>
                   <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-2">
                     <span className="text-[10px] text-muted-foreground font-mono truncate">
                       {perPieceFobCalc.totalQuantity} pcs total
                     </span>
-                    {fobAvailable ? (
-                      <span className="font-bold text-sm text-foreground font-mono shrink-0">
-                        {formatPrice(fobShippingCost)} USD
-                      </span>
-                    ) : (
-                      <span className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-                        Rate missing
-                      </span>
-                    )}
+                    <span className="font-semibold text-[11px] text-muted-foreground shrink-0">
+                      Buyer Arranged
+                    </span>
                   </div>
                 </button>
               </div>
 
-              {!activeModeAvailable && doorUnavailableReason && (
-                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs flex items-start gap-2">
-                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" />
+              {!doorToDoorAvailable && doorUnavailableReason && (
+                <div
+                  data-testid="checkout-door-to-door-unavailable-notice"
+                  className="p-3 rounded-xl bg-muted/60 border border-border/80 text-muted-foreground text-xs flex items-start gap-2"
+                >
+                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-muted-foreground" />
                   <span>{doorUnavailableReason}</span>
                 </div>
               )}
 
-              {/* Consolidated Per-Item Shipping Breakdown */}
-              {activePerPieceCalc.lineItems.length > 0 && activeModeAvailable && (
+              {/* Consolidated Door-to-Door Breakdown vs FOB Buyer-Arranged Notice */}
+              {shippingMode === "door_to_door" && activePerPieceCalc.lineItems.length > 0 && activeModeAvailable && (
                 <div className="py-2.5 px-3 rounded-lg border border-border/60 bg-secondary/10 font-sans space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-foreground">
                     <span className="flex items-center gap-1.5">
                       <Package size={14} className="text-muted-foreground" />
                       <span>
-                        {shippingMode === "fob" ? "FOB" : "Door-to-Door"} Shipping ({activeDestinationCountryCode})
+                        Door-to-Door Shipping ({activeDestinationCountryCode})
                       </span>
                     </span>
                     <span className="font-mono font-bold">
@@ -2355,6 +2356,16 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       </div>
                     ))}
                   </div>
+                </div>
+              )}
+
+              {shippingMode === "fob" && (
+                <div
+                  data-testid="checkout-fob-summary-note"
+                  className="py-2.5 px-3 rounded-lg border border-border/60 bg-secondary/10 font-sans text-xs text-muted-foreground"
+                >
+                  <strong className="text-foreground">FOB — Discuss Directly:</strong>{" "}
+                  Freight arranged separately by the buyer. International shipping charges are excluded from your merchandise total.
                 </div>
               )}
             </div>
@@ -2447,11 +2458,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                         disabled={promoLoading || loading}
                         aria-invalid={Boolean(promoError)}
                         aria-describedby={promoError ? "promoErrorText" : undefined}
-                        className={`w-full px-3.5 py-2.5 text-xs font-mono uppercase rounded-xl border bg-secondary/30 text-foreground placeholder:text-muted-foreground placeholder:normal-case placeholder:font-sans outline-none transition-all disabled:opacity-50 ${
-                          promoError
-                            ? "border-destructive focus:ring-1 focus:ring-destructive"
-                            : "border-border/80 focus:border-foreground"
-                        }`}
+                        className={`w-full px-3.5 py-2.5 text-xs font-mono uppercase rounded-xl border bg-secondary/30 text-foreground placeholder:text-muted-foreground placeholder:normal-case placeholder:font-sans outline-none transition-all disabled:opacity-50 ${promoError
+                          ? "border-destructive focus:ring-1 focus:ring-destructive"
+                          : "border-border/80 focus:border-foreground"
+                          }`}
                       />
                       {promoInput && (
                         <button
@@ -2521,17 +2531,23 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <span>
                     {shippingMode === "door_to_door"
                       ? "Door-to-Door Shipping"
-                      : "FOB Shipping"}
+                      : "FOB — Discuss Directly"}
                     {activeDestinationCountryCode ? ` (${activeDestinationCountryCode})` : ""}
                   </span>
                   <span className="block text-[11px] text-muted-foreground/80 font-normal">
-                    {activeModeAvailable
-                      ? `Per-product USD/piece rate applied across ${items.reduce((s, i) => s + i.quantity, 0)} pcs`
+                    {shippingMode === "fob"
+                      ? "Freight arranged separately by the buyer."
+                      : activeModeAvailable
+                      ? `Per-product Door-to-Door rate applied across ${items.reduce((s, i) => s + i.quantity, 0)} pcs`
                       : "Select shipping destination country above"}
                   </span>
                 </div>
                 <div className="text-right">
-                  {activeModeAvailable ? (
+                  {shippingMode === "fob" ? (
+                    <span className="text-muted-foreground font-semibold text-xs">
+                      Buyer Arranged ($0.00)
+                    </span>
+                  ) : activeModeAvailable ? (
                     <span className="text-foreground font-semibold font-mono text-sm">
                       {formatPrice(activeShippingCost)} USD
                     </span>
@@ -2547,7 +2563,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
               <div className="pt-2.5 border-t border-border flex justify-between items-baseline">
                 <div>
                   <span className="font-bold text-foreground text-sm uppercase tracking-wide">
-                    {shippingMode === "fob" ? "Order Total (with FOB)" : "Order Total"}
+                    {shippingMode === "fob" ? "Order Total (FOB — Merchandise)" : "Order Total"}
                   </span>
                 </div>
                 <div className="text-right">
@@ -2577,11 +2593,10 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             <button
               type="submit"
               disabled={loading || stockViolations.length > 0}
-              className={`w-full h-12 rounded-xl font-bold text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md ${
-                loading || stockViolations.length > 0
-                  ? "bg-secondary text-muted-foreground cursor-not-allowed opacity-60"
-                  : "bg-foreground text-background hover:opacity-90 hover:-translate-y-0.5 active:translate-y-0"
-              }`}
+              className={`w-full h-12 rounded-xl font-bold text-sm uppercase tracking-wider transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md ${loading || stockViolations.length > 0
+                ? "bg-secondary text-muted-foreground cursor-not-allowed opacity-60"
+                : "bg-foreground text-background hover:opacity-90 hover:-translate-y-0.5 active:translate-y-0"
+                }`}
             >
               {loading ? (
                 <div className="w-5 h-5 border-2 border-background/30 border-t-background rounded-full animate-spin" />
@@ -2641,117 +2656,117 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
             onTouchStart={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
           >
-              {/* Sheet header */}
-              <div className="flex items-center justify-between px-5 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-border gap-3">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <div className={`p-2 rounded-xl shrink-0 ${addressFormMode === "edit" ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" : "bg-primary/10 text-primary"}`}>
-                    {addressFormMode === "edit" ? <Pencil size={16} /> : <Plus size={16} />}
-                  </div>
-                  <div className="min-w-0">
-                    <h3 id="address-modal-heading" className="text-sm sm:text-base font-bold text-foreground">
-                      {addressFormMode === "edit" ? "Edit Address" : "Add New Address"}
-                    </h3>
-                    <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
-                      {addressFormMode === "edit"
-                        ? `Editing: ${addressFormTarget?.label || addressFormTarget?.name || "Address"}`
-                        : "New consignee shipping address"}
+            {/* Sheet header */}
+            <div className="flex items-center justify-between px-5 sm:px-6 md:px-8 py-4 sm:py-5 border-b border-border gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`p-2 rounded-xl shrink-0 ${addressFormMode === "edit" ? "bg-amber-500/15 text-amber-600 dark:text-amber-400" : "bg-primary/10 text-primary"}`}>
+                  {addressFormMode === "edit" ? <Pencil size={16} /> : <Plus size={16} />}
+                </div>
+                <div className="min-w-0">
+                  <h3 id="address-modal-heading" className="text-sm sm:text-base font-bold text-foreground">
+                    {addressFormMode === "edit" ? "Edit Address" : "Add New Address"}
+                  </h3>
+                  <p className="text-[11px] sm:text-xs text-muted-foreground truncate">
+                    {addressFormMode === "edit"
+                      ? `Editing: ${addressFormTarget?.label || addressFormTarget?.name || "Address"}`
+                      : "New consignee shipping address"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                id="btn-close-address-modal"
+                aria-label="Close address form"
+                disabled={addressFormSaving}
+                onClick={handleCloseAddressSheet}
+                className="p-2 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Sheet body — scrollable */}
+            <div className="p-4 sm:p-6 max-h-[82vh] overflow-y-auto">
+              {duplicateExistingAddress && (
+                <div
+                  data-testid="duplicate-address-banner"
+                  className="mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in"
+                >
+                  <div className="space-y-0.5">
+                    <span className="font-bold text-amber-700 dark:text-amber-400 block">
+                      Address Already Saved
+                    </span>
+                    <p className="text-muted-foreground text-[11px] leading-relaxed">
+                      Matches <strong>{duplicateExistingAddress.label || duplicateExistingAddress.name}</strong> ({duplicateExistingAddress.address_line_1}, {duplicateExistingAddress.city}, {duplicateExistingAddress.postal_code}, {duplicateExistingAddress.country_code}).
                     </p>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  id="btn-close-address-modal"
-                  aria-label="Close address form"
-                  disabled={addressFormSaving}
-                  onClick={handleCloseAddressSheet}
-                  className="p-2 rounded-full hover:bg-secondary text-muted-foreground hover:text-foreground transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              {/* Sheet body — scrollable */}
-              <div className="p-4 sm:p-6 max-h-[82vh] overflow-y-auto">
-                {duplicateExistingAddress && (
-                  <div
-                    data-testid="duplicate-address-banner"
-                    className="mb-4 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in"
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedAddressId(String(duplicateExistingAddress.id));
+                      applyAddressToState(duplicateExistingAddress);
+                      handleCloseAddressSheet();
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all shadow-xs shrink-0 cursor-pointer text-center"
                   >
-                    <div className="space-y-0.5">
-                      <span className="font-bold text-amber-700 dark:text-amber-400 block">
-                        Address Already Saved
-                      </span>
-                      <p className="text-muted-foreground text-[11px] leading-relaxed">
-                        Matches <strong>{duplicateExistingAddress.label || duplicateExistingAddress.name}</strong> ({duplicateExistingAddress.address_line_1}, {duplicateExistingAddress.city}, {duplicateExistingAddress.postal_code}, {duplicateExistingAddress.country_code}).
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedAddressId(String(duplicateExistingAddress.id));
-                        applyAddressToState(duplicateExistingAddress);
-                        handleCloseAddressSheet();
-                      }}
-                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition-all shadow-xs shrink-0 cursor-pointer text-center"
-                    >
-                      Use This Saved Address
-                    </button>
-                  </div>
-                )}
+                    Use This Saved Address
+                  </button>
+                </div>
+              )}
 
-                {addressFormError && !duplicateExistingAddress && (
-                  <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-start gap-2 animate-in fade-in">
-                    <AlertCircle size={14} className="shrink-0 mt-0.5" />
-                    <span>{addressFormError}</span>
-                  </div>
-                )}
+              {addressFormError && !duplicateExistingAddress && (
+                <div className="mb-4 p-3 rounded-xl bg-destructive/10 border border-destructive/25 text-destructive text-xs font-medium flex items-start gap-2 animate-in fade-in">
+                  <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                  <span>{addressFormError}</span>
+                </div>
+              )}
 
-                <AddressForm
-                  key={addressFormMode === "edit" ? String(addressFormTarget?.id) : "new"}
-                  initialData={
-                    addressFormMode === "edit" && addressFormTarget
-                      ? {
-                          label: addressFormTarget.label || "Office",
-                          name: addressFormTarget.name || addressFormTarget.contact_name || "",
-                          contact_name: addressFormTarget.contact_name || addressFormTarget.name || "",
-                          company_name: addressFormTarget.company_name || "",
-                          email: addressFormTarget.email || user?.email || "",
-                          phone: addressFormTarget.phone || user?.phone || "",
-                          address_line_1: addressFormTarget.address_line_1,
-                          address_line_2: addressFormTarget.address_line_2 || "",
-                          city: addressFormTarget.city,
-                          state: addressFormTarget.state || "",
-                          postal_code: addressFormTarget.postal_code,
-                          country_code: addressFormTarget.country_code,
-                          country: addressFormTarget.country || "",
-                          is_default: addressFormTarget.is_default,
-                        }
-                      : {
-                          name: shippingName || user?.name || "",
-                          contact_name: shippingName || user?.name || "",
-                          company_name: shippingCompany || (user as any)?.company_name || "",
-                          email: email || user?.email || "",
-                          phone: phone || user?.phone || "",
-                          address_line_1: address || "",
-                          address_line_2: address2 || "",
-                          city: city || "",
-                          state: state || "",
-                          postal_code: postalCode || "",
-                          country_code: country || "",
-                          label: "Delivery Destination",
-                          is_default: savedAddresses.length === 0,
-                        }
-                  }
-                  onSubmit={handleSaveAddress}
-                  existingAddresses={savedAddresses}
-                  editAddressId={addressFormTarget?.id}
-                  isSubmitting={addressFormSaving}
-                  submitLabel={addressFormMode === "edit" ? "Save Changes" : "Save & Use This Address"}
-                  showSaveToBookCheckbox={false}
-                />
-              </div>
+              <AddressForm
+                key={addressFormMode === "edit" ? String(addressFormTarget?.id) : "new"}
+                initialData={
+                  addressFormMode === "edit" && addressFormTarget
+                    ? {
+                      label: addressFormTarget.label || "Office",
+                      name: addressFormTarget.name || addressFormTarget.contact_name || "",
+                      contact_name: addressFormTarget.contact_name || addressFormTarget.name || "",
+                      company_name: addressFormTarget.company_name || "",
+                      email: addressFormTarget.email || user?.email || "",
+                      phone: addressFormTarget.phone || user?.phone || "",
+                      address_line_1: addressFormTarget.address_line_1,
+                      address_line_2: addressFormTarget.address_line_2 || "",
+                      city: addressFormTarget.city,
+                      state: addressFormTarget.state || "",
+                      postal_code: addressFormTarget.postal_code,
+                      country_code: addressFormTarget.country_code,
+                      country: addressFormTarget.country || "",
+                      is_default: addressFormTarget.is_default,
+                    }
+                    : {
+                      name: shippingName || user?.name || "",
+                      contact_name: shippingName || user?.name || "",
+                      company_name: shippingCompany || (user as any)?.company_name || "",
+                      email: email || user?.email || "",
+                      phone: phone || user?.phone || "",
+                      address_line_1: address || "",
+                      address_line_2: address2 || "",
+                      city: city || "",
+                      state: state || "",
+                      postal_code: postalCode || "",
+                      country_code: country || "",
+                      label: "Delivery Destination",
+                      is_default: savedAddresses.length === 0,
+                    }
+                }
+                onSubmit={handleSaveAddress}
+                existingAddresses={savedAddresses}
+                editAddressId={addressFormTarget?.id}
+                isSubmitting={addressFormSaving}
+                submitLabel={addressFormMode === "edit" ? "Save Changes" : "Save & Use This Address"}
+                showSaveToBookCheckbox={false}
+              />
             </div>
           </div>
+        </div>
       )}
 
       {/* ─── DEFERRED AUTHENTICATION GATE MODAL ──────────────────────────────

@@ -128,8 +128,12 @@ describe("PDP Shipping Method Cards & Carrier SVG Logos", () => {
     const fobMatch = html.match(/<button[^>]*data-testid="pdp-shipping-mode-fob"[^>]*>([\s\S]*?)<\/button>/);
     assert.ok(fobMatch, "FOB button markup must exist");
     assert.ok(fobMatch[0].includes('aria-checked="false"'));
-    assert.ok(fobMatch[0].includes("FOB"));
-    assert.ok(fobMatch[0].includes("International shipping arranged by buyer."));
+    assert.ok(fobMatch[0].includes("FOB — DISCUSS DIRECTLY"));
+    assert.ok(
+      fobMatch[0].includes(
+        "International shipping is arranged by the buyer. Our export team can discuss the arrangements with you."
+      )
+    );
     assert.ok(fobMatch[0].includes("bg-secondary/85"));
     assert.ok(!fobMatch[1].includes("aramex"));
     assert.ok(!fobMatch[1].includes("ups"));
@@ -141,7 +145,7 @@ describe("PDP Shipping Method Cards & Carrier SVG Logos", () => {
     assert.ok(fobEndIdx !== -1 && countryIdx > fobEndIdx, "Searchable country combobox must sit below shipping cards");
   });
 
-  it("3. Switches selected-state white styling strictly to FOB when FOB preference is active", () => {
+  it("3. Switches selected-state white styling strictly to FOB when FOB preference is active without FOB fee", () => {
     setPreferredShippingMode("fob");
 
     const html = renderToStaticMarkup(
@@ -161,11 +165,13 @@ describe("PDP Shipping Method Cards & Carrier SVG Logos", () => {
     assert.ok(fobMatch[0].includes('aria-checked="true"'));
     assert.ok(fobMatch[0].includes("bg-white"));
     assert.ok(fobMatch[0].includes("border-2 border-[#0F172A]"));
-    assert.ok(html.includes("$0.85"));
-    assert.ok(html.includes("$170.00"));
+    assert.ok(html.includes("ESTIMATED FOB TOTAL"));
+    assert.ok(html.includes("$300.00"));
+    assert.ok(!html.includes("$0.85"));
+    assert.ok(!html.includes("$170.00"));
   });
 
-  it("4. Preserves single-card conditional visibility without rendering unavailable options or empty placeholders", () => {
+  it("4. Renders both cards always, placing unavailable Door-to-Door into disabled grey state with explanation", () => {
     const d2dOnlyHtml = renderToStaticMarkup(
       React.createElement(ProductShippingEstimator, {
         product: {
@@ -177,9 +183,9 @@ describe("PDP Shipping Method Cards & Carrier SVG Logos", () => {
         unitPrice: 2.0,
       })
     );
-    assert.ok(d2dOnlyHtml.includes("grid-cols-1 "));
+    assert.ok(d2dOnlyHtml.includes("sm:grid-cols-2"));
     assert.ok(d2dOnlyHtml.includes('data-testid="pdp-shipping-mode-door-to-door"'));
-    assert.ok(!d2dOnlyHtml.includes('data-testid="pdp-shipping-mode-fob"'));
+    assert.ok(d2dOnlyHtml.includes('data-testid="pdp-shipping-mode-fob"'));
     assert.ok(d2dOnlyHtml.includes('src="/brands/aramex.svg"'));
     assert.ok(d2dOnlyHtml.includes('src="/brands/ups.svg"'));
 
@@ -194,11 +200,23 @@ describe("PDP Shipping Method Cards & Carrier SVG Logos", () => {
         unitPrice: 2.0,
       })
     );
-    assert.ok(fobOnlyHtml.includes("grid-cols-1 "));
-    assert.ok(!fobOnlyHtml.includes('data-testid="pdp-shipping-mode-door-to-door"'));
+    assert.ok(fobOnlyHtml.includes("sm:grid-cols-2"));
+    assert.ok(fobOnlyHtml.includes('data-testid="pdp-shipping-mode-door-to-door"'));
+    assert.ok(fobOnlyHtml.includes('aria-disabled="true"'));
     assert.ok(fobOnlyHtml.includes('data-testid="pdp-shipping-mode-fob"'));
-    assert.ok(!fobOnlyHtml.includes("/brands/aramex.svg"));
-    assert.ok(!fobOnlyHtml.includes("/brands/ups.svg"));
+    assert.ok(fobOnlyHtml.includes('aria-checked="true"'));
+    assert.ok(
+      fobOnlyHtml.includes(
+        "Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team."
+      )
+    );
+    const fobButtonInDisabledD2d = fobOnlyHtml.match(
+      /<button[^>]*data-testid="pdp-shipping-mode-fob"[^>]*>([\s\S]*?)<\/button>/
+    );
+    assert.ok(fobButtonInDisabledD2d);
+    assert.ok(fobOnlyHtml.includes("$200.00"));
+    assert.ok(!fobButtonInDisabledD2d[0].includes("/brands/aramex.svg"));
+    assert.ok(!fobButtonInDisabledD2d[0].includes("/brands/ups.svg"));
   });
 
   it("5. Accessibility semantics and keyboard navigation are implemented cleanly", () => {

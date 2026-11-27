@@ -326,8 +326,12 @@ async function run() {
     assert.ok(desktopMetrics.heightDiff <= 2, "Desktop cards must have equal heights");
     assert.ok(desktopMetrics.d2dText.includes("DOOR TO DOOR"));
     assert.ok(desktopMetrics.d2dText.includes("Delivered to your destination by Aramex or UPS."));
-    assert.ok(desktopMetrics.fobText.includes("FOB"));
-    assert.ok(desktopMetrics.fobText.includes("International shipping arranged by buyer."));
+    assert.ok(desktopMetrics.fobText.includes("FOB — DISCUSS DIRECTLY"));
+    assert.ok(
+      desktopMetrics.fobText.includes(
+        "International shipping is arranged by the buyer. Our export team can discuss the arrangements with you."
+      )
+    );
     assert.equal(desktopMetrics.fobImgCount, 0, "FOB card must not contain courier logos");
     assert.ok(desktopMetrics.aramexLoaded, "Aramex SVG must load cleanly");
     assert.ok(desktopMetrics.upsLoaded, "UPS SVG must load cleanly");
@@ -344,7 +348,7 @@ async function run() {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, "pdp_shipping_desktop_d2d.png") });
     }
 
-    // 2. Click FOB -> selected styling moves & rates recalculate ($2.50 -> $0.75, $90 -> $55)
+    // 2. Click FOB -> selected styling moves & Estimated FOB Total shows merchandise subtotal ($40.00) with zero FOB shipping charge
     await page.click('[data-testid="pdp-shipping-mode-fob"]');
     await page.waitForFunction(
       () => getComputedStyle(document.querySelector('[data-testid="pdp-shipping-mode-fob"]')!).backgroundColor === "rgb(255, 255, 255)",
@@ -354,16 +358,14 @@ async function run() {
       d2dChecked: document.querySelector('[data-testid="pdp-shipping-mode-door-to-door"]')?.getAttribute("aria-checked"),
       fobChecked: document.querySelector('[data-testid="pdp-shipping-mode-fob"]')?.getAttribute("aria-checked"),
       fobBg: getComputedStyle(document.querySelector('[data-testid="pdp-shipping-mode-fob"]')!).backgroundColor,
-      rate: document.querySelector('[data-testid="pdp-shipping-rate-per-piece"]')?.textContent?.trim(),
-      shipping: document.querySelector('[data-testid="pdp-estimated-shipping"]')?.textContent?.trim(),
+      shippingText: document.querySelector('[data-testid="pdp-shipping-rate-per-piece"]')?.textContent?.trim(),
       total: document.querySelector('[data-testid="pdp-estimated-fob-total"]')?.textContent?.trim(),
     }));
     assert.equal(afterFobClick.d2dChecked, "false");
     assert.equal(afterFobClick.fobChecked, "true");
     assert.equal(afterFobClick.fobBg, "rgb(255, 255, 255)");
-    assert.equal(afterFobClick.rate, "$0.75");
-    assert.equal(afterFobClick.shipping, "$15.00");
-    assert.equal(afterFobClick.total, "$55.00");
+    assert.equal(afterFobClick.shippingText, "Discuss Directly (Buyer Arranged)");
+    assert.equal(afterFobClick.total, "$40.00");
 
     // 3. Keyboard navigation: ArrowLeft switches back to Door-to-Door and moves focus
     await page.focus('[data-testid="pdp-shipping-mode-fob"]');
@@ -430,11 +432,11 @@ async function run() {
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, "pdp_shipping_mobile.png") });
     }
 
-    // 6. Conditional availability in real browser: Door-to-Door only & FOB only
+    // 6. Both cards always visible: configured Door-to-Door + FOB, and disabled Door-to-Door + auto-active FOB
     await page.setViewport({ width: 1280, height: 900 });
     await page.goto(`${BASE_URL}/products/test-door-only-tee`, { waitUntil: "networkidle2" });
     await page.waitForSelector('[data-testid="pdp-shipping-mode-door-to-door"]');
-    assert.equal(await page.$('[data-testid="pdp-shipping-mode-fob"]'), null, "FOB must not render when unavailable");
+    assert.ok(await page.$('[data-testid="pdp-shipping-mode-fob"]'), "FOB — Discuss Directly must always render");
     assert.equal(
       await page.$eval('[data-testid="pdp-shipping-rate-per-piece"]', (el) => el.textContent?.trim()),
       "$0.00032"
@@ -442,10 +444,19 @@ async function run() {
 
     await page.goto(`${BASE_URL}/products/test-fob-only-jacket`, { waitUntil: "networkidle2" });
     await page.waitForSelector('[data-testid="pdp-shipping-mode-fob"]');
-    assert.equal(await page.$('[data-testid="pdp-shipping-mode-door-to-door"]'), null, "Door-to-Door must not render when unavailable");
+    const d2dDisabledState = await page.$eval('[data-testid="pdp-shipping-mode-door-to-door"]', (el) => ({
+      disabled: (el as HTMLButtonElement).disabled,
+      ariaDisabled: el.getAttribute("aria-disabled"),
+    }));
+    assert.equal(d2dDisabledState.disabled, true, "Unavailable Door-to-Door card must be disabled");
+    assert.equal(d2dDisabledState.ariaDisabled, "true");
     assert.equal(
       await page.$eval('[data-testid="pdp-shipping-rate-per-piece"]', (el) => el.textContent?.trim()),
-      "$1.25"
+      "Discuss Directly (Buyer Arranged)"
+    );
+    assert.equal(
+      await page.$eval('[data-testid="pdp-estimated-fob-total"]', (el) => el.textContent?.trim()),
+      "$50.00"
     );
 
     console.log("PASS: Real Chrome PDP shipping method card selector & carrier SVG verification passed all Desktop & Mobile checks!");

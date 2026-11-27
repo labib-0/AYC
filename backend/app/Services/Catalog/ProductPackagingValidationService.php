@@ -8,19 +8,20 @@ use App\Services\Shipping\ProductShippingPricingService;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Authoritative validator for mandatory product packaging and per-piece shipping pricing configuration.
+ * Authoritative validator for mandatory product packaging configuration.
  *
  * Enforces the platform invariant that no product may enter or remain in
  * `published` status without:
  *   1. Positive carton count (>= 1 integer) on an active packaging specification.
  *   2. Valid positive packaging weight (carton profile gross_weight or legacy weight).
  *   3. Valid positive master carton dimensions (length > 0, width > 0, height > 0).
- *   4. Explicitly configured default Door-to-Door USD/piece shipping price (non-null >= 0).
- *   5. Explicitly configured default FOB USD/piece shipping price (non-null >= 0).
+ *
+ * Door-to-Door shipping pricing is optional during publishing because
+ * `FOB — Discuss Directly` is always available for every product.
  */
 class ProductPackagingValidationService
 {
-    public const PUBLISH_BLOCKED_SUMMARY = 'Product cannot be published. Please configure carton count, master carton dimensions, carton weight, and at least one usable shipping rate (Door-to-Door default, FOB default, or country override) before publishing.';
+    public const PUBLISH_BLOCKED_SUMMARY = 'Product cannot be published. Please configure carton count, master carton dimensions, and carton weight before publishing.';
 
     /**
      * Evaluate whether a product (optionally with pending incoming payload overrides)
@@ -163,24 +164,12 @@ class ProductPackagingValidationService
         $pricingEval = app(ProductShippingPricingService::class)
             ->evaluateProductDefaults($product, $incomingProductData, $incomingCountryRates);
 
-        if (! $pricingEval['valid']) {
-            foreach ($pricingEval['missing_fields'] as $mf) {
-                $missingFields[] = $mf;
-            }
-            foreach ($pricingEval['errors'] as $field => $msgs) {
-                $errors[$field] = $msgs;
-            }
-        }
-
         $missingFields = array_values(array_unique($missingFields));
         $valid = empty($errors);
 
         $message = self::PUBLISH_BLOCKED_SUMMARY;
         if (!$valid) {
             $readable = [];
-            if (in_array('shipping_pricing', $missingFields, true)) {
-                $readable[] = 'at least one shipping method price (Default Door-to-Door, Default FOB, or country-specific shipping rate)';
-            }
             if (in_array('carton_count', $missingFields, true)) {
                 $readable[] = 'carton count (>= 1)';
             }
@@ -207,13 +196,14 @@ class ProductPackagingValidationService
                 'has_weight' => $hasValidWeight,
                 'has_carton_count' => $hasValidCartonCount,
                 'has_dimensions' => $hasValidDimensions,
-                'has_shipping_pricing' => (bool) ($pricingEval['has_usable_shipping'] ?? $pricingEval['valid']),
+                'has_shipping_pricing' => true,
+                'has_door_to_door_pricing' => (bool) ($pricingEval['has_door_to_door_pricing'] ?? false),
                 'has_door_to_door_default' => $pricingEval['door_to_door_default_usd'] !== null,
-                'has_fob_default' => $pricingEval['fob_default_usd'] !== null,
+                'has_fob_default' => false,
                 'has_country_door_override' => (bool) ($pricingEval['has_country_door_override'] ?? false),
-                'has_country_fob_override' => (bool) ($pricingEval['has_country_fob_override'] ?? false),
+                'has_country_fob_override' => false,
                 'door_to_door_default_usd' => $pricingEval['door_to_door_default_usd'],
-                'fob_default_usd' => $pricingEval['fob_default_usd'],
+                'fob_default_usd' => null,
                 'carton_count' => $resolvedCartonCount,
                 'unit_weight_kg' => $unitWeightKg,
             ],
@@ -234,9 +224,10 @@ class ProductPackagingValidationService
     public function ensureCanPublish(
         Product $product,
         ?array $incomingProductData = null,
-        ?array $incomingProfiles = null
+        ?array $incomingProfiles = null,
+        ?array $incomingCountryRates = null
     ): void {
-        $result = $this->evaluate($product, $incomingProductData, $incomingProfiles);
+        $result = $this->evaluate($product, $incomingProductData, $incomingProfiles, $incomingCountryRates);
         if (!$result['valid']) {
             throw ValidationException::withMessages(array_merge(
                 $result['errors'],

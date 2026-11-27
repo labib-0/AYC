@@ -579,15 +579,15 @@
                         <tr>
                             <td class="totals-line" style="color: #475569;">
                                 Shipping Fee:
-                                @if($ciPricingModel === 'per_piece_product')
+                                @if($ciPricingModel === 'per_piece_product' && ($ciDeliveryMode !== 'fob' || $shipping > 0))
                                     <span style="font-size: 7.5pt; color: #64748b;">({{ $ciDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }}@if($ciCountryCode) — {{ strtoupper($ciCountryCode) }}@endif, per-piece)</span>
                                 @elseif($ciDeliveryMode === 'door_to_door' && $ciWeightKg !== null && $ciRatePerKg !== null)
                                     <span style="font-size: 7.5pt; color: #64748b;">({{ rtrim(rtrim(number_format((float)$ciWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$ciRatePerKg, 2) }}/kg)</span>
                                 @elseif($ciDeliveryMode === 'fob' && $shipping <= 0)
-                                    <span style="font-size: 7.5pt; color: #64748b;">(FOB)</span>
+                                    <span style="font-size: 7.5pt; color: #64748b;">(FOB — Discuss Directly)</span>
                                 @endif
                             </td>
-                            @if ($ciPricingModel === 'per_piece_product' || $shipping > 0)
+                            @if (($ciPricingModel === 'per_piece_product' && ($ciDeliveryMode !== 'fob' || $shipping > 0)) || $shipping > 0)
                                 <td class="totals-line text-right totals-num" style="color: #0f172a;">{{ $currPrefix }}{{ number_format($shipping, 2) }}</td>
                             @elseif($ciDeliveryMode === 'fob')
                                 <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold;">{{ $currPrefix }}0.00 (FOB)</td>

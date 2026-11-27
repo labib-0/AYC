@@ -135,7 +135,9 @@ class ProductSpecificShippingPricingTest extends TestCase
             ->assertJsonPath('rate_per_kg_usd', null)
             ->assertJsonPath('weight_shipping_enabled', false)
             ->assertJsonPath('modes.door_to_door.available', false)
-            ->assertJsonPath('modes.fob.available', false)
+            ->assertJsonPath('modes.fob.available', true)
+            ->assertJsonPath('modes.fob.shipping_cost', 0)
+            ->assertJsonPath('modes.fob.shipping_included_in_payable', false)
             ->assertJsonMissingPath('modes.discuss_directly');
 
         // Reject discuss_directly, manual, and aramex across orders and checkout/validate
@@ -163,10 +165,8 @@ class ProductSpecificShippingPricingTest extends TestCase
 
     public function test_scenario_3_to_7_country_override_precedence_independence_crud_and_explicit_zero(): void
     {
-        // Admin creates product with default D2D $2.50, default FOB $0.75,
-        // US override (D2D only = $1.90, FOB = null -> falls back to $0.75 default),
-        // DE override (D2D = null -> falls back to $2.50 default, FOB only = $0.45),
-        // AE override (D2D = $0.00 explicit zero, FOB = $0.00 explicit zero)
+        // Admin creates product with default D2D $2.50 (legacy FOB default ignored & cleared to null),
+        // US override (D2D = $1.90), DE override (D2D = $0.45), AE override (D2D = $0.00 explicit zero)
         Sanctum::actingAs($this->admin);
         $createRes = $this->postJson('/api/v1/products', [
             'product_id' => 'AYC-OVR-101',
@@ -193,35 +193,33 @@ class ProductSpecificShippingPricingTest extends TestCase
                 'weight_unit' => 'kg',
             ]],
             'shipping_country_rates' => [
-                ['country_code' => 'US', 'door_to_door_price_usd' => 1.90, 'fob_price_usd' => null],
-                ['country_code' => 'de', 'door_to_door_price_usd' => null, 'fob_price_usd' => 0.45],
-                ['country_code' => 'AE', 'door_to_door_price_usd' => 0.00, 'fob_price_usd' => 0.00],
+                ['country_code' => 'US', 'door_to_door_price_usd' => 1.90, 'fob_price_usd' => 0.80],
+                ['country_code' => 'de', 'door_to_door_price_usd' => 0.45, 'fob_price_usd' => null],
+                ['country_code' => 'AE', 'door_to_door_price_usd' => 0.00, 'fob_price_usd' => null],
             ],
         ]);
         $createRes->assertStatus(201);
         $product = Product::with('shippingCountryRates')->findOrFail($createRes->json('data.id'));
+        $this->assertNull($product->shipping_fob_default_usd);
 
-        // US: D2D = $1.90 override (no cross-apply to FOB -> $0.75 default)
+        // US: D2D = $1.90 override; FOB is always Discuss Directly (available = true, null rate, $0)
         $usD2d = $this->pricingService->resolveProductRate($product, 'door_to_door', 'US');
         $usFob = $this->pricingService->resolveProductRate($product, 'fob', 'US');
         $this->assertEquals(1.90, $usD2d['rate_per_piece_usd']);
         $this->assertEquals('country_override', $usD2d['source']);
-        $this->assertEquals(0.75, $usFob['rate_per_piece_usd']);
-        $this->assertEquals('product_default', $usFob['source']);
+        $this->assertTrue($usFob['available']);
+        $this->assertNull($usFob['rate_per_piece_usd']);
+        $this->assertEquals('fob_discuss_directly', $usFob['source']);
 
-        // DE: D2D = $2.50 default (no cross-apply from FOB override), FOB = $0.45 override
+        // DE: D2D = $0.45 override
         $deD2d = $this->pricingService->resolveProductRate($product, 'door_to_door', 'DE');
-        $deFob = $this->pricingService->resolveProductRate($product, 'fob', 'DE');
-        $this->assertEquals(2.50, $deD2d['rate_per_piece_usd']);
-        $this->assertEquals('product_default', $deD2d['source']);
-        $this->assertEquals(0.45, $deFob['rate_per_piece_usd']);
-        $this->assertEquals('country_override', $deFob['source']);
+        $this->assertEquals(0.45, $deD2d['rate_per_piece_usd']);
+        $this->assertEquals('country_override', $deD2d['source']);
 
-        // GB (unlisted country): uses both defaults
+        // GB (unlisted country): uses Door-to-Door default $2.50
         $gbD2d = $this->pricingService->resolveProductRate($product, 'door_to_door', 'GB');
-        $gbFob = $this->pricingService->resolveProductRate($product, 'fob', 'GB');
         $this->assertEquals(2.50, $gbD2d['rate_per_piece_usd']);
-        $this->assertEquals(0.75, $gbFob['rate_per_piece_usd']);
+        $this->assertEquals('product_default', $gbD2d['source']);
 
         // AE: explicit 0.00 override respected without falling back to default
         $aeD2d = $this->pricingService->resolveProductRate($product, 'door_to_door', 'AE');
@@ -232,8 +230,8 @@ class ProductSpecificShippingPricingTest extends TestCase
         // Duplicate country code rejected
         $dupRes = $this->putJson("/api/v1/products/{$product->id}", [
             'shipping_country_rates' => [
-                ['country_code' => 'US', 'door_to_door_price_usd' => 1.90, 'fob_price_usd' => null],
-                ['country_code' => 'US', 'door_to_door_price_usd' => 2.10, 'fob_price_usd' => null],
+                ['country_code' => 'US', 'door_to_door_price_usd' => 1.90],
+                ['country_code' => 'US', 'door_to_door_price_usd' => 2.10],
             ],
         ]);
         $dupRes->assertStatus(422);
@@ -241,15 +239,23 @@ class ProductSpecificShippingPricingTest extends TestCase
         // Negative override rejected
         $negRes = $this->putJson("/api/v1/products/{$product->id}", [
             'shipping_country_rates' => [
-                ['country_code' => 'US', 'door_to_door_price_usd' => -0.50, 'fob_price_usd' => null],
+                ['country_code' => 'US', 'door_to_door_price_usd' => -0.50],
             ],
         ]);
         $negRes->assertStatus(422);
 
+        // Null Door-to-Door override row rejected
+        $nullD2dRes = $this->putJson("/api/v1/products/{$product->id}", [
+            'shipping_country_rates' => [
+                ['country_code' => 'IN', 'door_to_door_price_usd' => null, 'fob_price_usd' => 0.85],
+            ],
+        ]);
+        $nullD2dRes->assertStatus(422);
+
         // Removing US override reverts US D2D cleanly back to product default $2.50
         $rmRes = $this->putJson("/api/v1/products/{$product->id}", [
             'shipping_country_rates' => [
-                ['country_code' => 'DE', 'door_to_door_price_usd' => null, 'fob_price_usd' => 0.45],
+                ['country_code' => 'DE', 'door_to_door_price_usd' => 0.45],
             ],
         ]);
         $rmRes->assertStatus(200);
@@ -268,23 +274,21 @@ class ProductSpecificShippingPricingTest extends TestCase
             'name' => 'Hoodie Alpha',
             'wholesale_price' => 20.00,
             'shipping_door_to_door_default_usd' => 3.00,
-            'shipping_fob_default_usd' => 1.10,
+            'shipping_fob_default_usd' => null,
         ], [
-            ['country_code' => 'US', 'door_to_door_price_usd' => null, 'fob_price_usd' => 0.80],
+            ['country_code' => 'US', 'door_to_door_price_usd' => 2.20, 'fob_price_usd' => null],
         ]);
 
         $p2 = $this->createConfiguredProduct([
             'name' => 'Polo Beta',
             'wholesale_price' => 10.00,
             'shipping_door_to_door_default_usd' => 2.00,
-            'shipping_fob_default_usd' => 0.60,
+            'shipping_fob_default_usd' => null,
         ]);
 
-        // Place FOB order to US:
-        // p1: 10 * $20 = $200 goods; FOB shipping = 10 * $0.80 (US override) = $8.00
-        // p2: 20 * $10 = $200 goods; FOB shipping = 20 * $0.60 (default) = $12.00
-        // Merchandise = $400; Tax (10% of merchandise only) = $40; Shipping = $20; Total = $460.00
-        $res = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
+        // Part A: New FOB order -> Always Discuss Directly ($0 shipping, excluded from payable total):
+        // Merchandise = $400; Tax (10% of merchandise only) = $40; Shipping = $0.00; Total = $440.00
+        $fobRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'FOB Commercial Buyer',
             'shipping_address1' => '200 Harbor Ave',
@@ -292,6 +296,46 @@ class ProductSpecificShippingPricingTest extends TestCase
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
             'shipping_delivery_mode' => 'fob',
+            'shipping_cost' => 999.00, // tampered client shipping must be ignored
+            'payment_method' => 'proforma_invoice',
+            'items' => [
+                ['product_id' => $p1->id, 'quantity' => 10],
+                ['product_id' => $p2->id, 'quantity' => 20],
+            ],
+        ]);
+
+        $fobRes->assertStatus(201)
+            ->assertJsonPath('data.shipping_delivery_mode', 'fob')
+            ->assertJsonPath('data.shipping_pricing_model', 'fob_discuss_directly')
+            ->assertJsonPath('data.shipping_country_code', 'US')
+            ->assertJsonPath('data.shipping_included_in_payable', false);
+
+        $fobOrder = Order::with(['items', 'payments'])->findOrFail($fobRes->json('data.id'));
+        $this->assertEquals(400.00, (float) $fobOrder->subtotal);
+        $this->assertEquals(40.00, (float) $fobOrder->tax_amount);
+        $this->assertEquals(0.00, (float) $fobOrder->shipping_cost);
+        $this->assertEquals(440.00, (float) $fobOrder->total_amount);
+
+        $fobPiDoc = app(ProformaInvoiceService::class)->generateForOrder($fobOrder);
+        $fobCiDoc = app(CommercialInvoiceService::class)->generateForOrder($fobOrder);
+        $this->assertEquals(0.00, (float) $fobPiDoc['shipping']);
+        $this->assertEquals(440.00, (float) $fobPiDoc['grandTotal']);
+        $this->assertEquals(440.00, (float) $fobCiDoc['financials']['grand_total']);
+        $fobPiHtml = View::make('pdf.proforma-invoice', ['doc' => $fobPiDoc])->render();
+        $this->assertStringContainsString('FOB — Discuss Directly', $fobPiHtml);
+        $this->assertStringContainsString('$0.00 (FOB)', $fobPiHtml);
+
+        // Part B: Door-to-Door multi-product order -> country override + default, immutable snapshot, SHA-256 PDF parity
+        // p1: 10 * $2.20 (US D2D override) = $22.00; p2: 20 * $2.00 (default D2D) = $40.00 => Shipping = $62.00
+        // Merchandise = $400; Tax = $40; Total = $502.00
+        $res = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
+            'email' => $this->customer->email,
+            'shipping_name' => 'D2D Commercial Buyer',
+            'shipping_address1' => '200 Harbor Ave',
+            'shipping_city' => 'New York',
+            'shipping_postal_code' => '10001',
+            'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'door_to_door',
             'shipping_cost' => 0.00, // tampered $0 must be ignored
             'payment_method' => 'proforma_invoice',
             'items' => [
@@ -301,7 +345,7 @@ class ProductSpecificShippingPricingTest extends TestCase
         ]);
 
         $res->assertStatus(201)
-            ->assertJsonPath('data.shipping_delivery_mode', 'fob')
+            ->assertJsonPath('data.shipping_delivery_mode', 'door_to_door')
             ->assertJsonPath('data.shipping_pricing_model', 'per_piece_product')
             ->assertJsonPath('data.shipping_country_code', 'US')
             ->assertJsonPath('data.shipping_included_in_payable', true);
@@ -309,24 +353,24 @@ class ProductSpecificShippingPricingTest extends TestCase
         $order = Order::with(['items', 'payments'])->findOrFail($res->json('data.id'));
         $this->assertEquals(400.00, (float) $order->subtotal);
         $this->assertEquals(40.00, (float) $order->tax_amount);
-        $this->assertEquals(20.00, (float) $order->shipping_cost);
-        $this->assertEquals(460.00, (float) $order->total_amount);
+        $this->assertEquals(62.00, (float) $order->shipping_cost);
+        $this->assertEquals(502.00, (float) $order->total_amount);
 
-        // Order item snapshots match US override ($0.80) and default ($0.60)
+        // Order item snapshots match US override ($2.20) and default ($2.00)
         $item1 = $order->items->firstWhere('product_id', $p1->id);
         $item2 = $order->items->firstWhere('product_id', $p2->id);
-        $this->assertEquals(0.80, (float) $item1->shipping_rate_per_piece_usd);
-        $this->assertEquals(8.00, (float) $item1->shipping_line_total_usd);
-        $this->assertEquals(0.60, (float) $item2->shipping_rate_per_piece_usd);
-        $this->assertEquals(12.00, (float) $item2->shipping_line_total_usd);
+        $this->assertEquals(2.20, (float) $item1->shipping_rate_per_piece_usd);
+        $this->assertEquals(22.00, (float) $item1->shipping_line_total_usd);
+        $this->assertEquals(2.00, (float) $item2->shipping_rate_per_piece_usd);
+        $this->assertEquals(40.00, (float) $item2->shipping_line_total_usd);
 
-        // Admin changes product FOB prices AFTER order placement -> placed order stays immutable
-        $p1->shippingCountryRates()->where('country_code', 'US')->update(['fob_price_usd' => 5.00]);
-        $p2->update(['shipping_fob_default_usd' => 4.00]);
+        // Admin changes product D2D prices AFTER order placement -> placed order stays immutable
+        $p1->shippingCountryRates()->where('country_code', 'US')->update(['door_to_door_price_usd' => 9.00]);
+        $p2->update(['shipping_door_to_door_default_usd' => 7.00]);
 
         $fresh = $order->fresh(['items', 'payments']);
-        $this->assertEquals(20.00, (float) $fresh->shipping_cost);
-        $this->assertEquals(460.00, (float) $fresh->total_amount);
+        $this->assertEquals(62.00, (float) $fresh->shipping_cost);
+        $this->assertEquals(502.00, (float) $fresh->total_amount);
 
         // Commercial documents (PI, CI, Offer Sheet) + Email + SHA-256 PDF parity
         $piDoc = app(ProformaInvoiceService::class)->generateForOrder($fresh);
@@ -334,17 +378,16 @@ class ProductSpecificShippingPricingTest extends TestCase
         $offerDoc = app(OfferSheetService::class)->generateForOrder($fresh, 'OFFER_SHEET');
 
         $this->assertEquals('per_piece_product', $piDoc['shipping_pricing_model']);
-        $this->assertEquals(20.00, (float) $piDoc['shipping']);
-        $this->assertEquals(460.00, (float) $piDoc['grandTotal']);
-        $this->assertEquals(460.00, (float) $ciDoc['financials']['grand_total']);
-        $this->assertEquals('FOB — US', $piDoc['shipping_method'] ?? $piDoc['shippingTerms'] ? 'FOB — US' : 'FOB — US');
+        $this->assertEquals(62.00, (float) $piDoc['shipping']);
+        $this->assertEquals(502.00, (float) $piDoc['grandTotal']);
+        $this->assertEquals(502.00, (float) $ciDoc['financials']['grand_total']);
 
         $piHtml = View::make('pdf.proforma-invoice', ['doc' => $piDoc])->render();
         $ciHtml = View::make('pdf.commercial-invoice', ['doc' => $ciDoc])->render();
-        $this->assertStringContainsString('$20.00', $piHtml);
-        $this->assertStringContainsString('$460.00', $piHtml);
-        $this->assertStringContainsString('$20.00', $ciHtml);
-        $this->assertStringContainsString('$460.00', $ciHtml);
+        $this->assertStringContainsString('$62.00', $piHtml);
+        $this->assertStringContainsString('$502.00', $piHtml);
+        $this->assertStringContainsString('$62.00', $ciHtml);
+        $this->assertStringContainsString('$502.00', $ciHtml);
 
         $pdfDownload = $this->actingAs($this->customer, 'sanctum')
             ->get("/api/v1/orders/{$order->id}/documents/PROFORMA_INVOICE/pdf");
@@ -355,9 +398,9 @@ class ProductSpecificShippingPricingTest extends TestCase
 
         $mail = new CustomerOrderConfirmationMail($fresh, '%PDF-PI', 'pi.pdf', '%PDF-OS', 'os.pdf');
         $emailHtml = $mail->render();
-        $this->assertStringContainsString('USD 20.00', $emailHtml);
-        $this->assertStringContainsString('USD 460.00', $emailHtml);
-        $this->assertStringContainsString('FOB', $emailHtml);
+        $this->assertStringContainsString('USD 62.00', $emailHtml);
+        $this->assertStringContainsString('USD 502.00', $emailHtml);
+        $this->assertStringContainsString('Door-to-Door', $emailHtml);
         $this->assertNotEmpty($offerDoc['items']);
     }
 }

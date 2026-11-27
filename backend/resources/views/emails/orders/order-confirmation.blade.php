@@ -62,8 +62,13 @@
             @endif
             @php
                 $shipMethodSuffix = '';
-                if ($order->shipping_pricing_model === 'per_piece_product') {
-                    $shipMethodLabel = $order->shipping_delivery_mode === 'fob' ? 'FOB' : 'Door-to-Door';
+                $isFobMode = strtolower((string) ($order->shipping_delivery_mode ?? '')) === 'fob';
+                $isFobDiscussOnly = $isFobMode && !(bool) ($order->shipping_included_in_payable ?? false) && (float) ($order->shipping_cost ?? 0) <= 0;
+                if ($isFobDiscussOnly) {
+                    $shipCountry = $order->shipping_country_code ? ' — ' . strtoupper($order->shipping_country_code) : '';
+                    $shipMethodSuffix = ' (FOB — Discuss Directly' . $shipCountry . ')';
+                } elseif ($order->shipping_pricing_model === 'per_piece_product') {
+                    $shipMethodLabel = $isFobMode ? 'FOB' : 'Door-to-Door';
                     $shipCountry = $order->shipping_country_code ? ' — ' . strtoupper($order->shipping_country_code) : '';
                     $shipMethodSuffix = ' (' . $shipMethodLabel . $shipCountry . ')';
                 }
@@ -73,7 +78,9 @@
                     Shipping &amp; Delivery{{ $shipMethodSuffix }}:
                 </td>
                 <td style="padding: 5px 0; font-weight: 600; text-align: right; color: #0f172a;">
-                    @if($order->shipping_pricing_model === 'per_piece_product' || (float)($order->shipping_cost ?? 0) > 0)
+                    @if($isFobDiscussOnly)
+                        <span style="color: #64748b;">Buyer Arranged Freight ($0.00 Excluded)</span>
+                    @elseif($order->shipping_pricing_model === 'per_piece_product' || (float)($order->shipping_cost ?? 0) > 0)
                         {{ $currency }} {{ number_format($order->shipping_cost ?? 0, 2) }}
                     @else
                         <span style="color: #64748b;">Excluded (Arranged via WhatsApp / Email)</span>

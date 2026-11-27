@@ -101,12 +101,13 @@ class ShippingProviderTest extends TestCase
         ]);
 
         $response->assertStatus(200)
-            ->assertJsonPath('modes.fob.shipping_cost', 230);
+            ->assertJsonPath('modes.fob.shipping_cost', 0)
+            ->assertJsonPath('modes.fob.shipping_included_in_payable', false);
 
         $quotes = $response->json('quotes');
         $this->assertCount(2, $quotes);
         $this->assertEquals('fob', $quotes[1]['delivery_mode']);
-        $this->assertEquals(230.00, (float) $quotes[1]['amount']);
+        $this->assertEquals(0.00, (float) $quotes[1]['amount']);
         Http::assertNothingSent();
     }
 
@@ -130,7 +131,8 @@ class ShippingProviderTest extends TestCase
         $this->assertEquals(620.00, (float) $quotes[0]['amount']);
 
         $this->assertEquals('fob', $quotes[1]['delivery_mode']);
-        $this->assertEquals(230.00, (float) $quotes[1]['amount']);
+        $this->assertEquals(0.00, (float) $quotes[1]['amount']);
+        $this->assertFalse((bool) $quotes[1]['shipping_included_in_payable']);
     }
 
     public function test_admin_can_update_akij_sea_freight_quote_and_order_snapshot(): void

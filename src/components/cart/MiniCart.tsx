@@ -466,11 +466,11 @@ export default function MiniCart() {
                           )}
                           {(item.shippingMethod ?? item.shipping_method) && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-secondary text-foreground/80 border border-border/70">
-                              {(item.shippingMethod ?? item.shipping_method) === "fob" ? "FOB" : "D2D"}
+                              {(item.shippingMethod ?? item.shipping_method) === "fob" ? "FOB — Discuss Directly" : "D2D"}
                               {(item.shippingCountryCode ?? item.shipping_country_code)
                                 ? ` · ${item.shippingCountryCode ?? item.shipping_country_code}`
                                 : ""}
-                              {item.appliedShippingRateUsd != null
+                              {(item.shippingMethod ?? item.shipping_method) !== "fob" && item.appliedShippingRateUsd != null
                                 ? ` (${formatPrice(item.appliedShippingRateUsd)}/pc)`
                                 : ""}
                             </span>

@@ -56,11 +56,12 @@ function run() {
   // 3. Per-piece breakdown exact labels & thin divider above Estimated Unit Price
   assert.ok(estJsx.includes("Product Price / Piece"));
   assert.ok(estJsx.includes("Door-to-Door Charge / Piece"));
-  assert.ok(estJsx.includes("FOB Charge / Piece"));
+  assert.ok(estJsx.includes("Discuss Directly (Buyer Arranged)"));
   assert.ok(estJsx.includes("Estimated Unit Price"));
   assert.ok(estJsx.includes("border-t border-border/50"));
   assert.ok(estJsx.includes('data-testid="pdp-estimated-price-per-piece"'));
 
+  assert.ok(!estSrc.includes("FOB Charge / Piece"));
   assert.ok(!estSrc.includes("Base Product Price / Piece"));
   assert.ok(!estSrc.includes("Shipping Allocation / Piece"));
   assert.ok(!estSrc.includes("Estimated Price / Piece"));
@@ -70,7 +71,7 @@ function run() {
   assert.ok(summarySrc.includes('data-testid="pdp-product-subtotal"'));
   assert.ok(!summarySrc.includes("Est. Total"));
   assert.ok(!summarySrc.includes("EST. TOTAL"));
-  assert.ok(summarySrc.includes("{activeTierName}"));
+  assert.ok(summarySrc.includes("activeTierName"));
   // Top subtotal has reduced size, neutral text color, and semibold weight (secondary to font-black estimated total)
   assert.ok(summarySrc.includes("text-base sm:text-lg"));
   assert.ok(summarySrc.includes("font-semibold"));
@@ -78,13 +79,13 @@ function run() {
   assert.ok(!summarySrc.includes("font-extrabold"));
   assert.ok(!summarySrc.includes("font-black"));
 
-  // Bottom total reads strictly ESTIMATED TOTAL WITH SHIPPING / ESTIMATED TOTAL WITH FOB
+  // Bottom total reads strictly ESTIMATED TOTAL WITH SHIPPING / ESTIMATED FOB TOTAL
   assert.ok(estJsx.includes("ESTIMATED TOTAL WITH SHIPPING"));
-  assert.ok(estJsx.includes("ESTIMATED TOTAL WITH FOB"));
+  assert.ok(estJsx.includes("ESTIMATED FOB TOTAL"));
   assert.ok(estJsx.includes('"pdp-estimated-total-with-shipping"'));
   assert.ok(estJsx.includes('"pdp-estimated-fob-total"'));
   assert.ok(estJsx.includes("Product subtotal + Door-to-Door shipping"));
-  assert.ok(estJsx.includes("Product subtotal + FOB charge"));
+  assert.ok(estJsx.includes("Freight arranged separately by the buyer."));
   assert.ok(estJsx.includes('"pdp-estimated-total-caption"'));
   assert.ok(estJsx.includes("text-xl sm:text-2xl font-black font-mono text-primary"));
   // Standalone old ambiguous labels must be removed
@@ -99,14 +100,13 @@ function run() {
       estSrc.includes("Math.round((merchandiseSubtotal + shippingTotal) * 100) / 100")
   );
 
-  // 5. Two-option shipping selector (DOOR TO DOOR | FOB) + Country Selector
+  // 5. Two-option shipping selector (DOOR TO DOOR | FOB — DISCUSS DIRECTLY) + Country Selector
   assert.ok(!estSrc.includes("International Shipping & Landed Cost Estimator"));
   assert.ok(estJsx.includes('role="radiogroup"'));
   assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-door-to-door"'));
   assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-fob"'));
   assert.ok(estJsx.includes("DOOR TO DOOR"));
-  assert.ok(estJsx.includes("FOB"));
-  assert.ok(!estSrc.includes("Freight arranged separately"));
+  assert.ok(estJsx.includes("FOB — DISCUSS DIRECTLY"));
   assert.ok(!pdpSrc.includes("ProductSelectedLogisticsRow"));
   assert.ok(pdpSrc.includes("<ProductShippingEstimator"));
 
@@ -120,18 +120,22 @@ function run() {
   // Backwards-compatible wrapper delegates to shared packaging helper
   assert.ok(logisticsSrc.includes("calculateProductPackagingSummary"));
 
-  // 6. Checkout 2-option shipping preservation (Door to Door vs FOB)
+  // 6. Checkout 2-option shipping preservation (DOOR TO DOOR vs FOB — DISCUSS DIRECTLY)
   assert.ok(
     checkoutModalSrc.includes("DOOR TO DOOR"),
     "CheckoutModal must keep DOOR TO DOOR shipping option"
   );
   assert.ok(
     checkoutModalSrc.includes('id="shipping-option-fob"'),
-    "CheckoutModal must display FOB as the second shipping option"
+    "CheckoutModal must display FOB — DISCUSS DIRECTLY as the second shipping option"
   );
   assert.ok(
-    !checkoutModalSrc.includes("DISCUSS DIRECTLY"),
-    "CheckoutModal must relabel Discuss Directly to FOB"
+    checkoutModalSrc.includes("FOB — DISCUSS DIRECTLY"),
+    "CheckoutModal must display FOB — DISCUSS DIRECTLY"
+  );
+  assert.ok(
+    !checkoutModalSrc.includes('id="shipping-option-manual"'),
+    "CheckoutModal must NOT contain a 3rd shipping option card"
   );
 
   // 7. Physical packaging & per-piece shipping regressions using Product 252 full-stock specs
@@ -188,7 +192,7 @@ function run() {
   assert.equal(defaultDoor.rateUsd, 2.50);
   assert.equal(defaultDoor.source, "product_default");
 
-  // US override only sets Door-to-Door -> FOB falls back to product FOB default ($0.75), NEVER cross-applied
+  // US override only sets Door-to-Door; FOB — Discuss Directly always has $0 / null shipping fee
   const usDoor = resolveProductPerPieceShippingRate(sampleProduct, "door_to_door", "US");
   assert.equal(usDoor.available, true);
   assert.equal(usDoor.rateUsd, 2.10);
@@ -196,8 +200,8 @@ function run() {
 
   const usFob = resolveProductPerPieceShippingRate(sampleProduct, "fob", "US");
   assert.equal(usFob.available, true);
-  assert.equal(usFob.rateUsd, 0.75);
-  assert.equal(usFob.source, "product_default");
+  assert.equal(usFob.rateUsd, null);
+  assert.equal(usFob.source, "fob_discuss_directly");
 
   // Order total math at 32 pcs @ $2.00 + Door-to-Door DE ($2.25/pc) => $64 goods + $72 shipping = $136 total
   const quoteDe32 = calculatePerPieceOrderShipping(
@@ -210,15 +214,16 @@ function run() {
   assert.equal(quoteDe32.shippingCost, 72.0);
   assert.equal(quoteDe32.totalPayable, 136.0);
 
-  // FOB is also a priced per-piece option (DE override $0.55 * 32 = $17.60 -> $81.60 total)
+  // FOB — Discuss Directly adds $0 shipping ($64 merchandise only) and ignores legacy FOB rates
   const fobDe32 = calculatePerPieceOrderShipping(
     [{ product: sampleProduct, quantity: 32, unitPrice: 2.0 }],
     "fob",
     "DE"
   );
   assert.equal(fobDe32.available, true);
-  assert.equal(fobDe32.shippingCost, 17.60);
-  assert.equal(fobDe32.totalPayable, 81.60);
+  assert.equal(fobDe32.shippingCost, 0);
+  assert.equal(fobDe32.shippingIncludedInPayable, false);
+  assert.equal(fobDe32.totalPayable, 64.0);
 
   // Unconfigured product never fabricates $12 or $0
   const unconfigured = resolveProductPerPieceShippingRate({ id: 999, name: "Draft Product" }, "door_to_door", "US");
@@ -280,8 +285,9 @@ function run() {
     "US"
   );
   assert.equal(ayc175Fob.available, true);
-  assert.equal(ayc175Fob.shippingCost, 45);
-  assert.equal(ayc175Fob.totalPayable, 145);
+  assert.equal(ayc175Fob.shippingCost, 0);
+  assert.equal(ayc175Fob.shippingIncludedInPayable, false);
+  assert.equal(ayc175Fob.totalPayable, 100);
 
   console.log("PASS: ProductShippingEstimator per-piece pricing, country overrides, and boundaries verified");
 }

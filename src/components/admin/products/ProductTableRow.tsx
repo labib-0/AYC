@@ -540,20 +540,18 @@ export default function ProductTableRow({
           >
             {product.status}
           </span>
-          {!isPublished && (product.is_packaging_complete === false || product.isPackagingComplete === false || product.shipping_pricing_complete === false || product.shippingPricingComplete === false) && (
+          {!isPublished && (product.is_packaging_complete === false || product.isPackagingComplete === false) && (
             <span
               className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300 border border-red-300/70 dark:border-red-800/60 whitespace-nowrap"
-              title={`Missing required fields before publish: ${(product.packaging_missing_fields || product.packagingMissingFields || []).join(", ") || "shipping pricing / packaging"}`}
+              title={`Missing required fields before publish: ${(product.packaging_missing_fields || product.packagingMissingFields || []).join(", ") || "packaging specifications"}`}
             >
-              {product.shipping_pricing_complete === false || product.shippingPricingComplete === false
-                ? "Setup Required"
-                : "Missing Packaging"}
+              Missing Packaging
             </span>
           )}
           {!isPublished && (product.is_packaging_complete === true || product.isPackagingComplete === true) && (
             <span
               className="inline-flex items-center px-1.5 py-0.5 rounded text-[8px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60 whitespace-nowrap"
-              title="Shipping pricing & packaging configured — ready to publish"
+              title="Mandatory packaging configured — ready to publish"
             >
               Ready to Publish
             </span>

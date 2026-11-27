@@ -295,13 +295,10 @@ async function run() {
     await page.keyboard.press("Escape");
     assert.equal(await page.$(dropdownSel), null, "Escape must close dropdown");
 
-    // Add Door-to-Door 2.10 & FOB 0.65 for GB
+    // Verify legacy FOB inputs do not exist in DOM, then add Door-to-Door 2.10 for GB
+    assert.equal(await page.$("#new-shipping-country-fob"), null, "FOB country input must be removed");
+    assert.equal(await page.$("#product-shipping-fob-default"), null, "FOB default input must be removed");
     await page.type("#new-shipping-country-d2d", "2.10", { delay: 15 });
-    await page.type("#new-shipping-country-fob", "0.65", { delay: 15 });
-    assert.equal(
-      await page.$eval("#new-shipping-country-fob", (el) => (el as HTMLInputElement).value),
-      "0.65"
-    );
     await page.click("#add-shipping-country-rate-btn");
 
     // Verify table row added & duplicate prevention (GB removed from available dropdown options)
@@ -328,11 +325,11 @@ async function run() {
     await page.type("#new-shipping-country-d2d", "3.25");
     await page.click("#add-shipping-country-rate-btn");
 
-    // Verify existing GB values 2.10 / 0.65 were preserved alongside AU 3.25 and precision 0.00032 works
+    // Verify existing GB value 2.10 was preserved alongside AU 3.25 and precision 0.00032 works (zero FOB inputs)
     const rowInputs = await page.$$eval("table tbody tr input", (els) =>
       els.map((el) => (el as HTMLInputElement).value)
     );
-    assert.deepEqual(rowInputs, ["2.10", "0.65", "3.25", ""]);
+    assert.deepEqual(rowInputs, ["2.10", "3.25"]);
 
     // Verify high-precision decimal input (0.00032) is accepted and preserved cleanly without truncation
     await page.type("#product-shipping-d2d-default", "0.00032", { delay: 15 });

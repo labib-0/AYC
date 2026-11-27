@@ -136,8 +136,8 @@ class GuestCheckoutValidationAndDeferredAuthTest extends TestCase
         $data = $response->json('data');
         $this->assertEquals(500.00, (float) $data['subtotal']);
         $this->assertEquals(50.00, (float) $data['discount_amount']);
-        $this->assertEquals(50.00, (float) $data['shipping_cost']);
-        $this->assertEquals(500.00, (float) $data['total_amount']);
+        $this->assertEquals(0.00, (float) $data['shipping_cost']);
+        $this->assertEquals(450.00, (float) $data['total_amount']);
     }
 
     /**

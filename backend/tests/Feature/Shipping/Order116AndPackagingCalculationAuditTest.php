@@ -416,7 +416,7 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'status' => 'published',
         ]);
 
-        // Both Door-to-Door and FOB blocked when product shipping pricing is missing
+        // Door-to-Door is blocked when product Door-to-Door rate is missing, while FOB — Discuss Directly succeeds
         $failD2d = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
             'shipping_name' => 'Blocked Buyer',
             'shipping_phone' => '1234567890',
@@ -433,10 +433,10 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
         ]);
         $this->assertContains($failD2d->status(), [422, 400]);
 
-        $failFob = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
-            'shipping_name' => 'Blocked FOB Buyer',
+        $fobAllowed = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
+            'shipping_name' => 'Allowed FOB Buyer',
             'shipping_phone' => '1234567890',
-            'email' => 'blocked-fob@example.test',
+            'email' => 'allowed-fob@example.test',
             'shipping_address1' => '1 Main St',
             'shipping_city' => 'London',
             'shipping_postal_code' => 'SW1A 1AA',
@@ -447,7 +447,11 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
                 ['product_id' => $unconfiguredRateProduct->id, 'quantity' => 50, 'unit_price' => 15.00],
             ],
         ]);
-        $this->assertContains($failFob->status(), [422, 400]);
+        $fobAllowed->assertStatus(201)
+            ->assertJsonPath('data.shipping_delivery_mode', 'fob')
+            ->assertJsonPath('data.shipping_pricing_model', 'fob_discuss_directly')
+            ->assertJsonPath('data.shipping_cost', 0)
+            ->assertJsonPath('data.shipping_included_in_payable', false);
     }
 
     public function test_18_pending_payment_not_treated_as_paid_while_confirmed_payment_settles_balance(): void

@@ -205,7 +205,9 @@ class CartController extends ApiController
                     ],
                 ], 422);
             }
-            $appliedShippingRateUsd = (float) $resolvedShipRate['rate_per_piece_usd'];
+            $appliedShippingRateUsd = $resolvedShipRate['rate_per_piece_usd'] !== null
+                ? (float) $resolvedShipRate['rate_per_piece_usd']
+                : null;
         }
 
         // Check if item already exists in cart with the EXACT same variant & shipping configuration
@@ -694,6 +696,21 @@ class CartController extends ApiController
                     }
                 }
 
+                $updatedAppliedRate = null;
+                if ($updatedShippingMethod !== null) {
+                    $rateRes = $shippingPricing->resolveProductRate($product, $updatedShippingMethod, $updatedCountryCode);
+                    if (!$rateRes['available']) {
+                        return response()->json([
+                            'success' => false,
+                            'error_code' => 'SHIPPING_RATE_UNAVAILABLE',
+                            'message' => $rateRes['error'] ?? 'Shipping rate unavailable.',
+                        ], 422);
+                    }
+                    $updatedAppliedRate = $rateRes['rate_per_piece_usd'] !== null
+                        ? (float) $rateRes['rate_per_piece_usd']
+                        : null;
+                }
+
                 if ($hasAllocations) {
                     if (!$product->is_preorder && $totalProductRequested > $availableStock) {
                         return response()->json([
@@ -756,6 +773,9 @@ class CartController extends ApiController
                         'package_breakdown' => $packageBreakdown,
                         'product_variant_id' => null,
                         'size' => 'Assorted',
+                        'shipping_method' => $updatedShippingMethod,
+                        'shipping_country_code' => $updatedCountryCode,
+                        'applied_shipping_rate_usd' => $updatedAppliedRate,
                     ];
                     if ($pricingMode) {
                         $updatePayload['pricing_mode'] = $pricingMode;
@@ -797,24 +817,11 @@ class CartController extends ApiController
                         ], 422);
                     }
 
-                    $appliedRate = null;
-                    if ($updatedShippingMethod !== null) {
-                        $rateRes = $shippingPricing->resolveProductRate($product, $updatedShippingMethod, $updatedCountryCode);
-                        if (!$rateRes['available']) {
-                            return response()->json([
-                                'success' => false,
-                                'error_code' => 'SHIPPING_RATE_UNAVAILABLE',
-                                'message' => $rateRes['error'] ?? 'Shipping rate unavailable.',
-                            ], 422);
-                        }
-                        $appliedRate = (float) $rateRes['rate_per_piece_usd'];
-                    }
-
                     $updatePayload = [
                         'quantity' => $quantity,
                         'shipping_method' => $updatedShippingMethod,
                         'shipping_country_code' => $updatedCountryCode,
-                        'applied_shipping_rate_usd' => $appliedRate,
+                        'applied_shipping_rate_usd' => $updatedAppliedRate,
                     ];
                     if ($pricingMode) {
                         $updatePayload['pricing_mode'] = $pricingMode;
