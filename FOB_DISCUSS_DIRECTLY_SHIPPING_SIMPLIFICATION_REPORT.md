@@ -1,3 +1,5 @@
+> **UI Label Update (`2026-11-27` — PR `#81` / `e030d485` / `release_20261127_091651_e030d48`):** Customer-facing shipping selectors (PDP, Cart, Mini-Cart, Checkout Modal, Customer Order Summary) and new FOB quote/document labels have been simplified from `FOB — DISCUSS DIRECTLY` / `FOB — Discuss Directly` to **`FOB`** with short description **`International shipping arranged by buyer.`** while preserving the underlying buyer-arranged (`$0.00`, `shipping_included_in_payable = false`) pricing behavior, internal `'fob_discuss_directly'` identifier, and historical orders unchanged. See [`PRODUCT_SPECIFIC_SHIPPING_PRICING_IMPLEMENTATION_REPORT.md` §15](PRODUCT_SPECIFIC_SHIPPING_PRICING_IMPLEMENTATION_REPORT.md).
+
 # AYAAN CLOTHING — `FOB — DISCUSS DIRECTLY` Shipping Simplification Implementation & Production Release Report
 
 **Date:** `2026-11-27`  
