@@ -376,7 +376,7 @@ class OrderCalculationService
             $rawMode = $shippingDeliveryMode ?: ($shippingServiceType ?: $shippingMethod);
             $normalizedMethod = $productShippingPricing->normalizeMethod($rawMode);
             if ($normalizedMethod === null) {
-                throw new InvalidArgumentException('Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.');
+                throw new InvalidArgumentException('Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are available for customer checkout.');
             }
 
             $pricingLines = array_map(fn ($vl) => ['product' => $vl['product'], 'quantity' => $vl['quantity']], $validatedLines);
@@ -401,9 +401,9 @@ class OrderCalculationService
             $shippingMethodName = $shippingCalc['shipping_method'];
             $shippingRatePerKgUsd = null;
             $shippingWeightKg = $physicalLogistics['total_weight_kg'] ?? null;
-            $shippingIncludedInPayable = (bool) ($shippingCalc['shipping_included_in_payable'] ?? ($deliveryMode === ProductShippingPricingService::MODE_DOOR_TO_DOOR));
+            $shippingIncludedInPayable = (bool) ($shippingCalc['shipping_included_in_payable'] ?? ($deliveryMode !== ProductShippingPricingService::MODE_FOB));
             $shippingPricingModel = $shippingCalc['pricing_model'] ?? (
-                $deliveryMode === ProductShippingPricingService::MODE_DOOR_TO_DOOR
+                in_array($deliveryMode, [ProductShippingPricingService::MODE_DOOR_TO_DOOR, ProductShippingPricingService::MODE_SEA_CARGO], true)
                     ? ProductShippingPricingService::PRICING_MODEL
                     : ProductShippingPricingService::PRICING_MODEL_FOB
             );

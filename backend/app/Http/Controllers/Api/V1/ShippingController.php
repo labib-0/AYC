@@ -214,7 +214,7 @@ class ShippingController extends Controller
                 return response()->json([
                     'success' => false,
                     'error_code' => 'INVALID_SHIPPING_METHOD',
-                    'message' => 'Only DOOR TO DOOR and FOB shipping methods are supported.',
+                    'message' => 'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are supported.',
                 ], 422);
             }
         }
@@ -301,6 +301,11 @@ class ShippingController extends Controller
                 ProductShippingPricingService::MODE_DOOR_TO_DOOR,
                 $countryCode
             );
+            $seaResolved = $this->productShippingPricing->resolveProductRate(
+                $product,
+                ProductShippingPricingService::MODE_SEA_CARGO,
+                $countryCode
+            );
             $fobResolved = $this->productShippingPricing->resolveProductRate(
                 $product,
                 ProductShippingPricingService::MODE_FOB,
@@ -370,6 +375,9 @@ class ShippingController extends Controller
                 'door_to_door_rate_usd' => $doorResolved['rate_per_piece_usd'],
                 'door_to_door_source' => $doorResolved['source'],
                 'door_to_door_available' => $doorResolved['available'],
+                'sea_cargo_rate_usd' => $seaResolved['rate_per_piece_usd'],
+                'sea_cargo_source' => $seaResolved['source'],
+                'sea_cargo_available' => $seaResolved['available'],
                 'fob_rate_usd' => null,
                 'fob_source' => 'fob_discuss_directly',
                 'fob_available' => true,
@@ -410,20 +418,20 @@ class ShippingController extends Controller
         $origin = $this->shippingManager->getOriginAddress();
 
         $quotes = [];
-        foreach (['door_to_door', 'fob'] as $mKey) {
+        foreach (['door_to_door', 'sea_cargo', 'fob'] as $mKey) {
             $mData = $pricingSummary['modes'][$mKey] ?? null;
             if (! $mData) {
                 continue;
             }
             $quotes[] = [
                 'delivery_mode' => $mKey,
-                'label' => $mData['label'] ?? ($mKey === 'fob' ? 'FOB' : 'DOOR TO DOOR'),
+                'label' => $mData['label'] ?? ($mKey === 'fob' ? 'FOB' : ($mKey === 'sea_cargo' ? 'SEA CARGO' : 'DOOR TO DOOR')),
                 'carrier' => $this->productShippingPricing->defaultCarrierLabel($mKey),
                 'mode' => $mKey === 'fob' ? 'fob_discuss_directly' : 'per_piece',
                 'amount' => $mData['shipping_cost'],
                 'shipping_per_piece' => $mData['shipping_per_piece'],
                 'total_payable' => $mData['total_payable'],
-                'shipping_included_in_payable' => (bool) ($mData['shipping_included_in_payable'] ?? ($mKey === 'door_to_door')),
+                'shipping_included_in_payable' => (bool) ($mData['shipping_included_in_payable'] ?? ($mKey !== 'fob')),
                 'currency' => 'USD',
                 'is_available' => (bool) ($mData['available'] ?? false),
                 'error_message' => $mData['error_message'] ?? null,
@@ -444,6 +452,7 @@ class ShippingController extends Controller
             'currency' => 'USD',
             'modes' => $pricingSummary['modes'],
             'door_to_door' => $pricingSummary['modes']['door_to_door'],
+            'sea_cargo' => $pricingSummary['modes']['sea_cargo'],
             'fob' => $pricingSummary['modes']['fob'],
             'per_piece_pricing' => $pricingSummary,
             'rate_per_kg_usd' => null,
@@ -459,6 +468,90 @@ class ShippingController extends Controller
             'shipment_specs' => $shipmentSpecs,
             'quotes' => $quotes,
             'items' => $itemBreakdowns,
+        ]);
+    }
+
+    /**
+     * GET /api/v1/shipping/rate
+     * GET /api/v1/products/{slugOrId}/shipping-rate
+     * Resolve effective per-piece shipping rates for a single product and optional destination country.
+     */
+    public function resolveProductRate(Request $request, int|string|null $slugOrId = null): JsonResponse
+    {
+        $rawProductId = $slugOrId ?? $request->query('product_id') ?? $request->input('product_id');
+        if ($rawProductId === null || trim((string) $rawProductId) === '') {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'PRODUCT_REQUIRED',
+                'message' => 'A valid product identifier is required.',
+            ], 422);
+        }
+
+        $product = is_numeric($rawProductId)
+            ? Product::with(['shippingCountryRates'])->find((int) $rawProductId)
+            : Product::with(['shippingCountryRates'])->where('slug', $rawProductId)->orWhere('sku', $rawProductId)->first();
+
+        if (! $product) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'PRODUCT_NOT_FOUND',
+                'message' => 'Product not found.',
+            ], 404);
+        }
+
+        $rawCountry = $request->query('country_code') ?? $request->query('countryCode') ?? $request->input('country_code');
+        $countryCode = null;
+        if ($rawCountry !== null && trim((string) $rawCountry) !== '') {
+            $countryCode = $this->productShippingPricing->normalizeCountryCode((string) $rawCountry);
+            if ($countryCode === null || ! isset(\App\Services\Documents\DocumentHelper::ISO_COUNTRY_NAMES[$countryCode])) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'INVALID_SHIPPING_COUNTRY',
+                    'message' => "Invalid shipping country code '{$rawCountry}'.",
+                ], 422);
+            }
+        }
+
+        $rawMethod = $request->query('method') ?? $request->query('shipping_method') ?? $request->query('delivery_mode');
+        if ($rawMethod !== null && trim((string) $rawMethod) !== '') {
+            $resolved = $this->productShippingPricing->resolveProductRate($product, (string) $rawMethod, $countryCode);
+            if ($resolved['method'] === null) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'INVALID_SHIPPING_METHOD',
+                    'message' => 'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are supported.',
+                ], 422);
+            }
+
+            return response()->json([
+                'success' => true,
+                'product_id' => (int) $product->id,
+                'country_code' => $countryCode,
+                'resolved' => $resolved,
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'product_id' => (int) $product->id,
+            'country_code' => $countryCode,
+            'modes' => [
+                ProductShippingPricingService::MODE_DOOR_TO_DOOR => $this->productShippingPricing->resolveProductRate(
+                    $product,
+                    ProductShippingPricingService::MODE_DOOR_TO_DOOR,
+                    $countryCode
+                ),
+                ProductShippingPricingService::MODE_SEA_CARGO => $this->productShippingPricing->resolveProductRate(
+                    $product,
+                    ProductShippingPricingService::MODE_SEA_CARGO,
+                    $countryCode
+                ),
+                ProductShippingPricingService::MODE_FOB => $this->productShippingPricing->resolveProductRate(
+                    $product,
+                    ProductShippingPricingService::MODE_FOB,
+                    $countryCode
+                ),
+            ],
         ]);
     }
 

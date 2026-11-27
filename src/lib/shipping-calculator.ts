@@ -663,10 +663,10 @@ export function calculateProductPackagingSummary(
 }
 
 // ============================================================================
-// PRODUCT-SPECIFIC PER-PIECE SHIPPING PRICING ENGINE (DOOR TO DOOR & FOB)
+// PRODUCT-SPECIFIC PER-PIECE SHIPPING PRICING ENGINE (DOOR TO DOOR, SEA CARGO & FOB)
 // ============================================================================
 
-export type CustomerPerPieceShippingMethod = "door_to_door" | "fob";
+export type CustomerPerPieceShippingMethod = "door_to_door" | "sea_cargo" | "fob";
 
 export interface ProductShippingCountryRateLike {
   id?: string | number;
@@ -675,6 +675,8 @@ export interface ProductShippingCountryRateLike {
   country_name?: string | null;
   door_to_door_price_usd?: number | string | null;
   doorToDoorPriceUsd?: number | string | null;
+  sea_cargo_price_usd?: number | string | null;
+  seaCargoPriceUsd?: number | string | null;
   fob_price_usd?: number | string | null;
   fobPriceUsd?: number | string | null;
   currency?: string | null;
@@ -684,6 +686,8 @@ export interface ProductShippingCountryRateLike {
 export interface ProductShippingPricingLike extends ProductWeightLike {
   shipping_door_to_door_default_usd?: number | string | null;
   shippingDoorToDoorDefaultUsd?: number | string | null;
+  shipping_sea_cargo_default_usd?: number | string | null;
+  shippingSeaCargoDefaultUsd?: number | string | null;
   shipping_fob_default_usd?: number | string | null;
   shippingFobDefaultUsd?: number | string | null;
   shipping_country_rates?: ProductShippingCountryRateLike[] | null;
@@ -757,11 +761,24 @@ export function normalizeCustomerPerPieceShippingMethod(
 ): CustomerPerPieceShippingMethod | null {
   if (!raw) return null;
   const clean = String(raw).trim().toLowerCase();
+  if (!clean) return null;
+  const underscored = clean.replace(/[\s\-—–]+/g, "_");
+  if (
+    underscored === "sea_cargo" ||
+    underscored === "sea" ||
+    underscored.includes("sea_cargo") ||
+    underscored === "door_to_door_by_sea_cargo" ||
+    underscored === "door_to_door_sea_cargo" ||
+    underscored === "door_to_door_sea"
+  ) {
+    return "sea_cargo";
+  }
   if (
     clean === "door_to_door" ||
     clean === "door-to-door" ||
     clean === "door to door" ||
-    clean === "d2d"
+    clean === "d2d" ||
+    underscored.includes("door_to_door")
   ) {
     return "door_to_door";
   }
@@ -807,10 +824,25 @@ export function parseExplicitShippingRate(raw: unknown): number | null {
   return roundTo(num, 8);
 }
 
+/**
+ * Parse an explicit positive USD/piece rate strictly > 0 (up to 8 decimals).
+ * Used for Sea Cargo so 0, negative, null, blank, or invalid inputs never make an
+ * unconfigured rate appear available.
+ */
+export function parsePositiveShippingRate(raw: unknown): number | null {
+  const parsed = parseExplicitShippingRate(raw);
+  if (parsed === null || parsed <= 0) {
+    return null;
+  }
+  return parsed;
+}
+
 export interface ProductShippingMethodAvailability {
   doorToDoorAvailableForCountry: boolean;
+  seaCargoAvailableForCountry: boolean;
   fobAvailableForCountry: boolean;
   doorToDoorConfiguredAnywhere: boolean;
+  seaCargoConfiguredAnywhere: boolean;
   fobConfiguredAnywhere: boolean;
   hasAnyConfiguredAnywhere: boolean;
   availableMethodsForCountry: CustomerPerPieceShippingMethod[];
@@ -821,9 +853,11 @@ export interface ProductShippingMethodAvailability {
  * Determine which shipping methods are configured on a product overall and
  * specifically usable for a given destination country.
  *
- * - FOB — Discuss Directly is ALWAYS available on every product and destination.
+ * - FOB is ALWAYS available on every product and destination.
  * - DOOR TO DOOR is available for a country iff either an active country override exists
  *   (`door_to_door_price_usd`) OR the product default (`shipping_door_to_door_default_usd`) is set.
+ * - SEA CARGO is available for a country iff either an active positive country override exists
+ *   (`sea_cargo_price_usd` > 0) OR a positive product default (`shipping_sea_cargo_default_usd` > 0) is set.
  */
 export function evaluateProductShippingMethodAvailability(
   product: ProductShippingPricingLike | null | undefined,
@@ -832,8 +866,10 @@ export function evaluateProductShippingMethodAvailability(
   if (!product) {
     return {
       doorToDoorAvailableForCountry: false,
+      seaCargoAvailableForCountry: false,
       fobAvailableForCountry: true,
       doorToDoorConfiguredAnywhere: false,
+      seaCargoConfiguredAnywhere: false,
       fobConfiguredAnywhere: true,
       hasAnyConfiguredAnywhere: true,
       availableMethodsForCountry: ["fob"],
@@ -845,36 +881,53 @@ export function evaluateProductShippingMethodAvailability(
   const defaultDoor = parseExplicitShippingRate(
     product.shipping_door_to_door_default_usd ?? product.shippingDoorToDoorDefaultUsd
   );
+  const defaultSea = parsePositiveShippingRate(
+    product.shipping_sea_cargo_default_usd ?? product.shippingSeaCargoDefaultUsd
+  );
 
   let anyCountryDoor = false;
+  let anyCountrySea = false;
   if (Array.isArray(overrides)) {
     for (const row of overrides) {
       if (row?.is_active === false) continue;
-      if (parseExplicitShippingRate(row?.door_to_door_price_usd ?? row?.doorToDoorPriceUsd) !== null) {
+      if (!anyCountryDoor && parseExplicitShippingRate(row?.door_to_door_price_usd ?? row?.doorToDoorPriceUsd) !== null) {
         anyCountryDoor = true;
+      }
+      if (!anyCountrySea && parsePositiveShippingRate(row?.sea_cargo_price_usd ?? row?.seaCargoPriceUsd) !== null) {
+        anyCountrySea = true;
+      }
+      if (anyCountryDoor && anyCountrySea) {
         break;
       }
     }
   }
 
   const doorConfiguredAnywhere = defaultDoor !== null || anyCountryDoor;
+  const seaConfiguredAnywhere = defaultSea !== null || anyCountrySea;
   const countryCode = normalizeShippingCountryCode(rawCountryCode);
   const doorForCountry = countryCode
     ? resolveProductPerPieceShippingRate(product, "door_to_door", countryCode).available
     : defaultDoor !== null;
+  const seaForCountry = countryCode
+    ? resolveProductPerPieceShippingRate(product, "sea_cargo", countryCode).available
+    : defaultSea !== null;
 
   const availableMethodsForCountry: CustomerPerPieceShippingMethod[] = [];
   if (doorForCountry) availableMethodsForCountry.push("door_to_door");
+  if (seaForCountry) availableMethodsForCountry.push("sea_cargo");
   availableMethodsForCountry.push("fob");
 
   const configuredMethodsAnywhere: CustomerPerPieceShippingMethod[] = [];
   if (doorConfiguredAnywhere) configuredMethodsAnywhere.push("door_to_door");
+  if (seaConfiguredAnywhere) configuredMethodsAnywhere.push("sea_cargo");
   configuredMethodsAnywhere.push("fob");
 
   return {
     doorToDoorAvailableForCountry: doorForCountry,
+    seaCargoAvailableForCountry: seaForCountry,
     fobAvailableForCountry: true,
     doorToDoorConfiguredAnywhere: doorConfiguredAnywhere,
+    seaCargoConfiguredAnywhere: seaConfiguredAnywhere,
     fobConfiguredAnywhere: true,
     hasAnyConfiguredAnywhere: true,
     availableMethodsForCountry,
@@ -885,11 +938,9 @@ export function evaluateProductShippingMethodAvailability(
 /**
  * Resolve authoritative shipping rate/availability for a product, method, and optional ISO-2 country.
  *
- * - FOB — DISCUSS DIRECTLY: Always available with null (excluded) AYC per-piece charge.
- * - DOOR TO DOOR:
- *   1. Active product country override (`door_to_door_price_usd`)
- *   2. Product default (`shipping_door_to_door_default_usd`)
- *   3. Unavailable (NEVER falls back to $12/kg or fabricated $0)
+ * - FOB: Always available with null (excluded) AYC per-piece charge.
+ * - DOOR TO DOOR: Country override (`door_to_door_price_usd` >= 0) -> Product default -> Unavailable.
+ * - SEA CARGO: Country override (`sea_cargo_price_usd` > 0) -> Product default (`shipping_sea_cargo_default_usd` > 0) -> Unavailable.
  */
 export function resolveProductPerPieceShippingRate(
   product: ProductShippingPricingLike | null | undefined,
@@ -906,7 +957,7 @@ export function resolveProductPerPieceShippingRate(
       countryCode,
       rateUsd: null,
       source: "unavailable",
-      error: "Please select DOOR TO DOOR or FOB shipping.",
+      error: "Please select DOOR TO DOOR, SEA CARGO, or FOB shipping.",
     };
   }
 
@@ -921,6 +972,11 @@ export function resolveProductPerPieceShippingRate(
     };
   }
 
+  const isSeaCargo = method === "sea_cargo";
+  const unavailableError = isSeaCargo
+    ? "Door-to-Door by Sea Cargo is not currently available for this product. Choose another available shipping method."
+    : "Door-to-Door delivery is not currently available for this product. Choose another available shipping method.";
+
   if (!product) {
     return {
       available: false,
@@ -928,7 +984,7 @@ export function resolveProductPerPieceShippingRate(
       countryCode,
       rateUsd: null,
       source: "unavailable",
-      error: "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer).",
+      error: unavailableError,
     };
   }
 
@@ -941,9 +997,9 @@ export function resolveProductPerPieceShippingRate(
     });
 
     if (matched) {
-      const overrideVal = parseExplicitShippingRate(
-        matched.door_to_door_price_usd ?? matched.doorToDoorPriceUsd
-      );
+      const overrideVal = isSeaCargo
+        ? parsePositiveShippingRate(matched.sea_cargo_price_usd ?? matched.seaCargoPriceUsd)
+        : parseExplicitShippingRate(matched.door_to_door_price_usd ?? matched.doorToDoorPriceUsd);
       if (overrideVal !== null) {
         return {
           available: true,
@@ -957,9 +1013,9 @@ export function resolveProductPerPieceShippingRate(
     }
   }
 
-  const defaultVal = parseExplicitShippingRate(
-    product.shipping_door_to_door_default_usd ?? product.shippingDoorToDoorDefaultUsd
-  );
+  const defaultVal = isSeaCargo
+    ? parsePositiveShippingRate(product.shipping_sea_cargo_default_usd ?? product.shippingSeaCargoDefaultUsd)
+    : parseExplicitShippingRate(product.shipping_door_to_door_default_usd ?? product.shippingDoorToDoorDefaultUsd);
 
   if (defaultVal !== null) {
     return {
@@ -978,15 +1034,15 @@ export function resolveProductPerPieceShippingRate(
     countryCode,
     rateUsd: null,
     source: "unavailable",
-    error: "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer).",
+    error: unavailableError,
   };
 }
 
 /**
  * Authoritatively calculate aggregate order shipping under one consolidated shipping method & country.
  *
- * - DOOR TO DOOR: SUM(product_door_to_door_rate_per_piece * quantity), calculated once.
- * - FOB — DISCUSS DIRECTLY: Always available when destination country satisfies order requirements;
+ * - DOOR TO DOOR / SEA CARGO: SUM(applicable_rate_per_piece * quantity), calculated once.
+ * - FOB: Always available when destination country satisfies order requirements;
  *   charges $0.00 AYC shipping (`shippingIncludedInPayable: false`).
  */
 export function calculatePerPieceOrderShipping(
@@ -1006,6 +1062,8 @@ export function calculatePerPieceOrderShipping(
   const methodLabel =
     method === "fob"
       ? "FOB"
+      : method === "sea_cargo"
+      ? "SEA CARGO"
       : method === "door_to_door"
       ? "DOOR TO DOOR"
       : "Unselected";
@@ -1156,12 +1214,14 @@ export function calculatePerPieceOrderShipping(
 
   let errorMessage: string | null = null;
   if (!method) {
-    errorMessage = "Please select a shipping method (DOOR TO DOOR or FOB).";
+    errorMessage = "Please select a shipping method (DOOR TO DOOR, SEA CARGO, or FOB).";
   } else if (missingCountry) {
     errorMessage = "Please select a shipping destination country.";
   } else if (missingProducts.length > 0) {
     errorMessage =
-      "Door-to-Door delivery is not currently available for all items. Choose FOB (international shipping arranged by buyer).";
+      method === "sea_cargo"
+        ? "Door-to-Door by Sea Cargo is not currently available for all items. Choose another available shipping method."
+        : "Door-to-Door delivery is not currently available for all items. Choose another available shipping method.";
   }
 
   return {
@@ -1254,6 +1314,6 @@ export function analyzeCartShippingReconciliation(
     missingSelectionCount,
     reason: hasConflict
       ? "Items in your cart have differing shipping methods or destination countries. Please select one consolidated shipping method and country for this order."
-      : "Please select one shipping method (DOOR TO DOOR or FOB) and destination country for your order.",
+      : "Please select one shipping method (DOOR TO DOOR, SEA CARGO, or FOB) and destination country for your order.",
   };
 }

@@ -68,7 +68,8 @@
                     $shipCountry = $order->shipping_country_code ? ' — ' . strtoupper($order->shipping_country_code) : '';
                     $shipMethodSuffix = ' (FOB' . $shipCountry . ')';
                 } elseif ($order->shipping_pricing_model === 'per_piece_product') {
-                    $shipMethodLabel = $isFobMode ? 'FOB' : 'Door-to-Door';
+                    $shipModeLower = strtolower((string) ($order->shipping_delivery_mode ?? ''));
+                    $shipMethodLabel = $isFobMode ? 'FOB' : ($shipModeLower === 'sea_cargo' ? 'Sea Cargo' : 'Door-to-Door');
                     $shipCountry = $order->shipping_country_code ? ' — ' . strtoupper($order->shipping_country_code) : '';
                     $shipMethodSuffix = ' (' . $shipMethodLabel . $shipCountry . ')';
                 }

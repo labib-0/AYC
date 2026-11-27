@@ -1041,7 +1041,9 @@ class ProductController extends ApiController
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
             'shipping_door_to_door_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'shipping_sea_cargo_default_usd' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
             'shipping_country_rates' => ['nullable', 'array'],
+            'shipping_sea_cargo_country_rates' => ['nullable', 'array'],
             'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
@@ -1056,6 +1058,8 @@ class ProductController extends ApiController
             'full_stock_price.required' => 'Full stock price is required.',
             'full_stock_price.gt' => 'Full stock price must be greater than 0.',
             'shipping_door_to_door_default_usd.min' => 'Default Door-to-Door shipping price cannot be negative.',
+            'shipping_sea_cargo_default_usd.gt' => 'Default Sea Cargo shipping price must be greater than $0.00.',
+            'shipping_sea_cargo_default_usd.numeric' => 'Default Sea Cargo shipping price must be a valid USD amount.',
         ]);
 
         if ($request->boolean('is_sold_out') && $request->boolean('is_preorder')) {
@@ -1090,13 +1094,14 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to configure product variants.");
         }
 
-        if ((!empty($validated['package_allocations']) || !empty($validated['shipping_package_profiles']) || $request->has('shipping_country_rates')) && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.shipping_profile.manage') && !$this->authorization->can($user, 'product.pricing.manage')) {
+        if ((!empty($validated['package_allocations']) || !empty($validated['shipping_package_profiles']) || $request->hasAny(['shipping_country_rates', 'shipping_sea_cargo_country_rates', 'shipping_sea_cargo_default_usd'])) && !$this->authorization->can($user, 'product.create') && !$this->authorization->can($user, 'product.shipping_profile.manage') && !$this->authorization->can($user, 'product.pricing.manage')) {
             return $this->forbidden("Forbidden: you do not have permission to configure shipping profiles or shipping rates.");
         }
 
         $productData = collect($validated)->except([
             'categories', 'images', 'variants', 'pricing_tiers', 'package_allocations', 'shipping_package_profiles',
-            'shipping_country_rates', 'shippingCountryRates', 'shippingDoorToDoorDefaultUsd', 'shippingFobDefaultUsd',
+            'shipping_country_rates', 'shippingCountryRates', 'shipping_sea_cargo_country_rates', 'shippingSeaCargoCountryRates',
+            'shippingDoorToDoorDefaultUsd', 'shippingSeaCargoDefaultUsd', 'shippingFobDefaultUsd',
             'new_brand_name', 'new_brand_logo', 'brand', 'designType',
             'sizeDescription', 'colourDescription', 'packageAssortmentVisible', 'packageAssortmentMessage',
             'seoTitle', 'seoDescription', 'seo_keywords',
@@ -1111,6 +1116,9 @@ class ProductController extends ApiController
         $pricingHelper = app(ProductShippingPricingService::class);
         if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
             $productData['shipping_door_to_door_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_door_to_door_default_usd']);
+        }
+        if (array_key_exists('shipping_sea_cargo_default_usd', $validated)) {
+            $productData['shipping_sea_cargo_default_usd'] = $pricingHelper->parsePositiveRate($validated['shipping_sea_cargo_default_usd']);
         }
         $productData['shipping_fob_default_usd'] = null;
 
@@ -1411,11 +1419,12 @@ class ProductController extends ApiController
                 ? array_reduce($variantsForReadiness, fn ($carry, $v) => $carry + max(0, (int) ($v['stock'] ?? 0)), 0)
                 : max(0, (int) $effectiveInitialStock);
 
+            $countryRatesPayload = $validatedCountryRates['rows'] ?? [];
             $readinessEval = app(ProductPackagingValidationService::class)->evaluatePublishReadiness(
                 new Product(),
                 $productData,
                 $shippingProfiles ?? [],
-                $validatedCountryRates ?? [],
+                $countryRatesPayload,
                 $variantsForReadiness,
                 $tiersForReadiness,
                 $prospectiveInitialStock
@@ -1688,14 +1697,7 @@ class ProductController extends ApiController
             }
 
             if ($validatedCountryRates !== null) {
-                foreach ($validatedCountryRates as $cr) {
-                    ProductShippingCountryRate::create([
-                        'product_id' => $product->id,
-                        'country_code' => $cr['country_code'],
-                        'door_to_door_price_usd' => $cr['door_to_door_price_usd'],
-                        'fob_price_usd' => $cr['fob_price_usd'],
-                    ]);
-                }
+                $this->syncCountryShippingRates($product, $validatedCountryRates);
             }
 
             if ($product->status === 'published') {
@@ -1996,7 +1998,9 @@ class ProductController extends ApiController
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
             'shipping_door_to_door_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
+            'shipping_sea_cargo_default_usd' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
             'shipping_country_rates' => ['nullable', 'array'],
+            'shipping_sea_cargo_country_rates' => ['nullable', 'array'],
             'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
@@ -2008,6 +2012,8 @@ class ProductController extends ApiController
             'standard_price.required' => 'Standard unit price is required to publish.',
             'standard_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
             'shipping_door_to_door_default_usd.min' => 'Default Door-to-Door shipping price cannot be negative.',
+            'shipping_sea_cargo_default_usd.gt' => 'Default Sea Cargo shipping price must be greater than $0.00.',
+            'shipping_sea_cargo_default_usd.numeric' => 'Default Sea Cargo shipping price must be a valid USD amount.',
         ]);
 
         $effectiveSoldOut = $request->has('is_sold_out')
@@ -2097,7 +2103,7 @@ class ProductController extends ApiController
         }
 
         // Package, shipping profile, and shipping rate protection
-        if ($request->hasAny(['shipping_package_profiles', 'package_allocations', 'shipping_country_rates', 'shippingCountryRates', 'shipping_door_to_door_default_usd', 'shippingDoorToDoorDefaultUsd', 'shipping_fob_default_usd', 'shippingFobDefaultUsd'])
+        if ($request->hasAny(['shipping_package_profiles', 'package_allocations', 'shipping_country_rates', 'shippingCountryRates', 'shipping_sea_cargo_country_rates', 'shippingSeaCargoCountryRates', 'shipping_door_to_door_default_usd', 'shippingDoorToDoorDefaultUsd', 'shipping_sea_cargo_default_usd', 'shippingSeaCargoDefaultUsd', 'shipping_fob_default_usd', 'shippingFobDefaultUsd'])
             && !$this->authorization->can($user, 'product.edit')
             && !$this->authorization->can($user, 'product.shipping_profile.manage')
             && !$this->authorization->can($user, 'product.pricing.manage')) {
@@ -2109,7 +2115,8 @@ class ProductController extends ApiController
 
         $productData = collect($validated)->except([
             'categories', 'images', 'variants', 'pricing_tiers', 'package_allocations', 'shipping_package_profiles',
-            'shipping_country_rates', 'shippingCountryRates', 'shippingDoorToDoorDefaultUsd', 'shippingFobDefaultUsd',
+            'shipping_country_rates', 'shippingCountryRates', 'shipping_sea_cargo_country_rates', 'shippingSeaCargoCountryRates',
+            'shippingDoorToDoorDefaultUsd', 'shippingSeaCargoDefaultUsd', 'shippingFobDefaultUsd',
             'new_brand_name', 'new_brand_logo', 'brand', 'designType',
             'sizeDescription', 'colourDescription', 'packageAssortmentVisible', 'packageAssortmentMessage',
             'seoTitle', 'seoDescription', 'seo_keywords',
@@ -2132,6 +2139,9 @@ class ProductController extends ApiController
         $pricingHelper = app(ProductShippingPricingService::class);
         if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
             $productData['shipping_door_to_door_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_door_to_door_default_usd']);
+        }
+        if (array_key_exists('shipping_sea_cargo_default_usd', $validated)) {
+            $productData['shipping_sea_cargo_default_usd'] = $pricingHelper->parsePositiveRate($validated['shipping_sea_cargo_default_usd']);
         }
         $productData['shipping_fob_default_usd'] = null;
 
@@ -2398,7 +2408,7 @@ class ProductController extends ApiController
                     $product,
                     $productData,
                     $validatedShippingProfiles,
-                    $validatedCountryRates,
+                    $validatedCountryRates !== null ? ($validatedCountryRates['rows'] ?? []) : null,
                     $variantsForReadiness,
                     $tiersForReadiness,
                     $prospectiveUpdateStock
@@ -2415,7 +2425,7 @@ class ProductController extends ApiController
                     $product,
                     $productData,
                     $validatedShippingProfiles,
-                    $validatedCountryRates
+                    $validatedCountryRates !== null ? ($validatedCountryRates['rows'] ?? []) : null
                 );
                 if (!$packagingEval['valid']) {
                     return response()->json([
@@ -2805,30 +2815,7 @@ class ProductController extends ApiController
 
                     // Sync Country-Specific Shipping Rate overrides if supplied (upsert by country_code cleanly)
                     if ($validatedCountryRates !== null) {
-                        $keptCodes = array_values(array_map(
-                            fn ($cr) => strtoupper((string) $cr['country_code']),
-                            $validatedCountryRates
-                        ));
-                        if (empty($keptCodes)) {
-                            $product->shippingCountryRates()->delete();
-                        } else {
-                            $product->shippingCountryRates()
-                                ->whereNotIn('country_code', $keptCodes)
-                                ->delete();
-                            foreach ($validatedCountryRates as $cr) {
-                                ProductShippingCountryRate::updateOrCreate(
-                                    [
-                                        'product_id' => $product->id,
-                                        'country_code' => $cr['country_code'],
-                                    ],
-                                    [
-                                        'door_to_door_price_usd' => $cr['door_to_door_price_usd'],
-                                        'fob_price_usd' => $cr['fob_price_usd'],
-                                    ]
-                                );
-                            }
-                        }
-                        $product->unsetRelation('shippingCountryRates');
+                        $this->syncCountryShippingRates($product, $validatedCountryRates);
                     }
 
                     if ($product->status === 'published') {
@@ -4652,8 +4639,216 @@ class ProductController extends ApiController
     }
 
     /**
-     * Normalize camelCase/snake_case Door-to-Door product shipping pricing inputs without fabricating defaults.
-     * Product-level FOB rates are obsolete (FOB is always Discuss Directly) and ignored.
+     * GET /api/v1/products/{id}/sea-cargo-rates
+     */
+    public function getSeaCargoRates(Request $request, int|string $id): JsonResponse
+    {
+        $user = $request->user();
+        if (
+            !$this->authorization->can($user, 'product.view')
+            && !$this->authorization->can($user, 'product.edit')
+            && !$this->authorization->can($user, 'product.shipping_profile.manage')
+            && !$this->authorization->can($user, 'product.pricing.manage')
+        ) {
+            return $this->forbidden('Forbidden: you do not have permission to view product shipping rates.');
+        }
+
+        $product = Product::with(['shippingCountryRates'])->find($id);
+        if (!$product) {
+            return $this->notFound('Product not found');
+        }
+
+        return $this->success($this->formatSeaCargoRatesPayload($product), 'Sea Cargo shipping rates retrieved successfully');
+    }
+
+    /**
+     * PUT /api/v1/products/{id}/sea-cargo-rates
+     */
+    public function updateSeaCargoRates(Request $request, int|string $id): JsonResponse
+    {
+        $user = $request->user();
+        if (
+            !$this->authorization->can($user, 'product.edit')
+            && !$this->authorization->can($user, 'product.shipping_profile.manage')
+            && !$this->authorization->can($user, 'product.pricing.manage')
+        ) {
+            return $this->forbidden('Forbidden: you do not have permission to manage shipping profiles or rates.');
+        }
+
+        $product = Product::with(['shippingCountryRates'])->find($id);
+        if (!$product) {
+            return $this->notFound('Product not found');
+        }
+
+        $this->normalizeShippingPricingInputs($request);
+        $validated = $request->validate([
+            'shipping_sea_cargo_default_usd' => ['nullable', 'numeric', 'gt:0', 'max:100000'],
+            'shipping_sea_cargo_country_rates' => ['nullable', 'array'],
+            'shipping_country_rates' => ['nullable', 'array'],
+        ], [
+            'shipping_sea_cargo_default_usd.gt' => 'Default Sea Cargo shipping price must be greater than $0.00.',
+        ]);
+
+        try {
+            $extracted = $this->extractSeaCargoOnlyCountryRates($request);
+        } catch (\InvalidArgumentException $e) {
+            return $this->error($e->getMessage(), 422, ['shipping_sea_cargo_country_rates' => [$e->getMessage()]]);
+        }
+
+        $pricingHelper = app(ProductShippingPricingService::class);
+        DB::transaction(function () use ($product, $validated, $extracted, $pricingHelper) {
+            if (array_key_exists('shipping_sea_cargo_default_usd', $validated)) {
+                $product->shipping_sea_cargo_default_usd = $pricingHelper->parsePositiveRate($validated['shipping_sea_cargo_default_usd']);
+                $product->save();
+            }
+            if ($extracted !== null) {
+                $this->syncCountryShippingRates($product, $extracted);
+            }
+        });
+
+        CatalogCacheService::invalidateProduct($product);
+        $product->refresh()->load('shippingCountryRates');
+
+        return $this->success($this->formatSeaCargoRatesPayload($product), 'Sea Cargo shipping rates updated successfully');
+    }
+
+    /**
+     * PUT /api/v1/products/{id}/sea-cargo-rates/{countryCode}
+     */
+    public function upsertSeaCargoCountryRate(Request $request, int|string $id, string $countryCode): JsonResponse
+    {
+        $user = $request->user();
+        if (
+            !$this->authorization->can($user, 'product.edit')
+            && !$this->authorization->can($user, 'product.shipping_profile.manage')
+            && !$this->authorization->can($user, 'product.pricing.manage')
+        ) {
+            return $this->forbidden('Forbidden: you do not have permission to manage shipping profiles or rates.');
+        }
+
+        $product = Product::with(['shippingCountryRates'])->find($id);
+        if (!$product) {
+            return $this->notFound('Product not found');
+        }
+
+        $pricingHelper = app(ProductShippingPricingService::class);
+        $resolvedCountry = DocumentHelper::resolveCountryCode(trim($countryCode))
+            ?: $pricingHelper->normalizeCountryCode($countryCode);
+
+        if ($resolvedCountry === null || !isset(DocumentHelper::ISO_COUNTRY_NAMES[$resolvedCountry])) {
+            return $this->error("Invalid destination country code '{$countryCode}'.", 422);
+        }
+
+        $rawRate = $request->input('sea_cargo_price_usd')
+            ?? $request->input('seaCargoPriceUsd')
+            ?? $request->input('rate_usd')
+            ?? $request->input('rate');
+        if ($rawRate === null || $rawRate === '' || !is_numeric($rawRate) || !is_finite((float) $rawRate) || (float) $rawRate <= 0) {
+            return $this->error('Sea Cargo override price must be a positive USD number greater than $0.00.', 422);
+        }
+
+        $rate = $pricingHelper->parsePositiveRate($rawRate);
+        if ($rate === null) {
+            return $this->error('Sea Cargo override price must be a positive USD number greater than $0.00.', 422);
+        }
+
+        DB::transaction(function () use ($product, $resolvedCountry, $rate) {
+            ProductShippingCountryRate::updateOrCreate(
+                ['product_id' => $product->id, 'country_code' => $resolvedCountry],
+                ['sea_cargo_price_usd' => $rate]
+            );
+            $product->unsetRelation('shippingCountryRates');
+        });
+
+        CatalogCacheService::invalidateProduct($product);
+        $product->refresh()->load('shippingCountryRates');
+
+        return $this->success($this->formatSeaCargoRatesPayload($product), 'Sea Cargo country override saved successfully');
+    }
+
+    /**
+     * DELETE /api/v1/products/{id}/sea-cargo-rates/{countryCode}
+     * Pass countryCode='default' to clear shipping_sea_cargo_default_usd, or an ISO-2 country code
+     * to remove that country's Sea Cargo override without affecting Door-to-Door rates.
+     */
+    public function deleteSeaCargoCountryRate(Request $request, int|string $id, string $countryCode): JsonResponse
+    {
+        $user = $request->user();
+        if (
+            !$this->authorization->can($user, 'product.edit')
+            && !$this->authorization->can($user, 'product.shipping_profile.manage')
+            && !$this->authorization->can($user, 'product.pricing.manage')
+        ) {
+            return $this->forbidden('Forbidden: you do not have permission to manage shipping profiles or rates.');
+        }
+
+        $product = Product::with(['shippingCountryRates'])->find($id);
+        if (!$product) {
+            return $this->notFound('Product not found');
+        }
+
+        if (strtolower(trim($countryCode)) === 'default') {
+            $product->shipping_sea_cargo_default_usd = null;
+            $product->save();
+            CatalogCacheService::invalidateProduct($product);
+            $product->refresh()->load('shippingCountryRates');
+            return $this->success($this->formatSeaCargoRatesPayload($product), 'Default Sea Cargo rate removed successfully');
+        }
+
+        $pricingHelper = app(ProductShippingPricingService::class);
+        $resolvedCountry = DocumentHelper::resolveCountryCode(trim($countryCode))
+            ?: $pricingHelper->normalizeCountryCode($countryCode);
+        if ($resolvedCountry === null) {
+            return $this->error("Invalid destination country code '{$countryCode}'.", 422);
+        }
+
+        DB::transaction(function () use ($product, $resolvedCountry) {
+            $row = $product->shippingCountryRates()->where('country_code', $resolvedCountry)->first();
+            if ($row) {
+                $row->sea_cargo_price_usd = null;
+                if ($row->door_to_door_price_usd === null) {
+                    $row->delete();
+                } else {
+                    $row->save();
+                }
+            }
+            $product->unsetRelation('shippingCountryRates');
+        });
+
+        CatalogCacheService::invalidateProduct($product);
+        $product->refresh()->load('shippingCountryRates');
+
+        return $this->success($this->formatSeaCargoRatesPayload($product), 'Sea Cargo country override removed successfully');
+    }
+
+    private function formatSeaCargoRatesPayload(Product $product): array
+    {
+        $defaultRate = ($product->shipping_sea_cargo_default_usd !== null && (float) $product->shipping_sea_cargo_default_usd > 0)
+            ? (float) $product->shipping_sea_cargo_default_usd
+            : null;
+
+        $countryRates = $product->shippingCountryRates
+            ->filter(fn ($r) => ((bool) ($r->is_active ?? true)) && $r->sea_cargo_price_usd !== null && (float) $r->sea_cargo_price_usd > 0)
+            ->values()
+            ->map(fn ($r) => [
+                'id' => (string) $r->id,
+                'country_code' => strtoupper((string) $r->country_code),
+                'country_name' => DocumentHelper::resolveCountryName((string) $r->country_code),
+                'sea_cargo_price_usd' => (float) $r->sea_cargo_price_usd,
+                'currency' => $r->currency ?: 'USD',
+            ])->all();
+
+        return [
+            'product_id' => (int) $product->id,
+            'shipping_sea_cargo_default_usd' => $defaultRate,
+            'has_sea_cargo_pricing' => $defaultRate !== null || count($countryRates) > 0,
+            'country_rates' => $countryRates,
+        ];
+    }
+
+    /**
+     * Normalize camelCase/snake_case Door-to-Door and Sea Cargo product shipping pricing inputs without fabricating defaults.
+     * Product-level FOB rates are obsolete and ignored.
      */
     private function normalizeShippingPricingInputs(Request $request): void
     {
@@ -4664,33 +4859,135 @@ class ProductController extends ApiController
             $request->merge(['shipping_door_to_door_default_usd' => null]);
         }
 
+        if ($request->has('shippingSeaCargoDefaultUsd') && !$request->has('shipping_sea_cargo_default_usd')) {
+            $rawSea = $request->input('shippingSeaCargoDefaultUsd');
+            $request->merge(['shipping_sea_cargo_default_usd' => $rawSea === '' ? null : $rawSea]);
+        } elseif ($request->has('shipping_sea_cargo_default_usd') && $request->input('shipping_sea_cargo_default_usd') === '') {
+            $request->merge(['shipping_sea_cargo_default_usd' => null]);
+        }
+
         if ($request->has('shippingCountryRates') && !$request->has('shipping_country_rates')) {
             $request->merge(['shipping_country_rates' => $request->input('shippingCountryRates')]);
+        }
+
+        if ($request->has('shippingSeaCargoCountryRates') && !$request->has('shipping_sea_cargo_country_rates')) {
+            $request->merge(['shipping_sea_cargo_country_rates' => $request->input('shippingSeaCargoCountryRates')]);
         }
     }
 
     /**
-     * Validate and normalize per-product Door-to-Door country shipping override rows.
+     * Sync country shipping overrides supporting full updates (D2D + Sea Cargo) or Sea-Cargo-only partial updates
+     * without disturbing the other method's rates.
+     */
+    private function syncCountryShippingRates(Product $product, array $extracted): void
+    {
+        $mode = $extracted['mode'] ?? 'full';
+        $rows = $extracted['rows'] ?? [];
+
+        if ($mode === 'sea_only') {
+            $keptCodes = array_values(array_map(fn ($cr) => strtoupper((string) $cr['country_code']), $rows));
+            $existingRows = $product->shippingCountryRates()->get()->keyBy(fn ($r) => strtoupper((string) $r->country_code));
+
+            foreach ($existingRows as $code => $existingRow) {
+                if (!in_array($code, $keptCodes, true)) {
+                    $existingRow->sea_cargo_price_usd = null;
+                    if ($existingRow->door_to_door_price_usd === null) {
+                        $existingRow->delete();
+                    } else {
+                        $existingRow->save();
+                    }
+                }
+            }
+
+            foreach ($rows as $cr) {
+                ProductShippingCountryRate::updateOrCreate(
+                    ['product_id' => $product->id, 'country_code' => $cr['country_code']],
+                    ['sea_cargo_price_usd' => $cr['sea_cargo_price_usd']]
+                );
+            }
+            $product->unsetRelation('shippingCountryRates');
+            return;
+        }
+
+        $keptCodes = array_values(array_map(
+            fn ($cr) => strtoupper((string) $cr['country_code']),
+            $rows
+        ));
+        if (empty($keptCodes)) {
+            $product->shippingCountryRates()->delete();
+        } else {
+            $product->shippingCountryRates()
+                ->whereNotIn('country_code', $keptCodes)
+                ->delete();
+            $existingRows = $product->shippingCountryRates()->get()->keyBy(fn ($r) => strtoupper((string) $r->country_code));
+            foreach ($rows as $cr) {
+                $existingRow = $existingRows->get($cr['country_code']);
+                $effectiveSea = $cr['has_sea_key']
+                    ? $cr['sea_cargo_price_usd']
+                    : ($existingRow?->sea_cargo_price_usd !== null ? (float) $existingRow->sea_cargo_price_usd : null);
+                $effectiveDoor = $cr['has_door_key']
+                    ? $cr['door_to_door_price_usd']
+                    : ($existingRow?->door_to_door_price_usd);
+
+                if ($effectiveDoor === null && $effectiveSea === null) {
+                    if ($existingRow) {
+                        $existingRow->delete();
+                    }
+                    continue;
+                }
+
+                ProductShippingCountryRate::updateOrCreate(
+                    [
+                        'product_id' => $product->id,
+                        'country_code' => $cr['country_code'],
+                    ],
+                    [
+                        'door_to_door_price_usd' => $effectiveDoor,
+                        'sea_cargo_price_usd' => $effectiveSea,
+                        'fob_price_usd' => $cr['fob_price_usd'],
+                    ]
+                );
+            }
+        }
+        $product->unsetRelation('shippingCountryRates');
+    }
+
+    /**
+     * Validate and normalize per-product Door-to-Door and/or Sea Cargo country shipping override rows.
      *
-     * @return array<int, array{country_code: string, door_to_door_price_usd: float|null, fob_price_usd: null, currency: string, is_active: bool}>|null
+     * @return array{mode: 'full'|'sea_only', rows: array<int, array<string, mixed>>}|null
      */
     private function extractValidatedCountryRates(Request $request): ?array
     {
-        if (!$request->has('shipping_country_rates')) {
+        $hasCombined = $request->has('shipping_country_rates');
+        $hasSeaOnly = $request->has('shipping_sea_cargo_country_rates');
+
+        if (!$hasCombined && !$hasSeaOnly) {
             return null;
+        }
+
+        if (!$hasCombined && $hasSeaOnly) {
+            return $this->extractSeaCargoOnlyCountryRates($request);
         }
 
         $rawRows = $request->input('shipping_country_rates');
         if ($rawRows === null) {
-            return [];
+            $rawRows = [];
         }
         if (!is_array($rawRows)) {
             throw new \InvalidArgumentException('Shipping country rates must be an array.');
         }
 
+        $seaByCountry = [];
+        if ($hasSeaOnly) {
+            $seaOnly = $this->extractSeaCargoOnlyCountryRates($request);
+            foreach ($seaOnly['rows'] ?? [] as $sr) {
+                $seaByCountry[$sr['country_code']] = $sr['sea_cargo_price_usd'];
+            }
+        }
+
         $pricingHelper = app(ProductShippingPricingService::class);
-        $seenCountries = [];
-        $normalized = [];
+        $byCountry = [];
 
         foreach ($rawRows as $index => $row) {
             if (!is_array($row)) {
@@ -4706,39 +5003,130 @@ class ProductController extends ApiController
                 throw new \InvalidArgumentException("Row #{$rowLabel}: Please select a valid destination country.");
             }
 
-            if (in_array($countryCode, $seenCountries, true)) {
+            if (isset($byCountry[$countryCode])) {
                 $countryName = DocumentHelper::resolveCountryName($countryCode);
                 throw new \InvalidArgumentException("Duplicate country rate for {$countryName} ({$countryCode}). Each country may appear at most once per product.");
             }
-            $seenCountries[] = $countryCode;
+
+            $hasDoorKey = array_key_exists('door_to_door_price_usd', $row) || array_key_exists('doorToDoorPriceUsd', $row);
+            $hasSeaKey = array_key_exists('sea_cargo_price_usd', $row) || array_key_exists('seaCargoPriceUsd', $row);
 
             $rawDoor = $row['door_to_door_price_usd'] ?? $row['doorToDoorPriceUsd'] ?? null;
-
             if ($rawDoor !== null && $rawDoor !== '') {
                 $cleanDoor = is_string($rawDoor) ? trim($rawDoor) : $rawDoor;
-                if ($cleanDoor !== '') {
-                    if (!is_numeric($cleanDoor) || !is_finite((float) $cleanDoor) || (float) $cleanDoor < 0) {
-                        throw new \InvalidArgumentException("{$countryCode}: Door-to-Door override price must be a non-negative USD number.");
-                    }
+                if ($cleanDoor !== '' && (!is_numeric($cleanDoor) || !is_finite((float) $cleanDoor) || (float) $cleanDoor < 0)) {
+                    throw new \InvalidArgumentException("{$countryCode}: Door-to-Door override price must be a non-negative USD number.");
                 }
             }
-
             $doorPrice = $pricingHelper->parseExplicitRate($rawDoor);
 
-            if ($doorPrice === null) {
+            $rawSea = $row['sea_cargo_price_usd'] ?? $row['seaCargoPriceUsd'] ?? null;
+            if ($rawSea !== null && $rawSea !== '') {
+                $cleanSea = is_string($rawSea) ? trim($rawSea) : $rawSea;
+                if ($cleanSea !== '' && (!is_numeric($cleanSea) || !is_finite((float) $cleanSea) || (float) $cleanSea <= 0)) {
+                    throw new \InvalidArgumentException("{$countryCode}: Sea Cargo override price must be a positive USD number greater than $0.00.");
+                }
+            }
+            $seaPrice = $pricingHelper->parsePositiveRate($rawSea);
+            if ($seaPrice === null && isset($seaByCountry[$countryCode])) {
+                $seaPrice = $seaByCountry[$countryCode];
+                $hasSeaKey = true;
+            }
+            unset($seaByCountry[$countryCode]);
+
+            if ($doorPrice === null && $seaPrice === null) {
                 $countryName = DocumentHelper::resolveCountryName($countryCode);
-                throw new \InvalidArgumentException("{$countryName} ({$countryCode}): Please enter a Door-to-Door USD/piece override price.");
+                throw new \InvalidArgumentException("{$countryName} ({$countryCode}): Please enter a USD/piece override price for Door-to-Door Courier or Sea Cargo.");
             }
 
-            $normalized[] = [
+            $byCountry[$countryCode] = [
                 'country_code' => $countryCode,
                 'door_to_door_price_usd' => $doorPrice,
+                'sea_cargo_price_usd' => $seaPrice,
+                'has_door_key' => $hasDoorKey,
+                'has_sea_key' => $hasSeaKey || isset($seaByCountry[$countryCode]),
                 'fob_price_usd' => null,
                 'currency' => strtoupper(trim((string) ($row['currency'] ?? 'USD'))) ?: 'USD',
                 'is_active' => array_key_exists('is_active', $row) ? (bool) $row['is_active'] : true,
             ];
         }
 
-        return $normalized;
+        foreach ($seaByCountry as $countryCode => $seaVal) {
+            $byCountry[$countryCode] = [
+                'country_code' => $countryCode,
+                'door_to_door_price_usd' => null,
+                'sea_cargo_price_usd' => $seaVal,
+                'has_door_key' => false,
+                'has_sea_key' => true,
+                'fob_price_usd' => null,
+                'currency' => 'USD',
+                'is_active' => true,
+            ];
+        }
+
+        return [
+            'mode' => 'full',
+            'rows' => array_values($byCountry),
+        ];
+    }
+
+    /**
+     * Validate and normalize Sea-Cargo-only country rate list.
+     *
+     * @return array{mode: 'sea_only', rows: array<int, array<string, mixed>>}|null
+     */
+    private function extractSeaCargoOnlyCountryRates(Request $request): ?array
+    {
+        $rawRows = $request->input('shipping_sea_cargo_country_rates', $request->input('shipping_country_rates'));
+        if (!$request->has('shipping_sea_cargo_country_rates') && !$request->has('shipping_country_rates')) {
+            return null;
+        }
+        if ($rawRows === null) {
+            return ['mode' => 'sea_only', 'rows' => []];
+        }
+        if (!is_array($rawRows)) {
+            throw new \InvalidArgumentException('Sea Cargo country rates must be an array.');
+        }
+
+        $pricingHelper = app(ProductShippingPricingService::class);
+        $seenCountries = [];
+        $normalized = [];
+
+        foreach ($rawRows as $index => $row) {
+            if (!is_array($row)) {
+                throw new \InvalidArgumentException('Each Sea Cargo country rate entry must be an object.');
+            }
+            $rawCode = $row['country_code'] ?? $row['countryCode'] ?? null;
+            $countryCode = DocumentHelper::resolveCountryCode(trim((string) $rawCode))
+                ?: $pricingHelper->normalizeCountryCode(is_string($rawCode) ? $rawCode : null);
+
+            if ($countryCode === null || !isset(DocumentHelper::ISO_COUNTRY_NAMES[$countryCode])) {
+                $rowLabel = $index + 1;
+                throw new \InvalidArgumentException("Row #{$rowLabel}: Please select a valid destination country.");
+            }
+            if (in_array($countryCode, $seenCountries, true)) {
+                $countryName = DocumentHelper::resolveCountryName($countryCode);
+                throw new \InvalidArgumentException("Duplicate Sea Cargo country rate for {$countryName} ({$countryCode}). Each country may appear at most once per product.");
+            }
+            $seenCountries[] = $countryCode;
+
+            $rawSea = $row['sea_cargo_price_usd'] ?? $row['seaCargoPriceUsd'] ?? $row['rate_usd'] ?? $row['rate'] ?? null;
+            $cleanSea = is_string($rawSea) ? trim($rawSea) : $rawSea;
+            if ($cleanSea === null || $cleanSea === '' || !is_numeric($cleanSea) || !is_finite((float) $cleanSea) || (float) $cleanSea <= 0) {
+                $countryName = DocumentHelper::resolveCountryName($countryCode);
+                throw new \InvalidArgumentException("{$countryName} ({$countryCode}): Sea Cargo override price must be greater than $0.00.");
+            }
+            $seaPrice = $pricingHelper->parsePositiveRate($cleanSea);
+
+            $normalized[] = [
+                'country_code' => $countryCode,
+                'sea_cargo_price_usd' => $seaPrice,
+            ];
+        }
+
+        return [
+            'mode' => 'sea_only',
+            'rows' => $normalized,
+        ];
     }
 }

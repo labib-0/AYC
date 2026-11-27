@@ -14,11 +14,13 @@ class ProductShippingCountryRate extends Model
         'product_id',
         'country_code',
         'door_to_door_price_usd',
+        'sea_cargo_price_usd',
         'fob_price_usd',
     ];
 
     protected $casts = [
         'door_to_door_price_usd' => 'decimal:8',
+        'sea_cargo_price_usd' => 'decimal:8',
         'fob_price_usd' => 'decimal:8',
     ];
 

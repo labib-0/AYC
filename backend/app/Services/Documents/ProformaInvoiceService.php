@@ -330,20 +330,24 @@ class ProformaInvoiceService
             'shippingArrangement' => ($isPerPieceShipping && (! $isFobMode || $includeShipping))
                 ? match ($deliveryMode) {
                     'fob' => "FOB Freight — Per-Piece Product Shipping ({$buyerCountryName})",
+                    'sea_cargo' => "Door-to-Door by Sea Cargo — Per-Piece Product Shipping ({$buyerCountryName})",
                     default => "Door-to-Door Delivery (Aramex / UPS) — Per-Piece Product Shipping ({$buyerCountryName})",
                 }
                 : match ($deliveryMode) {
                     'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
+                    'sea_cargo' => 'Door-to-Door by Sea Cargo',
                     'fob' => 'FOB (International shipping arranged by buyer.)',
                     default => 'Discuss Directly on WhatsApp or Email',
                 },
             'shipping_arrangement' => ($isPerPieceShipping && (! $isFobMode || $includeShipping))
                 ? match ($deliveryMode) {
                     'fob' => "FOB Freight — Per-Piece Product Shipping ({$buyerCountryName})",
+                    'sea_cargo' => "Door-to-Door by Sea Cargo — Per-Piece Product Shipping ({$buyerCountryName})",
                     default => "Door-to-Door Delivery (Aramex / UPS) — Per-Piece Product Shipping ({$buyerCountryName})",
                 }
                 : match ($deliveryMode) {
                     'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
+                    'sea_cargo' => 'Door-to-Door by Sea Cargo',
                     'fob' => 'FOB (International shipping arranged by buyer.)',
                     default => 'Discuss Directly on WhatsApp or Email',
                 },
@@ -392,7 +396,7 @@ class ProformaInvoiceService
                 'carrier' => $order->carrier ?: $weightShippingService->defaultCarrierLabel($deliveryMode),
                 'shipping_method' => $deliveryMode === 'door_to_door'
                     ? ($isPerPieceShipping ? 'Door-to-Door (Aramex / UPS)' : 'Door-to-Door Weight-Based Air Freight')
-                    : ($deliveryMode === 'fob' ? 'FOB (Buyer Arranges Freight)' : 'Discuss Directly on WhatsApp or Email'),
+                    : ($deliveryMode === 'sea_cargo' ? 'Door-to-Door by Sea Cargo' : ($deliveryMode === 'fob' ? 'FOB (Buyer Arranges Freight)' : 'Discuss Directly on WhatsApp or Email')),
                 'delivery_mode' => $deliveryMode,
                 'rate_per_kg_usd' => $ratePerKgUsd,
                 'shipping_weight_kg' => $shippingWeightKg,
@@ -425,6 +429,7 @@ class ProformaInvoiceService
                 'door_to_door' => $isPerPieceShipping
                     ? 'Door-to-Door (Aramex / UPS — Included)'
                     : 'Door-to-Door Weight-Based Air Freight (Included)',
+                'sea_cargo' => 'Door-to-Door by Sea Cargo (Included)',
                 'fob' => 'FOB (International shipping arranged by buyer.)',
                 default => ($docDefaults['shipping_terms'] ?? 'Express Air Freight (DAP / DDP)'),
             },

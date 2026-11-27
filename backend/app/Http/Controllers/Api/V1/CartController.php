@@ -69,9 +69,9 @@ class CartController extends ApiController
                 return response()->json([
                     'success' => false,
                     'error_code' => 'INVALID_SHIPPING_METHOD',
-                    'message' => 'Only DOOR TO DOOR and FOB shipping methods are supported.',
+                    'message' => 'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are supported.',
                     'errors' => [
-                        'shipping_method' => ['Only DOOR TO DOOR and FOB shipping methods are supported.'],
+                        'shipping_method' => ['Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are supported.'],
                     ],
                 ], 422);
             }
@@ -508,9 +508,9 @@ class CartController extends ApiController
                     return response()->json([
                         'success' => false,
                         'error_code' => 'INVALID_SHIPPING_METHOD',
-                        'message' => 'Only DOOR TO DOOR and FOB shipping methods are supported.',
+                        'message' => 'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are supported.',
                         'errors' => [
-                            'shipping_method' => ['Only DOOR TO DOOR and FOB shipping methods are supported.'],
+                            'shipping_method' => ['Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are supported.'],
                         ],
                     ], 422);
                 }

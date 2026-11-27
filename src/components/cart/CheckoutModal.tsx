@@ -1090,6 +1090,25 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     [items, activeDestinationCountryCode, subtotal, discountAmount]
   );
 
+  const perPieceSeaCargoCalc = useMemo(
+    () =>
+      calculatePerPieceOrderShipping(
+        items.map((i) => ({
+          product: i.product,
+          quantity: i.quantity,
+          unitPrice: i.unitPrice ?? i.product.price ?? 0,
+        })),
+        "sea_cargo",
+        activeDestinationCountryCode,
+        {
+          merchandiseSubtotal: subtotal,
+          discountAmount,
+          requireCountry: Boolean(activeDestinationCountryCode),
+        }
+      ),
+    [items, activeDestinationCountryCode, subtotal, discountAmount]
+  );
+
   const perPieceFobCalc = useMemo(
     () =>
       calculatePerPieceOrderShipping(
@@ -1109,24 +1128,38 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     [items, activeDestinationCountryCode, subtotal, discountAmount]
   );
 
-  // If Door-to-Door is unavailable for the selected items or destination country,
-  // automatically switch to FOB.
+  // If the currently selected priced shipping method is unavailable for the selected items
+  // or destination country, automatically switch to FOB.
   useEffect(() => {
     const doorOk = Boolean(perPieceDoorCalc.available);
-    if (shippingMode === "door_to_door" && !doorOk) {
+    const seaOk = Boolean(perPieceSeaCargoCalc.available);
+    if ((shippingMode === "door_to_door" && !doorOk) || (shippingMode === "sea_cargo" && !seaOk)) {
       setShippingMode("fob");
     }
-  }, [activeDestinationCountryCode, shippingMode, perPieceDoorCalc.available]);
+  }, [activeDestinationCountryCode, shippingMode, perPieceDoorCalc.available, perPieceSeaCargoCalc.available]);
 
   if (!isOpen) return null;
 
   const backendModeQuote =
-    shippingMode === "fob" ? backendQuoteResponse?.fob : backendQuoteResponse?.door_to_door;
-  const activePerPieceCalc = shippingMode === "fob" ? perPieceFobCalc : perPieceDoorCalc;
+    shippingMode === "fob"
+      ? backendQuoteResponse?.fob
+      : shippingMode === "sea_cargo"
+      ? backendQuoteResponse?.sea_cargo
+      : backendQuoteResponse?.door_to_door;
+  const activePerPieceCalc =
+    shippingMode === "fob"
+      ? perPieceFobCalc
+      : shippingMode === "sea_cargo"
+      ? perPieceSeaCargoCalc
+      : perPieceDoorCalc;
 
   const doorToDoorAvailable = Boolean(
     perPieceDoorCalc.available &&
       (backendQuoteResponse?.door_to_door ? backendQuoteResponse.door_to_door.available !== false : true)
+  );
+  const seaCargoAvailable = Boolean(
+    perPieceSeaCargoCalc.available &&
+      (backendQuoteResponse?.sea_cargo ? backendQuoteResponse.sea_cargo.available !== false : true)
   );
   const fobAvailable = true;
   const doorToDoorShippingCost = Number(
@@ -1134,15 +1167,26 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       ? backendQuoteResponse.door_to_door.shipping_cost
       : perPieceDoorCalc.shippingCost ?? 0
   );
+  const seaCargoShippingCost = Number(
+    backendQuoteResponse?.sea_cargo?.available && backendQuoteResponse?.sea_cargo?.shipping_cost !== null
+      ? backendQuoteResponse.sea_cargo.shipping_cost
+      : perPieceSeaCargoCalc.shippingCost ?? 0
+  );
   const fobShippingCost = 0;
 
-  const doorUnavailableReason = !doorToDoorAvailable
-    ? "Door-to-Door delivery is not currently available for all items in this order. Choose FOB (international shipping arranged by buyer)."
+  const doorUnavailableReason = !doorToDoorAvailable && !seaCargoAvailable
+    ? "Door-to-Door Courier and Sea Cargo delivery are not currently available for all items in this order. Choose FOB (international shipping arranged by buyer)."
     : weightQuoteError;
 
   const activeModeAvailable =
     shippingMode === "fob"
       ? true
+      : shippingMode === "sea_cargo"
+      ? Boolean(
+          activeDestinationCountryCode &&
+            seaCargoAvailable &&
+            (backendModeQuote ? backendModeQuote.available !== false : true)
+        )
       : Boolean(
           activeDestinationCountryCode &&
             doorToDoorAvailable &&
@@ -1150,8 +1194,14 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         );
 
   const activeShippingCost =
-    shippingMode === "door_to_door" ? doorToDoorShippingCost : fobShippingCost;
-  const total = merchandiseAfterDiscount + (shippingMode === "door_to_door" && activeModeAvailable ? activeShippingCost : 0);
+    shippingMode === "door_to_door"
+      ? doorToDoorShippingCost
+      : shippingMode === "sea_cargo"
+      ? seaCargoShippingCost
+      : fobShippingCost;
+  const total =
+    merchandiseAfterDiscount +
+    (shippingMode !== "fob" && activeModeAvailable ? activeShippingCost : 0);
 
   // Apply Promo Code Handler
   const handleApplyCoupon = async () => {
@@ -1328,30 +1378,40 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
       if (shippingMode === "door_to_door") {
         shippingMethodTitle = "DOOR TO DOOR";
         carrierTitle = "Aramex / UPS (Export Operations Assigned)";
+      } else if (shippingMode === "sea_cargo") {
+        shippingMethodTitle = "SEA CARGO";
+        carrierTitle = "AYAAN CLOTHING Door-to-Door Sea Cargo";
       } else {
         shippingMethodTitle = "FOB";
         carrierTitle = "Buyer Arranged International Freight (FOB)";
       }
 
-      const selectedCharge = shippingMode === "door_to_door" ? doorToDoorShippingCost : 0;
+      const selectedCharge =
+        shippingMode === "door_to_door"
+          ? doorToDoorShippingCost
+          : shippingMode === "sea_cargo"
+          ? seaCargoShippingCost
+          : 0;
       const finalCountryCode = activeDestinationCountryCode || dest.country;
+      const isPricedMode = shippingMode === "door_to_door" || shippingMode === "sea_cargo";
 
-      // Consignee snapshot — authoritative shipping mode & door-to-door calculation recomputed server-side
+      // Consignee snapshot — authoritative shipping mode & per-piece calculation recomputed server-side
       const shippingSnapshot = {
-        pricing_model: shippingMode === "door_to_door" ? "per_piece_product" : "fob_discuss_directly",
+        pricing_model: isPricedMode ? "per_piece_product" : "fob_discuss_directly",
         provider:
           shippingMode === "door_to_door"
             ? "ayaan_per_piece_door_to_door"
+            : shippingMode === "sea_cargo"
+            ? "ayaan_per_piece_sea_cargo"
             : "ayaan_fob_discuss_directly",
         delivery_mode: deliveryMode,
-        mode: shippingMode === "fob" ? "fob" : "air",
+        mode: shippingMode === "fob" ? "fob" : shippingMode === "sea_cargo" ? "sea_cargo" : "air",
         shipping_method: shippingMethodTitle,
         carrier: carrierTitle,
         country_code: finalCountryCode,
-        shipping_included_in_payable: shippingMode === "door_to_door",
-        quoted_shipping_charge: shippingMode === "door_to_door" ? selectedCharge : null,
-        line_items:
-          shippingMode === "door_to_door"
+        shipping_included_in_payable: isPricedMode,
+        quoted_shipping_charge: isPricedMode ? selectedCharge : null,
+        line_items: isPricedMode
             ? activePerPieceCalc.lineItems.map((li) => ({
                 product_id: li.productId,
                 product_name: li.productName,
@@ -1646,7 +1706,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
     const isFob = confirmedMode === "fob";
     const isDoorToDoor =
       Boolean(confirmedOrder.shipping_included_in_payable) ||
-      confirmedMode === "door_to_door";
+      confirmedMode === "door_to_door" ||
+      confirmedMode === "sea_cargo";
     const isManual =
       !isDoorToDoor &&
       (isFob ||
@@ -2225,14 +2286,14 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   data-testid="checkout-shipping-incomplete-banner"
                   className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-800 dark:text-sky-300 text-xs leading-snug"
                 >
-                  Select one shipping method (DOOR TO DOOR or FOB) and confirm destination country for this order.
+                  Select one shipping method (DOOR TO DOOR, SEA CARGO, or FOB) and confirm destination country for this order.
                 </div>
               )}
 
-              {/* Global Order Shipping Selector: Strictly Two Options (DOOR TO DOOR | FOB) */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+              {/* Global Order Shipping Selector: DOOR TO DOOR | SEA CARGO | FOB */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-0">
 
-                {/* Option A — DOOR TO DOOR (Per-Piece Product Pricing) */}
+                {/* Option A — DOOR TO DOOR (Courier Per-Piece Pricing) */}
                 <button
                   type="button"
                   id="shipping-option-door-to-door"
@@ -2283,7 +2344,58 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   </div>
                 </button>
 
-                {/* Option B — FOB (Always Available, Buyer Arranged Freight) */}
+                {/* Option B — SEA CARGO (Per-Piece Product Pricing) */}
+                <button
+                  type="button"
+                  id="shipping-option-sea-cargo"
+                  data-shipping-mode="sea_cargo"
+                  disabled={!seaCargoAvailable}
+                  aria-disabled={!seaCargoAvailable}
+                  onClick={() => seaCargoAvailable && handleSelectShippingMode("sea_cargo")}
+                  className={`p-3.5 rounded-xl text-left transition-all relative flex flex-col justify-between w-full min-w-0 h-full ${!seaCargoAvailable
+                    ? "border border-border/60 bg-muted/60 dark:bg-muted/30 text-muted-foreground opacity-65 cursor-not-allowed"
+                    : shippingMode === "sea_cargo"
+                      ? "border-2 border-foreground bg-secondary/30 cursor-pointer"
+                      : "border-[1.5px] border-border/80 bg-card hover:border-foreground/50 hover:bg-secondary/10 cursor-pointer"
+                    }`}
+                >
+                  <div className="w-full space-y-1.5">
+                    <div className="flex items-center justify-between w-full gap-2">
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <Package size={15} className={seaCargoAvailable && shippingMode === "sea_cargo" ? "text-foreground" : "text-muted-foreground"} />
+                        <span className={`font-bold text-xs uppercase tracking-wide ${seaCargoAvailable ? "text-foreground" : "text-muted-foreground"}`}>
+                          SEA CARGO
+                        </span>
+                      </div>
+                      {!seaCargoAvailable ? (
+                        <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-muted text-muted-foreground border border-border shrink-0">
+                          Unavailable
+                        </span>
+                      ) : shippingMode === "sea_cargo" ? (
+                        <CheckCircle2 size={15} className="text-foreground shrink-0" />
+                      ) : null}
+                    </div>
+                    <p className="text-[11px] text-muted-foreground leading-snug">
+                      Door-to-Door by Sea Cargo{activeDestinationCountryCode ? ` (${activeDestinationCountryCode})` : ""}.
+                    </p>
+                  </div>
+                  <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-2">
+                    <span className="text-[10px] text-muted-foreground font-mono truncate">
+                      {perPieceSeaCargoCalc.totalQuantity} pcs total
+                    </span>
+                    {seaCargoAvailable ? (
+                      <span className="font-bold text-sm text-foreground font-mono shrink-0">
+                        {formatPrice(seaCargoShippingCost)} USD
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-medium text-muted-foreground shrink-0">
+                        Unavailable
+                      </span>
+                    )}
+                  </div>
+                </button>
+
+                {/* Option C — FOB (Always Available, Buyer Arranged Freight) */}
                 <button
                   type="button"
                   id="shipping-option-fob"
@@ -2317,7 +2429,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 </button>
               </div>
 
-              {!doorToDoorAvailable && doorUnavailableReason && (
+              {!doorToDoorAvailable && !seaCargoAvailable && doorUnavailableReason && (
                 <div
                   data-testid="checkout-door-to-door-unavailable-notice"
                   className="p-3 rounded-xl bg-muted/60 border border-border/80 text-muted-foreground text-xs flex items-start gap-2"
@@ -2327,14 +2439,14 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                 </div>
               )}
 
-              {/* Consolidated Door-to-Door Breakdown vs FOB Buyer-Arranged Notice */}
-              {shippingMode === "door_to_door" && activePerPieceCalc.lineItems.length > 0 && activeModeAvailable && (
+              {/* Consolidated Priced Shipping Breakdown vs FOB Buyer-Arranged Notice */}
+              {(shippingMode === "door_to_door" || shippingMode === "sea_cargo") && activePerPieceCalc.lineItems.length > 0 && activeModeAvailable && (
                 <div className="py-2.5 px-3 rounded-lg border border-border/60 bg-secondary/10 font-sans space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-foreground">
                     <span className="flex items-center gap-1.5">
                       <Package size={14} className="text-muted-foreground" />
                       <span>
-                        Door-to-Door Shipping ({activeDestinationCountryCode})
+                        {shippingMode === "sea_cargo" ? "Door-to-Door by Sea Cargo" : "Door-to-Door Shipping"} ({activeDestinationCountryCode})
                       </span>
                     </span>
                     <span className="font-mono font-bold">
@@ -2531,6 +2643,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <span>
                     {shippingMode === "door_to_door"
                       ? "Door-to-Door Shipping"
+                      : shippingMode === "sea_cargo"
+                      ? "Door-to-Door by Sea Cargo"
                       : "FOB"}
                     {activeDestinationCountryCode ? ` (${activeDestinationCountryCode})` : ""}
                   </span>
@@ -2538,7 +2652,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     {shippingMode === "fob"
                       ? "International shipping arranged by buyer."
                       : activeModeAvailable
-                      ? `Per-product Door-to-Door rate applied across ${items.reduce((s, i) => s + i.quantity, 0)} pcs`
+                      ? `Per-product ${shippingMode === "sea_cargo" ? "Sea Cargo" : "Door-to-Door"} rate applied across ${items.reduce((s, i) => s + i.quantity, 0)} pcs`
                       : "Select shipping destination country above"}
                   </span>
                 </div>

@@ -546,6 +546,16 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
         : p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
         ? Number(p.shippingDoorToDoorDefaultUsd)
         : null,
+    shippingSeaCargoDefaultUsd: (() => {
+      const v = p.shippingSeaCargoDefaultUsd ?? p.shipping_sea_cargo_default_usd;
+      return v !== undefined && v !== null && Number(v) > 0 ? Number(v) : null;
+    })(),
+    shipping_sea_cargo_default_usd: (() => {
+      const v = p.shipping_sea_cargo_default_usd ?? p.shippingSeaCargoDefaultUsd;
+      return v !== undefined && v !== null && Number(v) > 0 ? Number(v) : null;
+    })(),
+    hasSeaCargoPricing: Boolean(p.hasSeaCargoPricing ?? p.has_sea_cargo_pricing),
+    has_sea_cargo_pricing: Boolean(p.has_sea_cargo_pricing ?? p.hasSeaCargoPricing),
     shippingFobDefaultUsd: null,
     shipping_fob_default_usd: null,
     shippingCountryRates: Array.isArray(p.shippingCountryRates ?? p.shipping_country_rates)
@@ -762,6 +772,16 @@ export function toStorefrontProduct(p: any): Product {
         : p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
         ? Number(p.shippingDoorToDoorDefaultUsd)
         : null,
+    shippingSeaCargoDefaultUsd: (() => {
+      const v = p.shippingSeaCargoDefaultUsd ?? p.shipping_sea_cargo_default_usd;
+      return v !== undefined && v !== null && Number(v) > 0 ? Number(v) : null;
+    })(),
+    shipping_sea_cargo_default_usd: (() => {
+      const v = p.shipping_sea_cargo_default_usd ?? p.shippingSeaCargoDefaultUsd;
+      return v !== undefined && v !== null && Number(v) > 0 ? Number(v) : null;
+    })(),
+    hasSeaCargoPricing: Boolean(p.hasSeaCargoPricing ?? p.has_sea_cargo_pricing),
+    has_sea_cargo_pricing: Boolean(p.has_sea_cargo_pricing ?? p.hasSeaCargoPricing),
     shippingFobDefaultUsd: null,
     shipping_fob_default_usd: null,
     shippingCountryRates: Array.isArray(p.shippingCountryRates ?? p.shipping_country_rates)
@@ -1466,6 +1486,8 @@ export class ProductService {
     if (input.shippingPackageProfiles !== undefined) payload.shipping_package_profiles = input.shippingPackageProfiles;
     if (input.shippingDoorToDoorDefaultUsd !== undefined) payload.shipping_door_to_door_default_usd = input.shippingDoorToDoorDefaultUsd;
     else if (input.shipping_door_to_door_default_usd !== undefined) payload.shipping_door_to_door_default_usd = input.shipping_door_to_door_default_usd;
+    if (input.shippingSeaCargoDefaultUsd !== undefined) payload.shipping_sea_cargo_default_usd = input.shippingSeaCargoDefaultUsd;
+    else if (input.shipping_sea_cargo_default_usd !== undefined) payload.shipping_sea_cargo_default_usd = input.shipping_sea_cargo_default_usd;
     if (input.shippingCountryRates !== undefined) payload.shipping_country_rates = input.shippingCountryRates;
     else if (input.shipping_country_rates !== undefined) payload.shipping_country_rates = input.shipping_country_rates;
     if (input.unitWeightKg !== undefined) payload.unit_weight_kg = input.unitWeightKg;

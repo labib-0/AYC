@@ -462,18 +462,21 @@ class Order extends Model
             ];
         }
 
-        $isSea = ($snapshot['mode'] ?? '') === 'sea' 
-            || ($snapshot['provider'] ?? '') === 'akij' 
-            || stripos($this->carrier ?: '', 'Akij') !== false 
-            || stripos($this->shipping_method ?: '', 'Sea') !== false;
-
         $deliveryMode = $this->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? null);
         $isPerPieceModel = $this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
             && strtolower((string) $deliveryMode) !== 'fob';
+        $isSea = ! $isPerPieceModel && (
+            ($snapshot['mode'] ?? '') === 'sea'
+            || ($snapshot['provider'] ?? '') === 'akij'
+            || stripos($this->carrier ?: '', 'Akij') !== false
+            || stripos($this->shipping_method ?: '', 'Sea') !== false
+        );
+
         $carrierName = $isSea ? 'Akij Logistics' : ($this->carrier ?: match ($deliveryMode) {
             'door_to_door' => $isPerPieceModel
                 ? 'AYAAN CLOTHING Door-to-Door (Aramex / UPS)'
                 : 'AYAAN CLOTHING Door-to-Door Air Freight',
+            'sea_cargo' => 'AYAAN CLOTHING Door-to-Door Sea Cargo',
             'fob' => 'Buyer Arranged International Freight (FOB)',
             'discuss_directly' => 'AYAAN CLOTHING Export Desk',
             default => 'Aramex',
@@ -482,6 +485,7 @@ class Order extends Model
             ? ($this->shipping_method ?: 'Akij LCL Ocean Container Freight') 
             : ($this->shipping_method ?: match ($deliveryMode) {
                 'door_to_door' => 'DOOR TO DOOR',
+                'sea_cargo' => 'SEA CARGO',
                 'fob' => 'FOB',
                 'discuss_directly' => 'DISCUSS DIRECTLY',
                 default => 'Aramex Priority Parcel Express',

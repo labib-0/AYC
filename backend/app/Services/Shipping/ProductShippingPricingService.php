@@ -10,22 +10,29 @@ use InvalidArgumentException;
  * Authoritative product-specific USD-per-piece shipping pricing service.
  *
  * Strictly enforces:
- *   1. Only two customer options: 'door_to_door' (AYAAN-priced via Aramex / UPS) and 'fob' (FOB — Discuss Directly).
- *   2. FOB — Discuss Directly is ALWAYS available with $0.00 / excluded AYAAN shipping (buyer arranges international freight).
- *   3. Door-to-Door resolution per item: Country override (door_to_door_price_usd) -> Product default -> Unavailable for Door-to-Door.
- *   4. Missing Door-to-Door rates NEVER block product publishing or fabricate $0.00 shipping.
- *   5. Aggregate Door-to-Door order shipping = SUM(applicable_rate_per_piece * quantity), calculated once.
+ *   1. Three customer options:
+ *      - 'door_to_door' (AYAAN-priced courier via Aramex / UPS)
+ *      - 'sea_cargo' (AYAAN-priced Door-to-Door by Sea Cargo, independent per-piece rates)
+ *      - 'fob' (FOB — international shipping arranged by buyer, always available)
+ *   2. FOB is ALWAYS available with $0.00 / excluded AYAAN shipping (buyer arranges international freight).
+ *   3. Door-to-Door Courier resolution per item: Country override (door_to_door_price_usd) -> Product default -> Unavailable.
+ *   4. Sea Cargo resolution per item: Country override (sea_cargo_price_usd > 0) -> Product default (shipping_sea_cargo_default_usd > 0) -> Unavailable.
+ *   5. Missing Door-to-Door or Sea Cargo rates NEVER block product publishing or fabricate $0.00 shipping.
+ *   6. Aggregate priced order shipping = SUM(applicable_rate_per_piece * quantity), calculated once.
  */
 class ProductShippingPricingService
 {
     public const MODE_DOOR_TO_DOOR = 'door_to_door';
+    public const MODE_SEA_CARGO = 'sea_cargo';
     public const MODE_FOB = 'fob';
 
     public const PRICING_MODEL = 'per_piece_product';
     public const PRICING_MODEL_FOB = 'fob_discuss_directly';
 
     /**
-     * Strictly normalize new customer-facing shipping method selections.
+     * Strictly normalize customer-facing shipping method selections.
+     * Sea Cargo aliases are checked before Door-to-Door so "Door-to-Door by Sea Cargo"
+     * never collapses into courier door_to_door.
      * Legacy 'discuss_directly', 'manual', and 'aramex' are intentionally NOT accepted.
      */
     public function normalizeMethod(?string $raw): ?string
@@ -40,6 +47,17 @@ class ProductShippingPricingService
         }
 
         $underscored = str_replace(['-', '—', '–', ' '], '_', $clean);
+
+        if (
+            $underscored === 'sea_cargo'
+            || $underscored === 'sea'
+            || str_contains($underscored, 'sea_cargo')
+            || $underscored === 'door_to_door_by_sea_cargo'
+            || $underscored === 'door_to_door_sea_cargo'
+            || $underscored === 'door_to_door_sea'
+        ) {
+            return self::MODE_SEA_CARGO;
+        }
 
         if (
             $underscored === 'door_to_door'
@@ -112,12 +130,28 @@ class ProductShippingPricingService
     }
 
     /**
+     * Parse an explicit positive USD/piece rate (strictly > 0, up to 8 decimal places).
+     * Used for Sea Cargo so a zero, blank, null, or invalid value never makes an
+     * unconfigured rate appear available.
+     */
+    public function parsePositiveRate(mixed $raw): ?float
+    {
+        $parsed = $this->parseExplicitRate($raw);
+        if ($parsed === null || $parsed <= 0) {
+            return null;
+        }
+
+        return $parsed;
+    }
+
+    /**
      * Human-readable labels matching storefront & commercial document conventions.
      */
     public function methodLabel(string $method): string
     {
         return match ($method) {
             self::MODE_DOOR_TO_DOOR => 'DOOR TO DOOR',
+            self::MODE_SEA_CARGO => 'SEA CARGO',
             self::MODE_FOB => 'FOB',
             default => strtoupper(str_replace('_', ' ', $method)),
         };
@@ -127,6 +161,7 @@ class ProductShippingPricingService
     {
         return match ($method) {
             self::MODE_DOOR_TO_DOOR => 'Aramex / UPS (Export Operations Assigned)',
+            self::MODE_SEA_CARGO => 'AYAAN CLOTHING Door-to-Door Sea Cargo',
             self::MODE_FOB => 'Buyer Arranged International Freight (FOB)',
             default => 'AYAAN CLOTHING Export Desk',
         };
@@ -136,11 +171,16 @@ class ProductShippingPricingService
      * Resolve applicable USD/piece shipping availability for a single product + method + optional destination country.
      *
      * For DOOR TO DOOR:
-     *   1. Active country-specific override (`door_to_door_price_usd`)
-     *   2. Product explicit default (`shipping_door_to_door_default_usd`)
+     *   1. Active country-specific override (`door_to_door_price_usd`, >= 0)
+     *   2. Product explicit default (`shipping_door_to_door_default_usd`, >= 0)
      *   3. Unavailable (never fabricated as $0)
      *
-     * For FOB — DISCUSS DIRECTLY:
+     * For SEA CARGO:
+     *   1. Active country-specific override (`sea_cargo_price_usd`, strictly > 0)
+     *   2. Product explicit default (`shipping_sea_cargo_default_usd`, strictly > 0)
+     *   3. Unavailable (zero/null/invalid never falls back to Courier or fabricates availability)
+     *
+     * For FOB:
      *   Always available for every product and destination with $0.00 / excluded AYC freight fee.
      *
      * @return array{
@@ -174,7 +214,7 @@ class ProductShippingPricingService
                 'source' => 'missing_method',
                 'requires_country' => false,
                 'missing_default' => false,
-                'error' => 'Please select a shipping method (Door to Door or FOB).',
+                'error' => 'Please select a shipping method (Door to Door, Sea Cargo, or FOB).',
             ];
         }
 
@@ -194,12 +234,16 @@ class ProductShippingPricingService
             ];
         }
 
-        $defaultRate = $this->parseExplicitRate($product->shipping_door_to_door_default_usd);
+        $isSeaCargo = $method === self::MODE_SEA_CARGO;
+        $methodDisplay = $isSeaCargo ? 'Door-to-Door by Sea Cargo' : 'Door-to-Door delivery';
+        $defaultRate = $isSeaCargo
+            ? $this->parsePositiveRate($product->shipping_sea_cargo_default_usd)
+            : $this->parseExplicitRate($product->shipping_door_to_door_default_usd);
 
         if ($countryCode === null) {
             return [
                 'available' => false,
-                'method' => self::MODE_DOOR_TO_DOOR,
+                'method' => $method,
                 'country_code' => null,
                 'rate_per_piece_usd' => null,
                 'rate_usd' => null,
@@ -208,7 +252,9 @@ class ProductShippingPricingService
                 'source' => 'missing_country',
                 'requires_country' => true,
                 'missing_default' => $defaultRate === null,
-                'error' => 'Please select a destination country to calculate Door-to-Door shipping.',
+                'error' => $isSeaCargo
+                    ? 'Please select a destination country to calculate Sea Cargo shipping.'
+                    : 'Please select a destination country to calculate Door-to-Door shipping.',
             ];
         }
 
@@ -220,12 +266,17 @@ class ProductShippingPricingService
             fn ($row) => ((bool) ($row->is_active ?? true)) && strtoupper((string) $row->country_code) === $countryCode
         );
 
-        $overrideRate = $countryRow ? $this->parseExplicitRate($countryRow->door_to_door_price_usd) : null;
+        $overrideRate = null;
+        if ($countryRow) {
+            $overrideRate = $isSeaCargo
+                ? $this->parsePositiveRate($countryRow->sea_cargo_price_usd)
+                : $this->parseExplicitRate($countryRow->door_to_door_price_usd);
+        }
 
         if ($overrideRate !== null) {
             return [
                 'available' => true,
-                'method' => self::MODE_DOOR_TO_DOOR,
+                'method' => $method,
                 'country_code' => $countryCode,
                 'rate_per_piece_usd' => $overrideRate,
                 'rate_usd' => $overrideRate,
@@ -241,7 +292,7 @@ class ProductShippingPricingService
         if ($defaultRate !== null) {
             return [
                 'available' => true,
-                'method' => self::MODE_DOOR_TO_DOOR,
+                'method' => $method,
                 'country_code' => $countryCode,
                 'rate_per_piece_usd' => $defaultRate,
                 'rate_usd' => $defaultRate,
@@ -256,7 +307,7 @@ class ProductShippingPricingService
 
         return [
             'available' => false,
-            'method' => self::MODE_DOOR_TO_DOOR,
+            'method' => $method,
             'country_code' => $countryCode,
             'rate_per_piece_usd' => null,
             'rate_usd' => null,
@@ -265,23 +316,25 @@ class ProductShippingPricingService
             'source' => 'unconfigured',
             'requires_country' => false,
             'missing_default' => true,
-            'error' => "Door-to-Door delivery is not currently available for '{$product->name}'. Choose FOB to discuss shipping arrangements with our export team.",
+            'error' => "{$methodDisplay} is not currently available for '{$product->name}'. Choose another available shipping method.",
         ];
     }
 
     /**
-     * Summarize optional Door-to-Door configuration on a product.
-     *
-     * Missing Door-to-Door pricing NEVER blocks publishing because FOB — Discuss Directly
+     * Summarize optional Door-to-Door Courier and Sea Cargo configuration on a product.
+     * Missing Door-to-Door / Sea Cargo pricing NEVER blocks publishing because FOB
      * is always available for every product.
      *
      * @return array{
      *   valid: bool,
      *   door_to_door_default_usd: float|null,
+     *   sea_cargo_default_usd: float|null,
      *   fob_default_usd: float|null,
      *   has_country_door_override: bool,
+     *   has_country_sea_cargo_override: bool,
      *   has_country_fob_override: bool,
      *   has_door_to_door_pricing: bool,
+     *   has_sea_cargo_pricing: bool,
      *   has_usable_shipping: bool,
      *   missing_fields: array<int, string>,
      *   errors: array<string, array<int, string>>
@@ -298,7 +351,14 @@ class ProductShippingPricingService
                 ? $incomingProductData['shippingDoorToDoorDefaultUsd']
                 : $product->shipping_door_to_door_default_usd);
 
+        $rawSea = ($incomingProductData !== null && array_key_exists('shipping_sea_cargo_default_usd', $incomingProductData))
+            ? $incomingProductData['shipping_sea_cargo_default_usd']
+            : (($incomingProductData !== null && array_key_exists('shippingSeaCargoDefaultUsd', $incomingProductData))
+                ? $incomingProductData['shippingSeaCargoDefaultUsd']
+                : $product->shipping_sea_cargo_default_usd);
+
         $door = $this->parseExplicitRate($rawDoor);
+        $sea = $this->parsePositiveRate($rawSea);
 
         if ($incomingCountryRates !== null) {
             $rates = collect($incomingCountryRates)->map(fn ($r) => is_array($r) ? (object) $r : $r);
@@ -311,27 +371,36 @@ class ProductShippingPricingService
         }
 
         $hasCountryDoor = false;
+        $hasCountrySea = false;
         foreach ($rates as $rateRow) {
             $isActive = property_exists($rateRow, 'is_active') ? (bool) $rateRow->is_active : ($rateRow->is_active ?? true);
             if (! $isActive) {
                 continue;
             }
-            $rowDoor = $this->parseExplicitRate($rateRow->door_to_door_price_usd ?? ($rateRow->doorToDoorPriceUsd ?? null));
-            if ($rowDoor !== null) {
+            if (! $hasCountryDoor && $this->parseExplicitRate($rateRow->door_to_door_price_usd ?? ($rateRow->doorToDoorPriceUsd ?? null)) !== null) {
                 $hasCountryDoor = true;
+            }
+            if (! $hasCountrySea && $this->parsePositiveRate($rateRow->sea_cargo_price_usd ?? ($rateRow->seaCargoPriceUsd ?? null)) !== null) {
+                $hasCountrySea = true;
+            }
+            if ($hasCountryDoor && $hasCountrySea) {
                 break;
             }
         }
 
         $hasDoorPricing = $door !== null || $hasCountryDoor;
+        $hasSeaPricing = $sea !== null || $hasCountrySea;
 
         return [
             'valid' => true,
             'door_to_door_default_usd' => $door,
+            'sea_cargo_default_usd' => $sea,
             'fob_default_usd' => null,
             'has_country_door_override' => $hasCountryDoor,
+            'has_country_sea_cargo_override' => $hasCountrySea,
             'has_country_fob_override' => false,
             'has_door_to_door_pricing' => $hasDoorPricing,
+            'has_sea_cargo_pricing' => $hasSeaPricing,
             'has_usable_shipping' => true,
             'missing_fields' => [],
             'errors' => [],
@@ -369,7 +438,7 @@ class ProductShippingPricingService
         $countryCode = $this->normalizeCountryCode($rawCountryCode);
 
         if ($method === null) {
-            $msg = 'A valid shipping method (Door to Door or FOB) must be selected.';
+            $msg = 'A valid shipping method (Door to Door, Sea Cargo, or FOB) must be selected.';
             if ($throwOnInvalid) {
                 throw new InvalidArgumentException($msg);
             }
@@ -424,8 +493,13 @@ class ProductShippingPricingService
             ];
         }
 
+        $isSeaCargo = $method === self::MODE_SEA_CARGO;
+        $methodDisplay = $isSeaCargo ? 'Door-to-Door by Sea Cargo' : 'Door-to-Door delivery';
+
         if ($countryCode === null) {
-            $msg = 'Destination country is required to calculate Door-to-Door shipping.';
+            $msg = $isSeaCargo
+                ? 'Destination country is required to calculate Sea Cargo shipping.'
+                : 'Destination country is required to calculate Door-to-Door shipping.';
             if ($throwOnInvalid) {
                 throw new InvalidArgumentException($msg);
             }
@@ -450,7 +524,7 @@ class ProductShippingPricingService
                     'product_id' => (int) $product->id,
                     'product_name' => $product->name,
                     'sku' => $product->sku,
-                    'reason' => $resolved['error'] ?? 'Door-to-Door shipping rate is not configured.',
+                    'reason' => $resolved['error'] ?? "{$methodDisplay} rate is not configured.",
                 ];
                 $lineItems[] = [
                     'product_id' => (int) $product->id,
@@ -492,7 +566,7 @@ class ProductShippingPricingService
 
         if (! empty($unavailable)) {
             $names = implode(', ', array_unique(array_column($unavailable, 'product_name')));
-            $errorMsg = "Door-to-Door delivery is not currently available for: {$names}. Choose FOB to discuss shipping arrangements with our export team.";
+            $errorMsg = "{$methodDisplay} is not currently available for: {$names}. Choose another available shipping method.";
 
             if ($throwOnInvalid) {
                 throw new InvalidArgumentException($errorMsg);
@@ -584,6 +658,39 @@ class ProductShippingPricingService
             'error_message' => $doorCalc['error_message'],
             'unavailable_products' => $doorCalc['unavailable_products'],
             'items' => $doorCalc['line_items'],
+        ];
+
+        $seaCalc = $this->calculateOrderShipping($lines, self::MODE_SEA_CARGO, $countryCode, throwOnInvalid: false);
+        $seaCost = $seaCalc['available'] ? (float) $seaCalc['shipping_cost'] : null;
+        $seaCostUnrounded = $seaCalc['available']
+            ? (float) ($seaCalc['shipping_cost_unrounded'] ?? $seaCalc['shipping_cost'])
+            : null;
+        $seaTotalPayable = $seaCost !== null
+            ? round($netMerchandise + $taxAmount + $seaCost, 2)
+            : null;
+        $seaPerPiece = ($seaCostUnrounded !== null && $totalQty > 0)
+            ? round($seaCostUnrounded / $totalQty, 8)
+            : null;
+        $seaEffectiveUnit = ($seaCostUnrounded !== null && $totalQty > 0)
+            ? round(($netMerchandise + $taxAmount + $seaCostUnrounded) / $totalQty, 8)
+            : null;
+
+        $modes[self::MODE_SEA_CARGO] = [
+            'available' => $seaCalc['available'],
+            'delivery_mode' => self::MODE_SEA_CARGO,
+            'label' => $this->methodLabel(self::MODE_SEA_CARGO),
+            'description' => 'Door-to-door consolidated sea freight.',
+            'country_code' => $countryCode,
+            'requires_country' => $countryCode === null,
+            'shipping_cost' => $seaCost,
+            'shipping_cost_unrounded' => $seaCostUnrounded,
+            'total_payable' => $seaTotalPayable,
+            'shipping_per_piece' => $seaPerPiece,
+            'effective_unit_price_with_shipping' => $seaEffectiveUnit,
+            'shipping_included_in_payable' => true,
+            'error_message' => $seaCalc['error_message'],
+            'unavailable_products' => $seaCalc['unavailable_products'],
+            'items' => $seaCalc['line_items'],
         ];
 
         $fobCalc = $this->calculateOrderShipping($lines, self::MODE_FOB, $countryCode, throwOnInvalid: false);

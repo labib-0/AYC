@@ -443,8 +443,12 @@
                             <div style="font-size: 8.0pt; color: #64748b; margin-top: 2px;">{{ $stdPkg }}</div>
                         @endif
                         @if(($fin['shipping_pricing_model'] ?? null) === 'per_piece_product' && isset($item['shipping_rate_per_piece_usd']) && $item['shipping_rate_per_piece_usd'] !== null)
+                            @php
+                                $ciItemMethodRaw = strtolower((string)($item['shipping_method'] ?? ($fin['shipping_delivery_mode'] ?? 'door_to_door')));
+                                $ciItemMethodLabel = $ciItemMethodRaw === 'fob' ? 'FOB' : ($ciItemMethodRaw === 'sea_cargo' ? 'Sea Cargo' : 'Door-to-Door');
+                            @endphp
                             <div style="font-size: 7.4pt; color: #475569; margin-top: 2px;">
-                                Shipping ({{ strtolower((string)($item['shipping_method'] ?? ($fin['shipping_delivery_mode'] ?? 'door_to_door'))) === 'fob' ? 'FOB' : 'Door-to-Door' }}@if(!empty($item['shipping_country_code'])) → {{ strtoupper((string)$item['shipping_country_code']) }}@endif): {{ str_replace('$', $currPrefix, \App\Services\Documents\DocumentHelper::formatPrecisionUsd($item['shipping_rate_per_piece_usd'])) }}/pc &times; {{ number_format($qty) }} = {{ $currPrefix }}{{ number_format((float)($item['shipping_line_total_usd'] ?? ((float)$item['shipping_rate_per_piece_usd'] * $qty)), 2) }}
+                                Shipping ({{ $ciItemMethodLabel }}@if(!empty($item['shipping_country_code'])) → {{ strtoupper((string)$item['shipping_country_code']) }}@endif): {{ str_replace('$', $currPrefix, \App\Services\Documents\DocumentHelper::formatPrecisionUsd($item['shipping_rate_per_piece_usd'])) }}/pc &times; {{ number_format($qty) }} = {{ $currPrefix }}{{ number_format((float)($item['shipping_line_total_usd'] ?? ((float)$item['shipping_rate_per_piece_usd'] * $qty)), 2) }}
                             </div>
                         @endif
                     </td>
@@ -580,7 +584,7 @@
                             <td class="totals-line" style="color: #475569;">
                                 Shipping Fee:
                                 @if($ciPricingModel === 'per_piece_product' && ($ciDeliveryMode !== 'fob' || $shipping > 0))
-                                    <span style="font-size: 7.5pt; color: #64748b;">({{ $ciDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }}@if($ciCountryCode) — {{ strtoupper($ciCountryCode) }}@endif, per-piece)</span>
+                                    <span style="font-size: 7.5pt; color: #64748b;">({{ $ciDeliveryMode === 'fob' ? 'FOB' : ($ciDeliveryMode === 'sea_cargo' ? 'Sea Cargo' : 'Door-to-Door') }}@if($ciCountryCode) — {{ strtoupper($ciCountryCode) }}@endif, per-piece)</span>
                                 @elseif($ciDeliveryMode === 'door_to_door' && $ciWeightKg !== null && $ciRatePerKg !== null)
                                     <span style="font-size: 7.5pt; color: #64748b;">({{ rtrim(rtrim(number_format((float)$ciWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$ciRatePerKg, 2) }}/kg)</span>
                                 @elseif($ciDeliveryMode === 'fob' && $shipping <= 0)

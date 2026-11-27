@@ -112,15 +112,18 @@ class CartItemResource extends JsonResource
                 'unitWeightKg' => $product->unit_weight_kg !== null ? (float) $product->unit_weight_kg : null,
                 'weight_grams' => $product->weight_grams !== null ? (int) $product->weight_grams : null,
                 'shipping_door_to_door_default_usd' => $product->shipping_door_to_door_default_usd !== null ? (float) $product->shipping_door_to_door_default_usd : null,
+                'shipping_sea_cargo_default_usd' => ($product->shipping_sea_cargo_default_usd !== null && (float) $product->shipping_sea_cargo_default_usd > 0) ? (float) $product->shipping_sea_cargo_default_usd : null,
+                'shippingSeaCargoDefaultUsd' => ($product->shipping_sea_cargo_default_usd !== null && (float) $product->shipping_sea_cargo_default_usd > 0) ? (float) $product->shipping_sea_cargo_default_usd : null,
                 'shipping_fob_default_usd' => null,
                 'shipping_country_rates' => ($product->relationLoaded('shippingCountryRates')
                     ? $product->shippingCountryRates
                     : $product->shippingCountryRates()->orderBy('country_code')->get()
-                )->filter(fn ($r) => ((bool) ($r->is_active ?? true)) && $r->door_to_door_price_usd !== null)->values()->map(fn ($r) => [
+                )->filter(fn ($r) => ((bool) ($r->is_active ?? true)) && ($r->door_to_door_price_usd !== null || ($r->sea_cargo_price_usd !== null && (float) $r->sea_cargo_price_usd > 0)))->values()->map(fn ($r) => [
                     'id' => (string) $r->id,
                     'country_code' => strtoupper((string) $r->country_code),
                     'country_name' => \App\Services\Documents\DocumentHelper::resolveCountryName((string) $r->country_code),
                     'door_to_door_price_usd' => $r->door_to_door_price_usd !== null ? (float) $r->door_to_door_price_usd : null,
+                    'sea_cargo_price_usd' => ($r->sea_cargo_price_usd !== null && (float) $r->sea_cargo_price_usd > 0) ? (float) $r->sea_cargo_price_usd : null,
                     'fob_price_usd' => null,
                     'currency' => $r->currency ?: 'USD',
                     'is_active' => (bool) ($r->is_active ?? true),

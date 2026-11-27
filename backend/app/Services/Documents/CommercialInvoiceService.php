@@ -429,13 +429,18 @@ class CommercialInvoiceService
                 'destination_port' => ($order->shipping_city ?: 'Destination') . ' Airport / Hub',
             ],
             'logistics' => (function () use ($order, $snapshot, $docDefaults) {
-                $isSea = ($snapshot['mode'] ?? '') === 'sea'
+                $mode = $order->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? 'discuss_directly');
+                $isPerPieceCargo = $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+                    && $mode === 'sea_cargo';
+                $isSea = ! $isPerPieceCargo && (
+                    ($snapshot['mode'] ?? '') === 'sea'
                     || ($snapshot['provider'] ?? '') === 'akij'
                     || stripos($order->carrier ?: '', 'Akij') !== false
-                    || stripos($order->shipping_method ?: '', 'Sea') !== false;
-                $mode = $order->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? 'discuss_directly');
+                    || stripos($order->shipping_method ?: '', 'Sea') !== false
+                );
                 $carrier = $isSea ? 'Akij Logistics' : ($order->carrier ?: match ($mode) {
                     'door_to_door' => 'AYAAN CLOTHING Door-to-Door Air Freight',
+                    'sea_cargo' => 'AYAAN CLOTHING Door-to-Door Sea Cargo',
                     'fob' => 'Buyer Arranged International Freight (FOB)',
                     'aramex' => 'Aramex',
                     default => 'AYAAN CLOTHING Export Desk',
@@ -448,15 +453,17 @@ class CommercialInvoiceService
                         : ($docDefaults['air_port_of_loading'] ?? 'Hazrat Shahjalal International Airport (DAC), Dhaka'),
                     'port_of_discharge' => ($order->shipping_city ?: 'Destination City') . ($isSea ? ' Sea Port' : ' Airport / Port'),
                     'carrier' => $carrier,
-                    'provider' => $isSea ? 'akij' : ($snapshot['provider'] ?? ($mode === 'door_to_door' ? 'ayaan_weight_shipping' : 'aramex')),
+                    'provider' => $isSea ? 'akij' : ($snapshot['provider'] ?? ($mode === 'sea_cargo' ? 'ayaan_sea_cargo' : ($mode === 'door_to_door' ? 'ayaan_weight_shipping' : 'aramex'))),
                     'awb_number' => $order->tracking_number,
                     'carrier_status' => $order->carrier_status ?: 'Pending Dispatch',
                 ];
             })(),
             'shipping_snapshot' => array_merge($orderShippingSnapshot, [
-                'provider' => (($orderShippingSnapshot['mode'] ?? '') === 'sea' || ($orderShippingSnapshot['provider'] ?? '') === 'akij' || stripos($order->carrier ?: '', 'Akij') !== false)
-                    ? 'akij'
-                    : ($orderShippingSnapshot['provider'] ?? 'aramex'),
+                'provider' => ($order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL && $order->shipping_delivery_mode === 'sea_cargo')
+                    ? 'ayaan_sea_cargo'
+                    : ((($orderShippingSnapshot['mode'] ?? '') === 'sea' || ($orderShippingSnapshot['provider'] ?? '') === 'akij' || stripos($order->carrier ?: '', 'Akij') !== false)
+                        ? 'akij'
+                        : ($orderShippingSnapshot['provider'] ?? 'aramex')),
                 'delivery_mode' => $order->shipping_delivery_mode ?: ($orderShippingSnapshot['delivery_mode'] ?? null),
                 'rate_per_kg_usd' => $order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null,
                 'shipping_weight_kg' => $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight,

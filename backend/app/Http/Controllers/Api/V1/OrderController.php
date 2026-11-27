@@ -735,7 +735,7 @@ class OrderController extends ApiController
                 $deliveryMode = $productShippingPricing->normalizeMethod($rawDeliveryMode);
 
                 if ($deliveryMode === null) {
-                    throw new \InvalidArgumentException('Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.');
+                    throw new \InvalidArgumentException('Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are available for customer checkout.');
                 }
 
                 $pricingLines = array_map(

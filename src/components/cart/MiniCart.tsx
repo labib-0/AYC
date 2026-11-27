@@ -356,10 +356,10 @@ export default function MiniCart() {
                 <div
                   key={key}
                   className={`py-3 transition-colors ${itemViolation
-                      ? "bg-amber-500/5 -mx-4 sm:-mx-5 px-4 sm:px-5 border-y border-amber-500/30 my-0.5"
-                      : isSelected
-                        ? "bg-muted/10 -mx-4 sm:-mx-5 px-4 sm:px-5"
-                        : "-mx-4 sm:-mx-5 px-4 sm:px-5 hover:bg-muted/5"
+                    ? "bg-amber-500/5 -mx-4 sm:-mx-5 px-4 sm:px-5 border-y border-amber-500/30 my-0.5"
+                    : isSelected
+                      ? "bg-muted/10 -mx-4 sm:-mx-5 px-4 sm:px-5"
+                      : "-mx-4 sm:-mx-5 px-4 sm:px-5 hover:bg-muted/5"
                     }`}
                 >
                   <div className="flex items-start gap-3">
@@ -462,7 +462,11 @@ export default function MiniCart() {
                           )}
                           {(item.shippingMethod ?? item.shipping_method) && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-secondary text-foreground/80 border border-border/70">
-                              {(item.shippingMethod ?? item.shipping_method) === "fob" ? "FOB" : "D2D"}
+                              {(item.shippingMethod ?? item.shipping_method) === "fob"
+                                ? "FOB"
+                                : (item.shippingMethod ?? item.shipping_method) === "sea_cargo"
+                                ? "SEA CARGO"
+                                : "D2D"}
                               {(item.shippingCountryCode ?? item.shipping_country_code)
                                 ? ` · ${item.shippingCountryCode ?? item.shipping_country_code}`
                                 : ""}

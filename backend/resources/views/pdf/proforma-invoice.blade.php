@@ -508,7 +508,8 @@
                         <div class="font-bold" style="color: #0f172a; font-size: 9.0pt;">{{ $item['product_name'] ?? ($item['description'] ?? 'Garment Item') }}</div>
                         @if($isPerPieceShipping && ($piDeliveryMode !== 'fob' || $shippingIncluded) && isset($item['shipping_rate_per_piece_usd']) && $item['shipping_rate_per_piece_usd'] !== null)
                             @php
-                                $itemShipMethodLabel = strtolower((string)($item['shipping_method'] ?? $piDeliveryMode)) === 'fob' ? 'FOB' : 'Door-to-Door';
+                                $piItemShipRaw = strtolower((string)($item['shipping_method'] ?? $piDeliveryMode));
+                                $itemShipMethodLabel = $piItemShipRaw === 'fob' ? 'FOB' : ($piItemShipRaw === 'sea_cargo' ? 'Sea Cargo' : 'Door-to-Door');
                                 $itemShipCountry = strtoupper((string)($item['shipping_country_code'] ?? $piCountryCode ?: ''));
                                 $itemShipRate = (float) $item['shipping_rate_per_piece_usd'];
                                 $itemShipLineTotal = round((float) ($item['shipping_line_total_usd'] ?? ($itemShipRate * $qty)), 2);
@@ -534,8 +535,11 @@
             <td style="width: 50%; vertical-align: top; padding-right: 12px;">
                 <div class="shipping-block">
                     @if($isPerPieceShipping && ($piDeliveryMode !== 'fob' || $shippingIncluded))
-                        <strong class="shipping-lead">Shipping &amp; Delivery ({{ $piDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }}@if(!empty($piCountryLabel)) — {{ $piCountryLabel }}@endif):</strong>
-                        Per-product {{ $piDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }} USD-per-piece shipping charges applied.
+                        @php
+                            $piSummaryMethodLabel = $piDeliveryMode === 'fob' ? 'FOB' : ($piDeliveryMode === 'sea_cargo' ? 'Door-to-Door by Sea Cargo' : 'Door-to-Door');
+                        @endphp
+                        <strong class="shipping-lead">Shipping &amp; Delivery ({{ $piSummaryMethodLabel }}@if(!empty($piCountryLabel)) — {{ $piCountryLabel }}@endif):</strong>
+                        Per-product {{ $piSummaryMethodLabel }} USD-per-piece shipping charges applied.
                         <span class="shipping-alert">Shipping charge is included in the total payable.</span>
                     @elseif($piDeliveryMode === 'door_to_door' || $shippingIncluded)
                         <strong class="shipping-lead">Shipping &amp; Delivery (Door-to-Door):</strong>
@@ -578,7 +582,7 @@
                         </tr>
                         <tr>
                             @if($isPerPieceShipping && ($piDeliveryMode !== 'fob' || $shippingIncluded))
-                                <td class="totals-line" style="color: #475569; width: 57%;">Shipping ({{ $piDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }}@if($piCountryCode) — {{ strtoupper($piCountryCode) }}@endif):</td>
+                                <td class="totals-line" style="color: #475569; width: 57%;">Shipping ({{ $piDeliveryMode === 'fob' ? 'FOB' : ($piDeliveryMode === 'sea_cargo' ? 'Sea Cargo' : 'Door-to-Door') }}@if($piCountryCode) — {{ strtoupper($piCountryCode) }}@endif):</td>
                             @elseif($piDeliveryMode === 'door_to_door' && $piWeightKg !== null && $piRatePerKg !== null)
                                 <td class="totals-line" style="color: #475569; width: 57%;">Shipping Charge ({{ rtrim(rtrim(number_format((float)$piWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$piRatePerKg, 2) }}/kg):</td>
                             @elseif($piDeliveryMode === 'fob')

@@ -162,7 +162,7 @@ export interface ShippingQuoteRequest {
   city?: string;
   postal_code?: string;
   address1?: string;
-  shipping_mode?: "all" | "air" | "sea" | "door_to_door" | "fob";
+  shipping_mode?: "all" | "air" | "sea" | "door_to_door" | "sea_cargo" | "fob";
   delivery_mode?: string;
   discount_amount?: number;
 }
@@ -187,6 +187,7 @@ export interface ShippingQuoteResponse {
   shipment_specs: ShipmentSpecs;
   quotes: ShippingQuoteOption[];
   door_to_door?: any;
+  sea_cargo?: any;
   fob?: any;
   per_piece_pricing?: any;
   weight_based?: WeightBasedQuoteSummary | null;
@@ -200,6 +201,9 @@ export interface ShippingQuoteResponse {
     door_to_door_rate_usd?: number | null;
     door_to_door_source?: string | null;
     door_to_door_available?: boolean;
+    sea_cargo_rate_usd?: number | null;
+    sea_cargo_source?: string | null;
+    sea_cargo_available?: boolean;
     fob_rate_usd?: number | null;
     fob_source?: string | null;
     fob_available?: boolean;

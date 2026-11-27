@@ -784,6 +784,14 @@ export class CartService {
         rawProd.shippingDoorToDoorDefaultUsd ?? rawProd.shipping_door_to_door_default_usd ?? null,
       shipping_door_to_door_default_usd:
         rawProd.shipping_door_to_door_default_usd ?? rawProd.shippingDoorToDoorDefaultUsd ?? null,
+      shippingSeaCargoDefaultUsd: (() => {
+        const v = rawProd.shippingSeaCargoDefaultUsd ?? rawProd.shipping_sea_cargo_default_usd;
+        return v !== undefined && v !== null && Number(v) > 0 ? Number(v) : null;
+      })(),
+      shipping_sea_cargo_default_usd: (() => {
+        const v = rawProd.shipping_sea_cargo_default_usd ?? rawProd.shippingSeaCargoDefaultUsd;
+        return v !== undefined && v !== null && Number(v) > 0 ? Number(v) : null;
+      })(),
       shippingFobDefaultUsd: null,
       shipping_fob_default_usd: null,
       shippingCountryRates: rawProd.shippingCountryRates ?? rawProd.shipping_country_rates ?? [],

@@ -1606,7 +1606,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                 <span>
                   Shipping &amp; Freight Charges ({order.carrier || "Export Freight"}
                   {order.shipping_country_code && (order.is_per_piece_shipping || order.shipping_delivery_mode === "fob")
-                    ? ` · ${order.shipping_delivery_mode === "fob" ? "FOB" : "Door-to-Door"} → ${order.shipping_country_code}`
+                    ? ` · ${order.shipping_delivery_mode === "fob" ? "FOB" : order.shipping_delivery_mode === "sea_cargo" ? "Sea Cargo" : "Door-to-Door"} → ${order.shipping_country_code}`
                     : ""})
                   {!order.is_per_piece_shipping && order.shipping_delivery_mode === "door_to_door" && order.shipping_weight_kg != null && order.shipping_rate_per_kg_usd != null
                     ? ` · ${Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg × $${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg`

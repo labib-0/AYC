@@ -268,6 +268,8 @@ class ProductResource extends JsonResource
                 ->resolveProductUnitWeight($this->resource)['unit_weight_kg'],
             'shipping_door_to_door_default_usd' => $this->shipping_door_to_door_default_usd !== null ? (float) $this->shipping_door_to_door_default_usd : null,
             'shippingDoorToDoorDefaultUsd' => $this->shipping_door_to_door_default_usd !== null ? (float) $this->shipping_door_to_door_default_usd : null,
+            'shipping_sea_cargo_default_usd' => ($this->shipping_sea_cargo_default_usd !== null && (float) $this->shipping_sea_cargo_default_usd > 0) ? (float) $this->shipping_sea_cargo_default_usd : null,
+            'shippingSeaCargoDefaultUsd' => ($this->shipping_sea_cargo_default_usd !== null && (float) $this->shipping_sea_cargo_default_usd > 0) ? (float) $this->shipping_sea_cargo_default_usd : null,
             'shipping_fob_default_usd' => null,
             'shippingFobDefaultUsd' => null,
             'shipping_country_rates' => ($this->relationLoaded('shippingCountryRates')
@@ -277,12 +279,16 @@ class ProductResource extends JsonResource
                 if (! ((bool) ($r->is_active ?? true))) {
                     return false;
                 }
-                return $r->door_to_door_price_usd !== null;
+                return $r->door_to_door_price_usd !== null
+                    || ($r->sea_cargo_price_usd !== null && (float) $r->sea_cargo_price_usd > 0);
             })->values()->map(fn ($r) => [
                 'id' => (string) $r->id,
                 'country_code' => strtoupper((string) $r->country_code),
                 'country_name' => \App\Services\Documents\DocumentHelper::resolveCountryName((string) $r->country_code),
                 'door_to_door_price_usd' => $r->door_to_door_price_usd !== null ? (float) $r->door_to_door_price_usd : null,
+                'doorToDoorPriceUsd' => $r->door_to_door_price_usd !== null ? (float) $r->door_to_door_price_usd : null,
+                'sea_cargo_price_usd' => ($r->sea_cargo_price_usd !== null && (float) $r->sea_cargo_price_usd > 0) ? (float) $r->sea_cargo_price_usd : null,
+                'seaCargoPriceUsd' => ($r->sea_cargo_price_usd !== null && (float) $r->sea_cargo_price_usd > 0) ? (float) $r->sea_cargo_price_usd : null,
                 'fob_price_usd' => null,
                 'currency' => $r->currency ?: 'USD',
                 'is_active' => (bool) ($r->is_active ?? true),
@@ -298,6 +304,8 @@ class ProductResource extends JsonResource
                 'shippingPricingComplete' => true,
                 'has_door_to_door_pricing' => (bool) ($publishEval['summary']['has_door_to_door_pricing'] ?? false),
                 'hasDoorToDoorPricing' => (bool) ($publishEval['summary']['has_door_to_door_pricing'] ?? false),
+                'has_sea_cargo_pricing' => (bool) ($publishEval['summary']['has_sea_cargo_pricing'] ?? false),
+                'hasSeaCargoPricing' => (bool) ($publishEval['summary']['has_sea_cargo_pricing'] ?? false),
                 'packaging_missing_fields' => $publishEval['missing_fields'],
                 'packagingMissingFields' => $publishEval['missing_fields'],
                 'packaging_summary' => $publishEval['summary'],

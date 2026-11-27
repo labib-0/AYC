@@ -1490,7 +1490,9 @@ export function generateProformaInvoiceDoc(
   const isFobMode = (order as any).shipping_delivery_mode === "fob";
   const isShippingIncluded =
     Boolean((order as any).shipping_included_in_payable) ||
-    ((order as any).shipping_delivery_mode === "door_to_door" && Number(order.shipping_cost || 0) > 0);
+    (((order as any).shipping_delivery_mode === "door_to_door" ||
+      (order as any).shipping_delivery_mode === "sea_cargo") &&
+      Number(order.shipping_cost || 0) > 0);
 
   const shippingAmount = isShippingIncluded ? Number(order.shipping_cost || 0) : 0;
   const discountVal = Number(order.discount_amount || 0);

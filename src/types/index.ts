@@ -111,6 +111,8 @@ export interface Product {
   shipping_package_profiles?: ShippingPackageProfile[];
   shippingDoorToDoorDefaultUsd?: number | null;
   shipping_door_to_door_default_usd?: number | null;
+  shippingSeaCargoDefaultUsd?: number | null;
+  shipping_sea_cargo_default_usd?: number | null;
   shippingFobDefaultUsd?: number | null;
   shipping_fob_default_usd?: number | null;
   shippingCountryRates?: ProductShippingCountryRate[];
@@ -121,6 +123,8 @@ export interface Product {
   shipping_pricing_complete?: boolean;
   hasDoorToDoorPricing?: boolean;
   has_door_to_door_pricing?: boolean;
+  hasSeaCargoPricing?: boolean;
+  has_sea_cargo_pricing?: boolean;
   publishReadiness?: {
     valid: boolean;
     is_ready_to_publish?: boolean;
@@ -182,6 +186,8 @@ export interface ProductShippingCountryRate {
   country_name?: string;
   door_to_door_price_usd?: number | null;
   doorToDoorPriceUsd?: number | null;
+  sea_cargo_price_usd?: number | null;
+  seaCargoPriceUsd?: number | null;
   fob_price_usd?: number | null;
   fobPriceUsd?: number | null;
   currency?: string;

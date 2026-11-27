@@ -39,7 +39,8 @@ Net Merchandise Total: {{ $currency }} {{ number_format(max(0, $order->subtotal 
         $shipCountryText = $order->shipping_country_code ? ' - ' . strtoupper($order->shipping_country_code) : '';
         $shipMethodSuffixText = ' (FOB' . $shipCountryText . ')';
     } elseif ($order->shipping_pricing_model === 'per_piece_product') {
-        $shipMethodLabelText = $isFobModeText ? 'FOB' : 'Door-to-Door';
+        $shipModeLowerText = strtolower((string) ($order->shipping_delivery_mode ?? ''));
+        $shipMethodLabelText = $isFobModeText ? 'FOB' : ($shipModeLowerText === 'sea_cargo' ? 'Sea Cargo' : 'Door-to-Door');
         $shipCountryText = $order->shipping_country_code ? ' - ' . strtoupper($order->shipping_country_code) : '';
         $shipMethodSuffixText = ' (' . $shipMethodLabelText . $shipCountryText . ')';
     }

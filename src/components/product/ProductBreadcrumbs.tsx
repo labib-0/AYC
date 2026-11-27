@@ -9,6 +9,7 @@ import { buildProductBreadcrumbTrail, ProductBreadcrumbTrailItem } from "@/lib/s
 export interface ProductBreadcrumbsProps {
   product: Partial<Product | B2BProductInput> | null | undefined;
   className?: string;
+  variant?: "default" | "reference";
 }
 
 /**
@@ -18,11 +19,40 @@ export interface ProductBreadcrumbsProps {
 export default function ProductBreadcrumbs({
   product,
   className = "",
+  variant = "default",
 }: ProductBreadcrumbsProps) {
   if (!product) return null;
 
   const items: ProductBreadcrumbTrailItem[] = buildProductBreadcrumbTrail(product);
   if (!items || items.length <= 1) return null;
+
+  if (variant === "reference") {
+    return (
+      <nav aria-label="Breadcrumb" className={`crumb ${className}`.trim()}>
+        <ol>
+          {items.map((item, index) => {
+            const isLast = index === items.length - 1;
+            return (
+              <li key={`${item.level}-${item.label}-${index}`}>
+                {index > 0 && (
+                  <span className="crumb-sep" aria-hidden="true">
+                    /
+                  </span>
+                )}
+                {!isLast && item.href ? (
+                  <Link href={item.href}>{item.label}</Link>
+                ) : (
+                  <span aria-current={isLast ? "page" : undefined} className="break-words">
+                    {item.label}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </nav>
+    );
+  }
 
   return (
     <nav

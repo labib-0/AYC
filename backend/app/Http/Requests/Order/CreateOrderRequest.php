@@ -150,12 +150,12 @@ class CreateOrderRequest extends FormRequest
             ) {
                 $validator->errors()->add(
                     'shipping_delivery_mode',
-                    'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
+                    'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are available for customer checkout.'
                 );
                 if ($this->filled('shipping_method')) {
                     $validator->errors()->add(
                         'shipping_method',
-                        'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
+                        'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are available for customer checkout.'
                     );
                 }
                 return;
@@ -166,14 +166,14 @@ class CreateOrderRequest extends FormRequest
                 if ($normalizedFromDeliveryMode === null) {
                     $validator->errors()->add(
                         'shipping_delivery_mode',
-                        'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
+                        'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are available for customer checkout.'
                     );
                     return;
                 }
             } elseif ($method === '') {
                 $validator->errors()->add(
                     'shipping_delivery_mode',
-                    'Please select a shipping method (DOOR TO DOOR or FOB) before placing your order.'
+                    'Please select a shipping method (DOOR TO DOOR, SEA CARGO, or FOB) before placing your order.'
                 );
                 return;
             } else {
@@ -181,7 +181,7 @@ class CreateOrderRequest extends FormRequest
                 if ($normalizedFromMethod === null) {
                     $validator->errors()->add(
                         'shipping_method',
-                        'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'
+                        'Only DOOR TO DOOR, SEA CARGO, and FOB shipping methods are available for customer checkout.'
                     );
                     return;
                 }

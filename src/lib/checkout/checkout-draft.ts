@@ -34,7 +34,7 @@ import {
   writeStoredHeaderCountryCode,
 } from "../PreferencesContext";
 
-export type CustomerShippingMode = "door_to_door" | "fob";
+export type CustomerShippingMode = "door_to_door" | "sea_cargo" | "fob";
 
 export interface CheckoutDraftState {
   version: 1;
@@ -61,21 +61,24 @@ const LEGACY_SESSION_SHIPPING_COUNTRY_KEY = "ayc_preferred_shipping_country_v1";
 export const CHECKOUT_DRAFT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 export function normalizeCustomerShippingPreference(raw?: string | null): CustomerShippingMode {
-  const clean = String(raw || "").trim().toLowerCase();
-  if (
-    clean === "fob" ||
-    clean === "free on board" ||
-    clean === "free_on_board" ||
-    /^fob(\b|_|-|—)/i.test(clean)
-  ) {
-    return "fob";
-  }
-  return "door_to_door";
+  return normalizeNullableShippingMethod(raw) ?? "door_to_door";
 }
 
 export function normalizeNullableShippingMethod(raw?: string | null): CustomerShippingMode | null {
   if (!raw) return null;
   const clean = String(raw).trim().toLowerCase();
+  if (!clean) return null;
+  const underscored = clean.replace(/[\s\-—–]+/g, "_");
+  if (
+    underscored === "sea_cargo" ||
+    underscored === "sea" ||
+    underscored.includes("sea_cargo") ||
+    underscored === "door_to_door_by_sea_cargo" ||
+    underscored === "door_to_door_sea_cargo" ||
+    underscored === "door_to_door_sea"
+  ) {
+    return "sea_cargo";
+  }
   if (clean === "door_to_door" || clean === "door-to-door" || clean === "door to door" || clean === "d2d") {
     return "door_to_door";
   }

@@ -202,6 +202,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             Route::get('/', [ProductController::class, 'index'])->middleware('throttle:products-browse');
             Route::get('/slug/{slug}', [ProductController::class, 'show']);
             Route::get('/{slugOrId}/shipping-specs', [ProductController::class, 'shippingSpecs']);
+            Route::get('/{slugOrId}/shipping-rate', [ShippingController::class, 'resolveProductRate']);
             Route::get('/{slugOrId}/offer-sheet', [ProductController::class, 'offerSheet']);
             Route::get('/{slugOrId}/offer-sheet/pdf', [ProductController::class, 'offerSheet']);
             Route::get('/{slugOrId}', [ProductController::class, 'show']);
@@ -246,6 +247,14 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
                 ->middleware('permission:product.edit|product.image.delete');
             Route::put('/{id}/images/reorder', [ProductController::class, 'reorderImages'])
                 ->middleware('permission:product.edit|product.image.reorder');
+            Route::get('/{id}/sea-cargo-rates', [ProductController::class, 'getSeaCargoRates'])
+                ->middleware('permission:product.view|product.edit|product.shipping_profile.manage|product.pricing.manage');
+            Route::put('/{id}/sea-cargo-rates', [ProductController::class, 'updateSeaCargoRates'])
+                ->middleware('permission:product.edit|product.shipping_profile.manage|product.pricing.manage');
+            Route::put('/{id}/sea-cargo-rates/{countryCode}', [ProductController::class, 'upsertSeaCargoCountryRate'])
+                ->middleware('permission:product.edit|product.shipping_profile.manage|product.pricing.manage');
+            Route::delete('/{id}/sea-cargo-rates/{countryCode}', [ProductController::class, 'deleteSeaCargoCountryRate'])
+                ->middleware('permission:product.edit|product.shipping_profile.manage|product.pricing.manage');
         });
     });
 
@@ -364,6 +373,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Shipping & Real-time Rate Quotes & Settings
     Route::prefix('shipping')->group(function () {
         Route::get('/settings', [ShippingController::class, 'settings']);
+        Route::get('/rate', [ShippingController::class, 'resolveProductRate'])
+            ->middleware('storefront.country.access');
         Route::post('/quote', [ShippingController::class, 'quote'])
             ->middleware(['throttle:30,1', 'storefront.country.access']);
     });

@@ -377,8 +377,8 @@ export default function CartPage() {
                       {selectedKeys.length === 0
                         ? `SELECT ALL (${items.length})`
                         : selectedKeys.length === items.length
-                        ? `ALL SELECTED (${items.length})`
-                        : `SELECTED ${selectedKeys.length} OF ${items.length}`}
+                          ? `ALL SELECTED (${items.length})`
+                          : `SELECTED ${selectedKeys.length} OF ${items.length}`}
                     </span>
                   </label>
 
@@ -443,13 +443,12 @@ export default function CartPage() {
                     return (
                       <div
                         key={key}
-                        className={`p-4 sm:p-5 transition-colors ${
-                          itemViolation
-                            ? "bg-amber-500/5 border-y border-amber-500/30"
-                            : isSelected
+                        className={`p-4 sm:p-5 transition-colors ${itemViolation
+                          ? "bg-amber-500/5 border-y border-amber-500/30"
+                          : isSelected
                             ? "bg-muted/10"
                             : "hover:bg-muted/5"
-                        }`}
+                          }`}
                       >
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                           {/* Left: Checkbox + Thumbnail + Product Info */}
@@ -468,9 +467,8 @@ export default function CartPage() {
                             <img
                               src={item.product.images?.[0] || "/placeholder.jpg"}
                               alt={item.product.name}
-                              className={`w-14 h-18 sm:w-16 sm:h-20 aspect-[3/4] object-contain rounded-md bg-secondary/40 border border-border/40 p-0.5 shrink-0 ${
-                                isSoldOut ? "opacity-75 grayscale-[0.35]" : ""
-                              }`}
+                              className={`w-14 h-18 sm:w-16 sm:h-20 aspect-[3/4] object-contain rounded-md bg-secondary/40 border border-border/40 p-0.5 shrink-0 ${isSoldOut ? "opacity-75 grayscale-[0.35]" : ""
+                                }`}
                             />
 
                             {/* Product Info */}
@@ -487,10 +485,10 @@ export default function CartPage() {
                                 {Boolean(
                                   item.color || (item as any).color || item.product.color
                                 ) && (
-                                  <span>
-                                    {" "}· Color: {item.color || (item as any).color || item.product.color}
-                                  </span>
-                                )}
+                                    <span>
+                                      {" "}· Color: {item.color || (item as any).color || item.product.color}
+                                    </span>
+                                  )}
                               </div>
 
                               {/* Status / MOQ */}
@@ -564,9 +562,11 @@ export default function CartPage() {
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary/70 border border-border/70 font-mono text-foreground/85">
                                       {itemMethod === "fob"
                                         ? "FOB"
-                                        : itemMethod === "door_to_door"
-                                        ? "Door to Door"
-                                        : "Shipping Unset"}
+                                        : itemMethod === "sea_cargo"
+                                          ? "Sea Cargo"
+                                          : itemMethod === "door_to_door"
+                                            ? "Door to Door"
+                                            : "Shipping Unset"}
                                       {itemCountry ? ` · ${itemCountry}` : ""}
                                       {ratePerPc !== null ? ` (${formatPrice(ratePerPc)}/pc)` : ""}
                                     </span>
@@ -673,31 +673,41 @@ export default function CartPage() {
                     <div
                       role="radiogroup"
                       aria-label="Preferred shipping mode"
-                      className="grid grid-cols-2 gap-1.5 rounded-lg border border-border/80 bg-secondary/40 p-1"
+                      className="grid grid-cols-3 gap-1 rounded-lg border border-border/80 bg-secondary/40 p-1"
                     >
                       <button
                         type="button"
                         role="radio"
                         aria-checked={preferredMode === "door_to_door"}
                         onClick={() => handleSelectCartShippingMode("door_to_door")}
-                        className={`px-2 py-1.5 rounded text-[10.5px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                          preferredMode === "door_to_door"
-                            ? "bg-foreground text-background shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
+                        className={`px-1.5 py-1.5 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${preferredMode === "door_to_door"
+                          ? "bg-foreground text-background shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                          }`}
                       >
                         DOOR TO DOOR
                       </button>
                       <button
                         type="button"
                         role="radio"
+                        aria-checked={preferredMode === "sea_cargo"}
+                        onClick={() => handleSelectCartShippingMode("sea_cargo")}
+                        className={`px-1.5 py-1.5 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${preferredMode === "sea_cargo"
+                          ? "bg-foreground text-background shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                          }`}
+                      >
+                        SEA CARGO
+                      </button>
+                      <button
+                        type="button"
+                        role="radio"
                         aria-checked={preferredMode === "fob"}
                         onClick={() => handleSelectCartShippingMode("fob")}
-                        className={`px-2 py-1.5 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
-                          preferredMode === "fob"
-                            ? "bg-foreground text-background shadow-2xs"
-                            : "text-muted-foreground hover:text-foreground"
-                        }`}
+                        className={`px-1.5 py-1.5 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${preferredMode === "fob"
+                          ? "bg-foreground text-background shadow-2xs"
+                          : "text-muted-foreground hover:text-foreground"
+                          }`}
                       >
                         FOB
                       </button>
@@ -750,12 +760,16 @@ export default function CartPage() {
                       <span>
                         {preferredMode === "door_to_door"
                           ? "Door-to-Door Shipping"
+                          : preferredMode === "sea_cargo"
+                          ? "Door-to-Door by Sea Cargo"
                           : "FOB"}
                         {preferredCountryCode ? ` (${preferredCountryCode})` : ""}
                       </span>
                       <span className="block text-[10px] text-muted-foreground/80">
                         {preferredMode === "fob"
                           ? "International shipping arranged by buyer."
+                          : preferredMode === "sea_cargo"
+                          ? "Per-product Sea Cargo USD/piece rate"
                           : "Per-product Door-to-Door USD/piece rate"}
                       </span>
                     </div>
@@ -763,17 +777,17 @@ export default function CartPage() {
                       {preferredMode === "fob"
                         ? "Buyer Arranged"
                         : selectedShippingEstimate.available && selectedShippingEstimate.shippingCost !== null
-                        ? formatPrice(selectedShippingEstimate.shippingCost)
-                        : "Unavailable"}
+                          ? formatPrice(selectedShippingEstimate.shippingCost)
+                          : "Unavailable"}
                     </span>
                   </div>
 
-                  {preferredMode === "door_to_door" &&
+                  {(preferredMode === "door_to_door" || preferredMode === "sea_cargo") &&
                     !selectedShippingEstimate.available &&
                     selectedShippingEstimate.missingProducts.length > 0 &&
                     selectedItems.length > 0 && (
                       <div className="p-2.5 rounded-lg bg-muted/60 border border-border/80 text-muted-foreground text-[11px] leading-snug">
-                        Door-to-Door delivery is unavailable for{" "}
+                        {preferredMode === "sea_cargo" ? "Sea Cargo" : "Door-to-Door"} delivery is unavailable for{" "}
                         <strong className="text-foreground">
                           {selectedShippingEstimate.missingProducts.map((m) => m.productName).join(", ")}
                         </strong>
@@ -783,14 +797,18 @@ export default function CartPage() {
 
                   <div className="pt-3 border-t border-border flex justify-between items-baseline">
                     <span className="font-bold uppercase tracking-wider text-foreground text-sm">
-                      {preferredMode === "fob" ? "Est. FOB Total" : "Est. Total (Door-to-Door)"}
+                      {preferredMode === "fob"
+                        ? "Est. FOB Total"
+                        : preferredMode === "sea_cargo"
+                        ? "Est. Total (Sea Cargo)"
+                        : "Est. Total (Door-to-Door)"}
                     </span>
                     <span className="text-lg sm:text-xl font-bold text-foreground tabular-nums">
                       {preferredMode === "fob"
                         ? formatPrice(selectedSubtotal)
                         : selectedShippingEstimate.available && selectedShippingEstimate.totalPayable !== null
-                        ? formatPrice(selectedShippingEstimate.totalPayable)
-                        : formatPrice(selectedSubtotal)}
+                          ? formatPrice(selectedShippingEstimate.totalPayable)
+                          : formatPrice(selectedSubtotal)}
                     </span>
                   </div>
                 </div>
