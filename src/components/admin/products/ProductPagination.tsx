@@ -15,7 +15,7 @@ export interface ProductPaginationProps {
   totalPages?: number;
   /** Authoritative total matching products from the server database */
   totalItems: number;
-  /** Selected page size (5, 10, 20, or 50; default 10) */
+  /** Selected page size (5, 10, 20, 50, or "all"; default 10) */
   perPage?: AdminPageSize | number;
   /** Navigate to another numbered page */
   onPageChange: (page: number) => void;
@@ -41,6 +41,7 @@ export default function ProductPagination({
       onPerPageChange={onPerPageChange}
       pageSizeOptions={ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS}
       showPageSizeSelector={true}
+      allSummaryFormat="range"
       itemName="products"
       idPrefix="products-pagination"
     />

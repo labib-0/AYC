@@ -366,12 +366,15 @@ class FobDiscussDirectlySimplificationTest extends TestCase
         $this->assertNotEmpty($newOffer['items']);
 
         $piHtml = View::make('pdf.proforma-invoice', ['doc' => $newPi])->render();
-        $this->assertStringContainsString('FOB — Discuss Directly', $piHtml);
+        $this->assertStringContainsString('Shipping &amp; Delivery (FOB):', $piHtml);
+        $this->assertStringContainsString('International shipping arranged by buyer.', $piHtml);
+        $this->assertStringNotContainsString('FOB — Discuss Directly', $piHtml);
         $this->assertStringContainsString('$0.00 (FOB)', $piHtml);
         $this->assertStringContainsString('$500.00 USD', $piHtml);
 
         $mailHtml = (new CustomerOrderConfirmationMail($newOrder, '%PDF', 'pi.pdf', '%PDF', 'os.pdf'))->render();
-        $this->assertStringContainsString('FOB — Discuss Directly', $mailHtml);
+        $this->assertStringContainsString('(FOB', $mailHtml);
+        $this->assertStringNotContainsString('FOB — Discuss Directly', $mailHtml);
         $this->assertStringContainsString('Buyer Arranged Freight', $mailHtml);
 
         $pdfDownload = $this->get("/api/v1/orders/{$newOrder->id}/documents/PROFORMA_INVOICE/pdf")->assertStatus(200);

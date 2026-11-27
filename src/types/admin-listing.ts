@@ -17,7 +17,7 @@ export const DEFAULT_ADMIN_PAGE_SIZE: AdminPageSize = 5;
  */
 export const ADMIN_PRODUCTS_PAGE_SIZE = 10 as const;
 
-export const ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS = [5, 10, 20, 50] as const;
+export const ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS = [5, 10, 20, 50, "all"] as const;
 
 export type AdminProductsPageSize = (typeof ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS)[number];
 

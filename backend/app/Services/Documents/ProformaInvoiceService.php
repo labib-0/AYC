@@ -249,7 +249,7 @@ class ProformaInvoiceService
         $legacyShippingIncludedInTotal = ! $isPerPieceShipping
             && ! ($order->shipping_included_in_payable ?? false)
             && ((float) ($order->shipping_cost ?? 0) > 0)
-            && ! in_array(strtolower((string) $deliveryMode), ['fob', 'discuss_directly'], true)
+            && strtolower((string) ($order->shipping_delivery_mode ?? '')) === 'door_to_door'
             && abs((float) $order->total_amount - ($merchandisePayable + $taxAmount + (float) $order->shipping_cost + $otherCharges)) < 0.05;
 
         $isFobMode = strtolower((string) $deliveryMode) === 'fob';
@@ -326,7 +326,7 @@ class ProformaInvoiceService
             'shipping_included_in_payable' => $includeShipping,
             'shipping_charge_text' => $includeShipping
                 ? ('$' . number_format($shipping, 2))
-                : ($deliveryMode === 'fob' ? 'Excluded (FOB — Discuss Directly)' : 'Excluded'),
+                : ($deliveryMode === 'fob' ? 'Excluded (FOB)' : 'Excluded'),
             'shippingArrangement' => ($isPerPieceShipping && (! $isFobMode || $includeShipping))
                 ? match ($deliveryMode) {
                     'fob' => "FOB Freight — Per-Piece Product Shipping ({$buyerCountryName})",
@@ -334,7 +334,7 @@ class ProformaInvoiceService
                 }
                 : match ($deliveryMode) {
                     'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
-                    'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
+                    'fob' => 'FOB (International shipping arranged by buyer.)',
                     default => 'Discuss Directly on WhatsApp or Email',
                 },
             'shipping_arrangement' => ($isPerPieceShipping && (! $isFobMode || $includeShipping))
@@ -344,7 +344,7 @@ class ProformaInvoiceService
                 }
                 : match ($deliveryMode) {
                     'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
-                    'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
+                    'fob' => 'FOB (International shipping arranged by buyer.)',
                     default => 'Discuss Directly on WhatsApp or Email',
                 },
             'financials' => [
@@ -361,7 +361,7 @@ class ProformaInvoiceService
                 'shipping_included_in_payable' => $includeShipping,
                 'shipping_charge_text' => $includeShipping
                     ? ('$' . number_format($shipping, 2))
-                    : ($deliveryMode === 'fob' ? '$0.00 (FOB — Discuss Directly)' : 'Excluded'),
+                    : ($deliveryMode === 'fob' ? '$0.00 (FOB)' : 'Excluded'),
                 'tax_amount' => $taxAmount,
                 'tax' => $taxAmount,
                 'tax_rate' => $taxRate,
@@ -392,7 +392,7 @@ class ProformaInvoiceService
                 'carrier' => $order->carrier ?: $weightShippingService->defaultCarrierLabel($deliveryMode),
                 'shipping_method' => $deliveryMode === 'door_to_door'
                     ? ($isPerPieceShipping ? 'Door-to-Door (Aramex / UPS)' : 'Door-to-Door Weight-Based Air Freight')
-                    : ($deliveryMode === 'fob' ? 'FOB — Discuss Directly (Buyer Arranges Freight)' : 'Discuss Directly on WhatsApp or Email'),
+                    : ($deliveryMode === 'fob' ? 'FOB (Buyer Arranges Freight)' : 'Discuss Directly on WhatsApp or Email'),
                 'delivery_mode' => $deliveryMode,
                 'rate_per_kg_usd' => $ratePerKgUsd,
                 'shipping_weight_kg' => $shippingWeightKg,
@@ -425,7 +425,7 @@ class ProformaInvoiceService
                 'door_to_door' => $isPerPieceShipping
                     ? 'Door-to-Door (Aramex / UPS — Included)'
                     : 'Door-to-Door Weight-Based Air Freight (Included)',
-                'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
+                'fob' => 'FOB (International shipping arranged by buyer.)',
                 default => ($docDefaults['shipping_terms'] ?? 'Express Air Freight (DAP / DDP)'),
             },
             'incoterm' => $isFobMode ? 'FOB' : ($docDefaults['incoterm'] ?? 'DAP'),

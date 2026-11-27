@@ -118,7 +118,7 @@ class ProductShippingPricingService
     {
         return match ($method) {
             self::MODE_DOOR_TO_DOOR => 'DOOR TO DOOR',
-            self::MODE_FOB => 'FOB — DISCUSS DIRECTLY',
+            self::MODE_FOB => 'FOB',
             default => strtoupper(str_replace('_', ' ', $method)),
         };
     }
@@ -127,7 +127,7 @@ class ProductShippingPricingService
     {
         return match ($method) {
             self::MODE_DOOR_TO_DOOR => 'Aramex / UPS (Export Operations Assigned)',
-            self::MODE_FOB => 'Buyer Arranged International Freight (FOB — Discuss Directly)',
+            self::MODE_FOB => 'Buyer Arranged International Freight (FOB)',
             default => 'AYAAN CLOTHING Export Desk',
         };
     }
@@ -174,7 +174,7 @@ class ProductShippingPricingService
                 'source' => 'missing_method',
                 'requires_country' => false,
                 'missing_default' => false,
-                'error' => 'Please select a shipping method (Door to Door or FOB — Discuss Directly).',
+                'error' => 'Please select a shipping method (Door to Door or FOB).',
             ];
         }
 
@@ -369,7 +369,7 @@ class ProductShippingPricingService
         $countryCode = $this->normalizeCountryCode($rawCountryCode);
 
         if ($method === null) {
-            $msg = 'A valid shipping method (Door to Door or FOB — Discuss Directly) must be selected.';
+            $msg = 'A valid shipping method (Door to Door or FOB) must be selected.';
             if ($throwOnInvalid) {
                 throw new InvalidArgumentException($msg);
             }
@@ -596,7 +596,7 @@ class ProductShippingPricingService
             'available' => true,
             'delivery_mode' => self::MODE_FOB,
             'label' => $this->methodLabel(self::MODE_FOB),
-            'description' => 'International shipping is arranged by the buyer. Contact our export team to discuss shipping arrangements.',
+            'description' => 'International shipping arranged by buyer.',
             'country_code' => $countryCode,
             'requires_country' => false,
             'shipping_cost' => 0.0,

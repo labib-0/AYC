@@ -584,7 +584,7 @@
                                 @elseif($ciDeliveryMode === 'door_to_door' && $ciWeightKg !== null && $ciRatePerKg !== null)
                                     <span style="font-size: 7.5pt; color: #64748b;">({{ rtrim(rtrim(number_format((float)$ciWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$ciRatePerKg, 2) }}/kg)</span>
                                 @elseif($ciDeliveryMode === 'fob' && $shipping <= 0)
-                                    <span style="font-size: 7.5pt; color: #64748b;">(FOB — Discuss Directly)</span>
+                                    <span style="font-size: 7.5pt; color: #64748b;">(FOB)</span>
                                 @endif
                             </td>
                             @if (($ciPricingModel === 'per_piece_product' && ($ciDeliveryMode !== 'fob' || $shipping > 0)) || $shipping > 0)

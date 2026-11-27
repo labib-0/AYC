@@ -128,12 +128,9 @@ describe("PDP Shipping Method Cards & Carrier SVG Logos", () => {
     const fobMatch = html.match(/<button[^>]*data-testid="pdp-shipping-mode-fob"[^>]*>([\s\S]*?)<\/button>/);
     assert.ok(fobMatch, "FOB button markup must exist");
     assert.ok(fobMatch[0].includes('aria-checked="false"'));
-    assert.ok(fobMatch[0].includes("FOB — DISCUSS DIRECTLY"));
-    assert.ok(
-      fobMatch[0].includes(
-        "International shipping is arranged by the buyer. Our export team can discuss the arrangements with you."
-      )
-    );
+    assert.ok(fobMatch[0].includes(">FOB<"));
+    assert.ok(!fobMatch[0].toLowerCase().includes("discuss directly"));
+    assert.ok(fobMatch[0].includes("International shipping arranged by buyer."));
     assert.ok(fobMatch[0].includes("bg-secondary/85"));
     assert.ok(!fobMatch[1].includes("aramex"));
     assert.ok(!fobMatch[1].includes("ups"));
@@ -207,7 +204,7 @@ describe("PDP Shipping Method Cards & Carrier SVG Logos", () => {
     assert.ok(fobOnlyHtml.includes('aria-checked="true"'));
     assert.ok(
       fobOnlyHtml.includes(
-        "Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team."
+        "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer)."
       )
     );
     const fobButtonInDisabledD2d = fobOnlyHtml.match(

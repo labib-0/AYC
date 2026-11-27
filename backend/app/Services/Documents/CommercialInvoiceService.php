@@ -371,7 +371,7 @@ class CommercialInvoiceService
                 $isFobMode = strtolower((string) $order->shipping_delivery_mode) === 'fob';
                 $feeText = ($isPerPieceDoor || $shipping > 0)
                     ? sprintf('%s%.2f', $currPrefix, $shipping)
-                    : ($isFobMode ? sprintf('%s0.00 (FOB — Discuss Directly)', $currPrefix) : 'Excluded');
+                    : ($isFobMode ? sprintf('%s0.00 (FOB)', $currPrefix) : 'Excluded');
 
                 return [
                     'currency' => $currency,
@@ -436,7 +436,7 @@ class CommercialInvoiceService
                 $mode = $order->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? 'discuss_directly');
                 $carrier = $isSea ? 'Akij Logistics' : ($order->carrier ?: match ($mode) {
                     'door_to_door' => 'AYAAN CLOTHING Door-to-Door Air Freight',
-                    'fob' => 'Buyer Arranged International Freight (FOB — Discuss Directly)',
+                    'fob' => 'Buyer Arranged International Freight (FOB)',
                     'aramex' => 'Aramex',
                     default => 'AYAAN CLOTHING Export Desk',
                 });

@@ -1110,7 +1110,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   );
 
   // If Door-to-Door is unavailable for the selected items or destination country,
-  // automatically switch to FOB — Discuss Directly.
+  // automatically switch to FOB.
   useEffect(() => {
     const doorOk = Boolean(perPieceDoorCalc.available);
     if (shippingMode === "door_to_door" && !doorOk) {
@@ -1137,7 +1137,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
   const fobShippingCost = 0;
 
   const doorUnavailableReason = !doorToDoorAvailable
-    ? "Door-to-Door delivery is not currently available for all items in this order. Choose FOB to discuss shipping arrangements with our export team."
+    ? "Door-to-Door delivery is not currently available for all items in this order. Choose FOB (international shipping arranged by buyer)."
     : weightQuoteError;
 
   const activeModeAvailable =
@@ -1329,8 +1329,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         shippingMethodTitle = "DOOR TO DOOR";
         carrierTitle = "Aramex / UPS (Export Operations Assigned)";
       } else {
-        shippingMethodTitle = "FOB — DISCUSS DIRECTLY";
-        carrierTitle = "Buyer Arranged International Freight (FOB — Discuss Directly)";
+        shippingMethodTitle = "FOB";
+        carrierTitle = "Buyer Arranged International Freight (FOB)";
       }
 
       const selectedCharge = shippingMode === "door_to_door" ? doorToDoorShippingCost : 0;
@@ -1392,7 +1392,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
         notes:
           specialInstructions.trim() ||
           (shippingMode === "fob"
-            ? "FOB — Discuss Directly. International shipping is arranged separately by the buyer."
+            ? "FOB — International shipping arranged by buyer."
             : undefined),
         destination: {
           name: dest.name,
@@ -1763,7 +1763,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                       }${confirmedOrder.shipping_country_code ? ` · ${confirmedOrder.shipping_country_code}` : ""})`
                     ) : isFob ? (
                       <span className="text-sky-600 dark:text-sky-400">
-                        FOB — Discuss Directly ($0.00 · Freight arranged by buyer)
+                        FOB ($0.00 · International shipping arranged by buyer)
                       </span>
                     ) : isDoorToDoor ? (
                       `$${Number(confirmedOrder.shipping_cost || 0).toFixed(2)} USD (Door-to-Door${confirmedOrder.shipping_weight_kg != null
@@ -2225,11 +2225,11 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   data-testid="checkout-shipping-incomplete-banner"
                   className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-800 dark:text-sky-300 text-xs leading-snug"
                 >
-                  Select one shipping method (DOOR TO DOOR or FOB — DISCUSS DIRECTLY) and confirm destination country for this order.
+                  Select one shipping method (DOOR TO DOOR or FOB) and confirm destination country for this order.
                 </div>
               )}
 
-              {/* Global Order Shipping Selector: Strictly Two Options (DOOR TO DOOR | FOB — DISCUSS DIRECTLY) */}
+              {/* Global Order Shipping Selector: Strictly Two Options (DOOR TO DOOR | FOB) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
 
                 {/* Option A — DOOR TO DOOR (Per-Piece Product Pricing) */}
@@ -2283,7 +2283,7 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   </div>
                 </button>
 
-                {/* Option B — FOB — DISCUSS DIRECTLY (Always Available, Buyer Arranged Freight) */}
+                {/* Option B — FOB (Always Available, Buyer Arranged Freight) */}
                 <button
                   type="button"
                   id="shipping-option-fob"
@@ -2298,12 +2298,12 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                     <div className="flex items-center justify-between w-full gap-2">
                       <span className={`font-bold text-xs uppercase tracking-wide ${shippingMode === "fob" ? "text-foreground" : "text-foreground/80"
                         }`}>
-                        FOB — DISCUSS DIRECTLY
+                        FOB
                       </span>
                       {shippingMode === "fob" && <CheckCircle2 size={15} className="text-foreground shrink-0" />}
                     </div>
                     <p className="text-[11px] text-muted-foreground leading-snug">
-                      International shipping is arranged by the buyer. Contact our export team to discuss shipping arrangements.
+                      International shipping arranged by buyer.
                     </p>
                   </div>
                   <div className="flex justify-between w-full mt-2.5 min-h-[20px] items-center gap-2">
@@ -2364,8 +2364,8 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   data-testid="checkout-fob-summary-note"
                   className="py-2.5 px-3 rounded-lg border border-border/60 bg-secondary/10 font-sans text-xs text-muted-foreground"
                 >
-                  <strong className="text-foreground">FOB — Discuss Directly:</strong>{" "}
-                  Freight arranged separately by the buyer. International shipping charges are excluded from your merchandise total.
+                  <strong className="text-foreground">FOB:</strong>{" "}
+                  International shipping arranged by buyer. Shipping charges are excluded from your merchandise total.
                 </div>
               )}
             </div>
@@ -2531,12 +2531,12 @@ export default function CheckoutModal({ isOpen, onClose }: CheckoutModalProps) {
                   <span>
                     {shippingMode === "door_to_door"
                       ? "Door-to-Door Shipping"
-                      : "FOB — Discuss Directly"}
+                      : "FOB"}
                     {activeDestinationCountryCode ? ` (${activeDestinationCountryCode})` : ""}
                   </span>
                   <span className="block text-[11px] text-muted-foreground/80 font-normal">
                     {shippingMode === "fob"
-                      ? "Freight arranged separately by the buyer."
+                      ? "International shipping arranged by buyer."
                       : activeModeAvailable
                       ? `Per-product Door-to-Door rate applied across ${items.reduce((s, i) => s + i.quantity, 0)} pcs`
                       : "Select shipping destination country above"}

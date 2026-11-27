@@ -70,10 +70,13 @@ import {
 } from "@/types/admin-listing";
 import { useTableReorder, TableReorderBanner } from "@/components/admin/ordered-list";
 
-function parseProductsPageSize(raw: string | null): number {
+function parseProductsPageSize(raw: string | null): AdminPageSize {
+  if (raw && raw.trim().toLowerCase() === "all") {
+    return "all";
+  }
   const parsed = raw ? Number(raw) : NaN;
-  return (ADMIN_PRODUCTS_PAGE_SIZE_OPTIONS as readonly number[]).includes(parsed)
-    ? parsed
+  return ([5, 10, 20, 50] as const).includes(parsed as 5 | 10 | 20 | 50)
+    ? (parsed as 5 | 10 | 20 | 50)
     : ADMIN_PRODUCTS_PAGE_SIZE;
 }
 
@@ -84,7 +87,7 @@ function parseProductsPageNumber(raw: string | null): number {
 
 function parseProductsUrlState(params: { get(name: string): string | null }): {
   page: number;
-  perPage: number;
+  perPage: AdminPageSize;
   filters: ProductFilters;
 } {
   const statusParam = params.get("status");
@@ -120,11 +123,14 @@ function parseProductsUrlState(params: { get(name: string): string | null }): {
 
 function buildProductsUrlQuery(
   page: number,
-  perPage: number,
+  perPage: AdminPageSize,
   filters: ProductFilters
 ): string {
   const params = new URLSearchParams();
-  if (page > 1 || perPage !== ADMIN_PRODUCTS_PAGE_SIZE) {
+  if (perPage === "all") {
+    params.set("page", "1");
+    params.set("per_page", "all");
+  } else if (page > 1 || perPage !== ADMIN_PRODUCTS_PAGE_SIZE) {
     params.set("page", String(page));
     params.set("per_page", String(perPage));
   }
@@ -187,12 +193,13 @@ function AdminProductsContent() {
 
   const initialUrlState = useMemo(() => parseProductsUrlState(searchParams), [searchParams]);
 
-  // ── Data State (Server-side Numbered Pagination, default 10 products/page) ──
+  // ── Data State (Server-side Numbered Pagination, default 10 products/page; supports All) ──
   const [products, setProducts] = useState<B2BProductInput[]>([]);
   const [filteredTotal, setFilteredTotal] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState<number>(initialUrlState.page);
-  const [perPage, setPerPage] = useState<number>(initialUrlState.perPage);
+  const [perPage, setPerPage] = useState<AdminPageSize>(initialUrlState.perPage);
   const [totalPages, setTotalPages] = useState<number>(1);
+  const [allTruncatedNotice, setAllTruncatedNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -393,10 +400,11 @@ function AdminProductsContent() {
     Boolean(filters.sort && filters.sort !== "manual");
 
   const buildQueryParams = useCallback(
-    (page: number = currentPage, perPageCount: number = perPage): ProductQueryParams => ({
+    (page: number = currentPage, perPageCount: AdminPageSize = perPage): ProductQueryParams => ({
       isAdmin: true,
-      page,
+      page: perPageCount === "all" ? 1 : page,
       per_page: perPageCount,
+      all: perPageCount === "all" ? true : undefined,
       sort: filters.sort || "manual",
       search: filters.search.trim() || undefined,
       brand: filters.brand !== "all" ? filters.brand : undefined,
@@ -474,10 +482,19 @@ function AdminProductsContent() {
       }
 
       const total = Number(res.meta.total ?? deduplicated.length);
-      const serverLastPage = Math.max(
-        1,
-        Number(res.meta.last_page ?? Math.ceil(total / Math.max(1, perPage)))
-      );
+      const numericFallbackPerPage = perPage === "all" ? Math.max(1, total) : Number(perPage);
+      const serverLastPage =
+        perPage === "all"
+          ? 1
+          : Math.max(1, Number(res.meta.last_page ?? Math.ceil(total / Math.max(1, numericFallbackPerPage))));
+
+      if (perPage === "all" && (Boolean(res.meta.truncated) || (total > 0 && deduplicated.length < total))) {
+        setAllTruncatedNotice(
+          `Only ${deduplicated.length.toLocaleString()} of ${total.toLocaleString()} matching products could be loaded due to a server response limit.`
+        );
+      } else {
+        setAllTruncatedNotice(null);
+      }
 
       // If current page became out of range after deletion or filter narrowing, clamp safely
       if (deduplicated.length === 0 && currentPage > 1 && total > 0 && serverLastPage < currentPage) {
@@ -550,7 +567,7 @@ function AdminProductsContent() {
 
   const totalProducts = filteredTotal;
   const displayedCount = products.length;
-  const pageStartIndex = (currentPage - 1) * perPage;
+  const pageStartIndex = perPage === "all" ? 0 : (currentPage - 1) * Number(perPage);
   const paginationRange = calculatePaginationRange(currentPage, perPage, totalProducts);
 
   // ── KPI Disambiguation ──
@@ -1387,6 +1404,15 @@ function AdminProductsContent() {
         isReady={isReorderEligible}
         readyMessage={`Showing ${paginationRange.from}–${paginationRange.to} of ${totalProducts} products in manual sequence. Drag handles, Move Up / Down, and Sort are enabled.`}
       />
+
+      {allTruncatedNotice && (
+        <div
+          data-testid="products-all-truncated-warning"
+          className="px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-xs font-medium"
+        >
+          {allTruncatedNotice}
+        </div>
+      )}
 
       {/* Product Table with integrated Numbered Pagination footer */}
       <ProductTable

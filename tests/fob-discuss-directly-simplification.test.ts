@@ -113,7 +113,7 @@ describe("FOB — Discuss Directly Shipping Simplification", () => {
     assert.equal(mixedUsD2d.available, false);
   });
 
-  it("2. PDP renders disabled grey Door-to-Door and selected FOB — DISCUSS DIRECTLY when D2D rate is missing", () => {
+  it("2. PDP renders disabled grey Door-to-Door and selected FOB when D2D rate is missing", () => {
     const html = renderToStaticMarkup(
       React.createElement(ProductShippingEstimator, {
         product: {
@@ -131,23 +131,25 @@ describe("FOB — Discuss Directly Shipping Simplification", () => {
     );
 
     assert.ok(html.includes("DOOR TO DOOR"));
-    assert.ok(html.includes("FOB — DISCUSS DIRECTLY"));
+    assert.ok(html.includes(">FOB<"));
+    assert.ok(!html.includes("FOB — DISCUSS DIRECTLY"));
     assert.ok(!html.includes("Discuss Directly</button>"));
+    assert.ok(!html.toLowerCase().includes("discuss directly"));
     assert.ok(html.includes('aria-disabled="true"'));
     assert.ok(html.includes('data-testid="pdp-shipping-mode-fob"'));
     assert.ok(html.includes('aria-checked="true"'));
     assert.ok(
       html.includes(
-        "Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team."
+        "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer)."
       )
     );
-    assert.ok(html.includes("International shipping is arranged by the buyer. Our export team can discuss the arrangements with you."));
-    assert.ok(html.includes("Freight arranged separately by the buyer."));
+    assert.ok(html.includes("International shipping arranged by buyer."));
+    assert.ok(html.includes("Buyer Arranged"));
     assert.ok(html.includes("$400.00"));
     assert.ok(!html.includes("$500.00"));
   });
 
-  it("3. CheckoutModal, Cart, MiniCart, and PDF generator render FOB Discuss Directly without FOB charges", () => {
+  it("3. CheckoutModal, Cart, MiniCart, and PDF generator render FOB without Discuss Directly or FOB charges", () => {
     const modalSrc = fs.readFileSync(
       path.join(root, "src/components/cart/CheckoutModal.tsx"),
       "utf8"
@@ -156,17 +158,18 @@ describe("FOB — Discuss Directly Shipping Simplification", () => {
     const miniCartSrc = fs.readFileSync(path.join(root, "src/components/cart/MiniCart.tsx"), "utf8");
     const pdfGenSrc = fs.readFileSync(path.join(root, "src/lib/pdf-generator.ts"), "utf8");
 
-    assert.ok(modalSrc.includes("FOB — DISCUSS DIRECTLY"));
-    assert.ok(
-      modalSrc.includes(
-        "International shipping is arranged by the buyer. Contact our export team to discuss shipping arrangements."
-      )
-    );
+    assert.ok(!modalSrc.includes("FOB — DISCUSS DIRECTLY"));
+    assert.ok(!modalSrc.includes("FOB — Discuss Directly"));
+    assert.ok(modalSrc.includes("International shipping arranged by buyer."));
     assert.ok(modalSrc.includes("Buyer Arranged"));
     assert.ok(modalSrc.includes("calculatePerPieceOrderShipping"));
-    assert.ok(cartSrc.includes("FOB — Discuss Directly"));
-    assert.ok(miniCartSrc.includes("FOB — Discuss Directly"));
-    assert.ok(pdfGenSrc.includes("FOB — Discuss Directly"));
+    assert.ok(!cartSrc.includes("FOB — DISCUSS"));
+    assert.ok(!cartSrc.includes("FOB — Discuss Directly"));
+    assert.ok(cartSrc.includes("International shipping arranged by buyer."));
+    assert.ok(!miniCartSrc.includes("FOB — Discuss Directly"));
+    assert.ok(!pdfGenSrc.includes("FOB — Discuss Directly"));
+    assert.ok(pdfGenSrc.includes("FOB (International shipping"));
+    assert.ok(pdfGenSrc.includes("$0.00 (FOB)"));
   });
 
   it("4. Admin forms and table remove FOB pricing inputs and never block publishing due to missing shipping rates", () => {

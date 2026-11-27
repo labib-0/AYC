@@ -12,6 +12,7 @@ use App\Services\Cache\CatalogCacheService;
 use App\Services\Catalog\ProductCatalogOrderingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -461,5 +462,88 @@ class AdminProductCatalogPaginationAndOrderingFixTest extends TestCase
         for ($i = 21; $i <= 25; $i++) {
             $this->assertSame($i, $prods[$i]->fresh()->sort_order, "Page 3 item #{$i} must remain undisturbed");
         }
+    }
+
+    public function test_per_page_all_loads_complete_filtered_and_unfiltered_catalog_with_constant_query_count(): void
+    {
+        for ($i = 1; $i <= 30; $i++) {
+            $isPinned = $i <= 3;
+            $this->createCatalogProduct($i, [
+                'name' => $i % 3 === 0 ? "Fleece Hoodie {$i}" : "Catalog Garment {$i}",
+                'status' => $i <= 12 ? 'published' : 'draft',
+                'is_pinned' => $isPinned,
+                'is_featured' => $isPinned,
+                'pinned_order' => $isPinned ? $i : 0,
+                'featured_sort_order' => $isPinned ? $i : 0,
+            ]);
+        }
+
+        Sanctum::actingAs($this->admin);
+
+        // Measure query count on per_page=10 vs per_page=all to prove zero per-product N+1 queries
+        DB::enableQueryLog();
+        DB::flushQueryLog();
+        $page10Res = $this->getJson('/api/v1/products?isAdmin=true&page=1&per_page=10&sort=manual')->assertStatus(200);
+        $queries10 = count(DB::getQueryLog());
+
+        DB::flushQueryLog();
+        $allRes = $this->getJson('/api/v1/products?isAdmin=true&page=1&per_page=all&sort=manual')->assertStatus(200);
+        $queriesAll = count(DB::getQueryLog());
+        DB::disableQueryLog();
+
+        $this->assertLessThanOrEqual(
+            $queries10 + 1,
+            $queriesAll,
+            "All mode query count ({$queriesAll}) must stay constant vs per_page=10 ({$queries10}) without N+1 queries"
+        );
+
+        $allRes->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 1)
+            ->assertJsonPath('meta.per_page', 'all')
+            ->assertJsonPath('meta.is_all', true)
+            ->assertJsonPath('meta.truncated', false)
+            ->assertJsonPath('meta.has_more', false)
+            ->assertJsonPath('meta.has_previous', false)
+            ->assertJsonPath('meta.total', 30)
+            ->assertJsonPath('meta.counts.total', 30)
+            ->assertJsonPath('meta.counts.published', 12)
+            ->assertJsonPath('meta.counts.draft', 18);
+
+        $allData = $allRes->json('data');
+        $this->assertCount(30, $allData);
+        $this->assertSame(range(1, 30), collect($allData)->pluck('catalog_position')->all());
+
+        // Case-insensitive ALL parameter also works identically
+        $this->getJson('/api/v1/products?isAdmin=true&page=1&per_page=ALL&sort=manual')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 'all')
+            ->assertJsonPath('meta.is_all', true)
+            ->assertJsonCount(30, 'data');
+
+        // Search + status filter combined with per_page=all returns all matching records while keeping global counts intact
+        $filteredAll = $this->getJson('/api/v1/products?isAdmin=true&status=draft&search=Fleece&page=1&per_page=all&sort=manual')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 'all')
+            ->assertJsonPath('meta.is_all', true)
+            ->assertJsonPath('meta.last_page', 1)
+            ->assertJsonPath('meta.truncated', false)
+            ->assertJsonPath('meta.counts.total', 30)
+            ->assertJsonPath('meta.counts.draft', 18);
+
+        // Divisible by 3 and > 12 => 15, 18, 21, 24, 27, 30 (6 products)
+        $filteredAll->assertJsonPath('meta.total', 6)->assertJsonCount(6, 'data');
+
+        // Switching back from All to 10 page 1 restores paginated mode cleanly
+        $backTo10 = $this->getJson('/api/v1/products?isAdmin=true&page=1&per_page=10&sort=manual')
+            ->assertStatus(200)
+            ->assertJsonPath('meta.per_page', 10)
+            ->assertJsonPath('meta.is_all', false)
+            ->assertJsonPath('meta.last_page', 3)
+            ->assertJsonPath('meta.total', 30);
+        $this->assertCount(10, $backTo10->json('data'));
+        $this->assertSame(range(1, 10), collect($backTo10->json('data'))->pluck('catalog_position')->all());
+
+        // Compare KPI parity between page=10 and page=all
+        $this->assertSame($page10Res->json('meta.counts'), $allRes->json('meta.counts'));
     }
 }
