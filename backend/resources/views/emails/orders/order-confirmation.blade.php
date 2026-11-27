@@ -66,7 +66,7 @@
                 $isFobDiscussOnly = $isFobMode && !(bool) ($order->shipping_included_in_payable ?? false) && (float) ($order->shipping_cost ?? 0) <= 0;
                 if ($isFobDiscussOnly) {
                     $shipCountry = $order->shipping_country_code ? ' — ' . strtoupper($order->shipping_country_code) : '';
-                    $shipMethodSuffix = ' (FOB — Discuss Directly' . $shipCountry . ')';
+                    $shipMethodSuffix = ' (FOB' . $shipCountry . ')';
                 } elseif ($order->shipping_pricing_model === 'per_piece_product') {
                     $shipMethodLabel = $isFobMode ? 'FOB' : 'Door-to-Door';
                     $shipCountry = $order->shipping_country_code ? ' — ' . strtoupper($order->shipping_country_code) : '';

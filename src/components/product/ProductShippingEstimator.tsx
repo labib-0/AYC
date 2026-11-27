@@ -147,7 +147,7 @@ export default function ProductShippingEstimator({
 
   const doorAvailable = Boolean(resolvedDoorRate.available && resolvedDoorRate.rateUsd !== null);
 
-  // FOB — Discuss Directly is ALWAYS available; Door-to-Door is available only when a rate applies.
+  // FOB is ALWAYS available; Door-to-Door is available only when a rate applies.
   const selectableMethods: CustomerShippingMode[] = useMemo(
     () => (doorAvailable ? ["door_to_door", "fob"] : ["fob"]),
     [doorAvailable]
@@ -347,25 +347,22 @@ export default function ProductShippingEstimator({
             </div>
           </button>
 
-          {/* Option B — FOB — DISCUSS DIRECTLY (Always available, no carrier logos) */}
+          {/* Option B — FOB (Always available, no carrier logos) */}
           <button
             type="button"
             role="radio"
             aria-checked={isFobSelected}
-            aria-label="FOB — DISCUSS DIRECTLY — International shipping is arranged by the buyer. Our export team can discuss the arrangements with you."
+            aria-label="FOB — International shipping arranged by buyer."
             onClick={() => handleSelectMode("fob")}
             onKeyDown={(e) => handleRadioKeyDown(e, "fob")}
             data-testid="pdp-shipping-mode-fob"
             className={getShippingCardClasses(isFobSelected, false)}
           >
             <ShippingCardHeader
-              title="FOB — DISCUSS DIRECTLY"
-              description="International shipping is arranged by the buyer. Our export team can discuss the arrangements with you."
+              title="FOB"
+              description="International shipping arranged by buyer."
               selected={isFobSelected}
             />
-            <p className="mt-2.5 pt-1 text-[10.5px] font-medium text-muted-foreground">
-              Freight arranged separately by the buyer.
-            </p>
           </button>
         </div>
 
@@ -374,7 +371,7 @@ export default function ProductShippingEstimator({
             data-testid="pdp-shipping-unavailable-notice"
             className="rounded-lg border border-border/80 bg-muted/50 px-3 py-2 text-xs text-muted-foreground"
           >
-            Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team.
+            Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer).
           </div>
         )}
 
@@ -438,7 +435,7 @@ export default function ProductShippingEstimator({
               className="font-medium text-muted-foreground text-right shrink-0"
               data-testid="pdp-shipping-rate-per-piece"
             >
-              Discuss Directly (Buyer Arranged)
+              Buyer Arranged
             </span>
           </div>
         )}
@@ -477,7 +474,7 @@ export default function ProductShippingEstimator({
           >
             {isDoorSelected
               ? "Product subtotal + Door-to-Door shipping"
-              : "Freight arranged separately by the buyer."}
+              : "International shipping arranged by buyer."}
           </div>
         </div>
 

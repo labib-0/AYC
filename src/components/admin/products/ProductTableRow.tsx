@@ -321,6 +321,7 @@ export default function ProductTableRow({
       data-ordered-row={showReorderControls ? "" : undefined}
       data-global-index={globalIndex}
       data-index={localIndex}
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 84px" }}
       className={`border-b border-border/40 hover:bg-secondary/40 transition-colors group ${showReorderControls ? rowVisualClass : ""}`}
     >
       {/* 0. Reorder Drag Handle */}

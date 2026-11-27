@@ -210,17 +210,15 @@ export default function MiniCart() {
     <>
       {/* Overlay */}
       <div
-        className={`fixed inset-0 bg-ink/30 backdrop-blur-xs z-[100] transition-opacity duration-300 ${
-          isCartOpen ? "opacity-100 visible" : "opacity-0 invisible pointer-events-none"
-        }`}
+        className={`fixed inset-0 bg-ink/30 backdrop-blur-xs z-[100] transition-opacity duration-300 ${isCartOpen ? "opacity-100 visible" : "opacity-0 invisible pointer-events-none"
+          }`}
         onClick={() => setIsCartOpen(false)}
       />
 
       {/* Cart Sheet */}
       <div
-        className={`fixed top-0 right-0 h-full w-[94vw] sm:w-[480px] md:w-[520px] max-w-[540px] bg-background border-l border-border shadow-2xl z-[110] flex flex-col transition-transform duration-500 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] ${
-          isCartOpen ? "translate-x-0" : "translate-x-full"
-        }`}
+        className={`fixed top-0 right-0 h-full w-[94vw] sm:w-[480px] md:w-[520px] max-w-[540px] bg-background border-l border-border shadow-2xl z-[110] flex flex-col transition-transform duration-500 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] ${isCartOpen ? "translate-x-0" : "translate-x-full"
+          }`}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 sm:px-5 py-3.5 border-b border-border bg-card/60">
@@ -261,8 +259,8 @@ export default function MiniCart() {
                 {selectedKeys.length === 0
                   ? `SELECT ALL (${items.length})`
                   : selectedKeys.length === items.length
-                  ? `ALL SELECTED (${items.length})`
-                  : `SELECTED ${selectedKeys.length} OF ${items.length}`}
+                    ? `ALL SELECTED (${items.length})`
+                    : `SELECTED ${selectedKeys.length} OF ${items.length}`}
               </span>
             </label>
 
@@ -357,13 +355,12 @@ export default function MiniCart() {
               return (
                 <div
                   key={key}
-                  className={`py-3 transition-colors ${
-                    itemViolation
+                  className={`py-3 transition-colors ${itemViolation
                       ? "bg-amber-500/5 -mx-4 sm:-mx-5 px-4 sm:px-5 border-y border-amber-500/30 my-0.5"
                       : isSelected
-                      ? "bg-muted/10 -mx-4 sm:-mx-5 px-4 sm:px-5"
-                      : "-mx-4 sm:-mx-5 px-4 sm:px-5 hover:bg-muted/5"
-                  }`}
+                        ? "bg-muted/10 -mx-4 sm:-mx-5 px-4 sm:px-5"
+                        : "-mx-4 sm:-mx-5 px-4 sm:px-5 hover:bg-muted/5"
+                    }`}
                 >
                   <div className="flex items-start gap-3">
                     {/* Checkbox */}
@@ -380,9 +377,8 @@ export default function MiniCart() {
                     <img
                       src={item.product.images?.[0] || "/placeholder.jpg"}
                       alt={item.product.name}
-                      className={`w-13 h-17 sm:w-14 sm:h-18 aspect-[3/4] object-contain rounded-md bg-secondary/40 border border-border/40 p-0.5 shrink-0 ${
-                        isSoldOut ? "opacity-75 grayscale-[0.35]" : ""
-                      }`}
+                      className={`w-13 h-17 sm:w-14 sm:h-18 aspect-[3/4] object-contain rounded-md bg-secondary/40 border border-border/40 p-0.5 shrink-0 ${isSoldOut ? "opacity-75 grayscale-[0.35]" : ""
+                        }`}
                     />
 
                     {/* Product Info & Controls Container */}
@@ -412,10 +408,10 @@ export default function MiniCart() {
                         {Boolean(
                           item.color || (item as any).color || item.product.color
                         ) && (
-                          <span>
-                            {" "}· Color: {item.color || (item as any).color || item.product.color}
-                          </span>
-                        )}
+                            <span>
+                              {" "}· Color: {item.color || (item as any).color || item.product.color}
+                            </span>
+                          )}
                       </div>
 
                       {/* Bottom Line: Status/MOQ on Left, Stepper + Delete on Right */}
@@ -466,7 +462,7 @@ export default function MiniCart() {
                           )}
                           {(item.shippingMethod ?? item.shipping_method) && (
                             <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold bg-secondary text-foreground/80 border border-border/70">
-                              {(item.shippingMethod ?? item.shipping_method) === "fob" ? "FOB — Discuss Directly" : "D2D"}
+                              {(item.shippingMethod ?? item.shipping_method) === "fob" ? "FOB" : "D2D"}
                               {(item.shippingCountryCode ?? item.shipping_country_code)
                                 ? ` · ${item.shippingCountryCode ?? item.shipping_country_code}`
                                 : ""}

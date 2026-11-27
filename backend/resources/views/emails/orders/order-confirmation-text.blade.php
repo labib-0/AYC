@@ -37,7 +37,7 @@ Net Merchandise Total: {{ $currency }} {{ number_format(max(0, $order->subtotal 
     $isFobDiscussText = $isFobModeText && !(bool) ($order->shipping_included_in_payable ?? false) && (float) ($order->shipping_cost ?? 0) <= 0;
     if ($isFobDiscussText) {
         $shipCountryText = $order->shipping_country_code ? ' - ' . strtoupper($order->shipping_country_code) : '';
-        $shipMethodSuffixText = ' (FOB - Discuss Directly' . $shipCountryText . ')';
+        $shipMethodSuffixText = ' (FOB' . $shipCountryText . ')';
     } elseif ($order->shipping_pricing_model === 'per_piece_product') {
         $shipMethodLabelText = $isFobModeText ? 'FOB' : 'Door-to-Door';
         $shipCountryText = $order->shipping_country_code ? ' - ' . strtoupper($order->shipping_country_code) : '';

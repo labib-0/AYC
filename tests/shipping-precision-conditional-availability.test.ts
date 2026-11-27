@@ -126,7 +126,8 @@ describe("Shipping Price Precision, Country Persistence & Conditional Method Ava
 
     assert.ok(htmlD2d.includes('data-testid="pdp-shipping-mode-door-to-door"'));
     assert.ok(htmlD2d.includes('data-testid="pdp-shipping-mode-fob"'));
-    assert.ok(htmlD2d.includes("FOB — DISCUSS DIRECTLY"));
+    assert.ok(htmlD2d.includes(">FOB<"));
+    assert.ok(!htmlD2d.toLowerCase().includes("discuss directly"));
     assert.ok(htmlD2d.includes("$0.00032"));
     assert.ok(htmlD2d.includes("$300.06"));
     assert.ok(!htmlD2d.includes("GLOBAL DEFAULT"));
@@ -149,7 +150,7 @@ describe("Shipping Price Precision, Country Persistence & Conditional Method Ava
     assert.ok(htmlNoD2d.includes('data-testid="pdp-shipping-unavailable-notice"'));
     assert.ok(
       htmlNoD2d.includes(
-        "Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team."
+        "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer)."
       )
     );
     assert.ok(htmlNoD2d.includes("$500.00"));

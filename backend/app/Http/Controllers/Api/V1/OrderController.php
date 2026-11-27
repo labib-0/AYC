@@ -735,7 +735,7 @@ class OrderController extends ApiController
                 $deliveryMode = $productShippingPricing->normalizeMethod($rawDeliveryMode);
 
                 if ($deliveryMode === null) {
-                    throw new \InvalidArgumentException('Only DOOR TO DOOR and FOB — DISCUSS DIRECTLY shipping methods are available for customer checkout.');
+                    throw new \InvalidArgumentException('Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.');
                 }
 
                 $pricingLines = array_map(
@@ -802,7 +802,7 @@ class OrderController extends ApiController
                         'carrier' => $carrierName,
                         'per_piece_lines' => $shippingCalc['line_items'] ?? [],
                         'notes' => $deliveryMode === \App\Services\Shipping\ProductShippingPricingService::MODE_FOB
-                            ? ($clientSnap['notes'] ?? 'FOB — Discuss Directly. International shipping is arranged separately by the buyer.')
+                            ? ($clientSnap['notes'] ?? 'FOB — International shipping arranged by buyer.')
                             : ($clientSnap['notes'] ?? null),
                         'destination' => [
                             'name' => $shippingName,

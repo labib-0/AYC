@@ -74,12 +74,23 @@ class ProductController extends ApiController
     public function index(ProductQueryRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $query = Product::with(['brand', 'categories', 'images', 'variants', 'pricingTiers', 'shippingPackageProfiles', 'shippingCountryRates']);
+        $query = Product::with([
+            'brand',
+            'categories',
+            'images',
+            'primaryImage',
+            'variants.inventories',
+            'directInventories',
+            'pricingTiers',
+            'packageAllocations',
+            'shippingPackageProfiles',
+            'shippingCountryRates',
+        ]);
 
         $user = $request->user() ?: auth('sanctum')->user();
         $isAdmin = (bool) ($user && $user->isAdmin());
         if ($isAdmin) {
-            $query->with('offerSheet');
+            $query->with(['offerSheet', 'supplier']);
         }
 
         // Status filter (defaults to 'published' for public storefront; non-admins can ONLY view published & non-hidden products with a valid customer price)
@@ -487,7 +498,8 @@ class ProductController extends ApiController
             }
         }
 
-        $isAll = $request->boolean('all') || $request->input('per_page') === 'all' || (int) $request->input('per_page') === -1;
+        $perPageParam = strtolower(trim((string) $request->input('per_page', '')));
+        $isAll = $request->boolean('all') || $perPageParam === 'all' || (int) $request->input('per_page') === -1;
         if ($isAll) {
             $products = $query->get();
         } else {
@@ -530,6 +542,8 @@ class ProductController extends ApiController
                     'last_page' => $products->lastPage(),
                     'path' => $products->path(),
                     'per_page' => $products->perPage(),
+                    'is_all' => false,
+                    'truncated' => false,
                     'to' => $products->lastItem(),
                     'total' => $products->total(),
                     'has_previous' => $products->currentPage() > 1,
@@ -541,7 +555,9 @@ class ProductController extends ApiController
                     'from' => count($products) > 0 ? 1 : null,
                     'last_page' => 1,
                     'path' => $request->url(),
-                    'per_page' => count($products),
+                    'per_page' => 'all',
+                    'is_all' => true,
+                    'truncated' => false,
                     'to' => count($products) > 0 ? count($products) : null,
                     'total' => count($products),
                     'has_previous' => false,

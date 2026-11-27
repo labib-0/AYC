@@ -1486,7 +1486,7 @@ export function generateProformaInvoiceDoc(
 
   y += 28;
 
-  // Detect shipping inclusion: Door-to-Door included vs FOB — Discuss Directly / historical excluded
+  // Detect shipping inclusion: Door-to-Door included vs FOB / historical excluded
   const isFobMode = (order as any).shipping_delivery_mode === "fob";
   const isShippingIncluded =
     Boolean((order as any).shipping_included_in_payable) ||
@@ -1667,7 +1667,7 @@ export function generateProformaInvoiceDoc(
         ? "Door-to-Door (Aramex / UPS)"
         : "Door-to-Door weight-based air freight")
     : isFobMode
-    ? "FOB — Discuss Directly (Buyer arranges"
+    ? "FOB (International shipping"
     : "Arrangements and carrier booking to be";
   const shipPart2 = isShippingIncluded
     ? ((order as any).shipping_pricing_model === "per_piece_product"
@@ -1676,12 +1676,12 @@ export function generateProformaInvoiceDoc(
         ? `${Number((order as any).shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg at $${Number((order as any).shipping_rate_per_kg_usd).toFixed(2)}/kg included.`
         : "included in Proforma Invoice total.")
     : isFobMode
-    ? "freight; $0.00 AYC shipping fee)."
+    ? "arranged by buyer; $0.00 AYC shipping fee)."
     : "confirmed via WhatsApp or email.";
   const shipAlert = isShippingIncluded
     ? "Authoritative shipping charges are included in the payable total."
     : isFobMode
-    ? "Freight arranged separately by the buyer. Excluded from payable total."
+    ? "Excluded from payable total."
     : "Shipping charges are excluded from the merchandise total.";
 
   doc.setFontSize(8.2);

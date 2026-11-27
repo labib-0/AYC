@@ -418,7 +418,7 @@ class Product extends Model
             return $this->primaryImage->image_url;
         }
 
-        if ($this->relationLoaded('images') && $this->images->isNotEmpty()) {
+        if ($this->relationLoaded('images')) {
             $primary = $this->images->firstWhere('is_primary', true) ?? $this->images->first();
             return $primary?->image_url;
         }

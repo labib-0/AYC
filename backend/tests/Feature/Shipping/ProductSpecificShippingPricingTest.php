@@ -286,7 +286,7 @@ class ProductSpecificShippingPricingTest extends TestCase
             'shipping_fob_default_usd' => null,
         ]);
 
-        // Part A: New FOB order -> Always Discuss Directly ($0 shipping, excluded from payable total):
+        // Part A: New FOB order -> Buyer arranged ($0 shipping, excluded from payable total):
         // Merchandise = $400; Tax (10% of merchandise only) = $40; Shipping = $0.00; Total = $440.00
         $fobRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
@@ -322,7 +322,9 @@ class ProductSpecificShippingPricingTest extends TestCase
         $this->assertEquals(440.00, (float) $fobPiDoc['grandTotal']);
         $this->assertEquals(440.00, (float) $fobCiDoc['financials']['grand_total']);
         $fobPiHtml = View::make('pdf.proforma-invoice', ['doc' => $fobPiDoc])->render();
-        $this->assertStringContainsString('FOB — Discuss Directly', $fobPiHtml);
+        $this->assertStringContainsString('Shipping &amp; Delivery (FOB):', $fobPiHtml);
+        $this->assertStringContainsString('International shipping arranged by buyer.', $fobPiHtml);
+        $this->assertStringNotContainsString('FOB — Discuss Directly', $fobPiHtml);
         $this->assertStringContainsString('$0.00 (FOB)', $fobPiHtml);
 
         // Part B: Door-to-Door multi-product order -> country override + default, immutable snapshot, SHA-256 PDF parity

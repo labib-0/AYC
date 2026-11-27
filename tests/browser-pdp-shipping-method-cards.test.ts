@@ -326,12 +326,9 @@ async function run() {
     assert.ok(desktopMetrics.heightDiff <= 2, "Desktop cards must have equal heights");
     assert.ok(desktopMetrics.d2dText.includes("DOOR TO DOOR"));
     assert.ok(desktopMetrics.d2dText.includes("Delivered to your destination by Aramex or UPS."));
-    assert.ok(desktopMetrics.fobText.includes("FOB — DISCUSS DIRECTLY"));
-    assert.ok(
-      desktopMetrics.fobText.includes(
-        "International shipping is arranged by the buyer. Our export team can discuss the arrangements with you."
-      )
-    );
+    assert.ok(desktopMetrics.fobText.includes("FOB"));
+    assert.ok(!desktopMetrics.fobText.toLowerCase().includes("discuss directly"));
+    assert.ok(desktopMetrics.fobText.includes("International shipping arranged by buyer."));
     assert.equal(desktopMetrics.fobImgCount, 0, "FOB card must not contain courier logos");
     assert.ok(desktopMetrics.aramexLoaded, "Aramex SVG must load cleanly");
     assert.ok(desktopMetrics.upsLoaded, "UPS SVG must load cleanly");
@@ -364,7 +361,7 @@ async function run() {
     assert.equal(afterFobClick.d2dChecked, "false");
     assert.equal(afterFobClick.fobChecked, "true");
     assert.equal(afterFobClick.fobBg, "rgb(255, 255, 255)");
-    assert.equal(afterFobClick.shippingText, "Discuss Directly (Buyer Arranged)");
+    assert.equal(afterFobClick.shippingText, "Buyer Arranged");
     assert.equal(afterFobClick.total, "$40.00");
 
     // 3. Keyboard navigation: ArrowLeft switches back to Door-to-Door and moves focus
@@ -436,7 +433,7 @@ async function run() {
     await page.setViewport({ width: 1280, height: 900 });
     await page.goto(`${BASE_URL}/products/test-door-only-tee`, { waitUntil: "networkidle2" });
     await page.waitForSelector('[data-testid="pdp-shipping-mode-door-to-door"]');
-    assert.ok(await page.$('[data-testid="pdp-shipping-mode-fob"]'), "FOB — Discuss Directly must always render");
+    assert.ok(await page.$('[data-testid="pdp-shipping-mode-fob"]'), "FOB card must always render");
     assert.equal(
       await page.$eval('[data-testid="pdp-shipping-rate-per-piece"]', (el) => el.textContent?.trim()),
       "$0.00032"
@@ -452,7 +449,7 @@ async function run() {
     assert.equal(d2dDisabledState.ariaDisabled, "true");
     assert.equal(
       await page.$eval('[data-testid="pdp-shipping-rate-per-piece"]', (el) => el.textContent?.trim()),
-      "Discuss Directly (Buyer Arranged)"
+      "Buyer Arranged"
     );
     assert.equal(
       await page.$eval('[data-testid="pdp-estimated-fob-total"]', (el) => el.textContent?.trim()),

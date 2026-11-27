@@ -215,14 +215,14 @@ class OfferSheetService
             'paymentTerms' => $order->payment_method === 'card' ? 'Prepaid Full in Advance' : ($docDefaults['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)'),
             'shippingTerms' => match ($deliveryMode) {
                 'door_to_door' => $isPerPieceDoor ? 'Door-to-Door (Aramex / UPS)' : 'Door-to-Door Weight-Based Air Freight',
-                'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
+                'fob' => 'FOB (International shipping arranged by buyer.)',
                 default => ($docDefaults['shipping_terms'] ?? 'Discuss Directly — Shipping Arranged Separately'),
             },
             'incoterm' => $deliveryMode === 'fob' ? 'FOB' : ($docDefaults['incoterm'] ?? 'DAP'),
             'notes' => $deliveryMode === 'door_to_door'
                 ? 'Commercial Order Offer Sheet with Door-to-Door shipping included.'
                 : ($deliveryMode === 'fob'
-                    ? 'Commercial Order Offer Sheet — FOB — Discuss Directly. International freight is arranged separately by the buyer.'
+                    ? 'Commercial Order Offer Sheet — FOB. International shipping arranged by buyer.'
                     : ($docDefaults['offer_sheet_notes'] ?? 'Commercial Offer only — Not an invoice. Shipping arranged separately.')),
             'bankDetails' => DocumentHelper::getBankDetails(),
             'bank_details' => DocumentHelper::getBankDetails(),

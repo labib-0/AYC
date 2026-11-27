@@ -31,11 +31,16 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     assert.ok(manualIdx === -1, "Legacy Discuss Directly card id must NOT remain alongside FOB");
   });
 
-  it("3. DOOR TO DOOR and FOB — DISCUSS DIRECTLY are shown cleanly with no third card", () => {
+  it("3. DOOR TO DOOR and FOB are shown cleanly with no third card", () => {
+    assert.ok(
+      !checkoutModalContent.includes("FOB — DISCUSS DIRECTLY") &&
+        !checkoutModalContent.includes("FOB — Discuss Directly"),
+      "Customer-facing CheckoutModal must NOT display Discuss Directly alongside FOB"
+    );
     assert.match(
       checkoutModalContent,
-      /FOB — DISCUSS DIRECTLY/,
-      "Card title must display FOB — DISCUSS DIRECTLY"
+      />\s*FOB\s*</,
+      "Card title must display exactly FOB"
     );
     assert.match(
       checkoutModalContent,
@@ -99,18 +104,18 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
   it("7. Delivery mode titles and Door-to-Door vs $0 FOB fee submission are preserved", () => {
     assert.match(
       checkoutModalContent,
-      /shippingMethodTitle\s*=\s*"FOB — DISCUSS DIRECTLY";/,
-      "shippingMethodTitle for FOB mode must reflect FOB — DISCUSS DIRECTLY"
+      /shippingMethodTitle\s*=\s*"FOB";/,
+      "shippingMethodTitle for FOB mode must be FOB"
     );
     assert.match(
       checkoutModalContent,
-      /carrierTitle\s*=\s*"Buyer Arranged International Freight \(FOB — Discuss Directly\)";/,
-      "carrierTitle for FOB mode must reflect Buyer Arranged International Freight"
+      /carrierTitle\s*=\s*"Buyer Arranged International Freight \(FOB\)";/,
+      "carrierTitle for FOB mode must reflect Buyer Arranged International Freight (FOB)"
     );
     assert.match(
       checkoutModalContent,
       /const\s+selectedCharge\s*=\s*shippingMode\s*===\s*"door_to_door"\s*\?\s*doorToDoorShippingCost\s*:\s*0;/,
-      "Checkout must submit Door-to-Door charge for Door-to-Door and 0 for FOB — Discuss Directly"
+      "Checkout must submit Door-to-Door charge for Door-to-Door and 0 for FOB"
     );
   });
 
@@ -132,16 +137,16 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("9. FOB — DISCUSS DIRECTLY presents buyer-arranged international shipping without FOB per-piece rate calculation", () => {
+  it("9. FOB presents buyer-arranged international shipping without FOB per-piece rate calculation", () => {
     assert.match(
       checkoutModalContent,
-      /International shipping is arranged by the buyer\. Contact our export team to discuss shipping arrangements\./,
+      /International shipping arranged by buyer\./,
       "FOB card must explain buyer-arranged international shipping"
     );
     assert.match(
       checkoutModalContent,
-      /FOB — Discuss Directly\. International shipping is arranged separately by the buyer\./,
-      "Order notes must reflect FOB — Discuss Directly"
+      /FOB — International shipping arranged by buyer\./,
+      "Order notes must reflect FOB"
     );
   });
 

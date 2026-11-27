@@ -426,7 +426,7 @@ class OrderCalculationService
                     'carrier' => $carrierName,
                     'per_piece_lines' => $shippingCalc['line_items'] ?? [],
                     'notes' => $deliveryMode === ProductShippingPricingService::MODE_FOB
-                        ? ($shippingSnapshotReq['notes'] ?? 'FOB — Discuss Directly. International shipping is arranged separately by the buyer.')
+                        ? ($shippingSnapshotReq['notes'] ?? 'FOB — International shipping arranged by buyer.')
                         : ($shippingSnapshotReq['notes'] ?? null),
                 ]
             );

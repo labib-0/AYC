@@ -55,7 +55,9 @@ export interface PaginatedProductsResult {
   meta: {
     current_page: number;
     last_page: number;
-    per_page: number;
+    per_page: number | "all";
+    is_all?: boolean;
+    truncated?: boolean;
     total: number;
     from: number | null;
     to: number | null;
@@ -930,10 +932,14 @@ export class ProductService {
     params: ProductQueryParams,
     _signal?: AbortSignal
   ): Promise<PaginatedProductsResult> {
-    const defaultMeta = {
-      current_page: params.page ?? 1,
+    const requestedAll =
+      params.all === true || String(params.per_page ?? "").toLowerCase() === "all";
+    const defaultMeta: PaginatedProductsResult["meta"] = {
+      current_page: requestedAll ? 1 : (params.page ?? 1),
       last_page: 1,
-      per_page: Number(params.per_page ?? 24),
+      per_page: requestedAll ? "all" : Number(params.per_page ?? 24),
+      is_all: requestedAll,
+      truncated: false,
       total: 0,
       from: null,
       to: null,
@@ -949,6 +955,10 @@ export class ProductService {
         const rawData = res?.data;
         const rawMeta = res?.meta;
         const items = Array.isArray(rawData) ? rawData : (Array.isArray(res) ? res : []);
+        const metaIsAll =
+          Boolean(rawMeta?.is_all) ||
+          String(rawMeta?.per_page ?? "").toLowerCase() === "all" ||
+          requestedAll;
 
         return {
           data: items.map(normalizeToB2BProduct),
@@ -956,7 +966,11 @@ export class ProductService {
             ? {
                 current_page: Number(rawMeta.current_page ?? defaultMeta.current_page),
                 last_page: Number(rawMeta.last_page ?? 1),
-                per_page: Number(rawMeta.per_page ?? defaultMeta.per_page),
+                per_page: metaIsAll
+                  ? "all"
+                  : Number(rawMeta.per_page ?? (typeof defaultMeta.per_page === "number" ? defaultMeta.per_page : 10)),
+                is_all: metaIsAll,
+                truncated: Boolean(rawMeta.truncated),
                 total: Number(rawMeta.total ?? items.length),
                 from: rawMeta.from != null ? Number(rawMeta.from) : null,
                 to: rawMeta.to != null ? Number(rawMeta.to) : null,
@@ -1005,8 +1019,28 @@ export class ProductService {
 
     const all = mockStore.getProducts();
     const filtered = this.filterLocalProducts(all, params);
+    if (requestedAll) {
+      return {
+        data: filtered,
+        meta: {
+          current_page: 1,
+          last_page: 1,
+          per_page: "all",
+          is_all: true,
+          truncated: false,
+          total: filtered.length,
+          from: filtered.length > 0 ? 1 : null,
+          to: filtered.length > 0 ? filtered.length : null,
+          has_previous: false,
+          prev_page: null,
+          has_more: false,
+          next_page: null,
+        },
+      };
+    }
+
     const page = params.page ?? 1;
-    const perPage = Number(params.per_page ?? 10);
+    const perPage = Math.max(1, Number(params.per_page ?? 10) || 10);
     const start = (page - 1) * perPage;
     const sliced = filtered.slice(start, start + perPage);
     const lastPage = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -1017,6 +1051,8 @@ export class ProductService {
         current_page: page,
         last_page: lastPage,
         per_page: perPage,
+        is_all: false,
+        truncated: false,
         total: filtered.length,
         from: filtered.length > 0 ? start + 1 : null,
         to: filtered.length > 0 ? Math.min(start + perPage, filtered.length) : null,

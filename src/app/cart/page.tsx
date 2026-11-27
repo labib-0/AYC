@@ -563,7 +563,7 @@ export default function CartPage() {
                                   <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[10.5px]">
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary/70 border border-border/70 font-mono text-foreground/85">
                                       {itemMethod === "fob"
-                                        ? "FOB — Discuss Directly"
+                                        ? "FOB"
                                         : itemMethod === "door_to_door"
                                         ? "Door to Door"
                                         : "Shipping Unset"}
@@ -699,7 +699,7 @@ export default function CartPage() {
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        FOB — DISCUSS
+                        FOB
                       </button>
                     </div>
                   </div>
@@ -750,12 +750,12 @@ export default function CartPage() {
                       <span>
                         {preferredMode === "door_to_door"
                           ? "Door-to-Door Shipping"
-                          : "FOB — Discuss Directly"}
+                          : "FOB"}
                         {preferredCountryCode ? ` (${preferredCountryCode})` : ""}
                       </span>
                       <span className="block text-[10px] text-muted-foreground/80">
                         {preferredMode === "fob"
-                          ? "Freight arranged separately by buyer"
+                          ? "International shipping arranged by buyer."
                           : "Per-product Door-to-Door USD/piece rate"}
                       </span>
                     </div>
@@ -777,7 +777,7 @@ export default function CartPage() {
                         <strong className="text-foreground">
                           {selectedShippingEstimate.missingProducts.map((m) => m.productName).join(", ")}
                         </strong>
-                        . Choose FOB — Discuss Directly at Checkout.
+                        . Choose FOB at Checkout.
                       </div>
                     )}
 

@@ -56,7 +56,7 @@ function run() {
   // 3. Per-piece breakdown exact labels & thin divider above Estimated Unit Price
   assert.ok(estJsx.includes("Product Price / Piece"));
   assert.ok(estJsx.includes("Door-to-Door Charge / Piece"));
-  assert.ok(estJsx.includes("Discuss Directly (Buyer Arranged)"));
+  assert.ok(estJsx.includes("Buyer Arranged"));
   assert.ok(estJsx.includes("Estimated Unit Price"));
   assert.ok(estJsx.includes("border-t border-border/50"));
   assert.ok(estJsx.includes('data-testid="pdp-estimated-price-per-piece"'));
@@ -85,7 +85,7 @@ function run() {
   assert.ok(estJsx.includes('"pdp-estimated-total-with-shipping"'));
   assert.ok(estJsx.includes('"pdp-estimated-fob-total"'));
   assert.ok(estJsx.includes("Product subtotal + Door-to-Door shipping"));
-  assert.ok(estJsx.includes("Freight arranged separately by the buyer."));
+  assert.ok(estJsx.includes("International shipping arranged by buyer."));
   assert.ok(estJsx.includes('"pdp-estimated-total-caption"'));
   assert.ok(estJsx.includes("text-xl sm:text-2xl font-black font-mono text-primary"));
   // Standalone old ambiguous labels must be removed
@@ -100,13 +100,14 @@ function run() {
       estSrc.includes("Math.round((merchandiseSubtotal + shippingTotal) * 100) / 100")
   );
 
-  // 5. Two-option shipping selector (DOOR TO DOOR | FOB — DISCUSS DIRECTLY) + Country Selector
+  // 5. Two-option shipping selector (DOOR TO DOOR | FOB) + Country Selector
   assert.ok(!estSrc.includes("International Shipping & Landed Cost Estimator"));
   assert.ok(estJsx.includes('role="radiogroup"'));
   assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-door-to-door"'));
   assert.ok(estJsx.includes('data-testid="pdp-shipping-mode-fob"'));
   assert.ok(estJsx.includes("DOOR TO DOOR"));
-  assert.ok(estJsx.includes("FOB — DISCUSS DIRECTLY"));
+  assert.ok(estJsx.includes('title="FOB"'));
+  assert.ok(!estJsx.toLowerCase().includes("discuss directly"));
   assert.ok(!pdpSrc.includes("ProductSelectedLogisticsRow"));
   assert.ok(pdpSrc.includes("<ProductShippingEstimator"));
 
@@ -120,18 +121,19 @@ function run() {
   // Backwards-compatible wrapper delegates to shared packaging helper
   assert.ok(logisticsSrc.includes("calculateProductPackagingSummary"));
 
-  // 6. Checkout 2-option shipping preservation (DOOR TO DOOR vs FOB — DISCUSS DIRECTLY)
+  // 6. Checkout 2-option shipping preservation (DOOR TO DOOR vs FOB)
   assert.ok(
     checkoutModalSrc.includes("DOOR TO DOOR"),
     "CheckoutModal must keep DOOR TO DOOR shipping option"
   );
   assert.ok(
     checkoutModalSrc.includes('id="shipping-option-fob"'),
-    "CheckoutModal must display FOB — DISCUSS DIRECTLY as the second shipping option"
+    "CheckoutModal must display FOB as the second shipping option"
   );
   assert.ok(
-    checkoutModalSrc.includes("FOB — DISCUSS DIRECTLY"),
-    "CheckoutModal must display FOB — DISCUSS DIRECTLY"
+    !checkoutModalSrc.includes("FOB — DISCUSS DIRECTLY") &&
+      !checkoutModalSrc.includes("FOB — Discuss Directly"),
+    "CheckoutModal must NOT display Discuss Directly alongside FOB"
   );
   assert.ok(
     !checkoutModalSrc.includes('id="shipping-option-manual"'),

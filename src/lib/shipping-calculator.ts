@@ -906,7 +906,7 @@ export function resolveProductPerPieceShippingRate(
       countryCode,
       rateUsd: null,
       source: "unavailable",
-      error: "Please select DOOR TO DOOR or FOB — DISCUSS DIRECTLY shipping.",
+      error: "Please select DOOR TO DOOR or FOB shipping.",
     };
   }
 
@@ -928,7 +928,7 @@ export function resolveProductPerPieceShippingRate(
       countryCode,
       rateUsd: null,
       source: "unavailable",
-      error: "Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team.",
+      error: "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer).",
     };
   }
 
@@ -978,7 +978,7 @@ export function resolveProductPerPieceShippingRate(
     countryCode,
     rateUsd: null,
     source: "unavailable",
-    error: "Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team.",
+    error: "Door-to-Door delivery is not currently available for this product. Choose FOB (international shipping arranged by buyer).",
   };
 }
 
@@ -1005,7 +1005,7 @@ export function calculatePerPieceOrderShipping(
   const countryCode = normalizeShippingCountryCode(rawCountryCode);
   const methodLabel =
     method === "fob"
-      ? "FOB — DISCUSS DIRECTLY"
+      ? "FOB"
       : method === "door_to_door"
       ? "DOOR TO DOOR"
       : "Unselected";
@@ -1055,7 +1055,7 @@ export function calculatePerPieceOrderShipping(
           countryCode,
           rateUsd: null,
           source: "unavailable" as const,
-          error: "Please select DOOR TO DOOR or FOB — DISCUSS DIRECTLY shipping.",
+          error: "Please select DOOR TO DOOR or FOB shipping.",
         };
 
     if (!resolved.available || resolved.rateUsd === null || !method) {
@@ -1156,12 +1156,12 @@ export function calculatePerPieceOrderShipping(
 
   let errorMessage: string | null = null;
   if (!method) {
-    errorMessage = "Please select a shipping method (DOOR TO DOOR or FOB — DISCUSS DIRECTLY).";
+    errorMessage = "Please select a shipping method (DOOR TO DOOR or FOB).";
   } else if (missingCountry) {
     errorMessage = "Please select a shipping destination country.";
   } else if (missingProducts.length > 0) {
     errorMessage =
-      "Door-to-Door delivery is not currently available for all items. Choose FOB to discuss shipping arrangements with our export team.";
+      "Door-to-Door delivery is not currently available for all items. Choose FOB (international shipping arranged by buyer).";
   }
 
   return {

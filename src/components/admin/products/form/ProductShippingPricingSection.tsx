@@ -218,7 +218,7 @@ export default function ProductShippingPricingSection({
           </h2>
           <p className="text-[11px] text-muted-foreground mt-0.5">
             Optional per-piece rates for Aramex / UPS Door-to-Door delivery (supports small decimals e.g.{" "}
-            <code className="font-mono">0.00032</code>). FOB — Discuss Directly is always available to buyers without shipping rate configuration.
+            <code className="font-mono">0.00032</code>). FOB is always available to buyers without shipping rate configuration.
           </p>
         </div>
 

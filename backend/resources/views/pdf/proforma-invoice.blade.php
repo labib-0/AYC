@@ -545,8 +545,8 @@
                         @endif
                         <span class="shipping-alert">Shipping charge is included in the total payable.</span>
                     @elseif($piDeliveryMode === 'fob')
-                        <strong class="shipping-lead">Shipping &amp; Delivery (FOB — Discuss Directly):</strong>
-                        International shipping is arranged by the buyer. Contact our export team to discuss shipping arrangements. Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
+                        <strong class="shipping-lead">Shipping &amp; Delivery (FOB):</strong>
+                        International shipping arranged by buyer. Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
                     @else
                         <strong class="shipping-lead">Shipping &amp; Delivery:</strong> Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
                     @endif
@@ -582,7 +582,7 @@
                             @elseif($piDeliveryMode === 'door_to_door' && $piWeightKg !== null && $piRatePerKg !== null)
                                 <td class="totals-line" style="color: #475569; width: 57%;">Shipping Charge ({{ rtrim(rtrim(number_format((float)$piWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$piRatePerKg, 2) }}/kg):</td>
                             @elseif($piDeliveryMode === 'fob')
-                                <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping (FOB — Discuss Directly):</td>
+                                <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping (FOB):</td>
                             @else
                                 <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping Charge:</td>
                             @endif

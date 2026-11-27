@@ -15,6 +15,7 @@ export interface AdminPaginationProps {
   pageSizeOptions?: readonly (AdminPageSize | number)[];
   itemName?: string; // e.g. "products", "orders", "categories"
   showPageSizeSelector?: boolean;
+  allSummaryFormat?: "all-label" | "range";
   className?: string;
   idPrefix?: string;
 }
@@ -22,7 +23,7 @@ export interface AdminPaginationProps {
 /**
  * AYC Admin — Global Standard Pagination Component
  * Renders:
- * 1. Accurate record count range ("Showing 1–5 of 104 products" or "Showing all 101 products")
+ * 1. Accurate record count range ("Showing 1–5 of 104 products", "Showing 1–169 of 169 products", or "Showing all 101 products")
  * 2. Standard page-size selector (5 default, 10, 20, 50, All — or custom pageSizeOptions)
  * 3. Previous/Next navigation and ellipsis-aware page buttons (hidden when All is selected)
  */
@@ -36,6 +37,7 @@ export default function AdminPagination({
   pageSizeOptions,
   itemName = "records",
   showPageSizeSelector = true,
+  allSummaryFormat = "all-label",
   className = "",
   idPrefix = "admin-pagination",
 }: AdminPaginationProps) {
@@ -86,7 +88,7 @@ export default function AdminPagination({
       >
         {totalItems <= 0 ? (
           <span>Showing <span className="font-bold text-foreground">0</span> of <span className="font-bold text-foreground">0</span> {itemName}</span>
-        ) : isAll ? (
+        ) : isAll && allSummaryFormat === "all-label" ? (
           <span>
             Showing all <span className="font-bold text-foreground">{totalItems.toLocaleString()}</span> {itemName}
           </span>

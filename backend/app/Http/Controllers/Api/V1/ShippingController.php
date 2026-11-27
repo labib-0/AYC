@@ -417,7 +417,7 @@ class ShippingController extends Controller
             }
             $quotes[] = [
                 'delivery_mode' => $mKey,
-                'label' => $mData['label'] ?? ($mKey === 'fob' ? 'FOB — DISCUSS DIRECTLY' : 'DOOR TO DOOR'),
+                'label' => $mData['label'] ?? ($mKey === 'fob' ? 'FOB' : 'DOOR TO DOOR'),
                 'carrier' => $this->productShippingPricing->defaultCarrierLabel($mKey),
                 'mode' => $mKey === 'fob' ? 'fob_discuss_directly' : 'per_piece',
                 'amount' => $mData['shipping_cost'],

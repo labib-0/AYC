@@ -474,7 +474,7 @@ class Order extends Model
             'door_to_door' => $isPerPieceModel
                 ? 'AYAAN CLOTHING Door-to-Door (Aramex / UPS)'
                 : 'AYAAN CLOTHING Door-to-Door Air Freight',
-            'fob' => 'Buyer Arranged International Freight (FOB — Discuss Directly)',
+            'fob' => 'Buyer Arranged International Freight (FOB)',
             'discuss_directly' => 'AYAAN CLOTHING Export Desk',
             default => 'Aramex',
         });
@@ -482,7 +482,7 @@ class Order extends Model
             ? ($this->shipping_method ?: 'Akij LCL Ocean Container Freight') 
             : ($this->shipping_method ?: match ($deliveryMode) {
                 'door_to_door' => 'DOOR TO DOOR',
-                'fob' => 'FOB — DISCUSS DIRECTLY',
+                'fob' => 'FOB',
                 'discuss_directly' => 'DISCUSS DIRECTLY',
                 default => 'Aramex Priority Parcel Express',
             });
