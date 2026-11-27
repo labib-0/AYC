@@ -1,6 +1,6 @@
 import { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { getProductBySlugOrId } from "@/lib/services/products";
+import { getBrandProducts, getProductBySlugOrId } from "@/lib/services/products";
 import ProductDetailView from "./ProductDetailView";
 import {
   generateProductMetadata,
@@ -73,6 +73,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
     redirect(`/products/${product.slug}`);
   }
 
+  let initialBrandProducts: Awaited<ReturnType<typeof getBrandProducts>> = [];
+  if (product && product.brand) {
+    try {
+      initialBrandProducts = await getBrandProducts(product, 8);
+    } catch {
+      initialBrandProducts = [];
+    }
+  }
+
   const jsonLdProduct = product ? generateProductJsonLd(product) : null;
   const breadcrumbs = product ? buildProductBreadcrumbs(product) : [];
   const jsonLdBreadcrumb =
@@ -83,16 +92,24 @@ export default async function ProductPage({ params }: ProductPageProps) {
       {jsonLdProduct && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdProduct) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLdProduct).replace(/</g, "\\u003c"),
+          }}
         />
       )}
       {jsonLdBreadcrumb && (
         <script
           type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdBreadcrumb) }}
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLdBreadcrumb).replace(/</g, "\\u003c"),
+          }}
         />
       )}
-      <ProductDetailView initialProduct={product} slug={product?.slug || slug} />
+      <ProductDetailView
+        initialProduct={product}
+        initialBrandProducts={initialBrandProducts}
+        slug={product?.slug || slug}
+      />
     </>
   );
 }

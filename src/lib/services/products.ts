@@ -386,26 +386,77 @@ export async function getRelatedProducts(
  */
 export async function getBrandProducts(
   product: B2BProductInput,
-  limit: number = 4
+  limit: number = 8
 ): Promise<B2BProductInput[]> {
   if (!product || !product.brand) return [];
 
+  const normalizedBrandName = String(product.brand).trim().toLowerCase();
+  const normalizedBrandId = product.brand_id ? String(product.brand_id).trim() : "";
+
   try {
-    const items = await productService.getProducts({
+    const queryParams: Record<string, string | number | boolean | undefined> = {
       brand: product.brand,
       status: "published",
-      per_page: limit + 5,
+      per_page: limit + 6,
       exclude: product.id ? String(product.id) : undefined,
-    });
+    };
+    if (normalizedBrandId && product.brand.includes(",")) {
+      queryParams.brand = normalizedBrandId;
+    }
 
-    const valid = (items || []).filter(
-      (p: B2BProductInput) =>
+    const res = await apiClient.get<B2BProductInput[] | { data?: B2BProductInput[] }>("/products", {
+      params: queryParams,
+    });
+    const rawItems = Array.isArray(res) ? res : res?.data;
+    if (!Array.isArray(rawItems)) return [];
+
+    const items = rawItems.map(normalizeToB2BProduct);
+    const seenIds = new Set<string>();
+
+    const valid = items.filter((p: B2BProductInput) => {
+      const candidateId = String(p.id ?? "").trim();
+      if (!candidateId || seenIds.has(candidateId)) return false;
+
+      const isEligibleListing =
         String(p.id) !== String(product.id) &&
         p.slug !== product.slug &&
         (p.status === "published" || !p.status) &&
         !p.isHiddenFromStorefront &&
-        !(p as any).is_hidden_from_storefront
-    );
+        !(p as { is_hidden_from_storefront?: boolean }).is_hidden_from_storefront;
+
+      if (!isEligibleListing) return false;
+
+      const pBrandId = p.brand_id ? String(p.brand_id).trim() : "";
+      const pBrandName = String(p.brand || "").trim().toLowerCase();
+      const matchesBrand =
+        normalizedBrandId && pBrandId
+          ? pBrandId === normalizedBrandId
+          : pBrandName === normalizedBrandName;
+
+      const priceFields = p as B2BProductInput & {
+        effectiveCustomerUnitPrice?: number | null;
+        moqUnitPrice?: number | null;
+      };
+      const firstTier = Array.isArray(p.pricingTiers)
+        ? (p.pricingTiers[0] as { unit_price?: number; unitPrice?: number } | undefined)
+        : undefined;
+      const resolvedPrice = Number(
+        priceFields.effectiveCustomerUnitPrice ??
+          priceFields.moqUnitPrice ??
+          p.wholesalePrice ??
+          p.price ??
+          firstTier?.unit_price ??
+          firstTier?.unitPrice ??
+          0
+      );
+      const hasPrice =
+        p.has_valid_price !== false && Number.isFinite(resolvedPrice) && resolvedPrice > 0;
+
+      if (!matchesBrand || !hasPrice) return false;
+
+      seenIds.add(candidateId);
+      return true;
+    });
 
     return valid.slice(0, limit);
   } catch (err) {

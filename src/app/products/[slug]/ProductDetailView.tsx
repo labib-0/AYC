@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Heart, Link2, Share2 } from "lucide-react";
 import { useCart } from "@/lib/CartContext";
 import { useWishlist } from "@/lib/WishlistContext";
 import { useSiteSettings } from "@/lib/SiteSettingsContext";
@@ -13,6 +12,7 @@ import {
   normalizeToB2BProduct,
   toStorefrontProduct,
 } from "@/services/product.service";
+import { getBrandProducts } from "@/lib/services/products";
 import { formatPrice } from "@/lib/formatters";
 import {
   calculateApplicableUnitPrice,
@@ -25,12 +25,13 @@ import {
 import { getProductWhatsAppUrl } from "@/config/business-profile";
 import { getCanonicalProductUrl } from "@/lib/seo/product";
 import { copyTextToClipboard } from "@/lib/clipboard";
-import { renderFormattedProductDescription } from "@/lib/product-description";
 import { DEFAULT_PACKAGE_ASSORTMENT_MESSAGE } from "@/lib/mock-data/mock-products";
 import { deduplicateMediaUrls, resolveProductThumbnail } from "@/lib/media";
 import { trackMetaViewContent } from "@/lib/analytics/meta-pixel";
 import ProductBreadcrumbs from "@/components/product/ProductBreadcrumbs";
 import ProductReferenceGallery from "@/components/product/ProductReferenceGallery";
+import ProductDescriptionSection from "@/components/product/ProductDescriptionSection";
+import BrandProductsCarousel from "@/components/product/BrandProductsCarousel";
 import ProductShippingEstimator, {
   ProductShippingEstimatorSelection,
 } from "@/components/product/ProductShippingEstimator";
@@ -41,6 +42,7 @@ import "./pdp-reference.css";
 
 interface ProductDetailViewProps {
   initialProduct?: B2BProductInput | null;
+  initialBrandProducts?: B2BProductInput[];
   slug: string;
 }
 
@@ -83,8 +85,15 @@ function formatDeliveryEstimate(raw?: string | null): string {
   });
 }
 
-export default function ProductDetailView({ initialProduct, slug }: ProductDetailViewProps) {
+export default function ProductDetailView({
+  initialProduct,
+  initialBrandProducts,
+  slug,
+}: ProductDetailViewProps) {
   const [product, setProduct] = useState<B2BProductInput | null>(initialProduct || null);
+  const [brandProducts, setBrandProducts] = useState<B2BProductInput[]>(
+    initialBrandProducts || []
+  );
   const [loading, setLoading] = useState<boolean>(!initialProduct);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -132,6 +141,43 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
     () => (product ? normalizeToB2BProduct(product) : null),
     [product]
   );
+
+  // Sync SSR brand products when provided, or fetch client-side if unavailable
+  const fetchedBrandForIdRef = useRef<string | null>(
+    initialProduct && initialBrandProducts !== undefined
+      ? String(initialProduct.id)
+      : null
+  );
+
+  useEffect(() => {
+    if (!b2bProduct || !b2bProduct.brand) {
+      setBrandProducts([]);
+      return;
+    }
+
+    const currentId = String(b2bProduct.id);
+    if (fetchedBrandForIdRef.current === currentId) {
+      return;
+    }
+
+    let cancelled = false;
+    getBrandProducts(b2bProduct, 8)
+      .then((items) => {
+        if (!cancelled) {
+          fetchedBrandForIdRef.current = currentId;
+          setBrandProducts(items);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setBrandProducts([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [b2bProduct]);
 
   const tiers = useMemo(
     () => (b2bProduct ? resolveStorefrontPricingTiers(b2bProduct) : null),
@@ -839,8 +885,6 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
 
   // Identity & product specification labels from genuine backend data
   const designType = b2bProduct.designType === "MASTER COPY" ? "MASTER COPY" : "ORIGINAL";
-  const designTypeHuman =
-    designType === "MASTER COPY" ? "Master copy export stock" : "Original branded stock";
   const leftNoteText =
     designType === "MASTER COPY"
       ? "Master copy export stock · Photos shown are from this product listing"
@@ -849,34 +893,48 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
   const sizeList =
     Array.isArray(b2bProduct.sizes) && b2bProduct.sizes.length > 0
       ? b2bProduct.sizes.filter(Boolean).join(", ")
-      : "";
+      : matrixData && matrixData.sizes.length > 0
+        ? matrixData.sizes.join(", ")
+        : "";
   const colourList =
     Array.isArray(b2bProduct.colors) && b2bProduct.colors.length > 0
       ? b2bProduct.colors.filter(Boolean).join(", ")
-      : "";
+      : matrixData && matrixData.colors.length > 0
+        ? matrixData.colors.join(", ")
+        : "";
 
   const sizeDetailLabel =
     b2bProduct.sizeDescription?.trim() ||
     b2bProduct.size_description?.trim() ||
     sizeList ||
-    "See product images";
+    "";
   const colourDetailLabel =
     b2bProduct.colourDescription?.trim() ||
     b2bProduct.colour_description?.trim() ||
     b2bProduct.colorName?.trim() ||
     b2bProduct.color?.trim() ||
     colourList ||
-    "Assorted colours";
+    "";
+  const stockDetailLabel = isPreorder
+    ? `Pre-order (Min ${effectiveMinQty.toLocaleString("en-US")} pcs)`
+    : `${availableInventory.toLocaleString("en-US")} pcs`;
   const assortmentShort =
     colourList && sizeList
       ? "Mixed colours and sizes"
       : "Wholesale assorted pack";
-  const stockDetailLabel = isPreorder
-    ? `Pre-order (Min ${effectiveMinQty.toLocaleString("en-US")} pcs)`
-    : `${availableInventory.toLocaleString("en-US")} pcs`;
   const assortmentDetailLabel = hasPackageAssortmentMatrix
     ? `${matrixData!.colors.length} colours · ${matrixData!.sizes.length} sizes (${matrixData!.grandTotal.toLocaleString("en-US")} pcs matrix)`
     : "All listed sizes and colours, subject to stock mix";
+
+  const rawFullStockQty = Number(
+    (tiers as { fullStockQuantity?: number | null } | null)?.fullStockQuantity ??
+      b2bProduct.fullStockQuantity ??
+      (b2bProduct as { full_stock_quantity?: number | null }).full_stock_quantity ??
+      availableInventory
+  );
+  const fullStockQtyDisplay = Number.isFinite(rawFullStockQty)
+    ? Math.max(0, Math.floor(rawFullStockQty))
+    : availableInventory;
 
   const moqSubtotal = Math.round(moqQty * standardUnitPrice * 1e8) / 1e8;
   const bulkSubtotal = Math.round(bulkQty * bulkUnitPrice * 1e8) / 1e8;
@@ -914,14 +972,39 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
         <ProductBreadcrumbs product={b2bProduct} variant="reference" />
 
         <div className="layout">
-          {/* Left Sticky Gallery Column */}
-          <ProductReferenceGallery
-            mediaItems={galleryMedia}
-            productName={b2bProduct.name}
-            product={b2bProduct}
-            brandLogo={b2bProduct.brandLogo}
-            leftNote={leftNoteText}
-          />
+          {/* Left Column: Sticky Gallery + Structured Product Description Directly Below */}
+          <div className="pdp-left-col">
+            <div className="pdp-gallery-track">
+              <ProductReferenceGallery
+                mediaItems={galleryMedia}
+                productName={b2bProduct.name}
+                product={b2bProduct}
+                brandLogo={b2bProduct.brandLogo}
+                leftNote={leftNoteText}
+              />
+            </div>
+
+            <ProductDescriptionSection
+              product={b2bProduct}
+              fullStockQuantity={fullStockQtyDisplay}
+              moqQuantity={rawMoq}
+              sizeDetailLabel={sizeDetailLabel}
+              colourDetailLabel={colourDetailLabel}
+              stockDetailLabel={stockDetailLabel}
+              assortmentDetailLabel={assortmentDetailLabel}
+              assortmentNote={
+                !hasPackageAssortmentMatrix || !isAssortmentVisible
+                  ? resolvedAssortmentMessage
+                  : null
+              }
+              wishlisted={wishlisted}
+              wishlistProcessing={isWishlistProcessing(String(b2bProduct.id))}
+              copiedLink={copiedLink}
+              onToggleWishlist={handleToggleWishlist}
+              onCopyLink={handleCopyLink}
+              onShare={handleShare}
+            />
+          </div>
 
           {/* Right Purchase Column */}
           <section className="order" aria-label="Product purchase options">
@@ -1330,106 +1413,27 @@ export default function ProductDetailView({ initialProduct, slug }: ProductDetai
               </div>
             </section>
 
-            {/* Section 10: Product Details Block */}
-            <section className="details" aria-labelledby="details-title">
-              <h2 id="details-title">Product details</h2>
-              <div className="detail-grid">
-                <div>
-                  Brand: <b>{b2bProduct.brand || "AYAAN CLOTHING"}</b>
-                </div>
-                <div>
-                  Condition: <b>{designTypeHuman}</b>
-                </div>
-                <div>
-                  Colours: <b>{colourDetailLabel}</b>
-                </div>
-                <div>
-                  Sizes: <b>{sizeDetailLabel}</b>
-                </div>
-                <div>
-                  Stock: <b>{stockDetailLabel}</b>
-                </div>
-                <div>
-                  Assortment: <b>{assortmentDetailLabel}</b>
-                </div>
-              </div>
-
-              {(!hasPackageAssortmentMatrix || !isAssortmentVisible) && (
-                <p style={{ marginTop: 10, marginBottom: 0, fontSize: 12, color: "var(--pdp-muted)", lineHeight: 1.5 }}>
-                  {resolvedAssortmentMessage}
-                </p>
-              )}
-
-              <div className="pdp-utility-row">
-                <button
-                  type="button"
-                  id="wishlist-toggle-button"
-                  className="pdp-utility-btn"
-                  disabled={isWishlistProcessing(String(b2bProduct.id))}
-                  onClick={handleToggleWishlist}
-                >
-                  <Heart size={13} fill={wishlisted ? "currentColor" : "none"} />
-                  {wishlisted ? "Saved to wishlist" : "Save to wishlist"}
-                </button>
-                <button
-                  type="button"
-                  id="copy-product-link-button"
-                  className="pdp-utility-btn"
-                  onClick={handleCopyLink}
-                >
-                  {copiedLink ? <Check size={13} /> : <Link2 size={13} />}
-                  {copiedLink ? "Link copied" : "Copy link"}
-                </button>
-                <button
-                  type="button"
-                  id="share-product-button"
-                  className="pdp-utility-btn"
-                  onClick={handleShare}
-                >
-                  <Share2 size={13} />
-                  Share
-                </button>
-              </div>
-            </section>
           </section>
         </div>
 
-        {/* Supplementary product assortment matrix / description rendered cleanly below main two-column layout */}
-        {((matrixData && hasPackageAssortmentMatrix && isAssortmentVisible) ||
-          b2bProduct.description) && (
+        {/* Supplementary product assortment matrix rendered cleanly below main two-column layout */}
+        {matrixData && hasPackageAssortmentMatrix && isAssortmentVisible && (
           <div className="pdp-below-sections">
-            {matrixData && hasPackageAssortmentMatrix && isAssortmentVisible && (
-              <PackageAssortmentMatrix
-                matrixData={matrixData}
-                title={`Package Assortment (${matrixData.grandTotal.toLocaleString("en-US")} PCS TOTAL)`}
-              />
-            )}
-
-            {b2bProduct.description && (
-              <div className="totalbox" style={{ marginTop: 0 }}>
-                <div className="section-head" style={{ marginBottom: 8 }}>
-                  <h2 style={{ fontSize: 14, fontWeight: 700, margin: 0 }}>
-                    Product overview & specifications
-                  </h2>
-                  {b2bProduct.material && (
-                    <span style={{ fontSize: 12, color: "var(--pdp-muted)" }}>
-                      Material: <b style={{ color: "var(--pdp-ink)" }}>{b2bProduct.material}</b>
-                    </span>
-                  )}
-                </div>
-                <div
-                  style={{
-                    fontSize: 13,
-                    lineHeight: 1.65,
-                    color: "#4d5d55",
-                    whiteSpace: "pre-wrap",
-                  }}
-                >
-                  {renderFormattedProductDescription(b2bProduct.description)}
-                </div>
-              </div>
-            )}
+            <PackageAssortmentMatrix
+              matrixData={matrixData}
+              title={`Package Assortment (${matrixData.grandTotal.toLocaleString("en-US")} PCS TOTAL)`}
+            />
           </div>
+        )}
+
+        {/* Horizontally Swipeable "More from [Brand Name]" Product Carousel */}
+        {brandProducts.length > 0 && (
+          <BrandProductsCarousel
+            brandName={b2bProduct.brand}
+            products={brandProducts}
+            currentProductId={b2bProduct.id}
+            currentProductSlug={b2bProduct.slug}
+          />
         )}
       </main>
 

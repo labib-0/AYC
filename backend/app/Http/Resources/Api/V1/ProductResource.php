@@ -90,6 +90,7 @@ class ProductResource extends JsonResource
             'keywords' => $this->keywords ?: [],
             'seo_keywords' => $this->keywords ?: [],
             'material' => $this->material ?: '100% Cotton',
+            'material_configured' => trim((string) ($this->material ?? '')) !== '',
             'size_description' => $this->size_description,
             'sizeDescription' => $this->size_description,
             'colour_description' => $this->colour_description,

@@ -389,6 +389,8 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     brand: brandName,
     brandLogo: brandLogo,
     brand_id: p.brand_id ? String(p.brand_id) : undefined,
+    brandData: p.brandData || p.brand_data || null,
+    brand_data: p.brand_data || p.brandData || null,
     supplier_id: p.supplier_id ? (Number(p.supplier_id) || p.supplier_id) : (p.supplierId ? (Number(p.supplierId) || p.supplierId) : undefined),
     supplierId: p.supplierId ? (Number(p.supplierId) || p.supplierId) : (p.supplier_id ? (Number(p.supplier_id) || p.supplier_id) : undefined),
     supplier_name: p.supplier_name || p.supplierName || (typeof p.supplier === 'string' ? p.supplier : p.supplier?.name) || undefined,
@@ -400,7 +402,7 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     designType: designTypeVal,
     productType: p.productType || p.product_type || "Ready-Made Garments",
     shortDescription: p.shortDescription || p.short_description || `Premium quality ${p.name} direct from Dhaka export facilities.`,
-    description: p.description || `Premium apparel manufactured with high-tensile combed yarn and reactive dye technology. Compliant with international export standards (AQL 2.5).`,
+    description: typeof p.description === "string" ? p.description : "",
     seoTitle: p.seoTitle || p.seo_title || undefined,
     seo_title: p.seo_title || p.seoTitle || undefined,
     seoDescription: p.seoDescription || p.seo_description || undefined,
@@ -437,7 +439,13 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
       }
       return [];
     })(),
-    material: p.material || "100% Cotton",
+    material: typeof p.material === "string" ? p.material.trim() : "",
+    materialConfigured:
+      p.material_configured !== undefined
+        ? Boolean(p.material_configured)
+        : p.materialConfigured !== undefined
+          ? Boolean(p.materialConfigured)
+          : Boolean(typeof p.material === "string" && p.material.trim()),
     colorName: p.colorName || p.color_name || p.color || "",
     colorHex: p.colorHex || p.color_hex || "#111827",
     videoUrl: rawVideoUrl || undefined,
@@ -516,7 +524,7 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     is_sold_out: isSoldOut,
     estimatedDeliveryDate: estimatedDeliveryDate,
     estimated_delivery_date: estimatedDeliveryDate,
-    sizes: p.sizes || ["S", "M", "L", "XL", "2XL"],
+    sizes: Array.isArray(p.sizes) ? p.sizes : [],
     colors: p.colors || (p.color_name || p.color ? [p.color_name || p.color] : []),
     variants: variants,
     pricingTiers: pricingTiers.length > 0 ? pricingTiers : (

@@ -37,6 +37,20 @@ export interface B2BProductInput {
   brand: string;
   brandLogo?: string;
   brand_id?: string;
+  brandData?: {
+    id?: string | number;
+    name?: string;
+    slug?: string;
+    logo?: string | null;
+    logo_url?: string | null;
+  } | null;
+  brand_data?: {
+    id?: string | number;
+    name?: string;
+    slug?: string;
+    logo?: string | null;
+    logo_url?: string | null;
+  } | null;
   supplierId?: number | string | null;
   supplier_id?: number | string | null;
   supplier_name?: string | null;
@@ -51,6 +65,7 @@ export interface B2BProductInput {
   shortDescription?: string;
   description?: string;
   material?: string;
+  materialConfigured?: boolean;
   color?: string;
   colorName?: string;
   colorHex?: string;
