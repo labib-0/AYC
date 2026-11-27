@@ -1,5 +1,7 @@
 # AYAAN CLOTHING — Product-Specific Shipping Pricing Implementation Report
 
+> **Supersession Notice (`2026-11-27` — PR `#79`):** The priced FOB configuration, country FOB override table column, and FOB publish-blocking gate documented in this historical report have been **superseded** by [`FOB_DISCUSS_DIRECTLY_SHIPPING_SIMPLIFICATION_REPORT.md`](FOB_DISCUSS_DIRECTLY_SHIPPING_SIMPLIFICATION_REPORT.md). Under the active business rules deployed in `release_20261127_081755_3a2b574`, **Door-to-Door** remains the sole AYAAN-priced per-piece shipping method (with optional defaults and ISO-2 country overrides), while **FOB — DISCUSS DIRECTLY** is always available as a buyer-arranged freight option with zero FOB fee calculation and zero publish blocking. Historical records below are preserved verbatim as verification history.
+
 **Date:** 2026-11-26  
 **Scope:** Full-stack redesign of shipping pricing from global `$12.00/kg` weight multiplication to product-specific Door-to-Door and FOB USD-per-piece pricing with independent ISO-2 country overrides, mandatory publish validation, non-destructive live catalog draft reset, cart/checkout reconciliation, and contract/documentation synchronization.
 
