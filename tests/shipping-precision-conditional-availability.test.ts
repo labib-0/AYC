@@ -64,22 +64,22 @@ describe("Shipping Price Precision, Country Persistence & Conditional Method Ava
     assert.equal(res.totalPayable, 300.06);
   });
 
-  it("3. Evaluates conditional shipping method availability without cross-contamination", () => {
-    // A: Door default only
+  it("3. Evaluates conditional Door-to-Door availability while keeping FOB always available without legacy rate inheritance", () => {
+    // A: Door default only -> both Door-to-Door and FOB available
     const d2dOnly = { shipping_door_to_door_default_usd: 1.7, shipping_fob_default_usd: null };
     assert.deepEqual(
       evaluateProductShippingMethodAvailability(d2dOnly, "US").availableMethodsForCountry,
-      ["door_to_door"]
+      ["door_to_door", "fob"]
     );
 
-    // B: FOB default only
+    // B: No Door rate -> FOB always available
     const fobOnly = { shipping_door_to_door_default_usd: null, shipping_fob_default_usd: 0.85 };
     assert.deepEqual(
       evaluateProductShippingMethodAvailability(fobOnly, "US").availableMethodsForCountry,
       ["fob"]
     );
 
-    // C: No defaults; GB has Door override, IN has FOB override, US has neither
+    // C: Country override on GB only -> GB has Door-to-Door + FOB; IN and US have FOB only
     const countryOnly = {
       shipping_door_to_door_default_usd: null,
       shipping_fob_default_usd: null,
@@ -91,24 +91,27 @@ describe("Shipping Price Precision, Country Persistence & Conditional Method Ava
 
     assert.deepEqual(
       evaluateProductShippingMethodAvailability(countryOnly, "GB").availableMethodsForCountry,
-      ["door_to_door"]
+      ["door_to_door", "fob"]
     );
-    assert.equal(
-      resolveProductPerPieceShippingRate(countryOnly, "fob", "GB").available,
-      false
-    );
+    const gbFob = resolveProductPerPieceShippingRate(countryOnly, "fob", "GB");
+    assert.equal(gbFob.available, true);
+    assert.equal(gbFob.rateUsd, null);
     assert.deepEqual(
       evaluateProductShippingMethodAvailability(countryOnly, "IN").availableMethodsForCountry,
       ["fob"]
     );
     assert.deepEqual(
       evaluateProductShippingMethodAvailability(countryOnly, "US").availableMethodsForCountry,
-      []
+      ["fob"]
+    );
+    assert.equal(
+      resolveProductPerPieceShippingRate(countryOnly, "door_to_door", "US").available,
+      false
     );
   });
 
-  it("4. Storefront estimator displays only available methods & exact $0.00032 charge", () => {
-    const htmlD2dOnly = renderToStaticMarkup(
+  it("4. Storefront estimator shows enabled/disabled Door-to-Door + always-active FOB & exact $0.00032 charge", () => {
+    const htmlD2d = renderToStaticMarkup(
       React.createElement(ProductShippingEstimator, {
         product: {
           id: "501",
@@ -121,17 +124,18 @@ describe("Shipping Price Precision, Country Persistence & Conditional Method Ava
       })
     );
 
-    assert.ok(htmlD2dOnly.includes('data-testid="pdp-shipping-mode-door-to-door"'));
-    assert.ok(!htmlD2dOnly.includes('data-testid="pdp-shipping-mode-fob"'));
-    assert.ok(htmlD2dOnly.includes("$0.00032"));
-    assert.ok(htmlD2dOnly.includes("$300.06"));
-    assert.ok(!htmlD2dOnly.includes("GLOBAL DEFAULT"));
+    assert.ok(htmlD2d.includes('data-testid="pdp-shipping-mode-door-to-door"'));
+    assert.ok(htmlD2d.includes('data-testid="pdp-shipping-mode-fob"'));
+    assert.ok(htmlD2d.includes("FOB — DISCUSS DIRECTLY"));
+    assert.ok(htmlD2d.includes("$0.00032"));
+    assert.ok(htmlD2d.includes("$300.06"));
+    assert.ok(!htmlD2d.includes("GLOBAL DEFAULT"));
 
-    const htmlNone = renderToStaticMarkup(
+    const htmlNoD2d = renderToStaticMarkup(
       React.createElement(ProductShippingEstimator, {
         product: {
           id: "502",
-          name: "Unconfigured Item",
+          name: "Unconfigured Door Item",
           shipping_door_to_door_default_usd: null,
           shipping_fob_default_usd: null,
         } as any,
@@ -139,16 +143,29 @@ describe("Shipping Price Precision, Country Persistence & Conditional Method Ava
         unitPrice: 5.0,
       })
     );
-    assert.ok(htmlNone.includes('data-testid="pdp-shipping-unavailable-notice"'));
-    assert.ok(!htmlNone.includes('data-testid="pdp-shipping-mode-door-to-door"'));
-    assert.ok(!htmlNone.includes('data-testid="pdp-shipping-mode-fob"'));
+    assert.ok(htmlNoD2d.includes('data-testid="pdp-shipping-mode-door-to-door"'));
+    assert.ok(htmlNoD2d.includes('aria-disabled="true"'));
+    assert.ok(htmlNoD2d.includes('data-testid="pdp-shipping-mode-fob"'));
+    assert.ok(htmlNoD2d.includes('data-testid="pdp-shipping-unavailable-notice"'));
+    assert.ok(
+      htmlNoD2d.includes(
+        "Door-to-Door delivery is not currently available for this product. Choose FOB to discuss shipping arrangements with our export team."
+      )
+    );
+    assert.ok(htmlNoD2d.includes("$500.00"));
   });
 
-  it("5. Admin inputs support 8-decimal step and keep defaults/country overrides cleanly wired", () => {
+  it("5. Admin inputs support 8-decimal step and do not block publishing without shipping rates", () => {
     const pricingSec = read("src/components/admin/products/form/ProductShippingPricingSection.tsx");
     const formSrc = read("src/components/admin/products/form/ProductForm.tsx");
     assert.ok(pricingSec.includes('step="0.00000001"'));
     assert.ok(!pricingSec.includes("Math.round((parsed + Number.EPSILON) * 100) / 100"));
-    assert.ok(formSrc.includes("hasD2dDefault || hasFobDefault") || formSrc.includes("!hasD2dDefault && !hasFobDefault && !hasCountryRate"));
+    assert.ok(!formSrc.includes("At Least One Method Required"));
+    assert.ok(!formSrc.includes("shippingFobDefaultUsd"));
+    assert.ok(
+      pricingSec.includes(
+        "Door-to-Door delivery will be unavailable until a rate is configured. FOB remains available."
+      )
+    );
   });
 });

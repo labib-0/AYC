@@ -401,31 +401,33 @@ class OrderCalculationService
             $shippingMethodName = $shippingCalc['shipping_method'];
             $shippingRatePerKgUsd = null;
             $shippingWeightKg = $physicalLogistics['total_weight_kg'] ?? null;
-            $shippingIncludedInPayable = true;
-            $shippingPricingModel = ProductShippingPricingService::PRICING_MODEL;
+            $shippingIncludedInPayable = (bool) ($shippingCalc['shipping_included_in_payable'] ?? ($deliveryMode === ProductShippingPricingService::MODE_DOOR_TO_DOOR));
+            $shippingPricingModel = $shippingCalc['pricing_model'] ?? (
+                $deliveryMode === ProductShippingPricingService::MODE_DOOR_TO_DOOR
+                    ? ProductShippingPricingService::PRICING_MODEL
+                    : ProductShippingPricingService::PRICING_MODEL_FOB
+            );
             $resolvedCountryCode = $shippingCalc['country_code'];
 
-            $physicalSnap = is_array($physicalLogistics['shipping_snapshot'] ?? null)
-                ? $physicalLogistics['shipping_snapshot']
-                : [];
-            $clientSnap = is_array($shippingSnapshotReq) ? $shippingSnapshotReq : [];
-
             $immutableShippingSnapshot = array_merge(
-                $clientSnap,
-                $physicalSnap,
+                is_array($shippingSnapshotReq) ? $shippingSnapshotReq : [],
                 [
                     'pricing_model' => $shippingPricingModel,
                     'delivery_mode' => $deliveryMode,
                     'shipping_method' => $shippingMethodName,
                     'country_code' => $resolvedCountryCode,
-                    'quoted_shipping_charge' => $shippingCost,
-                    'gross_weight' => $physicalSnap['gross_weight'] ?? $shippingWeightKg,
-                    'net_weight' => $physicalSnap['net_weight'] ?? null,
-                    'total_cbm' => $physicalSnap['total_cbm'] ?? null,
-                    'cbm' => $physicalSnap['cbm'] ?? null,
-                    'carton_count' => $physicalSnap['carton_count'] ?? null,
+                    'shipping_included_in_payable' => $shippingIncludedInPayable,
+                    'quoted_shipping_charge' => $shippingIncludedInPayable ? $shippingCost : null,
+                    'gross_weight' => $physicalLogistics['shipping_snapshot']['gross_weight'] ?? $shippingWeightKg,
+                    'net_weight' => $physicalLogistics['shipping_snapshot']['net_weight'] ?? null,
+                    'total_cbm' => $physicalLogistics['shipping_snapshot']['total_cbm'] ?? null,
+                    'cbm' => $physicalLogistics['shipping_snapshot']['cbm'] ?? null,
+                    'carton_count' => $physicalLogistics['shipping_snapshot']['carton_count'] ?? null,
                     'carrier' => $carrierName,
                     'per_piece_lines' => $shippingCalc['line_items'] ?? [],
+                    'notes' => $deliveryMode === ProductShippingPricingService::MODE_FOB
+                        ? ($shippingSnapshotReq['notes'] ?? 'FOB — Discuss Directly. International shipping is arranged separately by the buyer.')
+                        : ($shippingSnapshotReq['notes'] ?? null),
                 ]
             );
 
@@ -436,8 +438,8 @@ class OrderCalculationService
                 $validatedLines[$idx]['line_weight_kg'] = $wInfo['line_weight_kg'] ?? null;
                 $validatedLines[$idx]['shipping_method'] = $shipLine['shipping_method'] ?? $deliveryMode;
                 $validatedLines[$idx]['shipping_country_code'] = $shipLine['shipping_country_code'] ?? $resolvedCountryCode;
-                $validatedLines[$idx]['shipping_rate_per_piece_usd'] = $shipLine['shipping_rate_per_piece_usd'] ?? null;
-                $validatedLines[$idx]['shipping_line_total_usd'] = $shipLine['shipping_line_total_usd'] ?? null;
+                $validatedLines[$idx]['shipping_rate_per_piece_usd'] = $shipLine['rate_per_piece_usd'] ?? null;
+                $validatedLines[$idx]['shipping_line_total_usd'] = $shipLine['line_shipping_total_usd'] ?? null;
             }
         }
 
@@ -455,7 +457,7 @@ class OrderCalculationService
         }
 
         $cleanOtherCharges = max(0.0, round($otherCharges, 2));
-        $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $cleanOtherCharges, 2);
+        $totalAmount = round($taxCalc['net_merchandise_value'] + ($shippingIncludedInPayable ? $shippingCost : 0.0) + $taxAmount + $cleanOtherCharges, 2);
 
         $commissionSnapshot = (new \App\Services\Coupon\CouponManagerCommissionService())->calculate(
             coupon: $appliedCoupon,

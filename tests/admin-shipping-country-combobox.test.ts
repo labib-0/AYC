@@ -81,17 +81,16 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
     assert.ok(!checkoutSrc.includes("SearchableCountryCombobox"));
   });
 
-  it("3. Renders Admin country trigger, excludes already configured overrides, and preserves existing Door-to-Door and FOB values", () => {
+  it("3. Renders Admin country trigger, excludes already configured overrides, and preserves Door-to-Door values without FOB column", () => {
     const html = renderToStaticMarkup(
       React.createElement(ProductShippingPricingSection, {
         doorToDoorDefaultUsd: 2.5,
-        fobDefaultUsd: 0.85,
         countryRates: [
           {
             country_code: "GB",
             country_name: "United Kingdom",
             door_to_door_price_usd: 2.1,
-            fob_price_usd: 0.65,
+            fob_price_usd: null,
             currency: "USD",
             is_active: true,
           },
@@ -105,7 +104,6 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
           },
         ],
         onDoorToDoorDefaultChange: () => {},
-        onFobDefaultChange: () => {},
         onCountryRatesChange: () => {},
       })
     );
@@ -117,15 +115,16 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
     assert.ok(html.includes("Select country..."));
     assert.ok(!html.includes("<select"));
 
-    // Existing overrides display intact
+    // Existing Door-to-Door overrides display intact and FOB input column is absent
     assert.ok(html.includes("United Kingdom"));
     assert.ok(html.includes("(GB)"));
     assert.ok(html.includes('value="2.1"'));
-    assert.ok(html.includes('value="0.65"'));
     assert.ok(html.includes("Australia"));
     assert.ok(html.includes("(AU)"));
     assert.ok(html.includes('value="3.25"'));
     assert.ok(html.includes("2 countries configured"));
+    assert.ok(!html.includes("product-shipping-fob-default"));
+    assert.ok(!html.includes("FOB (USD/pc)"));
   });
 
   it("4. Renders selected country label with ISO code in controlled combobox trigger", () => {

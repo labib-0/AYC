@@ -62,7 +62,12 @@ export const CHECKOUT_DRAFT_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 
 export function normalizeCustomerShippingPreference(raw?: string | null): CustomerShippingMode {
   const clean = String(raw || "").trim().toLowerCase();
-  if (clean === "fob" || clean === "free on board" || clean === "free_on_board") {
+  if (
+    clean === "fob" ||
+    clean === "free on board" ||
+    clean === "free_on_board" ||
+    /^fob(\b|_|-|—)/i.test(clean)
+  ) {
     return "fob";
   }
   return "door_to_door";
@@ -74,7 +79,12 @@ export function normalizeNullableShippingMethod(raw?: string | null): CustomerSh
   if (clean === "door_to_door" || clean === "door-to-door" || clean === "door to door" || clean === "d2d") {
     return "door_to_door";
   }
-  if (clean === "fob" || clean === "free on board" || clean === "free_on_board") {
+  if (
+    clean === "fob" ||
+    clean === "free on board" ||
+    clean === "free_on_board" ||
+    /^fob(\b|_|-|—)/i.test(clean)
+  ) {
     return "fob";
   }
   return null;

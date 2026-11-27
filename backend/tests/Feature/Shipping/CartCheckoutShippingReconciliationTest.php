@@ -208,9 +208,7 @@ class CartCheckoutShippingReconciliationTest extends TestCase
             ->assertJsonPath('data.shipping_reconciliation.requires_consolidated_selection', true);
 
         // Consolidated checkout using FOB + DE:
-        // productA: 10 * $0.50 (DE FOB override) = $5.00
-        // productB: 10 * $1.00 (default FOB) = $10.00
-        // Merchandise = $300, Shipping = $15.00, Total = $315.00
+        // FOB is always buyer-arranged ($0.00 shipping, excluded from payable total): Merchandise = $300, Total = $300.00
         $orderRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'Case B Buyer',
@@ -225,16 +223,18 @@ class CartCheckoutShippingReconciliationTest extends TestCase
         $order = Order::with('items')->findOrFail($orderRes->json('data.id'));
 
         $this->assertEquals('fob', $order->shipping_delivery_mode);
+        $this->assertEquals('fob_discuss_directly', $order->shipping_pricing_model);
         $this->assertEquals('DE', $order->shipping_country_code);
-        $this->assertEquals(15.00, (float) $order->shipping_cost);
-        $this->assertEquals(315.00, (float) $order->total_amount);
+        $this->assertFalse((bool) $order->shipping_included_in_payable);
+        $this->assertEquals(0.00, (float) $order->shipping_cost);
+        $this->assertEquals(300.00, (float) $order->total_amount);
 
-        // Every item received the consolidated method & country
+        // Every item received the consolidated method & country with null per-piece FOB shipping fee
         foreach ($order->items as $item) {
             $this->assertEquals('fob', $item->shipping_method);
             $this->assertEquals('DE', $item->shipping_country_code);
+            $this->assertNull($item->shipping_rate_per_piece_usd);
+            $this->assertNull($item->shipping_line_total_usd);
         }
-        $itemA = $order->items->firstWhere('product_id', $this->productA->id);
-        $this->assertEquals(0.50, (float) $itemA->shipping_rate_per_piece_usd);
     }
 }

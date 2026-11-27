@@ -735,7 +735,7 @@ class OrderController extends ApiController
                 $deliveryMode = $productShippingPricing->normalizeMethod($rawDeliveryMode);
 
                 if ($deliveryMode === null) {
-                    throw new \InvalidArgumentException('Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.');
+                    throw new \InvalidArgumentException('Only DOOR TO DOOR and FOB — DISCUSS DIRECTLY shipping methods are available for customer checkout.');
                 }
 
                 $pricingLines = array_map(
@@ -765,15 +765,19 @@ class OrderController extends ApiController
                 $shippingMethodName = $shippingCalc['shipping_method'];
                 $shippingRatePerKgUsd = null;
                 $shippingWeightKg = $physicalLogistics['total_weight_kg'];
-                $shippingIncludedInPayable = true;
-                $shippingPricingModel = \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
+                $shippingIncludedInPayable = (bool) ($shippingCalc['shipping_included_in_payable'] ?? ($deliveryMode === \App\Services\Shipping\ProductShippingPricingService::MODE_DOOR_TO_DOOR));
+                $shippingPricingModel = $shippingCalc['pricing_model'] ?? (
+                    $deliveryMode === \App\Services\Shipping\ProductShippingPricingService::MODE_DOOR_TO_DOOR
+                        ? \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+                        : \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL_FOB
+                );
 
                 $taxService = app(\App\Services\Tax\TaxCalculationService::class);
                 $taxCalc = $taxService->calculate($subtotal, $discountAmount);
                 $taxRatePercent = $taxCalc['rate_percent'];
                 $taxAmount = $taxCalc['tax_amount'];
                 $otherCharges = max(0.0, (float) $otherChargesReq);
-                $totalAmount = round($taxCalc['net_merchandise_value'] + $shippingCost + $taxAmount + $otherCharges, 2);
+                $totalAmount = round($taxCalc['net_merchandise_value'] + ($shippingIncludedInPayable ? $shippingCost : 0.0) + $taxAmount + $otherCharges, 2);
 
                 $physicalSnap = is_array($physicalLogistics['shipping_snapshot'] ?? null)
                     ? $physicalLogistics['shipping_snapshot']
@@ -788,7 +792,8 @@ class OrderController extends ApiController
                         'delivery_mode' => $shippingCalc['delivery_mode'] ?? $shippingDeliveryModeReq,
                         'shipping_method' => $shippingMethodName,
                         'country_code' => $shippingCountryCode,
-                        'quoted_shipping_charge' => $shippingCost,
+                        'shipping_included_in_payable' => $shippingIncludedInPayable,
+                        'quoted_shipping_charge' => $shippingIncludedInPayable ? $shippingCost : null,
                         'gross_weight' => $physicalSnap['gross_weight'] ?? $shippingWeightKg,
                         'net_weight' => $physicalSnap['net_weight'] ?? null,
                         'total_cbm' => $physicalSnap['total_cbm'] ?? null,
@@ -796,6 +801,9 @@ class OrderController extends ApiController
                         'carton_count' => $physicalSnap['carton_count'] ?? null,
                         'carrier' => $carrierName,
                         'per_piece_lines' => $shippingCalc['line_items'] ?? [],
+                        'notes' => $deliveryMode === \App\Services\Shipping\ProductShippingPricingService::MODE_FOB
+                            ? ($clientSnap['notes'] ?? 'FOB — Discuss Directly. International shipping is arranged separately by the buyer.')
+                            : ($clientSnap['notes'] ?? null),
                         'destination' => [
                             'name' => $shippingName,
                             'phone' => $shippingPhone,

@@ -180,57 +180,78 @@ class ShippingPricingPublishAndDraftResetTest extends TestCase
         $draftCreate->assertStatus(201)->assertJsonPath('data.status', 'draft');
         $draftId = $draftCreate->json('data.id');
 
-        // 2. Attempting to publish with BOTH shipping defaults blank and no country overrides fails 422
+        // 2. Attempting to publish with blank shipping defaults SUCCEEDS under simplified rules when packaging, price, and MOQ are complete
         $this->putJson("/api/v1/products/{$draftId}", [
             'status' => 'published',
             'shipping_door_to_door_default_usd' => '',
             'shipping_fob_default_usd' => '',
-        ])->assertStatus(422)
-            ->assertJsonValidationErrors(['shipping_door_to_door_default_usd']);
+        ])->assertStatus(200)
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.shipping_pricing_complete', true)
+            ->assertJsonPath('data.has_door_to_door_pricing', false);
 
-        // 2b. Door-to-Door default ONLY (FOB null) succeeds under independent conditional shipping rules
+        // 2b. Door-to-Door default ONLY succeeds cleanly and sets has_door_to_door_pricing = true (any legacy FOB param is nulled)
         $this->putJson("/api/v1/products/{$draftId}", [
             'status' => 'published',
             'shipping_door_to_door_default_usd' => '2.50',
-            'shipping_fob_default_usd' => null,
+            'shipping_fob_default_usd' => '0.90',
         ])->assertStatus(200)
-            ->assertJsonPath('data.status', 'published');
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonPath('data.has_door_to_door_pricing', true)
+            ->assertJsonPath('data.shipping_fob_default_usd', null);
 
-        // 3. Negative default rejected
+        // 3. Negative Door-to-Door default rejected
         $this->putJson("/api/v1/products/{$draftId}", [
             'status' => 'draft',
             'shipping_door_to_door_default_usd' => -1.00,
-            'shipping_fob_default_usd' => 0.75,
         ])->assertStatus(422)
             ->assertJsonValidationErrors(['shipping_door_to_door_default_usd']);
 
-        // 4. Bulk publish mixed products: 1 complete (explicit $0.00 allowed) + 1 incomplete draft
+        // 4. Bulk publish mixed products: 2 packaged products (one with $0 D2D, one with no D2D -> both publish cleanly) vs 1 missing packaging
         $readyDraft = $this->createPackagedDraft([
             'shipping_door_to_door_default_usd' => 0.00,
-            'shipping_fob_default_usd' => 0.00,
+            'shipping_fob_default_usd' => null,
         ]);
-        $incompleteDraft = $this->createPackagedDraft();
+        $noD2dPackagedDraft = $this->createPackagedDraft([
+            'shipping_door_to_door_default_usd' => null,
+            'shipping_fob_default_usd' => null,
+        ]);
+        $unpackagedDraft = Product::create([
+            'product_id' => 'AYC-UNPKG-1',
+            'name' => 'Missing Packaging Draft',
+            'slug' => 'missing-packaging-draft-' . uniqid(),
+            'sku' => 'AYN-UNPKG-' . uniqid(),
+            'brand_id' => $this->brand->id,
+            'category_id' => $this->category->id,
+            'wholesale_price' => 12.00,
+            'standard_price' => 12.00,
+            'full_stock_price' => 10.00,
+            'moq' => 10,
+            'stock' => 200,
+            'status' => 'draft',
+        ]);
 
         // Unauthorized viewer gets 403 on bulk publish
         Sanctum::actingAs($this->viewerAdmin);
         $this->postJson('/api/v1/products/bulk-publish', [
-            'product_ids' => [$readyDraft->id, $incompleteDraft->id],
+            'product_ids' => [$readyDraft->id, $noD2dPackagedDraft->id, $unpackagedDraft->id],
         ])->assertStatus(403);
 
         Sanctum::actingAs($this->superAdmin);
         $bulkRes = $this->postJson('/api/v1/products/bulk-publish', [
-            'product_ids' => [$readyDraft->id, $incompleteDraft->id],
+            'product_ids' => [$readyDraft->id, $noD2dPackagedDraft->id, $unpackagedDraft->id],
         ]);
         $bulkRes->assertStatus(200)
-            ->assertJsonPath('data.published_count', 1)
+            ->assertJsonPath('data.published_count', 2)
             ->assertJsonPath('data.failed_count', 1);
 
         $this->assertEquals('published', $readyDraft->fresh()->status);
-        $this->assertEquals('draft', $incompleteDraft->fresh()->status);
+        $this->assertEquals('published', $noD2dPackagedDraft->fresh()->status);
+        $this->assertEquals('draft', $unpackagedDraft->fresh()->status);
 
-        // 5. All-failing bulk publish returns 422 with detailed per-product reasons
+        // 5. All-failing bulk publish (missing packaging) returns 422 with detailed per-product reasons
         $allFail = $this->postJson('/api/v1/products/bulk-publish', [
-            'product_ids' => [$incompleteDraft->id],
+            'product_ids' => [$unpackagedDraft->id],
         ]);
         $allFail->assertStatus(422)
             ->assertJsonPath('data.published_count', 0)

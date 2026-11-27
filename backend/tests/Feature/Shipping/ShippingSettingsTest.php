@@ -222,8 +222,9 @@ class ShippingSettingsTest extends TestCase
         $this->assertDatabaseHas('orders', [
             'user_id' => $this->customer->id,
             'shipping_delivery_mode' => 'fob',
-            'shipping_pricing_model' => 'per_piece_product',
-            'shipping_cost' => 20.00,
+            'shipping_pricing_model' => 'fob_discuss_directly',
+            'shipping_cost' => 0.00,
+            'shipping_included_in_payable' => false,
         ]);
     }
 }

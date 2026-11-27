@@ -506,7 +506,7 @@
                     <td class="text-center" style="color: #64748b;">{{ $idx + 1 }}</td>
                     <td>
                         <div class="font-bold" style="color: #0f172a; font-size: 9.0pt;">{{ $item['product_name'] ?? ($item['description'] ?? 'Garment Item') }}</div>
-                        @if($isPerPieceShipping && isset($item['shipping_rate_per_piece_usd']) && $item['shipping_rate_per_piece_usd'] !== null)
+                        @if($isPerPieceShipping && ($piDeliveryMode !== 'fob' || $shippingIncluded) && isset($item['shipping_rate_per_piece_usd']) && $item['shipping_rate_per_piece_usd'] !== null)
                             @php
                                 $itemShipMethodLabel = strtolower((string)($item['shipping_method'] ?? $piDeliveryMode)) === 'fob' ? 'FOB' : 'Door-to-Door';
                                 $itemShipCountry = strtoupper((string)($item['shipping_country_code'] ?? $piCountryCode ?: ''));
@@ -533,7 +533,7 @@
             {{-- Left Side: Shipping Information --}}
             <td style="width: 50%; vertical-align: top; padding-right: 12px;">
                 <div class="shipping-block">
-                    @if($isPerPieceShipping)
+                    @if($isPerPieceShipping && ($piDeliveryMode !== 'fob' || $shippingIncluded))
                         <strong class="shipping-lead">Shipping &amp; Delivery ({{ $piDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }}@if(!empty($piCountryLabel)) — {{ $piCountryLabel }}@endif):</strong>
                         Per-product {{ $piDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }} USD-per-piece shipping charges applied.
                         <span class="shipping-alert">Shipping charge is included in the total payable.</span>
@@ -545,8 +545,8 @@
                         @endif
                         <span class="shipping-alert">Shipping charge is included in the total payable.</span>
                     @elseif($piDeliveryMode === 'fob')
-                        <strong class="shipping-lead">Shipping &amp; Delivery (FOB):</strong>
-                        Arrangements and carrier booking to be confirmed via WhatsApp or email. Buyer arranges international freight forwarder (FOB). <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
+                        <strong class="shipping-lead">Shipping &amp; Delivery (FOB — Discuss Directly):</strong>
+                        International shipping is arranged by the buyer. Contact our export team to discuss shipping arrangements. Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
                     @else
                         <strong class="shipping-lead">Shipping &amp; Delivery:</strong> Arrangements and carrier booking to be confirmed via WhatsApp or email. <span class="shipping-alert">Shipping charges are excluded from the merchandise total.</span>
                     @endif
@@ -577,15 +577,19 @@
                             <td class="totals-line text-right totals-num" style="color: #0f172a; width: 43%;">${{ number_format($tax, 2) }}</td>
                         </tr>
                         <tr>
-                            @if($isPerPieceShipping)
+                            @if($isPerPieceShipping && ($piDeliveryMode !== 'fob' || $shippingIncluded))
                                 <td class="totals-line" style="color: #475569; width: 57%;">Shipping ({{ $piDeliveryMode === 'fob' ? 'FOB' : 'Door-to-Door' }}@if($piCountryCode) — {{ strtoupper($piCountryCode) }}@endif):</td>
                             @elseif($piDeliveryMode === 'door_to_door' && $piWeightKg !== null && $piRatePerKg !== null)
                                 <td class="totals-line" style="color: #475569; width: 57%;">Shipping Charge ({{ rtrim(rtrim(number_format((float)$piWeightKg, 2, '.', ''), '0'), '.') }} kg @ ${{ number_format((float)$piRatePerKg, 2) }}/kg):</td>
+                            @elseif($piDeliveryMode === 'fob')
+                                <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping (FOB — Discuss Directly):</td>
                             @else
                                 <td class="totals-line" style="color: #475569; white-space: nowrap; width: 57%;">Shipping Charge:</td>
                             @endif
-                            @if($isPerPieceShipping || $shippingIncluded || $shippingCharge > 0)
+                            @if(($isPerPieceShipping && ($piDeliveryMode !== 'fob' || $shippingIncluded)) || $shippingIncluded || $shippingCharge > 0)
                                 <td class="totals-line text-right totals-num" style="color: #0f172a; font-weight: bold; white-space: nowrap; width: 43%;">${{ number_format($shippingCharge, 2) }}</td>
+                            @elseif($piDeliveryMode === 'fob')
+                                <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold; white-space: nowrap; width: 43%;">$0.00 (FOB)</td>
                             @else
                                 <td class="totals-line text-right totals-num" style="color: #475569; font-weight: bold; white-space: nowrap; width: 43%;">Excluded</td>
                             @endif

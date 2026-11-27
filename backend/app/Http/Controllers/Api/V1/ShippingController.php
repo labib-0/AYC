@@ -370,9 +370,9 @@ class ShippingController extends Controller
                 'door_to_door_rate_usd' => $doorResolved['rate_per_piece_usd'],
                 'door_to_door_source' => $doorResolved['source'],
                 'door_to_door_available' => $doorResolved['available'],
-                'fob_rate_usd' => $fobResolved['rate_per_piece_usd'],
-                'fob_source' => $fobResolved['source'],
-                'fob_available' => $fobResolved['available'],
+                'fob_rate_usd' => null,
+                'fob_source' => 'fob_discuss_directly',
+                'fob_available' => true,
                 'unit_weight_kg' => $unitWeightResolved['unit_weight_kg'],
                 'line_weight_kg' => $lineWeightKg,
             ];
@@ -417,12 +417,13 @@ class ShippingController extends Controller
             }
             $quotes[] = [
                 'delivery_mode' => $mKey,
-                'label' => $mData['label'] ?? strtoupper(str_replace('_', ' ', $mKey)),
+                'label' => $mData['label'] ?? ($mKey === 'fob' ? 'FOB — DISCUSS DIRECTLY' : 'DOOR TO DOOR'),
                 'carrier' => $this->productShippingPricing->defaultCarrierLabel($mKey),
-                'mode' => 'per_piece',
+                'mode' => $mKey === 'fob' ? 'fob_discuss_directly' : 'per_piece',
                 'amount' => $mData['shipping_cost'],
                 'shipping_per_piece' => $mData['shipping_per_piece'],
                 'total_payable' => $mData['total_payable'],
+                'shipping_included_in_payable' => (bool) ($mData['shipping_included_in_payable'] ?? ($mKey === 'door_to_door')),
                 'currency' => 'USD',
                 'is_available' => (bool) ($mData['available'] ?? false),
                 'error_message' => $mData['error_message'] ?? null,

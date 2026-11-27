@@ -42,12 +42,12 @@ describe("Product-Specific Per-Piece Shipping Pricing Engine & UI Contracts", ()
     assert.equal(parseExplicitShippingRate("0.00000125"), 0.00000125);
   });
 
-  it("3. Resolves country override independently per method with zero cross-application", () => {
+  it("3. Resolves Door-to-Door country overrides while treating FOB as always buyer-arranged ($0/null rate)", () => {
     const product = {
       id: 101,
       name: "Heavyweight Polo",
       shipping_door_to_door_default_usd: 3.00,
-      shipping_fob_default_usd: 0.90,
+      shipping_fob_default_usd: 0.90, // legacy ignored field
       shipping_country_rates: [
         { country_code: "US", door_to_door_price_usd: 2.10, fob_price_usd: null, is_active: true },
         { country_code: "DE", door_to_door_price_usd: null, fob_price_usd: 0.50, is_active: true },
@@ -55,25 +55,27 @@ describe("Product-Specific Per-Piece Shipping Pricing Engine & UI Contracts", ()
       ],
     };
 
-    // US overrides D2D only; FOB remains default $0.90
+    // US overrides D2D ($2.10); FOB always resolves as buyer-arranged Discuss Directly (null fee)
     const usD2d = resolveProductPerPieceShippingRate(product, "door_to_door", "us");
     assert.equal(usD2d.rateUsd, 2.10);
     assert.equal(usD2d.source, "country_override");
 
     const usFob = resolveProductPerPieceShippingRate(product, "fob", "US");
-    assert.equal(usFob.rateUsd, 0.90);
-    assert.equal(usFob.source, "product_default");
+    assert.equal(usFob.available, true);
+    assert.equal(usFob.rateUsd, null);
+    assert.equal(usFob.source, "fob_discuss_directly");
 
-    // DE overrides FOB only; D2D remains default $3.00
+    // DE has no Door override -> D2D uses product default $3.00; FOB stays buyer-arranged
     const deD2d = resolveProductPerPieceShippingRate(product, "door_to_door", "DE");
     assert.equal(deD2d.rateUsd, 3.00);
     assert.equal(deD2d.source, "product_default");
 
     const deFob = resolveProductPerPieceShippingRate(product, "fob", "DE");
-    assert.equal(deFob.rateUsd, 0.50);
-    assert.equal(deFob.source, "country_override");
+    assert.equal(deFob.available, true);
+    assert.equal(deFob.rateUsd, null);
+    assert.equal(deFob.source, "fob_discuss_directly");
 
-    // Explicit 0.00 override on AE stays 0.00 and available
+    // Explicit 0.00 D2D override on AE stays 0.00 and available
     const aeD2d = resolveProductPerPieceShippingRate(product, "door_to_door", "AE");
     assert.equal(aeD2d.available, true);
     assert.equal(aeD2d.rateUsd, 0);
@@ -168,7 +170,7 @@ describe("Product-Specific Per-Piece Shipping Pricing Engine & UI Contracts", ()
     assert.equal(normalizeShippingCountryCode(" us "), "US");
   });
 
-  it("6. Admin UI & Preferences enforce non-prefilled per-piece rates & mark weight rate legacy", () => {
+  it("6. Admin UI & Preferences expose optional Door-to-Door inputs, remove FOB pricing inputs, & mark weight rate legacy", () => {
     const pricingSec = read("src/components/admin/products/form/ProductShippingPricingSection.tsx");
     const shipSec = read("src/components/admin/products/form/ProductShippingSection.tsx");
     const formSrc = read("src/components/admin/products/form/ProductForm.tsx");
@@ -176,11 +178,13 @@ describe("Product-Specific Per-Piece Shipping Pricing Engine & UI Contracts", ()
     const cartSrc = read("src/app/cart/page.tsx");
 
     assert.ok(pricingSec.includes('id="product-shipping-d2d-default"'));
-    assert.ok(pricingSec.includes('id="product-shipping-fob-default"'));
+    assert.ok(!pricingSec.includes('id="product-shipping-fob-default"'));
+    assert.ok(!pricingSec.includes('id="new-shipping-country-fob"'));
     assert.ok(pricingSec.includes('placeholder="Optional USD / piece (e.g. 0.00032)"'));
+    assert.ok(pricingSec.includes("Door-to-Door delivery will be unavailable until a rate is configured. FOB remains available."));
     assert.ok(!shipSec.includes("product-unit-weight-kg"));
     assert.ok(formSrc.includes("shipping_door_to_door_default_usd"));
-    assert.ok(formSrc.includes("shipping_fob_default_usd"));
+    assert.ok(!formSrc.includes("shipping_fob_default_usd"));
     assert.ok(sysPrefs.includes("Legacy Weight-Based Shipping Rate (Historical Reference Only)"));
     assert.ok(cartSrc.includes("cart-shipping-country"));
     assert.ok(!cartSrc.includes("totalWeightKg"));

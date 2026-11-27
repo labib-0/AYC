@@ -323,18 +323,15 @@ export default function ProductForm({
         (initialData as any)?.shipping_door_to_door_default_usd
     )
   );
-  const [shippingFobDefaultUsd, setShippingFobDefaultUsd] = useState<number | null>(() =>
-    parseExplicitShippingRate(
-      initialData?.shippingFobDefaultUsd ??
-        (initialData as any)?.shipping_fob_default_usd
-    )
-  );
   const [shippingCountryRates, setShippingCountryRates] = useState<ProductShippingCountryRate[]>(() => {
     const raw =
       initialData?.shippingCountryRates ??
       (initialData as any)?.shipping_country_rates ??
       [];
-    return Array.isArray(raw) ? raw : [];
+    if (!Array.isArray(raw)) return [];
+    return raw.filter(
+      (r) => parseExplicitShippingRate(r?.door_to_door_price_usd ?? (r as any)?.doorToDoorPriceUsd) !== null
+    );
   });
 
   const [shippingProfiles, setShippingProfiles] = useState<ShippingPackageProfile[]>(() => {
@@ -691,15 +688,14 @@ export default function ProductForm({
         if (incD2d !== null) {
           setShippingDoorToDoorDefaultUsd((curr) => curr ?? incD2d);
         }
-        const incFob = parseExplicitShippingRate(
-          initialData.shippingFobDefaultUsd ?? (initialData as any)?.shipping_fob_default_usd
-        );
-        if (incFob !== null) {
-          setShippingFobDefaultUsd((curr) => curr ?? incFob);
-        }
         const incRates = initialData.shippingCountryRates ?? (initialData as any)?.shipping_country_rates;
         if (Array.isArray(incRates) && incRates.length > 0) {
-          setShippingCountryRates((curr) => (curr.length > 0 ? curr : incRates));
+          const validDoorRates = incRates.filter(
+            (r) => parseExplicitShippingRate(r?.door_to_door_price_usd ?? (r as any)?.doorToDoorPriceUsd) !== null
+          );
+          if (validDoorRates.length > 0) {
+            setShippingCountryRates((curr) => (curr.length > 0 ? curr : validDoorRates));
+          }
         }
       }
       if (!featuredModifiedRef.current) {
@@ -891,7 +887,6 @@ export default function ProductForm({
       shippingPackageProfiles: shippingProfiles,
       unitWeightKg,
       shippingDoorToDoorDefaultUsd,
-      shippingFobDefaultUsd,
       shippingCountryRates,
       isNew,
       newUntil,
@@ -909,7 +904,7 @@ export default function ProductForm({
     packageAssortmentVisible, packageAssortmentMessage, description, seoTitle, seoDescription,
     keywords, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold, bulkPrice,
     fullStockPrice, costPrice, stock, moq, colors, sizes,
-    packageAllocations, shippingProfiles, unitWeightKg, shippingDoorToDoorDefaultUsd, shippingFobDefaultUsd, shippingCountryRates,
+    packageAllocations, shippingProfiles, unitWeightKg, shippingDoorToDoorDefaultUsd, shippingCountryRates,
     isNew, newUntil, isHot, hotUntil,
     isFeatured, featuredUntil, isPreorder, estimatedDeliveryDate
   ]);
@@ -1117,9 +1112,6 @@ export default function ProductForm({
       if ((d as any).shippingDoorToDoorDefaultUsd !== undefined) {
         setShippingDoorToDoorDefaultUsd(parseExplicitShippingRate((d as any).shippingDoorToDoorDefaultUsd));
       }
-      if ((d as any).shippingFobDefaultUsd !== undefined) {
-        setShippingFobDefaultUsd(parseExplicitShippingRate((d as any).shippingFobDefaultUsd));
-      }
       if (Array.isArray((d as any).shippingCountryRates)) {
         setShippingCountryRates((d as any).shippingCountryRates);
       }
@@ -1158,7 +1150,7 @@ export default function ProductForm({
     productId, name, slug, brand, brandId, categoryId, audience, designType,
     material, description, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold,
     bulkPrice, fullStockPrice, costPrice, stock, customMoq,
-    colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingFobDefaultUsd, shippingCountryRates, isNew, isHot,
+    colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingCountryRates, isNew, isHot,
     isFeatured, isPreorder, isSoldOut, estimatedDeliveryDate
   ]);
 
@@ -1561,19 +1553,6 @@ export default function ProductForm({
       errs.shipping_weight = "Gross Weight per Carton (> 0 kg) is required before publishing.";
     }
 
-    const hasD2dDefault = parseExplicitShippingRate(shippingDoorToDoorDefaultUsd) !== null;
-    const hasFobDefault = parseExplicitShippingRate(shippingFobDefaultUsd) !== null;
-    const hasCountryRate = shippingCountryRates.some(
-      (r) =>
-        r?.is_active !== false &&
-        (parseExplicitShippingRate(r?.door_to_door_price_usd ?? (r as any)?.doorToDoorPriceUsd) !== null ||
-          parseExplicitShippingRate(r?.fob_price_usd ?? (r as any)?.fobPriceUsd) !== null)
-    );
-    if (!hasD2dDefault && !hasFobDefault && !hasCountryRate) {
-      errs.shipping_door_to_door_default_usd =
-        "Configure at least one shipping price (Default Door-to-Door, Default FOB, or a country-specific rate) before publishing.";
-    }
-
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       setGeneralError("Please review the highlighted fields before publishing.");
@@ -1813,20 +1792,22 @@ export default function ProductForm({
         unit_weight_kg: unitWeightKg !== null && unitWeightKg > 0 ? unitWeightKg : null,
         shippingDoorToDoorDefaultUsd: parseExplicitShippingRate(shippingDoorToDoorDefaultUsd),
         shipping_door_to_door_default_usd: parseExplicitShippingRate(shippingDoorToDoorDefaultUsd),
-        shippingFobDefaultUsd: parseExplicitShippingRate(shippingFobDefaultUsd),
-        shipping_fob_default_usd: parseExplicitShippingRate(shippingFobDefaultUsd),
-        shippingCountryRates: shippingCountryRates.map((r) => ({
-          ...r,
-          country_code: String(r.country_code || "").trim().toUpperCase(),
-          door_to_door_price_usd: parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd),
-          fob_price_usd: parseExplicitShippingRate(r.fob_price_usd ?? (r as any).fobPriceUsd),
-        })),
-        shipping_country_rates: shippingCountryRates.map((r) => ({
-          ...r,
-          country_code: String(r.country_code || "").trim().toUpperCase(),
-          door_to_door_price_usd: parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd),
-          fob_price_usd: parseExplicitShippingRate(r.fob_price_usd ?? (r as any).fobPriceUsd),
-        })),
+        shippingCountryRates: shippingCountryRates
+          .filter((r) => parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd) !== null)
+          .map((r) => ({
+            ...r,
+            country_code: String(r.country_code || "").trim().toUpperCase(),
+            door_to_door_price_usd: parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd),
+            fob_price_usd: null,
+          })),
+        shipping_country_rates: shippingCountryRates
+          .filter((r) => parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd) !== null)
+          .map((r) => ({
+            ...r,
+            country_code: String(r.country_code || "").trim().toUpperCase(),
+            door_to_door_price_usd: parseExplicitShippingRate(r.door_to_door_price_usd ?? (r as any).doorToDoorPriceUsd),
+            fob_price_usd: null,
+          })),
         shippingPackageProfiles: (() => {
           const valid = shippingProfiles
             .filter((p) => p && (Number(p.gross_weight) > 0 || Number(p.carton_count) > 0 || (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0)))
@@ -1912,11 +1893,6 @@ export default function ProductForm({
       if ((res as any).shippingDoorToDoorDefaultUsd !== undefined || (res as any).shipping_door_to_door_default_usd !== undefined) {
         setShippingDoorToDoorDefaultUsd(
           parseExplicitShippingRate((res as any).shippingDoorToDoorDefaultUsd ?? (res as any).shipping_door_to_door_default_usd)
-        );
-      }
-      if ((res as any).shippingFobDefaultUsd !== undefined || (res as any).shipping_fob_default_usd !== undefined) {
-        setShippingFobDefaultUsd(
-          parseExplicitShippingRate((res as any).shippingFobDefaultUsd ?? (res as any).shipping_fob_default_usd)
         );
       }
       const savedCountryRates = (res as any).shippingCountryRates ?? (res as any).shipping_country_rates;
@@ -2401,10 +2377,9 @@ export default function ProductForm({
             errors={errors}
           />
 
-          {/* Section 3B: Per-Piece Product Shipping Pricing (Door-to-Door & FOB) */}
+          {/* Section 3B: Per-Piece Product Door-to-Door Shipping Pricing (Optional) */}
           <ProductShippingPricingSection
             doorToDoorDefaultUsd={shippingDoorToDoorDefaultUsd}
-            fobDefaultUsd={shippingFobDefaultUsd}
             countryRates={shippingCountryRates}
             onDoorToDoorDefaultChange={(val) => {
               shippingPricingModifiedRef.current = true;
@@ -2413,17 +2388,6 @@ export default function ProductForm({
                 setErrors((prev) => {
                   const copy = { ...prev };
                   delete copy.shipping_door_to_door_default_usd;
-                  return copy;
-                });
-              }
-            }}
-            onFobDefaultChange={(val) => {
-              shippingPricingModifiedRef.current = true;
-              setShippingFobDefaultUsd(val);
-              if (errors.shipping_fob_default_usd) {
-                setErrors((prev) => {
-                  const copy = { ...prev };
-                  delete copy.shipping_fob_default_usd;
                   return copy;
                 });
               }

@@ -1605,8 +1605,8 @@ export default function CustomerOrderDetailPage({ params }: Props) {
               <div className="flex justify-between text-slate-600 dark:text-slate-400 py-1">
                 <span>
                   Shipping &amp; Freight Charges ({order.carrier || "Export Freight"}
-                  {order.is_per_piece_shipping && order.shipping_country_code
-                    ? ` · ${order.shipping_delivery_mode === "fob" ? "FOB" : "Door-to-Door"} → ${order.shipping_country_code}`
+                  {order.shipping_country_code && (order.is_per_piece_shipping || order.shipping_delivery_mode === "fob")
+                    ? ` · ${order.shipping_delivery_mode === "fob" ? "FOB — Discuss Directly" : "Door-to-Door"} → ${order.shipping_country_code}`
                     : ""})
                   {!order.is_per_piece_shipping && order.shipping_delivery_mode === "door_to_door" && order.shipping_weight_kg != null && order.shipping_rate_per_kg_usd != null
                     ? ` · ${Number(order.shipping_weight_kg).toLocaleString(undefined, { maximumFractionDigits: 4 })} kg × $${Number(order.shipping_rate_per_kg_usd).toFixed(2)}/kg`
@@ -1618,7 +1618,7 @@ export default function CustomerOrderDetailPage({ params }: Props) {
                     : Number(order.shipping_cost) > 0
                     ? formatUSD(order.shipping_cost)
                     : order.shipping_delivery_mode === "fob"
-                    ? "$0.00 (FOB)"
+                    ? "$0.00 (FOB — Discuss Directly)"
                     : order.shipping_delivery_mode === "discuss_directly"
                     ? "Excluded"
                     : formatUSD(order.shipping_cost)}

@@ -176,6 +176,8 @@ export interface B2BProductInput {
   shipping_country_rates?: import("./index").ProductShippingCountryRate[];
   shippingPricingComplete?: boolean;
   shipping_pricing_complete?: boolean;
+  hasDoorToDoorPricing?: boolean;
+  has_door_to_door_pricing?: boolean;
   publishReadiness?: {
     valid: boolean;
     missing_fields: string[];

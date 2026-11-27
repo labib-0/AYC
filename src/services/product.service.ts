@@ -542,18 +542,8 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
         : p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
         ? Number(p.shippingDoorToDoorDefaultUsd)
         : null,
-    shippingFobDefaultUsd:
-      p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
-        ? Number(p.shippingFobDefaultUsd)
-        : p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
-        ? Number(p.shipping_fob_default_usd)
-        : null,
-    shipping_fob_default_usd:
-      p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
-        ? Number(p.shipping_fob_default_usd)
-        : p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
-        ? Number(p.shippingFobDefaultUsd)
-        : null,
+    shippingFobDefaultUsd: null,
+    shipping_fob_default_usd: null,
     shippingCountryRates: Array.isArray(p.shippingCountryRates ?? p.shipping_country_rates)
       ? (p.shippingCountryRates ?? p.shipping_country_rates)
       : [],
@@ -562,8 +552,8 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
       : [],
     isPackagingComplete: p.isPackagingComplete ?? p.is_packaging_complete,
     is_packaging_complete: p.is_packaging_complete ?? p.isPackagingComplete,
-    shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete,
-    shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete,
+    shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete ?? true,
+    shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete ?? true,
     publishReadiness: p.publishReadiness ?? p.publish_readiness ?? null,
     publish_readiness: p.publish_readiness ?? p.publishReadiness ?? null,
     unitWeightKg: p.unitWeightKg !== undefined && p.unitWeightKg !== null ? Number(p.unitWeightKg) : (p.unit_weight_kg !== undefined && p.unit_weight_kg !== null ? Number(p.unit_weight_kg) : null),
@@ -764,18 +754,8 @@ export function toStorefrontProduct(p: any): Product {
         : p.shippingDoorToDoorDefaultUsd !== undefined && p.shippingDoorToDoorDefaultUsd !== null
         ? Number(p.shippingDoorToDoorDefaultUsd)
         : null,
-    shippingFobDefaultUsd:
-      p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
-        ? Number(p.shippingFobDefaultUsd)
-        : p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
-        ? Number(p.shipping_fob_default_usd)
-        : null,
-    shipping_fob_default_usd:
-      p.shipping_fob_default_usd !== undefined && p.shipping_fob_default_usd !== null
-        ? Number(p.shipping_fob_default_usd)
-        : p.shippingFobDefaultUsd !== undefined && p.shippingFobDefaultUsd !== null
-        ? Number(p.shippingFobDefaultUsd)
-        : null,
+    shippingFobDefaultUsd: null,
+    shipping_fob_default_usd: null,
     shippingCountryRates: Array.isArray(p.shippingCountryRates ?? p.shipping_country_rates)
       ? (p.shippingCountryRates ?? p.shipping_country_rates)
       : [],
@@ -784,8 +764,8 @@ export function toStorefrontProduct(p: any): Product {
       : [],
     isPackagingComplete: p.isPackagingComplete ?? p.is_packaging_complete,
     is_packaging_complete: p.is_packaging_complete ?? p.isPackagingComplete,
-    shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete,
-    shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete,
+    shippingPricingComplete: p.shippingPricingComplete ?? p.shipping_pricing_complete ?? true,
+    shipping_pricing_complete: p.shipping_pricing_complete ?? p.shippingPricingComplete ?? true,
     publishReadiness: p.publishReadiness ?? p.publish_readiness ?? null,
     publish_readiness: p.publish_readiness ?? p.publishReadiness ?? null,
     unitWeightKg: p.unitWeightKg ?? p.unit_weight_kg ?? null,
@@ -1411,8 +1391,6 @@ export class ProductService {
     if (input.shippingPackageProfiles !== undefined) payload.shipping_package_profiles = input.shippingPackageProfiles;
     if (input.shippingDoorToDoorDefaultUsd !== undefined) payload.shipping_door_to_door_default_usd = input.shippingDoorToDoorDefaultUsd;
     else if (input.shipping_door_to_door_default_usd !== undefined) payload.shipping_door_to_door_default_usd = input.shipping_door_to_door_default_usd;
-    if (input.shippingFobDefaultUsd !== undefined) payload.shipping_fob_default_usd = input.shippingFobDefaultUsd;
-    else if (input.shipping_fob_default_usd !== undefined) payload.shipping_fob_default_usd = input.shipping_fob_default_usd;
     if (input.shippingCountryRates !== undefined) payload.shipping_country_rates = input.shippingCountryRates;
     else if (input.shipping_country_rates !== undefined) payload.shipping_country_rates = input.shipping_country_rates;
     if (input.unitWeightKg !== undefined) payload.unit_weight_kg = input.unitWeightKg;
@@ -2083,18 +2061,13 @@ export class ProductService {
     for (const id of cleanIds) {
       const prod = mockStore.getProductByIdOrSlug(String(id));
       if (!prod) continue;
-      const hasDefaultDoor = prod.shippingDoorToDoorDefaultUsd !== null && prod.shippingDoorToDoorDefaultUsd !== undefined;
-      const hasDefaultFob = prod.shippingFobDefaultUsd !== null && prod.shippingFobDefaultUsd !== undefined;
-      const hasCountryRate = Array.isArray(prod.shippingCountryRates) && prod.shippingCountryRates.some(
-        (r) => (r.door_to_door_price_usd !== null && r.door_to_door_price_usd !== undefined) || (r.fob_price_usd !== null && r.fob_price_usd !== undefined)
-      );
-      if (!hasDefaultDoor && !hasDefaultFob && !hasCountryRate) {
+      if (prod.is_packaging_complete === false || prod.isPackagingComplete === false) {
         failed.push({
           id: String(prod.id),
           sku: prod.sku || null,
           name: prod.name || null,
-          missing_fields: ["shipping_pricing"],
-          message: "Configure at least one usable shipping rate before publishing.",
+          missing_fields: prod.packaging_missing_fields || ["packaging"],
+          message: "Complete mandatory carton & weight packaging fields before publishing.",
         });
         continue;
       }

@@ -555,12 +555,15 @@ export default function CartPage() {
                                 const resolvedPreview = itemMethod
                                   ? resolveProductPerPieceShippingRate(item.product, itemMethod, itemCountry)
                                   : null;
-                                const ratePerPc = item.appliedShippingRateUsd ?? resolvedPreview?.rateUsd ?? null;
+                                const ratePerPc =
+                                  itemMethod === "fob"
+                                    ? null
+                                    : item.appliedShippingRateUsd ?? resolvedPreview?.rateUsd ?? null;
                                 return (
                                   <div className="pt-1 flex flex-wrap items-center gap-1.5 text-[10.5px]">
                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-secondary/70 border border-border/70 font-mono text-foreground/85">
                                       {itemMethod === "fob"
-                                        ? "FOB"
+                                        ? "FOB — Discuss Directly"
                                         : itemMethod === "door_to_door"
                                         ? "Door to Door"
                                         : "Shipping Unset"}
@@ -690,13 +693,13 @@ export default function CartPage() {
                         role="radio"
                         aria-checked={preferredMode === "fob"}
                         onClick={() => handleSelectCartShippingMode("fob")}
-                        className={`px-2 py-1.5 rounded text-[10.5px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
+                        className={`px-2 py-1.5 rounded text-[10px] font-display font-bold uppercase tracking-wider transition-colors cursor-pointer ${
                           preferredMode === "fob"
                             ? "bg-foreground text-background shadow-2xs"
                             : "text-muted-foreground hover:text-foreground"
                         }`}
                       >
-                        FOB
+                        FOB — DISCUSS
                       </button>
                     </div>
                   </div>
@@ -747,38 +750,45 @@ export default function CartPage() {
                       <span>
                         {preferredMode === "door_to_door"
                           ? "Door-to-Door Shipping"
-                          : "FOB Shipping"}
-                        {preferredCountryCode ? ` (${preferredCountryCode})` : " (Default Rate)"}
+                          : "FOB — Discuss Directly"}
+                        {preferredCountryCode ? ` (${preferredCountryCode})` : ""}
                       </span>
                       <span className="block text-[10px] text-muted-foreground/80">
-                        Per-product USD/piece rate applied
+                        {preferredMode === "fob"
+                          ? "Freight arranged separately by buyer"
+                          : "Per-product Door-to-Door USD/piece rate"}
                       </span>
                     </div>
                     <span className="font-semibold text-foreground tabular-nums text-right">
-                      {selectedShippingEstimate.available && selectedShippingEstimate.shippingCost !== null
+                      {preferredMode === "fob"
+                        ? "Buyer Arranged"
+                        : selectedShippingEstimate.available && selectedShippingEstimate.shippingCost !== null
                         ? formatPrice(selectedShippingEstimate.shippingCost)
-                        : "Pending"}
+                        : "Unavailable"}
                     </span>
                   </div>
 
-                  {!selectedShippingEstimate.available &&
+                  {preferredMode === "door_to_door" &&
+                    !selectedShippingEstimate.available &&
                     selectedShippingEstimate.missingProducts.length > 0 &&
                     selectedItems.length > 0 && (
-                      <div className="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] leading-snug">
-                        Shipping price missing for:{" "}
-                        <strong>
+                      <div className="p-2.5 rounded-lg bg-muted/60 border border-border/80 text-muted-foreground text-[11px] leading-snug">
+                        Door-to-Door delivery is unavailable for{" "}
+                        <strong className="text-foreground">
                           {selectedShippingEstimate.missingProducts.map((m) => m.productName).join(", ")}
                         </strong>
-                        .
+                        . Choose FOB — Discuss Directly at Checkout.
                       </div>
                     )}
 
                   <div className="pt-3 border-t border-border flex justify-between items-baseline">
                     <span className="font-bold uppercase tracking-wider text-foreground text-sm">
-                      {preferredMode === "fob" ? "Est. Total (with FOB)" : "Est. Total (Door-to-Door)"}
+                      {preferredMode === "fob" ? "Est. FOB Total" : "Est. Total (Door-to-Door)"}
                     </span>
                     <span className="text-lg sm:text-xl font-bold text-foreground tabular-nums">
-                      {selectedShippingEstimate.available && selectedShippingEstimate.totalPayable !== null
+                      {preferredMode === "fob"
+                        ? formatPrice(selectedSubtotal)
+                        : selectedShippingEstimate.available && selectedShippingEstimate.totalPayable !== null
                         ? formatPrice(selectedShippingEstimate.totalPayable)
                         : formatPrice(selectedSubtotal)}
                     </span>

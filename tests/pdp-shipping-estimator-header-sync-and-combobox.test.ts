@@ -315,12 +315,14 @@ describe("PDP Shipping Estimator Header Sync & Searchable Country Combobox", () 
     assert.ok(lbComboboxHtml.includes(`${findCountry("LB")?.code}`));
   });
 
-  it("5. Door-to-Door and FOB resolve independently & changing browsing country later never mutates existing cart snapshots", () => {
-    // LB has Door-to-Door override ($2.35) and null FOB override => FOB uses product default ($0.75)
+  it("5. Door-to-Door resolves overrides/defaults while FOB is buyer-arranged & changing country preserves existing cart snapshots", () => {
+    // LB has Door-to-Door override ($2.35); FOB — Discuss Directly always resolves as buyer-arranged ($0/null fee)
     const lbDoor = resolveProductPerPieceShippingRate(sampleProduct as any, "door_to_door", "LB");
     const lbFob = resolveProductPerPieceShippingRate(sampleProduct as any, "fob", "LB");
     assert.equal(lbDoor.rateUsd, 2.35);
-    assert.equal(lbFob.rateUsd, 0.75);
+    assert.equal(lbFob.available, true);
+    assert.equal(lbFob.rateUsd, null);
+    assert.equal(lbFob.source, "fob_discuss_directly");
 
     // Existing cart line snapshot stored while header was LB
     const existingCartItem = {

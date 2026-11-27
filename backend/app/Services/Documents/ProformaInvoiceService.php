@@ -228,6 +228,10 @@ class ProformaInvoiceService
         $merchandisePayable = max(0, round($subtotal - $discount, 2));
 
         $isPerPieceShipping = $order->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
+        $weightShippingService = app(\App\Services\Shipping\WeightBasedShippingService::class);
+        $deliveryMode = $order->shipping_delivery_mode
+            ?: $weightShippingService->normalizeDeliveryMode($order->shipping_method);
+
         $taxRate = isset($snapshot['tax']['rate_percent'])
             ? (float) $snapshot['tax']['rate_percent']
             : (isset($order->tax_rate) && $order->tax_rate !== null ? (float) $order->tax_rate : null);
@@ -242,18 +246,19 @@ class ProformaInvoiceService
 
         $otherCharges = (float) ($order->other_charges ?? 0.0);
 
-        $weightShippingService = app(\App\Services\Shipping\WeightBasedShippingService::class);
-        $deliveryMode = $order->shipping_delivery_mode
-            ?: $weightShippingService->normalizeDeliveryMode($order->shipping_method);
         $legacyShippingIncludedInTotal = ! $isPerPieceShipping
             && ! ($order->shipping_included_in_payable ?? false)
             && ((float) ($order->shipping_cost ?? 0) > 0)
             && ! in_array(strtolower((string) $deliveryMode), ['fob', 'discuss_directly'], true)
             && abs((float) $order->total_amount - ($merchandisePayable + $taxAmount + (float) $order->shipping_cost + $otherCharges)) < 0.05;
 
-        $includeShipping = $isPerPieceShipping
-            ? true
-            : ((bool) ($order->shipping_included_in_payable ?? false) || $legacyShippingIncludedInTotal);
+        $isFobMode = strtolower((string) $deliveryMode) === 'fob';
+        $isLegacyPricedFob = $isFobMode
+            && (bool) ($order->shipping_included_in_payable ?? false)
+            && ((float) ($order->shipping_cost ?? 0) > 0);
+        $includeShipping = $isFobMode
+            ? $isLegacyPricedFob
+            : ($isPerPieceShipping ? true : ((bool) ($order->shipping_included_in_payable ?? false) || $legacyShippingIncludedInTotal));
         $ratePerKgUsd = $isPerPieceShipping ? null : ($order->shipping_rate_per_kg_usd !== null ? (float) $order->shipping_rate_per_kg_usd : null);
         $shippingWeightKg = $order->shipping_weight_kg !== null ? (float) $order->shipping_weight_kg : $grossWeight;
 
@@ -321,25 +326,25 @@ class ProformaInvoiceService
             'shipping_included_in_payable' => $includeShipping,
             'shipping_charge_text' => $includeShipping
                 ? ('$' . number_format($shipping, 2))
-                : ($deliveryMode === 'fob' ? '$0.00 (FOB — Buyer Arranges)' : 'Excluded'),
-            'shippingArrangement' => $isPerPieceShipping
+                : ($deliveryMode === 'fob' ? 'Excluded (FOB — Discuss Directly)' : 'Excluded'),
+            'shippingArrangement' => ($isPerPieceShipping && (! $isFobMode || $includeShipping))
                 ? match ($deliveryMode) {
                     'fob' => "FOB Freight — Per-Piece Product Shipping ({$buyerCountryName})",
                     default => "Door-to-Door Delivery (Aramex / UPS) — Per-Piece Product Shipping ({$buyerCountryName})",
                 }
                 : match ($deliveryMode) {
                     'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
-                    'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
+                    'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
                     default => 'Discuss Directly on WhatsApp or Email',
                 },
-            'shipping_arrangement' => $isPerPieceShipping
+            'shipping_arrangement' => ($isPerPieceShipping && (! $isFobMode || $includeShipping))
                 ? match ($deliveryMode) {
                     'fob' => "FOB Freight — Per-Piece Product Shipping ({$buyerCountryName})",
                     default => "Door-to-Door Delivery (Aramex / UPS) — Per-Piece Product Shipping ({$buyerCountryName})",
                 }
                 : match ($deliveryMode) {
                     'door_to_door' => 'Door-to-Door Weight-Based Air Freight',
-                    'fob' => 'FOB (Free On Board) — Buyer Arranges Shipping',
+                    'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
                     default => 'Discuss Directly on WhatsApp or Email',
                 },
             'financials' => [
@@ -356,7 +361,7 @@ class ProformaInvoiceService
                 'shipping_included_in_payable' => $includeShipping,
                 'shipping_charge_text' => $includeShipping
                     ? ('$' . number_format($shipping, 2))
-                    : ($deliveryMode === 'fob' ? '$0.00 (FOB)' : 'Excluded'),
+                    : ($deliveryMode === 'fob' ? '$0.00 (FOB — Discuss Directly)' : 'Excluded'),
                 'tax_amount' => $taxAmount,
                 'tax' => $taxAmount,
                 'tax_rate' => $taxRate,
@@ -386,8 +391,8 @@ class ProformaInvoiceService
             'estimated_shipping_data' => [
                 'carrier' => $order->carrier ?: $weightShippingService->defaultCarrierLabel($deliveryMode),
                 'shipping_method' => $deliveryMode === 'door_to_door'
-                    ? 'Door-to-Door Weight-Based Air Freight'
-                    : ($deliveryMode === 'fob' ? 'FOB — Buyer Arranges Shipping' : 'Discuss Directly on WhatsApp or Email'),
+                    ? ($isPerPieceShipping ? 'Door-to-Door (Aramex / UPS)' : 'Door-to-Door Weight-Based Air Freight')
+                    : ($deliveryMode === 'fob' ? 'FOB — Discuss Directly (Buyer Arranges Freight)' : 'Discuss Directly on WhatsApp or Email'),
                 'delivery_mode' => $deliveryMode,
                 'rate_per_kg_usd' => $ratePerKgUsd,
                 'shipping_weight_kg' => $shippingWeightKg,
@@ -417,11 +422,13 @@ class ProformaInvoiceService
             'currency' => $order->currency ?: ($docDefaults['currency'] ?? 'USD'),
             'paymentTerms' => $order->payment_method === 'net_30' ? 'Commercial Credit Net 30' : ($order->payment_method === 'card' ? 'Prepaid Credit Card (Full in Advance)' : ($docDefaults['payment_terms'] ?? 'Bank Wire Transfer (T/T Advance)')),
             'shippingTerms' => match ($deliveryMode) {
-                'door_to_door' => 'Door-to-Door Weight-Based Air Freight (Included)',
-                'fob' => 'FOB (Free On Board) — Buyer Arranges Freight',
+                'door_to_door' => $isPerPieceShipping
+                    ? 'Door-to-Door (Aramex / UPS — Included)'
+                    : 'Door-to-Door Weight-Based Air Freight (Included)',
+                'fob' => 'FOB — Discuss Directly (Freight arranged separately by the buyer)',
                 default => ($docDefaults['shipping_terms'] ?? 'Express Air Freight (DAP / DDP)'),
             },
-            'incoterm' => $docDefaults['incoterm'] ?? 'DAP',
+            'incoterm' => $isFobMode ? 'FOB' : ($docDefaults['incoterm'] ?? 'DAP'),
             'bankDetails' => DocumentHelper::resolveBankDetails($snapshot, $order->currency ?: ($docDefaults['currency'] ?? 'USD')),
             'bank_details' => DocumentHelper::resolveBankDetails($snapshot, $order->currency ?: ($docDefaults['currency'] ?? 'USD')),
             'notes' => $docDefaults['pi_notes'] ?? 'Commercial Proforma Invoice. Please remit payment against provided Beneficiary Bank Details.',
@@ -549,9 +556,7 @@ class ProformaInvoiceService
         return [
             'id' => "doc_PROFORMA_INVOICE_QT_{$quotation->id}",
             'docNumber' => $piNumber,
-            'doc_number' => $piNumber,
             'docType' => 'PROFORMA_INVOICE',
-            'doc_type' => 'PROFORMA_INVOICE',
             'title' => 'PROFORMA INVOICE',
             'date' => $issueDate->format('Y-m-d'),
             'validityDays' => $validityDays,

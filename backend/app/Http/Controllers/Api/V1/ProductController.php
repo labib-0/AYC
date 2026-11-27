@@ -1012,7 +1012,6 @@ class ProductController extends ApiController
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
             'shipping_door_to_door_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
-            'shipping_fob_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'shipping_country_rates' => ['nullable', 'array'],
             'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
@@ -1028,7 +1027,6 @@ class ProductController extends ApiController
             'full_stock_price.required' => 'Full stock price is required.',
             'full_stock_price.gt' => 'Full stock price must be greater than 0.',
             'shipping_door_to_door_default_usd.min' => 'Default Door-to-Door shipping price cannot be negative.',
-            'shipping_fob_default_usd.min' => 'Default FOB shipping price cannot be negative.',
         ]);
 
         if ($request->boolean('is_sold_out') && $request->boolean('is_preorder')) {
@@ -1085,9 +1083,7 @@ class ProductController extends ApiController
         if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
             $productData['shipping_door_to_door_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_door_to_door_default_usd']);
         }
-        if (array_key_exists('shipping_fob_default_usd', $validated)) {
-            $productData['shipping_fob_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_fob_default_usd']);
-        }
+        $productData['shipping_fob_default_usd'] = null;
 
         if ($request->has('supplier_name') || $request->has('supplierName') || is_string($request->input('supplier'))) {
             $productData['supplier_name'] = $request->input('supplier_name');
@@ -1958,7 +1954,6 @@ class ProductController extends ApiController
             'package_allocations' => ['nullable', 'array'],
             'shipping_package_profiles' => ['nullable', 'array'],
             'shipping_door_to_door_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
-            'shipping_fob_default_usd' => ['nullable', 'numeric', 'min:0', 'max:100000'],
             'shipping_country_rates' => ['nullable', 'array'],
             'unit_weight_kg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
@@ -1971,7 +1966,6 @@ class ProductController extends ApiController
             'standard_price.required' => 'Standard unit price is required to publish.',
             'standard_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
             'shipping_door_to_door_default_usd.min' => 'Default Door-to-Door shipping price cannot be negative.',
-            'shipping_fob_default_usd.min' => 'Default FOB shipping price cannot be negative.',
         ]);
 
         $effectiveSoldOut = $request->has('is_sold_out')
@@ -2097,9 +2091,7 @@ class ProductController extends ApiController
         if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
             $productData['shipping_door_to_door_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_door_to_door_default_usd']);
         }
-        if (array_key_exists('shipping_fob_default_usd', $validated)) {
-            $productData['shipping_fob_default_usd'] = $pricingHelper->parseExplicitRate($validated['shipping_fob_default_usd']);
-        }
+        $productData['shipping_fob_default_usd'] = null;
 
         if ($request->has('supplier_name') || $request->has('supplierName') || is_string($request->input('supplier'))) {
             $productData['supplier_name'] = $request->input('supplier_name');
@@ -4499,8 +4491,8 @@ class ProductController extends ApiController
         $message = $failedCount === 0
             ? "{$publishedCount} product" . ($publishedCount === 1 ? '' : 's') . ' published successfully.'
             : ($publishedCount > 0
-                ? "{$publishedCount} product(s) published; {$failedCount} remained in Draft due to incomplete shipping pricing or packaging setup."
-                : "Could not publish {$failedCount} product(s): required packaging or at least one usable shipping rate configuration is incomplete.");
+                ? "{$publishedCount} product(s) published; {$failedCount} remained in Draft due to incomplete mandatory packaging or pricing fields."
+                : "Could not publish {$failedCount} product(s): mandatory packaging or pricing fields are incomplete.");
 
         return response()->json([
             'status' => $statusCode === 200 ? 'success' : 'error',
@@ -4516,7 +4508,8 @@ class ProductController extends ApiController
     }
 
     /**
-     * Normalize camelCase/snake_case product-specific shipping pricing inputs without fabricating defaults.
+     * Normalize camelCase/snake_case Door-to-Door product shipping pricing inputs without fabricating defaults.
+     * Product-level FOB rates are obsolete (FOB is always Discuss Directly) and ignored.
      */
     private function normalizeShippingPricingInputs(Request $request): void
     {
@@ -4527,22 +4520,15 @@ class ProductController extends ApiController
             $request->merge(['shipping_door_to_door_default_usd' => null]);
         }
 
-        if ($request->has('shippingFobDefaultUsd') && !$request->has('shipping_fob_default_usd')) {
-            $raw = $request->input('shippingFobDefaultUsd');
-            $request->merge(['shipping_fob_default_usd' => $raw === '' ? null : $raw]);
-        } elseif ($request->has('shipping_fob_default_usd') && $request->input('shipping_fob_default_usd') === '') {
-            $request->merge(['shipping_fob_default_usd' => null]);
-        }
-
         if ($request->has('shippingCountryRates') && !$request->has('shipping_country_rates')) {
             $request->merge(['shipping_country_rates' => $request->input('shippingCountryRates')]);
         }
     }
 
     /**
-     * Validate and normalize per-product country shipping override rows.
+     * Validate and normalize per-product Door-to-Door country shipping override rows.
      *
-     * @return array<int, array{country_code: string, door_to_door_price_usd: float|null, fob_price_usd: float|null, currency: string, is_active: bool}>|null
+     * @return array<int, array{country_code: string, door_to_door_price_usd: float|null, fob_price_usd: null, currency: string, is_active: bool}>|null
      */
     private function extractValidatedCountryRates(Request $request): ?array
     {
@@ -4583,7 +4569,6 @@ class ProductController extends ApiController
             $seenCountries[] = $countryCode;
 
             $rawDoor = $row['door_to_door_price_usd'] ?? $row['doorToDoorPriceUsd'] ?? null;
-            $rawFob = $row['fob_price_usd'] ?? $row['fobPriceUsd'] ?? null;
 
             if ($rawDoor !== null && $rawDoor !== '') {
                 $cleanDoor = is_string($rawDoor) ? trim($rawDoor) : $rawDoor;
@@ -4593,27 +4578,18 @@ class ProductController extends ApiController
                     }
                 }
             }
-            if ($rawFob !== null && $rawFob !== '') {
-                $cleanFob = is_string($rawFob) ? trim($rawFob) : $rawFob;
-                if ($cleanFob !== '') {
-                    if (!is_numeric($cleanFob) || !is_finite((float) $cleanFob) || (float) $cleanFob < 0) {
-                        throw new \InvalidArgumentException("{$countryCode}: FOB override price must be a non-negative USD number.");
-                    }
-                }
-            }
 
             $doorPrice = $pricingHelper->parseExplicitRate($rawDoor);
-            $fobPrice = $pricingHelper->parseExplicitRate($rawFob);
 
-            if ($doorPrice === null && $fobPrice === null) {
+            if ($doorPrice === null) {
                 $countryName = DocumentHelper::resolveCountryName($countryCode);
-                throw new \InvalidArgumentException("{$countryName} ({$countryCode}): Please enter a Door-to-Door or FOB override price.");
+                throw new \InvalidArgumentException("{$countryName} ({$countryCode}): Please enter a Door-to-Door USD/piece override price.");
             }
 
             $normalized[] = [
                 'country_code' => $countryCode,
                 'door_to_door_price_usd' => $doorPrice,
-                'fob_price_usd' => $fobPrice,
+                'fob_price_usd' => null,
                 'currency' => strtoupper(trim((string) ($row['currency'] ?? 'USD'))) ?: 'USD',
                 'is_active' => array_key_exists('is_active', $row) ? (bool) $row['is_active'] : true,
             ];

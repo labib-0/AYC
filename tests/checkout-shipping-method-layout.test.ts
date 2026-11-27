@@ -31,11 +31,11 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     assert.ok(manualIdx === -1, "Legacy Discuss Directly card id must NOT remain alongside FOB");
   });
 
-  it("3. DOOR TO DOOR and FOB are shown with clean copy; third option is absent", () => {
+  it("3. DOOR TO DOOR and FOB — DISCUSS DIRECTLY are shown cleanly with no third card", () => {
     assert.match(
       checkoutModalContent,
-      />\s*FOB\s*</,
-      "Card title must display FOB"
+      /FOB — DISCUSS DIRECTLY/,
+      "Card title must display FOB — DISCUSS DIRECTLY"
     );
     assert.match(
       checkoutModalContent,
@@ -44,16 +44,16 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /Delivered via Aramex or UPS using each product&apos;s USD-per-piece Door-to-Door rate/,
-      "DOOR TO DOOR subtitle must explain combined Aramex or UPS per-piece product rate delivery"
-    );
-    assert.ok(
-      !checkoutModalContent.includes("DISCUSS DIRECTLY"),
-      "DISCUSS DIRECTLY must be removed completely from customer checkout"
+      /Delivered to your destination by Aramex or UPS/,
+      "DOOR TO DOOR subtitle must describe Aramex or UPS delivery"
     );
     assert.ok(
       !checkoutModalContent.includes('id="shipping-option-aramex"'),
       "Separate ARAMEX card id must NOT be present in customer-facing CheckoutModal"
+    );
+    assert.ok(
+      !checkoutModalContent.includes('id="shipping-option-manual"'),
+      "Separate 3rd Discuss Directly card id must NOT be present in customer-facing CheckoutModal"
     );
   });
 
@@ -96,21 +96,21 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("7. Delivery mode titles and per-piece shipping fee submission are preserved", () => {
+  it("7. Delivery mode titles and Door-to-Door vs $0 FOB fee submission are preserved", () => {
     assert.match(
       checkoutModalContent,
-      /shippingMethodTitle\s*=\s*"FOB \(FREE ON BOARD\)";/,
-      "shippingMethodTitle for FOB mode must reflect FOB (FREE ON BOARD)"
+      /shippingMethodTitle\s*=\s*"FOB — DISCUSS DIRECTLY";/,
+      "shippingMethodTitle for FOB mode must reflect FOB — DISCUSS DIRECTLY"
     );
     assert.match(
       checkoutModalContent,
-      /carrierTitle\s*=\s*"Buyer Designated Freight Forwarder \(FOB\)";/,
-      "carrierTitle for FOB mode must reflect Buyer Designated Freight Forwarder (FOB)"
+      /carrierTitle\s*=\s*"Buyer Arranged International Freight \(FOB — Discuss Directly\)";/,
+      "carrierTitle for FOB mode must reflect Buyer Arranged International Freight"
     );
     assert.match(
       checkoutModalContent,
-      /const\s+selectedCharge\s*=\s*activeShippingCost;/,
-      "Checkout must submit authoritative per-piece activeShippingCost for both Door-to-Door and FOB"
+      /const\s+selectedCharge\s*=\s*shippingMode\s*===\s*"door_to_door"\s*\?\s*doorToDoorShippingCost\s*:\s*0;/,
+      "Checkout must submit Door-to-Door charge for Door-to-Door and 0 for FOB — Discuss Directly"
     );
   });
 
@@ -132,16 +132,16 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
   });
 
-  it("9. FOB uses per-product FOB handling rates and never invents $0/free default copy", () => {
+  it("9. FOB — DISCUSS DIRECTLY presents buyer-arranged international shipping without FOB per-piece rate calculation", () => {
     assert.match(
       checkoutModalContent,
-      /Buyer arranges freight forwarding; per-product FOB USD\/piece handling rates apply/,
-      "FOB card must explain priced per-product FOB handling rate"
+      /International shipping is arranged by the buyer\. Contact our export team to discuss shipping arrangements\./,
+      "FOB card must explain buyer-arranged international shipping"
     );
     assert.match(
       checkoutModalContent,
-      /FOB — Buyer arranges freight forwarding; per-piece FOB handling rate applied\./,
-      "Order notes must reflect per-piece FOB handling rate"
+      /FOB — Discuss Directly\. International shipping is arranged separately by the buyer\./,
+      "Order notes must reflect FOB — Discuss Directly"
     );
   });
 
@@ -175,8 +175,8 @@ describe("Checkout Shipping Method Layout & Functionality", () => {
     );
     assert.match(
       checkoutModalContent,
-      /Rate missing[\s\S]*?shrink-0/,
-      "Rate missing badge must have shrink-0"
+      /Unavailable[\s\S]*?shrink-0/,
+      "Unavailable badge must have shrink-0"
     );
   });
 

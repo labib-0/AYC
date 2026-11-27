@@ -784,10 +784,8 @@ export class CartService {
         rawProd.shippingDoorToDoorDefaultUsd ?? rawProd.shipping_door_to_door_default_usd ?? null,
       shipping_door_to_door_default_usd:
         rawProd.shipping_door_to_door_default_usd ?? rawProd.shippingDoorToDoorDefaultUsd ?? null,
-      shippingFobDefaultUsd:
-        rawProd.shippingFobDefaultUsd ?? rawProd.shipping_fob_default_usd ?? null,
-      shipping_fob_default_usd:
-        rawProd.shipping_fob_default_usd ?? rawProd.shippingFobDefaultUsd ?? null,
+      shippingFobDefaultUsd: null,
+      shipping_fob_default_usd: null,
       shippingCountryRates: rawProd.shippingCountryRates ?? rawProd.shipping_country_rates ?? [],
       shipping_country_rates: rawProd.shipping_country_rates ?? rawProd.shippingCountryRates ?? [],
       unitWeightKg: rawProd.unitWeightKg ?? rawProd.unit_weight_kg ?? null,

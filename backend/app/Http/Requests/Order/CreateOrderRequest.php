@@ -104,7 +104,7 @@ class CreateOrderRequest extends FormRequest
             'payment_method' => ['nullable', 'string', 'in:card,transfer,bank_transfer,proforma_invoice,cod,net_30,net_60,terms,invoice'],
 
             'shipping_method' => ['nullable', 'string', 'max:100'],
-            'shipping_delivery_mode' => ['nullable', 'string', 'max:32'],
+            'shipping_delivery_mode' => ['nullable', 'string', 'max:64'],
             'shipping_service_type' => ['nullable', 'string', 'max:50'],
             'carrier' => ['nullable', 'string', 'max:100'],
             'shipping_cost' => ['nullable', 'numeric', 'min:0'],
@@ -162,11 +162,8 @@ class CreateOrderRequest extends FormRequest
             }
 
             if ($deliveryModeInput !== '') {
-                $allowedModes = [
-                    'door_to_door', 'door-to-door', 'door to door', 'd2d',
-                    'fob', 'free on board', 'free_on_board',
-                ];
-                if (! in_array($deliveryModeInput, $allowedModes, true)) {
+                $normalizedFromDeliveryMode = app(\App\Services\Shipping\ProductShippingPricingService::class)->normalizeMethod($deliveryModeInput);
+                if ($normalizedFromDeliveryMode === null) {
                     $validator->errors()->add(
                         'shipping_delivery_mode',
                         'Only DOOR TO DOOR and FOB shipping methods are available for customer checkout.'

@@ -142,8 +142,10 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
             ->assertJsonPath('modes.door_to_door.effective_unit_price_with_shipping', 3.64)
             ->assertJsonPath('modes.door_to_door.total_payable', 364)
             ->assertJsonPath('modes.fob.available', true)
-            ->assertJsonPath('modes.fob.shipping_cost', 90)
-            ->assertJsonPath('modes.fob.total_payable', 190);
+            ->assertJsonPath('modes.fob.shipping_cost', 0)
+            ->assertJsonPath('modes.fob.shipping_per_piece', null)
+            ->assertJsonPath('modes.fob.shipping_included_in_payable', false)
+            ->assertJsonPath('modes.fob.total_payable', 100);
         $this->assertEquals(22.0, (float) $quote175->json('shipment_specs.gross_weight'));
 
         // Verify full stock (1450 pcs) scales proportionally: 1450 * $2.64 = $3,828.00 shipping, $5,278.00 total
@@ -208,7 +210,7 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
         $this->assertEquals(5, $specs250['carton_count']);
         $this->assertEqualsWithDelta($expectedKg250, $specs250['gross_weight_kg'], 0.0001);
 
-        // Place FOB order -> priced per-piece FOB ($0.75/pc * 100 = $75.00), included in total ($575.00)
+        // Place FOB order -> buyer-arranged Discuss Directly ($0 shipping, excluded from payable total = $500.00)
         $fobOrderRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'FOB Buyer',
@@ -222,10 +224,10 @@ class Ayc175AndCatalogShippingAuditRegressionTest extends TestCase
         ]);
         $fobOrderRes->assertStatus(201)
             ->assertJsonPath('data.shipping_delivery_mode', 'fob')
-            ->assertJsonPath('data.shipping_pricing_model', 'per_piece_product')
-            ->assertJsonPath('data.shipping_cost', 75)
-            ->assertJsonPath('data.total_amount', 575)
-            ->assertJsonPath('data.shipping_included_in_payable', true);
+            ->assertJsonPath('data.shipping_pricing_model', 'fob_discuss_directly')
+            ->assertJsonPath('data.shipping_cost', 0)
+            ->assertJsonPath('data.total_amount', 500)
+            ->assertJsonPath('data.shipping_included_in_payable', false);
 
         // Place Door-to-Door order -> $1.63/pc * 100 = $163.00 shipping, $663.00 total
         $d2dOrderRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [

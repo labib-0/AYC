@@ -165,7 +165,7 @@ class WeightBasedShippingSystemTest extends TestCase
             'country_code' => 'US',
         ]);
 
-        // 232 * $2.33 = $540.56 Door-to-Door; 232 * $0.75 = $174.00 FOB
+        // 232 * $2.33 = $540.56 Door-to-Door; FOB = $0.00 (Discuss Directly, Buyer Arranged)
         $quoteRes->assertStatus(200)
             ->assertJsonPath('shipping_pricing_model', 'per_piece_product')
             ->assertJsonPath('weight_based.enabled', false)
@@ -175,9 +175,10 @@ class WeightBasedShippingSystemTest extends TestCase
             ->assertJsonPath('modes.door_to_door.total_payable', 865.36)
             ->assertJsonPath('modes.door_to_door.shipping_included_in_payable', true)
             ->assertJsonPath('modes.fob.available', true)
-            ->assertJsonPath('modes.fob.shipping_cost', 174)
-            ->assertJsonPath('modes.fob.total_payable', 498.8)
-            ->assertJsonPath('modes.fob.shipping_included_in_payable', true)
+            ->assertJsonPath('modes.fob.shipping_cost', 0)
+            ->assertJsonPath('modes.fob.shipping_per_piece', null)
+            ->assertJsonPath('modes.fob.total_payable', 324.8)
+            ->assertJsonPath('modes.fob.shipping_included_in_payable', false)
             ->assertJsonMissingPath('modes.discuss_directly');
 
         $this->assertEquals(45.0, (float) $quoteRes->json('shipment_specs.gross_weight'));
@@ -210,7 +211,7 @@ class WeightBasedShippingSystemTest extends TestCase
 
     public function test_missing_weight_blocks_door_to_door_but_allows_fob_and_discuss_directly(): void
     {
-        // Unconfigured product (null shipping defaults) blocks BOTH Door-to-Door and FOB without fabricating $0 or $12/kg
+        // Unconfigured product (null Door-to-Door default) blocks Door-to-Door while FOB — Discuss Directly stays always available
         $unconfigured = $this->createProductWithStock([
             'name' => 'No Rate Linen Trouser',
             'wholesale_price' => 15.00,
@@ -226,10 +227,11 @@ class WeightBasedShippingSystemTest extends TestCase
         ]);
         $quoteRes->assertStatus(200)
             ->assertJsonPath('modes.door_to_door.available', false)
-            ->assertJsonPath('modes.fob.available', false)
+            ->assertJsonPath('modes.fob.available', true)
+            ->assertJsonPath('modes.fob.shipping_cost', 0)
             ->assertJsonMissingPath('modes.discuss_directly');
 
-        // Checkout fails for unconfigured rates under Door-to-Door and FOB
+        // Checkout fails for unconfigured Door-to-Door rate
         $failRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
             'email' => $this->customer->email,
             'shipping_name' => 'Buyer One',
@@ -243,7 +245,26 @@ class WeightBasedShippingSystemTest extends TestCase
         ]);
         $failRes->assertStatus(422);
 
-        // Weightless product WITH configured per-piece shipping rates succeeds for priced FOB & Door-to-Door
+        // Unconfigured product STILL succeeds under FOB — Discuss Directly ($0 shipping, excluded from total)
+        $unconfiguredFobRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/orders', [
+            'email' => $this->customer->email,
+            'shipping_name' => 'Buyer One',
+            'shipping_address1' => '100 Downing St',
+            'shipping_city' => 'London',
+            'shipping_postal_code' => 'SW1A 2AA',
+            'shipping_country_code' => 'GB',
+            'shipping_delivery_mode' => 'fob',
+            'payment_method' => 'proforma_invoice',
+            'items' => [['product_id' => $unconfigured->id, 'quantity' => 10]],
+        ]);
+        $unconfiguredFobRes->assertStatus(201)
+            ->assertJsonPath('data.shipping_delivery_mode', 'fob')
+            ->assertJsonPath('data.shipping_pricing_model', 'fob_discuss_directly')
+            ->assertJsonPath('data.shipping_included_in_payable', false);
+        $this->assertEquals(0.00, (float) $unconfiguredFobRes->json('data.shipping_cost'));
+        $this->assertEquals(150.00, (float) $unconfiguredFobRes->json('data.total_amount'));
+
+        // Weightless product WITH Door-to-Door rate succeeds for Door-to-Door and ignores legacy FOB fee
         $configured = $this->createProductWithStock([
             'name' => 'Configured Per-Piece Trouser',
             'wholesale_price' => 15.00,
@@ -266,10 +287,10 @@ class WeightBasedShippingSystemTest extends TestCase
         ]);
         $fobRes->assertStatus(201)
             ->assertJsonPath('data.shipping_delivery_mode', 'fob')
-            ->assertJsonPath('data.shipping_pricing_model', 'per_piece_product')
-            ->assertJsonPath('data.shipping_included_in_payable', true);
-        $this->assertEquals(12.50, (float) $fobRes->json('data.shipping_cost'));
-        $this->assertEquals(162.50, (float) $fobRes->json('data.total_amount'));
+            ->assertJsonPath('data.shipping_pricing_model', 'fob_discuss_directly')
+            ->assertJsonPath('data.shipping_included_in_payable', false);
+        $this->assertEquals(0.00, (float) $fobRes->json('data.shipping_cost'));
+        $this->assertEquals(150.00, (float) $fobRes->json('data.total_amount'));
 
         // Customer checkout strictly rejects aramex and discuss_directly
         foreach (['aramex', 'discuss_directly'] as $rejectedMode) {

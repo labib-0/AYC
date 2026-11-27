@@ -131,9 +131,9 @@ class ShippingPrecisionCountryPersistenceAndConditionalMethodsTest extends TestC
         $this->assertSame('0.00000125', (string) $ratesByCode['GB']->door_to_door_price_usd);
         $this->assertNull($ratesByCode['GB']->fob_price_usd);
         $this->assertSame('0.00001000', (string) $ratesByCode['DE']->door_to_door_price_usd);
-        $this->assertSame('0.35000000', (string) $ratesByCode['DE']->fob_price_usd);
+        $this->assertNull($ratesByCode['DE']->fob_price_usd);
         $this->assertSame('1.70000000', (string) $ratesByCode['JP']->door_to_door_price_usd);
-        $this->assertSame('12.00000000', (string) $ratesByCode['JP']->fob_price_usd);
+        $this->assertNull($ratesByCode['JP']->fob_price_usd);
         $this->assertSame('0.00000000', (string) $ratesByCode['AE']->door_to_door_price_usd);
         $this->assertNull($ratesByCode['AE']->fob_price_usd);
 
@@ -161,7 +161,10 @@ class ShippingPrecisionCountryPersistenceAndConditionalMethodsTest extends TestC
         $this->assertEquals(0.00032, $summary['modes']['door_to_door']['shipping_per_piece']);
         $this->assertEquals(0.06, $summary['modes']['door_to_door']['shipping_cost']);
         $this->assertEquals(300.06, $summary['modes']['door_to_door']['total_payable']);
-        $this->assertFalse($summary['modes']['fob']['available']);
+        $this->assertTrue($summary['modes']['fob']['available']);
+        $this->assertEquals(0.00, $summary['modes']['fob']['shipping_cost']);
+        $this->assertEquals(300.00, $summary['modes']['fob']['total_payable']);
+        $this->assertFalse($summary['modes']['fob']['shipping_included_in_payable']);
 
         // Customer cart + order checkout + document precision formatting
         Sanctum::actingAs($this->customer);
@@ -223,7 +226,7 @@ class ShippingPrecisionCountryPersistenceAndConditionalMethodsTest extends TestC
     {
         Sanctum::actingAs($this->admin);
 
-        // 1. Neither default nor country override -> Draft allowed, Publish blocked (422)
+        // 1. Neither Door-to-Door default nor country override -> Draft allowed, Publish ALSO succeeds (FOB — Discuss Directly always available)
         $draftRes = $this->postJson('/api/v1/products', $this->baseProductPayload([
             'shipping_door_to_door_default_usd' => null,
             'shipping_fob_default_usd' => null,
@@ -232,7 +235,10 @@ class ShippingPrecisionCountryPersistenceAndConditionalMethodsTest extends TestC
 
         $this->putJson("/api/v1/products/{$pid}", [
             'status' => 'published',
-        ])->assertStatus(422);
+        ])->assertStatus(200)
+          ->assertJsonPath('data.status', 'published')
+          ->assertJsonPath('data.shipping_pricing_complete', true)
+          ->assertJsonPath('data.has_door_to_door_pricing', false);
 
         // 2. Door-to-Door default ONLY (FOB null) -> Publish succeeds (200)
         $this->putJson("/api/v1/products/{$pid}", [
@@ -241,44 +247,48 @@ class ShippingPrecisionCountryPersistenceAndConditionalMethodsTest extends TestC
             'shipping_fob_default_usd' => null,
         ])->assertStatus(200)
           ->assertJsonPath('data.status', 'published')
-          ->assertJsonPath('data.shipping_pricing_complete', true);
+          ->assertJsonPath('data.shipping_pricing_complete', true)
+          ->assertJsonPath('data.has_door_to_door_pricing', true);
 
-        // 3. FOB default ONLY (Door null) -> Update & remain published (200)
+        // 3. Clearing Door-to-Door even with legacy FOB input nulls FOB and keeps product published
         $this->putJson("/api/v1/products/{$pid}", [
             'status' => 'published',
             'shipping_door_to_door_default_usd' => null,
             'shipping_fob_default_usd' => '0.85',
         ])->assertStatus(200)
           ->assertJsonPath('data.status', 'published')
-          ->assertJsonPath('data.shipping_pricing_complete', true);
+          ->assertJsonPath('data.shipping_pricing_complete', true)
+          ->assertJsonPath('data.shipping_fob_default_usd', null)
+          ->assertJsonPath('data.has_door_to_door_pricing', false);
 
-        // 4. Country override lifecycle (Part 2.5):
-        //    Clear defaults, add GB Door 0.00032 (FOB null) + IN FOB 0.85 (Door null)
+        // 4. Country override lifecycle:
+        //    Clear defaults, add GB Door 0.00032 + DE Door 0.00001
         $this->putJson("/api/v1/products/{$pid}", [
             'status' => 'published',
             'shipping_door_to_door_default_usd' => null,
             'shipping_fob_default_usd' => null,
             'shipping_country_rates' => [
-                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.00032', 'fob_price_usd' => null],
-                ['country_code' => 'IN', 'door_to_door_price_usd' => null, 'fob_price_usd' => '0.85'],
+                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.00032'],
+                ['country_code' => 'DE', 'door_to_door_price_usd' => '0.00001'],
             ],
         ])->assertStatus(200)
-          ->assertJsonPath('data.shipping_pricing_complete', true);
+          ->assertJsonPath('data.shipping_pricing_complete', true)
+          ->assertJsonPath('data.has_door_to_door_pricing', true);
 
         $reloaded = Product::with('shippingCountryRates')->findOrFail($pid);
         $this->assertCount(2, $reloaded->shippingCountryRates);
         $gbBefore = $reloaded->shippingCountryRates->firstWhere('country_code', 'GB');
-        $inBefore = $reloaded->shippingCountryRates->firstWhere('country_code', 'IN');
+        $deBefore = $reloaded->shippingCountryRates->firstWhere('country_code', 'DE');
         $this->assertSame('0.00032000', (string) $gbBefore->door_to_door_price_usd);
         $this->assertNull($gbBefore->fob_price_usd);
-        $this->assertNull($inBefore->door_to_door_price_usd);
-        $this->assertSame('0.85000000', (string) $inBefore->fob_price_usd);
+        $this->assertSame('0.00001000', (string) $deBefore->door_to_door_price_usd);
+        $this->assertNull($deBefore->fob_price_usd);
 
         // Edit GB Door-to-Door rate in place preserving FOB null and record ID, no duplicates
         $this->putJson("/api/v1/products/{$pid}", [
             'shipping_country_rates' => [
-                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.00045', 'fob_price_usd' => null],
-                ['country_code' => 'IN', 'door_to_door_price_usd' => null, 'fob_price_usd' => '0.85'],
+                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.00045'],
+                ['country_code' => 'DE', 'door_to_door_price_usd' => '0.00001'],
             ],
         ])->assertStatus(200);
 
@@ -292,15 +302,15 @@ class ShippingPrecisionCountryPersistenceAndConditionalMethodsTest extends TestC
         // Reject duplicate country code in payload
         $this->putJson("/api/v1/products/{$pid}", [
             'shipping_country_rates' => [
-                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.50', 'fob_price_usd' => null],
-                ['country_code' => 'gb', 'door_to_door_price_usd' => '0.60', 'fob_price_usd' => null],
+                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.50'],
+                ['country_code' => 'gb', 'door_to_door_price_usd' => '0.60'],
             ],
         ])->assertStatus(422);
 
-        // Delete IN override while keeping GB override & product integrity
+        // Delete DE override while keeping GB override & product integrity
         $this->putJson("/api/v1/products/{$pid}", [
             'shipping_country_rates' => [
-                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.00045', 'fob_price_usd' => null],
+                ['country_code' => 'GB', 'door_to_door_price_usd' => '0.00045'],
             ],
         ])->assertStatus(200);
         $remaining = ProductShippingCountryRate::where('product_id', $pid)->get();

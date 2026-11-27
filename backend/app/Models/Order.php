@@ -468,12 +468,13 @@ class Order extends Model
             || stripos($this->shipping_method ?: '', 'Sea') !== false;
 
         $deliveryMode = $this->shipping_delivery_mode ?: ($snapshot['delivery_mode'] ?? null);
-        $isPerPieceModel = $this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL;
+        $isPerPieceModel = $this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+            && strtolower((string) $deliveryMode) !== 'fob';
         $carrierName = $isSea ? 'Akij Logistics' : ($this->carrier ?: match ($deliveryMode) {
             'door_to_door' => $isPerPieceModel
                 ? 'AYAAN CLOTHING Door-to-Door (Aramex / UPS)'
                 : 'AYAAN CLOTHING Door-to-Door Air Freight',
-            'fob' => 'Buyer Designated Freight Forwarder (FOB)',
+            'fob' => 'Buyer Arranged International Freight (FOB — Discuss Directly)',
             'discuss_directly' => 'AYAAN CLOTHING Export Desk',
             default => 'Aramex',
         });
@@ -481,7 +482,7 @@ class Order extends Model
             ? ($this->shipping_method ?: 'Akij LCL Ocean Container Freight') 
             : ($this->shipping_method ?: match ($deliveryMode) {
                 'door_to_door' => 'DOOR TO DOOR',
-                'fob' => 'FOB (FREE ON BOARD)',
+                'fob' => 'FOB — DISCUSS DIRECTLY',
                 'discuss_directly' => 'DISCUSS DIRECTLY',
                 default => 'Aramex Priority Parcel Express',
             });
@@ -801,7 +802,9 @@ class Order extends Model
         $taxAmount = (float) ($this->tax_amount ?? ($taxRate !== null ? round($netMerchandise * ($taxRate / 100.0), 2) : 0.0));
 
         $shipping = $shippingFee !== null ? max(0.0, round($shippingFee, 2)) : (float) ($this->shipping_cost ?? 0.0);
-        $includeShippingInCollectible = ($this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL)
+        $isPerPieceDoor = $this->shipping_pricing_model === \App\Services\Shipping\ProductShippingPricingService::PRICING_MODEL
+            && strtolower((string) $this->shipping_delivery_mode) !== 'fob';
+        $includeShippingInCollectible = $isPerPieceDoor
             || (bool) ($this->shipping_included_in_payable ?? false);
         $collectibleTotal = $includeShippingInCollectible
             ? max(0.0, round($netMerchandise + $taxAmount + $shipping, 2))
