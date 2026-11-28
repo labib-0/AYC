@@ -44,7 +44,7 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
     assert.deepEqual(searchCountries("nonexistent-country-query"), []);
   });
 
-  it("2. Uses SearchableCountryCombobox under Country-Specific Rate Overrides without modifying unrelated country selectors", () => {
+  it("2. Uses single SearchableCountryCombobox under unified Country-Specific Shipping Rates without duplicating selectors", () => {
     const pricingSecSrc = read(
       "src/components/admin/products/form/ProductShippingPricingSection.tsx"
     );
@@ -58,9 +58,9 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
       pricingSecSrc.includes('searchPlaceholder="Search country or country code..."')
     );
     assert.ok(pricingSecSrc.includes('testIdPrefix="admin-shipping-country"'));
-    assert.ok(pricingSecSrc.includes("countries={availableDoorCountries}"));
-    assert.ok(pricingSecSrc.includes('testIdPrefix="admin-sea-cargo-country"'));
-    assert.ok(pricingSecSrc.includes("countries={availableSeaCountries}"));
+    assert.ok(pricingSecSrc.includes("countries={availableCountries}"));
+    assert.ok(!pricingSecSrc.includes('testIdPrefix="admin-sea-cargo-country"'));
+    assert.ok(!pricingSecSrc.includes("add-sea-cargo-country-rate-btn"));
 
     // Combobox accessibility, scroll container, checkmark, and keyboard navigation semantics
     assert.ok(comboboxSrc.includes('role="combobox"'));
@@ -83,7 +83,7 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
     assert.ok(!checkoutSrc.includes("SearchableCountryCombobox"));
   });
 
-  it("3. Renders Admin country trigger, excludes already configured overrides, and preserves Door-to-Door values without FOB column", () => {
+  it("3. Renders unified Admin country trigger, excludes already configured overrides, and displays merged Courier and Sea Cargo columns without FOB column", () => {
     const html = renderToStaticMarkup(
       React.createElement(ProductShippingPricingSection, {
         doorToDoorDefaultUsd: 2.5,
@@ -120,10 +120,10 @@ describe("Admin Product Shipping Pricing — Searchable Country Combobox", () =>
     // Existing Door-to-Door overrides display intact and FOB input column is absent
     assert.ok(html.includes("United Kingdom"));
     assert.ok(html.includes("(GB)"));
-    assert.ok(html.includes('value="2.1"'));
+    assert.ok(html.includes("$2.10"));
     assert.ok(html.includes("Australia"));
     assert.ok(html.includes("(AU)"));
-    assert.ok(html.includes('value="3.25"'));
+    assert.ok(html.includes("$3.25"));
     assert.ok(html.includes("2 countries configured"));
     assert.ok(!html.includes("product-shipping-fob-default"));
     assert.ok(!html.includes("FOB (USD/pc)"));

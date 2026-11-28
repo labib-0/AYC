@@ -181,7 +181,8 @@ describe("Product-Specific Per-Piece Shipping Pricing Engine & UI Contracts", ()
     assert.ok(!pricingSec.includes('id="product-shipping-fob-default"'));
     assert.ok(!pricingSec.includes('id="new-shipping-country-fob"'));
     assert.ok(pricingSec.includes('placeholder="Optional USD / piece (e.g. 0.00032)"'));
-    assert.ok(pricingSec.includes("Door-to-Door Courier delivery will be unavailable until a rate is configured. FOB remains available."));
+    assert.ok(pricingSec.includes("FOB ALWAYS AVAILABLE"));
+    assert.ok(pricingSec.includes("FOB shipping is arranged by the buyer. AYC does not charge international shipping for FOB."));
     assert.ok(pricingSec.includes('id="product-shipping-sea-cargo-default"'));
     assert.ok(!shipSec.includes("product-unit-weight-kg"));
     assert.ok(formSrc.includes("shipping_door_to_door_default_usd"));

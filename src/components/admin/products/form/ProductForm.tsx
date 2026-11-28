@@ -825,6 +825,7 @@ export default function ProductForm({
 
   // Submission & Validation States
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [shippingValidationErrors, setShippingValidationErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -906,6 +907,8 @@ export default function ProductForm({
       shippingPackageProfiles: shippingProfiles,
       unitWeightKg,
       shippingDoorToDoorDefaultUsd,
+      shippingSeaCargoDefaultUsd,
+      shipping_sea_cargo_default_usd: shippingSeaCargoDefaultUsd,
       shippingCountryRates,
       isNew,
       newUntil,
@@ -923,7 +926,7 @@ export default function ProductForm({
     packageAssortmentVisible, packageAssortmentMessage, description, seoTitle, seoDescription,
     keywords, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold, bulkPrice,
     fullStockPrice, costPrice, stock, moq, colors, sizes,
-    packageAllocations, shippingProfiles, unitWeightKg, shippingDoorToDoorDefaultUsd, shippingCountryRates,
+    packageAllocations, shippingProfiles, unitWeightKg, shippingDoorToDoorDefaultUsd, shippingSeaCargoDefaultUsd, shippingCountryRates,
     isNew, newUntil, isHot, hotUntil,
     isFeatured, featuredUntil, isPreorder, estimatedDeliveryDate
   ]);
@@ -1131,6 +1134,11 @@ export default function ProductForm({
       if ((d as any).shippingDoorToDoorDefaultUsd !== undefined) {
         setShippingDoorToDoorDefaultUsd(parseExplicitShippingRate((d as any).shippingDoorToDoorDefaultUsd));
       }
+      if ((d as any).shippingSeaCargoDefaultUsd !== undefined || (d as any).shipping_sea_cargo_default_usd !== undefined) {
+        setShippingSeaCargoDefaultUsd(
+          parsePositiveShippingRate((d as any).shippingSeaCargoDefaultUsd ?? (d as any).shipping_sea_cargo_default_usd)
+        );
+      }
       if (Array.isArray((d as any).shippingCountryRates)) {
         setShippingCountryRates((d as any).shippingCountryRates);
       }
@@ -1169,7 +1177,7 @@ export default function ProductForm({
     productId, name, slug, brand, brandId, categoryId, audience, designType,
     material, description, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold,
     bulkPrice, fullStockPrice, costPrice, stock, customMoq,
-    colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingCountryRates, isNew, isHot,
+    colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingSeaCargoDefaultUsd, shippingCountryRates, isNew, isHot,
     isFeatured, isPreorder, isSoldOut, estimatedDeliveryDate
   ]);
 
@@ -1185,7 +1193,7 @@ export default function ProductForm({
     persistDraftToBackendAndStorage, hasUserEdited,
     productId, name, slug, brand, categoryId, description, images, wholesalePrice,
     bulkPricingEnabled, bulkThreshold, bulkPrice, fullStockPrice, costPrice, stock, customMoq,
-    colors, sizes, packageAllocations, shippingProfiles, isPreorder, isSoldOut, estimatedDeliveryDate
+    colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingSeaCargoDefaultUsd, shippingCountryRates, isPreorder, isSoldOut, estimatedDeliveryDate
   ]);
 
   // Navigation Guard: auto-save draft before user leaves via link clicks
@@ -1475,6 +1483,10 @@ export default function ProductForm({
       }
     }
 
+    Object.entries(shippingValidationErrors).forEach(([k, msg]) => {
+      if (msg) errs[k] = msg;
+    });
+
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
       setGeneralError("Please review the highlighted fields before saving draft.");
@@ -1583,6 +1595,10 @@ export default function ProductForm({
     if (!hasProfileWt && !hasLegacyUnitWt) {
       errs.shipping_weight = "Gross Weight per Carton (> 0 kg) is required before publishing.";
     }
+
+    Object.entries(shippingValidationErrors).forEach(([k, msg]) => {
+      if (msg) errs[k] = msg;
+    });
 
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
@@ -2569,7 +2585,7 @@ export default function ProductForm({
                 });
               }
             }}
-            onCountryRatesChange={(rates) => {
+              onCountryRatesChange={(rates) => {
               shippingPricingModifiedRef.current = true;
               setShippingCountryRates(rates);
               if (errors.shipping_country_rates || errors.shipping_sea_cargo_country_rates) {
@@ -2582,6 +2598,10 @@ export default function ProductForm({
               }
             }}
             errors={errors}
+            saveStatus={hasUserEdited ? autosaveStatus : (successMessage ? "saved" : "idle")}
+            isSubmitting={isSubmitting}
+            saveError={generalError}
+            onShippingValidationChange={setShippingValidationErrors}
           />
 
           {/* Section 4: Package Assortment (Collapsible, Collapsed by Default) */}

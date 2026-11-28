@@ -325,11 +325,16 @@ async function run() {
     await page.type("#new-shipping-country-d2d", "3.25");
     await page.click("#add-shipping-country-rate-btn");
 
-    // Verify existing GB value 2.10 was preserved alongside AU 3.25 and precision 0.00032 works (zero FOB inputs)
-    const rowInputs = await page.$$eval("table tbody tr input", (els) =>
-      els.map((el) => (el as HTMLInputElement).value)
-    );
-    assert.deepEqual(rowInputs, ["2.10", "3.25"]);
+    // Verify existing GB value $2.10 was preserved alongside AU $3.25 and precision 0.00032 works (zero FOB inputs)
+    const tableRowsText = await page.$eval("table tbody", (el) => el.textContent || "");
+    assert.ok(tableRowsText.includes("$2.10"), `Expected GB $2.10 in unified table, got ${tableRowsText}`);
+    assert.ok(tableRowsText.includes("$3.25"), `Expected AU $3.25 in unified table, got ${tableRowsText}`);
+    await page.click('[data-testid="edit-country-rate-GB"]');
+    assert.equal(await page.$eval('[data-testid="edit-country-d2d-GB"]', (el) => (el as HTMLInputElement).value), "2.1");
+    await page.click('[data-testid="save-edit-country-GB"]');
+    await page.click('[data-testid="edit-country-rate-AU"]');
+    assert.equal(await page.$eval('[data-testid="edit-country-d2d-AU"]', (el) => (el as HTMLInputElement).value), "3.25");
+    await page.click('[data-testid="save-edit-country-AU"]');
 
     // Verify high-precision decimal input (0.00032) is accepted and preserved cleanly without truncation
     await page.type("#product-shipping-d2d-default", "0.00032", { delay: 15 });
@@ -347,7 +352,7 @@ async function run() {
         const trigger = document.querySelector(tSel)!;
         const dropdown = document.querySelector(dSel)!;
         const search = document.querySelector(sSel)!;
-        const pricingCard = trigger.closest("div.bg-card.border") || trigger.parentElement!;
+        const pricingCard = trigger.closest('[data-testid="admin-shipping-pricing-section"]') || trigger.parentElement!;
         const tRect = trigger.getBoundingClientRect();
         const dRect = dropdown.getBoundingClientRect();
         const sRect = search.getBoundingClientRect();

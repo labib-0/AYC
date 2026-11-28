@@ -165,7 +165,7 @@ describe("Shipping Price Precision, Country Persistence & Conditional Method Ava
     assert.ok(!formSrc.includes("shippingFobDefaultUsd"));
     assert.ok(
       pricingSec.includes(
-        "Door-to-Door delivery will be unavailable until a rate is configured. FOB remains available."
+        "FOB shipping is arranged by the buyer. AYC does not charge international shipping for FOB."
       )
     );
   });

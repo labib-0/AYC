@@ -247,7 +247,7 @@ describe("Sea Cargo Independent Per-Piece Shipping Logic, Admin & Storefront UI"
     assert.equal(conflictMixed.requiresSelection, true);
   });
 
-  it("5. Admin ProductShippingPricingSection renders separate Courier and Sea Cargo sections with independent values", () => {
+  it("5. Admin ProductShippingPricingSection renders unified Shipping Pricing card with independent Courier and Sea Cargo defaults and merged country row", () => {
     const html = renderToStaticMarkup(
       React.createElement(ProductShippingPricingSection, {
         doorToDoorDefaultUsd: 3.2,
@@ -271,12 +271,15 @@ describe("Sea Cargo Independent Per-Piece Shipping Logic, Admin & Storefront UI"
 
     assert.ok(html.includes('id="product-shipping-d2d-default"'));
     assert.ok(html.includes('id="product-shipping-sea-cargo-default"'));
-    assert.ok(html.includes('id="add-sea-cargo-country-rate-btn"'));
-    assert.ok(html.includes("SEA CARGO SHIPPING PRICING (USD / PIECE)"));
-    assert.ok(html.includes("Sea Cargo Configured"));
-    assert.ok(html.includes('data-sea-country-row="US"'));
-    assert.ok(html.includes('value="1.1"'));
-    assert.ok(html.includes('value="2.5"'));
+    assert.ok(html.includes('id="add-shipping-country-rate-btn"'));
+    assert.ok(html.includes("SHIPPING PRICING"));
+    assert.ok(html.includes("FOB ALWAYS AVAILABLE"));
+    assert.ok(html.includes('data-testid="shipping-availability-summary"'));
+    assert.ok(html.includes('data-country-row="US"'));
+    assert.equal((html.match(/data-country-row="US"/g) || []).length, 1);
+    assert.ok(html.includes("$2.50"));
+    assert.ok(html.includes("$1.10"));
+    assert.ok(!html.includes("SEA CARGO SHIPPING PRICING (USD / PIECE)"));
   });
 
   it("6. PDP ProductShippingEstimator renders real Sea Cargo pricing when configured and disabled Unavailable when unconfigured", () => {

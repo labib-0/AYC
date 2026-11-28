@@ -184,9 +184,10 @@ describe("FOB — Discuss Directly Shipping Simplification", () => {
     assert.ok(!shippingSectionSrc.includes("Default FOB"));
     assert.ok(!shippingSectionSrc.includes("FOB Price"));
     assert.ok(shippingSectionSrc.includes("fob_price_usd: null"));
+    assert.ok(shippingSectionSrc.includes("FOB ALWAYS AVAILABLE"));
     assert.ok(
       shippingSectionSrc.includes(
-        "Door-to-Door Courier delivery will be unavailable until a rate is configured. FOB remains available."
+        "FOB shipping is arranged by the buyer. AYC does not charge international shipping for FOB."
       )
     );
     assert.ok(!productFormSrc.includes("shippingFobDefaultUsd"));
