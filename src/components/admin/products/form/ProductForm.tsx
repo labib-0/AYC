@@ -9,6 +9,7 @@ import { ShippingPackageProfile, PackageAllocation } from "@/types";
 import { brandService } from "@/services/brand.service";
 import { categoryService } from "@/services/category.service";
 import { generateProductSku, createProduct, updateProduct, checkIdentifierUniqueness } from "@/lib/services/products";
+import { validateShippingPackageProfiles } from "@/lib/services/shipping-package";
 import { productDraftService } from "@/lib/services/product-draft.service";
 import AdminAuthModal from "@/components/admin/auth/AdminAuthModal";
 import { ApiError } from "@/services/api-client";
@@ -43,9 +44,52 @@ import {
   ProductDescriptionTemplateData,
 } from "@/lib/product-description-template";
 
+function normalizeFormShippingProfiles(
+  raw: unknown,
+  fallbackMoq: number
+): ShippingPackageProfile[] {
+  if (!Array.isArray(raw) || raw.length === 0) return [];
+  return raw.map((p: any, idx: number) => ({
+    ...p,
+    package_quantity: Number(p?.package_quantity || (idx === 0 ? fallbackMoq : 0) || 0),
+    quantity_max:
+      p?.quantity_max !== undefined && p?.quantity_max !== null && String(p.quantity_max) !== ""
+        ? Number(p.quantity_max)
+        : null,
+    carton_count:
+      p?.carton_count !== undefined && p?.carton_count !== null && String(p.carton_count) !== ""
+        ? Number(p.carton_count)
+        : undefined,
+    carton_length:
+      p?.carton_length !== undefined && p?.carton_length !== null && String(p.carton_length) !== ""
+        ? Number(p.carton_length)
+        : undefined,
+    carton_width:
+      p?.carton_width !== undefined && p?.carton_width !== null && String(p.carton_width) !== ""
+        ? Number(p.carton_width)
+        : undefined,
+    carton_height:
+      p?.carton_height !== undefined && p?.carton_height !== null && String(p.carton_height) !== ""
+        ? Number(p.carton_height)
+        : undefined,
+    dimension_unit: (p?.dimension_unit || "cm") as "cm" | "in" | "m",
+    gross_weight:
+      p?.gross_weight !== undefined && p?.gross_weight !== null && String(p.gross_weight) !== ""
+        ? Number(p.gross_weight)
+        : undefined,
+    net_weight:
+      p?.net_weight !== undefined && p?.net_weight !== null && String(p.net_weight) !== ""
+        ? Number(p.net_weight)
+        : undefined,
+    weight_unit: (p?.weight_unit || "kg") as "kg" | "lbs" | "g",
+    is_active: p?.is_active !== false,
+  }));
+}
+
 interface ProductFormProps {
   initialData?: Partial<B2BProductInput>;
   mode: "create" | "edit";
+  isDuplicate?: boolean;
   resumeDraft?: boolean;
   backHref?: string;
   onSubmit: (data: B2BProductInput) => Promise<B2BProductInput | null | void>;
@@ -54,6 +98,7 @@ interface ProductFormProps {
 export default function ProductForm({
   initialData,
   mode,
+  isDuplicate = false,
   resumeDraft = false,
   backHref: propBackHref,
   onSubmit,
@@ -85,8 +130,13 @@ export default function ProductForm({
   const [brands, setBrands] = useState<Array<{ id: string; name: string; logo_url?: string }>>([]);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
 
-  // Form State
-  const [productId, setProductId] = useState(initialData?.productId || (initialData as any)?.product_id || "");
+  // Form State (Product ID is strictly manually entered; never auto-generated or copied when duplicating)
+  const [productId, setProductId] = useState(
+    isEdit && !isDuplicate ? (initialData?.productId || (initialData as any)?.product_id || "") : ""
+  );
+  const [productIdStatus, setProductIdStatus] = useState<"idle" | "checking" | "available" | "duplicate" | "invalid">("idle");
+  const latestPidCheckRef = useRef(0);
+  const productIdTouchedRef = useRef(false);
   const [name, setName] = useState(initialData?.name || "");
   const [slug, setSlug] = useState(initialData?.slug || "");
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(initialData?.slug));
@@ -347,22 +397,9 @@ export default function ProductForm({
 
   const [shippingProfiles, setShippingProfiles] = useState<ShippingPackageProfile[]>(() => {
     const raw = initialData?.shippingPackageProfiles || initialData?.shipping_package_profiles;
-    if (Array.isArray(raw) && raw.length > 0) {
-      const p = raw[0];
-      return [
-        {
-          ...p,
-          package_quantity: Number(p.package_quantity || initialData?.moq || 0),
-          carton_count: p.carton_count !== undefined ? Number(p.carton_count) : undefined,
-          carton_length: p.carton_length !== undefined ? Number(p.carton_length) : undefined,
-          carton_width: p.carton_width !== undefined ? Number(p.carton_width) : undefined,
-          carton_height: p.carton_height !== undefined ? Number(p.carton_height) : undefined,
-          dimension_unit: (p.dimension_unit || "cm") as "cm" | "in" | "m",
-          gross_weight: p.gross_weight !== undefined && p.gross_weight !== null ? Number(p.gross_weight) : undefined,
-          weight_unit: (p.weight_unit || "kg") as "kg" | "lbs" | "g",
-          is_active: true,
-        },
-      ];
+    const normalized = normalizeFormShippingProfiles(raw, initialData?.moq || 0);
+    if (normalized.length > 0) {
+      return normalized;
     }
     return [
       {
@@ -373,6 +410,7 @@ export default function ProductForm({
         carton_height: isEdit ? undefined : defaultHgt,
         dimension_unit: defaultDimUnit,
         gross_weight: undefined,
+        net_weight: undefined,
         weight_unit: "kg",
         is_active: true,
       },
@@ -425,40 +463,60 @@ export default function ProductForm({
       dimensionsModifiedRef.current = true;
     }
     setShippingProfiles(next);
+    setFailingPackagingProfileNumber(null);
     setErrors((prev) => {
       const copy = { ...prev };
+      Object.keys(copy).forEach((k) => {
+        if (k.startsWith("packaging_profiles.")) {
+          delete copy[k];
+        }
+      });
       delete copy.carton_count;
       delete copy.carton_length;
       delete copy.carton_width;
       delete copy.carton_height;
       delete copy.shipping_weight;
       delete copy.unit_weight_kg;
+      delete copy.net_weight;
+      delete copy.gross_weight;
+      delete copy.packaging_profiles;
       return copy;
     });
   };
 
-  // Handler for package allocation updates (keeps MOQ & Shipping in sync)
+  // Handler for package allocation updates (keeps MOQ & Shipping in sync while preserving additional profiles)
   const handlePackageAllocationsChange = (next: PackageAllocation[]) => {
     setPackageAllocations(next);
     const sum = next.reduce((acc, a) => acc + (Number(a.quantity) || 0), 0);
     if (sum > 0 && bulkPricingEnabled && bulkThreshold && bulkThreshold <= sum) {
       setBulkThreshold(sum + 50);
     }
-    setShippingProfiles((prev) => [
-      {
-        ...(prev[0] || {
-          carton_count: undefined,
-          carton_length: isEdit ? undefined : 60,
-          carton_width: isEdit ? undefined : 40,
-          carton_height: isEdit ? undefined : 30,
-          dimension_unit: "cm",
-          gross_weight: undefined,
-          weight_unit: "kg",
-          is_active: true,
-        }),
-        package_quantity: sum > 0 ? sum : 0,
-      },
-    ]);
+    setShippingProfiles((prev) => {
+      if (prev.length === 0) {
+        return [
+          {
+            carton_count: undefined,
+            carton_length: isEdit ? undefined : 60,
+            carton_width: isEdit ? undefined : 40,
+            carton_height: isEdit ? undefined : 30,
+            dimension_unit: "cm",
+            gross_weight: undefined,
+            net_weight: undefined,
+            weight_unit: "kg",
+            is_active: true,
+            package_quantity: sum > 0 ? sum : 0,
+          },
+        ];
+      }
+      return prev.map((profileItem, idx) =>
+        idx === 0
+          ? {
+              ...profileItem,
+              package_quantity: sum > 0 ? sum : profileItem.package_quantity || 0,
+            }
+          : profileItem
+      );
+    });
   };
 
   // SEO
@@ -605,7 +663,7 @@ export default function ProductForm({
   useEffect(() => {
     if (isEdit && initialData) {
       const savedPid = initialData.productId || (initialData as any)?.product_id;
-      if (savedPid) {
+      if (savedPid && !isDuplicate && !productIdTouchedRef.current) {
         setProductId((current: string) => current || savedPid);
       }
       if (initialData.name) {
@@ -686,7 +744,8 @@ export default function ProductForm({
       }
       const rawProfiles = initialData.shippingPackageProfiles || (initialData as any)?.shipping_package_profiles;
       if (Array.isArray(rawProfiles) && rawProfiles.length > 0 && !shippingProfilesModifiedRef.current) {
-        setShippingProfiles((current) => current.length > 0 ? current : rawProfiles);
+        const normalizedProfiles = normalizeFormShippingProfiles(rawProfiles, Number(initialData.moq || 0));
+        setShippingProfiles((current) => current.length > 0 ? current : normalizedProfiles);
       }
       const incomingUnitWeight = initialData.unitWeightKg ?? (initialData as any)?.unit_weight_kg;
       if (incomingUnitWeight !== undefined && incomingUnitWeight !== null && Number(incomingUnitWeight) > 0) {
@@ -826,6 +885,7 @@ export default function ProductForm({
   // Submission & Validation States
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [shippingValidationErrors, setShippingValidationErrors] = useState<Record<string, string>>({});
+  const [failingPackagingProfileNumber, setFailingPackagingProfileNumber] = useState<number | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [generalError, setGeneralError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -852,8 +912,7 @@ export default function ProductForm({
 
   // Snapshot constructor for current form state
   const getCurrentDraftData = useCallback((): Partial<B2BProductInput> => {
-    const rawPid = productId.trim() || (isEdit ? (initialData?.productId || (initialData as any)?.product_id || "") : "");
-    const normalizedProductId = rawPid.replace(/\s+/g, "");
+    const normalizedProductId = productId.trim();
     return {
       productId: normalizedProductId,
       product_id: normalizedProductId,
@@ -960,8 +1019,7 @@ export default function ProductForm({
     }
 
     // 3. Backend persistence requires Product ID
-    const rawPid = data.productId || (isEdit ? (initialData?.productId || (initialData as any)?.product_id || "") : "");
-    const normalizedPid = (rawPid || "").replace(/\s+/g, "");
+    const normalizedPid = (data.productId || "").trim();
     if (!normalizedPid) {
       setAutosaveStatus("saved");
       return true;
@@ -1058,9 +1116,9 @@ export default function ProductForm({
     const saved = productDraftService.getDraft(draftKey);
     if (saved && saved.data) {
       const d = saved.data;
-      if (d.productId && d.productId.trim()) {
+      if (!isDuplicate && d.productId && d.productId.trim()) {
         setProductId(d.productId);
-      } else if (isEdit && (initialData?.productId || (initialData as any)?.product_id)) {
+      } else if (!isDuplicate && isEdit && (initialData?.productId || (initialData as any)?.product_id)) {
         setProductId(initialData?.productId || (initialData as any)?.product_id || "");
       }
       if (d.name) setName(d.name);
@@ -1129,7 +1187,9 @@ export default function ProductForm({
       if (d.packageAllocations && d.packageAllocations.length > 0) {
         setPackageAllocations(d.packageAllocations);
       }
-      if (d.shippingPackageProfiles && d.shippingPackageProfiles.length > 0) setShippingProfiles(d.shippingPackageProfiles);
+      if (d.shippingPackageProfiles && d.shippingPackageProfiles.length > 0) {
+        setShippingProfiles(normalizeFormShippingProfiles(d.shippingPackageProfiles, Number(d.moq || 0)));
+      }
       if (d.unitWeightKg !== undefined) setUnitWeightKg(d.unitWeightKg ?? null);
       if ((d as any).shippingDoorToDoorDefaultUsd !== undefined) {
         setShippingDoorToDoorDefaultUsd(parseExplicitShippingRate((d as any).shippingDoorToDoorDefaultUsd));
@@ -1462,15 +1522,314 @@ export default function ProductForm({
     });
   };
 
-  // Draft validation — permissive: requires Product ID and product name to save progress
+  const scrollToElementAndFocus = useCallback((containerId: string, focusId?: string) => {
+    if (typeof document === "undefined") return;
+    setTimeout(() => {
+      const focusEl = focusId ? document.getElementById(focusId) : null;
+      const containerEl = document.getElementById(containerId);
+      const target = containerEl || focusEl;
+      if (target && typeof target.scrollIntoView === "function") {
+        target.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+      if (focusEl && typeof (focusEl as HTMLElement).focus === "function") {
+        (focusEl as HTMLElement).focus({ preventScroll: true });
+      }
+    }, 40);
+  }, []);
+
+  const checkProductIdLive = useCallback(
+    async (rawVal: string) => {
+      const trimmed = rawVal.trim();
+      if (!trimmed) {
+        setProductIdStatus("idle");
+        return;
+      }
+      if (trimmed.length > 255) {
+        setProductIdStatus("invalid");
+        setErrors((prev) => ({
+          ...prev,
+          productId: "Product ID must not exceed 255 characters.",
+          product_id: "Product ID must not exceed 255 characters.",
+        }));
+        return;
+      }
+      if (!/^[A-Za-z0-9\-\/]+$/.test(trimmed)) {
+        setProductIdStatus("invalid");
+        setErrors((prev) => ({
+          ...prev,
+          productId: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
+          product_id: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
+        }));
+        return;
+      }
+
+      const checkToken = ++latestPidCheckRef.current;
+      setProductIdStatus("checking");
+
+      try {
+        const res = await checkIdentifierUniqueness({
+          productId: trimmed,
+          excludeId: isEdit && !isDuplicate ? (initialData?.id ?? undefined) : undefined,
+        });
+        if (latestPidCheckRef.current !== checkToken) return;
+
+        const pidInfo = (res as any)?.product_id;
+        if (!pidInfo) {
+          setProductIdStatus("idle");
+          return;
+        }
+
+        if (!pidInfo.is_available) {
+          const msg =
+            pidInfo.message ||
+            "This Product ID is already assigned to another product.";
+          setProductIdStatus(pidInfo.valid_format === false ? "invalid" : "duplicate");
+          setErrors((prev) => ({
+            ...prev,
+            productId: msg,
+            product_id: msg,
+          }));
+        } else {
+          setProductIdStatus("available");
+          setErrors((prev) => {
+            if (!prev.productId && !prev.product_id) return prev;
+            const next = { ...prev };
+            delete next.productId;
+            delete next.product_id;
+            return next;
+          });
+        }
+      } catch {
+        if (latestPidCheckRef.current === checkToken) {
+          setProductIdStatus("idle");
+        }
+      }
+    },
+    [isEdit, isDuplicate, initialData?.id]
+  );
+
+  const handleProductIdChange = (val: string) => {
+    productIdTouchedRef.current = true;
+    setProductId(val);
+    const trimmed = val.trim();
+    if (!trimmed) {
+      setProductIdStatus("idle");
+      setErrors((prev) => {
+        if (!prev.productId && !prev.product_id) return prev;
+        const next = { ...prev };
+        delete next.productId;
+        delete next.product_id;
+        return next;
+      });
+      return;
+    }
+    if (trimmed.length > 255) {
+      setProductIdStatus("invalid");
+      setErrors((prev) => ({
+        ...prev,
+        productId: "Product ID must not exceed 255 characters.",
+        product_id: "Product ID must not exceed 255 characters.",
+      }));
+      return;
+    }
+    if (!/^[A-Za-z0-9\-\/]+$/.test(trimmed)) {
+      setProductIdStatus("invalid");
+      setErrors((prev) => ({
+        ...prev,
+        productId: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
+        product_id: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
+      }));
+      return;
+    }
+    setProductIdStatus("idle");
+    setErrors((prev) => {
+      if (!prev.productId && !prev.product_id) return prev;
+      const next = { ...prev };
+      delete next.productId;
+      delete next.product_id;
+      return next;
+    });
+  };
+
+  const handleProductIdBlur = () => {
+    if (productId.trim()) {
+      checkProductIdLive(productId);
+    }
+  };
+
+  useEffect(() => {
+    if (!productIdTouchedRef.current) return;
+    const trimmed = productId.trim();
+    if (!trimmed || trimmed.length > 255 || !/^[A-Za-z0-9\-\/]+$/.test(trimmed)) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      checkProductIdLive(trimmed);
+    }, 320);
+    return () => clearTimeout(timer);
+  }, [productId, checkProductIdLive]);
+
+  const evaluatePackagingProfiles = (
+    profilesToCheck: ShippingPackageProfile[],
+    modeTarget: "draft" | "published"
+  ): {
+    pkgErrs: Record<string, string>;
+    firstProfileNum: number | null;
+    firstFocusId: string | undefined;
+    summaryMessage: string | null;
+  } => {
+    const pkgErrs: Record<string, string> = {};
+    let firstProfileNum: number | null = null;
+    let firstFocusId: string | undefined;
+    let summaryMessage: string | null = null;
+
+    const recordProfileErr = (idx: number, field: string, msg: string, legacyKey?: string, focusId?: string) => {
+      const rowNum = idx + 1;
+      const key = `packaging_profiles.${idx}.${field}`;
+      if (!pkgErrs[key]) pkgErrs[key] = msg;
+      if (idx === 0 && legacyKey && !pkgErrs[legacyKey]) {
+        pkgErrs[legacyKey] = msg;
+      }
+      if (firstProfileNum === null) {
+        firstProfileNum = rowNum;
+        firstFocusId = focusId;
+        summaryMessage = `Package profile #${rowNum}: ${msg}`;
+      }
+    };
+
+    profilesToCheck.forEach((p, idx) => {
+      const rowNum = idx + 1;
+      const netRaw = p?.net_weight;
+      const grossRaw = p?.gross_weight;
+      const netVal =
+        netRaw !== undefined && netRaw !== null && String(netRaw).trim() !== ""
+          ? Number(netRaw)
+          : null;
+      const grossVal =
+        grossRaw !== undefined && grossRaw !== null && String(grossRaw).trim() !== ""
+          ? Number(grossRaw)
+          : null;
+
+      if (netVal !== null) {
+        if (!Number.isFinite(netVal) || netVal <= 0) {
+          recordProfileErr(
+            idx,
+            "net_weight",
+            "Net weight must be greater than 0 if provided.",
+            "net_weight",
+            `packaging-profile-${rowNum}-net-weight`
+          );
+        } else if (grossVal === null || !Number.isFinite(grossVal) || grossVal <= 0 || netVal > grossVal) {
+          const weightMsg = "Gross weight must be greater than or equal to net weight.";
+          recordProfileErr(
+            idx,
+            "net_weight",
+            weightMsg,
+            "shipping_weight",
+            `packaging-profile-${rowNum}-net-weight`
+          );
+          pkgErrs[`packaging_profiles.${idx}.gross_weight`] = weightMsg;
+          pkgErrs[`packaging_profiles.${idx}.shipping_weight`] = weightMsg;
+        }
+      }
+
+      if (modeTarget === "published") {
+        const cartonCountVal = p?.carton_count;
+        if (
+          cartonCountVal === undefined ||
+          cartonCountVal === null ||
+          !Number.isInteger(Number(cartonCountVal)) ||
+          Number(cartonCountVal) < 1
+        ) {
+          recordProfileErr(
+            idx,
+            "carton_count",
+            "Carton count is required and must be a positive whole number (>= 1).",
+            "carton_count",
+            `packaging-profile-${rowNum}-carton-count`
+          );
+        }
+        const lenVal = Number(p?.carton_length ?? 0);
+        const widVal = Number(p?.carton_width ?? 0);
+        const hgtVal = Number(p?.carton_height ?? 0);
+        if (!Number.isFinite(lenVal) || lenVal <= 0) {
+          recordProfileErr(
+            idx,
+            "carton_length",
+            "Carton length must be greater than 0.",
+            "carton_length",
+            `packaging-profile-${rowNum}-length`
+          );
+        }
+        if (!Number.isFinite(widVal) || widVal <= 0) {
+          recordProfileErr(
+            idx,
+            "carton_width",
+            "Carton width must be greater than 0.",
+            "carton_width",
+            `packaging-profile-${rowNum}-width`
+          );
+        }
+        if (!Number.isFinite(hgtVal) || hgtVal <= 0) {
+          recordProfileErr(
+            idx,
+            "carton_height",
+            "Carton height must be greater than 0.",
+            "carton_height",
+            `packaging-profile-${rowNum}-height`
+          );
+        }
+        const hasProfileWt = grossVal !== null && Number.isFinite(grossVal) && grossVal > 0;
+        const hasLegacyUnitWt =
+          idx === 0 &&
+          unitWeightKg !== null &&
+          Number.isFinite(Number(unitWeightKg)) &&
+          Number(unitWeightKg) > 0;
+        if (!hasProfileWt && !hasLegacyUnitWt) {
+          recordProfileErr(
+            idx,
+            "shipping_weight",
+            "Gross Weight per Carton (> 0 kg) is required before publishing.",
+            "shipping_weight",
+            `packaging-profile-${rowNum}-gross-weight`
+          );
+        }
+      }
+    });
+
+    if (modeTarget === "published" && profilesToCheck.length > 1) {
+      const rangeCheck = validateShippingPackageProfiles(profilesToCheck);
+      if (!rangeCheck.valid && rangeCheck.error) {
+        pkgErrs.packaging_profiles = rangeCheck.error;
+        if (firstProfileNum === null) {
+          const match = rangeCheck.error.match(/Profile\s+#(\d+)/i);
+          firstProfileNum = match ? Number(match[1]) : 1;
+          firstFocusId = `packaging-profile-${firstProfileNum}-qty-min`;
+          summaryMessage = rangeCheck.error;
+        }
+      }
+    }
+
+    return { pkgErrs, firstProfileNum, firstFocusId, summaryMessage };
+  };
+
+  // Draft validation — permissive: requires unique manual Product ID and validates weights
   const validateDraft = (): boolean => {
     const errs: Record<string, string> = {};
 
-    const normalizedPid = productId.replace(/\s+/g, "");
+    const normalizedPid = productId.trim();
     if (!normalizedPid) {
-      errs.productId = "Product ID is required to save a draft.";
+      errs.productId = "Product ID is required.";
+      errs.product_id = "Product ID is required.";
+    } else if (normalizedPid.length > 255) {
+      errs.productId = "Product ID must not exceed 255 characters.";
+      errs.product_id = "Product ID must not exceed 255 characters.";
     } else if (!/^[A-Za-z0-9\-\/]+$/.test(normalizedPid)) {
       errs.productId = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
+      errs.product_id = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
+    } else if (productIdStatus === "duplicate") {
+      errs.productId = "This Product ID is already assigned to another product.";
+      errs.product_id = "This Product ID is already assigned to another product.";
     }
 
     // Package breakdown is strictly optional. Only validate if rows exist
@@ -1487,9 +1846,24 @@ export default function ProductForm({
       if (msg) errs[k] = msg;
     });
 
+    const { pkgErrs, firstProfileNum, firstFocusId, summaryMessage } = evaluatePackagingProfiles(
+      shippingProfiles,
+      "draft"
+    );
+    Object.assign(errs, pkgErrs);
+    setFailingPackagingProfileNumber(firstProfileNum);
+
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
-      setGeneralError("Please review the highlighted fields before saving draft.");
+      if (errs.productId) {
+        setGeneralError(errs.productId);
+        scrollToElementAndFocus("section-basic-information", "product-id-input");
+      } else if (firstProfileNum !== null && summaryMessage) {
+        setGeneralError(summaryMessage);
+        scrollToElementAndFocus(`packaging-profile-${firstProfileNum}`, firstFocusId);
+      } else {
+        setGeneralError("Please review the highlighted fields before saving draft.");
+      }
       return false;
     }
     setGeneralError(null);
@@ -1500,12 +1874,19 @@ export default function ProductForm({
   const validatePublish = (): boolean => {
     const errs: Record<string, string> = {};
 
-    const rawPid = productId.trim() || (isEdit ? (initialData?.productId || (initialData as any)?.product_id || "") : "");
-    const normalizedPid = rawPid.replace(/\s+/g, "");
+    const normalizedPid = productId.trim();
     if (!normalizedPid) {
       errs.productId = "Product ID is required.";
+      errs.product_id = "Product ID is required.";
+    } else if (normalizedPid.length > 255) {
+      errs.productId = "Product ID must not exceed 255 characters.";
+      errs.product_id = "Product ID must not exceed 255 characters.";
     } else if (!/^[A-Za-z0-9\-\/]+$/.test(normalizedPid)) {
       errs.productId = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
+      errs.product_id = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
+    } else if (productIdStatus === "duplicate") {
+      errs.productId = "This Product ID is already assigned to another product.";
+      errs.product_id = "This Product ID is already assigned to another product.";
     }
 
     if (!name.trim()) errs.name = "Product name is required.";
@@ -1572,29 +1953,13 @@ export default function ProductForm({
       errs.is_sold_out = "A product cannot be marked as both Pre-Order and Sold Out. Please choose either Pre-Order or Sold Out.";
     }
 
-    // Mandatory Packaging & Shipping Weight validation before publishing
-    const activeProfile = shippingProfiles[0];
-    const cartonCountVal = activeProfile?.carton_count;
-    if (cartonCountVal === undefined || cartonCountVal === null || !Number.isInteger(Number(cartonCountVal)) || Number(cartonCountVal) < 1) {
-      errs.carton_count = "Carton count is required and must be a positive whole number (>= 1).";
-    }
-    const lenVal = Number(activeProfile?.carton_length ?? 0);
-    const widVal = Number(activeProfile?.carton_width ?? 0);
-    const hgtVal = Number(activeProfile?.carton_height ?? 0);
-    if (!Number.isFinite(lenVal) || lenVal <= 0) {
-      errs.carton_length = "Carton length must be greater than 0.";
-    }
-    if (!Number.isFinite(widVal) || widVal <= 0) {
-      errs.carton_width = "Carton width must be greater than 0.";
-    }
-    if (!Number.isFinite(hgtVal) || hgtVal <= 0) {
-      errs.carton_height = "Carton height must be greater than 0.";
-    }
-    const hasProfileWt = activeProfile?.gross_weight !== undefined && activeProfile?.gross_weight !== null && Number(activeProfile.gross_weight) > 0;
-    const hasLegacyUnitWt = unitWeightKg !== null && Number.isFinite(Number(unitWeightKg)) && Number(unitWeightKg) > 0;
-    if (!hasProfileWt && !hasLegacyUnitWt) {
-      errs.shipping_weight = "Gross Weight per Carton (> 0 kg) is required before publishing.";
-    }
+    // Mandatory Packaging & Shipping Weight validation across all package profiles
+    const { pkgErrs, firstProfileNum, firstFocusId, summaryMessage } = evaluatePackagingProfiles(
+      shippingProfiles,
+      "published"
+    );
+    Object.assign(errs, pkgErrs);
+    setFailingPackagingProfileNumber(firstProfileNum);
 
     Object.entries(shippingValidationErrors).forEach(([k, msg]) => {
       if (msg) errs[k] = msg;
@@ -1602,11 +1967,28 @@ export default function ProductForm({
 
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
-      setGeneralError(belowMoqValidationMsg && Object.keys(errs).every((k) => k === "stock" || k === "moq")
-        ? belowMoqValidationMsg
-        : (belowMoqValidationMsg
+      if (errs.productId && Object.keys(errs).every((k) => k === "productId" || k === "product_id")) {
+        setGeneralError(errs.productId);
+        scrollToElementAndFocus("section-basic-information", "product-id-input");
+      } else if (firstProfileNum !== null && summaryMessage && !errs.productId && !errs.name && !belowMoqValidationMsg) {
+        setGeneralError(summaryMessage);
+        scrollToElementAndFocus(`packaging-profile-${firstProfileNum}`, firstFocusId);
+      } else {
+        setGeneralError(
+          belowMoqValidationMsg && Object.keys(errs).every((k) => k === "stock" || k === "moq")
+            ? belowMoqValidationMsg
+            : belowMoqValidationMsg
             ? `Please review highlighted fields. ${belowMoqValidationMsg}`
-            : "Please review the highlighted fields before publishing."));
+            : summaryMessage
+            ? `Please review the highlighted fields before publishing. ${summaryMessage}`
+            : "Please review the highlighted fields before publishing."
+        );
+        if (errs.productId) {
+          scrollToElementAndFocus("section-basic-information", "product-id-input");
+        } else if (firstProfileNum !== null) {
+          scrollToElementAndFocus(`packaging-profile-${firstProfileNum}`, firstFocusId);
+        }
+      }
       return false;
     }
     setGeneralError(null);
@@ -1680,8 +2062,7 @@ export default function ProductForm({
           ])
         : [];
 
-      const rawPid = productId.trim() || (isEdit ? (initialData?.productId || (initialData as any)?.product_id || "") : "");
-      const normalizedPid = rawPid.replace(/\s+/g, "");
+      const normalizedPid = productId.trim();
       const isDraftTarget = targetStatus === "draft";
 
       const isRenamed = isEdit && Boolean(initialData?.name) && name.trim() !== "" && name.trim() !== initialData?.name?.trim();
@@ -1693,13 +2074,29 @@ export default function ProductForm({
       let resolvedSubmitSlug = isRenamed ? (autoSlugCandidate || slug.trim()) : (slug.trim() || fallbackSlug);
       let resolvedSubmitSku = sku.trim() || (!isEdit && !skuManuallyEdited && name.trim() ? generatedSku : (isEdit ? (initialData?.sku || "") : ""));
 
-      if ((!isEdit || isRenamed) && (resolvedSubmitSlug || resolvedSubmitSku)) {
+      if (normalizedPid || ((!isEdit || isRenamed) && (resolvedSubmitSlug || resolvedSubmitSku))) {
         try {
           const preCheck = await checkIdentifierUniqueness({
-            slug: resolvedSubmitSlug || undefined,
+            productId: normalizedPid || undefined,
+            slug: (!isEdit || isRenamed) ? (resolvedSubmitSlug || undefined) : undefined,
             sku: isEdit ? undefined : (resolvedSubmitSku || undefined),
-            excludeId: isEdit ? (initialData?.id || initialData?.productId) : undefined,
+            excludeId: isEdit && !isDuplicate ? (initialData?.id ?? undefined) : undefined,
           });
+          if ((preCheck as any)?.product_id && !(preCheck as any).product_id.is_available) {
+            const dupMsg =
+              (preCheck as any).product_id.message ||
+              "This Product ID is already assigned to another product.";
+            setProductIdStatus((preCheck as any).product_id.valid_format === false ? "invalid" : "duplicate");
+            setErrors((prev) => ({
+              ...prev,
+              productId: dupMsg,
+              product_id: dupMsg,
+            }));
+            setGeneralError(dupMsg);
+            notify.error(dupMsg);
+            scrollToElementAndFocus("section-basic-information", "product-id-input");
+            return;
+          }
           if (preCheck?.slug && !preCheck.slug.is_available) {
             resolvedSubmitSlug = preCheck.slug.suggested;
             setSlug(resolvedSubmitSlug);
@@ -1723,7 +2120,7 @@ export default function ProductForm({
             });
           }
         } catch {
-          // Continue to submit, backend/mockStore will also resolve
+          // Continue to submit, backend validation also enforces atomically
         }
       }
 
@@ -1865,10 +2262,21 @@ export default function ProductForm({
           .filter((r) => r.door_to_door_price_usd !== null || r.sea_cargo_price_usd !== null),
         shippingPackageProfiles: (() => {
           const valid = shippingProfiles
-            .filter((p) => p && (Number(p.gross_weight) > 0 || Number(p.carton_count) > 0 || (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0)))
+            .filter(
+              (p) =>
+                p &&
+                (Number(p.gross_weight) > 0 ||
+                  (p.net_weight !== undefined && p.net_weight !== null && String(p.net_weight).trim() !== "") ||
+                  Number(p.carton_count) > 0 ||
+                  (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0))
+            )
             .map((p) => ({
               ...p,
-              package_quantity: Number(p.package_quantity) > 0 ? Number(p.package_quantity) : (moq > 0 ? moq : 1),
+              package_quantity: Number(p.package_quantity) > 0 ? Number(p.package_quantity) : moq > 0 ? moq : 1,
+              net_weight:
+                p.net_weight !== undefined && p.net_weight !== null && String(p.net_weight).trim() !== ""
+                  ? Number(p.net_weight)
+                  : null,
             }));
           if (valid.length > 0) return valid;
           if (shippingProfilesModifiedRef.current) return [];
@@ -1879,10 +2287,21 @@ export default function ProductForm({
         })(),
         shipping_package_profiles: (() => {
           const valid = shippingProfiles
-            .filter((p) => p && (Number(p.gross_weight) > 0 || Number(p.carton_count) > 0 || (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0)))
+            .filter(
+              (p) =>
+                p &&
+                (Number(p.gross_weight) > 0 ||
+                  (p.net_weight !== undefined && p.net_weight !== null && String(p.net_weight).trim() !== "") ||
+                  Number(p.carton_count) > 0 ||
+                  (Number(p.carton_length) > 0 && Number(p.carton_width) > 0 && Number(p.carton_height) > 0))
+            )
             .map((p) => ({
               ...p,
-              package_quantity: Number(p.package_quantity) > 0 ? Number(p.package_quantity) : (moq > 0 ? moq : 1),
+              package_quantity: Number(p.package_quantity) > 0 ? Number(p.package_quantity) : moq > 0 ? moq : 1,
+              net_weight:
+                p.net_weight !== undefined && p.net_weight !== null && String(p.net_weight).trim() !== ""
+                  ? Number(p.net_weight)
+                  : null,
             }));
           if (valid.length > 0) return valid;
           if (shippingProfilesModifiedRef.current) return [];
@@ -2013,17 +2432,54 @@ export default function ProductForm({
 
       // 3. Validation Failure (422)
       if (err instanceof ApiError && err.status === 422) {
+        let detectedProfileNum: number | null = null;
+        let detectedFocusId: string | undefined;
+        let hasPidErr = false;
         if (err.errors) {
           const mapped: Record<string, string> = {};
           Object.entries(err.errors).forEach(([k, msgs]) => {
             const msgStr = Array.isArray(msgs) ? msgs.join(" ") : String(msgs);
             mapped[k] = msgStr;
-            if (k === "product_id") mapped["productId"] = msgStr;
-            if (k === "productId") mapped["product_id"] = msgStr;
+            if (k === "product_id") {
+              mapped["productId"] = msgStr;
+              hasPidErr = true;
+            }
+            if (k === "productId") {
+              mapped["product_id"] = msgStr;
+              hasPidErr = true;
+            }
+            const pkgMatch = k.match(/^packaging_profiles\.(\d+)\.(.+)$/);
+            if (pkgMatch && detectedProfileNum === null) {
+              const pIdx = Number(pkgMatch[1]);
+              detectedProfileNum = pIdx + 1;
+              const fieldName = pkgMatch[2];
+              detectedFocusId =
+                fieldName === "net_weight"
+                  ? `packaging-profile-${detectedProfileNum}-net-weight`
+                  : fieldName === "gross_weight" || fieldName === "shipping_weight"
+                  ? `packaging-profile-${detectedProfileNum}-gross-weight`
+                  : fieldName === "carton_count"
+                  ? `packaging-profile-${detectedProfileNum}-carton-count`
+                  : `packaging-profile-${detectedProfileNum}-net-weight`;
+            }
           });
           setErrors((prev) => ({ ...prev, ...mapped }));
         }
         const valMsg = err.message || "Please check the highlighted product fields.";
+        if (detectedProfileNum === null) {
+          const msgProfileMatch = valMsg.match(/Package profile\s+#(\d+)/i);
+          if (msgProfileMatch) {
+            detectedProfileNum = Number(msgProfileMatch[1]);
+            detectedFocusId = `packaging-profile-${detectedProfileNum}-net-weight`;
+          }
+        }
+        setFailingPackagingProfileNumber(detectedProfileNum);
+        if (hasPidErr) {
+          setProductIdStatus("duplicate");
+          scrollToElementAndFocus("section-basic-information", "product-id-input");
+        } else if (detectedProfileNum !== null) {
+          scrollToElementAndFocus(`packaging-profile-${detectedProfileNum}`, detectedFocusId);
+        }
         setGeneralError(valMsg);
         notify.error(valMsg);
         return;
@@ -2242,9 +2698,30 @@ export default function ProductForm({
 
       {/* General Notification / Error Banners */}
       {generalError && (
-        <div className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
-          <AlertCircle size={16} className="shrink-0" />
-          <span>{generalError}</span>
+        <div
+          id="product-form-error-banner"
+          role="alert"
+          className="p-3.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/50 text-xs text-red-700 dark:text-red-300 flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle size={16} className="shrink-0" />
+            <span>{generalError}</span>
+          </div>
+          {failingPackagingProfileNumber !== null && (
+            <button
+              type="button"
+              id="btn-review-failing-package-profile"
+              onClick={() =>
+                scrollToElementAndFocus(
+                  `packaging-profile-${failingPackagingProfileNumber}`,
+                  `packaging-profile-${failingPackagingProfileNumber}-net-weight`
+                )
+              }
+              className="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-red-600 text-white hover:bg-red-700 transition-colors cursor-pointer shrink-0"
+            >
+              Review package profile #{failingPackagingProfileNumber}
+            </button>
+          )}
         </div>
       )}
 
@@ -2399,9 +2876,11 @@ export default function ProductForm({
             canCreateBrand={canCreateBrand}
             slugNotice={slugNotice}
             skuNotice={skuNotice}
+            productIdStatus={productIdStatus}
             suggestedSlug={suggestedSlug}
             suggestedSku={suggestedSku}
-            onProductIdChange={setProductId}
+            onProductIdChange={handleProductIdChange}
+            onProductIdBlur={handleProductIdBlur}
             onNameChange={handleNameChange}
             onNameBlur={handleNameBlur}
             onSlugChange={handleSlugChange}
@@ -2556,6 +3035,7 @@ export default function ProductForm({
             moq={moq}
             onChange={handleShippingProfilesChange}
             errors={errors}
+            failingProfileNumber={failingPackagingProfileNumber}
           />
 
           {/* Section 3B: Per-Piece Product Door-to-Door & Sea Cargo Shipping Pricing (Optional) */}

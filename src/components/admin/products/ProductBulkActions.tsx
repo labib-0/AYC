@@ -1,12 +1,13 @@
 "use client";
 
-import { CheckSquare, ArrowUpCircle, ArrowDownCircle, SlidersHorizontal, FileText, Loader2, X } from "lucide-react";
+import { CheckSquare, ArrowUpCircle, ArrowDownCircle, SlidersHorizontal, FileText, Loader2, Trash2, X } from "lucide-react";
 
 interface ProductBulkActionsProps {
   selectedCount: number;
   onBulkPublish?: () => void;
   onBulkUnpublish?: () => void;
   onBulkAdjustStock?: () => void;
+  onBulkDelete?: () => void;
   onBulkOfferSheet?: () => void;
   onClearSelection: () => void;
   loading?: boolean;
@@ -18,6 +19,7 @@ export default function ProductBulkActions({
   onBulkPublish,
   onBulkUnpublish,
   onBulkAdjustStock,
+  onBulkDelete,
   onBulkOfferSheet,
   onClearSelection,
   loading,
@@ -79,12 +81,27 @@ export default function ProductBulkActions({
 
       {onBulkAdjustStock && (
         <button
+          type="button"
           onClick={onBulkAdjustStock}
           disabled={loading}
           className="h-7 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
         >
           <SlidersHorizontal size={12} />
           Adjust Stock
+        </button>
+      )}
+
+      {onBulkDelete && (
+        <button
+          type="button"
+          id="btn-bulk-delete-selected"
+          data-testid="btn-bulk-delete-selected"
+          onClick={onBulkDelete}
+          disabled={loading || selectedCount === 0}
+          className="h-7 px-3 rounded-lg text-[11px] font-bold uppercase tracking-wider bg-red-600 text-white hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1.5 cursor-pointer shadow-xs"
+        >
+          <Trash2 size={12} />
+          Delete Selected
         </button>
       )}
 

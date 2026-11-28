@@ -64,8 +64,12 @@ const publishedMock = {
 };
 const normalizedPublished = normalizeToB2BProduct(publishedMock);
 assert.strictEqual(normalizedPublished.productId, "AY/1001", "Published productId must match saved product_id");
-assert(productFormContent.includes("rawPid = productId.trim() || (isEdit ? (initialData?.productId || (initialData as any)?.product_id || \"\") : \"\");"), "Form save must preserve saved Product ID");
-console.log("  ✓ Passed: Published Product ID AY/1001 loads and is preserved on save");
+assert(
+  productFormContent.includes('isEdit && !isDuplicate ? (initialData?.productId || (initialData as any)?.product_id || "") : ""') &&
+    productFormContent.includes("const normalizedPid = productId.trim();"),
+  "Form hydrates saved Product ID on edit and validates trimmed manual Product ID on save without silent fallback"
+);
+console.log("  ✓ Passed: Published Product ID AY/1001 loads and requires non-empty trimmed value on save");
 
 // Test 3: Saved Brand loads correctly
 console.log("Test 3: Saved Brand loads correctly...");
@@ -261,7 +265,11 @@ console.log("  ✓ Passed: Save draft retains all previously saved product field
 // Test 13: Publish preserves all previously saved fields
 console.log("Test 13: Publish preserves all previously saved fields...");
 assert(productFormContent.includes("contextualMsg = \"Product published successfully.\";"), "Publish action triggers contextual success message");
-assert(productControllerContent.includes("if (!empty($product->product_id)) {"), "Backend controller protects product_id on publish/update");
+assert(
+  productControllerContent.includes("$hasExplicitProductId = $request->has('product_id');") &&
+    productControllerContent.includes("if ($hasExplicitProductId && $productIdInput !== '')"),
+  "Backend controller preserves product_id on partial updates and validates explicit product_id changes"
+);
 assert(productControllerContent.includes("!empty($catInputs)"), "Backend controller protects categories on update");
 console.log("  ✓ Passed: Publish preserves all previously saved fields");
 

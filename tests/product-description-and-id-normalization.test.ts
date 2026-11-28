@@ -102,40 +102,35 @@ assert(
 );
 
 // =========================================================================
-// PART 2: PRODUCT ID — SUPPORT HYPHEN, SLASH & SPACES
+// PART 2: PRODUCT ID — TRIM WHITESPACE & PRESERVE HYPHEN / SLASH
 // =========================================================================
 
-console.log("\n▶ 3. Product ID Normalization: Space Stripping & Preservation of Hyphen / Slash");
+console.log("\n▶ 3. Product ID Normalization: Trimming & Preservation of Hyphen / Slash");
 
-const normalizeId = (id: string) => id.replace(/\s+/g, "");
-const validateId = (id: string) => /^[A-Za-z0-9\-\/]+$/.test(normalizeId(id));
+const normalizeId = (id: string) => id.trim();
+const validateId = (id: string) => {
+  const trimmed = normalizeId(id);
+  return trimmed.length > 0 && trimmed.length <= 255 && /^[A-Za-z0-9\-\/]+$/.test(trimmed);
+};
 
 // 3.1 AY-1001 saves correctly
 assert.strictEqual(normalizeId("AY-1001"), "AY-1001");
 assert.strictEqual(validateId("AY-1001"), true, "AY-1001 is valid");
 
-// 3.2 AY/1001 saves correctly
+// 3.2 AY/1001 and AYC-1140/24A preserve exact format
 assert.strictEqual(normalizeId("AY/1001"), "AY/1001");
 assert.strictEqual(validateId("AY/1001"), true, "AY/1001 is valid");
+assert.strictEqual(normalizeId("  AYC-1140/24A  "), "AYC-1140/24A");
+assert.strictEqual(validateId("  AYC-1140/24A  "), true, "AYC-1140/24A is valid after trim");
 
-// 3.3 AY - 1001 saves as AY-1001
-assert.strictEqual(normalizeId("AY - 1001"), "AY-1001");
-assert.strictEqual(validateId("AY - 1001"), true, "AY - 1001 normalizes to AY-1001 and is valid");
+// 3.3 Internal spaces are not silently stripped; invalid internal spaces fail format validation
+assert.strictEqual(normalizeId("AY - 1001"), "AY - 1001");
+assert.strictEqual(validateId("AY - 1001"), false, "Internal whitespace in 'AY - 1001' must not be silently mutated");
 
-// 3.4 AY / 1001 saves as AY/1001
-assert.strictEqual(normalizeId("AY / 1001"), "AY/1001");
-assert.strictEqual(validateId("AY / 1001"), true, "AY / 1001 normalizes to AY/1001 and is valid");
-
-// 3.5 Multiple spaces are removed
-assert.strictEqual(normalizeId("  STYLE  -  2026  /  01  "), "STYLE-2026/01");
-assert.strictEqual(validateId("  STYLE  -  2026  /  01  "), true, "STYLE-2026/01 is valid");
-assert.strictEqual(normalizeId("ABC / 25 - 001"), "ABC/25-001");
-assert.strictEqual(validateId("ABC / 25 - 001"), true, "ABC/25-001 is valid");
-
-// 3.6 Hyphens and slashes remain unchanged
+// 3.4 Hyphens and slashes remain unchanged
 assert.strictEqual(normalizeId("AY-2026/PROD"), "AY-2026/PROD");
 
-// 3.7 Unsupported special characters are rejected
+// 3.5 Unsupported special characters are rejected
 const invalidSpecialChars = [
   "AY@1001",
   "AY#1001",
@@ -157,31 +152,30 @@ for (const invalid of invalidSpecialChars) {
   );
 }
 
-console.log("\n▶ 4. Admin UI & Product Form Product ID Normalization Inspection");
+console.log("\n▶ 4. Admin UI & Product Form Product ID Manual Input Inspection");
 
-// 4.1 ProductForm normalizes productId in getCurrentDraftData, validateDraft, validatePublish, handleSaveWithStatus
+// 4.1 ProductForm trims productId without mutating internal characters
 assert(
-  productFormContent.includes("productId.replace(/\\s+/g, \"\")"),
-  "ProductForm strips all spaces from productId before persistence and validation"
+  productFormContent.includes("productId.trim()"),
+  "ProductForm trims leading/trailing whitespace from productId without silent mutation"
 );
 
 // 4.2 ProductForm validation message mentions hyphens and slashes
 assert(
-  productFormContent.includes("Product ID may only contain letters, numbers, hyphens (-), and slashes (/)",
-  ),
+  productFormContent.includes("Product ID may only contain letters, numbers, hyphens (-), and slashes (/)"),
   "ProductForm provides clear validation feedback for allowed characters"
 );
 
-// 4.3 ProductService normalizes productId in toBackendPayload
+// 4.3 ProductService trims productId in toBackendPayload
 assert(
-  productServiceContent.includes("payload.product_id = String((input as any).productId).replace(/\\s+/g, \"\");"),
-  "ProductService toBackendPayload removes all whitespace before sending payload to backend"
+  productServiceContent.includes("payload.product_id = String((input as any).productId).trim();"),
+  "ProductService toBackendPayload trims whitespace before sending payload to backend"
 );
 
-// 4.4 ProductBasicInfoSection placeholder updated to include hyphen and slash examples
+// 4.4 ProductBasicInfoSection placeholder includes manual format example
 assert(
-  productBasicInfoContent.includes("e.g. AY-1001, AY/1001"),
-  "ProductBasicInfoSection shows placeholder with hyphen and slash examples"
+  productBasicInfoContent.includes("e.g. AYC-1140/24A"),
+  "ProductBasicInfoSection shows manual Product ID placeholder example"
 );
 
 console.log("\n==================================================");

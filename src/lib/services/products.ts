@@ -71,6 +71,10 @@ export async function deleteProduct(id: string): Promise<boolean> {
   return productService.deleteProduct(id);
 }
 
+export async function bulkDeleteProducts(productIds: Array<string | number>) {
+  return productService.bulkDeleteProducts(productIds);
+}
+
 export async function togglePublishStatus(
   id: string, 
   newStatus: "published" | "draft" | "unpublished"

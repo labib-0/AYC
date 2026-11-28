@@ -1305,14 +1305,18 @@ export class ProductService {
     const payload: Record<string, any> = { ...input };
 
     if ((input as any).productId !== undefined) {
-      payload.product_id = String((input as any).productId).replace(/\s+/g, "");
+      payload.product_id = String((input as any).productId).trim();
       payload.productId = payload.product_id;
     }
     if ((input as any).product_id !== undefined) {
-      payload.product_id = String((input as any).product_id).replace(/\s+/g, "");
+      payload.product_id = String((input as any).product_id).trim();
       payload.productId = payload.product_id;
     }
-    if (payload.product_id === "" && input.id && !String(input.id).startsWith("prod_") && !String(input.id).startsWith("draft_")) {
+    if (
+      payload.product_id === "" &&
+      input.status === "draft" &&
+      (!input.id || String(input.id).startsWith("prod_") || String(input.id).startsWith("draft_"))
+    ) {
       delete payload.product_id;
       delete payload.productId;
     }
@@ -1514,7 +1518,7 @@ export class ProductService {
   }
 
   /**
-   * Check slug and SKU uniqueness and return suggestions if duplicates exist
+   * Check slug, SKU, and manual Product ID uniqueness
    */
   async checkIdentifierUniqueness(params: {
     slug?: string;
@@ -1524,6 +1528,14 @@ export class ProductService {
   }): Promise<{
     slug?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
     sku?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
+    product_id?: {
+      requested: string;
+      normalized: string;
+      is_available: boolean;
+      valid_format?: boolean;
+      conflict_scope?: "active" | "trashed" | null;
+      message?: string | null;
+    };
   }> {
     if (!isFrontendOnly()) {
       try {
@@ -1531,12 +1543,18 @@ export class ProductService {
         if (params.slug) queryParams.slug = params.slug;
         if (params.sku) queryParams.sku = params.sku;
         if (params.excludeId !== undefined) queryParams.exclude_id = params.excludeId;
-        if (params.productId) queryParams.productId = params.productId;
+        if (params.productId !== undefined && params.productId.trim() !== "") {
+          queryParams.product_id = params.productId.trim();
+        }
 
         const res = await apiClient.get<any>("/products/check-uniqueness", { params: queryParams });
         const data = res?.data || res;
         return data || {};
       } catch {
+        // When explicitly validating manual Product ID against backend, do not pretend it is available via mockStore on network failure
+        if (params.productId && !params.slug && !params.sku) {
+          return {};
+        }
         // Fallback to local mockStore check if network/endpoint fails
       }
     }
@@ -2191,6 +2209,68 @@ export class ProductService {
       failed_count: failed.length,
       failed,
       message: `${publishedIds.length} published`,
+    };
+  }
+
+  /**
+   * Bulk move selected products to Trash (recoverable SoftDelete) without destroying order history.
+   */
+  async bulkDeleteProducts(productIds: Array<string | number>): Promise<{
+    deleted_ids: string[];
+    deleted_count: number;
+    failed_count: number;
+    failed: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }>;
+    message: string;
+  }> {
+    const cleanIds = Array.from(
+      new Set(
+        productIds
+          .map((id) => Number(id))
+          .filter((id) => Number.isFinite(id) && id > 0)
+      )
+    );
+
+    if (!isFrontendOnly()) {
+      const res = await apiClient.post<any>("/products/bulk-delete", { product_ids: cleanIds });
+      const data = res?.data || {};
+      const deletedIds = Array.isArray(data.deleted_ids) ? data.deleted_ids.map(String) : [];
+      deletedIds.forEach((id: string) => productDraftService.clearDraft(id));
+      if (typeof window !== "undefined") {
+        homepageService.invalidateStorefrontCache();
+      }
+      return {
+        deleted_ids: deletedIds,
+        deleted_count: Number(data.deleted_count ?? deletedIds.length),
+        failed_count: Number(data.failed_count ?? 0),
+        failed: Array.isArray(data.failed) ? data.failed : [],
+        message: res?.message || "",
+      };
+    }
+
+    const deletedIds: string[] = [];
+    const failed: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }> = [];
+    for (const id of cleanIds) {
+      const strId = String(id);
+      const deleted = mockStore.deleteProduct(strId);
+      if (deleted) {
+        productDraftService.clearDraft(strId);
+        deletedIds.push(strId);
+      } else {
+        failed.push({
+          id: strId,
+          product_id: null,
+          name: null,
+          message: "Product not found.",
+        });
+      }
+    }
+
+    return {
+      deleted_ids: deletedIds,
+      deleted_count: deletedIds.length,
+      failed_count: failed.length,
+      failed,
+      message: `${deletedIds.length} moved to Trash`,
     };
   }
 }

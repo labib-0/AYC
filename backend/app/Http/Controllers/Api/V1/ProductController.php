@@ -877,11 +877,11 @@ class ProductController extends ApiController
             }
         }
         if ($request->has('product_id')) {
-            $rawPid = (string) $request->input('product_id');
-            $normalizedPid = preg_replace('/\s+/', '', $rawPid);
-            $request->merge(['product_id' => $normalizedPid !== '' ? $normalizedPid : null]);
+            $rawPid = $request->input('product_id');
+            $normalizedPid = $this->normalizeProductIdInput($rawPid !== null ? (string) $rawPid : null);
+            $request->merge(['product_id' => $normalizedPid]);
         }
-        $productIdInput = (string) $request->input('product_id');
+        $productIdInput = (string) ($request->input('product_id') ?? '');
 
         // Normalize Standard Unit Price aliases (standard_price, standardPrice, wholesale_price, wholesalePrice)
         $standardPriceInput = $request->input('standard_price', $request->input('standardPrice', $request->input('wholesale_price', $request->input('wholesalePrice'))));
@@ -931,7 +931,7 @@ class ProductController extends ApiController
             'product_id' => [
                 'required',
                 'string',
-                'max:100',
+                'max:255',
                 'regex:/^[A-Za-z0-9\-\/]+$/',
                 Rule::unique('products', 'product_id')->whereNull('deleted_at'),
             ],
@@ -1048,7 +1048,8 @@ class ProductController extends ApiController
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
             'product_id.required' => 'Product ID is required.',
-            'product_id.unique' => "Product ID {$productIdInput} is already in use.",
+            'product_id.max' => 'Product ID must not exceed 255 characters.',
+            'product_id.unique' => 'This Product ID is already assigned to another product.',
             'product_id.regex' => 'Product ID may only contain letters, numbers, hyphens (-), and slashes (/).',
             'name.required' => 'Product name is required to publish.',
             'wholesale_price.required' => 'Standard unit price is required to publish.',
@@ -1062,12 +1063,19 @@ class ProductController extends ApiController
             'shipping_sea_cargo_default_usd.numeric' => 'Default Sea Cargo shipping price must be a valid USD amount.',
         ]);
 
+        $productIdConflict = $this->findProductIdConflict($productIdInput);
+        if ($productIdConflict) {
+            return $this->error('This Product ID is already assigned to another product.', 422, [
+                'product_id' => ['This Product ID is already assigned to another product.'],
+            ]);
+        }
+
         if ($request->boolean('is_sold_out') && $request->boolean('is_preorder')) {
             return response()->json([
                 'message' => 'A product cannot be marked as both Pre-Order and Sold Out. Please choose either Pre-Order or Sold Out.',
                 'errors' => [
-                    'is_sold_out' => ['A product cannot be marked as both Pre-Order and Sold Out. Please choose either Pre-Order or Sold Out.']
-                ]
+                    'is_sold_out' => ['A product cannot be marked as both Pre-Order and Sold Out. Please choose either Pre-Order or Sold Out.'],
+                ],
             ], 422);
         }
 
@@ -1393,12 +1401,16 @@ class ProductController extends ApiController
                 return $p;
             }, $request->input('shipping_package_profiles'));
 
-            try {
-                // Allow nullable gross_weight here so ProductPackagingValidationService::evaluate() returns
-                // structured field-level errors if shipping weight is missing across both product & profile.
-                PackageCalculatorService::validateProfilesList($shippingProfiles, $hasProductWeight || $isPublished);
-            } catch (\InvalidArgumentException $e) {
-                return $this->error($e->getMessage(), 422);
+            $profileCheck = PackageCalculatorService::collectProfileErrors($shippingProfiles, $hasProductWeight || $isPublished);
+            if (!$profileCheck['valid']) {
+                return response()->json([
+                    'status' => 'error',
+                    'success' => false,
+                    'message' => $profileCheck['message'] ?? 'Invalid packaging profile configuration.',
+                    'errors' => $profileCheck['errors'],
+                    'profile_index' => $profileCheck['profile_index'],
+                    'profile_number' => $profileCheck['profile_number'],
+                ], 422);
             }
         }
 
@@ -1462,6 +1474,13 @@ class ProductController extends ApiController
                 $nextPinned = ((int) (Product::whereRaw($pinnedCond)->max('pinned_order') ?? 0)) + 1;
                 $productData['pinned_order'] = $nextPinned;
                 $productData['featured_sort_order'] = $nextPinned;
+            }
+
+            $this->acquireProductIdTransactionLock($productData['product_id'] ?? null);
+            if (!empty($productData['product_id']) && $this->findProductIdConflict((string) $productData['product_id'])) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'product_id' => ['This Product ID is already assigned to another product.'],
+                ]);
             }
 
             $product = new Product($productData);
@@ -1688,7 +1707,7 @@ class ProductController extends ApiController
                         'carton_height' => (float) ($p['carton_height'] ?? 0),
                         'dimension_unit' => strtolower(trim($p['dimension_unit'] ?? 'cm')),
                         'gross_weight' => (isset($p['gross_weight']) && $p['gross_weight'] !== '' && $p['gross_weight'] !== null) ? (float) $p['gross_weight'] : null,
-                        'net_weight' => isset($p['net_weight']) && $p['net_weight'] !== null ? (float) $p['net_weight'] : null,
+                        'net_weight' => (isset($p['net_weight']) && $p['net_weight'] !== '' && $p['net_weight'] !== null) ? (float) $p['net_weight'] : null,
                         'weight_unit' => strtolower(trim($p['weight_unit'] ?? 'kg')),
                         'notes' => $p['notes'] ?? null,
                         'is_active' => $p['is_active'] ?? true,
@@ -1718,6 +1737,11 @@ class ProductController extends ApiController
         if ($attempts < $maxAttempts && (str_contains($msg, 'products_sku_unique') || str_contains($msg, 'sku'))) {
             $productData['sku'] = $this->resolveUniqueSku($productData['sku']);
             continue;
+        }
+        if (str_contains($msg, 'products_active_product_id_ci_unique') || str_contains($msg, 'products_product_id_unique')) {
+            return $this->error('This Product ID is already assigned to another product.', 422, [
+                'product_id' => ['This Product ID is already assigned to another product.'],
+            ]);
         }
         throw $e;
     }
@@ -1794,19 +1818,18 @@ class ProductController extends ApiController
         if ($request->has('productId') && !$request->has('product_id')) {
             $request->merge(['product_id' => $request->input('productId')]);
         }
-        if ($request->has('product_id')) {
-            $rawPid = (string) $request->input('product_id');
-            $normalizedPid = preg_replace('/\s+/', '', $rawPid);
-            if ($normalizedPid !== '') {
-                $request->merge(['product_id' => $normalizedPid]);
-            } elseif (!empty($product->product_id)) {
-                // Never erase an already saved product_id on partial update
-                $request->merge(['product_id' => $product->product_id]);
-            } else {
-                $request->merge(['product_id' => null]);
+        $hasExplicitProductId = $request->has('product_id');
+        if ($hasExplicitProductId) {
+            $rawPid = $request->input('product_id');
+            $normalizedPid = $this->normalizeProductIdInput($rawPid !== null ? (string) $rawPid : null);
+            if ($normalizedPid === null) {
+                return $this->error('Product ID is required.', 422, [
+                    'product_id' => ['Product ID is required.'],
+                ]);
             }
+            $request->merge(['product_id' => $normalizedPid]);
         }
-        $productIdInput = (string) ($request->input('product_id') ?? $product->product_id);
+        $productIdInput = (string) ($hasExplicitProductId ? $request->input('product_id') : ($product->product_id ?? ''));
 
         // Normalize Standard Unit Price aliases (standard_price, standardPrice, wholesale_price, wholesalePrice)
         $standardPriceInput = $request->input('standard_price', $request->input('standardPrice', $request->input('wholesale_price', $request->input('wholesalePrice'))));
@@ -1892,7 +1915,7 @@ class ProductController extends ApiController
                 'sometimes',
                 $isPublished ? 'required' : 'nullable',
                 'string',
-                'max:100',
+                'max:255',
                 'regex:/^[A-Za-z0-9\-\/]+$/',
                 Rule::unique('products', 'product_id')->ignore($product->id)->whereNull('deleted_at'),
             ],
@@ -2005,7 +2028,8 @@ class ProductController extends ApiController
             'unitWeightKg' => ['nullable', 'numeric', 'gt:0', 'max:10000'],
         ], [
             'product_id.required' => 'Product ID is required.',
-            'product_id.unique' => "Product ID {$productIdInput} is already in use.",
+            'product_id.max' => 'Product ID must not exceed 255 characters.',
+            'product_id.unique' => 'This Product ID is already assigned to another product.',
             'product_id.regex' => 'Product ID may only contain letters, numbers, hyphens (-), and slashes (/).',
             'wholesale_price.required' => 'Standard unit price is required to publish.',
             'wholesale_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
@@ -2015,6 +2039,16 @@ class ProductController extends ApiController
             'shipping_sea_cargo_default_usd.gt' => 'Default Sea Cargo shipping price must be greater than $0.00.',
             'shipping_sea_cargo_default_usd.numeric' => 'Default Sea Cargo shipping price must be a valid USD amount.',
         ]);
+
+        if ($hasExplicitProductId && $productIdInput !== '') {
+            $unchangedExistingNorm = $product->product_id ? mb_strtolower(trim((string) $product->product_id)) : null;
+            $productIdConflict = $this->findProductIdConflict($productIdInput, (int) $product->id, $unchangedExistingNorm);
+            if ($productIdConflict) {
+                return $this->error('This Product ID is already assigned to another product.', 422, [
+                    'product_id' => ['This Product ID is already assigned to another product.'],
+                ]);
+            }
+        }
 
         $effectiveSoldOut = $request->has('is_sold_out')
             ? $request->boolean('is_sold_out')
@@ -2350,12 +2384,16 @@ class ProductController extends ApiController
                 return $p;
             }, $request->input('shipping_package_profiles'));
 
-            try {
-                // Allow nullable gross_weight here so ProductPackagingValidationService::evaluate() returns
-                // structured field-level errors if shipping weight is missing across both product & profile.
-                PackageCalculatorService::validateProfilesList($shippingProfiles, $hasProductWeight || $effectiveStatus === 'published');
-            } catch (\InvalidArgumentException $e) {
-                return $this->error($e->getMessage(), 422);
+            $profileCheck = PackageCalculatorService::collectProfileErrors($shippingProfiles, $hasProductWeight || $effectiveStatus === 'published');
+            if (!$profileCheck['valid']) {
+                return response()->json([
+                    'status' => 'error',
+                    'success' => false,
+                    'message' => $profileCheck['message'] ?? 'Invalid packaging profile configuration.',
+                    'errors' => $profileCheck['errors'],
+                    'profile_index' => $profileCheck['profile_index'],
+                    'profile_number' => $profileCheck['profile_number'],
+                ], 422);
             }
             $validatedShippingProfiles = $shippingProfiles;
         }
@@ -2520,6 +2558,16 @@ class ProductController extends ApiController
                     $enforceMoqStockRuleOnUpdate,
                     $wasPinnedBeforeUpdate
                 ) {
+                    $this->acquireProductIdTransactionLock($productData['product_id'] ?? $product->product_id);
+                    if (array_key_exists('product_id', $productData) && $productData['product_id'] !== null && $productData['product_id'] !== '') {
+                        $unchangedNorm = $product->product_id ? mb_strtolower(trim((string) $product->product_id)) : null;
+                        if ($this->findProductIdConflict((string) $productData['product_id'], (int) $product->id, $unchangedNorm)) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'product_id' => ['This Product ID is already assigned to another product.'],
+                            ]);
+                        }
+                    }
+
                     $product->update($productData);
 
                     // Rule C: Drafts transitioning to published automatically occupy the first unpinned position
@@ -2805,7 +2853,7 @@ class ProductController extends ApiController
                                 'carton_height' => (float) ($p['carton_height'] ?? 0),
                                 'dimension_unit' => strtolower(trim($p['dimension_unit'] ?? 'cm')),
                                 'gross_weight' => (isset($p['gross_weight']) && $p['gross_weight'] !== '' && $p['gross_weight'] !== null) ? (float) $p['gross_weight'] : null,
-                                'net_weight' => isset($p['net_weight']) && $p['net_weight'] !== null ? (float) $p['net_weight'] : null,
+                                'net_weight' => (isset($p['net_weight']) && $p['net_weight'] !== '' && $p['net_weight'] !== null) ? (float) $p['net_weight'] : null,
                                 'weight_unit' => strtolower(trim($p['weight_unit'] ?? 'kg')),
                                 'notes' => $p['notes'] ?? null,
                                 'is_active' => $p['is_active'] ?? true,
@@ -2836,6 +2884,11 @@ class ProductController extends ApiController
                     $slugCandidate = $productData['slug'] ?? \Illuminate\Support\Str::slug($productData['name'] ?? $product->name);
                     $productData['slug'] = $this->resolveUniqueSlug($slugCandidate, $product->id);
                     continue;
+                }
+                if (str_contains($msg, 'products_active_product_id_ci_unique') || str_contains($msg, 'products_product_id_unique')) {
+                    return $this->error('This Product ID is already assigned to another product.', 422, [
+                        'product_id' => ['This Product ID is already assigned to another product.'],
+                    ]);
                 }
                 throw $e;
             }
@@ -2925,39 +2978,8 @@ class ProductController extends ApiController
         }
 
         try {
-            DB::transaction(function () use ($product) {
-                CatalogCacheService::invalidateProduct($product);
-                ActivityLogger::log('product.deleted', $product, [
-                    'name' => $product->name,
-                    'sku' => $product->sku,
-                ]);
-
-                // Release unique constraints (slug, SKU, and product_id) so they can be immediately reused
-                $uniqueSuffix = '-deleted-' . $product->id . '-' . time();
-                $needsSave = false;
-                if (!str_contains($product->slug, '-deleted-')) {
-                    $product->slug = substr($product->slug, 0, 200) . $uniqueSuffix;
-                    $needsSave = true;
-                }
-                if (!str_contains($product->sku, '-del-')) {
-                    $product->sku = substr($product->sku, 0, 200) . '-del-' . $product->id . '-' . time();
-                    $needsSave = true;
-                }
-                if ($product->product_id && !str_contains($product->product_id, '-del-')) {
-                    $product->product_id = substr($product->product_id, 0, 200) . '-del-' . $product->id . '-' . time();
-                    $needsSave = true;
-                }
-                if ($needsSave) {
-                    $product->saveQuietly();
-                }
-
-                // Clean up non-historical transient relationships
-                HomepageFeaturedProduct::where('product_id', $product->id)->delete();
-                CartItem::where('product_id', $product->id)->delete();
-                WishlistItem::where('product_id', $product->id)->delete();
-
-                // Soft-delete the product (order_items and quotation_items remain preserved with historical snapshot)
-                $product->delete();
+            DB::transaction(function () use ($product, $user) {
+                $this->trashSingleProduct($product, $user);
             });
 
             return $this->success(null, 'Product deleted successfully');
@@ -2968,6 +2990,185 @@ class ProductController extends ApiController
             ]);
             return $this->error('Failed to delete product due to a server error. Please try again.', 500);
         }
+    }
+
+    /**
+     * POST /api/v1/products/bulk-delete (Admin)
+     * Moves selected products safely to Trash (soft-delete) inside atomic DB transactions
+     * while preserving historical order items, invoices, inventory audit logs, and media.
+     */
+    public function bulkDestroy(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if ($user && !$this->authorization->can($user, 'product.delete')) {
+            return $this->forbidden("Forbidden: you do not have the 'product.delete' permission to move products to Trash.");
+        }
+
+        $rawIds = $request->input('product_ids', $request->input('ids'));
+        if (!is_array($rawIds) || empty($rawIds)) {
+            return $this->error('Please select at least one product to move to Trash.', 422, [
+                'product_ids' => ['Please select at least one product to move to Trash.'],
+            ]);
+        }
+
+        $validIds = [];
+        $failed = [];
+        $seen = [];
+
+        foreach ($rawIds as $rawId) {
+            if (!is_int($rawId) && !(is_string($rawId) && ctype_digit(trim($rawId)))) {
+                $failed[] = [
+                    'id' => is_scalar($rawId) ? (string) $rawId : 'invalid',
+                    'product_id' => null,
+                    'name' => null,
+                    'message' => 'Invalid product identifier.',
+                ];
+                continue;
+            }
+            $intId = (int) $rawId;
+            if ($intId <= 0) {
+                $failed[] = [
+                    'id' => (string) $rawId,
+                    'product_id' => null,
+                    'name' => null,
+                    'message' => 'Invalid product identifier.',
+                ];
+                continue;
+            }
+            if (!isset($seen[$intId])) {
+                $seen[$intId] = true;
+                $validIds[] = $intId;
+            }
+        }
+
+        if (empty($validIds)) {
+            return response()->json([
+                'status' => 'error',
+                'success' => false,
+                'message' => 'No valid product IDs were provided.',
+                'errors' => ['product_ids' => ['No valid product IDs were provided.']],
+                'data' => [
+                    'deleted_ids' => [],
+                    'deleted_count' => 0,
+                    'failed_count' => count($failed),
+                    'failed' => $failed,
+                ],
+            ], 422);
+        }
+
+        $foundProducts = Product::withTrashed()
+            ->whereIn('id', $validIds)
+            ->get()
+            ->keyBy('id');
+
+        $deletedIds = [];
+        foreach ($validIds as $intId) {
+            /** @var Product|null $product */
+            $product = $foundProducts->get($intId);
+            if (!$product) {
+                $failed[] = [
+                    'id' => (string) $intId,
+                    'product_id' => null,
+                    'name' => null,
+                    'message' => 'Product not found.',
+                ];
+                continue;
+            }
+
+            if ($product->trashed()) {
+                $failed[] = [
+                    'id' => (string) $product->id,
+                    'product_id' => $product->product_id,
+                    'name' => $product->name,
+                    'message' => 'Product is already in Trash.',
+                ];
+                continue;
+            }
+
+            try {
+                DB::transaction(function () use ($product, $user) {
+                    $this->trashSingleProduct($product, $user, [
+                        'bulk_delete' => true,
+                        'admin_id' => $user?->id,
+                    ]);
+                });
+                $deletedIds[] = (string) $product->id;
+            } catch (\Throwable $e) {
+                Log::error('Bulk product trash failure for ID ' . $product->id . ': ' . $e->getMessage());
+                $failed[] = [
+                    'id' => (string) $product->id,
+                    'product_id' => $product->product_id,
+                    'name' => $product->name,
+                    'message' => 'Failed to move product to Trash.',
+                ];
+            }
+        }
+
+        if (!empty($deletedIds)) {
+            CatalogCacheService::invalidateAll();
+            CatalogCacheService::bumpFeaturedVersion();
+        }
+
+        $deletedCount = count($deletedIds);
+        $failedCount = count($failed);
+        $statusCode = ($deletedCount === 0 && $failedCount > 0) ? 422 : 200;
+
+        $message = $failedCount === 0
+            ? "{$deletedCount} product" . ($deletedCount === 1 ? '' : 's') . ' moved to Trash successfully.'
+            : ($deletedCount > 0
+                ? "{$deletedCount} product(s) moved to Trash; {$failedCount} failed."
+                : 'Could not move selected products to Trash.');
+
+        return response()->json([
+            'status' => $deletedCount > 0 ? 'success' : 'error',
+            'success' => $deletedCount > 0,
+            'message' => $message,
+            'data' => [
+                'deleted_ids' => $deletedIds,
+                'deleted_count' => $deletedCount,
+                'failed_count' => $failedCount,
+                'failed' => $failed,
+            ],
+        ], $statusCode);
+    }
+
+    /**
+     * Move an active product to Trash via existing SoftDeletes lifecycle while preserving
+     * historical order/invoice/inventory integrity and retaining business product_id cleanly
+     * so trashed products cannot silently cause restore collisions.
+     */
+    private function trashSingleProduct(Product $product, ?\App\Models\User $user = null, array $auditExtra = []): void
+    {
+        CatalogCacheService::invalidateProduct($product);
+        ActivityLogger::log('product.deleted', $product, array_merge([
+            'name' => $product->name,
+            'sku' => $product->sku,
+            'product_id' => $product->product_id,
+            'admin_id' => $user?->id,
+        ], $auditExtra));
+
+        // Release slug and SKU so active products can recreate SKUs/slugs cleanly,
+        // while keeping product_id locked on the trashed row to prevent restore collisions.
+        $uniqueSuffix = '-deleted-' . $product->id . '-' . time();
+        $needsSave = false;
+        if (!str_contains($product->slug, '-deleted-')) {
+            $product->slug = substr($product->slug, 0, 200) . $uniqueSuffix;
+            $needsSave = true;
+        }
+        if (!str_contains($product->sku, '-del-')) {
+            $product->sku = substr($product->sku, 0, 200) . '-del-' . $product->id . '-' . time();
+            $needsSave = true;
+        }
+        if ($needsSave) {
+            $product->saveQuietly();
+        }
+
+        // Clean up non-historical transient relationships (orders, invoices, images, inventory history stay intact)
+        HomepageFeaturedProduct::where('product_id', $product->id)->delete();
+        CartItem::where('product_id', $product->id)->delete();
+        WishlistItem::where('product_id', $product->id)->delete();
+
+        $product->delete();
     }
 
     /**
@@ -2986,11 +3187,12 @@ class ProductController extends ApiController
 
         if ($request->filled('search')) {
             $search = trim((string) $request->input('search'));
-            $query->where(function ($sq) use ($search) {
-                $sq->where('name', 'ilike', "%{$search}%")
-                   ->orWhere('sku', 'ilike', "%{$search}%")
-                   ->orWhere('slug', 'ilike', "%{$search}%")
-                   ->orWhere('product_id', 'ilike', "%{$search}%");
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($sq) use ($search, $likeOp) {
+                $sq->where('name', $likeOp, "%{$search}%")
+                   ->orWhere('sku', $likeOp, "%{$search}%")
+                   ->orWhere('slug', $likeOp, "%{$search}%")
+                   ->orWhere('product_id', $likeOp, "%{$search}%");
             });
         }
 
@@ -3004,7 +3206,21 @@ class ProductController extends ApiController
 
             $hasSlugConflict = Product::whereNull('deleted_at')->where('slug', $cleanedSlug)->exists();
             $hasSkuConflict = Product::whereNull('deleted_at')->where('sku', $cleanedSku)->exists();
-            $hasConflict = $hasSlugConflict || $hasSkuConflict;
+            $hasProductIdConflict = $cleanedProductId
+                ? ($this->findProductIdConflict($cleanedProductId, (int) $product->id) !== null)
+                : false;
+            $hasConflict = $hasSlugConflict || $hasSkuConflict || $hasProductIdConflict;
+
+            $reasons = [];
+            if ($hasSlugConflict) {
+                $reasons[] = 'slug';
+            }
+            if ($hasSkuConflict) {
+                $reasons[] = 'SKU';
+            }
+            if ($hasProductIdConflict) {
+                $reasons[] = 'Product ID';
+            }
 
             return [
                 'id' => (string) $product->id,
@@ -3021,9 +3237,9 @@ class ProductController extends ApiController
                 'status' => 'deleted',
                 'deleted_at' => $product->deleted_at?->toISOString(),
                 'has_conflict' => $hasConflict,
-                'conflict_reason' => $hasSlugConflict && $hasSkuConflict
-                    ? 'Both original SKU and slug are currently in use by active products'
-                    : ($hasSkuConflict ? 'Original SKU is currently in use by an active product' : ($hasSlugConflict ? 'Original slug is currently in use by an active product' : null)),
+                'conflict_reason' => !empty($reasons)
+                    ? ('Conflict with existing catalog product on: ' . implode(', ', $reasons))
+                    : null,
             ];
         });
 
@@ -3040,7 +3256,7 @@ class ProductController extends ApiController
 
     /**
      * POST /api/v1/products/{id}/restore (Admin)
-     * Safely restores a soft-deleted product, checking for slug/SKU conflicts.
+     * Safely restores a soft-deleted product, checking for slug/SKU/product_id conflicts.
      */
     public function restore(Request $request, string $id): JsonResponse
     {
@@ -3059,7 +3275,7 @@ class ProductController extends ApiController
 
         $restoredSlug = preg_replace('/-deleted-\d+-\d+$/', '', $product->slug);
         $restoredSku = preg_replace('/-del-\d+-\d+$/', '', $product->sku);
-        $restoredProductId = $product->product_id ? preg_replace('/-del-\d+-\d+$/', '', $product->product_id) : null;
+        $restoredProductId = $product->product_id ? trim((string) preg_replace('/-del-\d+-\d+$/', '', $product->product_id)) : null;
 
         $slugConflict = Product::whereNull('deleted_at')->where('slug', $restoredSlug)->first();
         if ($slugConflict) {
@@ -3072,15 +3288,18 @@ class ProductController extends ApiController
         }
 
         if ($restoredProductId) {
-            $idConflict = Product::whereNull('deleted_at')->where('product_id', $restoredProductId)->first();
+            $idConflict = $this->findProductIdConflict($restoredProductId, (int) $product->id);
             if ($idConflict) {
-                return $this->error("Cannot restore product. The product ID '{$restoredProductId}' is currently in use by active product ID {$idConflict->id} ('{$idConflict->name}').", 409);
+                return $this->error("Cannot restore product. The product ID '{$restoredProductId}' is currently in use by product ID {$idConflict->id} ('{$idConflict->name}').", 409);
             }
         }
 
         $demotedOnRestore = false;
         try {
             DB::transaction(function () use ($product, $restoredSlug, $restoredSku, $restoredProductId, &$demotedOnRestore) {
+                if ($restoredProductId) {
+                    $this->acquireProductIdTransactionLock($restoredProductId);
+                }
                 $product->slug = $restoredSlug;
                 $product->sku = $restoredSku;
                 if ($restoredProductId) {
@@ -3098,6 +3317,7 @@ class ProductController extends ApiController
                 ActivityLogger::log('product.restored', $product, [
                     'name' => $product->name,
                     'sku' => $product->sku,
+                    'product_id' => $product->product_id,
                     'slug' => $product->slug,
                     'demoted_to_draft_incomplete_packaging' => $demotedOnRestore,
                 ]);
@@ -4082,8 +4302,94 @@ class ProductController extends ApiController
     }
 
     /**
-     * Check slug and SKU uniqueness and provide resolved alternatives if duplicate.
-     * GET /api/v1/products/check-uniqueness?slug=...&sku=...&exclude_id=...
+     * Normalize an admin-entered business Product ID by trimming surrounding whitespace
+     * while preserving internal casing, hyphens, and slashes (e.g. AYC-1140/24A).
+     */
+    private function normalizeProductIdInput(?string $raw): ?string
+    {
+        if ($raw === null) {
+            return null;
+        }
+        $trimmed = trim($raw);
+        return $trimmed !== '' ? $trimmed : null;
+    }
+
+    /**
+     * Find an active or soft-deleted product holding the same case-insensitive Product ID
+     * (including legacy -del-<id>-<ts> suffixed trashed IDs so restoration cannot collide).
+     */
+    private function findProductIdConflict(
+        string $candidate,
+        ?int $ignoreId = null,
+        ?string $unchangedExistingNormalized = null
+    ): ?Product {
+        $trimmed = trim($candidate);
+        $norm = mb_strtolower($trimmed);
+        if ($norm === '') {
+            return null;
+        }
+
+        $allowSameLegacyTrashed = $ignoreId !== null
+            && $unchangedExistingNormalized !== null
+            && $norm === $unchangedExistingNormalized;
+
+        $q = Product::withTrashed()
+            ->whereNotNull('product_id')
+            ->whereRaw('TRIM(product_id) <> ?', ['']);
+
+        if ($ignoreId !== null) {
+            $q->where('id', '!=', $ignoreId);
+        }
+
+        if ($allowSameLegacyTrashed) {
+            $q->whereNull('deleted_at');
+        }
+
+        $q->where(function ($sub) use ($norm) {
+            $sub->whereRaw('LOWER(TRIM(product_id)) = ?', [$norm])
+                ->orWhere(function ($trashedSub) use ($norm) {
+                    $trashedSub->whereNotNull('deleted_at')
+                        ->whereRaw('LOWER(TRIM(product_id)) LIKE ?', [$norm . '-del-%']);
+                });
+        });
+
+        $candidates = $q->get(['id', 'product_id', 'name', 'status', 'deleted_at']);
+        foreach ($candidates as $row) {
+            $rowPid = trim((string) $row->product_id);
+            if ($rowPid === '') {
+                continue;
+            }
+            if (mb_strtolower($rowPid) === $norm) {
+                return $row;
+            }
+            if ($row->deleted_at !== null) {
+                $cleaned = trim((string) preg_replace('/-del-\d+-\d+$/', '', $rowPid));
+                if ($cleaned !== '' && mb_strtolower($cleaned) === $norm) {
+                    return $row;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Serialize concurrent inserts/updates/restores competing for the same normalized Product ID.
+     */
+    private function acquireProductIdTransactionLock(?string $productId): void
+    {
+        if ($productId === null || trim($productId) === '') {
+            return;
+        }
+        if (DB::connection()->getDriverName() === 'pgsql') {
+            $key = 'product_id:' . mb_strtolower(trim($productId));
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', [$key]);
+        }
+    }
+
+    /**
+     * Check slug, SKU, and Product ID uniqueness and provide status/alternatives.
+     * GET /api/v1/products/check-uniqueness?slug=...&sku=...&product_id=...&exclude_id=...
      */
     public function checkUniqueness(Request $request): JsonResponse
     {
@@ -4098,7 +4404,7 @@ class ProductController extends ApiController
                     $ignoreId = $p->id;
                 }
             }
-        } elseif ($request->filled('productId')) {
+        } elseif ($request->filled('productId') && ($request->has('slug') || $request->has('sku')) && !$request->has('product_id')) {
             $pid = $request->input('productId');
             $p = Product::where('product_id', $pid)->first();
             if ($p) {
@@ -4107,6 +4413,44 @@ class ProductController extends ApiController
         }
 
         $response = [];
+
+        if ($request->has('product_id') || ($request->has('productId') && !$request->has('slug') && !$request->has('sku'))) {
+            $rawPid = (string) ($request->input('product_id') ?? $request->input('productId') ?? '');
+            $normalizedPid = $this->normalizeProductIdInput($rawPid);
+            if ($normalizedPid !== null) {
+                if (mb_strlen($normalizedPid) > 255) {
+                    $response['product_id'] = [
+                        'requested' => $rawPid,
+                        'normalized' => $normalizedPid,
+                        'is_available' => false,
+                        'valid_format' => false,
+                        'message' => 'Product ID must not exceed 255 characters.',
+                    ];
+                } elseif (!preg_match('/^[A-Za-z0-9\-\/]+$/', $normalizedPid)) {
+                    $response['product_id'] = [
+                        'requested' => $rawPid,
+                        'normalized' => $normalizedPid,
+                        'is_available' => false,
+                        'valid_format' => false,
+                        'message' => 'Product ID may only contain letters, numbers, hyphens (-), and slashes (/).',
+                    ];
+                } else {
+                    $existingProd = $ignoreId ? Product::withTrashed()->find($ignoreId) : null;
+                    $unchangedNorm = ($existingProd && $existingProd->product_id)
+                        ? mb_strtolower(trim((string) $existingProd->product_id))
+                        : null;
+                    $conflict = $this->findProductIdConflict($normalizedPid, $ignoreId, $unchangedNorm);
+                    $response['product_id'] = [
+                        'requested' => $rawPid,
+                        'normalized' => $normalizedPid,
+                        'is_available' => $conflict === null,
+                        'valid_format' => true,
+                        'conflict_scope' => $conflict ? ($conflict->deleted_at !== null ? 'trashed' : 'active') : null,
+                        'message' => $conflict ? 'This Product ID is already assigned to another product.' : null,
+                    ];
+                }
+            }
+        }
 
         if ($request->has('slug')) {
             $requestedSlug = trim(strtolower((string) $request->input('slug')));

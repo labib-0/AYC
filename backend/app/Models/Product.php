@@ -245,8 +245,8 @@ class Product extends Model
             $this->attributes['product_id'] = null;
             return;
         }
-        $stripped = preg_replace('/\s+/', '', $value);
-        $this->attributes['product_id'] = $stripped !== '' ? $stripped : null;
+        $trimmed = trim($value);
+        $this->attributes['product_id'] = $trimmed !== '' ? $trimmed : null;
     }
 
     protected static function booted(): void
@@ -304,10 +304,6 @@ class Product extends Model
                 if (!str_contains($product->sku, '-del-')) {
                     $product->sku = substr($product->sku, 0, 200) . '-del-' . $product->id . '-' . time();
                     $updates['sku'] = $product->sku;
-                }
-                if ($product->product_id && !str_contains($product->product_id, '-del-')) {
-                    $product->product_id = substr($product->product_id, 0, 200) . '-del-' . $product->id . '-' . time();
-                    $updates['product_id'] = $product->product_id;
                 }
                 if (!empty($updates)) {
                     $product->saveQuietly();

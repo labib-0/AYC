@@ -151,6 +151,30 @@ class ProductPackagingValidationService
                 }
                 $missingFields[] = 'carton_dimensions';
             }
+
+            // Enforce per-profile physical Net Weight <= Gross Weight constraint across all active profiles
+            foreach ($activeProfiles as $idx => $prof) {
+                $hasNet = isset($prof->net_weight) && $prof->net_weight !== '' && $prof->net_weight !== null;
+                if (!$hasNet || !is_numeric($prof->net_weight)) {
+                    continue;
+                }
+                $netWt = (float) $prof->net_weight;
+                $hasGross = isset($prof->gross_weight) && $prof->gross_weight !== '' && $prof->gross_weight !== null && is_numeric($prof->gross_weight);
+                $grossWt = $hasGross ? (float) $prof->gross_weight : null;
+                $rowNum = $idx + 1;
+                if ($netWt <= 0) {
+                    $missingFields[] = 'shipping_weight';
+                    $msg = "Package profile #{$rowNum}: Net weight must be greater than 0 if provided";
+                    $errors["packaging_profiles.{$idx}.net_weight"] = [$msg];
+                    $errors['shipping_weight'] = [$msg];
+                } elseif ($grossWt !== null && $grossWt > 0 && $netWt > $grossWt) {
+                    $missingFields[] = 'shipping_weight';
+                    $msg = "Package profile #{$rowNum}: Net weight ({$netWt}) cannot exceed gross weight ({$grossWt})";
+                    $errors["packaging_profiles.{$idx}.net_weight"] = [$msg];
+                    $errors["packaging_profiles.{$idx}.gross_weight"] = [$msg];
+                    $errors['shipping_weight'] = [$msg];
+                }
+            }
         }
 
         if (!$hasValidWeight) {

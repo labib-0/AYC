@@ -48,7 +48,9 @@ interface ProductBasicInfoSectionProps {
   canCreateBrand?: boolean;
   slugNotice?: string | null;
   skuNotice?: string | null;
+  productIdStatus?: "idle" | "checking" | "available" | "duplicate" | "invalid";
   onProductIdChange: (val: string) => void;
+  onProductIdBlur?: () => void;
   onNameChange: (val: string) => void;
   onNameBlur?: () => void;
   onSlugChange: (val: string) => void;
@@ -113,7 +115,9 @@ export default function ProductBasicInfoSection({
   canCreateBrand,
   slugNotice,
   skuNotice,
+  productIdStatus = "idle",
   onProductIdChange,
+  onProductIdBlur,
   onNameChange,
   onNameBlur,
   onSlugChange,
@@ -195,18 +199,45 @@ export default function ProductBasicInfoSection({
       <div className="space-y-4">
         {/* 1. Product ID */}
         <div>
-          <label className="block text-xs font-bold uppercase tracking-wider text-foreground mb-1.5">
-            Product ID <span className="text-red-500">*</span>
-          </label>
+          <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1.5">
+            <label
+              htmlFor="product-id-input"
+              className="block text-xs font-bold uppercase tracking-wider text-foreground"
+            >
+              PRODUCT ID <span className="text-red-500">*</span>
+            </label>
+            {productIdStatus === "checking" && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground bg-secondary px-2 py-0.5 rounded border border-border">
+                Checking availability...
+              </span>
+            )}
+            {productIdStatus === "available" && !(errors.productId || errors.product_id) && (
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
+                <Check size={11} className="text-emerald-500 shrink-0" />
+                Unique ID available
+              </span>
+            )}
+          </div>
           <input
+            id="product-id-input"
             type="text"
+            maxLength={255}
             value={productId}
             onChange={(e) => onProductIdChange(e.target.value)}
-            placeholder="e.g. AY-1001, AY/1001"
-            className={`font-mono ${inputClass(Boolean(errors.productId || errors.product_id))}`}
+            onBlur={() => onProductIdBlur?.()}
+            placeholder="e.g. AYC-1140/24A"
+            aria-invalid={Boolean(errors.productId || errors.product_id || productIdStatus === "duplicate" || productIdStatus === "invalid")}
+            className={`font-mono ${inputClass(Boolean(errors.productId || errors.product_id || productIdStatus === "duplicate" || productIdStatus === "invalid"))}`}
           />
+          <p className="text-[11px] text-muted-foreground mt-1">
+            Enter a unique AYC product identifier. This ID is manually assigned and must not already exist.
+          </p>
           {(errors.productId || errors.product_id) && (
-            <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium">
+            <p
+              id="product-id-error"
+              role="alert"
+              className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium"
+            >
               <AlertCircle size={12} />
               {errors.productId || errors.product_id}
             </p>

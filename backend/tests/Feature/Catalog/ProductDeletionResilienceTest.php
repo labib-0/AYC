@@ -55,7 +55,7 @@ class ProductDeletionResilienceTest extends TestCase
     }
 
     /**
-     * TEST A: Product with no dependencies deletes cleanly and frees slug, sku, and product_id
+     * TEST A: Product with no dependencies moves to Trash, frees slug and sku, and keeps product_id locked
      */
     public function test_product_without_dependencies_can_be_deleted_successfully(): void
     {
@@ -78,23 +78,39 @@ class ProductDeletionResilienceTest extends TestCase
         $this->assertNotNull($trashed->deleted_at);
         $this->assertStringContainsString('-deleted-', $trashed->slug);
         $this->assertStringContainsString('-del-', $trashed->sku);
-        $this->assertStringContainsString('-del-', $trashed->product_id);
+        // Global unique Product ID must remain preserved (not rewritten with -del-) so restore never collides
+        $this->assertSame('AYC-JKT-001', $trashed->product_id);
 
-        // Immediate recreation with identical identifiers must succeed
-        $recreated = Product::create([
+        // Attempting to reuse trashed product_id via API must fail cleanly
+        $dupPidRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'brand_id' => $this->brand->id,
-            'name' => 'Recreated Jacket',
+            'name' => 'Duplicate Trashed PID Jacket',
             'slug' => 'test-jacket',
             'sku' => 'JKT-001',
             'product_id' => 'AYC-JKT-001',
             'wholesale_price' => 55.00,
+            'moq' => 5,
+            'status' => 'draft',
+        ]);
+        $dupPidRes->assertStatus(422)
+            ->assertJsonValidationErrors(['product_id']);
+
+        // Immediate recreation with freed slug/sku and a fresh unique product_id succeeds
+        $recreated = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
+            'brand_id' => $this->brand->id,
+            'name' => 'Recreated Jacket',
+            'slug' => 'test-jacket',
+            'sku' => 'JKT-001',
+            'product_id' => 'AYC-JKT-002',
+            'wholesale_price' => 55.00,
             'stock' => 12,
             'moq' => 5,
-            'status' => 'published',
+            'status' => 'draft',
         ]);
-        $this->assertEquals('test-jacket', $recreated->slug);
-        $this->assertEquals('JKT-001', $recreated->sku);
-        $this->assertEquals('AYC-JKT-001', $recreated->product_id);
+        $recreated->assertStatus(201);
+        $this->assertEquals('test-jacket', $recreated->json('data.slug'));
+        $this->assertEquals('JKT-001', $recreated->json('data.sku'));
+        $this->assertEquals('AYC-JKT-002', $recreated->json('data.product_id'));
     }
 
     /**

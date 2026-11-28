@@ -9,6 +9,7 @@ import {
   getProductsPaginated,
   getProductStatistics,
   deleteProduct,
+  bulkDeleteProducts,
   togglePublishStatus,
   reorderProducts,
   moveProductToPosition,
@@ -44,6 +45,7 @@ import {
   ProductPagination,
   ProductBulkActions,
   DeleteProductModal,
+  BulkDeleteProductsModal,
   TrashedProductsModal,
   MarkSoldOutModal,
   ProductOfferSheetModal,
@@ -193,6 +195,7 @@ function AdminProductsContent() {
   const canViewHistory = isSuperAdmin || can("inventory.audit");
   const canMarkSoldOut = isSuperAdmin || can("product.edit");
   const canPublish = isSuperAdmin || can("product.publish");
+  const canDelete = isSuperAdmin || can("product.delete");
   const canDeleteOrRestore = isSuperAdmin || can("product.delete") || can("product.restore");
 
   const initialUrlState = useMemo(() => parseProductsUrlState(searchParams), [searchParams]);
@@ -226,6 +229,17 @@ function AdminProductsContent() {
   // ── Selection & Pinning State ──
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pinningIds, setPinningIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    products.forEach((p) => {
+      selectedProductMetaRef.current.set(p.id, {
+        id: p.id,
+        name: p.name,
+        productId: p.productId || (p as any).product_id || null,
+        sku: p.sku || null,
+      });
+    });
+  }, [products]);
 
   // History synchronization flags
   const isInitialUrlMountRef = useRef(true);
@@ -293,6 +307,11 @@ function AdminProductsContent() {
 
   // ── Modals ──
   const [deleteTarget, setDeleteTarget] = useState<B2BProductInput | null>(null);
+  const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
+  const [bulkDeletePreviewItems, setBulkDeletePreviewItems] = useState<Array<{ id: string; name: string; productId?: string | null; sku?: string | null }>>([]);
+  const selectedProductMetaRef = useRef<Map<string, { id: string; name: string; productId?: string | null; sku?: string | null }>>(new Map());
   const [soldOutTarget, setSoldOutTarget] = useState<B2BProductInput | null>(null);
   const [isTrashModalOpen, setIsTrashModalOpen] = useState(false);
   const [modalLoading, setModalLoading] = useState(false);
@@ -1007,6 +1026,122 @@ function AdminProductsContent() {
     await Promise.all([loadProducts(), loadGlobalMetrics()]);
   };
 
+  const handleOpenBulkDeleteModal = () => {
+    const productById = new Map(products.map((p) => [p.id, p]));
+    const items = Array.from(selectedIds).map((id) => {
+      const live = productById.get(id);
+      if (live) {
+        return {
+          id: live.id,
+          name: live.name,
+          productId: live.productId || (live as any).product_id || null,
+          sku: live.sku || null,
+        };
+      }
+      return (
+        selectedProductMetaRef.current.get(id) || {
+          id,
+          name: `Product #${id}`,
+          productId: null,
+          sku: null,
+        }
+      );
+    });
+    setBulkDeletePreviewItems(items);
+    setBulkDeleteError(null);
+    setIsBulkDeleteOpen(true);
+  };
+
+  const handleBulkDeleteConfirm = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0 || isBulkDeleting) return;
+
+    setIsBulkDeleting(true);
+    setBulkDeleteError(null);
+
+    const localDraftIds: string[] = [];
+    const backendIds: number[] = [];
+    const invalidIds: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }> = [];
+
+    for (const rawId of ids) {
+      if (rawId === "draft_local_new" || rawId.startsWith("draft_")) {
+        localDraftIds.push(rawId);
+        continue;
+      }
+      const numId = Number(rawId);
+      if (Number.isInteger(numId) && numId > 0) {
+        backendIds.push(numId);
+      } else {
+        invalidIds.push({
+          id: rawId,
+          message: "Invalid product identifier.",
+        });
+      }
+    }
+
+    const succeededSet = new Set<string>();
+    const failedList: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }> = [...invalidIds];
+
+    for (const draftId of localDraftIds) {
+      productDraftService.clearDraft(draftId === "draft_local_new" ? "new" : draftId);
+      succeededSet.add(draftId);
+    }
+
+    try {
+      if (backendIds.length > 0) {
+        const res = await bulkDeleteProducts(backendIds);
+        (res.deleted_ids || []).forEach((id) => succeededSet.add(String(id)));
+        if (Array.isArray(res.failed) && res.failed.length > 0) {
+          failedList.push(...res.failed);
+        }
+      }
+
+      if (succeededSet.size > 0) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          succeededSet.forEach((id) => next.delete(id));
+          return next;
+        });
+      }
+
+      await Promise.all([loadProducts(), loadGlobalMetrics()]);
+
+      if (failedList.length === 0) {
+        const count = succeededSet.size;
+        addToast(
+          "success",
+          `${count} product${count !== 1 ? "s" : ""} moved to Trash.`
+        );
+        setIsBulkDeleteOpen(false);
+        setBulkDeleteError(null);
+      } else {
+        const firstErr = failedList[0]?.message || "Some selected products could not be moved to Trash.";
+        const errMsg =
+          succeededSet.size > 0
+            ? `Moved ${succeededSet.size} product${succeededSet.size !== 1 ? "s" : ""} to Trash, but ${failedList.length} failed: ${firstErr}`
+            : `Failed to move selected products to Trash: ${firstErr}`;
+        setBulkDeleteError(errMsg);
+        addToast("error", errMsg);
+      }
+    } catch (err: any) {
+      const errData = err?.data?.data;
+      if (errData && Array.isArray(errData.failed) && errData.failed.length > 0) {
+        const firstErr = errData.failed[0]?.message || err?.message || "Invalid selection.";
+        setBulkDeleteError(firstErr);
+        addToast("error", firstErr);
+      } else {
+        const msg = err?.data?.message || err?.message || "Failed to move selected products to Trash.";
+        setBulkDeleteError(msg);
+        addToast("error", msg);
+      }
+      if (succeededSet.size > 0) {
+        await Promise.all([loadProducts(), loadGlobalMetrics()]);
+      }
+    } finally {
+      setIsBulkDeleting(false);
+    }
+  };
+
   const handleBulkOfferSheet = async () => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
@@ -1421,6 +1556,8 @@ function AdminProductsContent() {
         onBulkPublish={canPublish ? handleBulkPublish : undefined}
         onBulkUnpublish={canPublish ? handleBulkUnpublish : undefined}
         onBulkAdjustStock={canAdjustStock ? handleOpenBulkAdjust : undefined}
+        onBulkDelete={canDelete ? handleOpenBulkDeleteModal : undefined}
+        loading={isBulkDeleting || modalLoading}
         onClearSelection={() => setSelectedIds(new Set())}
       />
 
@@ -1455,7 +1592,7 @@ function AdminProductsContent() {
         onToggleStorefrontVisibility={can("product.edit") ? handleToggleStorefrontVisibility : undefined}
         onToggleFeatured={can("product.edit") ? handleToggleFeatured : undefined}
         pinningIds={pinningIds}
-        onDelete={canDeleteOrRestore ? (p) => setDeleteTarget(p) : undefined}
+        onDelete={canDelete ? (p) => setDeleteTarget(p) : undefined}
         onMarkSoldOut={canMarkSoldOut ? (p) => setSoldOutTarget(p) : undefined}
         onAdjustStock={canAdjustStock ? handleOpenRowAdjust : undefined}
         onViewStockHistory={canViewHistory ? handleOpenRowHistory : undefined}
@@ -1513,6 +1650,22 @@ function AdminProductsContent() {
         onConfirm={handleDeleteConfirm}
         onCancel={() => setDeleteTarget(null)}
         loading={modalLoading}
+      />
+
+      {/* Bulk Delete (Move to Trash) Modal */}
+      <BulkDeleteProductsModal
+        open={isBulkDeleteOpen}
+        selectedProducts={bulkDeletePreviewItems}
+        selectedCount={selectedIds.size}
+        onConfirm={handleBulkDeleteConfirm}
+        onCancel={() => {
+          if (!isBulkDeleting) {
+            setIsBulkDeleteOpen(false);
+            setBulkDeleteError(null);
+          }
+        }}
+        loading={isBulkDeleting}
+        errorMessage={bulkDeleteError}
       />
 
       {/* Trashed Products Modal (Restore Soft-Deleted Products) */}

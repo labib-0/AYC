@@ -162,20 +162,21 @@ class MockStore {
     const products = this.getProducts();
     const existingIndex = products.findIndex((p) => String(p.id) === String(productInput.id));
 
-    // 1. Enforce Product ID uniqueness
-    const targetPid = ((productInput.productId || (productInput as any).product_id) as string)?.trim().replace(/\s+/g, "");
+    // 1. Enforce Product ID uniqueness (trimmed, case-insensitive, preserving exact internal format)
+    const rawPid = productInput.productId ?? (productInput as any).product_id;
+    const targetPid = rawPid !== undefined && rawPid !== null ? String(rawPid).trim() : "";
     if (targetPid) {
       const conflict = products.find(
         (p, idx) =>
           idx !== existingIndex &&
-          ((p.productId || (p as any).product_id)?.trim().replace(/\s+/g, "").toLowerCase() === targetPid.toLowerCase())
+          String(p.productId || (p as any).product_id || "").trim().toLowerCase() === targetPid.toLowerCase()
       );
       if (conflict) {
-        const err: any = new Error("The product id has already been taken.");
+        const err: any = new Error("This Product ID is already assigned to another product.");
         err.status = 422;
         err.errors = {
-          product_id: ["The product id has already been taken."],
-          productId: ["The product id has already been taken."],
+          product_id: ["This Product ID is already assigned to another product."],
+          productId: ["This Product ID is already assigned to another product."],
         };
         throw err;
       }
@@ -1556,9 +1557,17 @@ class MockStore {
     }
   }
 
-  checkUniqueness(params: { slug?: string; sku?: string; excludeId?: string | number }): {
+  checkUniqueness(params: { slug?: string; sku?: string; excludeId?: string | number; productId?: string }): {
     slug?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
     sku?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
+    product_id?: {
+      requested: string;
+      normalized: string;
+      is_available: boolean;
+      valid_format?: boolean;
+      conflict_scope?: "active" | "trashed" | null;
+      message?: string | null;
+    };
   } {
     const products = this.getProducts();
     let existingIndex = -1;
@@ -1570,6 +1579,41 @@ class MockStore {
     }
 
     const result: any = {};
+
+    if (params.productId) {
+      const requested = String(params.productId);
+      const normalized = requested.trim();
+      if (normalized) {
+        const validFormat = normalized.length <= 255 && /^[A-Za-z0-9\-\/]+$/.test(normalized);
+        if (!validFormat) {
+          result.product_id = {
+            requested,
+            normalized,
+            is_available: false,
+            valid_format: false,
+            conflict_scope: null,
+            message:
+              normalized.length > 255
+                ? "Product ID must not exceed 255 characters."
+                : "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
+          };
+        } else {
+          const conflict = products.find(
+            (p, idx) =>
+              idx !== existingIndex &&
+              String(p.productId || (p as any).product_id || "").trim().toLowerCase() === normalized.toLowerCase()
+          );
+          result.product_id = {
+            requested,
+            normalized,
+            is_available: !conflict,
+            valid_format: true,
+            conflict_scope: conflict ? "active" : null,
+            message: conflict ? "This Product ID is already assigned to another product." : null,
+          };
+        }
+      }
+    }
 
     if (params.slug) {
       const requested = params.slug.trim().toLowerCase();

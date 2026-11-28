@@ -273,6 +273,14 @@ export default function TrashedProductsModal({
                                 <span className="font-bold text-foreground block truncate" title={p.name}>
                                   {p.name}
                                 </span>
+                                {(p.original_product_id || p.product_id) && (
+                                  <span
+                                    className="text-[10px] text-foreground/80 font-mono font-semibold truncate block"
+                                    title={p.original_product_id || p.product_id}
+                                  >
+                                    ID: {p.original_product_id || p.product_id}
+                                  </span>
+                                )}
                                 <span className="text-[10px] text-muted-foreground font-mono truncate block" title={p.original_slug}>
                                   slug: {p.original_slug}
                                 </span>
@@ -369,6 +377,11 @@ export default function TrashedProductsModal({
                             {p.name}
                           </h4>
                           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
+                            {(p.original_product_id || p.product_id) && (
+                              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary">
+                                ID: {p.original_product_id || p.product_id}
+                              </span>
+                            )}
                             <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-secondary text-foreground">
                               SKU: {p.original_sku}
                             </span>
