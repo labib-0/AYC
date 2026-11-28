@@ -127,7 +127,7 @@
   min-height: 440px;
   border: 0;
   border-radius: 14px;
-  background: #e9ece8;
+  background: transparent;
   display: grid;
   place-items: center;
   text-align: center;
