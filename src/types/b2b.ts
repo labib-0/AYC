@@ -71,6 +71,10 @@ export interface B2BProductInput {
   colorHex?: string;
   videoUrl?: string;
   video_url?: string;
+  videoPoster?: string | null;
+  video_poster?: string | null;
+  videoThumbnail?: string | null;
+  video_thumbnail?: string | null;
   youtubeVideoId?: string;
   youtubeEmbedUrl?: string;
   facebookVideoUrl?: string;

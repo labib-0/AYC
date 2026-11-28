@@ -331,8 +331,11 @@ async function run() {
         layoutCols: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
         photoWidth: Math.round(photo.getBoundingClientRect().width),
         photoHeight: Math.round(photo.getBoundingClientRect().height),
+        photoBg: getComputedStyle(photo).backgroundColor,
+        photoBorder: getComputedStyle(photo).borderTopWidth,
         photoRadius: getComputedStyle(photo).borderRadius,
         thumbWidth: Math.round(thumb.getBoundingClientRect().width),
+        thumbHeight: Math.round(thumb.getBoundingClientRect().height),
         thumbsFlexWrap: getComputedStyle(thumbsContainer).flexWrap,
         thumbCount: thumbsText.length,
         thumbLabels,
@@ -352,13 +355,23 @@ async function run() {
     });
     console.log("Reconstructed AYC 1440px metrics:", aycMetricsDesktop);
 
-    // Assert structural parity & approved full-width + complete thumbnail strip behavior
+    // Assert structural parity & proportionate 4:5 gallery + complete thumbnail strip behavior
     assert.equal(aycMetricsDesktop.wrapMaxWidth, "1728px");
     assert.equal(aycMetricsDesktop.wrapWidth, 1440);
     assert.equal(aycMetricsDesktop.layoutCols, 2);
-    assert.ok(aycMetricsDesktop.photoWidth >= 780, `Expected wide gallery >=780px at 1440px, got ${aycMetricsDesktop.photoWidth}`);
+    assert.ok(
+      aycMetricsDesktop.photoWidth >= 420 && aycMetricsDesktop.photoWidth <= 560,
+      `Expected proportionate 4:5 gallery width 420–560px at 1440px, got ${aycMetricsDesktop.photoWidth}`
+    );
+    assert.ok(
+      Math.abs(aycMetricsDesktop.photoWidth / aycMetricsDesktop.photoHeight - 0.8) <= 0.015,
+      `Expected exact 4:5 gallery ratio (0.80) at 1440px, got ${aycMetricsDesktop.photoWidth}x${aycMetricsDesktop.photoHeight}`
+    );
+    assert.equal(aycMetricsDesktop.photoBg, "rgba(0, 0, 0, 0)");
+    assert.equal(aycMetricsDesktop.photoBorder, "0px");
     assert.equal(aycMetricsDesktop.photoRadius, refMetricsDesktop.photoRadius);
     assert.equal(aycMetricsDesktop.thumbWidth, 68);
+    assert.equal(aycMetricsDesktop.thumbHeight, 85);
     assert.equal(aycMetricsDesktop.thumbsFlexWrap, "nowrap");
     assert.equal(aycMetricsDesktop.thumbCount, MOCK_PRODUCT.images.length);
     assert.equal(aycMetricsDesktop.titleFontSize, refMetricsDesktop.titleFontSize);
@@ -503,6 +516,8 @@ async function run() {
       const metrics = await page.evaluate(() => {
         const refRoot = document.querySelector(".pdp-ref") as HTMLElement;
         const layout = refRoot.querySelector(".layout") as HTMLElement;
+        const photo = refRoot.querySelector(".photo") as HTMLElement;
+        const photoRect = photo.getBoundingClientRect();
         const logosContainer = refRoot.querySelector(".courier-logos") as HTMLElement | null;
         const logoCards = Array.from(refRoot.querySelectorAll(".courier-logo-card")).map((c) => {
           const r = c.getBoundingClientRect();
@@ -521,6 +536,8 @@ async function run() {
         });
         return {
           overflowPx: document.documentElement.scrollWidth - window.innerWidth,
+          photoWidth: Math.round(photoRect.width),
+          photoHeight: Math.round(photoRect.height),
           logosOverflowPx: logosContainer ? logosContainer.scrollWidth - logosContainer.clientWidth : 0,
           logoCards,
           layoutCols: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
@@ -530,6 +547,10 @@ async function run() {
       });
       console.log(`Viewport ${vp.name}:`, metrics);
       assert.equal(metrics.overflowPx, 0, `Horizontal overflow detected at ${vp.width}px`);
+      assert.ok(
+        Math.abs(metrics.photoWidth / metrics.photoHeight - 0.8) <= 0.015,
+        `Expected 4:5 gallery ratio at ${vp.width}px, got ${metrics.photoWidth}x${metrics.photoHeight}`
+      );
       assert.ok(metrics.logosOverflowPx <= 1, `Carrier logo strip overflowed horizontally at ${vp.width}px`);
       assert.equal(metrics.logoCards.length, 3, `Expected 3 carrier logo cards at ${vp.width}px`);
       assert.ok(

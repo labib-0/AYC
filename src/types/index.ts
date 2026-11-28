@@ -165,6 +165,8 @@ export interface Product {
   effective_unit_weight_kg?: number | null;
   isPackageAssortment?: boolean;
   videoUrl?: string;
+  videoPoster?: string;
+  video_poster?: string;
   youtubeVideoId?: string;
   youtubeEmbedUrl?: string;
   facebookVideoUrl?: string;

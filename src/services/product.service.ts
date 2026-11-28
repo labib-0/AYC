@@ -109,6 +109,12 @@ export interface SearchSuggestionsResult {
   }>;
 }
 
+/** Extracts optional product video poster/thumbnail URL without inventing defaults. */
+function resolveVideoPoster(p: any): string | undefined {
+  const raw = p?.videoPoster || p?.video_poster || p?.videoThumbnail || p?.video_thumbnail;
+  return typeof raw === "string" && raw.trim() ? raw.trim() : undefined;
+}
+
 /**
  * Normalizes raw product object into B2BProductInput
  */
@@ -450,6 +456,8 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     colorHex: p.colorHex || p.color_hex || "#111827",
     videoUrl: rawVideoUrl || undefined,
     video_url: rawVideoUrl || undefined,
+    videoPoster: resolveVideoPoster(p),
+    video_poster: resolveVideoPoster(p),
     youtubeVideoId: youtubeVideoId,
     youtubeEmbedUrl: youtubeEmbedUrl,
     facebookVideoUrl: facebookVideoUrl,
@@ -817,6 +825,8 @@ export function toStorefrontProduct(p: any): Product {
     isPackageAssortment: Boolean(p.isPackageAssortment ?? p.is_package_assortment),
     fullStockQuantity: p.fullStockQuantity || p.full_stock_quantity,
     videoUrl: p.videoUrl || p.video_url,
+    videoPoster: resolveVideoPoster(p),
+    video_poster: resolveVideoPoster(p),
     youtubeVideoId: p.youtubeVideoId || p.youtube_video_id,
     sizeDescription: p.sizeDescription || p.size_description || undefined,
     size_description: p.size_description || p.sizeDescription || undefined,

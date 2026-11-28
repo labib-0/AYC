@@ -46,7 +46,7 @@ const ALLOWED_IFRAME_HOSTS = [
   "vimeo.com",
 ];
 
-const SWIPE_THRESHOLD_PX = 42;
+const SWIPE_THRESHOLD_PX = 44;
 const QUICK_FLICK_THRESHOLD_PX = 24;
 const QUICK_FLICK_WINDOW_MS = 240;
 const DRAG_INTENT_PX = 8;
@@ -154,6 +154,7 @@ export default function ProductReferenceGallery({
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [failedPoster, setFailedPoster] = useState(false);
+  const [failedVideoPreview, setFailedVideoPreview] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
   const [isDraggingStage, setIsDraggingStage] = useState(false);
   const [isDraggingThumbs, setIsDraggingThumbs] = useState(false);
@@ -169,13 +170,16 @@ export default function ProductReferenceGallery({
 
   const pointerGestureRef = useRef<{
     pointerId: number;
+    pointerType: string;
     startX: number;
     startY: number;
+    startIndex: number;
     startTime: number;
     lockedAxis: "x" | "y" | null;
     captured: boolean;
   } | null>(null);
   const suppressStageClickRef = useRef(false);
+  const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wheelCooldownUntilRef = useRef(0);
   const [lastImageIndex, setLastImageIndex] = useState(0);
 
@@ -212,6 +216,7 @@ export default function ProductReferenceGallery({
       setLastImageIndex(0);
       setFailedImages({});
       setFailedPoster(false);
+      setFailedVideoPreview(false);
       setLightboxOpen(false);
       setDragOffsetPx(0);
     }
@@ -302,7 +307,8 @@ export default function ProductReferenceGallery({
       const targetItem = mediaSequence[bounded];
       if (targetItem?.type === "image") {
         setLastImageIndex(targetItem.imageIndex);
-      } else if (videoRef.current) {
+      }
+      if (targetItem?.type !== "video" && videoRef.current && !videoRef.current.paused) {
         videoRef.current.pause();
       }
       if (onIndexChange) onIndexChange(bounded);
@@ -325,10 +331,13 @@ export default function ProductReferenceGallery({
     }
 
     const stageRect = stage.getBoundingClientRect();
-    const padX = 16;
-    const padY = 16;
-    const availW = Math.max(0, stageRect.width - padX * 2);
-    const availH = Math.max(0, stageRect.height - padY * 2);
+    const cs = typeof window !== "undefined" ? window.getComputedStyle(stage) : null;
+    const padLeft = cs ? parseFloat(cs.paddingLeft) || 0 : 0;
+    const padRight = cs ? parseFloat(cs.paddingRight) || 0 : 0;
+    const padTop = cs ? parseFloat(cs.paddingTop) || 0 : 0;
+    const padBottom = cs ? parseFloat(cs.paddingBottom) || 0 : 0;
+    const availW = Math.max(0, stageRect.width - padLeft - padRight);
+    const availH = Math.max(0, stageRect.height - padTop - padBottom);
     if (availW <= 0 || availH <= 0) return;
 
     const naturalRatio = img.naturalWidth / img.naturalHeight;
@@ -343,8 +352,8 @@ export default function ProductReferenceGallery({
     }
 
     setImageBounds({
-      left: (stageRect.width - renderedW) / 2,
-      top: (stageRect.height - renderedH) / 2,
+      left: padLeft + (availW - renderedW) / 2,
+      top: padTop + (availH - renderedH) / 2,
       width: renderedW,
       height: renderedH,
     });
@@ -466,79 +475,121 @@ export default function ProductReferenceGallery({
     [lightboxOpen, totalItems, activeIndex, setActiveIndex]
   );
 
+  // Clean up pending click-suppression timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (suppressTimerRef.current) {
+        clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+    };
+  }, []);
+
   // Pointer swipe / drag handlers on main stage viewport
+  const cancelActiveStageGesture = useCallback((pointerId?: number) => {
+    const gesture = pointerGestureRef.current;
+    if (!gesture) return;
+    if (pointerId !== undefined && gesture.pointerId !== pointerId) return;
+
+    const wasCaptured = gesture.captured;
+    const activePointerId = gesture.pointerId;
+    pointerGestureRef.current = null;
+    setIsDraggingStage(false);
+    setDragOffsetPx(0);
+
+    if (wasCaptured && viewportRef.current) {
+      try {
+        viewportRef.current.releasePointerCapture(activePointerId);
+      } catch {
+        // Ignore release failures when capture was already lost
+      }
+    }
+  }, []);
+
   const handleStagePointerDown = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
       if (e.button !== 0 || totalItems <= 1) return;
+      if (e.pointerType !== "touch" && e.buttons !== 0 && (e.buttons & 1) === 0) return;
       const target = e.target as HTMLElement | null;
       if (target?.closest(".photo-nav, .photo-zoom-btn, .photo-back-btn, video, iframe")) {
         return;
       }
       if (activeMedia?.type === "video") return;
 
+      if (suppressTimerRef.current) {
+        clearTimeout(suppressTimerRef.current);
+        suppressTimerRef.current = null;
+      }
+
       pointerGestureRef.current = {
         pointerId: e.pointerId,
+        pointerType: e.pointerType || "mouse",
         startX: e.clientX,
         startY: e.clientY,
+        startIndex: activeIndex,
         startTime: Date.now(),
         lockedAxis: null,
         captured: false,
       };
       suppressStageClickRef.current = false;
     },
-    [totalItems, activeMedia?.type]
+    [totalItems, activeMedia?.type, activeIndex]
   );
 
-  const handleStagePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    const gesture = pointerGestureRef.current;
-    if (!gesture || gesture.pointerId !== e.pointerId) return;
+  const handleStagePointerMove = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const gesture = pointerGestureRef.current;
+      if (!gesture || gesture.pointerId !== e.pointerId) return;
 
-    const dx = e.clientX - gesture.startX;
-    const dy = e.clientY - gesture.startY;
-    const absDx = Math.abs(dx);
-    const absDy = Math.abs(dy);
-
-    if (gesture.lockedAxis === null) {
-      if (absDy > absDx * 1.15 && absDy > DRAG_INTENT_PX) {
-        gesture.lockedAxis = "y";
-        pointerGestureRef.current = null;
+      // Never treat hovering mouse movement without primary button held as an active drag
+      if (gesture.pointerType !== "touch" && (e.buttons & 1) === 0) {
+        cancelActiveStageGesture(e.pointerId);
         return;
       }
-      if (absDx > DRAG_INTENT_PX && absDx > absDy) {
-        gesture.lockedAxis = "x";
-        suppressStageClickRef.current = true;
-        setIsDraggingStage(true);
-        if (!gesture.captured && viewportRef.current) {
-          try {
-            viewportRef.current.setPointerCapture(e.pointerId);
-            gesture.captured = true;
-          } catch {
-            // Ignore environments where pointer capture is unavailable
+
+      const dx = e.clientX - gesture.startX;
+      const dy = e.clientY - gesture.startY;
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+
+      if (gesture.lockedAxis === null) {
+        if (absDy > absDx * 1.15 && absDy > DRAG_INTENT_PX) {
+          gesture.lockedAxis = "y";
+          pointerGestureRef.current = null;
+          setIsDraggingStage(false);
+          setDragOffsetPx(0);
+          return;
+        }
+        if (absDx > DRAG_INTENT_PX && absDx > absDy) {
+          gesture.lockedAxis = "x";
+          suppressStageClickRef.current = true;
+          setIsDraggingStage(true);
+          if (gesture.pointerType !== "touch" && !gesture.captured && viewportRef.current) {
+            try {
+              viewportRef.current.setPointerCapture(e.pointerId);
+              gesture.captured = true;
+            } catch {
+              // Ignore environments where pointer capture is unavailable
+            }
           }
         }
       }
-    }
 
-    if (gesture.lockedAxis === "x") {
-      const maxPull = viewportRef.current ? viewportRef.current.clientWidth * 0.85 : 320;
-      const clampedDx = Math.max(-maxPull, Math.min(maxPull, dx));
-      setDragOffsetPx(clampedDx);
-    }
-  }, []);
+      if (gesture.lockedAxis === "x") {
+        const maxPull = viewportRef.current ? viewportRef.current.clientWidth * 0.85 : 320;
+        const clampedDx = Math.max(-maxPull, Math.min(maxPull, dx));
+        setDragOffsetPx(clampedDx);
+      }
+    },
+    [cancelActiveStageGesture]
+  );
 
   const finishStageGesture = useCallback(
     (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
       const gesture = pointerGestureRef.current;
       if (!gesture || gesture.pointerId !== e.pointerId) return;
 
-      if (gesture.captured && viewportRef.current) {
-        try {
-          viewportRef.current.releasePointerCapture(e.pointerId);
-        } catch {
-          // Ignore release failures
-        }
-      }
-
+      const wasHorizontalDrag = gesture.lockedAxis === "x";
       const dx = e.clientX - gesture.startX;
       const dy = e.clientY - gesture.startY;
       const absDx = Math.abs(dx);
@@ -552,22 +603,39 @@ export default function ProductReferenceGallery({
         (absDx >= SWIPE_THRESHOLD_PX ||
           (absDx >= QUICK_FLICK_THRESHOLD_PX && elapsed <= QUICK_FLICK_WINDOW_MS));
 
+      const targetIndex = dx < 0 ? gesture.startIndex + 1 : gesture.startIndex - 1;
+      cancelActiveStageGesture(e.pointerId);
+
       if (triggeredSwipe) {
         suppressStageClickRef.current = true;
-        setActiveIndex(dx < 0 ? activeIndex + 1 : activeIndex - 1);
+        setActiveIndex(targetIndex);
       }
 
-      pointerGestureRef.current = null;
-      setIsDraggingStage(false);
-      setDragOffsetPx(0);
-
-      if (suppressStageClickRef.current) {
-        setTimeout(() => {
+      if (wasHorizontalDrag || triggeredSwipe) {
+        suppressStageClickRef.current = true;
+        if (suppressTimerRef.current) {
+          clearTimeout(suppressTimerRef.current);
+        }
+        suppressTimerRef.current = setTimeout(() => {
           suppressStageClickRef.current = false;
+          suppressTimerRef.current = null;
         }, 120);
       }
     },
-    [totalItems, activeIndex, setActiveIndex]
+    [totalItems, cancelActiveStageGesture, setActiveIndex]
+  );
+
+  const handleStageLostPointerCapture = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      const gesture = pointerGestureRef.current;
+      if (!gesture || gesture.pointerId !== e.pointerId) return;
+      gesture.captured = false;
+      // Only finalize/reset if primary button is actually released; if still held, keep dragging
+      if (gesture.pointerType !== "touch" && (e.buttons & 1) === 0) {
+        finishStageGesture(e, false);
+      }
+    },
+    [finishStageGesture]
   );
 
   // Horizontal trackpad wheel swipe on main gallery stage
@@ -680,6 +748,14 @@ export default function ProductReferenceGallery({
               onPointerMove={handleStagePointerMove}
               onPointerUp={(e) => finishStageGesture(e, false)}
               onPointerCancel={(e) => finishStageGesture(e, true)}
+              onLostPointerCapture={handleStageLostPointerCapture}
+              onDragStart={(e) => e.preventDefault()}
+              onClickCapture={(e) => {
+                if (suppressStageClickRef.current) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }
+              }}
               onWheel={handleStageWheel}
             >
               <div
@@ -712,13 +788,13 @@ export default function ProductReferenceGallery({
                                 controls
                                 playsInline
                                 preload="metadata"
-                                className="w-full h-full object-contain"
+                                className="photo-video-player"
                               />
                             ) : (
                               <iframe
                                 src={item.src}
                                 title={`${productName} product video`}
-                                className="w-full h-full border-0"
+                                className="photo-video-iframe"
                                 allow="fullscreen; picture-in-picture"
                                 allowFullScreen
                               />
@@ -878,6 +954,12 @@ export default function ProductReferenceGallery({
             {mediaSequence.map((item, idx) => {
               const isActive = activeIndex === idx;
               if (item.type === "video") {
+                const showPosterImg = Boolean(item.poster);
+                const showVideoFramePreview =
+                  !showPosterImg && item.videoType === "video" && !failedVideoPreview;
+                const hasVisualPreview = showPosterImg || showVideoFramePreview;
+                const videoFrameSrc = item.src.includes("#") ? item.src : `${item.src}#t=0.1`;
+
                 return (
                   <button
                     key={item.id}
@@ -885,7 +967,7 @@ export default function ProductReferenceGallery({
                       thumbBtnRefs.current[idx] = el;
                     }}
                     type="button"
-                    className={`thumb thumb-video ${isActive ? "active" : ""}`.trim()}
+                    className={`thumb thumb-video ${hasVisualPreview ? "has-preview" : "is-fallback"} ${isActive ? "active" : ""}`.trim()}
                     aria-label="Play product video"
                     aria-pressed={isActive}
                     onClick={() => {
@@ -893,7 +975,7 @@ export default function ProductReferenceGallery({
                       setActiveIndex(idx);
                     }}
                   >
-                    {item.poster && (
+                    {showPosterImg ? (
                       <img
                         src={item.poster}
                         alt={`${productName} video thumbnail`}
@@ -902,8 +984,19 @@ export default function ProductReferenceGallery({
                         draggable={false}
                         onError={() => setFailedPoster(true)}
                       />
-                    )}
-                    <span className="thumb-video-badge">
+                    ) : showVideoFramePreview ? (
+                      <video
+                        src={videoFrameSrc}
+                        preload="metadata"
+                        muted
+                        playsInline
+                        tabIndex={-1}
+                        aria-hidden="true"
+                        className="thumb-video-poster"
+                        onError={() => setFailedVideoPreview(true)}
+                      />
+                    ) : null}
+                    <span className={`thumb-video-badge ${hasVisualPreview ? "is-overlay" : ""}`.trim()}>
                       <span className="thumb-video-play-circle" aria-hidden="true">
                         <Play size={11} className="fill-current translate-x-[0.5px]" />
                       </span>
