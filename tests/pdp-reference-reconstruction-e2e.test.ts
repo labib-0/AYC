@@ -302,6 +302,21 @@ async function run() {
       const courierLogoAlts = Array.from(refRoot.querySelectorAll(".courier-logos img")).map((img) =>
         img.getAttribute("alt")
       );
+      const carrierCardMetrics = Array.from(refRoot.querySelectorAll(".courier-logo-card")).map((card) => {
+        const r = card.getBoundingClientRect();
+        const img = card.querySelector("img") as HTMLImageElement | null;
+        const ir = img?.getBoundingClientRect();
+        return {
+          width: Math.round(r.width),
+          height: Math.round(r.height),
+          top: Math.round(r.top),
+          alt: img?.getAttribute("alt") || "",
+          complete: Boolean(img?.complete && img.naturalWidth > 0),
+          natRatio: img ? Number((img.naturalWidth / img.naturalHeight).toFixed(2)) : 0,
+          rendRatio: ir && ir.height > 0 ? Number((ir.width / ir.height).toFixed(2)) : 0,
+          upsLabel: card.querySelector(".courier-ups-label")?.textContent?.trim() || null,
+        };
+      });
       const fobHasLogos = Boolean(refRoot.querySelector("#fobCard .courier-logos"));
       const thumbsText = Array.from(refRoot.querySelectorAll(".thumb")).map((el) =>
         el.textContent?.trim()
@@ -328,6 +343,7 @@ async function run() {
         orderCardsSequence: cards,
         shippingCardsSequence: ships,
         courierLogoAlts,
+        carrierCardMetrics,
         fobHasLogos,
         thumbsText,
         overflowPx,
@@ -348,7 +364,19 @@ async function run() {
     assert.equal(aycMetricsDesktop.titleFontSize, refMetricsDesktop.titleFontSize);
     assert.deepEqual(aycMetricsDesktop.orderCardsSequence, ["moqCard", "bulkCard", "fullCard"]);
     assert.deepEqual(aycMetricsDesktop.shippingCardsSequence, ["courierCard", "seaCard", "fobCard"]);
-    assert.deepEqual(aycMetricsDesktop.courierLogoAlts, ["Aramex", "UPS"]);
+    assert.deepEqual(aycMetricsDesktop.courierLogoAlts, ["Aramex", "UPS", "DHL"]);
+    assert.equal(aycMetricsDesktop.carrierCardMetrics.length, 3);
+    assert.ok(
+      aycMetricsDesktop.carrierCardMetrics.every((c) => c.complete && Math.abs(c.natRatio - c.rendRatio) <= 0.15),
+      `All carrier logos must load cleanly with preserved proportions: ${JSON.stringify(aycMetricsDesktop.carrierCardMetrics)}`
+    );
+    const cardHeights = aycMetricsDesktop.carrierCardMetrics.map((c) => c.height);
+    const cardWidths = aycMetricsDesktop.carrierCardMetrics.map((c) => c.width);
+    const cardTops = aycMetricsDesktop.carrierCardMetrics.map((c) => c.top);
+    assert.ok(Math.max(...cardHeights) - Math.min(...cardHeights) <= 1, "All 3 carrier cards must share equal height");
+    assert.ok(Math.max(...cardWidths) - Math.min(...cardWidths) <= 2, "All 3 carrier cards must share equal width");
+    assert.ok(Math.max(...cardTops) - Math.min(...cardTops) <= 1, "All 3 carrier cards must sit in one horizontal row");
+    assert.equal(aycMetricsDesktop.carrierCardMetrics[1].upsLabel, "UPS");
     assert.equal(aycMetricsDesktop.fobHasLogos, false);
     assert.equal(aycMetricsDesktop.overflowPx, 0);
     assert.equal(
@@ -475,8 +503,26 @@ async function run() {
       const metrics = await page.evaluate(() => {
         const refRoot = document.querySelector(".pdp-ref") as HTMLElement;
         const layout = refRoot.querySelector(".layout") as HTMLElement;
+        const logosContainer = refRoot.querySelector(".courier-logos") as HTMLElement | null;
+        const logoCards = Array.from(refRoot.querySelectorAll(".courier-logo-card")).map((c) => {
+          const r = c.getBoundingClientRect();
+          const img = c.querySelector("img") as HTMLImageElement | null;
+          const ir = img?.getBoundingClientRect();
+          return {
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+            top: Math.round(r.top),
+            alt: img?.getAttribute("alt") || "",
+            complete: Boolean(img?.complete && img.naturalWidth > 0),
+            natRatio: img ? Number((img.naturalWidth / img.naturalHeight).toFixed(2)) : 0,
+            rendRatio: ir && ir.height > 0 ? Number((ir.width / ir.height).toFixed(2)) : 0,
+            upsLabel: c.querySelector(".courier-ups-label")?.textContent?.trim() || null,
+          };
+        });
         return {
           overflowPx: document.documentElement.scrollWidth - window.innerWidth,
+          logosOverflowPx: logosContainer ? logosContainer.scrollWidth - logosContainer.clientWidth : 0,
+          logoCards,
           layoutCols: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
           skuDisplay: getComputedStyle(refRoot.querySelector(".sku") as HTMLElement).display,
           actionPos: getComputedStyle(refRoot.querySelector(".action") as HTMLElement).position,
@@ -484,6 +530,17 @@ async function run() {
       });
       console.log(`Viewport ${vp.name}:`, metrics);
       assert.equal(metrics.overflowPx, 0, `Horizontal overflow detected at ${vp.width}px`);
+      assert.ok(metrics.logosOverflowPx <= 1, `Carrier logo strip overflowed horizontally at ${vp.width}px`);
+      assert.equal(metrics.logoCards.length, 3, `Expected 3 carrier logo cards at ${vp.width}px`);
+      assert.ok(
+        metrics.logoCards.every((c) => c.complete && Math.abs(c.natRatio - c.rendRatio) <= 0.15),
+        `Carrier logos loaded/proportioned check failed at ${vp.width}px: ${JSON.stringify(metrics.logoCards)}`
+      );
+      assert.equal(metrics.logoCards[1].upsLabel, "UPS");
+      const vpTops = metrics.logoCards.map((c) => c.top);
+      const vpHeights = metrics.logoCards.map((c) => c.height);
+      assert.ok(Math.max(...vpTops) - Math.min(...vpTops) <= 1, `Expected single horizontal row at ${vp.width}px`);
+      assert.ok(Math.max(...vpHeights) - Math.min(...vpHeights) <= 1, `Expected uniform card heights at ${vp.width}px`);
       if (vp.width <= 850) {
         assert.equal(metrics.layoutCols, 1, `Expected 1-column stack at ${vp.width}px`);
         assert.equal(metrics.skuDisplay, "none", `Expected .sku hidden at ${vp.width}px`);

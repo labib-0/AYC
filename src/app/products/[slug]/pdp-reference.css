@@ -1094,29 +1094,74 @@
 }
 
 .pdp-ref .courier-logos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  width: 100%;
+  min-width: 0;
+}
+
+.pdp-ref .courier-logo-card {
   display: flex;
   align-items: center;
-  gap: 7px;
-  margin-top: 8px;
-  flex-wrap: wrap;
-}
-
-.pdp-ref .courier-logo-chip {
-  display: inline-flex;
-  align-items: center;
   justify-content: center;
-  padding: 3px 7px;
-  border: 1px solid #e8e8e8;
-  border-radius: 4px;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #d5e2ee;
+  border-radius: 8px;
   background: #ffffff;
-  height: 22px;
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.pdp-ref .courier-logo-chip img {
-  height: 13px;
-  width: auto;
+.pdp-ref .ship-courier.selected .courier-logo-card {
+  border-color: #c8dced;
+}
+
+.pdp-ref .ship-courier.disabled .courier-logo-card {
+  background: #fbfcfc;
+  border-color: #dce2df;
+  opacity: 0.78;
+}
+
+.pdp-ref .courier-logo-img {
   display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 22px;
   object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pdp-ref .courier-logo-img--aramex {
+  max-width: min(100%, 108px);
+  max-height: 18px;
+}
+
+.pdp-ref .courier-logo-img--ups {
+  height: 25px;
+  max-height: 25px;
+}
+
+.pdp-ref .courier-ups-label {
+  color: #301506;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.pdp-ref .courier-logo-img--dhl {
+  max-width: min(100%, 104px);
+  max-height: 22px;
 }
 
 .pdp-ref .ship-icon {
@@ -1689,6 +1734,34 @@
 @media (max-width: 480px) {
   .pdp-ref .ship-options {
     grid-template-columns: 1fr;
+  }
+
+  .pdp-ref .courier-logos {
+    gap: 6px;
+  }
+
+  .pdp-ref .courier-logo-card {
+    height: 38px;
+    padding: 6px 7px;
+    gap: 4px;
+    border-radius: 7px;
+  }
+
+  .pdp-ref .courier-logo-img--aramex {
+    max-height: 15px;
+  }
+
+  .pdp-ref .courier-logo-img--ups {
+    height: 21px;
+    max-height: 21px;
+  }
+
+  .pdp-ref .courier-ups-label {
+    font-size: 12px;
+  }
+
+  .pdp-ref .courier-logo-img--dhl {
+    max-height: 18px;
   }
 
   .pdp-ref .choice {

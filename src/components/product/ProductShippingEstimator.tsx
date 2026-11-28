@@ -294,7 +294,7 @@ export default function ProductShippingEstimator({
   const deliveryInfoMessage = isSeaSelected
     ? `Door-to-door by Sea Cargo is available for ${destinationForCopy}. The estimate is shown above; import duty and destination charges are not included.`
     : isDoorSelected
-    ? `Door-to-door by Courier (Aramex / UPS) is available for ${destinationForCopy}. The estimate is shown above; import duty and destination charges are not included.`
+    ? `Door-to-door by Courier (Aramex / UPS / DHL) is available for ${destinationForCopy}. The estimate is shown above; import duty and destination charges are not included.`
     : availablePricedLabels.length > 0
     ? `For ${destinationForCopy}, ${availablePricedLabels.join(" and ")} ${availablePricedLabels.length === 1 ? "is" : "are"} available. Select an option above, or choose FOB; the buyer arranges international shipping / freight and destination import.`
     : `For ${destinationForCopy}, door-to-door courier and sea cargo are unavailable. FOB is available; the buyer arranges international shipping / freight and destination import.`;
@@ -367,12 +367,40 @@ export default function ProductShippingEstimator({
             </span>
           </div>
           <p id="courierText">{courierDescription}</p>
-          <div className="courier-logos" aria-label="Aramex and UPS" data-testid="pdp-door-to-door-carrier-logos">
-            <span className="courier-logo-chip" title="Aramex">
-              <img src="/brands/aramex.svg" alt="Aramex" />
+          <div
+            className="courier-logos"
+            aria-label="Supported courier carriers: Aramex, UPS, and DHL"
+            data-testid="pdp-door-to-door-carrier-logos"
+          >
+            <span className="courier-logo-card" data-testid="pdp-courier-card-aramex" title="Aramex">
+              <img
+                src="/brands/aramex.svg"
+                alt="Aramex"
+                width={79}
+                height={13}
+                className="courier-logo-img courier-logo-img--aramex"
+              />
             </span>
-            <span className="courier-logo-chip" title="UPS">
-              <img src="/brands/ups.svg" alt="UPS" />
+            <span className="courier-logo-card courier-logo-card--ups" data-testid="pdp-courier-card-ups" title="UPS">
+              <img
+                src="/brands/ups.svg"
+                alt="UPS"
+                width={52}
+                height={62}
+                className="courier-logo-img courier-logo-img--ups"
+              />
+              <span className="courier-ups-label" aria-hidden="true">
+                UPS
+              </span>
+            </span>
+            <span className="courier-logo-card courier-logo-card--dhl" data-testid="pdp-courier-card-dhl" title="DHL">
+              <img
+                src="/DHL_Logo.svg"
+                alt="DHL"
+                width={176}
+                height={39}
+                className="courier-logo-img courier-logo-img--dhl"
+              />
             </span>
           </div>
           <div className="ship-cost" aria-label="Courier shipping cost estimate">
