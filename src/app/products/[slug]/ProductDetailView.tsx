@@ -846,7 +846,7 @@ export default function ProductDetailView({
   if (loading) {
     return (
       <div className="pdp-ref">
-        <main className="wrap">
+        <main className="wrap mx-auto max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
           <div className="layout">
             <div className="photo animate-pulse" />
             <div className="space-y-4">
@@ -864,7 +864,7 @@ export default function ProductDetailView({
   if (!b2bProduct || loadError) {
     return (
       <div className="pdp-ref">
-        <main className="wrap">
+        <main className="wrap mx-auto max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
           <div className="totalbox" style={{ maxWidth: 560, margin: "40px auto", textAlign: "center", padding: "32px 24px" }}>
             <h1 className="product-title" style={{ fontSize: 22 }}>
               {loadError || "Product unavailable"}
@@ -968,7 +968,7 @@ export default function ProductDetailView({
 
   return (
     <div className="pdp-ref">
-      <main className="wrap">
+      <main className="wrap mx-auto max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
         <ProductBreadcrumbs product={b2bProduct} variant="reference" />
 
         <div className="layout">

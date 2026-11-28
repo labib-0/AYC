@@ -4,7 +4,24 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ChevronLeft, ChevronRight, Download, ImageIcon, Play, X, ZoomIn } from "lucide-react";
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
+import { isValidImageUrl, normalizeImageUrl } from "@/lib/media";
 import type { B2BProductInput } from "@/types/b2b";
+
+export type ProductGalleryMedia =
+  | {
+      type: "image";
+      id: string;
+      src: string;
+      alt: string;
+      imageIndex: number;
+    }
+  | {
+      type: "video";
+      id: string;
+      src: string;
+      videoType: "video" | "iframe";
+      poster?: string;
+    };
 
 export interface ProductReferenceGalleryProps {
   mediaItems: string[];
@@ -19,13 +36,20 @@ export interface ProductReferenceGalleryProps {
 const ALLOWED_IFRAME_HOSTS = [
   "www.youtube.com",
   "youtube.com",
+  "m.youtube.com",
   "www.youtube-nocookie.com",
+  "youtube-nocookie.com",
   "www.facebook.com",
   "facebook.com",
   "web.facebook.com",
   "player.vimeo.com",
   "vimeo.com",
 ];
+
+const SWIPE_THRESHOLD_PX = 42;
+const QUICK_FLICK_THRESHOLD_PX = 24;
+const QUICK_FLICK_WINDOW_MS = 240;
+const DRAG_INTENT_PX = 8;
 
 function isSafeDomain(url: string): boolean {
   try {
@@ -41,13 +65,35 @@ function isSafeDomain(url: string): boolean {
   }
 }
 
+function disableAutoplayParams(rawUrl: string): string {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.searchParams.has("autoplay")) {
+      const host = parsed.hostname.toLowerCase();
+      if (host.includes("facebook.com")) {
+        parsed.searchParams.set("autoplay", "false");
+      } else {
+        parsed.searchParams.set("autoplay", "0");
+      }
+    }
+    return parsed.toString();
+  } catch {
+    return rawUrl;
+  }
+}
+
 function getSafeEmbedUrl(url: string | null | undefined): { type: "iframe" | "video"; src: string } | null {
   if (!url || typeof url !== "string") return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
 
-  if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(trimmed) || trimmed.startsWith("/storage/")) {
-    return { type: "video", src: trimmed };
+  // Direct HTML5 video paths (allow relative storage paths and HTTPS URLs only)
+  if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(trimmed) || trimmed.startsWith("/storage/") || trimmed.startsWith("/ayc/storage/")) {
+    const isSafeDirect =
+      trimmed.startsWith("/storage/") ||
+      trimmed.startsWith("/ayc/storage/") ||
+      /^https:\/\//i.test(trimmed);
+    return isSafeDirect ? { type: "video", src: trimmed } : null;
   }
 
   try {
@@ -57,26 +103,26 @@ function getSafeEmbedUrl(url: string | null | undefined): { type: "iframe" | "vi
     let embedUrl: string | null = null;
     if (host === "youtube.com" || host === "m.youtube.com") {
       const videoId = parsed.searchParams.get("v");
-      if (videoId) {
-        embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0`;
+      if (videoId && /^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+        embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=0&rel=0`;
       } else if (parsed.pathname.startsWith("/embed/") || parsed.pathname.startsWith("/shorts/")) {
         const cleanId = parsed.pathname.split("/").filter(Boolean).pop();
         if (cleanId) {
-          embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(cleanId)}?autoplay=1&rel=0`;
+          embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(cleanId)}?autoplay=0&rel=0`;
         }
       }
     } else if (host === "youtu.be") {
       const cleanId = parsed.pathname.split("/").filter(Boolean)[0];
       if (cleanId) {
-        embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(cleanId)}?autoplay=1&rel=0`;
+        embedUrl = `https://www.youtube.com/embed/${encodeURIComponent(cleanId)}?autoplay=0&rel=0`;
       }
     } else if (host === "vimeo.com" || host === "player.vimeo.com") {
       const cleanId = parsed.pathname.split("/").filter(Boolean).pop();
       if (cleanId) {
-        embedUrl = `https://player.vimeo.com/video/${encodeURIComponent(cleanId)}?autoplay=1`;
+        embedUrl = `https://player.vimeo.com/video/${encodeURIComponent(cleanId)}?autoplay=0`;
       }
     } else if (host === "facebook.com" || host === "web.facebook.com" || host === "fb.watch") {
-      embedUrl = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(trimmed)}&show_text=false&autoplay=1`;
+      embedUrl = `https://www.facebook.com/plugins/video.php?href=${encodeURIComponent(trimmed)}&show_text=false&autoplay=false`;
     }
 
     if (embedUrl && isSafeDomain(embedUrl)) {
@@ -92,9 +138,8 @@ function getSafeEmbedUrl(url: string | null | undefined): { type: "iframe" | "vi
 /**
  * ProductReferenceGallery
  *
- * Reproduces the sticky gallery column from the reference HTML:
- * .gallery -> .photo (stage) + .thumbs (58x58px slots + '+ N' overflow tile) + .left-note
- * while keeping full AYC real imagery, video playback, badge/brand overlays, and lightbox zoom.
+ * Swipeable full-width PDP media carousel + single-row horizontally scrollable thumbnail strip
+ * rendering every valid product image followed by the product video as the final media item.
  */
 export default function ProductReferenceGallery({
   mediaItems,
@@ -106,12 +151,51 @@ export default function ProductReferenceGallery({
   leftNote,
 }: ProductReferenceGalleryProps) {
   const [internalIndex, setInternalIndex] = useState(0);
-  const [showVideo, setShowVideo] = useState(false);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [failedPoster, setFailedPoster] = useState(false);
+  const [dragOffsetPx, setDragOffsetPx] = useState(0);
+  const [isDraggingStage, setIsDraggingStage] = useState(false);
+  const [isDraggingThumbs, setIsDraggingThumbs] = useState(false);
+  const [canScrollThumbPrev, setCanScrollThumbPrev] = useState(false);
+  const [canScrollThumbNext, setCanScrollThumbNext] = useState(false);
+
   const stageRef = useRef<HTMLDivElement>(null);
-  const imgRef = useRef<HTMLImageElement>(null);
-  const pointerStartX = useRef<number | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const thumbsRef = useRef<HTMLDivElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const slideImgRefs = useRef<Record<number, HTMLImageElement | null>>({});
+  const thumbBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+
+  const pointerGestureRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    lockedAxis: "x" | "y" | null;
+    captured: boolean;
+  } | null>(null);
+  const suppressStageClickRef = useRef(false);
+  const wheelCooldownUntilRef = useRef(0);
+  const [lastImageIndex, setLastImageIndex] = useState(0);
+
+  const thumbDragRef = useRef<{
+    isDown: boolean;
+    pointerId: number;
+    startX: number;
+    scrollLeft: number;
+    moved: boolean;
+    captured: boolean;
+  }>({
+    isDown: false,
+    pointerId: -1,
+    startX: 0,
+    scrollLeft: 0,
+    moved: false,
+    captured: false,
+  });
+  const suppressThumbClickRef = useRef(false);
+
   const [imageBounds, setImageBounds] = useState<{
     top: number;
     left: number;
@@ -119,29 +203,34 @@ export default function ProductReferenceGallery({
     height: number;
   } | null>(null);
 
+  const productIdentity = product?.id !== undefined ? String(product.id) : productName;
+  const prevIdentityRef = useRef(productIdentity);
+  useEffect(() => {
+    if (prevIdentityRef.current !== productIdentity) {
+      prevIdentityRef.current = productIdentity;
+      setInternalIndex(0);
+      setLastImageIndex(0);
+      setFailedImages({});
+      setFailedPoster(false);
+      setLightboxOpen(false);
+      setDragOffsetPx(0);
+    }
+  }, [productIdentity]);
+
   const validImages = useMemo(
     () => (Array.isArray(mediaItems) ? mediaItems.filter((url) => Boolean(url && !failedImages[url])) : []),
     [mediaItems, failedImages]
   );
 
-  const rawIndex = externalIndex !== undefined ? externalIndex : internalIndex;
-  const activeIndex = validImages.length > 0 ? Math.min(Math.max(0, rawIndex), validImages.length - 1) : 0;
-
-  const setActiveIndex = useCallback(
-    (nextIndex: number) => {
-      if (validImages.length === 0) return;
-      const bounded = ((nextIndex % validImages.length) + validImages.length) % validImages.length;
-      if (onIndexChange) onIndexChange(bounded);
-      setInternalIndex(bounded);
-      setShowVideo(false);
-    },
-    [validImages.length, onIndexChange]
-  );
-
   const safeVideo = useMemo(() => {
-    const directEmbed = product?.videoEmbedUrl || product?.video_embed_url || product?.youtubeEmbedUrl || product?.facebookEmbedUrl || null;
+    const directEmbed =
+      product?.videoEmbedUrl ||
+      product?.video_embed_url ||
+      product?.youtubeEmbedUrl ||
+      product?.facebookEmbedUrl ||
+      null;
     if (directEmbed && typeof directEmbed === "string" && isSafeDomain(directEmbed)) {
-      return { type: "iframe" as const, src: directEmbed };
+      return { type: "iframe" as const, src: disableAutoplayParams(directEmbed) };
     }
     const candidates = [
       product?.videoUrl,
@@ -158,10 +247,79 @@ export default function ProductReferenceGallery({
     return null;
   }, [product]);
 
+  const configuredVideoPoster = useMemo(() => {
+    if (failedPoster) return undefined;
+    const rawPoster =
+      (product as { videoPoster?: string | null; video_poster?: string | null; videoThumbnail?: string | null; video_thumbnail?: string | null })
+        ?.videoPoster ||
+      (product as { video_poster?: string | null })?.video_poster ||
+      (product as { videoThumbnail?: string | null })?.videoThumbnail ||
+      (product as { video_thumbnail?: string | null })?.video_thumbnail ||
+      null;
+    if (!rawPoster || !isValidImageUrl(rawPoster)) return undefined;
+    const normalized = normalizeImageUrl(rawPoster);
+    return normalized || undefined;
+  }, [product, failedPoster]);
+
+  // Normalized sequence: all product images first, then product video (if configured and valid) as final item
+  const mediaSequence = useMemo<ProductGalleryMedia[]>(() => {
+    const items: ProductGalleryMedia[] = validImages.map((url, idx) => ({
+      type: "image",
+      id: `img-${idx}-${url}`,
+      src: url,
+      alt: `${productName} - view ${idx + 1}`,
+      imageIndex: idx,
+    }));
+
+    if (safeVideo) {
+      items.push({
+        type: "video",
+        id: `video-${safeVideo.src}`,
+        src: safeVideo.src,
+        videoType: safeVideo.type,
+        poster: configuredVideoPoster,
+      });
+    }
+
+    return items;
+  }, [validImages, productName, safeVideo, configuredVideoPoster]);
+
+  const totalItems = mediaSequence.length;
+  const rawIndex = externalIndex !== undefined ? externalIndex : internalIndex;
+  const activeIndex = totalItems > 0 ? Math.min(Math.max(0, rawIndex), totalItems - 1) : 0;
+  const activeMedia = mediaSequence[activeIndex] || null;
+
+  useEffect(() => {
+    if (activeMedia?.type !== "video" && videoRef.current && !videoRef.current.paused) {
+      videoRef.current.pause();
+    }
+  }, [activeMedia?.type]);
+
+  const setActiveIndex = useCallback(
+    (nextIndex: number) => {
+      if (totalItems === 0) return;
+      const bounded = ((nextIndex % totalItems) + totalItems) % totalItems;
+      const targetItem = mediaSequence[bounded];
+      if (targetItem?.type === "image") {
+        setLastImageIndex(targetItem.imageIndex);
+      } else if (videoRef.current) {
+        videoRef.current.pause();
+      }
+      if (onIndexChange) onIndexChange(bounded);
+      setInternalIndex(bounded);
+    },
+    [totalItems, mediaSequence, onIndexChange]
+  );
+
+  // Measure visible image box inside stage for badges & brand watermark
   const measureImageBounds = useCallback(() => {
     const stage = stageRef.current;
-    const img = imgRef.current;
-    if (!stage || !img || !img.naturalWidth || !img.naturalHeight) {
+    if (!stage || !activeMedia || activeMedia.type !== "image") {
+      setImageBounds(null);
+      return;
+    }
+    const img = slideImgRefs.current[activeIndex];
+    if (!img || !img.naturalWidth || !img.naturalHeight) {
       setImageBounds(null);
       return;
     }
@@ -190,7 +348,7 @@ export default function ProductReferenceGallery({
       width: renderedW,
       height: renderedH,
     });
-  }, []);
+  }, [activeIndex, activeMedia]);
 
   useEffect(() => {
     measureImageBounds();
@@ -199,7 +357,70 @@ export default function ProductReferenceGallery({
     const observer = new ResizeObserver(() => measureImageBounds());
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [measureImageBounds, activeIndex, validImages.length, showVideo]);
+  }, [measureImageBounds, totalItems]);
+
+  // Keep active thumbnail smoothly scrolled into horizontal view without affecting vertical window scroll
+  const updateThumbScrollButtons = useCallback(() => {
+    const el = thumbsRef.current;
+    if (!el) {
+      setCanScrollThumbPrev(false);
+      setCanScrollThumbNext(false);
+      return;
+    }
+    const maxScrollLeft = el.scrollWidth - el.clientWidth;
+    setCanScrollThumbPrev(el.scrollLeft > 4);
+    setCanScrollThumbNext(maxScrollLeft > 4 && el.scrollLeft < maxScrollLeft - 4);
+  }, []);
+
+  useEffect(() => {
+    const container = thumbsRef.current;
+    const btn = thumbBtnRefs.current[activeIndex];
+    if (!container || !btn) {
+      updateThumbScrollButtons();
+      return;
+    }
+
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    const targetLeft = btn.offsetLeft - (container.clientWidth - btn.clientWidth) / 2;
+    const clampedLeft = Math.max(0, Math.min(targetLeft, container.scrollWidth - container.clientWidth));
+    if (Math.abs(container.scrollLeft - clampedLeft) > 2) {
+      container.scrollTo({
+        left: clampedLeft,
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
+    }
+    updateThumbScrollButtons();
+  }, [activeIndex, totalItems, updateThumbScrollButtons]);
+
+  useEffect(() => {
+    const el = thumbsRef.current;
+    if (!el) return;
+    updateThumbScrollButtons();
+    const onScroll = () => updateThumbScrollButtons();
+    el.addEventListener("scroll", onScroll, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(() => updateThumbScrollButtons());
+      observer.observe(el);
+    } else {
+      window.addEventListener("resize", updateThumbScrollButtons);
+    }
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      if (observer) observer.disconnect();
+      else window.removeEventListener("resize", updateThumbScrollButtons);
+    };
+  }, [updateThumbScrollButtons, totalItems]);
+
+  // Lightbox navigation operates across all valid product images
+  const activeLightboxImageIndex =
+    activeMedia?.type === "image"
+      ? activeMedia.imageIndex
+      : Math.min(lastImageIndex, Math.max(0, validImages.length - 1));
+  const lightboxUrl = validImages[activeLightboxImageIndex] || null;
 
   useEffect(() => {
     if (!lightboxOpen) return;
@@ -207,84 +428,346 @@ export default function ProductReferenceGallery({
       if (e.key === "Escape") {
         setLightboxOpen(false);
       } else if (e.key === "ArrowLeft" && validImages.length > 1) {
-        setActiveIndex(activeIndex - 1);
+        const nextImgIdx =
+          ((activeLightboxImageIndex - 1) % validImages.length + validImages.length) %
+          validImages.length;
+        setActiveIndex(nextImgIdx);
       } else if (e.key === "ArrowRight" && validImages.length > 1) {
-        setActiveIndex(activeIndex + 1);
+        const nextImgIdx = (activeLightboxImageIndex + 1) % validImages.length;
+        setActiveIndex(nextImgIdx);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [lightboxOpen, activeIndex, validImages.length, setActiveIndex]);
+  }, [lightboxOpen, activeLightboxImageIndex, validImages.length, setActiveIndex]);
 
-  const currentUrl = validImages[activeIndex] || null;
-  // Show up to 4 slots like reference HTML: when > 4 photos exist, show 3 thumbs + '+ N' tile
-  const hasOverflowThumbs = validImages.length > 4;
-  const visibleThumbs = hasOverflowThumbs ? validImages.slice(0, 3) : validImages;
-  const hiddenCount = hasOverflowThumbs ? validImages.length - 3 : 0;
+  // Main gallery keyboard navigation (ArrowLeft / ArrowRight / Home / End)
+  const handleGalleryKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLElement>) => {
+      if (lightboxOpen || totalItems <= 1) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === "VIDEO" || target.tagName === "IFRAME" || target.tagName === "INPUT")) {
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        setActiveIndex(activeIndex - 1);
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        setActiveIndex(activeIndex + 1);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        setActiveIndex(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        setActiveIndex(totalItems - 1);
+      }
+    },
+    [lightboxOpen, totalItems, activeIndex, setActiveIndex]
+  );
+
+  // Pointer swipe / drag handlers on main stage viewport
+  const handleStagePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.button !== 0 || totalItems <= 1) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest(".photo-nav, .photo-zoom-btn, .photo-back-btn, video, iframe")) {
+        return;
+      }
+      if (activeMedia?.type === "video") return;
+
+      pointerGestureRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: Date.now(),
+        lockedAxis: null,
+        captured: false,
+      };
+      suppressStageClickRef.current = false;
+    },
+    [totalItems, activeMedia?.type]
+  );
+
+  const handleStagePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const gesture = pointerGestureRef.current;
+    if (!gesture || gesture.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - gesture.startX;
+    const dy = e.clientY - gesture.startY;
+    const absDx = Math.abs(dx);
+    const absDy = Math.abs(dy);
+
+    if (gesture.lockedAxis === null) {
+      if (absDy > absDx * 1.15 && absDy > DRAG_INTENT_PX) {
+        gesture.lockedAxis = "y";
+        pointerGestureRef.current = null;
+        return;
+      }
+      if (absDx > DRAG_INTENT_PX && absDx > absDy) {
+        gesture.lockedAxis = "x";
+        suppressStageClickRef.current = true;
+        setIsDraggingStage(true);
+        if (!gesture.captured && viewportRef.current) {
+          try {
+            viewportRef.current.setPointerCapture(e.pointerId);
+            gesture.captured = true;
+          } catch {
+            // Ignore environments where pointer capture is unavailable
+          }
+        }
+      }
+    }
+
+    if (gesture.lockedAxis === "x") {
+      const maxPull = viewportRef.current ? viewportRef.current.clientWidth * 0.85 : 320;
+      const clampedDx = Math.max(-maxPull, Math.min(maxPull, dx));
+      setDragOffsetPx(clampedDx);
+    }
+  }, []);
+
+  const finishStageGesture = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>, cancelled: boolean) => {
+      const gesture = pointerGestureRef.current;
+      if (!gesture || gesture.pointerId !== e.pointerId) return;
+
+      if (gesture.captured && viewportRef.current) {
+        try {
+          viewportRef.current.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignore release failures
+        }
+      }
+
+      const dx = e.clientX - gesture.startX;
+      const dy = e.clientY - gesture.startY;
+      const absDx = Math.abs(dx);
+      const absDy = Math.abs(dy);
+      const elapsed = Date.now() - gesture.startTime;
+
+      const triggeredSwipe =
+        !cancelled &&
+        totalItems > 1 &&
+        absDx > absDy * 1.1 &&
+        (absDx >= SWIPE_THRESHOLD_PX ||
+          (absDx >= QUICK_FLICK_THRESHOLD_PX && elapsed <= QUICK_FLICK_WINDOW_MS));
+
+      if (triggeredSwipe) {
+        suppressStageClickRef.current = true;
+        setActiveIndex(dx < 0 ? activeIndex + 1 : activeIndex - 1);
+      }
+
+      pointerGestureRef.current = null;
+      setIsDraggingStage(false);
+      setDragOffsetPx(0);
+
+      if (suppressStageClickRef.current) {
+        setTimeout(() => {
+          suppressStageClickRef.current = false;
+        }, 120);
+      }
+    },
+    [totalItems, activeIndex, setActiveIndex]
+  );
+
+  // Horizontal trackpad wheel swipe on main gallery stage
+  const handleStageWheel = useCallback(
+    (e: React.WheelEvent<HTMLDivElement>) => {
+      if (totalItems <= 1 || lightboxOpen || activeMedia?.type === "video") return;
+      const absX = Math.abs(e.deltaX);
+      const absY = Math.abs(e.deltaY);
+      if (absX < 20 || absX <= absY * 1.3) return;
+
+      const now = Date.now();
+      if (now < wheelCooldownUntilRef.current) return;
+      wheelCooldownUntilRef.current = now + 350;
+      setActiveIndex(e.deltaX > 0 ? activeIndex + 1 : activeIndex - 1);
+    },
+    [totalItems, lightboxOpen, activeMedia?.type, activeIndex, setActiveIndex]
+  );
+
+  // Mouse drag-to-scroll on thumbnail strip (without breaking button clicks or mobile touch scroll)
+  const handleThumbsPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    const el = thumbsRef.current;
+    if (!el || el.scrollWidth <= el.clientWidth) return;
+    thumbDragRef.current = {
+      isDown: true,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      scrollLeft: el.scrollLeft,
+      moved: false,
+      captured: false,
+    };
+    suppressThumbClickRef.current = false;
+  }, []);
+
+  const handleThumbsPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const state = thumbDragRef.current;
+    const el = thumbsRef.current;
+    if (!state.isDown || !el || state.pointerId !== e.pointerId) return;
+    const dx = e.clientX - state.startX;
+    if (!state.moved && Math.abs(dx) > 6) {
+      state.moved = true;
+      suppressThumbClickRef.current = true;
+      setIsDraggingThumbs(true);
+      if (!state.captured) {
+        try {
+          el.setPointerCapture(e.pointerId);
+          state.captured = true;
+        } catch {
+          // Ignore pointer capture issues
+        }
+      }
+    }
+    if (state.moved) {
+      el.scrollLeft = state.scrollLeft - dx * 1.35;
+    }
+  }, []);
+
+  const handleThumbsPointerEnd = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    const state = thumbDragRef.current;
+    if (!state.isDown || state.pointerId !== e.pointerId) return;
+    const el = thumbsRef.current;
+    if (state.captured && el) {
+      try {
+        el.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+    }
+    const hadMoved = state.moved;
+    state.isDown = false;
+    state.moved = false;
+    state.captured = false;
+    setIsDraggingThumbs(false);
+    if (hadMoved) {
+      setTimeout(() => {
+        suppressThumbClickRef.current = false;
+      }, 90);
+    }
+  }, []);
+
+  const scrollThumbStrip = useCallback((direction: -1 | 1) => {
+    const el = thumbsRef.current;
+    if (!el) return;
+    const prefersReducedMotion =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const step = Math.max(160, Math.round(el.clientWidth * 0.65)) * direction;
+    el.scrollBy({
+      left: step,
+      behavior: prefersReducedMotion ? "auto" : "smooth",
+    });
+  }, []);
 
   return (
-    <section className="gallery" aria-label="Product gallery">
-      <div
-        ref={stageRef}
-        className="photo"
-        onPointerDown={(e) => {
-          pointerStartX.current = e.clientX;
-        }}
-        onPointerUp={(e) => {
-          if (pointerStartX.current === null || showVideo || validImages.length <= 1) return;
-          const deltaX = e.clientX - pointerStartX.current;
-          pointerStartX.current = null;
-          if (Math.abs(deltaX) > 48) {
-            setActiveIndex(deltaX < 0 ? activeIndex + 1 : activeIndex - 1);
-          }
-        }}
-      >
-        {showVideo && safeVideo ? (
-          <div className="photo-video-wrap">
-            <button
-              type="button"
-              className="photo-back-btn"
-              onClick={() => setShowVideo(false)}
-            >
-              ← Back to Photos
-            </button>
-            {safeVideo.type === "video" ? (
-              <video
-                src={safeVideo.src}
-                controls
-                autoPlay
-                playsInline
-                className="w-full h-full object-contain"
-              />
-            ) : (
-              <iframe
-                src={safeVideo.src}
-                title={`${productName} product video`}
-                className="w-full h-full border-0"
-                allow="autoplay; fullscreen; picture-in-picture"
-                allowFullScreen
-              />
-            )}
-          </div>
-        ) : currentUrl ? (
+    <section
+      className="gallery"
+      role="region"
+      aria-roledescription="carousel"
+      aria-label={`${productName} media gallery`}
+      tabIndex={0}
+      onKeyDown={handleGalleryKeyDown}
+    >
+      <div ref={stageRef} className="photo">
+        {totalItems > 0 ? (
           <>
-            <button
-              type="button"
-              className="photo-media-btn"
-              aria-label={`Zoom ${productName} photo ${activeIndex + 1}`}
-              onClick={() => setLightboxOpen(true)}
+            <div
+              ref={viewportRef}
+              className={`photo-carousel-viewport ${isDraggingStage ? "is-dragging" : ""}`.trim()}
+              onPointerDown={handleStagePointerDown}
+              onPointerMove={handleStagePointerMove}
+              onPointerUp={(e) => finishStageGesture(e, false)}
+              onPointerCancel={(e) => finishStageGesture(e, true)}
+              onWheel={handleStageWheel}
             >
-              <img
-                ref={imgRef}
-                src={currentUrl}
-                alt={`${productName} - view ${activeIndex + 1}`}
-                className="photo-img"
-                onLoad={measureImageBounds}
-                onError={() => setFailedImages((prev) => ({ ...prev, [currentUrl]: true }))}
-              />
-            </button>
+              <div
+                className={`photo-carousel-track ${isDraggingStage ? "is-dragging" : ""}`.trim()}
+                style={{
+                  transform: `translate3d(calc(${-activeIndex * 100}% + ${dragOffsetPx}px), 0, 0)`,
+                }}
+              >
+                {mediaSequence.map((item, idx) => {
+                  const isActiveSlide = idx === activeIndex;
+                  const nearActive = Math.abs(idx - activeIndex) <= 1 || idx === 0;
 
-            {imageBounds && product && (
+                  if (item.type === "video") {
+                    return (
+                      <div key={item.id} className="photo-slide" aria-hidden={!isActiveSlide}>
+                        {isActiveSlide ? (
+                          <div className="photo-video-wrap">
+                            <button
+                              type="button"
+                              className="photo-back-btn"
+                              onClick={() => setActiveIndex(Math.max(0, Math.min(lastImageIndex, validImages.length - 1)))}
+                            >
+                              ← Back to Photos
+                            </button>
+                            {item.videoType === "video" ? (
+                              <video
+                                ref={videoRef}
+                                src={item.src}
+                                poster={item.poster}
+                                controls
+                                playsInline
+                                preload="metadata"
+                                className="w-full h-full object-contain"
+                              />
+                            ) : (
+                              <iframe
+                                src={item.src}
+                                title={`${productName} product video`}
+                                className="w-full h-full border-0"
+                                allow="fullscreen; picture-in-picture"
+                                allowFullScreen
+                              />
+                            )}
+                          </div>
+                        ) : (
+                          <div className="photo-card">
+                            <span className="text-xs font-semibold text-muted-foreground">Product Video</span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  }
+
+                  return (
+                    <div key={item.id} className="photo-slide" aria-hidden={!isActiveSlide}>
+                      <button
+                        type="button"
+                        className="photo-media-btn"
+                        aria-label={`Zoom ${productName} photo ${item.imageIndex + 1}`}
+                        tabIndex={isActiveSlide ? 0 : -1}
+                        onClick={() => {
+                          if (suppressStageClickRef.current) return;
+                          setLightboxOpen(true);
+                        }}
+                      >
+                        <img
+                          ref={(el) => {
+                            slideImgRefs.current[idx] = el;
+                          }}
+                          src={item.src}
+                          alt={item.alt}
+                          className="photo-img"
+                          loading={nearActive ? "eager" : "lazy"}
+                          fetchPriority={isActiveSlide ? "high" : "auto"}
+                          draggable={false}
+                          onLoad={() => {
+                            if (isActiveSlide) measureImageBounds();
+                          }}
+                          onError={() => setFailedImages((prev) => ({ ...prev, [item.src]: true }))}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {activeMedia?.type === "image" && imageBounds && product && (
               <div
                 aria-hidden="true"
                 style={{
@@ -307,29 +790,38 @@ export default function ProductReferenceGallery({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setLightboxOpen(true)}
-              aria-label="Open full-screen photo zoom"
-              style={{
-                position: "absolute",
-                right: 12,
-                bottom: 12,
-                zIndex: 4,
-                width: 34,
-                height: 34,
-                borderRadius: 999,
-                border: "1px solid var(--pdp-line)",
-                background: "rgba(255,255,255,0.92)",
-                display: "grid",
-                placeItems: "center",
-                color: "var(--pdp-ink)",
-              }}
-            >
-              <ZoomIn size={15} />
-            </button>
+            {totalItems > 1 && (
+              <span className="photo-counter" aria-live="polite">
+                {activeIndex + 1} / {totalItems}
+              </span>
+            )}
 
-            {validImages.length > 1 && (
+            {activeMedia?.type === "image" && (
+              <button
+                type="button"
+                className="photo-zoom-btn"
+                onClick={() => setLightboxOpen(true)}
+                aria-label="Open full-screen photo zoom"
+                style={{
+                  position: "absolute",
+                  right: 12,
+                  bottom: 12,
+                  zIndex: 4,
+                  width: 34,
+                  height: 34,
+                  borderRadius: 999,
+                  border: "1px solid var(--pdp-line)",
+                  background: "rgba(255,255,255,0.92)",
+                  display: "grid",
+                  placeItems: "center",
+                  color: "var(--pdp-ink)",
+                }}
+              >
+                <ZoomIn size={15} />
+              </button>
+            )}
+
+            {totalItems > 1 && (
               <>
                 <button
                   type="button"
@@ -361,51 +853,101 @@ export default function ProductReferenceGallery({
         )}
       </div>
 
-      {(validImages.length > 0 || safeVideo) && (
-        <div className="thumbs" aria-label="Product photos">
-          {visibleThumbs.map((url, idx) => (
-            <button
-              key={`${url}-${idx}`}
-              type="button"
-              className={`thumb ${!showVideo && activeIndex === idx ? "active" : ""}`.trim()}
-              aria-label={`Show photo ${idx + 1}`}
-              aria-pressed={!showVideo && activeIndex === idx}
-              onClick={() => setActiveIndex(idx)}
-            >
-              <img
-                src={url}
-                alt={`${productName} thumbnail ${idx + 1}`}
-                onError={() => setFailedImages((prev) => ({ ...prev, [url]: true }))}
-              />
-            </button>
-          ))}
-
-          {hiddenCount > 0 && (
+      {totalItems > 0 && (
+        <div className="thumbs-shell">
+          {canScrollThumbPrev && (
             <button
               type="button"
-              className={`thumb ${!showVideo && activeIndex >= 3 ? "active" : ""}`.trim()}
-              aria-label={`View remaining ${hiddenCount} photos`}
-              onClick={() => {
-                setActiveIndex(3);
-                setLightboxOpen(true);
-              }}
+              className="thumbs-scroll-btn prev"
+              aria-label="Scroll thumbnails left"
+              onClick={() => scrollThumbStrip(-1)}
             >
-              + {hiddenCount}
+              <ChevronLeft size={15} aria-hidden="true" />
             </button>
           )}
 
-          {safeVideo && (
+          <div
+            ref={thumbsRef}
+            className={`thumbs ${isDraggingThumbs ? "is-dragging" : ""}`.trim()}
+            aria-label="Product media thumbnails"
+            onPointerDown={handleThumbsPointerDown}
+            onPointerMove={handleThumbsPointerMove}
+            onPointerUp={handleThumbsPointerEnd}
+            onPointerCancel={handleThumbsPointerEnd}
+          >
+            {mediaSequence.map((item, idx) => {
+              const isActive = activeIndex === idx;
+              if (item.type === "video") {
+                return (
+                  <button
+                    key={item.id}
+                    ref={(el) => {
+                      thumbBtnRefs.current[idx] = el;
+                    }}
+                    type="button"
+                    className={`thumb thumb-video ${isActive ? "active" : ""}`.trim()}
+                    aria-label="Play product video"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      if (suppressThumbClickRef.current) return;
+                      setActiveIndex(idx);
+                    }}
+                  >
+                    {item.poster && (
+                      <img
+                        src={item.poster}
+                        alt={`${productName} video thumbnail`}
+                        className="thumb-video-poster"
+                        loading="lazy"
+                        draggable={false}
+                        onError={() => setFailedPoster(true)}
+                      />
+                    )}
+                    <span className="thumb-video-badge">
+                      <span className="thumb-video-play-circle" aria-hidden="true">
+                        <Play size={11} className="fill-current translate-x-[0.5px]" />
+                      </span>
+                      Video
+                    </span>
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  ref={(el) => {
+                    thumbBtnRefs.current[idx] = el;
+                  }}
+                  type="button"
+                  className={`thumb ${isActive ? "active" : ""}`.trim()}
+                  aria-label={`Show photo ${item.imageIndex + 1}`}
+                  aria-pressed={isActive}
+                  onClick={() => {
+                    if (suppressThumbClickRef.current) return;
+                    setActiveIndex(idx);
+                  }}
+                >
+                  <img
+                    src={item.src}
+                    alt={`${productName} thumbnail ${item.imageIndex + 1}`}
+                    loading={idx < 6 ? "eager" : "lazy"}
+                    draggable={false}
+                    onError={() => setFailedImages((prev) => ({ ...prev, [item.src]: true }))}
+                  />
+                </button>
+              );
+            })}
+          </div>
+
+          {canScrollThumbNext && (
             <button
               type="button"
-              className={`thumb ${showVideo ? "active" : ""}`.trim()}
-              aria-label="Play product video"
-              aria-pressed={showVideo}
-              onClick={() => setShowVideo(true)}
+              className="thumbs-scroll-btn next"
+              aria-label="Scroll thumbnails right"
+              onClick={() => scrollThumbStrip(1)}
             >
-              <span className="thumb-video-badge">
-                <Play size={14} />
-                Video
-              </span>
+              <ChevronRight size={15} aria-hidden="true" />
             </button>
           )}
         </div>
@@ -413,7 +955,7 @@ export default function ProductReferenceGallery({
 
       <p className="left-note">{leftNote}</p>
 
-      {lightboxOpen && currentUrl && (
+      {lightboxOpen && lightboxUrl && (
         <div
           role="dialog"
           aria-modal="true"
@@ -427,12 +969,12 @@ export default function ProductReferenceGallery({
           >
             <div className="flex items-center justify-between w-full mb-3 text-white">
               <span className="text-xs font-semibold tracking-wide">
-                {productName} ({activeIndex + 1} / {validImages.length})
+                {productName} ({activeLightboxImageIndex + 1} / {validImages.length})
               </span>
               <div className="flex items-center gap-2">
                 <a
-                  href={currentUrl}
-                  download={`${productName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeIndex + 1}.jpg`}
+                  href={lightboxUrl}
+                  download={`${productName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeLightboxImageIndex + 1}.jpg`}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
                 >
                   <Download size={14} />
@@ -453,7 +995,12 @@ export default function ProductReferenceGallery({
               {validImages.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => setActiveIndex(activeIndex - 1)}
+                  onClick={() => {
+                    const nextIdx =
+                      ((activeLightboxImageIndex - 1) % validImages.length + validImages.length) %
+                      validImages.length;
+                    setActiveIndex(nextIdx);
+                  }}
                   aria-label="Previous image"
                   className="mr-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
                 >
@@ -462,15 +1009,15 @@ export default function ProductReferenceGallery({
               )}
 
               <img
-                src={currentUrl}
-                alt={`${productName} zoom ${activeIndex + 1}`}
+                src={lightboxUrl}
+                alt={`${productName} zoom ${activeLightboxImageIndex + 1}`}
                 className="max-h-[78vh] w-auto max-w-full object-contain rounded-lg bg-white/5"
               />
 
               {validImages.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => setActiveIndex(activeIndex + 1)}
+                  onClick={() => setActiveIndex((activeLightboxImageIndex + 1) % validImages.length)}
                   aria-label="Next image"
                   className="ml-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
                 >

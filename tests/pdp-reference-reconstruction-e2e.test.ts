@@ -293,6 +293,7 @@ async function run() {
       const wrap = refRoot.querySelector(".wrap") as HTMLElement;
       const layout = refRoot.querySelector(".layout") as HTMLElement;
       const photo = refRoot.querySelector(".photo") as HTMLElement;
+      const thumbsContainer = refRoot.querySelector(".thumbs") as HTMLElement;
       const thumb = refRoot.querySelector(".thumb") as HTMLElement;
       const title = refRoot.querySelector(".product-title") as HTMLElement;
       const cards = Array.from(refRoot.querySelectorAll(".choice")).map((el) => el.id);
@@ -305,14 +306,21 @@ async function run() {
       const thumbsText = Array.from(refRoot.querySelectorAll(".thumb")).map((el) =>
         el.textContent?.trim()
       );
+      const thumbLabels = Array.from(refRoot.querySelectorAll(".thumb")).map((el) =>
+        el.getAttribute("aria-label") || ""
+      );
       return {
         wrapMaxWidth: getComputedStyle(wrap).maxWidth,
         wrapWidth: Math.round(wrap.getBoundingClientRect().width),
         layoutGap: getComputedStyle(layout).gap,
         layoutCols: getComputedStyle(layout).gridTemplateColumns.split(" ").length,
+        photoWidth: Math.round(photo.getBoundingClientRect().width),
         photoHeight: Math.round(photo.getBoundingClientRect().height),
         photoRadius: getComputedStyle(photo).borderRadius,
         thumbWidth: Math.round(thumb.getBoundingClientRect().width),
+        thumbsFlexWrap: getComputedStyle(thumbsContainer).flexWrap,
+        thumbCount: thumbsText.length,
+        thumbLabels,
         titleFontSize: getComputedStyle(title).fontSize,
         bodyBg: getComputedStyle(document.body).backgroundColor,
         refBg: getComputedStyle(refRoot).backgroundColor,
@@ -328,21 +336,37 @@ async function run() {
     });
     console.log("Reconstructed AYC 1440px metrics:", aycMetricsDesktop);
 
-    // Assert structural & geometry parity
-    assert.equal(aycMetricsDesktop.wrapMaxWidth, refMetricsDesktop.wrapMaxWidth);
-    assert.equal(aycMetricsDesktop.layoutGap, refMetricsDesktop.layoutGap);
-    assert.equal(aycMetricsDesktop.layoutCols, refMetricsDesktop.layoutCols);
-    assert.equal(aycMetricsDesktop.photoHeight, refMetricsDesktop.photoHeight);
+    // Assert structural parity & approved full-width + complete thumbnail strip behavior
+    assert.equal(aycMetricsDesktop.wrapMaxWidth, "1728px");
+    assert.equal(aycMetricsDesktop.wrapWidth, 1440);
+    assert.equal(aycMetricsDesktop.layoutCols, 2);
+    assert.ok(aycMetricsDesktop.photoWidth >= 780, `Expected wide gallery >=780px at 1440px, got ${aycMetricsDesktop.photoWidth}`);
     assert.equal(aycMetricsDesktop.photoRadius, refMetricsDesktop.photoRadius);
-    assert.equal(aycMetricsDesktop.thumbWidth, refMetricsDesktop.thumbWidth);
+    assert.equal(aycMetricsDesktop.thumbWidth, 68);
+    assert.equal(aycMetricsDesktop.thumbsFlexWrap, "nowrap");
+    assert.equal(aycMetricsDesktop.thumbCount, MOCK_PRODUCT.images.length);
     assert.equal(aycMetricsDesktop.titleFontSize, refMetricsDesktop.titleFontSize);
     assert.deepEqual(aycMetricsDesktop.orderCardsSequence, ["moqCard", "bulkCard", "fullCard"]);
     assert.deepEqual(aycMetricsDesktop.shippingCardsSequence, ["courierCard", "seaCard", "fobCard"]);
     assert.deepEqual(aycMetricsDesktop.courierLogoAlts, ["Aramex", "UPS"]);
     assert.equal(aycMetricsDesktop.fobHasLogos, false);
     assert.equal(aycMetricsDesktop.overflowPx, 0);
-    assert.ok(aycMetricsDesktop.thumbsText.includes("+ 3"), `Expected '+ 3' overflow tile, got ${JSON.stringify(aycMetricsDesktop.thumbsText)}`);
+    assert.equal(
+      aycMetricsDesktop.thumbsText.some((t) => /^\+\s*\d+$/.test(t || "")),
+      false,
+      `Old +N overflow tile must not exist, got ${JSON.stringify(aycMetricsDesktop.thumbsText)}`
+    );
     assert.ok(aycMetricsDesktop.askHref.startsWith("https://wa.me/"), `Ask a question should link to WhatsApp enquiry URL, got ${aycMetricsDesktop.askHref}`);
+
+    // Gallery arrow navigation stays synchronized with thumbnails
+    await page.click('.pdp-ref button[aria-label="Next photo"]');
+    await page.waitForFunction(
+      () => document.querySelector(".pdp-ref .thumb.active")?.getAttribute("aria-label") === "Show photo 2"
+    );
+    await page.click('.pdp-ref button[aria-label="Previous photo"]');
+    await page.waitForFunction(
+      () => document.querySelector(".pdp-ref .thumb.active")?.getAttribute("aria-label") === "Show photo 1"
+    );
 
     // Test interactive state transitions:
     // A. Bulk order card click -> Unit price changes to $1.25 / pc, Qty = 1,000 pcs, Grand total updates
