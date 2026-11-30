@@ -77,6 +77,9 @@ class UploadController extends ApiController
                         return $fail('The uploaded item must be a valid file.');
                     }
                     $ext = strtolower($value->getClientOriginalExtension());
+                    if (in_array($ext, ['heic', 'heif'], true)) {
+                        return $fail('HEIC/HEIF photos must be converted to JPG, PNG, or WebP before uploading (or uploaded via Safari/iPhone).');
+                    }
                     $allowedExts = ['jpeg', 'jpg', 'png', 'webp', 'gif', 'bmp', 'avif', 'svg'];
                     if (!in_array($ext, $allowedExts, true)) {
                         return $fail('Unsupported image format. Supported formats: SVG, PNG, JPG, WebP, GIF, BMP, AVIF.');

@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
@@ -21,6 +21,14 @@ export default function ImageTextSection({ data }: ImageTextSectionProps) {
     ctaUrl,
     badge,
   } = data;
+
+  const [fallbackRaw, setFallbackRaw] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setFallbackRaw(false);
+    setImgFailed(false);
+  }, [imageUrl]);
 
   const isImageRight = imagePosition === "right";
 
@@ -72,13 +80,21 @@ export default function ImageTextSection({ data }: ImageTextSectionProps) {
             }`}
           >
             <div className="relative aspect-[4/3] sm:aspect-[16/10] lg:aspect-[4/3] rounded-2xl overflow-hidden border border-border/80 shadow-md bg-secondary/30">
-              {imageUrl ? (
+              {imageUrl && !imgFailed ? (
                 <Image
                   src={imageUrl}
                   alt={imageAlt || heading}
                   fill
+                  unoptimized={fallbackRaw}
                   className="object-cover"
                   sizes="(max-width: 1024px) 100vw, 40vw"
+                  onError={() => {
+                    if (!fallbackRaw) {
+                      setFallbackRaw(true);
+                    } else {
+                      setImgFailed(true);
+                    }
+                  }}
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center text-muted-foreground text-xs uppercase tracking-wider">

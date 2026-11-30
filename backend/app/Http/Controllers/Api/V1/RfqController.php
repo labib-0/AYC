@@ -865,8 +865,38 @@ class RfqController extends ApiController
 
             $origName = $file->getClientOriginalName() ?: ('reference_image.' . $ext);
             $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
-            // Store to private disk (local driver with root: storage_path('app/private'))
-            $path = $file->storeAs("rfq-attachments/{$user->id}", $filename, 'local');
+            $storedMime = $file->getMimeType() ?: ($imageInfo['mime'] ?? 'image/png');
+            $storedSize = $file->getSize();
+            $diskPath = "rfq-attachments/{$user->id}/{$filename}";
+
+            // Normalize JPEG EXIF orientation for iPhone/Android camera uploads cleanly
+            $didNormalizeExif = false;
+            if (($imageInfo['mime'] ?? '') === 'image/jpeg' && function_exists('exif_read_data')) {
+                $exif = @exif_read_data($file->getRealPath());
+                $orientation = is_array($exif) ? (int) ($exif['Orientation'] ?? 1) : 1;
+                if ($orientation > 1 && $orientation <= 8) {
+                    try {
+                        $orientedBytes = \Illuminate\Support\Facades\Image::fromUpload($file)
+                            ->orient()
+                            ->toJpeg()
+                            ->quality(88)
+                            ->toBytes();
+                        if ($orientedBytes !== '' && Storage::disk('local')->put($diskPath, $orientedBytes)) {
+                            $path = $diskPath;
+                            $storedSize = strlen($orientedBytes);
+                            $storedMime = 'image/jpeg';
+                            $didNormalizeExif = true;
+                        }
+                    } catch (\Throwable $e) {
+                        // Fall through to raw upload storage if orientation re-encode fails
+                    }
+                }
+            }
+
+            if (!$didNormalizeExif) {
+                // Store to private disk (local driver with root: storage_path('app/private'))
+                $path = $file->storeAs("rfq-attachments/{$user->id}", $filename, 'local');
+            }
 
             $attachment = null;
             try {
@@ -878,8 +908,8 @@ class RfqController extends ApiController
                     'url' => '/api/v1/rfq/attachments/pending',
                     'filename' => $filename,
                     'original_filename' => $origName,
-                    'mime_type' => $file->getMimeType() ?: ($imageInfo['mime'] ?? 'image/png'),
-                    'file_size' => $file->getSize(),
+                    'mime_type' => $storedMime,
+                    'file_size' => $storedSize,
                     'display_order' => $orderIndex++,
                 ]);
                 $attachment->url = "/api/v1/rfq/attachments/{$attachment->id}";

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Package } from "lucide-react";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 
@@ -57,8 +57,18 @@ export default function ProductImageFrame({
   style,
 }: ProductImageFrameProps) {
   const [hasError, setHasError] = useState(false);
+  const imgRef = useRef<HTMLImageElement>(null);
 
   const cleanSrc = src && isValidImageUrl(src) ? normalizeImageUrl(src) : null;
+
+  useEffect(() => {
+    setHasError(false);
+    const el = imgRef.current;
+    if (cleanSrc && el && el.complete && el.naturalWidth === 0) {
+      setHasError(true);
+    }
+  }, [cleanSrc]);
+
   const isBroken = hasError || !cleanSrc;
 
   return (
@@ -72,11 +82,17 @@ export default function ProductImageFrame({
       {!isBroken ? (
         /* eslint-disable-next-line @next/next/no-img-element */
         <img
+          ref={imgRef}
           src={cleanSrc}
           alt={alt}
           loading={loading}
           decoding={decoding}
           draggable={draggable}
+          onLoad={(e) => {
+            if (e.currentTarget.naturalWidth === 0) {
+              setHasError(true);
+            }
+          }}
           onError={() => setHasError(true)}
           className={`w-full h-full object-contain object-center transition-transform duration-300 ease-out pointer-events-none ${
             hoverZoom ? "group-hover:scale-105" : ""

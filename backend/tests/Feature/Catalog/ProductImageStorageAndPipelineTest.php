@@ -845,4 +845,87 @@ class ProductImageStorageAndPipelineTest extends TestCase
     {
         $this->assertSame(2560, ProductImagePipelineService::MAX_LONG_EDGE);
     }
+
+    // ──────────────────────────────────────────────────────────────────────────
+    // Cross-device compatibility hardening (EXIF, disguised HEIC, >500 KB scaling)
+    // ──────────────────────────────────────────────────────────────────────────
+
+    private function makeExifJpegFile(int $width, int $height, int $orientation, string $name): UploadedFile
+    {
+        $img = imagecreatetruecolor($width, $height);
+        $col = imagecolorallocate($img, 30, 80, 140);
+        imagefilledrectangle($img, 0, 0, $width, $height, $col);
+        ob_start();
+        imagejpeg($img, null, 90);
+        $rawJpeg = (string) ob_get_clean();
+        imagedestroy($img);
+
+        // Build minimal TIFF-big-endian APP1 segment with IFD0 tag 0x0112 (Orientation)
+        $tiff = "MM\x00\x2A" . pack('N', 8)
+            . pack('n', 1)
+            . pack('n', 0x0112) . pack('n', 3) . pack('N', 1) . pack('n', $orientation) . "\x00\x00"
+            . pack('N', 0);
+        $exifPayload = "Exif\x00\x00" . $tiff;
+        $app1 = "\xFF\xE1" . pack('n', strlen($exifPayload) + 2) . $exifPayload;
+        $withExif = substr($rawJpeg, 0, 2) . $app1 . substr($rawJpeg, 2);
+
+        $tmp = tempnam(sys_get_temp_dir(), 'test_exif_');
+        file_put_contents($tmp, $withExif);
+
+        return new UploadedFile($tmp, $name, 'image/jpeg', null, true);
+    }
+
+    public function test_exif_orientation_6_and_8_physically_rotate_pixels_and_strip_exif(): void
+    {
+        foreach ([6, 8] as $orientation) {
+            $file = $this->makeExifJpegFile(240, 120, $orientation, "iphone_rot_{$orientation}.jpg");
+            $result = $this->pipeline->processAndStore($file, 'products');
+
+            $this->assertSame('image/webp', $result['mime']);
+            $this->assertSame(120, $result['width'], "EXIF orientation {$orientation} must swap width to 120");
+            $this->assertSame(240, $result['height'], "EXIF orientation {$orientation} must swap height to 240");
+
+            $storedBytes = Storage::disk('public')->get($result['path']);
+            $this->assertStringNotContainsString('Exif', (string) $storedBytes, 'EXIF metadata must be stripped from output WebP');
+        }
+    }
+
+    public function test_iso_bmff_heic_disguised_as_jpg_is_rejected_with_actionable_message(): void
+    {
+        $fakeHeic = "\x00\x00\x00\x18" . "ftypheic" . "\x00\x00\x00\x00" . "mif1heic";
+        $tmp = tempnam(sys_get_temp_dir(), 'test_heic_');
+        file_put_contents($tmp, $fakeHeic);
+
+        $file = new UploadedFile($tmp, 'iphone-photo.jpg', 'image/jpeg', null, true);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->expectExceptionMessage('HEIC/HEIF');
+
+        $this->pipeline->processAndStore($file, 'products');
+    }
+
+    public function test_high_resolution_noisy_photo_scales_down_when_needed_for_size_target(): void
+    {
+        $w = 2800;
+        $h = 2800;
+        $img = imagecreatetruecolor($w, $h);
+        mt_srand(42);
+        for ($y = 0; $y < $h; $y += 4) {
+            for ($x = 0; $x < $w; $x += 4) {
+                $col = imagecolorallocate($img, mt_rand(0, 255), mt_rand(0, 255), mt_rand(0, 255));
+                imagefilledrectangle($img, $x, $y, $x + 3, $y + 3, $col);
+            }
+        }
+        $tmp = tempnam(sys_get_temp_dir(), 'test_big_');
+        imagejpeg($img, $tmp, 95);
+        imagedestroy($img);
+
+        $file = new UploadedFile($tmp, 'dense-texture.jpg', 'image/jpeg', null, true);
+        $result = $this->pipeline->processAndStore($file, 'products');
+
+        $this->assertSame('image/webp', $result['mime']);
+        $this->assertSame(1600, $result['width'], 'Oversized noisy photo exceeding 500 KB should step down proportionally to 1600px');
+        $this->assertSame(1600, $result['height']);
+        $this->assertLessThan(strlen((string) file_get_contents($tmp)), $result['size'], 'Dimension step-down should compact dense high-res image below original JPEG size');
+    }
 }

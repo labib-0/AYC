@@ -622,13 +622,16 @@ export default function ProductGallery({
                 key={currentIndex}
                 src={currentSrc || "/placeholder.jpg"}
                 alt={`${productName} — image ${currentIndex + 1}`}
-                loading={currentIndex === 0 ? "eager" : "lazy"}
+                loading="eager"
                 decoding="async"
                 className="w-full h-full max-h-full max-w-full object-contain object-center pointer-events-none rounded-xl"
                 draggable={false}
                 onLoad={handleActiveImageLoad}
                 onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = "/placeholder.jpg";
+                  const img = e.currentTarget as HTMLImageElement;
+                  if (img.dataset.fallbackApplied === "1") return;
+                  img.dataset.fallbackApplied = "1";
+                  img.src = "/placeholder.jpg";
                 }}
               />
             </button>

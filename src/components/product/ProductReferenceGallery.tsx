@@ -152,7 +152,12 @@ export default function ProductReferenceGallery({
 }: ProductReferenceGalleryProps) {
   const [internalIndex, setInternalIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [loadedMainUrls, setLoadedMainUrls] = useState<Record<string, boolean>>({});
+  const [mainErrorUrls, setMainErrorUrls] = useState<Record<string, boolean>>({});
+  const [thumbErrorUrls, setThumbErrorUrls] = useState<Record<string, boolean>>({});
+  const [fallbackOverrides, setFallbackOverrides] = useState<Record<string, string>>({});
+  const [retryNonces, setRetryNonces] = useState<Record<string, number>>({});
+  const [lightboxFailedKey, setLightboxFailedKey] = useState<string | null>(null);
   const [failedPoster, setFailedPoster] = useState(false);
   const [failedVideoPreview, setFailedVideoPreview] = useState(false);
   const [dragOffsetPx, setDragOffsetPx] = useState(0);
@@ -160,12 +165,23 @@ export default function ProductReferenceGallery({
   const [isDraggingThumbs, setIsDraggingThumbs] = useState(false);
   const [canScrollThumbPrev, setCanScrollThumbPrev] = useState(false);
   const [canScrollThumbNext, setCanScrollThumbNext] = useState(false);
+  const [hasHydrated, setHasHydrated] = useState(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    setHasHydrated(true);
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
   const stageRef = useRef<HTMLDivElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const thumbsRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const slideImgRefs = useRef<Record<number, HTMLImageElement | null>>({});
+  const thumbImgRefs = useRef<Record<number, HTMLImageElement | null>>({});
   const thumbBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
 
   const pointerGestureRef = useRef<{
@@ -214,7 +230,12 @@ export default function ProductReferenceGallery({
       prevIdentityRef.current = productIdentity;
       setInternalIndex(0);
       setLastImageIndex(0);
-      setFailedImages({});
+      setLoadedMainUrls({});
+      setMainErrorUrls({});
+      setThumbErrorUrls({});
+      setFallbackOverrides({});
+      setRetryNonces({});
+      setLightboxFailedKey(null);
       setFailedPoster(false);
       setFailedVideoPreview(false);
       setLightboxOpen(false);
@@ -223,9 +244,61 @@ export default function ProductReferenceGallery({
   }, [productIdentity]);
 
   const validImages = useMemo(
-    () => (Array.isArray(mediaItems) ? mediaItems.filter((url) => Boolean(url && !failedImages[url])) : []),
-    [mediaItems, failedImages]
+    () =>
+      Array.isArray(mediaItems)
+        ? mediaItems.filter((url) => Boolean(url && isValidImageUrl(url)))
+        : [],
+    [mediaItems]
   );
+
+  const resolveDisplaySrc = useCallback(
+    (canonicalUrl: string, allowRetryNonce = false): string => {
+      const base = fallbackOverrides[canonicalUrl] || canonicalUrl;
+      const nonce = allowRetryNonce ? retryNonces[canonicalUrl] || 0 : 0;
+      if (!nonce) return base;
+      const joiner = base.includes("?") ? "&" : "?";
+      return `${base}${joiner}retry=${nonce}`;
+    },
+    [fallbackOverrides, retryNonces]
+  );
+
+  const handleMainImageError = useCallback(
+    (canonicalUrl: string) => {
+      if (!isMountedRef.current) return;
+      // Bounded single fallback attempt if an alternate prefix path exists (/ayc/storage -> /storage)
+      if (!fallbackOverrides[canonicalUrl] && canonicalUrl.startsWith("/ayc/storage/")) {
+        const alt = canonicalUrl.replace(/^\/ayc/, "");
+        setFallbackOverrides((prev) => ({ ...prev, [canonicalUrl]: alt }));
+        return;
+      }
+      setMainErrorUrls((prev) => ({ ...prev, [canonicalUrl]: true }));
+      setLoadedMainUrls((prev) => ({ ...prev, [canonicalUrl]: false }));
+    },
+    [fallbackOverrides]
+  );
+
+  const handleThumbImageError = useCallback(
+    (canonicalUrl: string) => {
+      if (!isMountedRef.current) return;
+      if (!fallbackOverrides[canonicalUrl] && canonicalUrl.startsWith("/ayc/storage/")) {
+        const alt = canonicalUrl.replace(/^\/ayc/, "");
+        setFallbackOverrides((prev) => ({ ...prev, [canonicalUrl]: alt }));
+        return;
+      }
+      setThumbErrorUrls((prev) => (prev[canonicalUrl] ? prev : { ...prev, [canonicalUrl]: true }));
+    },
+    [fallbackOverrides]
+  );
+
+  const handleRetryMainImage = useCallback((canonicalUrl: string) => {
+    setMainErrorUrls((prev) => {
+      const next = { ...prev };
+      delete next[canonicalUrl];
+      return next;
+    });
+    setLoadedMainUrls((prev) => ({ ...prev, [canonicalUrl]: false }));
+    setRetryNonces((prev) => ({ ...prev, [canonicalUrl]: (prev[canonicalUrl] || 0) + 1 }));
+  }, []);
 
   const safeVideo = useMemo(() => {
     const directEmbed =
@@ -361,12 +434,28 @@ export default function ProductReferenceGallery({
 
   useEffect(() => {
     measureImageBounds();
+    // Catch any SSR-rendered or fast-cached slide/thumbnail image that completed/failed prior to hydration
+    mediaSequence.forEach((media, idx) => {
+      if (media.type !== "image") return;
+      const slideImg = slideImgRefs.current[idx];
+      if (slideImg && slideImg.complete) {
+        if (slideImg.naturalWidth > 0) {
+          setLoadedMainUrls((prev) => (prev[media.src] ? prev : { ...prev, [media.src]: true }));
+        } else {
+          handleMainImageError(media.src);
+        }
+      }
+      const thumbImg = thumbImgRefs.current[idx];
+      if (thumbImg && thumbImg.complete && thumbImg.naturalWidth === 0) {
+        handleThumbImageError(media.src);
+      }
+    });
     const stage = stageRef.current;
     if (!stage || typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(() => measureImageBounds());
     observer.observe(stage);
     return () => observer.disconnect();
-  }, [measureImageBounds, totalItems]);
+  }, [measureImageBounds, totalItems, activeIndex, mediaSequence, handleMainImageError, handleThumbImageError]);
 
   // Keep active thumbnail smoothly scrolled into horizontal view without affecting vertical window scroll
   const updateThumbScrollButtons = useCallback(() => {
@@ -766,7 +855,6 @@ export default function ProductReferenceGallery({
               >
                 {mediaSequence.map((item, idx) => {
                   const isActiveSlide = idx === activeIndex;
-                  const nearActive = Math.abs(idx - activeIndex) <= 1 || idx === 0;
 
                   if (item.type === "video") {
                     return (
@@ -809,41 +897,85 @@ export default function ProductReferenceGallery({
                     );
                   }
 
+                  const isMainError = Boolean(mainErrorUrls[item.src]);
+                  const isMainLoaded = Boolean(loadedMainUrls[item.src]);
+                  const shouldMountSlideImage =
+                    Math.abs(idx - activeIndex) <= 4 || isMainLoaded || isMainError;
+                  const slideLoadPriority = Math.abs(idx - activeIndex) <= 2 || idx === 0;
+                  const resolvedSlideSrc = resolveDisplaySrc(item.src, true);
+
                   return (
                     <div key={item.id} className="photo-slide" aria-hidden={!isActiveSlide}>
-                      <button
-                        type="button"
-                        className="photo-media-btn"
-                        aria-label={`Zoom ${productName} photo ${item.imageIndex + 1}`}
-                        tabIndex={isActiveSlide ? 0 : -1}
-                        onClick={() => {
-                          if (suppressStageClickRef.current) return;
-                          setLightboxOpen(true);
-                        }}
-                      >
-                        <img
-                          ref={(el) => {
-                            slideImgRefs.current[idx] = el;
+                      {isMainError ? (
+                        <div className="photo-slide-error" role="status" aria-live="polite">
+                          <ImageIcon size={24} className="text-[#61716a]" aria-hidden="true" />
+                          <strong>{productName}</strong>
+                          <small>Image unavailable. Check your connection and retry.</small>
+                          <button
+                            type="button"
+                            className="photo-slide-retry-btn"
+                            tabIndex={isActiveSlide ? 0 : -1}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRetryMainImage(item.src);
+                            }}
+                          >
+                            Retry image
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="photo-media-btn"
+                          aria-label={`Zoom ${productName} photo ${item.imageIndex + 1}`}
+                          tabIndex={isActiveSlide ? 0 : -1}
+                          onClick={() => {
+                            if (suppressStageClickRef.current) return;
+                            setLightboxFailedKey(null);
+                            setLightboxOpen(true);
                           }}
-                          src={item.src}
-                          alt={item.alt}
-                          className="photo-img"
-                          loading={nearActive ? "eager" : "lazy"}
-                          fetchPriority={isActiveSlide ? "high" : "auto"}
-                          draggable={false}
-                          onLoad={() => {
-                            if (isActiveSlide) measureImageBounds();
-                          }}
-                          onError={() => setFailedImages((prev) => ({ ...prev, [item.src]: true }))}
-                        />
-                      </button>
+                        >
+                          {hasHydrated && !isMainLoaded && (
+                            <div className="photo-slide-loading" aria-hidden="true">
+                              <span className="photo-slide-spinner" />
+                            </div>
+                          )}
+                          {shouldMountSlideImage ? (
+                            <img
+                              ref={(el) => {
+                                slideImgRefs.current[idx] = el;
+                              }}
+                              src={resolvedSlideSrc}
+                              alt={item.alt}
+                              className="photo-img"
+                              loading={slideLoadPriority ? "eager" : "lazy"}
+                              decoding="async"
+                              fetchPriority={isActiveSlide ? "high" : "auto"}
+                              draggable={false}
+                              onLoad={(e) => {
+                                if (!isMountedRef.current) return;
+                                const el = e.currentTarget;
+                                if (el.naturalWidth === 0) {
+                                  handleMainImageError(item.src);
+                                  return;
+                                }
+                                setLoadedMainUrls((prev) =>
+                                  prev[item.src] ? prev : { ...prev, [item.src]: true }
+                                );
+                                if (isActiveSlide) measureImageBounds();
+                              }}
+                              onError={() => handleMainImageError(item.src)}
+                            />
+                          ) : null}
+                        </button>
+                      )}
                     </div>
                   );
                 })}
               </div>
             </div>
 
-            {activeMedia?.type === "image" && imageBounds && product && (
+            {activeMedia?.type === "image" && !mainErrorUrls[activeMedia.src] && imageBounds && product && (
               <div
                 aria-hidden="true"
                 style={{
@@ -872,11 +1004,14 @@ export default function ProductReferenceGallery({
               </span>
             )}
 
-            {activeMedia?.type === "image" && (
+            {activeMedia?.type === "image" && !mainErrorUrls[activeMedia.src] && (
               <button
                 type="button"
                 className="photo-zoom-btn"
-                onClick={() => setLightboxOpen(true)}
+                onClick={() => {
+                  setLightboxFailedKey(null);
+                  setLightboxOpen(true);
+                }}
                 aria-label="Open full-screen photo zoom"
                 style={{
                   position: "absolute",
@@ -1006,6 +1141,9 @@ export default function ProductReferenceGallery({
                 );
               }
 
+              const hasThumbError = Boolean(thumbErrorUrls[item.src]);
+              const thumbSrc = resolveDisplaySrc(item.src);
+
               return (
                 <button
                   key={item.id}
@@ -1021,13 +1159,23 @@ export default function ProductReferenceGallery({
                     setActiveIndex(idx);
                   }}
                 >
-                  <img
-                    src={item.src}
-                    alt={`${productName} thumbnail ${item.imageIndex + 1}`}
-                    loading={idx < 6 ? "eager" : "lazy"}
-                    draggable={false}
-                    onError={() => setFailedImages((prev) => ({ ...prev, [item.src]: true }))}
-                  />
+                  {hasThumbError ? (
+                    <div className="thumb-fallback" aria-hidden="true">
+                      <ImageIcon size={16} />
+                    </div>
+                  ) : (
+                    <img
+                      ref={(el) => {
+                        thumbImgRefs.current[idx] = el;
+                      }}
+                      src={thumbSrc}
+                      alt={`${productName} thumbnail ${item.imageIndex + 1}`}
+                      loading={idx < 8 ? "eager" : "lazy"}
+                      decoding="async"
+                      draggable={false}
+                      onError={() => handleThumbImageError(item.src)}
+                    />
+                  )}
                 </button>
               );
             })}
@@ -1048,79 +1196,107 @@ export default function ProductReferenceGallery({
 
       <p className="left-note">{leftNote}</p>
 
-      {lightboxOpen && lightboxUrl && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${productName} image lightbox`}
-          className="fixed inset-0 z-[120] bg-black/90 flex items-center justify-center p-4"
-          onClick={() => setLightboxOpen(false)}
-        >
+      {lightboxOpen && lightboxUrl && (() => {
+        const lightboxDisplayUrl = resolveDisplaySrc(lightboxUrl, true);
+        const isLightboxFailed = lightboxFailedKey === lightboxDisplayUrl;
+
+        return (
           <div
-            className="relative w-full max-w-5xl max-h-[90vh] flex flex-col items-center justify-center"
-            onClick={(e) => e.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${productName} image lightbox`}
+            className="fixed inset-0 z-[120] bg-black/90 flex items-center justify-center p-4"
+            onClick={() => setLightboxOpen(false)}
           >
-            <div className="flex items-center justify-between w-full mb-3 text-white">
-              <span className="text-xs font-semibold tracking-wide">
-                {productName} ({activeLightboxImageIndex + 1} / {validImages.length})
-              </span>
-              <div className="flex items-center gap-2">
-                <a
-                  href={lightboxUrl}
-                  download={`${productName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeLightboxImageIndex + 1}.jpg`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-                >
-                  <Download size={14} />
-                  Download
-                </a>
-                <button
-                  type="button"
-                  onClick={() => setLightboxOpen(false)}
-                  aria-label="Close lightbox"
-                  className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                >
-                  <X size={16} />
-                </button>
+            <div
+              className="relative w-full max-w-5xl max-h-[90vh] flex flex-col items-center justify-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-center justify-between w-full mb-3 text-white">
+                <span className="text-xs font-semibold tracking-wide">
+                  {productName} ({activeLightboxImageIndex + 1} / {validImages.length})
+                </span>
+                <div className="flex items-center gap-2">
+                  <a
+                    href={lightboxDisplayUrl}
+                    download={`${productName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeLightboxImageIndex + 1}.jpg`}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+                  >
+                    <Download size={14} />
+                    Download
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setLightboxOpen(false)}
+                    aria-label="Close lightbox"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative w-full flex items-center justify-center">
+                {validImages.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLightboxFailedKey(null);
+                      const nextIdx =
+                        ((activeLightboxImageIndex - 1) % validImages.length + validImages.length) %
+                        validImages.length;
+                      setActiveIndex(nextIdx);
+                    }}
+                    aria-label="Previous image"
+                    className="mr-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    <ChevronLeft size={20} />
+                  </button>
+                )}
+
+                {isLightboxFailed ? (
+                  <div className="photo-slide-error min-w-[260px] bg-white/95 rounded-lg">
+                    <ImageIcon size={28} strokeWidth={1.6} aria-hidden="true" />
+                    <span>Unable to display full-size photo</span>
+                    <button
+                      type="button"
+                      className="photo-slide-retry-btn"
+                      onClick={() => {
+                        setLightboxFailedKey(null);
+                        handleRetryMainImage(lightboxUrl);
+                      }}
+                    >
+                      Retry image
+                    </button>
+                  </div>
+                ) : (
+                  <img
+                    src={lightboxDisplayUrl}
+                    alt={`${productName} zoom ${activeLightboxImageIndex + 1}`}
+                    decoding="async"
+                    className="max-h-[78vh] w-auto max-w-full object-contain rounded-lg bg-white/5"
+                    onError={() => setLightboxFailedKey(lightboxDisplayUrl)}
+                  />
+                )}
+
+                {validImages.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLightboxFailedKey(null);
+                      setActiveIndex((activeLightboxImageIndex + 1) % validImages.length);
+                    }}
+                    aria-label="Next image"
+                    className="ml-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
+                  >
+                    <ChevronRight size={20} />
+                  </button>
+                )}
               </div>
             </div>
-
-            <div className="relative w-full flex items-center justify-center">
-              {validImages.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextIdx =
-                      ((activeLightboxImageIndex - 1) % validImages.length + validImages.length) %
-                      validImages.length;
-                    setActiveIndex(nextIdx);
-                  }}
-                  aria-label="Previous image"
-                  className="mr-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                >
-                  <ChevronLeft size={20} />
-                </button>
-              )}
-
-              <img
-                src={lightboxUrl}
-                alt={`${productName} zoom ${activeLightboxImageIndex + 1}`}
-                className="max-h-[78vh] w-auto max-w-full object-contain rounded-lg bg-white/5"
-              />
-
-              {validImages.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setActiveIndex((activeLightboxImageIndex + 1) % validImages.length)}
-                  aria-label="Next image"
-                  className="ml-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                >
-                  <ChevronRight size={20} />
-                </button>
-              )}
-            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </section>
   );
 }

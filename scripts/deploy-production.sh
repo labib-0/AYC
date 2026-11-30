@@ -788,6 +788,18 @@ build_candidate_release() {
     ln -sfn "${SHARED_DIR}/storage" "${NEW_REL_DIR}/backend/storage"
   fi
 
+  # Expose only public media subfolders under Next.js `public/storage/` so
+  # `/_next/image?url=%2Fstorage%2F...` resolves shared assets on disk while
+  # private `rfq/` directories remain outside Next's static public root.
+  if [[ -d "${SHARED_DIR}/storage/app/public" ]]; then
+    mkdir -p "${NEW_REL_DIR}/public/storage"
+    for pub_dir in products brands categories banners branding; do
+      if [[ -d "${SHARED_DIR}/storage/app/public/${pub_dir}" ]]; then
+        ln -sfn "${SHARED_DIR}/storage/app/public/${pub_dir}" "${NEW_REL_DIR}/public/storage/${pub_dir}"
+      fi
+    done
+  fi
+
   # Frontend dependencies are strictly isolated inside candidate release (Step 5b)
   # Legacy APP_DIR/node_modules is preserved for rollback compatibility and NEVER symlinked or mutated.
 

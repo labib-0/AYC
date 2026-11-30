@@ -2487,4 +2487,11 @@ echo "php /var/www/ayaan/current/backend/artisan queue:work redis"
     assert.ok(scriptContent.includes('Never delete current or previous release'), 'Must preserve active and previous releases');
     assert.ok(scriptContent.includes('old_rel}" != "${current_id}" && "${old_rel}" != "${prev_id}'), 'Must guard against deleting current and previous releases');
   });
+
+  it('76. Public media storage subfolders are wired under public/storage without exposing private rfq storage', () => {
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+    assert.ok(scriptContent.includes('mkdir -p "${NEW_REL_DIR}/public/storage"'), 'Deploy script must create candidate public/storage mount');
+    assert.ok(scriptContent.includes('for pub_dir in products brands categories banners branding; do'), 'Deploy script must selectively symlink public media subfolders');
+    assert.ok(scriptContent.includes('ln -sfn "${SHARED_DIR}/storage/app/public/${pub_dir}" "${NEW_REL_DIR}/public/storage/${pub_dir}"'), 'Deploy script must symlink each public media subfolder into public/storage');
+  });
 });

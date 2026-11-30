@@ -441,4 +441,45 @@ class RfqAttachmentPrivacyAndSecurityTest extends TestCase
         $response->assertStatus(200);
         $response->assertHeader('Content-Type', 'image/png');
     }
+
+    /**
+     * Requirement: iPhone/camera JPEG uploads with EXIF orientation > 1 are normalized upright on upload.
+     */
+    public function test_rfq_upload_normalizes_rotated_exif_jpeg_orientation(): void
+    {
+        Sanctum::actingAs($this->customerA, ['*']);
+
+        $img = imagecreatetruecolor(240, 120);
+        $col = imagecolorallocate($img, 180, 40, 40);
+        imagefilledrectangle($img, 0, 0, 240, 120, $col);
+        ob_start();
+        imagejpeg($img, null, 90);
+        $rawJpeg = (string) ob_get_clean();
+        imagedestroy($img);
+
+        $tiff = "MM\x00\x2A" . pack('N', 8)
+            . pack('n', 1)
+            . pack('n', 0x0112) . pack('n', 3) . pack('N', 1) . pack('n', 6) . "\x00\x00"
+            . pack('N', 0);
+        $exifPayload = "Exif\x00\x00" . $tiff;
+        $app1 = "\xFF\xE1" . pack('n', strlen($exifPayload) + 2) . $exifPayload;
+        $tmp = tempnam(sys_get_temp_dir(), 'rfq_exif_');
+        file_put_contents($tmp, substr($rawJpeg, 0, 2) . $app1 . substr($rawJpeg, 2));
+
+        $file = new UploadedFile($tmp, 'iphone_sketch.jpg', 'image/jpeg', null, true);
+
+        $res = $this->post('/api/v1/rfq/upload-image', [
+            'images' => [$file],
+        ]);
+
+        $res->assertStatus(201);
+        $attachment = QuoteItemAttachment::latest('id')->first();
+        $this->assertNotNull($attachment);
+
+        $storedBytes = Storage::disk('local')->get($attachment->storage_path);
+        $info = @getimagesizefromstring((string) $storedBytes);
+        $this->assertNotFalse($info);
+        $this->assertSame(120, $info[0], 'Oriented JPEG width must swap from 240 to 120');
+        $this->assertSame(240, $info[1], 'Oriented JPEG height must swap from 120 to 240');
+    }
 }

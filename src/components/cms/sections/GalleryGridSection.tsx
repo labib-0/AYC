@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Image from "next/image";
 import { GalleryGridData } from "@/types/cms";
 
@@ -10,6 +10,8 @@ interface GalleryGridSectionProps {
 
 export default function GalleryGridSection({ data }: GalleryGridSectionProps) {
   const { heading, subheading, columns = 3, items = [] } = data;
+  const [unoptimizedUrls, setUnoptimizedUrls] = useState<Record<string, boolean>>({});
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
 
   const colClass = {
     2: "grid-cols-1 sm:grid-cols-2",
@@ -42,13 +44,22 @@ export default function GalleryGridSection({ data }: GalleryGridSectionProps) {
               className="group relative flex flex-col rounded-xl overflow-hidden border border-border/80 bg-card shadow-2xs hover:shadow-md transition-all duration-200"
             >
               <div className="relative aspect-[4/3] w-full overflow-hidden bg-secondary/30">
-                {img.imageUrl ? (
+                {img.imageUrl && !failedUrls[img.id || String(idx)] ? (
                   <Image
                     src={img.imageUrl}
                     alt={img.alt || img.caption || `Gallery image ${idx + 1}`}
                     fill
+                    unoptimized={Boolean(unoptimizedUrls[img.id || String(idx)])}
                     className="object-cover group-hover:scale-105 transition-transform duration-300"
                     sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
+                    onError={() => {
+                      const k = img.id || String(idx);
+                      if (!unoptimizedUrls[k]) {
+                        setUnoptimizedUrls((prev) => ({ ...prev, [k]: true }));
+                      } else {
+                        setFailedUrls((prev) => ({ ...prev, [k]: true }));
+                      }
+                    }}
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-xs text-muted-foreground">

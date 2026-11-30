@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { uploadProductImage } from "@/lib/services/storage";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
+import { isHeicOrHeifFile, prepareImageFileForUpload } from "@/lib/media-upload";
 
 interface ProductImagesSectionProps {
   images: string[];
@@ -92,7 +93,9 @@ export default function ProductImagesSection({
     for (let i = 0; i < files.length; i++) {
       const file = files[i];
       const ext = file.name.split(".").pop()?.toLowerCase() || "";
-      const isImage = file.type.startsWith("image/") || SUPPORTED_EXTENSIONS.includes(ext);
+      const isHeic = await isHeicOrHeifFile(file);
+      const isImage =
+        isHeic || file.type.startsWith("image/") || SUPPORTED_EXTENSIONS.includes(ext);
 
       if (!isImage) {
         setUploadError(`"${file.name}" is not an image file. Supported formats: JPG, PNG, WebP, GIF, BMP, AVIF.`);
@@ -106,12 +109,24 @@ export default function ProductImagesSection({
         continue;
       }
 
-      const previewUrl = URL.createObjectURL(file);
+      let preparedFile = file;
+      try {
+        preparedFile = await prepareImageFileForUpload(file);
+      } catch (prepErr) {
+        setUploadError(
+          prepErr instanceof Error
+            ? prepErr.message
+            : `"${file.name}" could not be prepared for upload.`
+        );
+        continue;
+      }
+
+      const previewUrl = URL.createObjectURL(preparedFile);
       validFiles.push({
-        file,
+        file: preparedFile,
         preview: {
           id: `upl_${Date.now()}_${i}_${Math.random().toString(36).substring(2, 7)}`,
-          name: file.name,
+          name: preparedFile.name,
           previewUrl,
         },
       });

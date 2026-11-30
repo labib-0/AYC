@@ -136,6 +136,19 @@ class ProductImagePipelineService
 
         $detectedMime = $this->detectMime($realPath, $file);
 
+        // Explicitly catch iPhone/macOS HEIC/HEIF containers (even when renamed `.jpg`)
+        if ($this->isIsoBmffHeifContainer($realPath) || in_array(strtolower($file->getClientOriginalExtension()), ['heic', 'heif'], true)) {
+            Log::warning('HEIC/HEIF image rejected — unsupported by server GD decoder', [
+                'admin_id'      => $adminId,
+                'filename'      => $originalName,
+                'detected_mime' => $detectedMime,
+                'stage'         => 'heif_guard',
+            ]);
+            throw new \InvalidArgumentException(
+                'Apple HEIC/HEIF photos cannot be decoded directly by the server. Please convert to JPG, PNG, or WebP, or upload from Safari/iPhone.'
+            );
+        }
+
         $isSvg = in_array($detectedMime, ['image/svg+xml', 'image/svg'], true)
             || strtolower($file->getClientOriginalExtension()) === 'svg';
 
@@ -213,19 +226,22 @@ class ProductImagePipelineService
                 );
             }
 
-            // Convert to canonical WebP with quality 82
-            $imageInstance = $imageInstance->toWebp()->quality(self::DEFAULT_WEBP_QUALITY);
-            $webpBytes = $imageInstance->toBytes();
+            $baseImage = $imageInstance;
+            $finalW = $baseImage->width();
+            $finalH = $baseImage->height();
+
+            // Convert to canonical WebP with quality 82 from clean un-encoded bitmap
+            $encoded = $baseImage->toWebp()->quality(self::DEFAULT_WEBP_QUALITY);
+            $webpBytes = $encoded->toBytes();
 
             // Quality stepping: if output exceeds TARGET_WEBP_BYTES (500 KB), step down quality safely
             if (strlen($webpBytes) > self::TARGET_WEBP_BYTES) {
                 foreach (self::WEBP_QUALITY_STEPS as $stepQuality) {
                     if ($stepQuality < self::DEFAULT_WEBP_QUALITY) {
-                        $candidateInstance = $imageInstance->toWebp()->quality($stepQuality);
-                        $candidateBytes = $candidateInstance->toBytes();
+                        $candidate = $baseImage->toWebp()->quality($stepQuality);
+                        $candidateBytes = $candidate->toBytes();
                         if (strlen($candidateBytes) < strlen($webpBytes)) {
                             $webpBytes = $candidateBytes;
-                            $imageInstance = $candidateInstance;
                             if (strlen($webpBytes) <= self::TARGET_WEBP_BYTES) {
                                 break;
                             }
@@ -234,8 +250,25 @@ class ProductImagePipelineService
                 }
             }
 
-            $finalW    = $imageInstance->width();
-            $finalH    = $imageInstance->height();
+            // Proportional dimension step-down for very dense high-res captures that remain > 500 KB
+            if (strlen($webpBytes) > self::TARGET_WEBP_BYTES) {
+                foreach ([1920, 1600] as $stepEdge) {
+                    if ($baseImage->width() > $stepEdge || $baseImage->height() > $stepEdge) {
+                        $scaled = $baseImage->scale(width: $stepEdge, height: $stepEdge);
+                        $candidate = $scaled->toWebp()->quality(75);
+                        $candidateBytes = $candidate->toBytes();
+                        if (strlen($candidateBytes) < strlen($webpBytes)) {
+                            $webpBytes = $candidateBytes;
+                            $finalW = $scaled->width();
+                            $finalH = $scaled->height();
+                            if (strlen($webpBytes) <= self::TARGET_WEBP_BYTES) {
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+
             $finalSize = strlen($webpBytes);
         } catch (\InvalidArgumentException $e) {
             throw $e;
@@ -498,6 +531,47 @@ class ProductImagePipelineService
 
         $mime = strtolower((string) ($file->getMimeType() ?: $file->getClientMimeType()));
         return $mime;
+    }
+
+    /**
+     * Detect ISO-BMFF HEIF/HEIC `ftyp` signatures regardless of file extension or client MIME.
+     */
+    private function isIsoBmffHeifContainer(string $realPath): bool
+    {
+        $handle = @fopen($realPath, 'rb');
+        if (!$handle) {
+            return false;
+        }
+        try {
+            $header = @fread($handle, 64);
+        } finally {
+            @fclose($handle);
+        }
+
+        if (!is_string($header) || strlen($header) < 16 || substr($header, 4, 4) !== 'ftyp') {
+            return false;
+        }
+
+        $heifBrands = ['heic', 'heix', 'hevc', 'hevx', 'heim', 'heis', 'hevm', 'hevs', 'mif1', 'msf1'];
+        $majorBrand = strtolower(substr($header, 8, 4));
+        // AVIF is ISO-BMFF and commonly lists `mif1` as a secondary compatible brand — never reject AVIF as HEIC
+        if (in_array($majorBrand, ['avif', 'avis'], true)) {
+            return false;
+        }
+
+        $len = strlen($header);
+        $hasHeifBrand = in_array($majorBrand, $heifBrands, true);
+        for ($offset = 16; $offset + 4 <= $len; $offset += 4) {
+            $brand = strtolower(substr($header, $offset, 4));
+            if (in_array($brand, ['avif', 'avis'], true)) {
+                return false;
+            }
+            if (in_array($brand, $heifBrands, true)) {
+                $hasHeifBrand = true;
+            }
+        }
+
+        return $hasHeifBrand;
     }
 
     /**
