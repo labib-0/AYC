@@ -16,12 +16,18 @@ Because GitHub Actions runners are halted on billing and `ENABLE_PRODUCTION_DEPL
 
 ---
 
-## 2. Tri-Tier Environments & GitHub Actions Workflows (`Implemented`, Blocked by Billing)
+## 2. Production Hosting Architecture & GitHub Actions Workflows
 
-Per [`AGENTS.md`](../AGENTS.md), AYC defines three deployment tiers (`[CONFIRMED]`):
-1. **GitHub Actions Validation:** Ubuntu runners validating frontend, PostgreSQL 16 schema/migrations, PHPUnit, OpenAPI contract, and real-daemon E2E browser tests.
-2. **Vercel Preview (Optional):** Frontend-only previews strictly decoupled from production PostgreSQL/Redis (`[CONFIRMED]` architectural rule; no `vercel.json` present in repo root `[CONFIRMED]`).
-3. **Production VPS (`200.97.169.230`):** Full-stack atomic single-pointer deployment under `/var/www/ayaan/current`.
+- **Production hosting:** Hostinger VPS (`200.97.169.230`, `/var/www/ayaan/current`) (`[CONFIRMED]`)
+- **Production deployment:** GitHub Actions (`.github/workflows/deploy-production.yml` invoking checksum-verified `scripts/deploy-production.sh`) (`[CONFIRMED]`)
+- **Production branch:** `main` (`[CONFIRMED]`)
+- **Development branch:** `development` (runs `.github/workflows/verify-ci.yml` CI checks only; never deploys) (`[CONFIRMED]`)
+- **Production domain:** `https://ayaanclothing.com` (`[CONFIRMED]`)
+
+> **Historical Hosting Note:** Prior frontend-only Vercel hosting/previews (`vercel[bot]` GitHub deployment records ending `2026-11-26`) are **decommissioned**; no `vercel.json`, `.vercel/`, or `@vercel/*` packages exist in the repository (`[CONFIRMED]`).
+
+1. **GitHub Actions Validation:** Ubuntu runners validating frontend, PostgreSQL 16 schema/migrations, PHPUnit, OpenAPI contract, and real-daemon E2E browser tests (`verify-ci.yml` on `main` and `development`).
+2. **Production VPS (`200.97.169.230`):** Full-stack atomic single-pointer deployment under `/var/www/ayaan/current`, deployed from `main` only.
 
 ### 2.1 `.github/workflows/verify-ci.yml` vs. `.github/workflows/deploy-production.yml`
 

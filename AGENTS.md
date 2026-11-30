@@ -37,10 +37,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
    - Primary deployment branch is **`main`**. In GitHub Actions, pushes to `main` run frontend and backend validation; deployment to the production VPS is triggered only when the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` and both validation jobs pass.
    - Pushes to **`development`** and pull requests strictly run validation only and never deploy to production.
    - Manual production deployments via `workflow_dispatch` require explicit authorization (`enable_deployment: true`) targeting branch `main`.
-   - **Tri-Tier Environment Model**:
-     - *GitHub Actions Validation*: Automated CI running linters, tests, and builds in isolated Ubuntu runners.
-     - *Vercel Deployment*: Optional frontend-only preview deployments, strictly decoupled from the production database and backend.
-     - *Production VPS Deployment*: Full-stack atomic single-pointer release to Hostinger VPS `200.97.169.230` under `/var/www/ayaan/current`.
+   - **Deployment Environment Model (Hostinger VPS + GitHub Actions CI)**:
+     - *GitHub Actions Validation*: Automated CI running linters, tests, and builds in isolated Ubuntu runners on `development` and `main`.
+     - *Production VPS Deployment*: Full-stack atomic single-pointer release to Hostinger VPS `200.97.169.230` (`https://ayaanclothing.com`) under `/var/www/ayaan/current`, triggered only from `main` (never from `development`).
+     - *Historical Note*: Earlier frontend-only Vercel previews are decommissioned (`vercel.json` absent; production runs exclusively on Hostinger VPS).
 
 ---
 

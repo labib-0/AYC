@@ -138,10 +138,10 @@ The live VPS operates under an immutable release model where releases are deploy
    - Real-time barcode scanning, customer profile creation, instant inventory deductions, coupon validation, and direct receipt printing for walk-in showroom buyers.
 5. **Custom Manufacturing RFQ Pipeline**:
    - Multi-round technical specification and tech-pack quotation negotiation workflow connecting buyers directly to factory merchandisers.
-6. **Automated CI/CD & Deployment Safety (Tri-Tier Model)**:
-   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`) validate Next.js builds, TypeScript, sorting suites, 77 deployment-script safety tests and 3 release-gate client-IP tests, and Laravel feature tests on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `development`, and pull requests targeting `main` or `development`.
-   - **Production VPS Deployment Gate**: Deployment to the Hostinger VPS (`200.97.169.230`) runs automatically on pushes to `main` **only** if both validation jobs pass AND the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` is set. When unset or false, deployment is safely skipped.
-   - **Vercel Decoupled Preview**: Decoupled frontend preview builds operate separately from live VPS full-stack deployments.
+6. **Automated CI/CD & Deployment Safety (Hostinger VPS Production Model)**:
+   - **Authoritative Infrastructure**: Production hosting runs exclusively on Hostinger VPS (`200.97.169.230`, domain `https://ayaanclothing.com`, `/var/www/ayaan/current`) and is deployed via GitHub Actions from branch `main` (with checksum-verified direct `scripts/deploy-production.sh` fallback when Actions billing is blocked). Previous frontend-only Vercel previews are decommissioned.
+   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`, `e2e-browser-suite`) validate Next.js builds, TypeScript, sorting suites, 77 deployment-script safety tests and 3 release-gate client-IP tests, and Laravel feature tests on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `development`, and pull requests targeting `main` or `development`.
+   - **Production VPS Deployment Gate**: Deployment to the Hostinger VPS (`200.97.169.230`) runs automatically on pushes to `main` **only** if all validation jobs pass AND the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` is set. When unset or false, deployment is safely skipped.
    - **Branch Gating**: Two-branch architecture — `development` and pull requests run validation only and never deploy to production; `main` is the sole production deployment branch.
    - 77 automated deployment-script safety tests plus 3 release-gate client-IP tests guarding symlink dereferencing, immutable bytecode release identities, worker drain/handover, two-branch CI gating / SHA-pinned actions, and automatic rollback gates.
 

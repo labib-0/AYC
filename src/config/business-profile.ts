@@ -171,7 +171,7 @@ export function getWhatsAppUrl(prefilledText?: string): string {
 
 /**
  * Resolves the storefront public base URL for commercial deep links.
- * Works across local development (localhost:3000), Vercel deployments,
+ * Works across local development (localhost:3000), Hostinger VPS production (https://ayaanclothing.com),
  * and optional environment variable overrides.
  */
 export function getStorefrontBaseUrl(): string {

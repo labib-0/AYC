@@ -5,7 +5,7 @@
  * Centralizes resolution of Customer and Admin origins for:
  * - Cross-environment navigation
  * - Host isolation
- * - Vercel multi-project deployments
+ * - Local development and Hostinger VPS production (https://ayaanclothing.com)
  */
 
 export const DEFAULT_CUSTOMER_APP_URL = "https://ayaanclothing.com";
