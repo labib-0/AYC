@@ -136,7 +136,9 @@ function startSimulatedNginxProxy(
 
       const headers: Record<string, string | string[] | undefined> = {
         ...req.headers,
-        host: `127.0.0.1:${destinationPort}`,
+        // Use a non-loopback production host when simulating dropped IP headers so Next.js
+        // production middleware exercises the strict fail-closed 503 branch instead of loopback dev fallback.
+        host: dropIp ? "ayaanclothing.com" : `127.0.0.1:${destinationPort}`,
       };
 
       if (!dropIp) {
@@ -146,6 +148,7 @@ function startSimulatedNginxProxy(
       } else {
         delete headers["x-real-ip"];
         delete headers["x-forwarded-for"];
+        delete headers["x-forwarded-host"];
       }
 
       // Emulate Nginx clearing administrative headers on public storefront requests
