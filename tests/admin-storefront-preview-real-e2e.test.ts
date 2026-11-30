@@ -607,6 +607,11 @@ async function runRealApplicationE2E() {
     if (!previewBtn) {
       throw new Error("Scenario 14 Failed: #btn-admin-preview-storefront not found in AdminHeader");
     }
+    // Wait for any transient post-login top-right flash toast to finish auto-dismissing so it does not intercept the header button click
+    await page.waitForFunction(
+      () => document.querySelectorAll('#global-auth-toast-container [data-testid^="global-toast-"]').length === 0,
+      { timeout: 7000 }
+    ).catch(() => null);
     const isBtnDisabled = await page.$eval("#btn-admin-preview-storefront", (el) => (el as HTMLButtonElement).disabled);
     if (isBtnDisabled) {
       throw new Error("Scenario 14 Failed: Preview button is unexpectedly disabled before click");
@@ -626,20 +631,33 @@ async function runRealApplicationE2E() {
       });
     });
 
-    let sawLoadingState = false;
-    const checkLoadingInterval = setInterval(async () => {
-      try {
-        const disabled = await page.$eval("#btn-admin-preview-storefront", (el) => (el as HTMLButtonElement).disabled);
-        if (disabled) sawLoadingState = true;
-      } catch {}
-    }, 5);
+    // Install deterministic in-DOM MutationObserver before clicking so sub-millisecond loopback responses don't outrace Node CDP polling
+    await page.evaluate(() => {
+      (window as any).__sawPreviewLoadingDisabled = false;
+      const btn = document.getElementById("btn-admin-preview-storefront") as HTMLButtonElement | null;
+      if (!btn) return;
+      const obs = new MutationObserver(() => {
+        if (btn.disabled) {
+          (window as any).__sawPreviewLoadingDisabled = true;
+        }
+      });
+      obs.observe(btn, { attributes: true, attributeFilter: ["disabled"] });
+      (window as any).__previewLoadingObserver = obs;
+    });
 
     await page.click("#btn-admin-preview-storefront");
 
-    const isBtnDisabledOrLoading = await page.$eval("#btn-admin-preview-storefront", (el) => (el as HTMLButtonElement).disabled);
-    clearInterval(checkLoadingInterval);
+    const { isBtnDisabledNow, sawLoadingMutation } = await page.evaluate(() => {
+      const btn = document.getElementById("btn-admin-preview-storefront") as HTMLButtonElement | null;
+      const obs = (window as any).__previewLoadingObserver as MutationObserver | undefined;
+      if (obs) obs.disconnect();
+      return {
+        isBtnDisabledNow: Boolean(btn?.disabled),
+        sawLoadingMutation: Boolean((window as any).__sawPreviewLoadingDisabled),
+      };
+    });
 
-    if (!isBtnDisabledOrLoading && !sawLoadingState) {
+    if (!isBtnDisabledNow && !sawLoadingMutation) {
       throw new Error("Scenario 15 Failed: Preview button failed to enter disabled/loading state upon click");
     }
     console.log("  ✔ Scenario 15: Click debounce verified: #btn-admin-preview-storefront enters disabled state while grant request is pending");
