@@ -6,7 +6,7 @@
 # Production Host: 200.97.169.230
 # Application Root: /var/www/ayaan
 # Target Pointer: /var/www/ayaan/current -> releases/<release-id>
-# Target Branch: backend-development
+# Target Branch: main
 #
 # Core Architectural Principles:
 # 1. Non-destructive by default: mutations require explicit --execute flag.
@@ -80,7 +80,7 @@ SAFETY MODES:
 
 OPTIONS:
   --commit <SHA>            Specify the exact Git commit SHA to deploy.
-  --branch <NAME>           Target deployment branch (default: backend-development).
+  --branch <NAME>           Target deployment branch (default: main).
   --run-migrations          Explicitly authorize pending database migrations (requires --execute).
   --rollback                Roll back 'current' symlink to the previous verified release.
   --expected-checksum <HEX> Verify script self-integrity against expected SHA-256 hash.

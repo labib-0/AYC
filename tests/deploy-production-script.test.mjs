@@ -2494,4 +2494,32 @@ echo "php /var/www/ayaan/current/backend/artisan queue:work redis"
     assert.ok(scriptContent.includes('for pub_dir in products brands categories banners branding; do'), 'Deploy script must selectively symlink public media subfolders');
     assert.ok(scriptContent.includes('ln -sfn "${SHARED_DIR}/storage/app/public/${pub_dir}" "${NEW_REL_DIR}/public/storage/${pub_dir}"'), 'Deploy script must symlink each public media subfolder into public/storage');
   });
+
+  it('77. Two-branch workflow gating excludes development from deploy-production and pins all third-party actions to 40-char SHAs', () => {
+    const verifyWorkflow = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'verify-ci.yml'), 'utf-8');
+    const deployWorkflow = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'deploy-production.yml'), 'utf-8');
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+
+    const verifyTriggerSection = verifyWorkflow.slice(verifyWorkflow.indexOf('\non:'), verifyWorkflow.indexOf('\nconcurrency:'));
+    const deployTriggerSection = deployWorkflow.slice(deployWorkflow.indexOf('\non:'), deployWorkflow.indexOf('\nconcurrency:'));
+
+    assert.match(verifyTriggerSection, /-\s+main\b/, 'verify-ci must run on main');
+    assert.match(verifyTriggerSection, /-\s+development\b/, 'verify-ci must run on development');
+    assert.doesNotMatch(verifyTriggerSection, /backend-development/, 'verify-ci must not reference legacy backend-development');
+
+    assert.match(deployTriggerSection, /-\s+main\b/, 'deploy-production must target main');
+    assert.doesNotMatch(deployTriggerSection, /\bdevelopment\b/, 'deploy-production must never trigger on development branch');
+    assert.doesNotMatch(deployTriggerSection, /backend-development/, 'deploy-production must not reference legacy backend-development');
+    assert.match(deployWorkflow, /git ls-remote origin refs\/heads\/main/, 'deploy-production must verify target SHA matches live remote main HEAD');
+
+    for (const [name, content] of [['verify-ci.yml', verifyWorkflow], ['deploy-production.yml', deployWorkflow]]) {
+      const usesMatches = [...content.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]);
+      assert.ok(usesMatches.length > 0, `${name} must declare workflow actions`);
+      for (const actionRef of usesMatches) {
+        assert.match(actionRef, /@[0-9a-f]{40}$/, `${name} action ${actionRef} must be pinned to a 40-char commit SHA`);
+      }
+    }
+
+    assert.doesNotMatch(scriptContent, /backend-development/, 'deploy-production.sh must not reference legacy backend-development');
+  });
 });

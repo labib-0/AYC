@@ -139,11 +139,11 @@ The live VPS operates under an immutable release model where releases are deploy
 5. **Custom Manufacturing RFQ Pipeline**:
    - Multi-round technical specification and tech-pack quotation negotiation workflow connecting buyers directly to factory merchandisers.
 6. **Automated CI/CD & Deployment Safety (Tri-Tier Model)**:
-   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`) validate Next.js builds, TypeScript, sorting suites, 75 deployment-script safety tests and 3 release-gate client-IP tests, and Laravel feature tests on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `backend-development`, and pull requests.
+   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`) validate Next.js builds, TypeScript, sorting suites, 77 deployment-script safety tests and 3 release-gate client-IP tests, and Laravel feature tests on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `development`, and pull requests targeting `main` or `development`.
    - **Production VPS Deployment Gate**: Deployment to the Hostinger VPS (`200.97.169.230`) runs automatically on pushes to `main` **only** if both validation jobs pass AND the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` is set. When unset or false, deployment is safely skipped.
    - **Vercel Decoupled Preview**: Decoupled frontend preview builds operate separately from live VPS full-stack deployments.
-   - **Branch Gating**: `backend-development` and pull requests run validation only and never deploy to production.
-   - 75 automated deployment-script safety tests plus 3 release-gate client-IP tests guarding symlink dereferencing, immutable bytecode release identities, worker drain/handover, and automatic rollback gates.
+   - **Branch Gating**: Two-branch architecture — `development` and pull requests run validation only and never deploy to production; `main` is the sole production deployment branch.
+   - 77 automated deployment-script safety tests plus 3 release-gate client-IP tests guarding symlink dereferencing, immutable bytecode release identities, worker drain/handover, two-branch CI gating / SHA-pinned actions, and automatic rollback gates.
 
 ---
 
@@ -206,7 +206,7 @@ npx tsx tests/storefront-featured-products-ordering-cases.test.ts
 # 4. Drag-and-Drop Reordering Tests
 npx tsx tests/admin-drag-drop-reorder.test.ts
 
-# 5. Production Deployment & Architecture Guard Suite (75 tests)
+# 5. Production Deployment & Architecture Guard Suite (77 tests)
 node --test tests/deploy-production-script.test.mjs
 
 # 6. Next.js Production Build

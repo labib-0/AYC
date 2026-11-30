@@ -5,27 +5,25 @@ name: Production VPS CI/CD Deployment
 # ==============================================================================
 #
 # Target Repository: ayaanclproject26-max/ayaan
-# Target Branches: main, backend-development
+# Target Branches: main (production) — development runs CI-only in verify-ci.yml
 #
-# DEPLOYMENT RULES:
+# DEPLOYMENT RULES (TWO-BRANCH ARCHITECTURE):
 #   1. Push to main: Executes frontend + backend validation, then automatically
-#      deploys to production VPS if both test suites pass.
-#   2. Push to backend-development: Runs validation test suites only. Never deploys.
+#      deploys to production VPS if all suites pass and ENABLE_PRODUCTION_DEPLOYMENT == 'true'.
+#   2. Push to development: Validation runs in verify-ci.yml ONLY. Never triggers deployment.
 #   3. Pull requests: Runs validation test suites only. Secrets are never exposed.
 #   4. Workflow dispatch: Allows controlled redeployment of verified commits from main.
 #   5. Deployment requires ENABLE_PRODUCTION_DEPLOYMENT == 'true' variable.
-#   6. Exact commit SHA verified; strict SSH host key checking enforced.
+#   6. Exact commit SHA verified against live origin/main; strict SSH host key checking enforced.
 # ==============================================================================
 
 on:
   push:
     branches:
       - main
-      - backend-development
   pull_request:
     branches:
       - main
-      - backend-development
   workflow_dispatch:
     inputs:
       enable_deployment:
@@ -59,12 +57,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 50
 
       - name: Setup Node.js Runtime
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: 'npm'
@@ -226,12 +224,12 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 50
 
       - name: Setup PHP 8.4 Runtime
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
@@ -655,7 +653,7 @@ jobs:
 
       - name: Upload Proforma Invoice Visual Regression Artifacts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: pi-visual-regression-artifacts
           path: /tmp/pi-visual-regression/
@@ -733,18 +731,18 @@ jobs:
           --health-retries 5
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 50
 
       - name: Setup Node.js Runtime
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 20
           cache: 'npm'
 
       - name: Setup PHP 8.4 Runtime
-        uses: shivammathur/setup-php@v2
+        uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
           extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
@@ -939,9 +937,23 @@ jobs:
       )
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 50
+
+      - name: Verify Target Commit Matches Live Remote main HEAD (Out-of-Order Guard)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          LIVE_MAIN_SHA=$(git ls-remote origin refs/heads/main | awk '{print $1}')
+          if [ -z "${LIVE_MAIN_SHA}" ]; then
+            echo "✖ Unable to resolve live origin/main HEAD SHA. Aborting deployment." >&2
+            exit 1
+          fi
+          if [ "${GITHUB_SHA}" != "${LIVE_MAIN_SHA}" ]; then
+            echo "✖ Stale push run detected: workflow SHA ${GITHUB_SHA} is superseded by live origin/main HEAD ${LIVE_MAIN_SHA}. Skipping deployment to prevent out-of-order rollback." >&2
+            exit 1
+          fi
+          echo "✔ Target SHA ${GITHUB_SHA} confirmed as latest origin/main HEAD."
 
       - name: Configure SSH Credentials & Pinned Known Hosts
         env:

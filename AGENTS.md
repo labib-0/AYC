@@ -35,7 +35,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 3. **Authoritative Git Repository & CI/CD Deployment Rules**:
    - The authoritative production remote is **`ayaanclproject26-max/ayaan`**.
    - Primary deployment branch is **`main`**. In GitHub Actions, pushes to `main` run frontend and backend validation; deployment to the production VPS is triggered only when the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` and both validation jobs pass.
-   - Pushes to **`backend-development`** and pull requests strictly run validation only and never deploy to production.
+   - Pushes to **`development`** and pull requests strictly run validation only and never deploy to production.
    - Manual production deployments via `workflow_dispatch` require explicit authorization (`enable_deployment: true`) targeting branch `main`.
    - **Tri-Tier Environment Model**:
      - *GitHub Actions Validation*: Automated CI running linters, tests, and builds in isolated Ubuntu runners.
@@ -76,7 +76,7 @@ Before completing any task, agents must run the relevant test suites:
   - `npx tsx tests/admin-storefront-featured-ordering-reconciliation.test.ts`
   - `npx tsx tests/storefront-featured-products-ordering-cases.test.ts`
   - `npx tsx tests/admin-drag-drop-reorder.test.ts`
-- **Deployment Safety Guard**: `node --test tests/deploy-production-script.test.mjs` (55 tests)
+- **Deployment Safety Guard**: `node --test tests/deploy-production-script.test.mjs` (77 tests)
 - **Production Build**: `npm run build`
 - **Backend Tests**: `cd backend && ./vendor/bin/phpunit`
 
