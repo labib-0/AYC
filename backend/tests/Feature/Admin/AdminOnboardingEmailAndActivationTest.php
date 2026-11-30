@@ -131,7 +131,7 @@ class AdminOnboardingEmailAndActivationTest extends TestCase
         Mail::assertQueued(AdminOnboardingMail::class, function (AdminOnboardingMail $mail) use ($newEmail) {
             $rendered = $mail->render();
             return $mail->hasTo($newEmail) &&
-                   str_contains($mail->setupUrl, '/ayc/setup-account?token=') &&
+                   str_contains($mail->setupUrl, '/efg27/setup-account?token=') &&
                    str_contains($rendered, 'Complete Account Setup');
         });
     }

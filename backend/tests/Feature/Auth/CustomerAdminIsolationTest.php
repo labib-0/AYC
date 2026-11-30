@@ -191,7 +191,7 @@ class CustomerAdminIsolationTest extends TestCase
         Cache::put("google_auth_ticket:{$ticket}", [
             'token'    => $token,
             'user_id'  => $this->admin->id,
-            'intended' => '/ayc/dashboard',
+            'intended' => '/efg27/dashboard',
         ], now()->addMinutes(2));
 
         $response = $this->postJson('/api/v1/auth/google/exchange', [

@@ -39,7 +39,7 @@ export function resolveAbsolutePublicImageUrl(url?: string | null, customFallbac
   // If already an absolute HTTPS external URL (CDN, S3, Unsplash)
   if (/^https:\/\/(?!localhost|127\.0\.0\.1)/i.test(trimmed)) {
     // If it points to api.ayaanclothing.com/storage or ayaanclothing.com/storage, normalize to canonicalBase/storage
-    const match = trimmed.match(/^https?:\/\/(?:www\.|api\.)?ayaanclothing\.com(?:\/ayc)?\/storage\/(.+)$/i);
+    const match = trimmed.match(/^https?:\/\/(?:www\.|api\.)?ayaanclothing\.com(?:\/(?:efg27|ayc))?\/storage\/(.+)$/i);
     if (match) {
       return `${canonicalBase}/storage/${match[1]}`;
     }
@@ -47,8 +47,8 @@ export function resolveAbsolutePublicImageUrl(url?: string | null, customFallbac
   }
 
   // If localhost / 127.0.0.1 with storage path, strip local host and attach canonicalBase
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:ayc\/)?storage\/(.+)$/i.test(trimmed)) {
-    const match = trimmed.match(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:ayc\/)?storage\/(.+)$/i);
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i.test(trimmed)) {
+    const match = trimmed.match(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i);
     return `${canonicalBase}/storage/${match![3]}`;
   }
 
@@ -64,8 +64,8 @@ export function resolveAbsolutePublicImageUrl(url?: string | null, customFallbac
   if (trimmed.startsWith("storage/")) {
     return `${canonicalBase}/${trimmed}`;
   }
-  if (trimmed.startsWith("/ayc/storage/")) {
-    return `${canonicalBase}/storage/${trimmed.slice("/ayc/storage/".length)}`;
+  if (/^\/(?:efg27|ayc)\/storage\//i.test(trimmed)) {
+    return `${canonicalBase}/storage/${trimmed.replace(/^\/(?:efg27|ayc)\/storage\//i, "")}`;
   }
 
   // Known storage upload subfolders: products/..., brands/..., categories/..., etc.

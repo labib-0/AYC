@@ -8,6 +8,7 @@ import { OrderStatusBadge, PaymentStatusBadge } from "@/components/admin/orders"
 import AdminPagination from "@/components/admin/common/AdminPagination";
 import { DEFAULT_ADMIN_PAGE_SIZE } from "@/types/admin-listing";
 import { useAdminListing } from "@/hooks/useAdminListing";
+import { adminRoute } from "@/config/site-urls";
 
 export interface CustomerOrdersTableProps {
   orders: CustomerRecentOrder[];
@@ -16,7 +17,7 @@ export interface CustomerOrdersTableProps {
 
 export default function CustomerOrdersTable({
   orders,
-  orderBaseUrl = "/ayc/orders",
+  orderBaseUrl = adminRoute("/orders"),
 }: CustomerOrdersTableProps) {
   const {
     search,

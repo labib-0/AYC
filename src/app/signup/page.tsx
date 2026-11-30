@@ -10,6 +10,7 @@ import { sanitizeRedirectUrl } from "@/lib/safe-redirect";
 import { securityService } from "@/services/security.service";
 import HoneypotField from "@/components/common/HoneypotField";
 import { setFlashToast } from "@/lib/flash-toast";
+import { isAnyAdminRoutePath } from "@/config/site-urls";
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -80,8 +81,7 @@ export default function SignUpPage() {
         let safe = sanitizeRedirectUrl(rawTarget, "/", false);
         if (
           !safe.startsWith("/dashboard") &&
-          !safe.startsWith("/ayc") &&
-          !safe.startsWith("/admin") &&
+          !isAnyAdminRoutePath(safe) &&
           safe !== "/login" &&
           safe !== "/signup"
         ) {

@@ -75,7 +75,7 @@ Create the three non-Git env files inside `/var/www/ayaan/shared/` (`chmod 640`,
 ```ini
 NEXT_PUBLIC_SITE_URL=https://ayaanclothing.com
 NEXT_PUBLIC_CUSTOMER_APP_URL=https://ayaanclothing.com
-NEXT_PUBLIC_ADMIN_APP_URL=https://ayaanclothing.com/ayc
+NEXT_PUBLIC_ADMIN_APP_URL=https://ayaanclothing.com/efg27
 NEXT_PUBLIC_API_URL=https://ayaanclothing.com/api/v1
 NEXT_PUBLIC_FRONTEND_ONLY=false
 NEXT_PUBLIC_META_PIXEL_ENABLED=false
@@ -96,7 +96,7 @@ APP_TIMEZONE=UTC
 APP_URL=https://ayaanclothing.com
 FRONTEND_URL=https://ayaanclothing.com
 CUSTOMER_FRONTEND_URL=https://ayaanclothing.com
-ADMIN_FRONTEND_URL=https://ayaanclothing.com/ayc
+ADMIN_FRONTEND_URL=https://ayaanclothing.com/efg27
 CORS_ALLOWED_ORIGINS=https://ayaanclothing.com,https://www.ayaanclothing.com
 SANCTUM_STATEFUL_DOMAINS=ayaanclothing.com,www.ayaanclothing.com
 TRUSTED_PROXIES=127.0.0.1,::1
@@ -302,7 +302,7 @@ FUNCTION resolvePaymentAccounting(order, ciTotal, collectibleTarget, shippingFee
 
 Run cleanly after initial deploy (`[CONFIRMED]` gates):
 1. **Release Gate:** `VERIFY_PM2_CWD=true DEPLOY_CURRENT_PATH=/var/www/ayaan/current node scripts/verify-deployment-release-gate.mjs` (all 7 routes, assets, `/api/v1/health`, PM2, Supervisor PIDs return OK).
-2. **Geo-Gate Parity:** Request storefront `/` from Bangladesh IP -> expect `403` when `bangladesh_storefront_block_enabled=true`; login on `/ayc` -> receive `ayc_admin_preview` cookie -> storefront `/` succeeds with preview banner; test missing secret/backend down -> expect fail-closed `503`.
+2. **Geo-Gate Parity:** Request storefront `/` from Bangladesh IP -> expect `403` when `bangladesh_storefront_block_enabled=true`; login on `/efg27` -> receive `ayc_admin_preview` cookie -> storefront `/` succeeds with preview banner; test missing secret/backend down -> expect fail-closed `503`.
 3. **Catalog & POS Parity:** Publish unpinned item -> lands at `pinnedCount + 1`; POS add piece SKU `>= MOQ` (non-multiple of MOQ) -> succeeds and deducts single-pool stock inside DB transaction; storefront enforces MOQ multiples.
 4. **Commercial Export Parity:** Compare SHA-256 of `/api/v1/orders/{id}/documents/PROFORMA_INVOICE/pdf` against email attachment; confirm 7-day expiry; confirm unapproved checkout order hides `COMMERCIAL_INVOICE` (`403`) until payment verification; verify Dual-Ledger CI totals with shipping fee settled.
 

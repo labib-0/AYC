@@ -10,7 +10,7 @@ console.log("==================================================");
 
 const srcDir = path.resolve(process.cwd(), "src");
 const productFormFile = path.join(srcDir, "components/admin/products/form/ProductForm.tsx");
-const editPageFile = path.join(srcDir, "app/ayc/products/[id]/edit/page.tsx");
+const editPageFile = path.join(srcDir, "app/efg27/products/[id]/edit/page.tsx");
 
 const productFormContent = fs.readFileSync(productFormFile, "utf-8");
 const editPageContent = fs.readFileSync(editPageFile, "utf-8");

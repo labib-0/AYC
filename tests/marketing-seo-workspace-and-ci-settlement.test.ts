@@ -4,8 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT_DIR = process.cwd();
-const HOMEPAGE_PAGE_PATH = path.join(ROOT_DIR, "src/app/ayc/homepage/page.tsx");
-const MARKETING_PAGE_PATH = path.join(ROOT_DIR, "src/app/ayc/marketing/page.tsx");
+const HOMEPAGE_PAGE_PATH = path.join(ROOT_DIR, "src/app/efg27/homepage/page.tsx");
+const MARKETING_PAGE_PATH = path.join(ROOT_DIR, "src/app/efg27/marketing/page.tsx");
 const MARKETING_SERVICE_PATH = path.join(ROOT_DIR, "src/services/marketing.service.ts");
 const HOMEPAGE_SEO_MANAGER_PATH = path.join(ROOT_DIR, "src/components/admin/homepage/HomepageSeoManager.tsx");
 const GOOGLE_TAGS_MANAGER_PATH = path.join(ROOT_DIR, "src/components/admin/homepage/GoogleTagsManager.tsx");
@@ -226,16 +226,16 @@ describe("AYAAN CLOTHING — Commercial Invoice Settlement & Marketing SEO Works
         "Marketing page must not render Promotional Channels & Campaigns section"
       );
       assert.ok(
-        !marketingSource.includes('href="/ayc/coupons"'),
-        "Marketing page must not link to /ayc/coupons"
+        !marketingSource.includes('href="/efg27/coupons"') && !marketingSource.includes('adminRoute("/coupons")'),
+        "Marketing page must not link to coupons"
       );
       assert.ok(
-        !marketingSource.includes('href="/ayc/coupon-sales"'),
-        "Marketing page must not link to /ayc/coupon-sales"
+        !marketingSource.includes('href="/efg27/coupon-sales"') && !marketingSource.includes('adminRoute("/coupon-sales")'),
+        "Marketing page must not link to coupon-sales"
       );
       assert.ok(
-        !marketingSource.includes('href="/ayc/homepage"'),
-        "Marketing page must not link to /ayc/homepage"
+        !marketingSource.includes('href="/efg27/homepage"') && !marketingSource.includes('adminRoute("/homepage")'),
+        "Marketing page must not link to homepage"
       );
     });
 

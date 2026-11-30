@@ -6,8 +6,8 @@ import path from 'node:path';
 describe('Admin Authentication Public Setup & Hard Delete Verification Suite', () => {
   const rootDir = process.cwd();
 
-  it('1. AdminLayoutClient exempts /ayc/setup-account and /admin/set-password from the login wall', () => {
-    const layoutClientPath = path.join(rootDir, 'src/app/ayc/AdminLayoutClient.tsx');
+  it('1. AdminLayoutClient exempts /efg27/setup-account and /admin/set-password from the login wall', () => {
+    const layoutClientPath = path.join(rootDir, 'src/app/efg27/AdminLayoutClient.tsx');
     assert.ok(fs.existsSync(layoutClientPath), 'AdminLayoutClient.tsx must exist');
     const content = fs.readFileSync(layoutClientPath, 'utf8');
 
@@ -17,9 +17,10 @@ describe('Admin Authentication Public Setup & Hard Delete Verification Suite', (
       'Must define isSetupAccountPage variable'
     );
     assert.ok(
-      content.includes('pathname === "/ayc/setup-account"') ||
-      content.includes("pathname === '/ayc/setup-account'"),
-      'Must check for /ayc/setup-account'
+      content.includes('pathname === adminRoute("/setup-account")') ||
+      content.includes('pathname === "/efg27/setup-account"') ||
+      content.includes("pathname === '/efg27/setup-account'"),
+      'Must check for /efg27/setup-account'
     );
     assert.ok(
       content.includes('pathname === "/admin/set-password"') ||
@@ -38,7 +39,7 @@ describe('Admin Authentication Public Setup & Hard Delete Verification Suite', (
     );
   });
 
-  it('2. Next.js proxy rewrites /admin/set-password and /admin/setup-account to /ayc/setup-account', () => {
+  it('2. Next.js proxy internally rewrites /admin/set-password and /admin/setup-account without redirect leak', () => {
     const proxyPath = path.join(rootDir, 'src/proxy.ts');
     assert.ok(fs.existsSync(proxyPath), 'src/proxy.ts must exist');
     const content = fs.readFileSync(proxyPath, 'utf8');
@@ -49,16 +50,21 @@ describe('Admin Authentication Public Setup & Hard Delete Verification Suite', (
       'Proxy must check for set-password and setup-account paths'
     );
     assert.ok(
-      content.includes("url.pathname = '/ayc/setup-account'"),
-      'Proxy must rewrite to /ayc/setup-account'
+      content.includes("url.pathname = adminRoute('/setup-account')"),
+      'Proxy must rewrite internally to admin setup-account path'
     );
 
-    // Verify rewrite happens before 404 rewrite of legacy /admin
-    const setupRewriteIndex = content.indexOf("url.pathname = '/ayc/setup-account'");
+    // Verify rewrite happens before 404 rewrite of retired legacy admin paths
+    const setupRewriteIndex = content.indexOf("url.pathname = adminRoute('/setup-account')");
+    const setupReturnBlock = content.slice(setupRewriteIndex, setupRewriteIndex + 120);
+    assert.ok(
+      setupReturnBlock.includes('NextResponse.rewrite(url)'),
+      'Proxy must use NextResponse.rewrite (not redirect) so /efg27 is not disclosed'
+    );
     const notFoundIndex = content.indexOf("url.pathname = '/_not-found'");
     assert.ok(
       setupRewriteIndex < notFoundIndex,
-      'Account setup rewrite must occur before the legacy /admin 404 catch-all'
+      'Account setup rewrite must occur before the retired admin 404 catch-all'
     );
   });
 

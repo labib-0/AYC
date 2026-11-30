@@ -8,6 +8,7 @@ import CmsSectionRenderer from "./CmsSectionRenderer";
 import StorefrontBreadcrumbs from "@/components/common/StorefrontBreadcrumbs";
 import { buildCmsBreadcrumbs } from "@/lib/seo/breadcrumbs";
 import { absoluteUrl } from "@/lib/seo/config";
+import { adminRoute } from "@/config/site-urls";
 
 interface CmsPageViewProps {
   page: CmsPage;
@@ -61,7 +62,7 @@ export default function CmsPageView({ page }: CmsPageViewProps) {
             <span>ADMIN DRAFT PREVIEW — This unpublished draft is visible only to authorized administrators.</span>
           </div>
           <Link
-            href={`/ayc/pages/${page.id}`}
+            href={adminRoute(`/pages/${page.id}`)}
             className="px-2.5 py-1 bg-slate-950 text-white rounded-md text-[11px] hover:bg-slate-800 transition-colors"
           >
             Return to Editor

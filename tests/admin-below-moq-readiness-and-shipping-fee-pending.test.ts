@@ -97,7 +97,7 @@ const searchFiltersCode = fs.readFileSync(
   "utf8"
 );
 const productsPageCode = fs.readFileSync(
-  path.join(rootDir, "src/app/ayc/products/page.tsx"),
+  path.join(rootDir, "src/app/efg27/products/page.tsx"),
   "utf8"
 );
 const tableRowCode = fs.readFileSync(

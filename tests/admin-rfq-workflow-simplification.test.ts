@@ -46,7 +46,7 @@ describe("RFQ Status Normalization & Logic", () => {
 });
 
 describe("RFQ Details Page UI Audit (/ayc/rfq/[id]/page.tsx)", () => {
-  const rfqPagePath = path.join(rootDir, "src/app/ayc/rfq/[id]/page.tsx");
+  const rfqPagePath = path.join(rootDir, "src/app/efg27/rfq/[id]/page.tsx");
   const content = fs.readFileSync(rfqPagePath, "utf-8");
 
   it("removes the obsolete 8-stage stepper and multi-step workflow labels", () => {

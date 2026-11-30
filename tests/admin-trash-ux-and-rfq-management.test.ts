@@ -232,10 +232,10 @@ async function testRfqDashboardSegmentedTabsAndMetrics() {
       return { viewMode: "active", status: status || "all" };
     };
 
-    assert.deepStrictEqual(parseUrlTab("https://example.com/ayc/rfq?tab=trash"), { viewMode: "trash", status: "DELETED" });
-    assert.deepStrictEqual(parseUrlTab("https://example.com/ayc/rfq?status=DELETED"), { viewMode: "trash", status: "DELETED" });
-    assert.deepStrictEqual(parseUrlTab("https://example.com/ayc/rfq?status=APPROVED"), { viewMode: "active", status: "APPROVED" });
-    assert.deepStrictEqual(parseUrlTab("https://example.com/ayc/rfq"), { viewMode: "active", status: "all" });
+    assert.deepStrictEqual(parseUrlTab("https://example.com/efg27/rfq?tab=trash"), { viewMode: "trash", status: "DELETED" });
+    assert.deepStrictEqual(parseUrlTab("https://example.com/efg27/rfq?status=DELETED"), { viewMode: "trash", status: "DELETED" });
+    assert.deepStrictEqual(parseUrlTab("https://example.com/efg27/rfq?status=APPROVED"), { viewMode: "active", status: "APPROVED" });
+    assert.deepStrictEqual(parseUrlTab("https://example.com/efg27/rfq"), { viewMode: "active", status: "all" });
   });
 
   await run("B8: RfqSummaryMetrics interface includes optional deleted count", () => {

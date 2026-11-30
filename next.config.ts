@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { ADMIN_BASE_PATH } from "./src/config/site-urls";
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
@@ -48,11 +49,11 @@ const nextConfig: NextConfig = {
         destination: `${apiBase}/:path*`,
       },
       {
-        source: "/ayc/api/:path*",
+        source: `${ADMIN_BASE_PATH}/api/:path*`,
         destination: `${apiBase}/:path*`,
       },
       {
-        source: "/ayc/storage/:path*",
+        source: `${ADMIN_BASE_PATH}/storage/:path*`,
         destination: "/storage/:path*",
       },
     ];

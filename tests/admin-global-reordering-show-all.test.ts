@@ -51,9 +51,9 @@ describe("Phase 1 & 2: Global Page-Size Options & Core Standards", () => {
 
 describe("Phase 3: Module-by-Module Integration of Page-Size Options [5, 10, 20, 50, 'all']", () => {
   const reorderableModules = [
-    { name: "Products", file: "src/app/ayc/products/page.tsx", isProducts: true },
-    { name: "Categories", file: "src/app/ayc/categories/page.tsx", isProducts: false },
-    { name: "Brands", file: "src/app/ayc/brands/page.tsx", isProducts: false },
+    { name: "Products", file: "src/app/efg27/products/page.tsx", isProducts: true },
+    { name: "Categories", file: "src/app/efg27/categories/page.tsx", isProducts: false },
+    { name: "Brands", file: "src/app/efg27/brands/page.tsx", isProducts: false },
     { name: "Homepage Ticker", file: "src/components/admin/homepage/HomepageTickerManager.tsx", isProducts: false },
     { name: "Homepage Featured Products", file: "src/components/admin/homepage/FeaturedProductManager.tsx", isProducts: false },
     { name: "Homepage Hot Sale Categories", file: "src/components/admin/homepage/HotSaleCategoryManager.tsx", isProducts: false },
@@ -77,7 +77,7 @@ describe("Phase 3: Module-by-Module Integration of Page-Size Options [5, 10, 20,
 
 describe("Phase 4: Automatic 'Clear Filters to Reorder' Workflow", () => {
   it("Products page handleClearFilters clears filters, restores manual sequence, and resets to page 1", () => {
-    const filePath = path.join(process.cwd(), "src/app/ayc/products/page.tsx");
+    const filePath = path.join(process.cwd(), "src/app/efg27/products/page.tsx");
     const content = fs.readFileSync(filePath, "utf-8");
     assert.ok(content.includes("handleClearFilters"), "Must implement handleClearFilters");
     assert.ok(content.includes('sort: "manual"'), "Must reset sort to manual");
@@ -87,7 +87,7 @@ describe("Phase 4: Automatic 'Clear Filters to Reorder' Workflow", () => {
   });
 
   it("Categories page handleClearFilters clears search, sets perPage to 'all', and resets to page 1", () => {
-    const filePath = path.join(process.cwd(), "src/app/ayc/categories/page.tsx");
+    const filePath = path.join(process.cwd(), "src/app/efg27/categories/page.tsx");
     const content = fs.readFileSync(filePath, "utf-8");
     assert.ok(content.includes("handleClearFilters"), "Must implement handleClearFilters");
     assert.ok(content.includes('setPerPage("all")'), "Must set perPage to 'all'");
@@ -96,7 +96,7 @@ describe("Phase 4: Automatic 'Clear Filters to Reorder' Workflow", () => {
   });
 
   it("Brands page handleClearFilters clears search, sets perPage to 'all', and resets to page 1", () => {
-    const filePath = path.join(process.cwd(), "src/app/ayc/brands/page.tsx");
+    const filePath = path.join(process.cwd(), "src/app/efg27/brands/page.tsx");
     const content = fs.readFileSync(filePath, "utf-8");
     assert.ok(content.includes("handleClearFilters"), "Must implement handleClearFilters");
     assert.ok(content.includes('setPerPage("all")'), "Must set perPage to 'all'");

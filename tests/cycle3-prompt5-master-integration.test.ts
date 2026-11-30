@@ -5,17 +5,17 @@ import path from "path";
 
 describe("Prompt 5 Master Integration Suite (Issues #31 through #38 Reconciliation)", () => {
   // Read all critical components
-  const documentsPage = fs.readFileSync(path.resolve("src/app/ayc/documents/page.tsx"), "utf-8");
+  const documentsPage = fs.readFileSync(path.resolve("src/app/efg27/documents/page.tsx"), "utf-8");
   const adminRowActionMenu = fs.readFileSync(path.resolve("src/components/admin/administrators/AdminRowActionMenu.tsx"), "utf-8");
   const adminTable = fs.readFileSync(path.resolve("src/components/admin/administrators/AdminTable.tsx"), "utf-8");
   const adminHeader = fs.readFileSync(path.resolve("src/components/admin/administrators/AdminHeader.tsx"), "utf-8");
   const adminFormModal = fs.readFileSync(path.resolve("src/components/admin/administrators/AdminFormModal.tsx"), "utf-8");
   const roleFormModal = fs.readFileSync(path.resolve("src/components/admin/roles/RoleFormModal.tsx"), "utf-8");
   const rolesTable = fs.readFileSync(path.resolve("src/components/admin/roles/RolesTable.tsx"), "utf-8");
-  const rolesPage = fs.readFileSync(path.resolve("src/app/ayc/roles/page.tsx"), "utf-8");
+  const rolesPage = fs.readFileSync(path.resolve("src/app/efg27/roles/page.tsx"), "utf-8");
   const changePasswordModal = fs.readFileSync(path.resolve("src/components/admin/settings/profile/ChangePasswordModal.tsx"), "utf-8");
   const adminUserModal = fs.readFileSync(path.resolve("src/components/admin/settings/users/AdminUserModal.tsx"), "utf-8");
-  const settingsPage = fs.readFileSync(path.resolve("src/app/ayc/settings/page.tsx"), "utf-8");
+  const settingsPage = fs.readFileSync(path.resolve("src/app/efg27/settings/page.tsx"), "utf-8");
   const settingsTabs = fs.readFileSync(path.resolve("src/components/admin/settings/SettingsTabs.tsx"), "utf-8");
   const settingsHeader = fs.readFileSync(path.resolve("src/components/admin/settings/SettingsHeader.tsx"), "utf-8");
   const systemPreferences = fs.readFileSync(path.resolve("src/components/admin/settings/preferences/SystemPreferencesSettings.tsx"), "utf-8");

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ShieldCheck, ExternalLink, X, ArrowRight } from "lucide-react";
 import { adminAuthService } from "@/services/admin/admin-auth.service";
+import { adminRoute } from "@/config/site-urls";
 
 interface AdminPreviewBannerProps {
   adminName?: string;
@@ -66,7 +67,7 @@ export default function AdminPreviewBanner({ adminName }: AdminPreviewBannerProp
           )}
 
           <Link
-            href="/ayc/dashboard"
+            href={adminRoute("/dashboard")}
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-[11px] font-semibold transition-colors"
           >
             <span>Admin Portal</span>

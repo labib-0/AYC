@@ -77,7 +77,7 @@ AYAAN CLOTHING operates as a decoupled full-stack architecture:
 | **`NEXT_PUBLIC_API_URL`** | Frontend | **Yes** | No | `http://localhost:8000/api/v1` | `http://127.0.0.1:8000/api/v1` | `https://ayaanclothing.com/api/v1` | API client | **Fatal**: Browser cannot reach API endpoints. |
 | **`INTERNAL_API_URL`** | Frontend | **Yes** | No | `http://localhost:8000/api/v1` | `http://127.0.0.1:8000/api/v1` | `http://127.0.0.1:8000/api/v1` | SSR API calls | **Fatal**: Server-side rendering fails to fetch data from backend. |
 | **`NEXT_PUBLIC_SITE_URL`** | Frontend | **Yes** | No | `http://localhost:3000` | `http://localhost:3000` | `https://ayaanclothing.com` | Canonical URLs, SEO | Metadata and social preview links resolve improperly. |
-| **`NEXT_PUBLIC_ADMIN_APP_URL`**| Frontend | **Yes** | No | `http://localhost:3001/ayc` | `http://localhost:3001/ayc` | `https://ayaanclothing.com/ayc` | Admin redirect | Clicking "Admin Portal" redirects to storefront instead of admin proxy. |
+| **`NEXT_PUBLIC_ADMIN_APP_URL`**| Frontend | **Yes** | No | `http://localhost:3001/efg27` | `http://localhost:3001/efg27` | `https://ayaanclothing.com/efg27` | Admin redirect | Clicking "Admin Portal" redirects to storefront instead of admin proxy. |
 | **`NEXT_PUBLIC_STORAGE_URL`** | Frontend | **Yes** | No | `http://localhost:8000/storage`| `http://127.0.0.1:8000/storage` | `https://ayaanclothing.com/storage` | Media & PDF links | Product images and PDF downloads fail or leak to production domain. |
 | **`NEXT_PUBLIC_FRONTEND_ONLY`**| Frontend | Optional | No | `false` | `false` | `false` | Mock frontend mode | If `true`, mock data used instead of real API. |
 | **`SANCTUM_STATEFUL_DOMAINS`** | Backend | **Yes** | No | `localhost:3000` | `localhost:3000,127.0.0.1:3000,localhost:3001,127.0.0.1:3001` | `ayaanclothing.com,www.ayaanclothing.com` | Sanctum SPA auth | CSRF cookie mismatch; customer login fails. |
@@ -109,7 +109,7 @@ AYAAN CLOTHING operates as a decoupled full-stack architecture:
 - `SESSION_DRIVER=file`, `CACHE_STORE=file`, `QUEUE_CONNECTION=sync`, `FILESYSTEM_DISK=local`, `MAIL_MAILER=log`
 - `NEXT_PUBLIC_API_URL=http://127.0.0.1:8000/api/v1`
 - `INTERNAL_API_URL=http://127.0.0.1:8000/api/v1`
-- `NEXT_PUBLIC_ADMIN_APP_URL=http://localhost:3001/ayc`
+- `NEXT_PUBLIC_ADMIN_APP_URL=http://localhost:3001/efg27`
 - `NEXT_PUBLIC_SITE_URL=http://localhost:3000`
 - `NEXT_PUBLIC_STORAGE_URL=http://127.0.0.1:8000/storage`
 

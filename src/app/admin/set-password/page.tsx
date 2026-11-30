@@ -1,3 +1,3 @@
-import SetupAccountPage from "@/app/ayc/setup-account/page";
+import SetupAccountPage from "@/app/efg27/setup-account/page";
 
 export default SetupAccountPage;

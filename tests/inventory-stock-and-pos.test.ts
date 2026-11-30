@@ -304,7 +304,7 @@ test("Prompt 2 Suite: Inventory Stock Adjustment & POS Functional Repairs", asyn
       "utf8"
     );
     const stockPage = fs.readFileSync(
-      path.join(process.cwd(), "src/app/ayc/products/stock/page.tsx"),
+      path.join(process.cwd(), "src/app/efg27/products/stock/page.tsx"),
       "utf8"
     );
     const stockModal = fs.readFileSync(
@@ -312,7 +312,7 @@ test("Prompt 2 Suite: Inventory Stock Adjustment & POS Functional Repairs", asyn
       "utf8"
     );
     const posPage = fs.readFileSync(
-      path.join(process.cwd(), "src/app/ayc/pos/page.tsx"),
+      path.join(process.cwd(), "src/app/efg27/pos/page.tsx"),
       "utf8"
     );
     const posController = fs.readFileSync(

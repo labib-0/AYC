@@ -81,10 +81,12 @@ async function runPhaseGHardeningSuite() {
   assert(
     sanitizeRedirectUrl("/admin") === "/dashboard" &&
     sanitizeRedirectUrl("/ayc") === "/dashboard" &&
+    sanitizeRedirectUrl("/efg27") === "/dashboard" &&
     sanitizeRedirectUrl("/admin/users") === "/dashboard" &&
-    sanitizeRedirectUrl("/ayc/products") === "/dashboard",
+    sanitizeRedirectUrl("/ayc/products") === "/dashboard" &&
+    sanitizeRedirectUrl("/efg27/products") === "/dashboard",
     "AUTH-04",
-    "Safe redirect filter strictly blocks customer access into /admin and /ayc administrative trees"
+    "Safe redirect filter strictly blocks customer access into /admin, /ayc, and /efg27 administrative trees"
   );
 
   // ───────────────────────────────────────────────────────────────────────────

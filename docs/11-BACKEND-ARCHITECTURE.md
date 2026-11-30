@@ -13,8 +13,8 @@ Every backend request enters [backend/public/index.php](../backend/public/index.
 1. **Global Bootstrap Configuration (`backend/bootstrap/app.php`)**:
    - `trustProxies`: reads comma-separated `TRUSTED_PROXIES` env var; when empty (default in production behind Nginx `proxy_pass` / `fastcgi_param`), configures `trustProxies(at: [])` so client `X-Forwarded-For` headers are ignored unless explicitly parsed by trusted loopback middleware.
    - Global middleware appended: [`SecurityHeadersMiddleware`](../backend/app/Http/Middleware/SecurityHeadersMiddleware.php) (injects `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `X-XSS-Protection`, `Referrer-Policy`, `Permissions-Policy`, and `Strict-Transport-Security` when `HTTPS` or `APP_ENV=production`).
-   - CSRF verification exemptions: `except: ['api/*', 'ayc/api/*']` (SPA/token clients use Sanctum Bearer tokens or Nginx-rewritten `/ayc/api/*`; only `/sanctum/csrf-cookie` and web OAuth routes use session cookies).
-   - Unauthenticated redirect suppression: `redirectGuestsTo()` returns `null` (triggering JSON `401`) for `api/*`, `ayc/api/*`, or JSON-expecting requests.
+   - CSRF verification exemptions: `except: ['api/*', 'efg27/api/*']` (SPA/token clients use Sanctum Bearer tokens or Nginx-rewritten `/efg27/api/*`; only `/sanctum/csrf-cookie` and web OAuth routes use session cookies).
+   - Unauthenticated redirect suppression: `redirectGuestsTo()` returns `null` (triggering JSON `401`) for `api/*`, `efg27/api/*`, or JSON-expecting requests.
 2. **Route Group Wrapping (`backend/routes/api.php`)**:
    - Outer `/api/v1` group wraps nearly all endpoints with `throttle:api` (`300 req/min`, bypassed when `X-Internal-Secret` matches `INTERNAL_API_SECRET` from loopback/VPS origin IPs). *Exception:* Google OAuth routes use `['web']` and `->withoutMiddleware('throttle:api')` with dedicated `throttle:google-oauth`. Unversioned root aliases (`/api/health`, `/api/homepage`, `/api/geolocation/detect`, `/api/location/detect`, `/api/admin/analytics/sales-profit`) omit `throttle:api`.
    - Storefront endpoints apply `storefront.country.access` (`EnforceStorefrontCountryAccess`), checking Bangladesh GeoIP blocking unless bypassed by active admins or valid `ayc_admin_preview` grant.
@@ -114,7 +114,7 @@ Full column/relation mappings are cataloged in [`06-DATA-AND-SCHEMA.md`](./06-DA
 ## 6. Error Handling, Logging & Layer Boundaries
 
 - **JSON Exception Envelope (`backend/bootstrap/app.php`)**:
-  - For all `api/*`, `ayc/api/*`, or JSON-accepting requests: renders `{success: false, message, [errors]}` across `ValidationException` (`422`), `AuthenticationException` (`401`), `AuthorizationException` (`403`), `ModelNotFoundException`/`NotFoundHttpException` (`404`), `ThrottleRequestsException` (`429` + `Retry-After` header, or `/login?error=` redirect for browser Google OAuth navigations), `PostTooLargeException` (`422`), and unhandled `\Throwable` (`500`, hiding internal stack messages when `APP_DEBUG=false`).
+  - For all `api/*`, `efg27/api/*`, or JSON-accepting requests: renders `{success: false, message, [errors]}` across `ValidationException` (`422`), `AuthenticationException` (`401`), `AuthorizationException` (`403`), `ModelNotFoundException`/`NotFoundHttpException` (`404`), `ThrottleRequestsException` (`429` + `Retry-After` header, or `/login?error=` redirect for browser Google OAuth navigations), `PostTooLargeException` (`422`), and unhandled `\Throwable` (`500`, hiding internal stack messages when `APP_DEBUG=false`).
 - **Logging (`backend/config/logging.php`)**:
   - Defaults to `LOG_CHANNEL=stack` / `LOG_STACK=daily` (14-day retention) in config, writing to `/var/www/ayaan/shared/storage/logs/laravel.log` on the VPS (observed active `laravel.log` `6.4 MB` + rotated `laravel-2026-11-15.log` `206 KB`).
 - **Architectural Layer-Boundary Caveats**:

@@ -136,7 +136,7 @@ console.log("▶ 5. Bulk Delete Selected UI & Trash restoration visibility");
   assert(modalSrc.includes("You can restore them later from Trash."), "Recoverable Trash copy present");
   assert(modalSrc.includes("Cancel") && modalSrc.includes("Move to Trash"), "Modal buttons present");
 
-  const productsPageSrc = readSrc("app/ayc/products/page.tsx");
+  const productsPageSrc = readSrc("app/efg27/products/page.tsx");
   assert(productsPageSrc.includes("BulkDeleteProductsModal"), "Products page mounts BulkDeleteProductsModal");
   assert(productsPageSrc.includes("handleBulkDeleteConfirm"), "Products page implements bulk delete handler");
   assert(productsPageSrc.includes("bulkDeleteProducts("), "Products page invokes bulkDeleteProducts service");

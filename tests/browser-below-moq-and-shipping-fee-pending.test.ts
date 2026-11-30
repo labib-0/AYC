@@ -300,7 +300,7 @@ async function run() {
   let browser: Browser | null = null;
 
   try {
-    await waitForServer(`${BASE_URL}/ayc/products`);
+    await waitForServer(`${BASE_URL}/efg27/products`);
 
     browser = await puppeteer.launch({
       executablePath: CHROME_PATH,
@@ -494,8 +494,8 @@ async function run() {
       );
     });
 
-    console.log("1. Navigating to /ayc/products (1440x900)...");
-    await page.goto(`${BASE_URL}/ayc/products`, { waitUntil: "networkidle2" });
+    console.log("1. Navigating to /efg27/products (1440x900)...");
+    await page.goto(`${BASE_URL}/efg27/products`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#card-metric-shipping-fee-pending");
     await page.waitForSelector('[data-testid="badge-below-moq-43"]');
 
@@ -598,8 +598,8 @@ async function run() {
         document.body.innerText.includes("Showing 1–10 of 169 products")
     );
 
-    console.log("3. Navigating to /ayc/products/43/edit (AYC44)...");
-    await page.goto(`${BASE_URL}/ayc/products/43/edit`, { waitUntil: "networkidle2" });
+    console.log("3. Navigating to /efg27/products/43/edit (AYC44)...");
+    await page.goto(`${BASE_URL}/efg27/products/43/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#banner-below-moq-readiness");
 
     const editBefore = await page.evaluate(() => {

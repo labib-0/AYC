@@ -30,7 +30,7 @@ npm run dev:fullstack
 ```
 
 - **Customer Storefront**: [http://localhost:3000](http://localhost:3000)
-- **Admin Portal**: [http://localhost:3001/ayc](http://localhost:3001/ayc) (`admin@ayaan-local.test` / `AdminLocal!12345`)
+- **Admin Portal**: [http://localhost:3001/efg27](http://localhost:3001/efg27) (`admin@ayaan-local.test` / `AdminLocal!12345`)
 - **Backend API**: [http://127.0.0.1:8000/api/v1](http://127.0.0.1:8000/api/v1)
 
 ---
@@ -51,7 +51,7 @@ The complete technical knowledge base for AYAAN CLOTHING is structured flat insi
 | [**07-API-AND-INTEGRATIONS.md**](docs/07-API-AND-INTEGRATIONS.md) | **REST API & Webhooks**: Middleware stack, envelopes, `367` Artisan route summary, [`contracts/openapi.yaml`](contracts/openapi.yaml) (`367` vs `371` reconciliation), and external integrations. |
 | [**08-AUTHENTICATION-AND-AUTHORIZATION.md**](docs/08-AUTHENTICATION-AND-AUTHORIZATION.md) | **Auth & RBAC**: Customer/Admin token isolation, Google OAuth, `EnsureEmailIsVerified` drift, BD geo-gate + admin preview bypass, and RBAC permission hierarchy. |
 | [**09-SECURITY-AND-PRIVACY.md**](docs/09-SECURITY-AND-PRIVACY.md) | **Security & Findings**: Threat model, webhook/secret/UFW/SSH/CVE audit findings (`SEC-01`..`SEC-09`), and secret hygiene rules. |
-| [**10-FRONTEND-ARCHITECTURE.md**](docs/10-FRONTEND-ARCHITECTURE.md) | **Next.js App Router**: `src/app/` storefront + `/ayc/*` admin pages, contexts, `api-client.ts`, hooks, and styling. |
+| [**10-FRONTEND-ARCHITECTURE.md**](docs/10-FRONTEND-ARCHITECTURE.md) | **Next.js App Router**: `src/app/` storefront + `/efg27/*` admin pages, contexts, `api-client.ts`, hooks, and styling. |
 | [**11-BACKEND-ARCHITECTURE.md**](docs/11-BACKEND-ARCHITECTURE.md) | **Laravel 13 Backend**: Controllers, FormRequests, services, queue jobs, notifications, Dompdf Blade views, and storage disks. |
 | [**12-CONFIGURATION-AND-ENVIRONMENT.md**](docs/12-CONFIGURATION-AND-ENVIRONMENT.md) | **Env & `system_settings`**: Every `.env` key (`197` backend + `56` frontend), live VPS `shared/` keys (redacted), and full `system_settings` catalog. |
 | [**13-LOCAL-SETUP-AND-DEVELOPMENT.md**](docs/13-LOCAL-SETUP-AND-DEVELOPMENT.md) | **Onboarding & Scripts**: macOS/Ubuntu/WSL2 prerequisites, `setup-local.sh` / `check-local.js`, port model, `174` scripts inventory, and troubleshooting playbooks. |
@@ -77,7 +77,7 @@ graph TD
 
     subgraph FrontendCluster ["Frontend Runtime Layer (PM2)"]
         Nginx -->|Proxy Pass /| NextCustomer["ayaan-customer (Port 3000)<br/>Storefront, Cart, Checkout, Customer Portal"]
-        Nginx -->|Proxy Pass /ayc| NextAdmin["ayaan-admin (Port 3001)<br/>Node.js Gateway (scripts/admin-proxy.js)<br/>Injects X-Admin-App: true"]
+        Nginx -->|Proxy Pass /efg27| NextAdmin["ayaan-admin (Port 3001)<br/>Node.js Gateway (scripts/admin-proxy.js)<br/>Injects X-Admin-App: true"]
         NextAdmin -->|Internal Loopback Proxy| NextCustomer
     end
 

@@ -76,7 +76,7 @@ function renderStorefrontHtml(previewActive: boolean, previewUser: string = ""):
       ${previewUser ? `<strong id="preview-user-name">(${previewUser})</strong>` : ''}
     </div>
     <div>
-      <a href="/ayc/dashboard" id="btn-return-admin" class="btn">Admin Portal</a>
+      <a href="/efg27/dashboard" id="btn-return-admin" class="btn">Admin Portal</a>
       <button id="btn-exit-preview" class="btn btn-secondary" onclick="exitPreview()">Exit Preview</button>
     </div>
   </aside>
@@ -123,7 +123,7 @@ function renderAdminLoginHtml(): string {
         body: JSON.stringify({ email: 'admin@ayaanclothing.com' })
       });
       if (res.ok) {
-        window.location.href = '/ayc/dashboard';
+        window.location.href = '/efg27/dashboard';
       }
     }
   </script>
@@ -190,7 +190,7 @@ function renderAdminDashboardHtml(): string {
 
     async function handleLogout() {
       await fetch('/api/v1/auth/logout', { method: 'POST' });
-      window.location.href = '/ayc/login';
+      window.location.href = '/efg27/login';
     }
   </script>
 </body>
@@ -337,18 +337,18 @@ function startTestServer(): Promise<{ server: http.Server; port: number }> {
         return res.end(JSON.stringify({ success: true, mutation: "processed" }));
       }
 
-      // Admin API CRUD Endpoints (/ayc/api/...)
-      if (url.pathname.startsWith("/ayc/api/v1/products")) {
+      // Admin API CRUD Endpoints (/efg27/api/...)
+      if (url.pathname.startsWith("/efg27/api/v1/products")) {
         res.writeHead(200, { "Content-Type": "application/json" });
         return res.end(JSON.stringify({ success: true, admin_action: "authorized" }));
       }
 
       // Admin HTML Pages
-      if (url.pathname === "/ayc/login") {
+      if (url.pathname === "/efg27/login") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         return res.end(renderAdminLoginHtml());
       }
-      if (url.pathname === "/ayc/dashboard" || url.pathname === "/ayc") {
+      if (url.pathname === "/efg27/dashboard" || url.pathname === "/efg27") {
         res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
         return res.end(renderAdminDashboardHtml());
       }
@@ -432,19 +432,19 @@ async function runMockBrowserSimulation() {
     console.log("✅ [PASS] Scenario 1: Ordinary Bangladesh visitor blocked with branded 403 page");
 
     // -------------------------------------------------------------
-    // Scenario 2: Admin logs into /ayc in controlled test environment
+    // Scenario 2: Admin logs into /efg27 in controlled test environment
     // -------------------------------------------------------------
-    console.log("\n▶ Scenario 2: Admin logs into /ayc in controlled test environment");
-    await page.goto(`${baseUrl}/ayc/login`);
+    console.log("\n▶ Scenario 2: Admin logs into /efg27 in controlled test environment");
+    await page.goto(`${baseUrl}/efg27/login`);
     await Promise.all([
       page.waitForNavigation({ waitUntil: "networkidle0" }),
       page.click("#btn-submit-login"),
     ]);
     const currentUrl = page.url();
-    if (!currentUrl.includes("/ayc/dashboard")) {
-      throw new Error(`Expected redirection to /ayc/dashboard, got ${currentUrl}`);
+    if (!currentUrl.includes("/efg27/dashboard")) {
+      throw new Error(`Expected redirection to /efg27/dashboard, got ${currentUrl}`);
     }
-    console.log("✅ [PASS] Scenario 2: Administrator logged into /ayc and navigated to dashboard");
+    console.log("✅ [PASS] Scenario 2: Administrator logged into /efg27 and navigated to dashboard");
 
     // -------------------------------------------------------------
     // Scenario 2b: Admin performs DIRECT top-level browser navigation to `/` from Bangladesh IP
@@ -626,7 +626,7 @@ async function runMockBrowserSimulation() {
     // -------------------------------------------------------------
     console.log("\n▶ Scenario 11: Admin logout invalidates the grant");
     // Acquire a fresh grant
-    await page.goto(`${baseUrl}/ayc/dashboard`);
+    await page.goto(`${baseUrl}/efg27/dashboard`);
     await page.evaluate(async () => {
       await fetch('/api/v1/admin/preview-grant', { method: 'POST' });
     });
@@ -667,8 +667,8 @@ async function runMockBrowserSimulation() {
     // -------------------------------------------------------------
     console.log("\n▶ Scenario 13: Administrator portal CRUD functionality remains unaffected");
     const adminCrudResult = await page.evaluate(async () => {
-      const getRes = await fetch("/ayc/api/v1/products");
-      const postRes = await fetch("/ayc/api/v1/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "New Tee" }) });
+      const getRes = await fetch("/efg27/api/v1/products");
+      const postRes = await fetch("/efg27/api/v1/products", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: "New Tee" }) });
       return { getStatus: getRes.status, postStatus: postRes.status };
     });
     if (adminCrudResult.getStatus !== 200 || adminCrudResult.postStatus !== 200) {
@@ -682,7 +682,7 @@ async function runMockBrowserSimulation() {
     console.log("\n▶ Scenario 14: Inactive administrator cannot obtain preview grant & direct navigation blocked (403)");
     const inactiveTab = await browser.newPage();
     await inactiveTab.setExtraHTTPHeaders({ "X-Forwarded-For": "103.205.71.1" });
-    await inactiveTab.goto(`${baseUrl}/ayc/login`);
+    await inactiveTab.goto(`${baseUrl}/efg27/login`);
     const inactiveLoginRes = await inactiveTab.evaluate(async (url) => {
       const res = await fetch(`${url}/api/v1/auth/login`, {
         method: "POST",

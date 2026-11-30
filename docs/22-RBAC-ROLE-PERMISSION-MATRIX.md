@@ -25,7 +25,7 @@ Companion to [`08-AUTHENTICATION-AND-AUTHORIZATION.md`](08-AUTHENTICATION-AND-AU
 | `OV` | `order_viewer` | Order Viewer | `4` / `4` | `true` | Read-only order history, line items, and customer profile viewer. |
 | `SV` | `sales_viewer` | Sales Revenue Viewer | `3` / `3` | `true` | Sales revenue & order metrics without access to profit margins or COGS (`analytics.cogs.view` denied). |
 | `CS` | `coupon_sales` | Coupon Sales Manager | `6` / `6` | `false` | General coupon sales viewer (`coupon.view`, `order.view*`, `analytics.sales.view`, `analytics.orders.view`). See §4 regarding legacy matrix `coupon.sales.view` drift. |
-| `SMC` | `sales_manager_coupon` | Sales Manager (Coupon) | `1` / `1` | `true` | Protected strict scoped role (`coupon.sales.view` only, exclusive `sync()`); row-scoped to bound coupons via `/ayc/coupon-sales`. |
+| `SMC` | `sales_manager_coupon` | Sales Manager (Coupon) | `1` / `1` | `true` | Protected strict scoped role (`coupon.sales.view` only, exclusive `sync()`); row-scoped to bound coupons via `/efg27/coupon-sales`. |
 | `PU` | `product_upload` | Product Upload | `1` / `1` | `false` | Editable seeded role (`is_system = false`) holding `product.view` only for catalog verification without inventory access (omitted from legacy 14-role matrix). |
 
 ## 2. Matrix Conventions — `[CONFIRMED]`

@@ -253,8 +253,9 @@ class AdminPasswordManagementService
         cache()->put($cacheKey, true, 60);
 
         $frontendUrl = rtrim(config('app.frontend_url', config('app.url')), '/');
+        $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
         if ($target->isAdmin()) {
-            $resetUrl = "{$frontendUrl}/ayc/reset-password?token=" . urlencode($token) . "&email=" . urlencode($target->email);
+            $resetUrl = "{$frontendUrl}{$adminBasePath}/reset-password?token=" . urlencode($token) . "&email=" . urlencode($target->email);
         } else {
             $resetUrl = "{$frontendUrl}/reset-password?token=" . urlencode($token) . "&email=" . urlencode($target->email);
         }
@@ -310,8 +311,9 @@ class AdminPasswordManagementService
         $token = Password::broker('users')->createToken($admin);
 
         $frontendUrl = rtrim(config('app.frontend_url', config('app.url')), '/');
-        $setupUrl = "{$frontendUrl}/ayc/setup-account?token=" . urlencode($token) . "&email=" . urlencode($admin->email);
-        $adminPortalUrl = "{$frontendUrl}/ayc/login";
+        $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
+        $setupUrl = "{$frontendUrl}{$adminBasePath}/setup-account?token=" . urlencode($token) . "&email=" . urlencode($admin->email);
+        $adminPortalUrl = "{$frontendUrl}{$adminBasePath}/login";
         $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
 
         $assignedRoles = $admin->relationLoaded('rbacRoles')

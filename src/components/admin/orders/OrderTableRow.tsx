@@ -5,6 +5,7 @@ import OrderStatusBadge from "./OrderStatusBadge";
 import PaymentStatusBadge from "./PaymentStatusBadge";
 import { Eye, FileCheck } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminRoute } from "@/config/site-urls";
 
 export interface OrderTableRowProps {
   order: OrderRecord;
@@ -14,7 +15,7 @@ export interface OrderTableRowProps {
 
 export default function OrderTableRow({
   order,
-  detailBaseUrl = "/ayc/orders",
+  detailBaseUrl = adminRoute("/orders"),
   onReviewPaymentProof,
 }: OrderTableRowProps) {
   const { can } = useAdminAuth();

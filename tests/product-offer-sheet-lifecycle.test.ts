@@ -45,7 +45,7 @@ async function runTests() {
     assert.ok(rowFile.includes('id={`btn-offer-sheet-${product.id}`}'), "ProductTableRow must have identifiable offer sheet button");
     assert.ok(rowFile.includes("onViewOfferSheet(product)"), "ProductTableRow must call onViewOfferSheet with product");
 
-    const pageFile = fs.readFileSync(path.join(repoRoot, "src/app/ayc/products/page.tsx"), "utf-8");
+    const pageFile = fs.readFileSync(path.join(repoRoot, "src/app/efg27/products/page.tsx"), "utf-8");
     assert.ok(pageFile.includes("ProductOfferSheetModal"), "Products page must import ProductOfferSheetModal");
     assert.ok(pageFile.includes("offerSheetProduct"), "Products page must track offerSheetProduct state");
     assert.ok(pageFile.includes("onViewOfferSheet={handleViewOfferSheet}"), "Products page must wire onViewOfferSheet to handleViewOfferSheet");

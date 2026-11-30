@@ -2,7 +2,7 @@
 
 # AYAAN CLOTHING (AYC) — Authoritative Technical Documentation Hub
 
-AYAAN CLOTHING (AYC) is an international B2B wholesale garments export, custom manufacturing RFQ, and showroom POS platform powered by **Next.js 16.3.2 / React 19** (`/` & `/ayc`), **Laravel 13.x / PHP 8.4** (`/api/v1`), **PostgreSQL 16** (`64` tables), and **Redis 7**, running via an immutable single-pointer release directory (`/var/www/ayaan/current`) on Hostinger VPS `200.97.169.230` (`[CONFIRMED]`).
+AYAAN CLOTHING (AYC) is an international B2B wholesale garments export, custom manufacturing RFQ, and showroom POS platform powered by **Next.js 16.3.2 / React 19** (`/` & `/efg27`), **Laravel 13.x / PHP 8.4** (`/api/v1`), **PostgreSQL 16** (`64` tables), and **Redis 7**, running via an immutable single-pointer release directory (`/var/www/ayaan/current`) on Hostinger VPS `200.97.169.230` (`[CONFIRMED]`).
 
 ---
 

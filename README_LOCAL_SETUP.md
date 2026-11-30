@@ -65,7 +65,7 @@ npm run dev:fullstack
 | Application | URL | Default Login | Purpose |
 |:---|:---|:---|:---|
 | **Customer Storefront** | [http://localhost:3000](http://localhost:3000) | `customer@ayaan-local.test` / `CustomerLocal!12345` | Public storefront, product catalog, cart, RFQ negotiation, order tracking. |
-| **Admin Portal** | [http://localhost:3001/ayc](http://localhost:3001/ayc) | `admin@ayaan-local.test` / `AdminLocal!12345` | Dedicated back-office portal: Catalog, Products, Orders, RFQs, POS, Users, Settings. |
+| **Admin Portal** | [http://localhost:3001/efg27](http://localhost:3001/efg27) | `admin@ayaan-local.test` / `AdminLocal!12345` | Dedicated back-office portal: Catalog, Products, Orders, RFQs, POS, Users, Settings. |
 | **Backend REST API** | [http://127.0.0.1:8000/api/v1](http://127.0.0.1:8000/api/v1) | — | Core REST API backend. |
 | **API Health Probe** | [http://127.0.0.1:8000/api/v1/health](http://127.0.0.1:8000/api/v1/health) | — | Real-time database and service health check. |
 

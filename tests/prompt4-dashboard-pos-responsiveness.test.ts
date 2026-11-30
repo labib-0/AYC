@@ -16,7 +16,7 @@ const recentRfqsFile = fs.readFileSync(
   "utf8"
 );
 const dashboardPageFile = fs.readFileSync(
-  path.join(process.cwd(), "src/app/ayc/dashboard/page.tsx"),
+  path.join(process.cwd(), "src/app/efg27/dashboard/page.tsx"),
   "utf8"
 );
 const metricCardFile = fs.readFileSync(
@@ -24,7 +24,7 @@ const metricCardFile = fs.readFileSync(
   "utf8"
 );
 const posPageFile = fs.readFileSync(
-  path.join(process.cwd(), "src/app/ayc/pos/page.tsx"),
+  path.join(process.cwd(), "src/app/efg27/pos/page.tsx"),
   "utf8"
 );
 const adminHeaderFile = fs.readFileSync(

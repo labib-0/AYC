@@ -7,6 +7,7 @@ import {
   isMetaPixelAllowed,
   trackMetaPageView,
 } from "@/lib/analytics/meta-pixel";
+import { ADMIN_BASE_PATH, isAnyAdminRoutePath } from "@/config/site-urls";
 
 /**
  * MetaPixelHead — Injected into the document <head> on approved customer storefront routes.
@@ -27,7 +28,7 @@ export function MetaPixelHead() {
   }
 
   const baseScript = `
-    if ((window.location.hostname === 'ayaanclothing.com' || window.location.hostname === 'www.ayaanclothing.com' || window.__AYC_ALLOW_TEST_META_PIXEL__) && !window.location.pathname.startsWith('/ayc') && !window.location.pathname.startsWith('/admin')) {
+    if ((window.location.hostname === 'ayaanclothing.com' || window.location.hostname === 'www.ayaanclothing.com' || window.__AYC_ALLOW_TEST_META_PIXEL__) && !window.location.pathname.startsWith('${ADMIN_BASE_PATH}') && !window.location.pathname.startsWith('/ayc') && !window.location.pathname.startsWith('/admin')) {
       !function(f,b,e,v,n,t,s)
       {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
       n.callMethod.apply(n,arguments):n.queue.push(arguments)};
@@ -77,8 +78,8 @@ function MetaPixelTrackerInner() {
   useEffect(() => {
     if (!pathname) return;
 
-    // Defense-in-depth: Exclude admin routes
-    if (pathname.startsWith("/ayc") || pathname.startsWith("/admin")) {
+    // Defense-in-depth: Exclude admin routes (active and retired)
+    if (isAnyAdminRoutePath(pathname)) {
       return;
     }
 
@@ -115,7 +116,7 @@ function MetaPixelTrackerInner() {
  * Reusable client tracking component that captures client-side route transitions:
  * - Omits duplicate initial PageView on landing
  * - Dispatches single virtual PageView on client-side route changes
- * - Excludes admin routes (/ayc, /admin)
+ * - Excludes admin routes
  * - Safe against re-renders and hash navigation
  */
 export function MetaPixelTracker() {

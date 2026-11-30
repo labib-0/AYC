@@ -91,7 +91,7 @@ async function runAll() {
   });
 
   await it("Categories page passes handleRefresh and loading state to CategoryToolbar", () => {
-    const pagePath = path.resolve(process.cwd(), "src/app/ayc/categories/page.tsx");
+    const pagePath = path.resolve(process.cwd(), "src/app/efg27/categories/page.tsx");
     const content = fs.readFileSync(pagePath, "utf-8");
     assert.ok(content.includes("onRefresh={handleRefresh}"), "Should pass handleRefresh to CategoryToolbar");
     assert.ok(content.includes("isRefreshingRef.current"), "Should use isRefreshingRef concurrency guard");
@@ -163,7 +163,7 @@ async function runAll() {
   });
 
   await it("Brands page passes handleRefresh and loading state to BrandToolbar", () => {
-    const pagePath = path.resolve(process.cwd(), "src/app/ayc/brands/page.tsx");
+    const pagePath = path.resolve(process.cwd(), "src/app/efg27/brands/page.tsx");
     const content = fs.readFileSync(pagePath, "utf-8");
     assert.ok(content.includes("onRefresh={handleRefresh}"), "Should pass handleRefresh to BrandToolbar");
     assert.ok(content.includes("isRefreshingRef.current"), "Should use isRefreshingRef concurrency guard");
@@ -233,7 +233,7 @@ async function runAll() {
   });
 
   await it("Orders page connects Refresh button to handleRefresh with error catching and race-guards", () => {
-    const pagePath = path.resolve(process.cwd(), "src/app/ayc/orders/page.tsx");
+    const pagePath = path.resolve(process.cwd(), "src/app/efg27/orders/page.tsx");
     const content = fs.readFileSync(pagePath, "utf-8");
     assert.ok(content.includes("onRefresh={handleRefresh}"), "Should pass handleRefresh to OrderListHeader");
     assert.ok(content.includes("isRefreshingRef.current"), "Should use isRefreshingRef concurrency guard");

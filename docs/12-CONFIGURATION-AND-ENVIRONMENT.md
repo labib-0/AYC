@@ -25,7 +25,7 @@
 | `NEXT_PUBLIC_API_URL` | **Yes** | `http://127.0.0.1:8000/api/v1` (replaces loopback in prod to `https://ayaanclothing.com/api/v1`) | `https://ayaanclothing.com/api/v1` | **Build-time** (`next.config.ts` rewrites, client `ApiClient`). Rebuild required. | Set (`[CONFIRMED]`) |
 | `NEXT_PUBLIC_SITE_URL` | **Yes** | Fallback in `seo/config.ts` / `site-urls.ts` | `https://ayaanclothing.com` | **Build-time + SSR**. Canonical/SEO URLs. Rebuild required. | Set (`[CONFIRMED]`) |
 | `NEXT_PUBLIC_CUSTOMER_APP_URL` | **Yes** | Fallback from `NEXT_PUBLIC_SITE_URL` | `https://ayaanclothing.com` | **Build-time + SSR**. Storefront links. Rebuild required. | Set (`[CONFIRMED]`) |
-| `NEXT_PUBLIC_ADMIN_APP_URL` | **Yes** | `null` (`proxy.ts`) | `https://ayaanclothing.com/ayc` | **Build-time + Proxy (`src/proxy.ts`)**. Admin host detection & order-access routing. Rebuild + PM2 restart. | Set (`[CONFIRMED]`) |
+| `NEXT_PUBLIC_ADMIN_APP_URL` | **Yes** | `null` (`proxy.ts`) | `https://ayaanclothing.com/efg27` | **Build-time + Proxy (`src/proxy.ts`)**. Admin host detection & order-access routing. Rebuild + PM2 restart. | Set (`[CONFIRMED]`) |
 | `NEXT_PUBLIC_APP_URL` | No | Derived in `business-profile.ts` | `https://ayaanclothing.com` | **Build-time**. Business profile fallback (`[CONFIRMED]`). | Unset (`[CONFIRMED]`) |
 | `NEXT_PUBLIC_CANONICAL_URL` | No | Fallback to `NEXT_PUBLIC_SITE_URL` | `https://ayaanclothing.com` | **Build-time**. SEO canonical override (`src/lib/seo/config.ts`). | Unset (`[CONFIRMED]`) |
 | `NEXT_PUBLIC_APP_ENV` | No | Unset | `production` | **Build-time**. Disables loopback rewriting when `'testing'` (`src/services/api-client.ts:66`). | Unset (`[CONFIRMED]`) |

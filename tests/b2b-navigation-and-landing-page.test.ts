@@ -70,8 +70,8 @@ assert(
 );
 
 assert(
-  allSectionHrefs.includes("/ayc/homepage") || allSectionHrefs.includes("/admin/homepage"),
-  "Homepage links to '/ayc/homepage'"
+  allSectionHrefs.includes("/efg27/homepage"),
+  "Homepage links to '/efg27/homepage'"
 );
 
 // 3. Homepage Banner Model Conversion Verification

@@ -136,7 +136,7 @@ describe("RBAC Dashboard Authorization & Security Hardening Verification", () =>
 
     // Must have Back to Dashboard link
     assert.ok(
-      gateContent.includes('href="/ayc/dashboard"'),
+      gateContent.includes('href={adminRoute("/dashboard")}') || gateContent.includes('href="/efg27/dashboard"'),
       "AdminPageGate must provide 'Back to Dashboard' link"
     );
 
@@ -165,7 +165,7 @@ describe("RBAC Dashboard Authorization & Security Hardening Verification", () =>
   });
 
   test("4. MandatoryPasswordChangeModal is imported and rendered in AdminLayoutClient.tsx", () => {
-    const layoutPath = path.join(rootDir, "src/app/ayc/AdminLayoutClient.tsx");
+    const layoutPath = path.join(rootDir, "src/app/efg27/AdminLayoutClient.tsx");
     const content = fs.readFileSync(layoutPath, "utf-8");
 
     assert.ok(

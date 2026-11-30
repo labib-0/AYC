@@ -372,7 +372,7 @@ describe("Product Serial Number and Position-Based Sorting Test Suite", () => {
     assert.match(tableContent, /onSortProduct\?:\s*\(product:\s*B2BProductInput/);
 
     // 4. Products page renders ProductSortModal
-    const pagePath = path.resolve("src/app/ayc/products/page.tsx");
+    const pagePath = path.resolve("src/app/efg27/products/page.tsx");
     const pageContent = fs.readFileSync(pagePath, "utf8");
     assert.match(pageContent, /<ProductSortModal/);
     assert.match(pageContent, /moveProductToPosition/);

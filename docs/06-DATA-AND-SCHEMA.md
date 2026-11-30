@@ -452,7 +452,7 @@ All timestamps unless noted are `timestamp(0) without time zone` in `UTC`. `bigi
 - **Jobs**: `GenerateCommercialDocumentJob`, `GenerateProductOfferSheetJob` (`[30,90,180]` backoff, `180s` timeout), `SendOrderConfirmationEmailJob`, `SendOrderConfirmedEmailJob`, `SendPaymentProofReceivedEmailJob`, `SendPaymentProofRejectedEmailJob`. Five standalone Mailables and 9 Notifications also implement `ShouldQueue` (`default` queue).
 
 ### 5.3 Storage Path Conventions (`/var/www/ayaan/shared/storage/app/`)
-- `public/products/` (`1,774` files), `public/brands/` (`124`), `public/seo/`, `public/banners/` (`1`), `public/branding/` (`1`), `public/order-receipts/` (WebP Q85 + `originals/`), `public/receipts/` (PDF receipts) — served directly via Nginx `/storage/` and `/ayc/storage/`.
+- `public/products/` (`1,774` files), `public/brands/` (`124`), `public/seo/`, `public/banners/` (`1`), `public/branding/` (`1`), `public/order-receipts/` (WebP Q85 + `originals/`), `public/receipts/` (PDF receipts) — served directly via Nginx `/storage/` and `/efg27/storage/`.
 - `private/product_offer_sheets/{productId}/OFFER_SHEET_{fingerprint}.pdf` — canonical offer sheets (`local` disk).
 - `private/documents_cache/order_{orderId}/{DOC_TYPE}_{fingerprint}.pdf` & `documents_cache/bulk_offer_sheets/bulk_{sha256}.pdf` — commercial PDFs (`local` disk).
 - `private/rfq-attachments/{userId}/...` & `private/refund-proofs/{orderId}/...` — private attachments streamed only after controller ownership/RBAC checks (`local` disk; `/storage/rfq/` blocked HTTP `404` at Nginx).

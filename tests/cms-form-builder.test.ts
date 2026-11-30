@@ -94,7 +94,7 @@ const adminControllerSrc = fs.readFileSync(adminControllerPath, "utf-8");
 const routesPath = path.resolve(__dirname, "../backend/routes/api.php");
 const routesSrc = fs.readFileSync(routesPath, "utf-8");
 
-const adminInboxPath = path.resolve(__dirname, "../src/app/ayc/form-submissions/page.tsx");
+const adminInboxPath = path.resolve(__dirname, "../src/app/efg27/form-submissions/page.tsx");
 const adminInboxSrc = fs.readFileSync(adminInboxPath, "utf-8");
 
 const adminSidebarPath = path.resolve(__dirname, "../src/components/admin/layout/AdminSidebar.tsx");
@@ -317,7 +317,10 @@ test("35. Unauthorized visitors cannot access admin submissions endpoints", () =
 
 test("36. Authorized admins can list responses with form, submitter, and status", () => {
   expect(adminSidebarSrc).toContain("Form Responses");
-  expect(adminSidebarSrc).toContain("/ayc/form-submissions");
+  expect(
+    adminSidebarSrc.includes('adminRoute("/form-submissions")') ||
+      adminSidebarSrc.includes("/efg27/form-submissions")
+  ).toBe(true);
   expect(adminControllerSrc).toContain("public function index(Request $request): JsonResponse");
   expect(adminInboxSrc).toContain("table");
   expect(adminInboxSrc).toContain("Submitted");

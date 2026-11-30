@@ -134,7 +134,7 @@ async function runCouponTests() {
 
   // 7. Tab-Switching and Unconditional Modal Mounting
   console.log("\n▶ Test Group 7: Tab-Switching & Modal Mount Architecture");
-  const pagePath = path.join(process.cwd(), "src", "app", "ayc", "coupons", "page.tsx");
+  const pagePath = path.join(process.cwd(), "src", "app", "efg27", "coupons", "page.tsx");
   const pageContent = fs.readFileSync(pagePath, "utf-8");
 
   // handleOpenAdd switches tab, clears editingCoupon, opens modal

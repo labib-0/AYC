@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CustomerDetail } from "@/services/admin";
 import { ArrowLeft, RefreshCw, Trash2, User, KeyRound } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminRoute } from "@/config/site-urls";
 
 export interface CustomerDetailHeaderProps {
   customer: CustomerDetail;
@@ -15,7 +16,7 @@ export interface CustomerDetailHeaderProps {
 
 export default function CustomerDetailHeader({
   customer,
-  backHref = "/ayc/customers",
+  backHref = adminRoute("/customers"),
   onRefresh,
   onDeleteCustomer,
   onManagePassword,

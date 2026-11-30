@@ -37,12 +37,12 @@ describe("Customer & Admin Password Recovery Frontend Interface", () => {
   });
 
   it("verifies admin login page provides a visible Forgot Password link", () => {
-    const adminLoginPath = path.resolve(process.cwd(), "src/app/ayc/page.tsx");
+    const adminLoginPath = path.resolve(process.cwd(), "src/app/efg27/page.tsx");
     const content = fs.readFileSync(adminLoginPath, "utf8");
 
     assert.ok(
-      content.includes('href="/ayc/forgot-password"'),
-      "Admin login page must have link pointing to /ayc/forgot-password"
+      content.includes('adminRoute("/forgot-password")') || content.includes('href="/efg27/forgot-password"'),
+      "Admin login page must have link pointing to forgot-password"
     );
     assert.ok(
       content.includes("Forgot Password?"),
@@ -78,26 +78,32 @@ describe("Customer & Admin Password Recovery Frontend Interface", () => {
     assert.ok(content.includes("Suspense"), "Must wrap form in Suspense boundary for useSearchParams");
   });
 
-  it("verifies admin forgot password page (/ayc/forgot-password) structure and handlers", () => {
-    const adminForgotPath = path.resolve(process.cwd(), "src/app/ayc/forgot-password/page.tsx");
-    assert.ok(fs.existsSync(adminForgotPath), "Admin /ayc/forgot-password page must exist");
+  it("verifies admin forgot password page (/efg27/forgot-password) structure and handlers", () => {
+    const adminForgotPath = path.resolve(process.cwd(), "src/app/efg27/forgot-password/page.tsx");
+    assert.ok(fs.existsSync(adminForgotPath), "Admin /efg27/forgot-password page must exist");
     const content = fs.readFileSync(adminForgotPath, "utf8");
 
     assert.ok(content.includes("authService.adminForgotPassword"), "Must invoke authService.adminForgotPassword");
     assert.ok(content.includes("HoneypotField"), "Must include HoneypotField protection");
-    assert.ok(content.includes('href="/ayc"'), "Must provide link back to admin portal");
+    assert.ok(
+      content.includes("ADMIN_BASE_PATH") || content.includes('href="/efg27"'),
+      "Must provide link back to admin portal"
+    );
     assert.ok(content.includes("Recovery Link Dispatched"), "Must have success state after submission");
   });
 
-  it("verifies admin reset password page (/ayc/reset-password) calls admin reset endpoint", () => {
-    const adminResetPath = path.resolve(process.cwd(), "src/app/ayc/reset-password/page.tsx");
-    assert.ok(fs.existsSync(adminResetPath), "Admin /ayc/reset-password page must exist");
+  it("verifies admin reset password page (/efg27/reset-password) calls admin reset endpoint", () => {
+    const adminResetPath = path.resolve(process.cwd(), "src/app/efg27/reset-password/page.tsx");
+    assert.ok(fs.existsSync(adminResetPath), "Admin /efg27/reset-password page must exist");
     const content = fs.readFileSync(adminResetPath, "utf8");
 
     assert.ok(content.includes("authService.adminResetPassword"), "Must invoke authService.adminResetPassword");
     assert.ok(content.includes("password.length < 8"), "Must enforce minimum 8 characters");
     assert.ok(content.includes("password !== confirmPassword"), "Must enforce password match confirmation");
-    assert.ok(content.includes('href="/ayc"'), "Must provide link back to /ayc");
+    assert.ok(
+      content.includes("ADMIN_BASE_PATH") || content.includes('href="/efg27"'),
+      "Must provide link back to admin portal"
+    );
   });
 
   it("verifies authService provides dedicated isolated customer and admin recovery methods", () => {

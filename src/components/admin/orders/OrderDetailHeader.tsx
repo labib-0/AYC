@@ -22,6 +22,7 @@ import {
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import OrderDeliveryConfirmModal from "./OrderDeliveryConfirmModal";
 import OrderPosHandoverModal from "./OrderPosHandoverModal";
+import { adminRoute } from "@/config/site-urls";
 
 export interface OrderDetailHeaderProps {
   order: OrderRecord;
@@ -40,7 +41,7 @@ export interface OrderDetailHeaderProps {
 
 export default function OrderDetailHeader({
   order,
-  backHref = "/ayc/orders",
+  backHref = adminRoute("/orders"),
   onRefresh,
   isLoading = false,
   onOpenPaymentReview,
@@ -333,7 +334,7 @@ export default function OrderDetailHeader({
                   </div>
 
                   <Link
-                    href={`/ayc/documents/OFFER_SHEET/order_${order.id}`}
+                    href={adminRoute(`/documents/OFFER_SHEET/order_${order.id}`)}
                     onClick={() => setDocDropdownOpen(false)}
                     className="flex items-center justify-between px-3 py-2 text-xs hover:bg-secondary transition-colors"
                     id="doc-item-offer-sheet"
@@ -346,7 +347,7 @@ export default function OrderDetailHeader({
                   </Link>
 
                   <Link
-                    href={`/ayc/documents/PROFORMA_INVOICE/order_${order.id}`}
+                    href={adminRoute(`/documents/PROFORMA_INVOICE/order_${order.id}`)}
                     onClick={() => setDocDropdownOpen(false)}
                     className="flex items-center justify-between px-3 py-2 text-xs hover:bg-secondary transition-colors"
                     id="doc-item-pi"
@@ -359,7 +360,7 @@ export default function OrderDetailHeader({
                   </Link>
 
                   <Link
-                    href={`/ayc/documents/COMMERCIAL_INVOICE/order_${order.id}`}
+                    href={adminRoute(`/documents/COMMERCIAL_INVOICE/order_${order.id}`)}
                     onClick={() => setDocDropdownOpen(false)}
                     className="flex items-center justify-between px-3 py-2 text-xs hover:bg-secondary transition-colors"
                     id="doc-item-commercial-invoice"

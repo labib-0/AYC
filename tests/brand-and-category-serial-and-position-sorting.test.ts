@@ -468,12 +468,12 @@ describe("Brand & Category Serial Numbers and Advanced Manual Sorting Test Suite
     assert.match(catTableContent, /Serial No\./);
 
     // 6. Admin pages render sort modals and pass sort handlers
-    const brandsPagePath = path.resolve("src/app/ayc/brands/page.tsx");
+    const brandsPagePath = path.resolve("src/app/efg27/brands/page.tsx");
     const brandsPageContent = fs.readFileSync(brandsPagePath, "utf8");
     assert.match(brandsPageContent, /<BrandSortModal/);
     assert.match(brandsPageContent, /moveBrandToPosition/);
 
-    const categoriesPagePath = path.resolve("src/app/ayc/categories/page.tsx");
+    const categoriesPagePath = path.resolve("src/app/efg27/categories/page.tsx");
     const categoriesPageContent = fs.readFileSync(categoriesPagePath, "utf8");
     assert.match(categoriesPageContent, /<CategorySortModal/);
     assert.match(categoriesPageContent, /moveCategoryToPosition/);

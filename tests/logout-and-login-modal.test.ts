@@ -10,9 +10,10 @@ describe("LOGOUT FLOW, LOGIN MODAL DISMISSAL & REDIRECT LOOP PREVENTION SUITE", 
 
     if (rawTarget) {
       const safe = sanitizeRedirectUrl(rawTarget, "/", false);
-      // Protected routes (dashboard, ayc, admin, login, signup) MUST NOT be targeted when closing unauthenticated login
+      // Protected routes (dashboard, efg27, ayc, admin, login, signup) MUST NOT be targeted when closing unauthenticated login
       if (
         !safe.startsWith("/dashboard") &&
+        !safe.startsWith("/efg27") &&
         !safe.startsWith("/ayc") &&
         !safe.startsWith("/admin") &&
         safe !== "/login" &&
@@ -110,12 +111,15 @@ describe("LOGOUT FLOW, LOGIN MODAL DISMISSAL & REDIRECT LOOP PREVENTION SUITE", 
       assert.equal(jsInjection, "/");
     });
 
-    it("sanitizeRedirectUrl prevents customer redirect into admin portal /ayc or /admin", () => {
-      const adminTarget1 = sanitizeRedirectUrl("/ayc/products", "/dashboard", false);
-      assert.equal(adminTarget1, "/dashboard");
+    it("sanitizeRedirectUrl prevents customer redirect into admin portal /efg27, /ayc, or /admin", () => {
+      const activeAdminTarget = sanitizeRedirectUrl("/efg27/products", "/dashboard", false);
+      assert.equal(activeAdminTarget, "/dashboard");
 
-      const adminTarget2 = sanitizeRedirectUrl("/admin/settings", "/dashboard", false);
-      assert.equal(adminTarget2, "/dashboard");
+      const retiredAdminTarget1 = sanitizeRedirectUrl("/ayc/products", "/dashboard", false);
+      assert.equal(retiredAdminTarget1, "/dashboard");
+
+      const retiredAdminTarget2 = sanitizeRedirectUrl("/admin/settings", "/dashboard", false);
+      assert.equal(retiredAdminTarget2, "/dashboard");
     });
   });
 

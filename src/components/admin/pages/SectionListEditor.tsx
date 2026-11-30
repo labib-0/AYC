@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { adminRoute } from "@/config/site-urls";
 import {
   CmsSection,
   CmsSectionType,
@@ -452,7 +453,7 @@ export function SectionListEditor({ sections, onChange }: SectionListEditorProps
                     {/* View Responses (Form section only) */}
                     {section.type === "form" && section.data?.formKey && (
                       <a
-                        href={`/ayc/form-submissions?formKey=${encodeURIComponent(section.data.formKey)}`}
+                        href={adminRoute(`/form-submissions?formKey=${encodeURIComponent(section.data.formKey)}`)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200"

@@ -35,7 +35,7 @@ import BrandRow from "../src/components/admin/brands/BrandRow";
 import ProductTableRow from "../src/components/admin/products/ProductTableRow";
 import { TableReorderBanner } from "../src/components/admin/ordered-list/TableReorderBanner";
 import { AdminAuthContext } from "../src/lib/AdminAuthContext";
-import { isProductPinned } from "../src/app/ayc/products/page";
+import { isProductPinned } from "../src/app/efg27/products/page";
 import { B2BProductInput } from "../src/types/b2b";
 import { CategoryModel } from "../src/services/category.service";
 import { BrandModel } from "../src/services/brand.service";
@@ -218,12 +218,12 @@ describe("Part A: Category & Brand Reordering Visibility Rules", () => {
   });
 
   it("Categories & Brands: Static checks verify isReorderEligible conditions in page files", () => {
-    const catPage = fs.readFileSync(path.resolve(__dirname, "../src/app/ayc/categories/page.tsx"), "utf8");
+    const catPage = fs.readFileSync(path.resolve(__dirname, "../src/app/efg27/categories/page.tsx"), "utf8");
     assert.ok(catPage.includes("const isReorderEligible = !isFiltered && isAll && !loading && !error && categories.length > 0;"), "Categories checks 6-factor eligibility");
     assert.ok(catPage.includes("hideDisabledBanner={true}"), "Categories hides disabled amber banner");
     assert.ok(catPage.includes("showReorderControls={isReorderEligible}"), "Categories passes showReorderControls to table");
 
-    const brandPage = fs.readFileSync(path.resolve(__dirname, "../src/app/ayc/brands/page.tsx"), "utf8");
+    const brandPage = fs.readFileSync(path.resolve(__dirname, "../src/app/efg27/brands/page.tsx"), "utf8");
     assert.ok(brandPage.includes("const isReorderEligible = !isFiltered && isAll && !loading && !error && brands.length > 0;"), "Brands checks 6-factor eligibility");
     assert.ok(brandPage.includes("hideDisabledBanner={true}"), "Brands hides disabled amber banner");
     assert.ok(brandPage.includes("showReorderControls={isReorderEligible}"), "Brands passes showReorderControls to table");

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { adminRoute, isAdminRoutePath } from "@/config/site-urls";
 import {
   MoreHorizontal,
   Edit,
@@ -306,10 +307,10 @@ export default function ProductTableRow({
     (product as any).featured
   ) && !isFeaturedExpired;
 
-  const isUnderAdminPath = Boolean(pathname?.startsWith("/ayc") || pathname?.startsWith("/admin"));
+  const isUnderAdminPath = isAdminRoutePath(pathname);
   const baseEditHref = product.id === "draft_local_new"
-    ? (isUnderAdminPath ? "/ayc/products/new?resume=true" : "/products/new?resume=true")
-    : (isUnderAdminPath ? `/ayc/products/${product.id}/edit` : `/products/${product.id}/edit`);
+    ? (isUnderAdminPath ? adminRoute("/products/new?resume=true") : "/products/new?resume=true")
+    : (isUnderAdminPath ? adminRoute(`/products/${product.id}/edit`) : `/products/${product.id}/edit`);
   const editHref =
     product.id !== "draft_local_new" && editReturnUrl
       ? `${baseEditHref}?returnTo=${encodeURIComponent(editReturnUrl)}`

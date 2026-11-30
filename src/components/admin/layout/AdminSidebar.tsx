@@ -33,6 +33,7 @@ import {
 
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { ADMIN_PERMISSIONS } from "@/lib/permissions";
+import { ADMIN_BASE_PATH, adminRoute } from "@/config/site-urls";
 
 export interface NavItem {
   label: string;
@@ -57,7 +58,7 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Dashboard",
-        href: "/ayc/dashboard",
+        href: adminRoute("/dashboard"),
         icon: LayoutDashboard,
         exact: true,
         permission: ADMIN_PERMISSIONS.ANALYTICS_DASHBOARD_VIEW,
@@ -70,28 +71,28 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Products",
-        href: "/ayc/products",
+        href: adminRoute("/products"),
         icon: Package,
         permission: ADMIN_PERMISSIONS.PRODUCT_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.PRODUCT_VIEW],
       },
       {
         label: "Inventory",
-        href: "/ayc/inventory",
+        href: adminRoute("/inventory"),
         icon: Boxes,
         permission: ADMIN_PERMISSIONS.INVENTORY_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.INVENTORY_VIEW],
       },
       {
         label: "Categories",
-        href: "/ayc/categories",
+        href: adminRoute("/categories"),
         icon: Layers,
         permission: ADMIN_PERMISSIONS.CATEGORY_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.CATEGORY_VIEW],
       },
       {
         label: "Brands",
-        href: "/ayc/brands",
+        href: adminRoute("/brands"),
         icon: Tag,
         permission: ADMIN_PERMISSIONS.BRAND_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.BRAND_VIEW],
@@ -103,28 +104,28 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Orders",
-        href: "/ayc/orders",
+        href: adminRoute("/orders"),
         icon: ShoppingBag,
         permission: ADMIN_PERMISSIONS.ORDER_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.ORDER_VIEW],
       },
       {
         label: "RFQs",
-        href: "/ayc/rfq",
+        href: adminRoute("/rfq"),
         icon: FileText,
         permission: ADMIN_PERMISSIONS.RFQ_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.RFQ_VIEW],
       },
       {
         label: "POS",
-        href: "/ayc/pos",
+        href: adminRoute("/pos"),
         icon: Store,
         permission: ADMIN_PERMISSIONS.POS_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.POS_VIEW],
       },
       {
         label: "Customers",
-        href: "/ayc/customers",
+        href: adminRoute("/customers"),
         icon: Users,
         permission: ADMIN_PERMISSIONS.CUSTOMER_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.CUSTOMER_VIEW],
@@ -136,21 +137,21 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Marketing & SEO",
-        href: "/ayc/marketing",
+        href: adminRoute("/marketing"),
         icon: Megaphone,
         permission: ADMIN_PERMISSIONS.MARKETING_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.MARKETING_VIEW],
       },
       {
         label: "Coupons",
-        href: "/ayc/coupons",
+        href: adminRoute("/coupons"),
         icon: Percent,
         permission: ADMIN_PERMISSIONS.COUPON_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.COUPON_VIEW],
       },
       {
         label: "Coupon Sales",
-        href: "/ayc/coupon-sales",
+        href: adminRoute("/coupon-sales"),
         icon: TrendingUp,
         permission: ADMIN_PERMISSIONS.COUPON_SALES_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.COUPON_SALES_VIEW],
@@ -163,21 +164,21 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Homepage",
-        href: "/ayc/homepage",
+        href: adminRoute("/homepage"),
         icon: PanelTop,
         permission: ADMIN_PERMISSIONS.HOMEPAGE_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.HOMEPAGE_VIEW],
       },
       {
         label: "Pages (CMS)",
-        href: "/ayc/pages",
+        href: adminRoute("/pages"),
         icon: LayoutTemplate,
         permission: ADMIN_PERMISSIONS.PAGE_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.PAGE_VIEW],
       },
       {
         label: "Form Responses",
-        href: "/ayc/form-submissions",
+        href: adminRoute("/form-submissions"),
         icon: Inbox,
         permission: ADMIN_PERMISSIONS.PAGE_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.PAGE_VIEW],
@@ -189,14 +190,14 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Commercial Documents",
-        href: "/ayc/documents",
+        href: adminRoute("/documents"),
         icon: Files,
         permission: ADMIN_PERMISSIONS.DOCUMENT_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.DOCUMENT_VIEW],
       },
       {
         label: "Document Management",
-        href: "/ayc/document-management",
+        href: adminRoute("/document-management"),
         icon: FileCog,
         permission: ADMIN_PERMISSIONS.DOCUMENT_MANAGE,
         requiredPermissions: [ADMIN_PERMISSIONS.DOCUMENT_MANAGE],
@@ -208,23 +209,23 @@ export const ADMIN_NAV_SECTIONS: NavSection[] = [
     items: [
       {
         label: "Administrators",
-        href: "/ayc/administrators",
+        href: adminRoute("/administrators"),
         icon: ShieldCheck,
         permission: ADMIN_PERMISSIONS.ADMIN_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.ADMIN_VIEW],
       },
       {
         label: "Roles & Permissions",
-        href: "/ayc/roles",
+        href: adminRoute("/roles"),
         icon: KeyRound,
         permission: ADMIN_PERMISSIONS.ROLE_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.ROLE_VIEW],
         fallbackPermission: ADMIN_PERMISSIONS.PERMISSION_VIEW,
-        fallbackHref: "/ayc/permissions",
+        fallbackHref: adminRoute("/permissions"),
       },
       {
         label: "Settings & Config",
-        href: "/ayc/settings",
+        href: adminRoute("/settings"),
         icon: Settings,
         permission: ADMIN_PERMISSIONS.SETTINGS_VIEW,
         requiredPermissions: [ADMIN_PERMISSIONS.SETTINGS_VIEW],
@@ -261,7 +262,7 @@ export default function AdminSidebar({
       items: [
         {
           label: "Coupon Sales",
-          href: "/ayc/coupon-sales",
+          href: adminRoute("/coupon-sales"),
           icon: TrendingUp,
           permission: ADMIN_PERMISSIONS.COUPON_SALES_VIEW,
         },
@@ -278,7 +279,7 @@ export default function AdminSidebar({
           if (can(item.permission)) return true;
           if (item.fallbackPermission && can(item.fallbackPermission)) return true;
           if (
-            item.href === "/ayc/dashboard" &&
+            item.href === adminRoute("/dashboard") &&
             (can(ADMIN_PERMISSIONS.PRODUCT_VIEW) ||
               can(ADMIN_PERMISSIONS.ORDER_VIEW) ||
               can(ADMIN_PERMISSIONS.CUSTOMER_VIEW) ||
@@ -387,35 +388,35 @@ export default function AdminSidebar({
                 let isActive = false;
                 if (itemTab) {
                   isActive = pathname === itemPath && currentTab === itemTab;
-                } else if (itemPath === "/ayc/settings" || itemPath === "/admin/settings") {
-                  isActive = (pathname === "/ayc/settings" || pathname === "/admin/settings") && (!currentTab || currentTab !== "users");
+                } else if (itemPath === adminRoute("/settings") || itemPath === "/admin/settings") {
+                  isActive = (pathname === adminRoute("/settings") || pathname === "/admin/settings") && (!currentTab || currentTab !== "users");
                 } else if (item.exact) {
-                  isActive = pathname === item.href || (item.href === "/ayc/dashboard" && pathname === "/ayc");
-                } else if (item.href === "/ayc/roles") {
+                  isActive = pathname === item.href || (item.href === adminRoute("/dashboard") && pathname === ADMIN_BASE_PATH);
+                } else if (item.href === adminRoute("/roles")) {
                   isActive =
-                    pathname.startsWith("/ayc/roles") ||
-                    pathname.startsWith("/ayc/permissions") ||
+                    pathname.startsWith(adminRoute("/roles")) ||
+                    pathname.startsWith(adminRoute("/permissions")) ||
                     pathname.startsWith("/admin/roles") ||
                     pathname.startsWith("/admin/permissions");
-                } else if (item.href === "/ayc/rfq") {
+                } else if (item.href === adminRoute("/rfq")) {
                   isActive =
-                    pathname.startsWith("/ayc/rfq") ||
-                    pathname.startsWith("/ayc/rfq-quotes") ||
-                    pathname.startsWith("/ayc/quotations") ||
+                    pathname.startsWith(adminRoute("/rfq")) ||
+                    pathname.startsWith(adminRoute("/rfq-quotes")) ||
+                    pathname.startsWith(adminRoute("/quotations")) ||
                     pathname.startsWith("/admin/rfq");
-                } else if (item.href === "/ayc/administrators") {
+                } else if (item.href === adminRoute("/administrators")) {
                   isActive =
-                    pathname.startsWith("/ayc/administrators") ||
-                    pathname.startsWith("/ayc/admins");
-                } else if (item.href === "/ayc/products") {
+                    pathname.startsWith(adminRoute("/administrators")) ||
+                    pathname.startsWith(adminRoute("/admins"));
+                } else if (item.href === adminRoute("/products")) {
                   isActive =
-                    (pathname === "/ayc/products" || pathname.startsWith("/ayc/products/")) &&
-                    !pathname.startsWith("/ayc/products/stock");
-                } else if (item.href === "/ayc/inventory") {
+                    (pathname === adminRoute("/products") || pathname.startsWith(adminRoute("/products/"))) &&
+                    !pathname.startsWith(adminRoute("/products/stock"));
+                } else if (item.href === adminRoute("/inventory")) {
                   isActive =
-                    pathname === "/ayc/inventory" ||
-                    pathname.startsWith("/ayc/inventory/") ||
-                    pathname.startsWith("/ayc/products/stock");
+                    pathname === adminRoute("/inventory") ||
+                    pathname.startsWith(adminRoute("/inventory/")) ||
+                    pathname.startsWith(adminRoute("/products/stock"));
                 } else {
                   isActive =
                     pathname === item.href ||
@@ -424,8 +425,8 @@ export default function AdminSidebar({
 
                 // If user doesn't have role.view but has permission.view, route directly to permissions
                 const effectiveHref =
-                  item.href === "/ayc/roles" && !isSuperAdmin && !can(ADMIN_PERMISSIONS.ROLE_VIEW) && can(ADMIN_PERMISSIONS.PERMISSION_VIEW)
-                    ? "/ayc/permissions"
+                  item.href === adminRoute("/roles") && !isSuperAdmin && !can(ADMIN_PERMISSIONS.ROLE_VIEW) && can(ADMIN_PERMISSIONS.PERMISSION_VIEW)
+                    ? adminRoute("/permissions")
                     : item.href;
 
                 return (

@@ -106,21 +106,25 @@ test("Host & Domain Gating: Strictly allows approved production hostnames only",
 });
 
 test("Administrative Route Exclusion: Never allows admin or internal portals", () => {
-  // Blocked: /ayc
+  // Blocked: /efg27
+  setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/efg27", pixelEnabled: "true" });
+  assert.strictEqual(isMetaPixelAllowed("/efg27"), false, "Must be blocked on /efg27");
+
+  // Blocked: /efg27/dashboard
+  setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/efg27/dashboard", pixelEnabled: "true" });
+  assert.strictEqual(isMetaPixelAllowed("/efg27/dashboard"), false, "Must be blocked on /efg27/dashboard");
+
+  // Blocked: /efg27/products
+  setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/efg27/products", pixelEnabled: "true" });
+  assert.strictEqual(isMetaPixelAllowed("/efg27/products"), false, "Must be blocked on /efg27/products");
+
+  // Blocked: /efg27/orders
+  setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/efg27/orders", pixelEnabled: "true" });
+  assert.strictEqual(isMetaPixelAllowed("/efg27/orders"), false, "Must be blocked on /efg27/orders");
+
+  // Blocked: retired /ayc
   setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/ayc", pixelEnabled: "true" });
-  assert.strictEqual(isMetaPixelAllowed("/ayc"), false, "Must be blocked on /ayc");
-
-  // Blocked: /ayc/dashboard
-  setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/ayc/dashboard", pixelEnabled: "true" });
-  assert.strictEqual(isMetaPixelAllowed("/ayc/dashboard"), false, "Must be blocked on /ayc/dashboard");
-
-  // Blocked: /ayc/products
-  setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/ayc/products", pixelEnabled: "true" });
-  assert.strictEqual(isMetaPixelAllowed("/ayc/products"), false, "Must be blocked on /ayc/products");
-
-  // Blocked: /ayc/orders
-  setupMockBrowser({ hostname: "ayaanclothing.com", pathname: "/ayc/orders", pixelEnabled: "true" });
-  assert.strictEqual(isMetaPixelAllowed("/ayc/orders"), false, "Must be blocked on /ayc/orders");
+  assert.strictEqual(isMetaPixelAllowed("/ayc"), false, "Must also stay blocked on retired /ayc");
 
   // Blocked: Port 3001 (Admin proxy)
   setupMockBrowser({ hostname: "ayaanclothing.com", port: "3001", pathname: "/", pixelEnabled: "true" });
@@ -355,7 +359,8 @@ test("MetaPixelHead Script Markup & Base Code Verification", async () => {
   assert.ok(scriptContent.includes("fbq('init', '754750877548700')"), "Script must initialize Pixel ID 754750877548700");
   assert.ok(scriptContent.includes("fbq('track', 'PageView')"), "Script must fire initial PageView");
   assert.ok(scriptContent.includes("window.location.hostname === 'ayaanclothing.com'"), "Script must guard hostname");
-  assert.ok(scriptContent.includes("!window.location.pathname.startsWith('/ayc')"), "Script must guard admin paths");
+  assert.ok(scriptContent.includes("!window.location.pathname.startsWith('/efg27')"), "Script must guard active /efg27 admin paths");
+  assert.ok(scriptContent.includes("!window.location.pathname.startsWith('/ayc')"), "Script must guard retired /ayc admin paths");
 
   assert.strictEqual(noscriptTag.type, "noscript");
   const imgTag = noscriptTag.props.children;

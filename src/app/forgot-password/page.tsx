@@ -9,6 +9,7 @@ import HoneypotField from "@/components/common/HoneypotField";
 import BrandName from "@/components/common/BrandName";
 import { Mail, ArrowRight, ArrowLeft, Loader2, AlertCircle, CheckCircle2, KeyRound, ShieldCheck, X } from "lucide-react";
 import { sanitizeRedirectUrl } from "@/lib/safe-redirect";
+import { isAnyAdminRoutePath } from "@/config/site-urls";
 
 export default function ForgotPasswordPage() {
   const router = useRouter();
@@ -51,8 +52,7 @@ export default function ForgotPasswordPage() {
         let safe = sanitizeRedirectUrl(rawTarget, "/", false);
         if (
           !safe.startsWith("/dashboard") &&
-          !safe.startsWith("/ayc") &&
-          !safe.startsWith("/admin") &&
+          !isAnyAdminRoutePath(safe) &&
           safe !== "/login" &&
           safe !== "/signup"
         ) {

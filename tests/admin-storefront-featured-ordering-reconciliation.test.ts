@@ -39,7 +39,7 @@ const featuredProductsComponentContent = fs.readFileSync(
   "utf-8"
 );
 const adminProductsPageContent = fs.readFileSync(
-  path.join(srcDir, "app/ayc/products/page.tsx"),
+  path.join(srcDir, "app/efg27/products/page.tsx"),
   "utf-8"
 );
 

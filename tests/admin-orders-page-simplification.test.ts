@@ -40,18 +40,19 @@ check(
   "Sidebar does NOT display 'Orders & Fulfillment'"
 );
 
-const ordersItem = commerceSection?.items.find((i) => i.href === "/ayc/orders");
-check(ordersItem?.label === "Orders", "Route /ayc/orders is mapped strictly to label 'Orders'");
+const ordersItem = commerceSection?.items.find((i) => i.href === "/efg27/orders");
+check(ordersItem?.label === "Orders", "Route /efg27/orders is mapped strictly to label 'Orders'");
 
 // Breadcrumbs inspection
 const breadcrumbsPath = path.join(rootDir, "src", "components", "admin", "layout", "AdminBreadcrumbs.tsx");
 const breadcrumbsContent = fs.readFileSync(breadcrumbsPath, "utf-8");
 check(
   breadcrumbsContent.includes('items.push({ label: "Orders", isCurrent: true });'),
-  "Breadcrumbs map /ayc/orders to 'Orders'"
+  "Breadcrumbs map /efg27/orders to 'Orders'"
 );
 check(
-  breadcrumbsContent.includes('items.push({ label: "Orders", href: "/ayc/orders" });'),
+  breadcrumbsContent.includes('items.push({ label: "Orders", href: adminRoute("/orders") });') ||
+    breadcrumbsContent.includes('items.push({ label: "Orders", href: "/efg27/orders" });'),
   "Breadcrumbs map order detail parent to 'Orders'"
 );
 check(
@@ -68,7 +69,7 @@ check(
 );
 
 // Page Gate inspection
-const pagePath = path.join(rootDir, "src", "app", "ayc", "orders", "page.tsx");
+const pagePath = path.join(rootDir, "src", "app", "efg27", "orders", "page.tsx");
 const pageContent = fs.readFileSync(pagePath, "utf-8");
 check(
   pageContent.includes('moduleName="Orders"'),
@@ -177,7 +178,10 @@ check(pageContent.includes("PaymentReviewModal"), "PaymentReviewModal preserved 
 check(pageContent.includes("OrderTable"), "OrderTable component mounted");
 check(pageContent.includes("OrderPagination"), "OrderPagination component mounted");
 check(pageContent.includes("handleConfirmPaymentProof"), "Payment approval workflow intact");
-check(pageContent.includes('detailBaseUrl="/ayc/orders"'), "Order detail route links intact");
+check(
+  pageContent.includes('detailBaseUrl={adminRoute("/orders")}') || pageContent.includes('detailBaseUrl="/efg27/orders"'),
+  "Order detail route links intact"
+);
 
 console.log("==================================================");
 console.log(`RESULTS: ${passedCount} PASSED, ${failedCount} FAILED`);

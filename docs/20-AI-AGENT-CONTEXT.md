@@ -8,8 +8,8 @@
 
 ## 1. 60-Second Mental Model
 
-- **Architecture:** **Next.js 16.3.2** (App Router, React 19, Tailwind v4) frontend (`src/`) talking over `/api/v1` and `/ayc/api/v1` to **Laravel 13.x** (PHP `8.4`, `backend/`), persisted in **PostgreSQL 16** (`ayaan_production`, `64` tables) and **Redis 7** (`DB 0` queues, `DB 1` cache) `[CONFIRMED]`.
-- **Dual Routing Surface:** Storefront serves `/`; Admin Portal serves `/ayc/*` via [`scripts/admin-proxy.js`](../scripts/admin-proxy.js) (`127.0.0.1:3001 -> :3000`, injecting `X-Admin-App: true`, `X-Is-Admin-Host: 1`). Legacy `/admin*` returns `404` (only `/admin/set-password` passes Nginx to Next.js redirect -> `/ayc/setup-account`) `[CONFIRMED]`.
+- **Architecture:** **Next.js 16.3.2** (App Router, React 19, Tailwind v4) frontend (`src/`) talking over `/api/v1` and `/efg27/api/v1` to **Laravel 13.x** (PHP `8.4`, `backend/`), persisted in **PostgreSQL 16** (`ayaan_production`, `64` tables) and **Redis 7** (`DB 0` queues, `DB 1` cache) `[CONFIRMED]`.
+- **Dual Routing Surface:** Storefront serves `/`; Admin Portal serves `/efg27/*` via [`scripts/admin-proxy.js`](../scripts/admin-proxy.js) (`127.0.0.1:3001 -> :3000`, injecting `X-Admin-App: true`, `X-Is-Admin-Host: 1`). Legacy `/ayc*` and `/admin*` return `404` (only `/admin/set-password` passes Nginx to Next.js internal rewrite -> `/efg27/setup-account`) `[CONFIRMED]`.
 - **Single-Pointer Production Release:** On `200.97.169.230` (`ayaan-vps`), `/var/www/ayaan/current -> releases/release_<ts>_<sha>` serves frontend and backend from the same commit SHA, with persistent media & env files symlinked to `/var/www/ayaan/shared/` `[CONFIRMED]`.
 
 ---
@@ -32,9 +32,9 @@
 | Area | Primary Files to Inspect |
 | :--- | :--- |
 | **Next.js Proxy / Geo-Gate / Admin Redirects** | `src/proxy.ts`, `next.config.ts`, `scripts/admin-proxy.js`, `src/services/api-client.ts` |
-| **Auth, Sessions & UI RBAC** | `src/lib/AuthContext.tsx`, `src/lib/AdminAuthContext.tsx`, `src/lib/permissions.ts`, `src/app/ayc/AdminLayoutClient.tsx`, `src/components/admin/layout/AdminSidebar.tsx`, `backend/app/Http/Controllers/Api/V1/{Auth,GoogleAuth,EmailVerification}Controller.php`, `backend/app/Services/Rbac/AdminAuthorizationService.php`, `backend/app/Services/Auth/AdminImpersonationService.php`, `backend/app/Models/Permission.php`, `backend/database/seeders/RbacPermissionCatalogSeeder.php` |
+| **Auth, Sessions & UI RBAC** | `src/lib/AuthContext.tsx`, `src/lib/AdminAuthContext.tsx`, `src/lib/permissions.ts`, `src/app/efg27/AdminLayoutClient.tsx`, `src/components/admin/layout/AdminSidebar.tsx`, `backend/app/Http/Controllers/Api/V1/{Auth,GoogleAuth,EmailVerification}Controller.php`, `backend/app/Services/Rbac/AdminAuthorizationService.php`, `backend/app/Services/Auth/AdminImpersonationService.php`, `backend/app/Models/Permission.php`, `backend/database/seeders/RbacPermissionCatalogSeeder.php` |
 | **Catalog, Sorting & Pricing** | `backend/app/Models/Product.php`, `backend/app/Http/Controllers/Api/V1/ProductController.php`, `backend/app/Services/Catalog/ProductCatalogOrderingService.php`, `backend/app/Services/Catalog/HomepageOrderingService.php`, `src/lib/product-pricing.ts`, `src/components/admin/products/form/{ProductForm,ProductPricingSection}.tsx` |
-| **Orders, POS & Single-Pool Inventory** | `backend/app/Services/Order/OrderCalculationService.php`, `backend/app/Services/Order/AdminPosSaleService.php`, `backend/app/Http/Controllers/Api/V1/OrderController.php`, `backend/app/Http/Controllers/Api/V1/Admin/{Order,Pos,Inventory}Controller.php`, `src/lib/pos-quantity.ts`, `src/app/ayc/pos/page.tsx` |
+| **Orders, POS & Single-Pool Inventory** | `backend/app/Services/Order/OrderCalculationService.php`, `backend/app/Services/Order/AdminPosSaleService.php`, `backend/app/Http/Controllers/Api/V1/OrderController.php`, `backend/app/Http/Controllers/Api/V1/Admin/{Order,Pos,Inventory}Controller.php`, `src/lib/pos-quantity.ts`, `src/app/efg27/pos/page.tsx` |
 | **Commercial PDFs & Tax** | `backend/app/Services/Documents/{ProductOfferSheet,OfferSheet,ProformaInvoice,CommercialInvoice,CommercialPdfArtifact,Invoice,PdfMerger,DocumentPdf,DocumentHelper}Service.php`, `backend/app/Services/Tax/TaxCalculationService.php`, `src/lib/offer-sheet.ts` |
 | **Deploy & CI Contracts** | `scripts/deploy-production.sh`, `scripts/verify-deployment-release-gate.mjs`, `scripts/verify-openapi-route-contract.mjs`, `.github/workflows/{verify-ci,deploy-production}.yml` |
 

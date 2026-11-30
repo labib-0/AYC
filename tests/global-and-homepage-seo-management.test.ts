@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const ROOT_DIR = process.cwd();
-const MARKETING_PAGE_PATH = path.join(ROOT_DIR, "src/app/ayc/marketing/page.tsx");
+const MARKETING_PAGE_PATH = path.join(ROOT_DIR, "src/app/efg27/marketing/page.tsx");
 const HOMEPAGE_SEO_TAB_PATH = path.join(ROOT_DIR, "src/components/admin/seo/HomepageSeoTab.tsx");
 const OG_UPLOADER_PATH = path.join(ROOT_DIR, "src/components/admin/seo/OgImageUploader.tsx");
 const SEO_PREVIEW_PATH = path.join(ROOT_DIR, "src/components/admin/seo/SeoPreviewCards.tsx");

@@ -318,7 +318,7 @@ class PasswordResetTest extends TestCase
 
         Mail::assertQueued(AdminInitiatedPasswordResetMail::class, function ($mail) use ($admin) {
             return $mail->hasTo($admin->email) &&
-                   str_contains($mail->resetUrl, '/ayc/reset-password?token=') &&
+                   str_contains($mail->resetUrl, '/efg27/reset-password?token=') &&
                    str_contains($mail->resetUrl, 'email=' . urlencode($admin->email));
         });
     }

@@ -6,7 +6,7 @@ import { generateProductJsonLd, generateOrganizationJsonLd, generateWebSiteJsonL
 import { siteSettingsService } from "../src/services/site-settings.service";
 import { productService } from "../src/services/product.service";
 import { B2BProductInput } from "../src/types/b2b";
-import { metadata as adminMetadata } from "../src/app/ayc/layout";
+import { metadata as adminMetadata } from "../src/app/efg27/layout";
 import { metadata as dashboardMetadata } from "../src/app/dashboard/layout";
 import { metadata as cartMetadata } from "../src/app/cart/layout";
 import { metadata as checkoutMetadata } from "../src/app/checkout/layout";
@@ -259,7 +259,7 @@ async function runTests() {
   assert(!hasQueryStrings, "Sitemap must strictly NOT contain parameterized query strings (e.g. ?audience= or ?category=)");
 
   // Verify NO admin or private routes exist in sitemap
-  const hasAdminRoutes = urls.some((u) => u.includes("/ayc") || u.includes("/admin") || u.includes("/dashboard"));
+  const hasAdminRoutes = urls.some((u) => u.includes("/efg27") || u.includes("/ayc") || u.includes("/admin") || u.includes("/dashboard"));
   assert(!hasAdminRoutes, "Sitemap must NOT contain admin or customer private routes");
 
   // Verify NO duplicate URLs exist
@@ -421,7 +421,7 @@ async function runTests() {
   console.log("7. Testing Noindex Directives on Admin & Private Shells...");
   assert(
     Boolean(adminMetadata?.robots && (adminMetadata.robots as any).index === false),
-    "Admin route /ayc must have server metadata robots: { index: false }"
+    "Admin route /efg27 must have server metadata robots: { index: false }"
   );
   assert(
     Boolean(dashboardMetadata?.robots && (dashboardMetadata.robots as any).index === false),

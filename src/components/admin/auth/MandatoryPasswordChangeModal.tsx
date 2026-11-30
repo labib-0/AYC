@@ -5,6 +5,7 @@ import { Lock, KeyRound, ShieldAlert, CheckCircle2, Loader2, LogOut } from "luci
 import { authService } from "@/services/auth.service";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { setFlashToast } from "@/lib/flash-toast";
+import { ADMIN_BASE_PATH } from "@/config/site-urls";
 
 interface MandatoryPasswordChangeModalProps {
   isOpen: boolean;
@@ -161,7 +162,7 @@ export function MandatoryPasswordChangeModal({
             type="button"
             onClick={async () => {
               await signOutAdmin();
-              window.location.href = "/ayc";
+              window.location.href = ADMIN_BASE_PATH;
             }}
             className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-red-600 transition-colors cursor-pointer"
           >

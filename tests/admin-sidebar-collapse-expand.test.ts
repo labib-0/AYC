@@ -7,7 +7,7 @@ import { ADMIN_NAV_SECTIONS } from "../src/components/admin/layout/AdminSidebar"
 describe("Admin Sidebar Collapse/Expand Architecture & Layout Verification", () => {
   const rootDir = process.cwd();
   const sidebarPath = path.join(rootDir, "src/components/admin/layout/AdminSidebar.tsx");
-  const layoutPath = path.join(rootDir, "src/app/ayc/AdminLayoutClient.tsx");
+  const layoutPath = path.join(rootDir, "src/app/efg27/AdminLayoutClient.tsx");
   const headerPath = path.join(rootDir, "src/components/admin/layout/AdminHeader.tsx");
 
   const sidebarSource = fs.readFileSync(sidebarPath, "utf-8");

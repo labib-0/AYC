@@ -10,9 +10,9 @@ AYAAN CLOTHING runs a single database [`users`](06-DATA-AND-SCHEMA.md#41-identit
 2. **OAuth isolation:** `GoogleAuthController` (`backend/app/Http/Controllers/Api/V1/GoogleAuthController.php:111,144,296`) rejects any `isAdmin()` or non-`customer` account during both Google OAuth callback resolution and ephemeral ticket exchange `[CONFIRMED]`.
 3. **Frontend context & token isolation:**
    - Customer routes use `AuthContext` (`src/lib/AuthContext.tsx:46-50`), which explicitly nulls non-`customer` sessions, storing bearer credentials in `localStorage["ayaan_auth_token"]` (`src/services/api-client.ts:54,185-198`) `[CONFIRMED]`.
-   - Admin routes (`/ayc/*`, port `3001`, or `admin.*` subdomains detected by `ApiClient::isAdminContext()`, `src/services/api-client.ts:143-183`) use `AdminAuthContext` (`src/lib/AdminAuthContext.tsx`) and read/write **only** `localStorage["ayaan_admin_token"]` + cached profile JSON in `localStorage["ayaan_admin_session"]` (`src/services/admin/admin-auth.service.ts:7-10`) `[CONFIRMED]`.
+   - Admin routes (`/efg27/*`, port `3001`, or `admin.*` subdomains detected by `ApiClient::isAdminContext()`, `src/services/api-client.ts:143-183`) use `AdminAuthContext` (`src/lib/AdminAuthContext.tsx`) and read/write **only** `localStorage["ayaan_admin_token"]` + cached profile JSON in `localStorage["ayaan_admin_session"]` (`src/services/admin/admin-auth.service.ts:7-10`) `[CONFIRMED]`.
    - Mock tokens (`mock_token_*`, `admin_token_usr_*`) are stripped by `ApiClient::getToken()` whenever `localStorage["ayaan_frontend_only_mode"] !== "true"` (`src/services/api-client.ts:167-173`) `[CONFIRMED]`.
-4. **URL & proxy boundary:** Legacy `/admin` and `/admin/*` paths (except `/admin/set-password` and `/admin/setup-account` which redirect to `/ayc/setup-account`) are rewritten to `/_not-found` with HTTP `404` in [`src/proxy.ts:70-80`](../src/proxy.ts#L70-L80) `[CONFIRMED]`.
+4. **URL & proxy boundary:** Retired `/ayc` and `/admin` namespaces (except `/admin/set-password` and `/admin/setup-account`, which internally rewrite via `NextResponse.rewrite` to `/efg27/setup-account` without issuing a redirect) are rewritten to `/_not-found` with HTTP `404` in [`src/proxy.ts`](../src/proxy.ts) `[CONFIRMED]`. Admin responses include `X-Robots-Tag: noindex, nofollow, noarchive`.
 
 ---
 
@@ -21,7 +21,7 @@ AYAAN CLOTHING runs a single database [`users`](06-DATA-AND-SCHEMA.md#41-identit
 ### 2.1 Token & Cookie Transport (`Sanctum`, Sessions, CSRF) — `Implemented`
 
 - **Primary API authentication:** Laravel Sanctum `PersonalAccessToken` bearer tokens (`Authorization: Bearer <token>`) stored in browser `localStorage` on the frontend (`src/services/api-client.ts:159-194`, [07-API-AND-INTEGRATIONS.md](07-API-AND-INTEGRATIONS.md)) `[CONFIRMED]`.
-- **CSRF exemption:** `backend/bootstrap/app.php:46-49` configures `$middleware->validateCsrfTokens(except: ['api/*', 'ayc/api/*'])` because API calls rely on bearer headers rather than cookie sessions `[CONFIRMED]`.
+- **CSRF exemption:** `backend/bootstrap/app.php:46-49` configures `$middleware->validateCsrfTokens(except: ['api/*', 'efg27/api/*'])` because API calls rely on bearer headers rather than cookie sessions `[CONFIRMED]`.
 - **Stateful session & CORS configuration:**
   - `backend/config/session.php`: defaults to `SESSION_DRIVER` (live VPS: `database`), `SESSION_LIFETIME` (live VPS: `120` min), `SESSION_SECURE_COOKIE` (`env('APP_ENV') === 'production'`), `SESSION_HTTP_ONLY` (`true`), SameSite `lax` (`[CONFIRMED]` by file read & VPS env-key audit).
   - `backend/config/sanctum.php`: `stateful` domains read `SANCTUM_STATEFUL_DOMAINS`, defaulting to `localhost`, `localhost:3000`, `localhost:3001`, `127.0.0.1`, `127.0.0.1:3000`, `127.0.0.1:3001`, `127.0.0.1:8000`, `::1`, plus `Sanctum::currentApplicationUrlWithPort()` `[CONFIRMED]`.
@@ -93,7 +93,7 @@ sequenceDiagram
 | Middleware alias `super_admin` | `EnsureSuperAdmin` | Throws `AuthorizationException` (`403`) unless `$user->isSuperAdmin()`. | [`EnsureSuperAdmin.php`](../backend/app/Http/Middleware/EnsureSuperAdmin.php) `[CONFIRMED]` |
 | Middleware alias `permission` | `RequirePermission` | Requires `$user->isAdmin()` + `$user->isActiveAdmin()`. Evaluates comma-separated variadic arguments as **AND**, pipe-separated tokens within an argument (`a\|b`) as **OR** via `AdminAuthorizationService::can()`. | [`RequirePermission.php`](../backend/app/Http/Middleware/RequirePermission.php) `[CONFIRMED]` |
 | Central service | `AdminAuthorizationService` | Super Admin -> `true` unconditionally. Otherwise checks Redis cache `rbac:user_perms:{user_id}` (`TTL = 1800s`), combining active assigned `roles` (`roles.is_active = true`) + direct `admin_permissions` pivot rows, recursively expanding `permission_dependencies` (`requires`) with cycle guard. | [`AdminAuthorizationService.php:30-200`](../backend/app/Services/Rbac/AdminAuthorizationService.php#L30-L200) `[CONFIRMED]` |
-| UI sidebar & page gates | `AdminSidebar`, `AdminPageGate`, `PermissionGate` | Consume `AdminAuthContext` (`can`, `canAny`, `canAll`, `isSuperAdmin`, `isSalesManagerOnly`). `sales_manager_coupon`-only users are locked to `/ayc/coupon-sales` by `AdminLayoutClient.tsx:80-85,141-153`. | [`AdminLayoutClient.tsx`](../src/app/ayc/AdminLayoutClient.tsx) `[CONFIRMED]` |
+| UI sidebar & page gates | `AdminSidebar`, `AdminPageGate`, `PermissionGate` | Consume `AdminAuthContext` (`can`, `canAny`, `canAll`, `isSuperAdmin`, `isSalesManagerOnly`). `sales_manager_coupon`-only users are locked to `/efg27/coupon-sales` by `AdminLayoutClient.tsx:80-85,141-153`. | [`AdminLayoutClient.tsx`](../src/app/efg27/AdminLayoutClient.tsx) `[CONFIRMED]` |
 
 - **Minor behavioral nuance (`[CONFIRMED]`):** `AdminAuthorizationService::can()` (L57) rejects `pending_activation` admins, whereas `AdminAuthorizationService::getEffectivePermissions()` (L102) permits returning effective permission slugs for `status === 'pending_activation'` admins (presumably for `/admin/rbac/me` or audit inspection before activation).
 - **Super Admin provisioning (`[CONFIRMED]`):** `RbacPermissionCatalogSeeder::promoteSuperAdmin()` only auto-promotes when zero Super Admins exist (dev safeguard); in production, Super Admin elevation uses Artisan CLI `php artisan rbac:promote-super-admin {email}` (`backend/database/seeders/RbacPermissionCatalogSeeder.php:390-400`).
@@ -168,7 +168,7 @@ The authoritative **158 catalog permissions and dependency chains** defined by `
 
 ```mermaid
 flowchart TD
-    Req["Incoming Request at Next.js src/proxy.ts"] --> AdminCheck{"/ayc*, port 3001,\nor admin.* host?"}
+    Req["Incoming Request at Next.js src/proxy.ts"] --> AdminCheck{"/efg27*, port 3001,\nor admin.* host?"}
     AdminCheck -- "Yes" --> InjectAdmin["Inject x-is-admin-host, x-admin-app\nPass through (never geo-blocked)"]
     AdminCheck -- "No" --> StaticCheck{"/api, /storage, /_next,\nor static asset?"}
     StaticCheck -- "Yes" --> PassStatic["Pass through"]

@@ -9,6 +9,7 @@ import { Lock, Mail, Eye, EyeOff, AlertCircle, ArrowRight, X } from "lucide-reac
 import BrandName from "@/components/common/BrandName";
 import { sanitizeRedirectUrl } from "@/lib/safe-redirect";
 import { setFlashToast } from "@/lib/flash-toast";
+import { isAnyAdminRoutePath } from "@/config/site-urls";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -102,12 +103,11 @@ export default function LoginPage() {
       const rawTarget = params.get("returnUrl") || params.get("redirect");
       if (rawTarget) {
         let safe = sanitizeRedirectUrl(rawTarget, "/", false);
-        // Do NOT redirect unauthenticated users back to protected routes (like /dashboard, /ayc, /admin, /login, /signup)
+        // Do NOT redirect unauthenticated users back to protected routes (like /dashboard, admin routes, /login, /signup)
         // because that will trigger the auth guard and bounce straight back to /login!
         if (
           !safe.startsWith("/dashboard") &&
-          !safe.startsWith("/ayc") &&
-          !safe.startsWith("/admin") &&
+          !isAnyAdminRoutePath(safe) &&
           safe !== "/login" &&
           safe !== "/signup"
         ) {
@@ -165,7 +165,7 @@ export default function LoginPage() {
       sessionStorage.removeItem("ayaan_session_expired_message");
     }
     let target = getRedirectUrl();
-    if (target === "/ayc" || target.startsWith("/ayc") || target === "/admin" || target.startsWith("/admin")) {
+    if (isAnyAdminRoutePath(target)) {
       target = "/dashboard";
     }
     const apiBase = apiClient.getBaseUrl();

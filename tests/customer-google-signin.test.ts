@@ -54,8 +54,8 @@ function runVerification() {
     "Customer LoginPage reads error query parameters from OAuth returns"
   );
 
-  // 2. Admin LoginPage Inspection (CRITICAL REQUIREMENT - Admin migrated to /ayc)
-  const adminLoginPath = path.resolve(__dirname, "../src/app/ayc/page.tsx");
+  // 2. Admin LoginPage Inspection (CRITICAL REQUIREMENT - Admin migrated to /efg27)
+  const adminLoginPath = path.resolve(__dirname, "../src/app/efg27/page.tsx");
   const adminLoginContent = fs.readFileSync(adminLoginPath, "utf-8");
 
   assert(

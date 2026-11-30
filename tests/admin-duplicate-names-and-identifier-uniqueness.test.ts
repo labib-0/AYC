@@ -253,7 +253,7 @@ async function runTests() {
     // Scenario 15: Confirm that no Duplicate Product action remains in the Admin Panel
     const rowSrc = fs.readFileSync(path.join(__dirname, "../src/components/admin/products/ProductTableRow.tsx"), "utf8");
     const tableSrc = fs.readFileSync(path.join(__dirname, "../src/components/admin/products/ProductTable.tsx"), "utf8");
-    const pageSrc = fs.readFileSync(path.join(__dirname, "../src/app/ayc/products/page.tsx"), "utf8");
+    const pageSrc = fs.readFileSync(path.join(__dirname, "../src/app/efg27/products/page.tsx"), "utf8");
     const modalExists = fs.existsSync(path.join(__dirname, "../src/components/admin/products/DuplicateProductModal.tsx"));
 
     assert(!rowSrc.includes("onDuplicate"), "15. ProductTableRow has no onDuplicate prop");

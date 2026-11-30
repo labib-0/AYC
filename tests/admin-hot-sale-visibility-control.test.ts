@@ -35,10 +35,10 @@ console.log("==================================================");
 console.log("HOT SALE VISIBILITY CONTROL AUDIT TESTS");
 console.log("==================================================");
 
-const adminCategoriesPath = path.resolve(__dirname, "../src/app/ayc/categories/page.tsx");
+const adminCategoriesPath = path.resolve(__dirname, "../src/app/efg27/categories/page.tsx");
 const adminCategoriesSrc = fs.readFileSync(adminCategoriesPath, "utf-8");
 
-const adminHomepagePath = path.resolve(__dirname, "../src/app/ayc/homepage/page.tsx");
+const adminHomepagePath = path.resolve(__dirname, "../src/app/efg27/homepage/page.tsx");
 const adminHomepageSrc = fs.readFileSync(adminHomepagePath, "utf-8");
 
 const hotSaleCardPath = path.resolve(__dirname, "../src/components/admin/homepage/HomepageHotSaleVisibilityCard.tsx");

@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ShoppingBag, ArrowUpRight, Inbox } from "lucide-react";
 import { DashboardMetrics } from "@/services/admin/dashboard.service";
+import { adminRoute } from "@/config/site-urls";
 
 interface RecentOrdersTableProps {
   orders: DashboardMetrics["recent_orders"];
@@ -44,7 +45,7 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
           </h2>
         </div>
         <Link
-          href="/ayc/orders"
+          href={adminRoute("/orders")}
           className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 font-sans shrink-0 ml-2"
         >
           <span>View All</span>
@@ -87,7 +88,7 @@ export default function RecentOrdersTable({ orders }: RecentOrdersTableProps) {
                   >
                     <td className="py-2.5 px-3.5 font-mono font-medium text-foreground whitespace-nowrap">
                       <Link
-                        href={`/ayc/orders/${order.id}`}
+                        href={adminRoute(`/orders/${order.id}`)}
                         className="hover:text-primary transition-colors inline-block"
                       >
                         {order.order_number}

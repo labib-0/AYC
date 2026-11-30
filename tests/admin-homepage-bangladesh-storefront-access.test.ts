@@ -38,7 +38,7 @@ console.log("==================================================");
 const cardPath = path.resolve(__dirname, "../src/components/admin/homepage/BangladeshStorefrontAccessCard.tsx");
 const cardSrc = fs.readFileSync(cardPath, "utf-8");
 
-const adminHomepagePath = path.resolve(__dirname, "../src/app/ayc/homepage/page.tsx");
+const adminHomepagePath = path.resolve(__dirname, "../src/app/efg27/homepage/page.tsx");
 const adminHomepageSrc = fs.readFileSync(adminHomepagePath, "utf-8");
 
 const proxyPath = path.resolve(__dirname, "../src/proxy.ts");
@@ -112,8 +112,8 @@ test("Proxy returns HTTP 403 when allowed is false", () => {
   expect(proxySrc).toContain("GEO_BLOCKED_HTML");
 });
 
-test("Proxy strictly excludes /ayc, /api, and /storage from storefront country block", () => {
-  expect(proxySrc).toContain("isPathAyc || isAdminGateway");
+test("Proxy strictly excludes /efg27, /api, and /storage from storefront country block", () => {
+  expect(proxySrc).toContain("isPathAdmin || isAdminGateway");
   expect(proxySrc).toContain("pathname.startsWith('/api')");
   expect(proxySrc).toContain("pathname.startsWith('/storage')");
 });

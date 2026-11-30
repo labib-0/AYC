@@ -34,6 +34,8 @@ export default function robots(): MetadataRoute.Robots {
           : [],
         disallow: globalIndex
           ? [
+              // Retired legacy admin namespaces remain disallowed; the active admin portal route
+              // is intentionally omitted from public robots.txt and protected via X-Robots-Tag + meta noindex.
               "/ayc",
               "/ayc/*",
               "/admin",

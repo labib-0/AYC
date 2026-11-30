@@ -174,7 +174,10 @@ describe("Account Recovery & Registration Conflict Matrix", () => {
     );
     assert.ok(content.includes("Try Another Email"), "Must provide 'Try Another Email'");
     assert.ok(content.includes('href="/login"'), "Must provide return to customer login");
-    assert.ok(content.includes('href="/ayc"'), "Must provide general link to admin sign in");
+    assert.ok(
+      !content.includes('href="/ayc"') && !content.includes('href="/efg27"'),
+      "Must NOT expose hidden admin portal URLs in customer password reset UI"
+    );
     assert.ok(
       !content.includes('Case B: Account Not Found State'),
       "Case B (No Account Found) must be completely removed"
@@ -196,7 +199,10 @@ describe("Account Recovery & Registration Conflict Matrix", () => {
     assert.ok(content.includes('href={`/login'), "Must provide Customer Sign In link");
     assert.ok(content.includes('href="/forgot-password"'), "Must provide Forgot Password link");
     assert.ok(content.includes("Try Another Email"), "Must provide Try Another Email action");
-    assert.ok(content.includes('href="/ayc"'), "Must provide Admin Sign In link");
+    assert.ok(
+      !content.includes('href="/ayc"') && !content.includes('href="/efg27"'),
+      "Must NOT expose hidden admin portal URLs in customer signup UI"
+    );
     assert.ok(content.includes('setPassword("")'), "Must wipe password field on submission failure");
   });
 

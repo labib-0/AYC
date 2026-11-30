@@ -51,7 +51,8 @@ describe("1. Customer Authentication & Role Boundaries", () => {
     );
   });
 
-  it("Safe redirect strictly denies access to admin routes (/ayc, /admin, //evil.com)", () => {
+  it("Safe redirect strictly denies access to admin routes (/efg27, /ayc, /admin, //evil.com)", () => {
+    assert.equal(sanitizeRedirectUrl("/efg27/dashboard", "/"), "/");
     assert.equal(sanitizeRedirectUrl("/ayc/dashboard", "/"), "/");
     assert.equal(sanitizeRedirectUrl("/admin/products", "/"), "/");
     assert.equal(sanitizeRedirectUrl("//evil.com/phish", "/"), "/");

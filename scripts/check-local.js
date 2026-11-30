@@ -312,7 +312,7 @@ async function runDiagnostics() {
     if (frontEnv.NEXT_PUBLIC_ADMIN_APP_URL.includes(':3001')) {
       pass('NEXT_PUBLIC_ADMIN_APP_URL configured for admin proxy', frontEnv.NEXT_PUBLIC_ADMIN_APP_URL);
     } else {
-      warn(`NEXT_PUBLIC_ADMIN_APP_URL is ${frontEnv.NEXT_PUBLIC_ADMIN_APP_URL}`, 'Recommended for local admin proxy is http://localhost:3001/ayc');
+      warn(`NEXT_PUBLIC_ADMIN_APP_URL is ${frontEnv.NEXT_PUBLIC_ADMIN_APP_URL}`, 'Recommended for local admin proxy is http://localhost:3001/efg27');
     }
   }
 

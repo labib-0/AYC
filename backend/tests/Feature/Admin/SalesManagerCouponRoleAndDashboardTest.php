@@ -365,7 +365,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
     }
 
     /**
-     * 7. Sales Manager cannot access /ayc/dashboard (analytics API).
+     * 7. Sales Manager cannot access /efg27/dashboard (analytics API).
      */
     public function test_07_sales_manager_cannot_access_dashboard(): void
     {
@@ -376,7 +376,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
     }
 
     /**
-     * 8. Sales Manager cannot access /ayc/coupons (coupon management API).
+     * 8. Sales Manager cannot access /efg27/coupons (coupon management API).
      */
     public function test_08_sales_manager_cannot_access_coupons(): void
     {
@@ -387,7 +387,7 @@ class SalesManagerCouponRoleAndDashboardTest extends TestCase
     }
 
     /**
-     * 9. Sales Manager cannot access /ayc/orders (general orders API).
+     * 9. Sales Manager cannot access /efg27/orders (general orders API).
      */
     public function test_09_sales_manager_cannot_access_orders(): void
     {

@@ -489,7 +489,7 @@ class AdminPosStandardOrderIntegrationTest extends TestCase
         // Stock already decremented by 1 at counter checkout
         $this->assertEquals($initialStock - 1, $this->variantM->fresh()->stock);
 
-        // If an admin navigates to /ayc/orders/{id} and submits payment approval:
+        // If an admin navigates to /efg27/orders/{id} and submits payment approval:
         Sanctum::actingAs($this->admin);
         $reviewRes = $this->postJson("/api/v1/admin/orders/{$orderId}/payment-proof/review", [
             'action' => 'approve',

@@ -429,7 +429,7 @@ describe("3. ProductTableRow & ProductTable Reordering Controls Rendering", () =
 
 describe("4. Source Code Static Integrity Verifications", () => {
   const cwd = process.cwd();
-  const pageSource = fs.readFileSync(path.join(cwd, "src/app/ayc/products/page.tsx"), "utf-8");
+  const pageSource = fs.readFileSync(path.join(cwd, "src/app/efg27/products/page.tsx"), "utf-8");
 
   it("Products page calculates isReorderEligible using unfiltered manual sequence guard", () => {
     assert.ok(pageSource.includes("isReorderEligible"), "Must define isReorderEligible");

@@ -291,9 +291,9 @@ describe("Admin Product Catalog Numbered Pagination & Ordering Stability", () =>
   });
 
   it("6. Admin Products page implements numbered pagination, URL sync, popstate Back/Forward, and edit return URL without overfetching", () => {
-    const pageSrc = fs.readFileSync(path.join(rootDir, "src/app/ayc/products/page.tsx"), "utf-8");
+    const pageSrc = fs.readFileSync(path.join(rootDir, "src/app/efg27/products/page.tsx"), "utf-8");
     const paginationSrc = fs.readFileSync(path.join(rootDir, "src/components/admin/products/ProductPagination.tsx"), "utf-8");
-    const editPageSrc = fs.readFileSync(path.join(rootDir, "src/app/ayc/products/[id]/edit/page.tsx"), "utf-8");
+    const editPageSrc = fs.readFileSync(path.join(rootDir, "src/app/efg27/products/[id]/edit/page.tsx"), "utf-8");
     const formSrc = fs.readFileSync(path.join(rootDir, "src/components/admin/products/form/ProductForm.tsx"), "utf-8");
 
     assert.ok(pageSrc.includes("getProductsPaginated"));

@@ -192,7 +192,7 @@ class StorefrontCountryAccessTest extends TestCase
 
     /**
      * 4. Admin route + Bangladesh -> ALLOWED
-     * Regardless of block state, /ayc and admin endpoints remain accessible.
+     * Regardless of block state, /efg27 and admin endpoints remain accessible.
      */
     public function test_admin_route_with_bangladesh_ip_remains_accessible(): void
     {

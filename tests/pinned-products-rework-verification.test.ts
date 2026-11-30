@@ -23,7 +23,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import ProductTableRow from "../src/components/admin/products/ProductTableRow";
 import { AdminAuthContext } from "../src/lib/AdminAuthContext";
-import { isProductPinned } from "../src/app/ayc/products/page";
+import { isProductPinned } from "../src/app/efg27/products/page";
 import { B2BProductInput } from "../src/types/b2b";
 
 const mockAuthValue: any = {

@@ -745,36 +745,36 @@ export async function runAllTests() {
 
   // 16. Route Inventory & Navigation Integrity
   console.log("\n▶ Suite 16: Admin Route Inventory & Navigation Integrity");
-  // NOTE: Admin routes use the /ayc namespace (migrated from /admin)
+  // NOTE: Admin routes use the /efg27 namespace
   const EXPECTED_STATIC_ADMIN_ROUTES = [
-    "/ayc",
-    "/ayc/products",
-    "/ayc/categories",
-    "/ayc/brands",
-    "/ayc/inventory",
-    "/ayc/orders",
-    "/ayc/customers",
-    "/ayc/rfq",
-    "/ayc/quotations",
-    "/ayc/coupons",
-    "/ayc/homepage",
-    "/ayc/documents",
-    "/ayc/settings",
-    "/ayc/login",
+    "/efg27",
+    "/efg27/products",
+    "/efg27/categories",
+    "/efg27/brands",
+    "/efg27/inventory",
+    "/efg27/orders",
+    "/efg27/customers",
+    "/efg27/rfq",
+    "/efg27/quotations",
+    "/efg27/coupons",
+    "/efg27/homepage",
+    "/efg27/documents",
+    "/efg27/settings",
+    "/efg27/login",
   ];
 
   const EXPECTED_DYNAMIC_ADMIN_ROUTES = [
-    "/ayc/products/new",
-    "/ayc/products/[id]/edit",
-    "/ayc/orders/[id]",
-    "/ayc/customers/[id]",
-    "/ayc/rfq/[id]",
-    "/ayc/documents/[type]/[id]",
+    "/efg27/products/new",
+    "/efg27/products/[id]/edit",
+    "/efg27/orders/[id]",
+    "/efg27/customers/[id]",
+    "/efg27/rfq/[id]",
+    "/efg27/documents/[type]/[id]",
   ];
 
   for (const route of EXPECTED_STATIC_ADMIN_ROUTES) {
-    const routeFolder = route === "/ayc" ? "" : route.replace("/ayc/", "");
-    const filePath = path.join(process.cwd(), "src/app/ayc", routeFolder, "page.tsx");
+    const routeFolder = route === "/efg27" ? "" : route.replace("/efg27/", "");
+    const filePath = path.join(process.cwd(), "src/app/efg27", routeFolder, "page.tsx");
     await test("Routes", `Static route exists on disk: ${route}`, () => {
       const exists = fs.existsSync(filePath);
       expect(exists).toBe(true);
@@ -782,8 +782,8 @@ export async function runAllTests() {
   }
 
   for (const route of EXPECTED_DYNAMIC_ADMIN_ROUTES) {
-    const relPath = route.replace("/ayc/", "");
-    const filePath = path.join(process.cwd(), "src/app/ayc", relPath, "page.tsx");
+    const relPath = route.replace("/efg27/", "");
+    const filePath = path.join(process.cwd(), "src/app/efg27", relPath, "page.tsx");
     await test("Routes", `Dynamic route exists on disk: ${route}`, () => {
       const exists = fs.existsSync(filePath);
       expect(exists).toBe(true);

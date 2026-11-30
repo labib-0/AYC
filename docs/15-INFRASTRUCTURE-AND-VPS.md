@@ -8,10 +8,10 @@
 flowchart LR
     Internet["Public Internet / Cloudflare CDN\n(HTTPS 443 / HTTP 80)"] --> NginxPublic["Nginx 1.24.0 (:80/:443)\nayaan-customer.conf + default_block_direct_ip.conf"]
     NginxPublic -- "/, /_next/*, /admin/set-password" --> NextJS["PM2: ayaan-customer\n127.0.0.1:3000 (next start, fork_mode)"]
-    NginxPublic -- "/ayc/*" --> AdminProxy["PM2: ayaan-admin\n127.0.0.1:3001 (scripts/admin-proxy.js)"]
+    NginxPublic -- "/efg27/*" --> AdminProxy["PM2: ayaan-admin\n127.0.0.1:3001 (scripts/admin-proxy.js)"]
     AdminProxy -- "Injects X-Admin-App / X-Is-Admin-Host" --> NextJS
-    NginxPublic -- "/api/*, /ayc/api/*, /sanctum/*\n(strips HTTP_X_INTERNAL_SECRET)" --> PHPFPM["PHP 8.4.26 FPM\n/run/php/php8.4-fpm.sock (www-data)"]
-    NginxPublic -- "/storage/*, /ayc/storage/*" --> SharedStorage["/var/www/ayaan/shared/storage/app/public/"]
+    NginxPublic -- "/api/*, /efg27/api/*, /sanctum/*\n(strips HTTP_X_INTERNAL_SECRET)" --> PHPFPM["PHP 8.4.26 FPM\n/run/php/php8.4-fpm.sock (www-data)"]
+    NginxPublic -- "/storage/*, /efg27/storage/*" --> SharedStorage["/var/www/ayaan/shared/storage/app/public/"]
     NextJS -- "GET /internal/storefront/access-check\n(+ X-Internal-Secret)" --> NginxInternal["Nginx Internal Vhost\n127.0.0.1:8000"]
     NginxInternal --> PHPFPM
     PHPFPM --> PG["PostgreSQL 16.15\n127.0.0.1:5432 (ayaan_production)"]
@@ -46,16 +46,17 @@ Configuration resides in `/etc/nginx/sites-available/ayaan-customer.conf` (enabl
 
 | Path Pattern | Upstream / Root | Body Cap | Rate Zone | Security / Header Handling |
 | :--- | :--- | :---: | :--- | :--- |
-| `/storage/rfq/`, `/ayc/storage/rfq/` | Immediate `404` | — | — | Blocks direct unauthenticated static access to RFQ uploads (`RfqAttachmentController` only). |
-| `/storage/`, `/ayc/storage/` | Alias `/var/www/ayaan/shared/storage/app/public/` | — | Unmetered | `expires 30d`, `Cache-Control: public`, `access_log off`. |
+| `/storage/rfq/`, `/efg27/storage/rfq/` | Immediate `404` | — | — | Blocks direct unauthenticated static access to RFQ uploads (`RfqAttachmentController` only). |
+| `/storage/`, `/efg27/storage/` | Alias `/var/www/ayaan/shared/storage/app/public/` | — | Unmetered | `expires 30d`, `Cache-Control: public`, `access_log off`. |
 | `/sanctum` | PHP-FPM `@laravel` (`/var/www/ayaan/current/backend/public`) | `2M` | — | Serves Sanctum CSRF cookie route. |
 | `/api/v1/search/suggestions` | `@laravel` | `2M` | `req_api_search` (`5r/s`, `burst=10`) | Strips `HTTP_X_INTERNAL_SECRET ""`. |
 | `/api/v1/auth/(login\|register\|password\|admin/login)` | `@laravel` | `2M` | `req_api_auth` (`2r/s`, `burst=5`) | Strips `HTTP_X_INTERNAL_SECRET ""`. |
 | `/api/v1/orders/.../pdf` & `= /api/v1/orders` | `@laravel` | `2M` | `req_api_heavy` (`2r/s`, `burst=5`) | Protects Dompdf rendering & order creation (`120s` FastCGI read timeout). |
 | `/api/v1/rfq*`, `= /api/v1/upload`, `/api/v1/orders/*/payment-proof` | `@laravel` | **`20M`** | `req_api_upload` (`1r/s`, `burst=3..5`) | Receipt & tech-pack uploads up to `20 MB`. |
-| `/ayc/api*` | Rewrites `/ayc/api/(.*)` -> `/api/$1` -> `@laravel_ayc` | `2M` (`20M` `/upload`) | `req_api_general` (`15r/s`, `burst=30`; `1r/s` `/upload`) | Strips `HTTP_X_INTERNAL_SECRET ""`. |
-| `/ayc*` | Proxies `http://127.0.0.1:3001` (`admin-proxy.js`) | `2M` | `req_storefront` (`30r/s`, `burst=50`) | Injects `X-Admin-App: true`, `X-Is-Admin-Host: 1`, `X-Real-IP` / `X-Forwarded-For` (`120s` read timeout). |
+| `/efg27/api*` | Rewrites `/efg27/api/(.*)` -> `/api/$1` -> `@laravel_efg27` | `2M` (`20M` `/upload`) | `req_api_general` (`15r/s`, `burst=30`; `1r/s` `/upload`) | Strips `HTTP_X_INTERNAL_SECRET ""`. |
+| `/efg27*` | Proxies `http://127.0.0.1:3001` (`admin-proxy.js`) | `2M` | `req_storefront` (`30r/s`, `burst=50`) | Injects `X-Admin-App: true`, `X-Is-Admin-Host: 1`, `X-Real-IP` / `X-Forwarded-For` (`120s` read timeout). |
 | `= /admin/set-password` | Proxies `http://127.0.0.1:3000` | `2M` | — | Note `/admin/setup-account` hits `location ^~ /admin { return 404; }` `[CONFLICTING]`. |
+| `location ^~ /ayc` | Immediate `404` | — | — | Retires legacy `/ayc` namespace at edge (configured in repo Nginx template; live VPS `/etc/nginx/sites-available/ayaan-customer.conf` & `shared/.env*` require cutover on `main` deploy). |
 | `location ^~ /admin` | Immediate `404` | — | — | Retires legacy `/admin` namespace at edge. |
 | `/_next/static/`, `/_next/` | Proxies `http://127.0.0.1:3000` | — | Unmetered | `expires 1y`, `Cache-Control: public, immutable` on `/_next/static/`; WebSocket upgrade on `/_next/`. |
 | `/` (catch-all storefront) | Proxies `http://127.0.0.1:3000` | `2M` | `req_storefront` (`30r/s`, `burst=50`) | Explicitly blanks `X-Admin-App ""` and `X-Is-Admin-Host ""`. |
@@ -102,7 +103,7 @@ Configuration resides in `/etc/nginx/sites-available/ayaan-customer.conf` (enabl
 | **PM2 Process Config** | `ecosystem.config.js` / multi-cluster documented in legacy docs | No `ecosystem.config.js`; relies on `pm2 resurrect`, both apps in `fork_mode` (`[CONFIRMED]`) | Single-process Next.js SSR on 1 vCPU; 55 historical restarts |
 | **Supervisor Workers** | Legacy docs: `numprocs=2`, `--timeout=90` | `numprocs=1`, `--max-time=3600`, `stopwaitsecs=3600` (`[CONFIRMED]`) | Long PDF/email jobs guarded cleanly without premature SIGKILL |
 | **UFW Cloudflare Only** | Only Cloudflare IPs allowed on `80/443` | Catch-all `80/443 ALLOW Anywhere` at rules `[2],[3],[39],[40]` overrides `[8]..[58]` (`[CONFIRMED]`) | Direct origin bypass possible ([09-SECURITY-AND-PRIVACY.md](09-SECURITY-AND-PRIVACY.md)) |
-| **Admin Setup Route** | `src/proxy.ts:71` redirects `/admin/setup-account` -> `/ayc/setup-account` | Nginx `ayaan-customer.conf` only exempts `= /admin/set-password`; `/admin/setup-account` falls into `location ^~ /admin { return 404; }` (`[CONFIRMED]`) | `/admin/setup-account` external alias returns 404 before Next.js proxy runs |
+| **Admin Setup Route** | `src/proxy.ts` rewrites `/admin/setup-account` -> `/efg27/setup-account` internally | Nginx `ayaan-customer.conf` only exempts `= /admin/set-password`; `/admin/setup-account` falls into `location ^~ /admin { return 404; }` (`[CONFIRMED]`) | `/admin/setup-account` external alias returns 404 before Next.js proxy runs |
 | **Laravel Scheduler Cron** | Runs on active release `current/backend` | Crontab still `cd /var/www/ayaan/backend` (stale `206f029` codebase) (`[CONFIRMED]`) | Scheduled artisan commands execute stale code or wrong `.env` |
 | **Backup Targets & Pruning** | Backs up active `shared/storage` & `shared/*env`, keeps 7 gens | Targets stale root dirs, omits `shared/storage/app/private`, retention runs `[DRY RUN]` (`[CONFIRMED]`) | Disaster recovery incomplete without updating backup scripts |
 

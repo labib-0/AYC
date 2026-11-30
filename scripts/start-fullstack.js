@@ -149,7 +149,7 @@ async function start() {
   console.log(`${BOLD}${CYAN}🚀 AYAAN CLOTHING — LOCAL FULL-STACK DEVELOPMENT SUITE${RESET}`);
   console.log('================================================================');
   console.log(`🛍️  Customer Storefront:  ${BOLD}http://localhost:3000${RESET}`);
-  console.log(`👑 Admin Portal:          ${BOLD}http://localhost:3001/ayc${RESET}`);
+  console.log(`👑 Admin Portal:          ${BOLD}http://localhost:3001/efg27${RESET}`);
   console.log(`🐘 Backend API:           ${BOLD}http://127.0.0.1:8000/api/v1${RESET}`);
   console.log(`🩺 API Health:            ${BOLD}http://127.0.0.1:8000/api/v1/health${RESET}`);
   console.log('----------------------------------------------------------------');

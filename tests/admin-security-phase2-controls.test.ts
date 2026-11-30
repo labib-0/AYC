@@ -74,7 +74,7 @@ test("AYAAN CLOTHING Admin Security Phase 2: Frontend Directives & Controls Suit
   });
 
   await t.test("Requirement 28: Dashboard Least-Privilege & Strict Independent Financial Controls", () => {
-    const dashboardPagePath = path.join(rootDir, "src/app/ayc/dashboard/page.tsx");
+    const dashboardPagePath = path.join(rootDir, "src/app/efg27/dashboard/page.tsx");
     const salesProfitPath = path.join(rootDir, "src/components/admin/dashboard/SalesProfitOverview.tsx");
     const quickActionsPath = path.join(rootDir, "src/components/admin/dashboard/DashboardQuickActions.tsx");
     const sidebarPath = path.join(rootDir, "src/components/admin/layout/AdminSidebar.tsx");
@@ -138,7 +138,7 @@ test("AYAAN CLOTHING Admin Security Phase 2: Frontend Directives & Controls Suit
     // Sidebar navigation allows authorized dashboard access
     assert.match(
       sidebarContent,
-      /item\.href\s*===\s*["']\/ayc\/dashboard["']/,
+      /item\.href\s*===\s*(?:adminRoute\(["']\/dashboard["']\)|["']\/efg27\/dashboard["'])/,
       "AdminSidebar must allow operational roles to navigate to dashboard"
     );
   });

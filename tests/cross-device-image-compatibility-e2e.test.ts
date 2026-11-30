@@ -215,7 +215,8 @@ async function waitForServer(url: string, timeoutMs = 60000): Promise<void> {
 
 async function runUnitMediaChecks(): Promise<void> {
   console.log("▶ 1. Running unit checks for media normalization & HEIC/AVIF header inspection...");
-  assert.equal(normalizeImageUrl("/ayc/storage/products/demo.webp"), "/ayc/storage/products/demo.webp");
+  assert.equal(normalizeImageUrl("/efg27/storage/products/demo.webp"), "/storage/products/demo.webp");
+  assert.equal(normalizeImageUrl("/ayc/storage/products/demo.webp"), "/storage/products/demo.webp");
   assert.equal(normalizeImageUrl("https://ayaanclothing.com/storage/products/demo.webp"), "/storage/products/demo.webp");
   assert.deepEqual(
     deduplicateMediaUrls(["/storage/products/a.webp", "https://ayaanclothing.com/storage/products/a.webp", "/storage/products/b.webp"]),

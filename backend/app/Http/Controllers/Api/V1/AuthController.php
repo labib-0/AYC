@@ -429,7 +429,8 @@ class AuthController extends ApiController
                 Cache::put($cooldownKey, true, 60);
 
                 $frontendUrl = rtrim(config('app.frontend_url', config('app.url', 'https://ayaanclothing.com')), '/');
-                $resetUrl = "{$frontendUrl}/ayc/reset-password?token=" . urlencode($token) . "&email=" . urlencode($admin->email);
+                $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
+                $resetUrl = "{$frontendUrl}{$adminBasePath}/reset-password?token=" . urlencode($token) . "&email=" . urlencode($admin->email);
                 $expiresMinutes = (int) config('auth.passwords.users.expire', 60);
 
                 try {

@@ -351,7 +351,7 @@ async function run() {
   let browser: Browser | null = null;
   try {
     await waitForServer(`${BASE_URL}/brands/zara.svg`, 60000);
-    await waitForServer(`${BASE_URL}/ayc/products/9901/edit`, 60000);
+    await waitForServer(`${BASE_URL}/efg27/products/9901/edit`, 60000);
 
     browser = await puppeteer.launch({
       headless: true,
@@ -377,7 +377,7 @@ async function run() {
     });
 
     await page.setViewport({ width: 1440, height: 960 });
-    await page.goto(`${BASE_URL}/ayc/products/9901/edit`, { waitUntil: "networkidle2" });
+    await page.goto(`${BASE_URL}/efg27/products/9901/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector('[data-testid="admin-shipping-pricing-section"]', { timeout: 25000 });
 
     // 1. Verify strictly ONE unified Shipping Pricing section & preloaded initial AU rate

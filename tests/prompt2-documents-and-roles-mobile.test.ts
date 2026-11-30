@@ -18,7 +18,7 @@ describe("Prompt 2 Hotfix Regression Suite (Issues #31 & #35)", () => {
   // ISSUE #31: Admin Documents Page Mobile Responsiveness
   // ═══════════════════════════════════════════════════════════════════════════
   describe("Issue #31 — Admin Documents Page Mobile Responsiveness", () => {
-    const docsPagePath = path.join(projectRoot, "src/app/ayc/documents/page.tsx");
+    const docsPagePath = path.join(projectRoot, "src/app/efg27/documents/page.tsx");
     const docsSource = fs.readFileSync(docsPagePath, "utf-8");
 
     it("T31.1: Documents page preserves desktop table under hidden md:block with minimum width", () => {
@@ -161,7 +161,7 @@ describe("Prompt 2 Hotfix Regression Suite (Issues #31 & #35)", () => {
     );
     const rolesSource = fs.readFileSync(rolesTablePath, "utf-8");
 
-    const rolesPagePath = path.join(projectRoot, "src/app/ayc/roles/page.tsx");
+    const rolesPagePath = path.join(projectRoot, "src/app/efg27/roles/page.tsx");
     const rolesPageSource = fs.readFileSync(rolesPagePath, "utf-8");
 
     it("T35.1: RolesTable preserves desktop table in hidden md:block with min-w-[760px]", () => {

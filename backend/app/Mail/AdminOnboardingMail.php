@@ -32,7 +32,8 @@ class AdminOnboardingMail extends Mailable implements ShouldQueue
     ) {
         if (empty($this->adminPortalUrl)) {
             $frontendUrl = rtrim(config('app.frontend_url', config('app.url')), '/');
-            $this->adminPortalUrl = "{$frontendUrl}/ayc/login";
+            $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
+            $this->adminPortalUrl = "{$frontendUrl}{$adminBasePath}/login";
         }
     }
 

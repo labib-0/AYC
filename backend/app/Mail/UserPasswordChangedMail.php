@@ -24,7 +24,8 @@ class UserPasswordChangedMail extends Mailable implements ShouldQueue
     ) {
         if (empty($this->loginUrl)) {
             $frontendUrl = rtrim(config('app.frontend_url', config('app.url')), '/');
-            $this->loginUrl = $this->user->isAdmin() ? "{$frontendUrl}/ayc/login" : "{$frontendUrl}/login";
+            $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
+            $this->loginUrl = $this->user->isAdmin() ? "{$frontendUrl}{$adminBasePath}/login" : "{$frontendUrl}/login";
         }
     }
 

@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, Download, ImageIcon, Play, X, ZoomIn } from 
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
 import { isValidImageUrl, normalizeImageUrl } from "@/lib/media";
+import { ADMIN_STORAGE_BASE_PATH } from "@/config/site-urls";
 import type { B2BProductInput } from "@/types/b2b";
 
 export type ProductGalleryMedia =
@@ -88,9 +89,15 @@ function getSafeEmbedUrl(url: string | null | undefined): { type: "iframe" | "vi
   if (!trimmed) return null;
 
   // Direct HTML5 video paths (allow relative storage paths and HTTPS URLs only)
-  if (/\.(mp4|webm|ogg|mov)(\?|$)/i.test(trimmed) || trimmed.startsWith("/storage/") || trimmed.startsWith("/ayc/storage/")) {
+  if (
+    /\.(mp4|webm|ogg|mov)(\?|$)/i.test(trimmed) ||
+    trimmed.startsWith("/storage/") ||
+    trimmed.startsWith(`${ADMIN_STORAGE_BASE_PATH}/`) ||
+    trimmed.startsWith("/ayc/storage/")
+  ) {
     const isSafeDirect =
       trimmed.startsWith("/storage/") ||
+      trimmed.startsWith(`${ADMIN_STORAGE_BASE_PATH}/`) ||
       trimmed.startsWith("/ayc/storage/") ||
       /^https:\/\//i.test(trimmed);
     return isSafeDirect ? { type: "video", src: trimmed } : null;
@@ -265,9 +272,12 @@ export default function ProductReferenceGallery({
   const handleMainImageError = useCallback(
     (canonicalUrl: string) => {
       if (!isMountedRef.current) return;
-      // Bounded single fallback attempt if an alternate prefix path exists (/ayc/storage -> /storage)
-      if (!fallbackOverrides[canonicalUrl] && canonicalUrl.startsWith("/ayc/storage/")) {
-        const alt = canonicalUrl.replace(/^\/ayc/, "");
+      // Bounded single fallback attempt if an alternate admin storage prefix path exists -> /storage
+      if (
+        !fallbackOverrides[canonicalUrl] &&
+        (canonicalUrl.startsWith(`${ADMIN_STORAGE_BASE_PATH}/`) || canonicalUrl.startsWith("/ayc/storage/"))
+      ) {
+        const alt = canonicalUrl.replace(/^\/(?:efg27|ayc)(?=\/storage\/)/i, "");
         setFallbackOverrides((prev) => ({ ...prev, [canonicalUrl]: alt }));
         return;
       }
@@ -280,8 +290,11 @@ export default function ProductReferenceGallery({
   const handleThumbImageError = useCallback(
     (canonicalUrl: string) => {
       if (!isMountedRef.current) return;
-      if (!fallbackOverrides[canonicalUrl] && canonicalUrl.startsWith("/ayc/storage/")) {
-        const alt = canonicalUrl.replace(/^\/ayc/, "");
+      if (
+        !fallbackOverrides[canonicalUrl] &&
+        (canonicalUrl.startsWith(`${ADMIN_STORAGE_BASE_PATH}/`) || canonicalUrl.startsWith("/ayc/storage/"))
+      ) {
+        const alt = canonicalUrl.replace(/^\/(?:efg27|ayc)(?=\/storage\/)/i, "");
         setFallbackOverrides((prev) => ({ ...prev, [canonicalUrl]: alt }));
         return;
       }

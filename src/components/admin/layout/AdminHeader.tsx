@@ -16,7 +16,7 @@ import {
   Loader2
 } from "lucide-react";
 import { User } from "@/types/api";
-import { getCustomerAppUrl } from "@/config/site-urls";
+import { adminRoute, getCustomerAppUrl } from "@/config/site-urls";
 import { adminNotificationService, AdminNotificationItem } from "@/services/admin";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import AdminLogoutConfirmModal from "./AdminLogoutConfirmModal";
@@ -298,7 +298,7 @@ export default function AdminHeader({
         </button>
 
         <Link
-          href={isSalesManagerOnly ? "/ayc/coupon-sales" : "/ayc/dashboard"}
+          href={isSalesManagerOnly ? adminRoute("/coupon-sales") : adminRoute("/dashboard")}
           className="flex items-center gap-2 sm:gap-2.5 group focus:outline-none min-w-0"
           aria-label={isSalesManagerOnly ? "Ayaan Clothing Coupon Sales Dashboard" : "Ayaan Clothing Admin Portal Dashboard"}
         >
@@ -465,7 +465,7 @@ export default function AdminHeader({
                         return orderId ? (
                           <Link
                             key={notif.id}
-                            href={`/ayc/orders/${orderId}`}
+                            href={adminRoute(`/orders/${orderId}`)}
                             onClick={() => handleItemClick(notif)}
                             className="block"
                           >

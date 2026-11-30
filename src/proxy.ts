@@ -1,6 +1,12 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
+import {
+  ADMIN_BASE_PATH,
+  adminRoute,
+  isAdminRoutePath,
+  isRetiredAdminRoutePath,
+} from '@/config/site-urls';
 import { GEO_BLOCKED_HTML, SERVICE_UNAVAILABLE_HTML } from '@/lib/geo-block-page';
 
 function makeServiceUnavailableResponse(): NextResponse {
@@ -64,72 +70,100 @@ export async function proxy(request: NextRequest) {
     request.headers.get('x-is-admin-host') === '1' ||
     isPort3001;
 
-  const isPathAyc = url.pathname === '/ayc' || url.pathname.startsWith('/ayc/');
-  const isPathAdmin = url.pathname === '/admin' || url.pathname.startsWith('/admin/');
+  const isPathAdmin = isAdminRoutePath(url.pathname);
+  const isPathRetiredAdmin = isRetiredAdminRoutePath(url.pathname);
 
-  // Allow public account setup and password setting routes through
+  // Internal rewrite for legacy email-link onboarding/reset URLs so unauthenticated probes never receive a redirect disclosing ADMIN_BASE_PATH
   if (url.pathname === '/admin/set-password' || url.pathname === '/admin/setup-account') {
-    url.pathname = '/ayc/setup-account';
-    return NextResponse.redirect(url);
-  }
-
-  // Retired legacy /admin: explicitly return 404 Not Found (Do NOT redirect to /ayc)
-  if (isPathAdmin) {
-    url.pathname = '/_not-found';
-    return NextResponse.rewrite(url, { status: 404 });
-  }
-
-  // If on explicit admin subdomain or port 3001 with unprefixed routes, rewrite to /ayc/*
-  if (isExplicitAdminSubdomain || (isPort3001 && !isPathAyc)) {
     const requestHeaders = new Headers(request.headers);
     requestHeaders.set('x-is-admin-host', '1');
     requestHeaders.set('x-admin-app', 'true');
-
-    // If on admin domain and accessing /login, rewrite to /ayc
-    if (url.pathname === '/login') {
-      url.pathname = '/ayc';
-      return NextResponse.rewrite(url, {
-        request: {
-          headers: requestHeaders,
-        },
-      });
-    }
-
-    // Preserve authentication and static paths without /ayc prefix
-    if (
-      !url.pathname.startsWith('/ayc') &&
-      !url.pathname.startsWith('/api')
-    ) {
-      url.pathname = url.pathname === '/' ? '/ayc/dashboard' : `/ayc${url.pathname}`;
-      return NextResponse.rewrite(url, {
-        request: {
-          headers: requestHeaders,
-        },
-      });
-    }
-
-    return NextResponse.next({
+    requestHeaders.set('x-pathname', url.pathname);
+    url.pathname = adminRoute('/setup-account');
+    const response = NextResponse.rewrite(url, {
       request: {
         headers: requestHeaders,
       },
     });
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return response;
   }
 
-  // If this is an authoritative admin path (/ayc/*) or trusted admin gateway (port 3001), proceed immediately.
+  // Retired legacy admin paths (/ayc, /ayc/*, /admin, /admin/*): explicitly return 404 Not Found without redirecting
+  if (isPathRetiredAdmin) {
+    url.pathname = '/_not-found';
+    return NextResponse.rewrite(url, { status: 404 });
+  }
+
+  // If on explicit admin subdomain or port 3001 with unprefixed routes, internally rewrite to /efg27/*
+  if (isExplicitAdminSubdomain || (isPort3001 && !isPathAdmin)) {
+    // Never rewrite static assets or storage paths when served on admin host
+    if (
+      url.pathname.startsWith('/_next') ||
+      url.pathname.startsWith('/storage') ||
+      /\.(ico|png|jpg|jpeg|svg|webp|woff2?|ttf|css|js|txt|xml|webmanifest)$/i.test(url.pathname)
+    ) {
+      return NextResponse.next();
+    }
+
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set('x-is-admin-host', '1');
+    requestHeaders.set('x-admin-app', 'true');
+    requestHeaders.set('x-pathname', url.pathname);
+
+    // If on admin domain and accessing /login, rewrite to /efg27
+    if (url.pathname === '/login') {
+      url.pathname = ADMIN_BASE_PATH;
+      const response = NextResponse.rewrite(url, {
+        request: {
+          headers: requestHeaders,
+        },
+      });
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      return response;
+    }
+
+    // Preserve authentication and static paths without admin prefix
+    if (
+      !url.pathname.startsWith(ADMIN_BASE_PATH) &&
+      !url.pathname.startsWith('/api')
+    ) {
+      url.pathname = url.pathname === '/' ? adminRoute('/dashboard') : adminRoute(url.pathname);
+      const response = NextResponse.rewrite(url, {
+        request: {
+          headers: requestHeaders,
+        },
+      });
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      return response;
+    }
+
+    const response = NextResponse.next({
+      request: {
+        headers: requestHeaders,
+      },
+    });
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    return response;
+  }
+
+  // If this is an authoritative admin path (/efg27/*) or trusted admin gateway (port 3001), proceed immediately.
   // The administrative portal is NEVER subject to customer storefront country restrictions.
-  // Spoofed client headers on customer routes (!isPathAyc) are rejected from bypassing the storefront gate.
-  if (isPathAyc || isAdminGateway) {
-    if (isPathAyc || isPort3001 || isExplicitAdminSubdomain) {
+  // Spoofed client headers on customer routes (!isPathAdmin) are rejected from bypassing the storefront gate.
+  if (isPathAdmin || isAdminGateway) {
+    if (isPathAdmin || isPort3001 || isExplicitAdminSubdomain) {
       const requestHeaders = new Headers(request.headers);
       requestHeaders.set('x-is-admin-host', '1');
       requestHeaders.set('x-admin-app', 'true');
       requestHeaders.set('x-pathname', url.pathname);
 
-      return NextResponse.next({
+      const response = NextResponse.next({
         request: {
           headers: requestHeaders,
         },
       });
+      response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      return response;
     }
   }
 

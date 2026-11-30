@@ -7,6 +7,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { orderService, OrderRecord } from "@/services/order.service";
 import { setFlashToast } from "@/lib/flash-toast";
 import BrandName from "@/components/common/BrandName";
+import { adminRoute, getAdminAppUrl } from "@/config/site-urls";
 import {
   Lock,
   ShieldAlert,
@@ -84,9 +85,8 @@ export default function OrderAccessGatewayPage({ params }: Props) {
       setRedirecting(true);
       const configuredAdminUrl = process.env.NEXT_PUBLIC_ADMIN_APP_URL;
       if (configuredAdminUrl) {
-        const base = configuredAdminUrl.replace(/\/$/, "");
-        const adminPath = base.endsWith("/ayc") ? `${base}/orders/${order.id}` : `${base}/ayc/orders/${order.id}`;
-        window.location.replace(adminPath);
+        const adminBase = getAdminAppUrl().replace(/\/$/, "");
+        window.location.replace(`${adminBase}/orders/${order.id}`);
         return;
       }
 
@@ -95,7 +95,7 @@ export default function OrderAccessGatewayPage({ params }: Props) {
         return;
       }
 
-      router.replace(`/ayc/orders/${order.id}`);
+      router.replace(adminRoute(`/orders/${order.id}`));
       return;
     }
 

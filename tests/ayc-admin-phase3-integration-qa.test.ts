@@ -313,16 +313,16 @@ async function runPhase3QaTests() {
   test("10. Document Generation: Gated by permission and preserves all 5 document routes", () => {
     const orderId = "ord_qa_301";
     const expectedDocPaths = [
-      `/ayc/documents/INVOICE/order_${orderId}`,
-      `/ayc/documents/ORDER_SHEET/order_${orderId}`,
-      `/ayc/documents/PROFORMA_INVOICE/order_${orderId}`,
-      `/ayc/documents/COMMERCIAL_INVOICE/order_${orderId}`,
-      `/ayc/documents/PACKING_LIST/order_${orderId}`,
+      `/efg27/documents/INVOICE/order_${orderId}`,
+      `/efg27/documents/ORDER_SHEET/order_${orderId}`,
+      `/efg27/documents/PROFORMA_INVOICE/order_${orderId}`,
+      `/efg27/documents/COMMERCIAL_INVOICE/order_${orderId}`,
+      `/efg27/documents/PACKING_LIST/order_${orderId}`,
     ];
 
     for (const p of expectedDocPaths) {
       assert.ok(p.includes(orderId));
-      assert.ok(p.startsWith("/ayc/documents/"));
+      assert.ok(p.startsWith("/efg27/documents/"));
     }
   });
 

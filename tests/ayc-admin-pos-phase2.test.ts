@@ -33,7 +33,7 @@ function runTests() {
     }
   }
 
-  const posPagePath = path.join(cwd, "src/app/ayc/pos/page.tsx");
+  const posPagePath = path.join(cwd, "src/app/efg27/pos/page.tsx");
   const posServicePath = path.join(cwd, "src/services/admin/pos.service.ts");
   const backendPosControllerPath = path.join(
     cwd,

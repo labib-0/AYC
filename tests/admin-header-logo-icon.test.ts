@@ -7,7 +7,7 @@ import { OFFICIAL_AYC_SITE_LOGO_PATH } from "../src/lib/site-logo";
 describe("Admin Header Logo Icon Fix Verification", () => {
   const adminHeaderPath = path.join(process.cwd(), "src/components/admin/layout/AdminHeader.tsx");
   const adminSidebarPath = path.join(process.cwd(), "src/components/admin/layout/AdminSidebar.tsx");
-  const adminLoginPath = path.join(process.cwd(), "src/app/ayc/page.tsx");
+  const adminLoginPath = path.join(process.cwd(), "src/app/efg27/page.tsx");
   const logoAssetPath = path.join(process.cwd(), "public/logo.png");
 
   const adminHeaderSource = fs.readFileSync(adminHeaderPath, "utf-8");

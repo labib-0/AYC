@@ -114,7 +114,7 @@ describe("AYC Prompt 9 — Cart Count, POS Responsiveness, Auth Feedback & Email
   // 2. Issue #22: POS Cashier Terminal Responsive Architecture
   // ───────────────────────────────────────────────────────────────────────────
   describe("POS Cashier Terminal Responsive Architecture (Issue #22)", () => {
-    const posPath = path.join(rootDir, "src/app/ayc/pos/page.tsx");
+    const posPath = path.join(rootDir, "src/app/efg27/pos/page.tsx");
     const posContent = fs.readFileSync(posPath, "utf-8");
 
     it("contains outer container with min-w-0 and max-width bounds", () => {
@@ -189,7 +189,7 @@ describe("AYC Prompt 9 — Cart Count, POS Responsiveness, Auth Feedback & Email
     const mobileNavContent = fs.readFileSync(mobileNavPath, "utf-8");
     const shellPath = path.join(rootDir, "src/components/layout/StorefrontShell.tsx");
     const shellContent = fs.readFileSync(shellPath, "utf-8");
-    const adminLayoutPath = path.join(rootDir, "src/app/ayc/AdminLayoutClient.tsx");
+    const adminLayoutPath = path.join(rootDir, "src/app/efg27/AdminLayoutClient.tsx");
     const adminLayoutContent = fs.readFileSync(adminLayoutPath, "utf-8");
 
     it("StorefrontShell and AdminLayoutClient both render GlobalToast", () => {
