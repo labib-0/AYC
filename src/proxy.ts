@@ -19,6 +19,14 @@ function makeServiceUnavailableResponse(): NextResponse {
   });
 }
 
+function createInternalRewriteUrl(request: NextRequest, pathname: string): URL {
+  // Preserve `request.url` origin (`127.0.0.1:<port>`) rather than `request.nextUrl`
+  // (`localhost:<port>`) so NextResponse.rewrite resolves internally even with X-Forwarded-Proto: https.
+  const rewriteUrl = new URL(request.url);
+  rewriteUrl.pathname = pathname;
+  return rewriteUrl;
+}
+
 /**
  * Proxy (formerly Middleware) — Next.js 16+
  *
@@ -46,11 +54,11 @@ export async function proxy(request: NextRequest) {
   // preventing crawler "Couldn't fetch" errors.
   if (url.pathname !== '/sitemap.xml' && /^\/+sitemap\.xml\/?$/i.test(url.pathname)) {
     url.pathname = '/sitemap.xml';
-    return NextResponse.rewrite(url);
+    return NextResponse.rewrite(createInternalRewriteUrl(request, url.pathname));
   }
   if (url.pathname !== '/robots.txt' && /^\/+robots\.txt\/?$/i.test(url.pathname)) {
     url.pathname = '/robots.txt';
-    return NextResponse.rewrite(url);
+    return NextResponse.rewrite(createInternalRewriteUrl(request, url.pathname));
   }
 
   const adminAppUrl = process.env.NEXT_PUBLIC_ADMIN_APP_URL
@@ -80,7 +88,7 @@ export async function proxy(request: NextRequest) {
     requestHeaders.set('x-admin-app', 'true');
     requestHeaders.set('x-pathname', url.pathname);
     url.pathname = adminRoute('/setup-account');
-    const response = NextResponse.rewrite(url, {
+    const response = NextResponse.rewrite(createInternalRewriteUrl(request, url.pathname), {
       request: {
         headers: requestHeaders,
       },
@@ -92,7 +100,7 @@ export async function proxy(request: NextRequest) {
   // Retired legacy admin paths (/ayc, /ayc/*, /admin, /admin/*): explicitly return 404 Not Found without redirecting
   if (isPathRetiredAdmin) {
     url.pathname = '/_not-found';
-    return NextResponse.rewrite(url, { status: 404 });
+    return NextResponse.rewrite(createInternalRewriteUrl(request, url.pathname), { status: 404 });
   }
 
   // If on explicit admin subdomain or port 3001 with unprefixed routes, internally rewrite to /efg27/*
@@ -114,7 +122,7 @@ export async function proxy(request: NextRequest) {
     // If on admin domain and accessing /login, rewrite to /efg27
     if (url.pathname === '/login') {
       url.pathname = ADMIN_BASE_PATH;
-      const response = NextResponse.rewrite(url, {
+      const response = NextResponse.rewrite(createInternalRewriteUrl(request, url.pathname), {
         request: {
           headers: requestHeaders,
         },
@@ -129,7 +137,7 @@ export async function proxy(request: NextRequest) {
       !url.pathname.startsWith('/api')
     ) {
       url.pathname = url.pathname === '/' ? adminRoute('/dashboard') : adminRoute(url.pathname);
-      const response = NextResponse.rewrite(url, {
+      const response = NextResponse.rewrite(createInternalRewriteUrl(request, url.pathname), {
         request: {
           headers: requestHeaders,
         },

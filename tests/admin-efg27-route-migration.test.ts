@@ -186,6 +186,25 @@ describe("AYC Admin Portal Route Migration (/ayc -> /efg27)", () => {
 
     const port3001Root = await proxy(new NextRequest("http://localhost:3001/"));
     assert.ok(port3001Root.headers.get("x-middleware-rewrite")?.endsWith("/efg27/dashboard"));
+
+    // 4e. Preserve bound 127.0.0.1 origin when __NEXT_NO_MIDDLEWARE_URL_NORMALIZE is enabled (HTTPS proxy safety)
+    const prevNormalizeFlag = process.env.__NEXT_NO_MIDDLEWARE_URL_NORMALIZE;
+    process.env.__NEXT_NO_MIDDLEWARE_URL_NORMALIZE = "true";
+    try {
+      const boundHttpsReq = new NextRequest("https://127.0.0.1:3000/admin/set-password?token=abc");
+      const boundHttpsRes = await proxy(boundHttpsReq);
+      assert.equal(boundHttpsRes.status, 200);
+      assert.equal(
+        boundHttpsRes.headers.get("x-middleware-rewrite"),
+        "https://127.0.0.1:3000/efg27/setup-account?token=abc"
+      );
+    } finally {
+      if (prevNormalizeFlag === undefined) {
+        delete process.env.__NEXT_NO_MIDDLEWARE_URL_NORMALIZE;
+      } else {
+        process.env.__NEXT_NO_MIDDLEWARE_URL_NORMALIZE = prevNormalizeFlag;
+      }
+    }
   });
 
   test("5. ApiClient, media normalization, navigation, breadcrumbs, and open-redirect guard use /efg27", () => {
@@ -245,6 +264,7 @@ describe("AYC Admin Portal Route Migration (/ayc -> /efg27)", () => {
 
   test("7. Backend, Next.js rewrites, Nginx virtual host, and CI workflows are aligned to /efg27", () => {
     const nextConfigSrc = fs.readFileSync(path.join(ROOT_DIR, "next.config.ts"), "utf8");
+    assert.ok(nextConfigSrc.includes("skipProxyUrlNormalize: true"));
     assert.ok(nextConfigSrc.includes("`${ADMIN_BASE_PATH}/api/:path*`"));
     assert.ok(nextConfigSrc.includes("`${ADMIN_BASE_PATH}/storage/:path*`"));
     assert.ok(!nextConfigSrc.includes("/ayc/"));

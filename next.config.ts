@@ -3,6 +3,9 @@ import { ADMIN_BASE_PATH } from "./src/config/site-urls";
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  // Keep bound origin (`127.0.0.1:<port>`) intact across Proxy/Middleware rewrites
+  // so `resolve-routes` treats them as internal instead of proxying https://localhost:<port>.
+  skipProxyUrlNormalize: true,
   typescript: {
     ignoreBuildErrors: true,
   },
