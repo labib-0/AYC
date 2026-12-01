@@ -22,7 +22,8 @@ class EnsureEmailIsVerified
 
         // Strict verification requirement: customer accounts must have verified email
         if (! $user->hasVerifiedEmail()) {
-            if ($request->expectsJson() || $request->is('api/*') || $request->is('ayc/api/*')) {
+            $adminPrefix = trim((string) config('app.admin_base_path', '/efg27'), '/');
+            if ($request->expectsJson() || $request->is('api/*') || ($adminPrefix !== '' && $request->is("{$adminPrefix}/api/*"))) {
                 return response()->json([
                     'success' => false,
                     'error_code' => 'EMAIL_VERIFICATION_REQUIRED',

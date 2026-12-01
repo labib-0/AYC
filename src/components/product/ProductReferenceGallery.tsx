@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, ImageIcon, Play, X, ZoomIn } from "lucide-react";
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
@@ -204,6 +205,7 @@ export default function ProductReferenceGallery({
   const suppressStageClickRef = useRef(false);
   const suppressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const wheelCooldownUntilRef = useRef(0);
+  const lightboxTouchRef = useRef<{ x: number; y: number } | null>(null);
   const [lastImageIndex, setLastImageIndex] = useState(0);
 
   const thumbDragRef = useRef<{
@@ -535,6 +537,8 @@ export default function ProductReferenceGallery({
 
   useEffect(() => {
     if (!lightboxOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setLightboxOpen(false);
@@ -549,7 +553,10 @@ export default function ProductReferenceGallery({
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
   }, [lightboxOpen, activeLightboxImageIndex, validImages.length, setActiveIndex]);
 
   // Main gallery keyboard navigation (ArrowLeft / ArrowRight / Home / End)
@@ -699,7 +706,7 @@ export default function ProductReferenceGallery({
       const elapsed = Date.now() - gesture.startTime;
 
       const triggeredSwipe =
-        !cancelled &&
+        (!cancelled || (wasHorizontalDrag && absDx >= SWIPE_THRESHOLD_PX)) &&
         totalItems > 1 &&
         absDx > absDy * 1.1 &&
         (absDx >= SWIPE_THRESHOLD_PX ||
@@ -914,7 +921,6 @@ export default function ProductReferenceGallery({
                   const isMainLoaded = Boolean(loadedMainUrls[item.src]);
                   const shouldMountSlideImage =
                     Math.abs(idx - activeIndex) <= 4 || isMainLoaded || isMainError;
-                  const slideLoadPriority = Math.abs(idx - activeIndex) <= 2 || idx === 0;
                   const resolvedSlideSrc = resolveDisplaySrc(item.src, true);
 
                   return (
@@ -948,7 +954,7 @@ export default function ProductReferenceGallery({
                             setLightboxOpen(true);
                           }}
                         >
-                          {hasHydrated && !isMainLoaded && (
+                          {hasHydrated && isActiveSlide && !isMainLoaded && (
                             <div className="photo-slide-loading" aria-hidden="true">
                               <span className="photo-slide-spinner" />
                             </div>
@@ -961,7 +967,7 @@ export default function ProductReferenceGallery({
                               src={resolvedSlideSrc}
                               alt={item.alt}
                               className="photo-img"
-                              loading={slideLoadPriority ? "eager" : "lazy"}
+                              loading="eager"
                               decoding="async"
                               fetchPriority={isActiveSlide ? "high" : "auto"}
                               draggable={false}
@@ -1209,105 +1215,162 @@ export default function ProductReferenceGallery({
 
       <p className="left-note">{leftNote}</p>
 
-      {lightboxOpen && lightboxUrl && (() => {
+      {lightboxOpen && lightboxUrl && hasHydrated && typeof document !== "undefined" && (() => {
         const lightboxDisplayUrl = resolveDisplaySrc(lightboxUrl, true);
         const isLightboxFailed = lightboxFailedKey === lightboxDisplayUrl;
 
-        return (
+        return createPortal(
           <div
             role="dialog"
             aria-modal="true"
             aria-label={`${productName} image lightbox`}
-            className="fixed inset-0 z-[120] bg-black/90 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[200] h-[100dvh] w-full overflow-hidden overscroll-contain bg-black/92 backdrop-blur-xs flex flex-col items-center justify-between p-3 sm:p-5"
             onClick={() => setLightboxOpen(false)}
           >
             <div
-              className="relative w-full max-w-5xl max-h-[90vh] flex flex-col items-center justify-center"
+              className="flex items-center justify-between gap-2 w-full max-w-5xl shrink-0 text-white"
               onClick={(e) => e.stopPropagation()}
             >
-              <div className="flex items-center justify-between w-full mb-3 text-white">
-                <span className="text-xs font-semibold tracking-wide">
-                  {productName} ({activeLightboxImageIndex + 1} / {validImages.length})
-                </span>
-                <div className="flex items-center gap-2">
-                  <a
-                    href={lightboxDisplayUrl}
-                    download={`${productName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeLightboxImageIndex + 1}.jpg`}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-                  >
-                    <Download size={14} />
-                    Download
-                  </a>
-                  <button
-                    type="button"
-                    onClick={() => setLightboxOpen(false)}
-                    aria-label="Close lightbox"
-                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                  >
-                    <X size={16} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="relative w-full flex items-center justify-center">
-                {validImages.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLightboxFailedKey(null);
-                      const nextIdx =
-                        ((activeLightboxImageIndex - 1) % validImages.length + validImages.length) %
-                        validImages.length;
-                      setActiveIndex(nextIdx);
-                    }}
-                    aria-label="Previous image"
-                    className="mr-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                  >
-                    <ChevronLeft size={20} />
-                  </button>
-                )}
-
-                {isLightboxFailed ? (
-                  <div className="photo-slide-error min-w-[260px] bg-white/95 rounded-lg">
-                    <ImageIcon size={28} strokeWidth={1.6} aria-hidden="true" />
-                    <span>Unable to display full-size photo</span>
-                    <button
-                      type="button"
-                      className="photo-slide-retry-btn"
-                      onClick={() => {
-                        setLightboxFailedKey(null);
-                        handleRetryMainImage(lightboxUrl);
-                      }}
-                    >
-                      Retry image
-                    </button>
-                  </div>
-                ) : (
-                  <img
-                    src={lightboxDisplayUrl}
-                    alt={`${productName} zoom ${activeLightboxImageIndex + 1}`}
-                    decoding="async"
-                    className="max-h-[78vh] w-auto max-w-full object-contain rounded-lg bg-white/5"
-                    onError={() => setLightboxFailedKey(lightboxDisplayUrl)}
-                  />
-                )}
-
-                {validImages.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLightboxFailedKey(null);
-                      setActiveIndex((activeLightboxImageIndex + 1) % validImages.length);
-                    }}
-                    aria-label="Next image"
-                    className="ml-3 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/10 text-white hover:bg-white/20"
-                  >
-                    <ChevronRight size={20} />
-                  </button>
-                )}
+              <span className="min-w-0 truncate text-xs sm:text-sm font-semibold tracking-wide">
+                {productName} ({activeLightboxImageIndex + 1} / {validImages.length})
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <a
+                  href={lightboxDisplayUrl}
+                  download={`${productName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeLightboxImageIndex + 1}.jpg`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
+                >
+                  <Download size={14} />
+                  <span>Download</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setLightboxOpen(false)}
+                  aria-label="Close lightbox"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-white/25 bg-white/10 text-white hover:bg-white/20 cursor-pointer"
+                >
+                  <X size={16} />
+                </button>
               </div>
             </div>
-          </div>
+
+            <div
+              className="relative flex-1 min-h-0 w-full max-w-5xl flex items-center justify-center my-2 select-none"
+              style={{ touchAction: "pan-y pinch-zoom" }}
+              onClick={(e) => e.stopPropagation()}
+              onPointerDown={(e) => {
+                if (validImages.length <= 1 || e.button !== 0) return;
+                lightboxTouchRef.current = { x: e.clientX, y: e.clientY };
+              }}
+              onPointerUp={(e) => {
+                const start = lightboxTouchRef.current;
+                lightboxTouchRef.current = null;
+                if (!start || validImages.length <= 1) return;
+                const dx = e.clientX - start.x;
+                const dy = e.clientY - start.y;
+                if (Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.1) {
+                  setLightboxFailedKey(null);
+                  if (dx < 0) {
+                    setActiveIndex((activeLightboxImageIndex + 1) % validImages.length);
+                  } else {
+                    const prevIdx =
+                      ((activeLightboxImageIndex - 1) % validImages.length + validImages.length) %
+                      validImages.length;
+                    setActiveIndex(prevIdx);
+                  }
+                }
+              }}
+              onPointerCancel={() => {
+                lightboxTouchRef.current = null;
+              }}
+            >
+              {validImages.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxFailedKey(null);
+                    const nextIdx =
+                      ((activeLightboxImageIndex - 1) % validImages.length + validImages.length) %
+                      validImages.length;
+                    setActiveIndex(nextIdx);
+                  }}
+                  aria-label="Previous image"
+                  className="absolute left-2 sm:left-3 top-1/2 -translate-y-1/2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/60 backdrop-blur-xs text-white hover:bg-black/80 cursor-pointer"
+                >
+                  <ChevronLeft size={20} />
+                </button>
+              )}
+
+              {isLightboxFailed ? (
+                <div className="photo-slide-error min-w-[260px] max-w-full bg-white/95 rounded-lg">
+                  <ImageIcon size={28} strokeWidth={1.6} aria-hidden="true" />
+                  <span>Unable to display full-size photo</span>
+                  <button
+                    type="button"
+                    className="photo-slide-retry-btn"
+                    onClick={() => {
+                      setLightboxFailedKey(null);
+                      handleRetryMainImage(lightboxUrl);
+                    }}
+                  >
+                    Retry image
+                  </button>
+                </div>
+              ) : (
+                <img
+                  src={lightboxDisplayUrl}
+                  alt={`${productName} zoom ${activeLightboxImageIndex + 1}`}
+                  decoding="async"
+                  draggable={false}
+                  className="min-w-0 max-h-full max-w-full w-auto h-auto object-contain rounded-lg bg-white/5 pointer-events-none select-none"
+                  onError={() => setLightboxFailedKey(lightboxDisplayUrl)}
+                />
+              )}
+
+              {validImages.length > 1 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLightboxFailedKey(null);
+                    setActiveIndex((activeLightboxImageIndex + 1) % validImages.length);
+                  }}
+                  aria-label="Next image"
+                  className="absolute right-2 sm:right-3 top-1/2 -translate-y-1/2 z-10 inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/25 bg-black/60 backdrop-blur-xs text-white hover:bg-black/80 cursor-pointer"
+                >
+                  <ChevronRight size={20} />
+                </button>
+              )}
+            </div>
+
+            {validImages.length > 1 && (
+              <div
+                className="flex items-center justify-center gap-1.5 flex-wrap max-w-full shrink-0 py-1 pb-[env(safe-area-inset-bottom)]"
+                onClick={(e) => e.stopPropagation()}
+              >
+                {validImages.length <= 12 ? (
+                  validImages.map((_, dotIdx) => (
+                    <button
+                      key={dotIdx}
+                      type="button"
+                      aria-label={`View image ${dotIdx + 1}`}
+                      onClick={() => {
+                        setLightboxFailedKey(null);
+                        setActiveIndex(dotIdx);
+                      }}
+                      className={`h-2 rounded-full transition-all cursor-pointer ${
+                        dotIdx === activeLightboxImageIndex ? "w-5 bg-white" : "w-2 bg-white/40 hover:bg-white/65"
+                      }`}
+                    />
+                  ))
+                ) : (
+                  <span className="text-[11px] font-medium text-white/75 tracking-wide">
+                    {activeLightboxImageIndex + 1} / {validImages.length}
+                  </span>
+                )}
+              </div>
+            )}
+          </div>,
+          document.body
         );
       })()}
     </section>

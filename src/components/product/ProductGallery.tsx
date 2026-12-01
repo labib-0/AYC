@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useCallback, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import { X, ChevronLeft, ChevronRight, Download as DownloadIcon, Play } from "lucide-react";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
@@ -656,7 +657,7 @@ export default function ProductGallery({
                 </>
               ) : null}
 
-              {/* Prev/Next Arrows (desktop, multi-image) */}
+              {/* Prev/Next Arrows (visible on touch viewports, hover-revealed on desktop) */}
               {hasMultiple && (
                 <>
                   <button
@@ -664,8 +665,8 @@ export default function ProductGallery({
                     onClick={(e) => { e.stopPropagation(); setIndex(currentIndex - 1); }}
                     disabled={currentIndex === 0}
                     aria-label="Previous image"
-                    className={`pointer-events-auto absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-background/80 backdrop-blur-sm border border-border/60 flex items-center justify-center text-foreground shadow-sm transition-all cursor-pointer hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      currentIndex === 0 ? "opacity-0 pointer-events-none" : "opacity-0 group-hover:opacity-100"
+                    className={`pointer-events-auto absolute left-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-background/85 backdrop-blur-sm border border-border/60 flex items-center justify-center text-foreground shadow-sm transition-all cursor-pointer hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      currentIndex === 0 ? "opacity-0 pointer-events-none" : "opacity-85 lg:opacity-0 lg:group-hover:opacity-100"
                     }`}
                   >
                     <ChevronLeft size={16} />
@@ -675,8 +676,8 @@ export default function ProductGallery({
                     onClick={(e) => { e.stopPropagation(); setIndex(currentIndex + 1); }}
                     disabled={currentIndex === cleanImages.length - 1}
                     aria-label="Next image"
-                    className={`pointer-events-auto absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-background/80 backdrop-blur-sm border border-border/60 flex items-center justify-center text-foreground shadow-sm transition-all cursor-pointer hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      currentIndex === cleanImages.length - 1 ? "opacity-0 pointer-events-none" : "opacity-0 group-hover:opacity-100"
+                    className={`pointer-events-auto absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-background/85 backdrop-blur-sm border border-border/60 flex items-center justify-center text-foreground shadow-sm transition-all cursor-pointer hover:bg-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      currentIndex === cleanImages.length - 1 ? "opacity-0 pointer-events-none" : "opacity-85 lg:opacity-0 lg:group-hover:opacity-100"
                     }`}
                   >
                     <ChevronRight size={16} />
@@ -821,10 +822,10 @@ export default function ProductGallery({
         )}
       </div>
 
-      {/* ── LIGHTBOX (Z-[300] to sit cleanly over Quick Add modal) ── */}
-      {isLightboxOpen && (
+      {/* ── LIGHTBOX (Portal to document.body so transformed modal wrappers never clip fixed positioning on iOS Safari) ── */}
+      {isLightboxOpen && typeof document !== "undefined" && createPortal(
         <div
-          className="fixed inset-0 z-[300] bg-black/90 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-150"
+          className="fixed inset-0 z-[300] h-[100dvh] w-full overflow-hidden overscroll-contain bg-black/90 backdrop-blur-sm flex items-center justify-center animate-in fade-in duration-150"
           role="dialog"
           aria-modal="true"
           aria-label={`${productName} image gallery viewer`}
@@ -926,7 +927,8 @@ export default function ProductGallery({
               ))}
             </div>
           )}
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );

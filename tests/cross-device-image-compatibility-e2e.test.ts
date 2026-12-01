@@ -89,6 +89,16 @@ const PRODUCT_RESILIENT = {
   images: RESILIENT_IMAGES,
 };
 
+const PRODUCT_SINGLE = {
+  ...PRODUCT_29_POLO,
+  id: 9703,
+  name: "Single Image Polo Sample",
+  slug: "single-image-polo",
+  sku: "AYC-SINGLE-1",
+  image_url: MULTI_29_IMAGES[0],
+  images: [MULTI_29_IMAGES[0]],
+};
+
 function makeFixtureSvg(label: string, w: number, h: number, color = "#1f4d3b"): string {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
     <rect width="${w}" height="${h}" fill="#f4f6f4"/>
@@ -168,8 +178,12 @@ function startMockApi(): Promise<http.Server> {
         res.end(JSON.stringify({ success: true, data: PRODUCT_RESILIENT }));
         return;
       }
+      if (urlPath.endsWith(`/products/${PRODUCT_SINGLE.slug}`)) {
+        res.end(JSON.stringify({ success: true, data: PRODUCT_SINGLE }));
+        return;
+      }
       if (urlPath.endsWith("/products")) {
-        res.end(JSON.stringify({ success: true, data: [PRODUCT_29_POLO, PRODUCT_RESILIENT] }));
+        res.end(JSON.stringify({ success: true, data: [PRODUCT_29_POLO, PRODUCT_RESILIENT, PRODUCT_SINGLE] }));
         return;
       }
       if (urlPath.includes("/cart") || urlPath.includes("/wishlist")) {
@@ -408,18 +422,61 @@ class Verifier: NSObject, WKNavigationDelegate {
       if let dict = dict, (dict["ready"] as? Bool) == true {
         var entry = dict
         entry["scenario"] = s.name
-        let snapCfg = WKSnapshotConfiguration()
-        snapCfg.rect = NSRect(x: 0, y: 0, width: s.width, height: s.height)
-        self.webView.takeSnapshot(with: snapCfg) { image, _ in
-          if let image = image,
-             let tiff = image.tiffRepresentation,
-             let rep = NSBitmapImageRep(data: tiff),
-             let png = rep.representation(using: .png, properties: [:]) {
-            try? png.write(to: URL(fileURLWithPath: s.screenshot))
+        let interactiveBody = """
+          const sleep = ms => new Promise(r => setTimeout(r, ms));
+          const r = el => { if(!el) return null; const b = el.getBoundingClientRect(); return {x:Math.round(b.x), y:Math.round(b.y), w:Math.round(b.width), h:Math.round(b.height), right:Math.round(b.right), bottom:Math.round(b.bottom)}; };
+          const spinners = document.querySelectorAll('.pdp-ref .photo-slide-loading').length;
+          const thumbs = document.querySelectorAll('.pdp-ref .thumbs .thumb');
+          if (thumbs.length > 1) thumbs[1].click();
+          await sleep(120);
+          const counterAfterThumb = document.querySelector('.pdp-ref .photo-counter')?.textContent?.trim() || '';
+          const mediaBtn = document.querySelectorAll('.pdp-ref .photo-media-btn')[1] || document.querySelector('.pdp-ref .photo-media-btn');
+          if (mediaBtn) mediaBtn.click();
+          await sleep(150);
+          const dlg = Array.from(document.querySelectorAll('[role="dialog"]')).find(d => (d.getAttribute('aria-label')||'').includes('lightbox'));
+          const dlgImg = dlg?.querySelector('img');
+          const prev = dlg?.querySelector('[aria-label="Previous image"]');
+          const next = dlg?.querySelector('[aria-label="Next image"]');
+          const close = dlg?.querySelector('[aria-label="Close lightbox"]');
+          const lbMetrics = {
+            open: Boolean(dlg),
+            bodyOverflowOpen: document.body.style.overflow,
+            dlgClientW: dlg ? dlg.clientWidth : -1,
+            dlgScrollW: dlg ? dlg.scrollWidth : -1,
+            dlgClientH: dlg ? dlg.clientHeight : -1,
+            dlgScrollH: dlg ? dlg.scrollHeight : -1,
+            imgRect: r(dlgImg),
+            prevRect: r(prev),
+            nextRect: r(next),
+            closeRect: r(close)
+          };
+          if (next) next.click();
+          await sleep(120);
+          const counterAfterLbNext = document.querySelector('.pdp-ref .photo-counter')?.textContent?.trim() || '';
+          if (close) close.click();
+          await sleep(120);
+          const dlgClosed = !Array.from(document.querySelectorAll('[role="dialog"]')).some(d => (d.getAttribute('aria-label')||'').includes('lightbox'));
+          if (thumbs[0]) thumbs[0].click();
+          await sleep(80);
+          return { spinners, counterAfterThumb, lbMetrics, counterAfterLbNext, dlgClosed, bodyOverflowClosed: document.body.style.overflow };
+        """
+        self.webView.callAsyncJavaScript(interactiveBody, arguments: [:], in: nil, in: .page) { asyncRes in
+          if case .success(let interVal) = asyncRes, let interDict = interVal as? [String: Any] {
+            entry["interaction"] = interDict
           }
-          self.results.append(entry)
-          self.idx += 1
-          self.runNext()
+          let snapCfg = WKSnapshotConfiguration()
+          snapCfg.rect = NSRect(x: 0, y: 0, width: s.width, height: s.height)
+          self.webView.takeSnapshot(with: snapCfg) { image, _ in
+            if let image = image,
+               let tiff = image.tiffRepresentation,
+               let rep = NSBitmapImageRep(data: tiff),
+               let png = rep.representation(using: .png, properties: [:]) {
+              try? png.write(to: URL(fileURLWithPath: s.screenshot))
+            }
+            self.results.append(entry)
+            self.idx += 1
+            self.runNext()
+          }
         }
       } else if attempts < 60 && self.lastNavError == nil {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
@@ -448,7 +505,9 @@ let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
 let scenarios = [
+  Scenario(name: "ios-se-375", width: 375, height: 812, ua: iosUA, url: targetUrl, screenshot: artifactDir + "/wk_local_ios_375.png"),
   Scenario(name: "ios-portrait-390", width: 390, height: 844, ua: iosUA, url: targetUrl, screenshot: artifactDir + "/wk_local_ios_390.png"),
+  Scenario(name: "ios-promax-430", width: 430, height: 932, ua: iosUA, url: targetUrl, screenshot: artifactDir + "/wk_local_ios_430.png"),
   Scenario(name: "ios-landscape-844", width: 844, height: 390, ua: iosUA, url: targetUrl, screenshot: artifactDir + "/wk_local_ios_844.png"),
   Scenario(name: "macos-safari-1440", width: 1440, height: 900, ua: macUA, url: targetUrl, screenshot: artifactDir + "/wk_local_desktop_1440.png"),
 ]
@@ -491,7 +550,7 @@ if !v.done {
   const match = /WKWEBVIEW_JSON_START\s*([\s\S]*?)\s*WKWEBVIEW_JSON_END/.exec(execRes.stdout || "");
   assert.ok(match, `Expected WKWEBVIEW_JSON output, got:\n${execRes.stdout}`);
   const parsed = JSON.parse(match[1]) as Array<Record<string, unknown>>;
-  assert.equal(parsed.length, 3, "Expected 3 WebKit viewport scenario outputs");
+  assert.equal(parsed.length, 5, "Expected 5 WebKit viewport scenario outputs");
 
   for (const row of parsed) {
     console.log("  WebKit:", JSON.stringify(row));
@@ -510,8 +569,29 @@ if !v.done {
       );
     }
     assert.ok(Number(row.naturalW) > 0 && Number(row.naturalH) > 0, `${String(row.scenario)}: natural dimensions must be > 0`);
+
+    const inter = row.interaction as Record<string, unknown> | undefined;
+    assert.ok(inter, `${String(row.scenario)}: expected interactive lightbox & thumbnail checks`);
+    assert.equal(Number(inter.spinners), 0, `${String(row.scenario)}: expected 0 stuck slide loading spinners, got ${String(inter.spinners)}`);
+    assert.equal(inter.counterAfterThumb, "2 / 29", `${String(row.scenario)}: thumbnail click should update counter to 2 / 29`);
+    assert.equal(inter.counterAfterLbNext, "3 / 29", `${String(row.scenario)}: lightbox Next click should update counter to 3 / 29`);
+    assert.equal(inter.dlgClosed, true, `${String(row.scenario)}: lightbox Close click should close dialog`);
+
+    const lb = inter.lbMetrics as Record<string, unknown>;
+    assert.equal(lb.open, true, `${String(row.scenario)}: lightbox must open on click`);
+    assert.equal(lb.bodyOverflowOpen, "hidden", `${String(row.scenario)}: lightbox must lock background scroll`);
+    assert.ok(
+      Number(lb.dlgScrollW) <= Number(lb.dlgClientW) + 1,
+      `${String(row.scenario)}: lightbox horizontal overflow detected (${String(lb.dlgScrollW)} > ${String(lb.dlgClientW)})`
+    );
+    const viewW = Number(row.innerWidth);
+    for (const btnKey of ["prevRect", "nextRect", "closeRect"]) {
+      const rect = lb[btnKey] as { x: number; right: number; y: number; w: number; h: number } | null;
+      assert.ok(rect && rect.w >= 32 && rect.h >= 32, `${String(row.scenario)}: missing/collapsed ${btnKey}`);
+      assert.ok(rect.x >= 0 && rect.right <= viewW, `${String(row.scenario)}: ${btnKey} clipped outside viewport (${rect.x}..${rect.right} vs ${viewW})`);
+    }
   }
-  console.log("  ✔ Real Apple WebKit WKWebView passed all 3 scenarios without flex/grid/aspect-ratio expansion!");
+  console.log("  ✔ Real Apple WebKit WKWebView passed all 5 viewport & interactive lightbox scenarios!");
 }
 
 async function run() {
@@ -623,7 +703,38 @@ async function run() {
       { timeout: 10000 }
     );
     assert.equal(await page.$eval(".pdp-ref .photo-counter", (el) => el.textContent?.trim()), "2 / 4");
-    console.log("  ✔ Chrome 7-viewport parity, /_next/image SVG, error isolation, & retry recovery passed!");
+
+    // 2D. Mobile touch swipe + single-image product verification at iPhone viewports
+    await page.setViewport({ width: 375, height: 812, hasTouch: true, isMobile: true });
+    await page.goto(`${BASE_URL}/products/${PRODUCT_29_POLO.slug}`, { waitUntil: "networkidle2" });
+    await page.waitForSelector(".pdp-ref .photo-counter", { timeout: 25000 });
+    const vpBox = await page.$eval(".pdp-ref .photo-carousel-viewport", (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width * 0.78, y: r.top + r.height * 0.5, endX: r.left + r.width * 0.18 };
+    });
+    await page.touchscreen.touchStart(vpBox.x, vpBox.y);
+    await page.touchscreen.touchMove(vpBox.x - 45, vpBox.y);
+    await page.touchscreen.touchMove(vpBox.endX, vpBox.y);
+    await page.touchscreen.touchEnd();
+    await new Promise((r) => setTimeout(r, 350));
+    assert.equal(
+      await page.$eval(".pdp-ref .photo-counter", (el) => el.textContent?.trim()),
+      "2 / 29",
+      "iPhone horizontal swipe gesture must advance slide to 2 / 29"
+    );
+
+    // Verify single-image product opens & closes lightbox cleanly at 430x932
+    await page.setViewport({ width: 430, height: 932, hasTouch: true, isMobile: true });
+    await page.goto(`${BASE_URL}/products/${PRODUCT_SINGLE.slug}`, { waitUntil: "networkidle2" });
+    await page.waitForSelector(".pdp-ref .photo-media-btn", { timeout: 25000 });
+    await page.click(".pdp-ref .photo-media-btn");
+    await page.waitForSelector('[role="dialog"][aria-label*="lightbox"]', { timeout: 5000 });
+    await page.click('[role="dialog"][aria-label*="lightbox"] button[aria-label="Close lightbox"]');
+    await page.waitForFunction(
+      () => !document.querySelector('[role="dialog"][aria-label*="lightbox"]'),
+      { timeout: 5000 }
+    );
+    console.log("  ✔ Chrome 7-viewport parity, /_next/image SVG, error isolation, mobile touch swipe, & single-image lightbox passed!");
 
     // 3. Real Apple WebKit verification (WKWebView)
     await runAppleWebKitVerification(`${BASE_URL}/products/${PRODUCT_29_POLO.slug}`);
