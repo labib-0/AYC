@@ -8,7 +8,7 @@ describe("Admin Product Table 'Offer Sheet' Row Action & Instant Modal", () => {
   const modalPath = path.join(rootDir, "src/components/admin/products/ProductOfferSheetModal.tsx");
   const rowPath = path.join(rootDir, "src/components/admin/products/ProductTableRow.tsx");
   const tablePath = path.join(rootDir, "src/components/admin/products/ProductTable.tsx");
-  const pagePath = path.join(rootDir, "src/app/ayc/products/page.tsx");
+  const pagePath = path.join(rootDir, "src/app/efg27/products/page.tsx");
   const indexPath = path.join(rootDir, "src/components/admin/products/index.ts");
 
   it("1. ProductOfferSheetModal component exists with required controls", () => {

@@ -17,7 +17,7 @@ This document maps the directory structure, runtime boot sequences, module owner
 ├── src/                                          # Next.js 16 App Router source tree
 │   ├── proxy.ts                                  # Next.js 16 edge proxy: admin host rewrite, /admin 404, BD geo-gate
 │   ├── app/                                      # 105 files: 79 page.tsx, 11 layout.tsx, 5 error.tsx, 1 not-found.tsx
-│   │   ├── ayc/                                  # 42 files (38 page.tsx): Admin Portal UI & auth routes
+│   │   ├── efg27/                                  # 42 files (38 page.tsx): Admin Portal UI & auth routes
 │   │   ├── dashboard/                            # 15 files (12 page.tsx): Customer Portal routes
 │   │   ├── profile/                              # 8 files (7 page.tsx): Legacy redirect aliases -> /dashboard/*
 │   │   ├── admin/set-password/                   # 1 file: Legacy admin setup re-export (other /admin/* -> 404)
@@ -86,13 +86,13 @@ This document maps the directory structure, runtime boot sequences, module owner
 
 1. **Ingress (`nginx 1.24.0`)**:
    - Listens publicly on ports `80` (301 HTTPS redirect) and `443` (`TLS` ECDSA Let's Encrypt), plus `127.0.0.1:8000` (internal PHP-FPM FastCGI server).
-   - Serves `/storage/*` and `/ayc/storage/*` directly from `/var/www/ayaan/shared/storage/app/public/`, returning `404` for `/storage/rfq/*` and `/ayc/storage/rfq/*`.
-   - Scrubs inbound `X-Admin-App`, `X-Is-Admin-Host` on `/`, and zeroes `HTTP_X_INTERNAL_SECRET` on external FastCGI calls (`@laravel` and `@laravel_ayc`).
+   - Serves `/storage/*` and `/efg27/storage/*` directly from `/var/www/ayaan/shared/storage/app/public/`, returning `404` for `/storage/rfq/*` and `/efg27/storage/rfq/*`.
+   - Scrubs inbound `X-Admin-App`, `X-Is-Admin-Host` on `/`, and zeroes `HTTP_X_INTERNAL_SECRET` on external FastCGI calls (`@laravel` and `@laravel_efg27`).
 2. **Next.js Frontend (`PM2 7.0.4`, `pm2-ayaan.service`)**:
    - `ayaan-customer`: runs `npx next start -p 3000 -H 127.0.0.1` inside `/var/www/ayaan/current`. Loads [next.config.ts](../next.config.ts), compiles [src/proxy.ts](../src/proxy.ts), and executes `generateMetadata()` in [src/app/layout.tsx](../src/app/layout.tsx) for SSR requests.
    - `ayaan-admin`: runs `node scripts/admin-proxy.js` on `127.0.0.1:3001`, forwarding HTTP + WebSocket connections to `127.0.0.1:3000` with `x-admin-app: true` and `x-is-admin-host: 1`.
 3. **Laravel API (`PHP-FPM 8.4.26` via `/run/php/php8.4-fpm.sock`)**:
-   - Enters `backend/public/index.php` -> [backend/bootstrap/app.php](../backend/bootstrap/app.php) (registers `SecurityHeadersMiddleware`, configures `trustProxies`, exempts `api/*` & `ayc/api/*` from CSRF, registers 7 middleware aliases) -> [AppServiceProvider.php](../backend/app/Providers/AppServiceProvider.php) (binds `AdminAuthorizationService` singleton, defines 4 Gates, configures 19 named rate limiters) -> dispatches through [backend/routes/api.php](../backend/routes/api.php).
+   - Enters `backend/public/index.php` -> [backend/bootstrap/app.php](../backend/bootstrap/app.php) (registers `SecurityHeadersMiddleware`, configures `trustProxies`, exempts `api/*` & `efg27/api/*` from CSRF, registers 7 middleware aliases) -> [AppServiceProvider.php](../backend/app/Providers/AppServiceProvider.php) (binds `AdminAuthorizationService` singleton, defines 4 Gates, configures 19 named rate limiters) -> dispatches through [backend/routes/api.php](../backend/routes/api.php).
 4. **Queue Worker (`Supervisor 4.2.5`, `ayaan-worker`)**:
    - Runs `numprocs=1`: `php /var/www/ayaan/current/backend/artisan queue:work redis --sleep=3 --tries=3 --max-time=3600 --queue=default`.
 5. **Cron Scheduler (`ayaan` crontab)**:
@@ -111,7 +111,7 @@ This document maps the directory structure, runtime boot sequences, module owner
 | Directory / Module | File Count | Primary Responsibility | Key Files & Imports / Exports |
 | :--- |---:|---|---|
 | [src/proxy.ts](../src/proxy.ts) | 1 | Edge request routing & fail-closed BD geo-lock | Exports `proxy(NextRequest)` & `config.matcher`; calls `/api/v1/internal/storefront/access-check` (`2500ms` timeout) with `INTERNAL_API_SECRET` |
-| [src/app/](../src/app) | 105 | App Router routes, layouts, metadata, SEO | Root `layout.tsx`, 14 storefront `page.tsx`, 7 auth `page.tsx`, 12 `/dashboard/*`, 7 `/profile/*` redirects, 38 `/ayc/*`, `robots.ts`, `sitemap.ts`, `manifest.ts` |
+| [src/app/](../src/app) | 105 | App Router routes, layouts, metadata, SEO | Root `layout.tsx`, 14 storefront `page.tsx`, 7 auth `page.tsx`, 12 `/dashboard/*`, 7 `/profile/*` redirects, 38 `/efg27/*`, `robots.ts`, `sitemap.ts`, `manifest.ts` |
 | [src/components/](../src/components) | 372 | Presentational & interactive UI components | `admin/` (`271` files in 25 sub-modules), `common/` (`21`), `account/` (`15`), `home/` (`14`), `product/` (`14`), `cms/` (`10`), `dashboard/` (`8`), `layout/` (`8`), `cart/` (`4`), `analytics/` (`3`), `auth/`, `legal/`, `ui/`, `wishlist/` (`1` each) |
 | [src/services/](../src/services) | 33 | Typed HTTP API transport & domain services | `api-client.ts` (`ApiClient`, token isolation, SSR `X-Internal-Secret`), `17` customer/shared services, `15` `admin/` services |
 | [src/lib/services/](../src/lib/services) | 11 | Legacy facades & client-specific helpers | Re-export wrappers (`brands`, `categories`, `orders`, `products`, `rfq`) + `address.service.ts`, `quotations.ts`, `storage.ts`, `product-draft.service.ts`, `shipping-package.ts`, `explorer-coordinator.ts` |

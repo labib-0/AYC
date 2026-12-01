@@ -69,13 +69,13 @@ describe("AYAAN CLOTHING — Invoice, Tax, Payment Reconciliation & Product Comm
   // ─────────────────────────────────────────────────────────────────────────────
   // 3. Requirement 10: Customer Dashboard Commercial Invoice & URL Protection
   // ─────────────────────────────────────────────────────────────────────────────
-  test("Requirement 10: Customer Dashboard never leaks administrative /ayc/ routes and provides official document download", () => {
+  test("Requirement 10: Customer Dashboard never leaks administrative routes and provides official document download", () => {
     const customerOrderPagePath = path.join(rootDir, "src/app/dashboard/orders/[id]/page.tsx");
     assert.ok(fs.existsSync(customerOrderPagePath), "Customer order page must exist");
     const code = fs.readFileSync(customerOrderPagePath, "utf-8");
 
-    // Must NOT contain links to /ayc/documents
-    assert.ok(!code.includes("/ayc/documents/COMMERCIAL_INVOICE"), "Customer dashboard must never link to /ayc/documents");
+    // Must NOT contain links to /efg27/documents or legacy /ayc/documents
+    assert.ok(!code.includes("/ayc/documents/COMMERCIAL_INVOICE") && !code.includes("/efg27/documents/COMMERCIAL_INVOICE"), "Customer dashboard must never link to admin documents");
     assert.match(code, /id="btn-download-commercial-invoice-sec8"/, "Must provide official CI download button");
     assert.match(code, /handleDownloadOfficialDocument\("COMMERCIAL_INVOICE"\)/, "Must invoke official commercial document download handler");
   });

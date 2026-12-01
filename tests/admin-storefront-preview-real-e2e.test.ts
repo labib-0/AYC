@@ -128,7 +128,7 @@ function startSimulatedNginxProxy(
 
       if (url.startsWith("/api") || url.startsWith("/sanctum")) {
         destinationPort = backendPort;
-      } else if (url.startsWith("/ayc")) {
+      } else if (url === "/efg27" || url.startsWith("/efg27/")) {
         destinationPort = adminPort;
       } else {
         destinationPort = storefrontPort;
@@ -136,7 +136,9 @@ function startSimulatedNginxProxy(
 
       const headers: Record<string, string | string[] | undefined> = {
         ...req.headers,
-        host: `127.0.0.1:${destinationPort}`,
+        // Use a non-loopback production host when simulating dropped IP headers so Next.js
+        // production middleware exercises the strict fail-closed 503 branch instead of loopback dev fallback.
+        host: dropIp ? "ayaanclothing.com" : `127.0.0.1:${destinationPort}`,
       };
 
       if (!dropIp) {
@@ -146,6 +148,7 @@ function startSimulatedNginxProxy(
       } else {
         delete headers["x-real-ip"];
         delete headers["x-forwarded-for"];
+        delete headers["x-forwarded-host"];
       }
 
       // Emulate Nginx clearing administrative headers on public storefront requests
@@ -379,13 +382,17 @@ async function runRealApplicationE2E() {
     // ────────────────────────────────────────────────────────────────────────────
     console.log("\n▶ [GROUP B2] Administrator Gateway & Authentication");
 
-    // Scenario 7: Admin gateway accessibility from Bangladesh IP
+    // Scenario 7: Admin gateway accessibility from Bangladesh IP (and retired /ayc 404 verification)
     proxy.setSimulatedIp(BD_IPV4);
-    const res7 = await page.goto(`${proxyBaseUrl}/ayc`, { waitUntil: "domcontentloaded", timeout: 15000 });
-    if (res7?.status() !== 200) {
-      throw new Error(`Scenario 7 Failed: Expected HTTP 200 on /ayc from BD IP, got ${res7?.status()}`);
+    const resRetired = await page.goto(`${proxyBaseUrl}/ayc`, { waitUntil: "domcontentloaded", timeout: 15000 });
+    if (resRetired?.status() !== 404) {
+      throw new Error(`Scenario 7 Prerequisite Failed: Expected HTTP 404 on retired /ayc, got ${resRetired?.status()}`);
     }
-    console.log("  ✔ Scenario 7: Admin portal gateway (/ayc) accessible from Bangladesh IP");
+    const res7 = await page.goto(`${proxyBaseUrl}/efg27`, { waitUntil: "domcontentloaded", timeout: 15000 });
+    if (res7?.status() !== 200) {
+      throw new Error(`Scenario 7 Failed: Expected HTTP 200 on /efg27 from BD IP, got ${res7?.status()}`);
+    }
+    console.log("  ✔ Scenario 7: Retired /ayc returns HTTP 404; admin portal gateway (/efg27) accessible from Bangladesh IP");
 
     // Scenario 8: Admin login form rendering
     const hasAdminForm = (await page.$("form")) !== null;
@@ -412,8 +419,8 @@ async function runRealApplicationE2E() {
     if (inactiveToken !== null) {
       throw new Error("Scenario 9 Failed: Inactive administrator unexpectedly received admin session token");
     }
-    if (page.url().includes("/ayc/dashboard")) {
-      throw new Error("Scenario 9 Failed: Inactive administrator unexpectedly navigated to /ayc/dashboard");
+    if (page.url().includes("/efg27/dashboard")) {
+      throw new Error("Scenario 9 Failed: Inactive administrator unexpectedly navigated to /efg27/dashboard");
     }
     const cookiesAfterInactive = await page.cookies();
     const inactivePreviewCookie = cookiesAfterInactive.find((c) => c.name === "ayc_admin_preview");
@@ -422,9 +429,9 @@ async function runRealApplicationE2E() {
     }
     console.log("  ✔ Scenario 9: Inactive administrator login attempt rejected (Error alert displayed, no session token, no preview cookie)");
 
-    // Scenario 10 & 11: Valid active administrator submits credentials & redirects to /ayc/dashboard
+    // Scenario 10 & 11: Valid active administrator submits credentials & redirects to /efg27/dashboard
     // Fresh navigation guarantees clean React state and a fresh security token
-    await page.goto(`${proxyBaseUrl}/ayc`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${proxyBaseUrl}/efg27`, { waitUntil: "domcontentloaded" });
     await page.waitForSelector('input[type="email"]');
     // Allow 1.2s to satisfy NativeBotProtectionService minSeconds requirement
     await new Promise((r) => setTimeout(r, 1200));
@@ -442,13 +449,13 @@ async function runRealApplicationE2E() {
       page.click('button[type="submit"]'),
     ]);
     const loginRes = await loginResponsePromise;
-    await page.waitForFunction(() => window.location.pathname.includes("/ayc/dashboard"), { timeout: 15000 });
+    await page.waitForFunction(() => window.location.pathname.includes("/efg27/dashboard"), { timeout: 15000 });
 
     const currentUrl = page.url();
-    if (!currentUrl.includes("/ayc/dashboard")) {
-      throw new Error(`Scenario 11 Failed: Expected redirect to /ayc/dashboard, but on ${currentUrl}`);
+    if (!currentUrl.includes("/efg27/dashboard")) {
+      throw new Error(`Scenario 11 Failed: Expected redirect to /efg27/dashboard, but on ${currentUrl}`);
     }
-    console.log("  ✔ Scenario 10 & 11: Active admin authentication succeeded and strictly redirected to /ayc/dashboard");
+    console.log("  ✔ Scenario 10 & 11: Active admin authentication succeeded and strictly redirected to /efg27/dashboard");
 
     // Scenario 12: Capture actual login response & prove cookie issuance at login
     // Proves: Path=/, HttpOnly, SameSite=Lax, and Sanctum token binding link
@@ -518,7 +525,7 @@ async function runRealApplicationE2E() {
     console.log("  ✔ Scenario 12: Admin login response verified (Set-Cookie contains ayc_admin_preview, Path=/, HttpOnly, SameSite=Lax, Sanctum token linked)");
 
     // Scenario 13: Direct Storefront Navigation from Bangladesh IP across Tabs (Acceptance Scenario)
-    // Administrator is logged into /ayc; BEFORE clicking Preview Store button, open second tab in
+    // Administrator is logged into /efg27; BEFORE clicking Preview Store button, open second tab in
     // the same browser context, set client IP to Bangladesh, and navigate directly to storefront URL
     proxy.setSimulatedIp(BD_IPV4);
 
@@ -603,6 +610,11 @@ async function runRealApplicationE2E() {
     if (!previewBtn) {
       throw new Error("Scenario 14 Failed: #btn-admin-preview-storefront not found in AdminHeader");
     }
+    // Wait for any transient post-login top-right flash toast to finish auto-dismissing so it does not intercept the header button click
+    await page.waitForFunction(
+      () => document.querySelectorAll('#global-auth-toast-container [data-testid^="global-toast-"]').length === 0,
+      { timeout: 7000 }
+    ).catch(() => null);
     const isBtnDisabled = await page.$eval("#btn-admin-preview-storefront", (el) => (el as HTMLButtonElement).disabled);
     if (isBtnDisabled) {
       throw new Error("Scenario 14 Failed: Preview button is unexpectedly disabled before click");
@@ -622,20 +634,33 @@ async function runRealApplicationE2E() {
       });
     });
 
-    let sawLoadingState = false;
-    const checkLoadingInterval = setInterval(async () => {
-      try {
-        const disabled = await page.$eval("#btn-admin-preview-storefront", (el) => (el as HTMLButtonElement).disabled);
-        if (disabled) sawLoadingState = true;
-      } catch {}
-    }, 5);
+    // Install deterministic in-DOM MutationObserver before clicking so sub-millisecond loopback responses don't outrace Node CDP polling
+    await page.evaluate(() => {
+      (window as any).__sawPreviewLoadingDisabled = false;
+      const btn = document.getElementById("btn-admin-preview-storefront") as HTMLButtonElement | null;
+      if (!btn) return;
+      const obs = new MutationObserver(() => {
+        if (btn.disabled) {
+          (window as any).__sawPreviewLoadingDisabled = true;
+        }
+      });
+      obs.observe(btn, { attributes: true, attributeFilter: ["disabled"] });
+      (window as any).__previewLoadingObserver = obs;
+    });
 
     await page.click("#btn-admin-preview-storefront");
 
-    const isBtnDisabledOrLoading = await page.$eval("#btn-admin-preview-storefront", (el) => (el as HTMLButtonElement).disabled);
-    clearInterval(checkLoadingInterval);
+    const { isBtnDisabledNow, sawLoadingMutation } = await page.evaluate(() => {
+      const btn = document.getElementById("btn-admin-preview-storefront") as HTMLButtonElement | null;
+      const obs = (window as any).__previewLoadingObserver as MutationObserver | undefined;
+      if (obs) obs.disconnect();
+      return {
+        isBtnDisabledNow: Boolean(btn?.disabled),
+        sawLoadingMutation: Boolean((window as any).__sawPreviewLoadingDisabled),
+      };
+    });
 
-    if (!isBtnDisabledOrLoading && !sawLoadingState) {
+    if (!isBtnDisabledNow && !sawLoadingMutation) {
       throw new Error("Scenario 15 Failed: Preview button failed to enter disabled/loading state upon click");
     }
     console.log("  ✔ Scenario 15: Click debounce verified: #btn-admin-preview-storefront enters disabled state while grant request is pending");
@@ -939,7 +964,7 @@ async function runRealApplicationE2E() {
     console.log("\n▶ [GROUP B5] Revocation, Logout & Cookie Tampering");
 
     // Scenario 32: Return to admin link
-    const hasAdminLink = await storefrontPage.$eval('aside[aria-label="Admin Storefront Preview Active"] a[href*="/ayc"]', () => true).catch(() => false);
+    const hasAdminLink = await storefrontPage.$eval('aside[aria-label="Admin Storefront Preview Active"] a[href*="/efg27"]', () => true).catch(() => false);
     if (!hasAdminLink) {
       throw new Error("Scenario 32 Failed: Admin portal link missing in preview banner");
     }
@@ -1020,7 +1045,7 @@ async function runRealApplicationE2E() {
 
     // Scenario 37: Real Admin Logout via Admin Header button (single genuine Puppeteer click)
     await page.bringToFront();
-    await page.goto(`${proxyBaseUrl}/ayc/dashboard`, { waitUntil: "domcontentloaded", timeout: 15000 });
+    await page.goto(`${proxyBaseUrl}/efg27/dashboard`, { waitUntil: "domcontentloaded", timeout: 15000 });
     const signOutBtn = await page.waitForSelector("#btn-admin-sign-out", { visible: true, timeout: 15000 });
     if (!signOutBtn) {
       throw new Error("Scenario 37 Failed: #btn-admin-sign-out button not found in AdminHeader");

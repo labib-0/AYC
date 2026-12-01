@@ -37,12 +37,12 @@ describe("Admin RBAC Least-Privilege & Customer Auto-Authentication Acceptance",
 
       // Must see Products
       assert.ok(labels.includes("Products"), "Products nav item must be visible to product.view holders");
-      assert.ok(hrefs.includes("/ayc/products"), "/ayc/products link must be present");
+      assert.ok(hrefs.includes("/efg27/products"), "/efg27/products link must be present");
 
       // Must NOT see Inventory
       assert.ok(!labels.includes("Inventory"), "Inventory nav item MUST NOT be visible when only product.view is granted");
-      assert.ok(!hrefs.includes("/ayc/products/stock"), "/ayc/products/stock link MUST NOT be present");
-      assert.ok(!hrefs.includes("/ayc/inventory"), "/ayc/inventory link MUST NOT be present");
+      assert.ok(!hrefs.includes("/efg27/products/stock"), "/efg27/products/stock link MUST NOT be present");
+      assert.ok(!hrefs.includes("/efg27/inventory"), "/efg27/inventory link MUST NOT be present");
 
       // Must NOT see other unauthorized sections
       assert.ok(!labels.includes("Orders"), "Orders must not be visible without order.view");
@@ -59,7 +59,7 @@ describe("Admin RBAC Least-Privilege & Customer Auto-Authentication Acceptance",
       const hrefs = visible.map((v) => v.href);
 
       assert.ok(labels.includes("Inventory"), "Inventory nav item must be visible to inventory.view holders");
-      assert.ok(hrefs.includes("/ayc/inventory"), "/ayc/inventory must be present");
+      assert.ok(hrefs.includes("/efg27/inventory"), "/efg27/inventory must be present");
       assert.ok(!labels.includes("Products"), "Products must not be visible without product.view");
     });
 
@@ -166,7 +166,7 @@ describe("Admin RBAC Least-Privilege & Customer Auto-Authentication Acceptance",
 
       // Verify customer post-registration redirect logic
       const targetUser = mockRegisterApiResponse.data.user;
-      const redirectUrl = targetUser.role === "admin" ? "/ayc/dashboard" : "/dashboard";
+      const redirectUrl = targetUser.role === "admin" ? "/efg27/dashboard" : "/dashboard";
       assert.strictEqual(redirectUrl, "/dashboard", "Newly registered customer must be routed directly to /dashboard");
     });
   });

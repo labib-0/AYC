@@ -520,7 +520,7 @@ class CommercialPdfArtifactService
 
         $clean = explode('?', explode('#', $trimmed)[0])[0];
         $clean = preg_replace('#^https?://[^/]+#i', '', $clean);
-        $clean = preg_replace('#^/ayc#i', '', $clean);
+        $clean = preg_replace('#^/(?:efg27|ayc)(?=/|$)#i', '', $clean);
         $clean = preg_replace('#^/?storage/#i', '', $clean);
         $cleanRel = ltrim($clean, '/');
         $decodedRel = urldecode($cleanRel);

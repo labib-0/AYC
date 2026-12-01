@@ -96,20 +96,20 @@ describe("2. Shared Reusable Infrastructure Inspection", () => {
 
 describe("3. Module-by-Module Default Page Size: 5 Verification", () => {
   const modules = [
-    { name: "Products", file: "src/app/ayc/products/page.tsx", keyword: "ADMIN_PRODUCTS_PAGE_SIZE" },
-    { name: "Categories", file: "src/app/ayc/categories/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Brands", file: "src/app/ayc/brands/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Inventory", file: "src/app/ayc/inventory/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Orders", file: "src/app/ayc/orders/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "RFQs", file: "src/app/ayc/rfq/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Customers", file: "src/app/ayc/customers/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Coupons", file: "src/app/ayc/coupons/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Coupon Sales", file: "src/app/ayc/coupon-sales/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Commercial Documents", file: "src/app/ayc/documents/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Administrators", file: "src/app/ayc/administrators/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Roles", file: "src/app/ayc/roles/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "Permissions", file: "src/app/ayc/permissions/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
-    { name: "POS", file: "src/app/ayc/pos/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Products", file: "src/app/efg27/products/page.tsx", keyword: "ADMIN_PRODUCTS_PAGE_SIZE" },
+    { name: "Categories", file: "src/app/efg27/categories/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Brands", file: "src/app/efg27/brands/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Inventory", file: "src/app/efg27/inventory/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Orders", file: "src/app/efg27/orders/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "RFQs", file: "src/app/efg27/rfq/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Customers", file: "src/app/efg27/customers/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Coupons", file: "src/app/efg27/coupons/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Coupon Sales", file: "src/app/efg27/coupon-sales/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Commercial Documents", file: "src/app/efg27/documents/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Administrators", file: "src/app/efg27/administrators/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Roles", file: "src/app/efg27/roles/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "Permissions", file: "src/app/efg27/permissions/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
+    { name: "POS", file: "src/app/efg27/pos/page.tsx", keyword: "DEFAULT_ADMIN_PAGE_SIZE" },
   ];
 
   for (const m of modules) {

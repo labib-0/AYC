@@ -160,9 +160,9 @@ describe("Prompt 1 Hotfix Regression Suite (Issues #23 & #27)", () => {
       );
     });
 
-    it("T23.5: Admin Login page (src/app/ayc/page.tsx) stages success notification on successful admin auth", () => {
+    it("T23.5: Admin Login page (src/app/efg27/page.tsx) stages success notification on successful admin auth", () => {
       const adminLoginFile = fs.readFileSync(
-        path.join(process.cwd(), "src/app/ayc/page.tsx"),
+        path.join(process.cwd(), "src/app/efg27/page.tsx"),
         "utf-8"
       );
 
@@ -182,7 +182,7 @@ describe("Prompt 1 Hotfix Regression Suite (Issues #23 & #27)", () => {
 
     it("T23.6: Admin Layout Client triggers logout notification on sign out", () => {
       const adminLayoutFile = fs.readFileSync(
-        path.join(process.cwd(), "src/app/ayc/AdminLayoutClient.tsx"),
+        path.join(process.cwd(), "src/app/efg27/AdminLayoutClient.tsx"),
         "utf-8"
       );
 

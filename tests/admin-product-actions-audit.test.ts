@@ -36,7 +36,7 @@ function runProductActionsAuditTests() {
   }
 
   // Paths
-  const pagePath = path.join(cwd, "src/app/ayc/products/page.tsx");
+  const pagePath = path.join(cwd, "src/app/efg27/products/page.tsx");
   const tablePath = path.join(cwd, "src/components/admin/products/ProductTable.tsx");
   const rowPath = path.join(cwd, "src/components/admin/products/ProductTableRow.tsx");
   const soldOutModalPath = path.join(cwd, "src/components/admin/products/MarkSoldOutModal.tsx");
@@ -132,14 +132,15 @@ function runProductActionsAuditTests() {
 
   assert(
     rowSrc.includes("Edit Product") &&
-    rowSrc.includes(`/ayc/products/\${product.id}/edit`),
+    (rowSrc.includes(`adminRoute(\`/products/\${product.id}/edit\`)`) ||
+      rowSrc.includes(`/efg27/products/\${product.id}/edit`)),
     "Edit Product row action links to canonical edit URL with correct product identifier"
   );
 
-  const editPagePath = path.join(cwd, "src/app/ayc/products/[id]/edit/page.tsx");
+  const editPagePath = path.join(cwd, "src/app/efg27/products/[id]/edit/page.tsx");
   assert(
     fs.existsSync(editPagePath),
-    "Edit Product page file exists at src/app/ayc/products/[id]/edit/page.tsx"
+    "Edit Product page file exists at src/app/efg27/products/[id]/edit/page.tsx"
   );
 
   const editPageSrc = fs.existsSync(editPagePath) ? fs.readFileSync(editPagePath, "utf-8") : "";

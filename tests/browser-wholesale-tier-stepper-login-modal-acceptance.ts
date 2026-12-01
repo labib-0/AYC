@@ -560,7 +560,7 @@ function renderAcceptanceHtml(): string {
       if (pathname === '/login' || pathname === '/signup' || pathname === '/register' || pathname === '/forgot-password' || pathname === '/reset-password') {
         return '/';
       }
-      if (pathname.startsWith('/ayc') || pathname.startsWith('/admin')) {
+      if (pathname.startsWith('/efg27') || pathname.startsWith('/ayc') || pathname.startsWith('/admin')) {
         return '/';
       }
       if (pathname === '/dashboard' || pathname.startsWith('/dashboard/')) {

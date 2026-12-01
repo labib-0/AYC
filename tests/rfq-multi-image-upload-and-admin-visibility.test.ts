@@ -7,7 +7,7 @@ import { RfqItem, RfqReferenceImage } from "../src/types/b2b";
 describe("RFQ Multi-Image Upload, Backend Storage & Admin Visibility", () => {
   const rfqPagePath = path.resolve(process.cwd(), "src/app/rfq/page.tsx");
   const rfqContextPath = path.resolve(process.cwd(), "src/lib/RfqContext.tsx");
-  const adminRfqDetailPagePath = path.resolve(process.cwd(), "src/app/ayc/rfq/[id]/page.tsx");
+  const adminRfqDetailPagePath = path.resolve(process.cwd(), "src/app/efg27/rfq/[id]/page.tsx");
   const customerRfqDetailPagePath = path.resolve(process.cwd(), "src/app/dashboard/rfq/[id]/page.tsx");
   const migrationPath = path.resolve(
     process.cwd(),

@@ -7,6 +7,7 @@ import {
   trackGenericPageView,
   sanitizeTrackingUrl,
 } from "@/lib/analytics/google-ads";
+import { isAnyAdminRoutePath } from "@/config/site-urls";
 
 /**
  * Inner tracker component utilizing Next.js navigation hooks.
@@ -33,8 +34,7 @@ function PageViewTrackerInner() {
 
     if (
       isClientAdmin ||
-      pathname.startsWith("/ayc") ||
-      pathname.startsWith("/admin")
+      isAnyAdminRoutePath(pathname)
     ) {
       return;
     }

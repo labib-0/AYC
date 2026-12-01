@@ -153,15 +153,21 @@ describe("Customer & Admin Password Recovery Account Validation", () => {
       assert.ok(content.includes("Check Your Email"), "Must render 'Check Your Email' state");
       assert.ok(content.includes("Try Another Email"), "Must provide 'Try Another Email' action");
       assert.ok(content.includes('href="/login"'), "Must provide 'Return to Customer Sign In'");
-      assert.ok(content.includes('href="/ayc"'), "Must provide Admin Portal link as general option");
+      assert.ok(
+        !content.includes('href="/ayc"') && !content.includes('href="/efg27"'),
+        "Customer forgot-password page must NOT expose hidden admin portal path"
+      );
     });
 
-    it("verifies admin /ayc/forgot-password view handles admin recovery flow", () => {
-      const adminForgotPagePath = path.resolve(process.cwd(), "src/app/ayc/forgot-password/page.tsx");
+    it("verifies admin /efg27/forgot-password view handles admin recovery flow", () => {
+      const adminForgotPagePath = path.resolve(process.cwd(), "src/app/efg27/forgot-password/page.tsx");
       const content = fs.readFileSync(adminForgotPagePath, "utf8");
 
       assert.ok(content.includes("authService.adminForgotPassword"), "Must invoke admin recovery");
-      assert.ok(content.includes('href="/ayc"'), "Must provide return to admin sign-in");
+      assert.ok(
+        content.includes("ADMIN_BASE_PATH") || content.includes('href="/efg27"'),
+        "Must provide return to admin sign-in"
+      );
     });
   });
 });

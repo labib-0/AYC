@@ -35,9 +35,9 @@ function runTests() {
 
   // Read frontend files
   const b2bTypesCode = fs.readFileSync(path.join(rootDir, "src/types/b2b.ts"), "utf-8");
-  const posPageCode = fs.readFileSync(path.join(rootDir, "src/app/ayc/pos/page.tsx"), "utf-8");
+  const posPageCode = fs.readFileSync(path.join(rootDir, "src/app/efg27/pos/page.tsx"), "utf-8");
   const orderHeaderCode = fs.readFileSync(path.join(rootDir, "src/components/admin/orders/OrderDetailHeader.tsx"), "utf-8");
-  const adminDocsPageCode = fs.readFileSync(path.join(rootDir, "src/app/ayc/documents/page.tsx"), "utf-8");
+  const adminDocsPageCode = fs.readFileSync(path.join(rootDir, "src/app/efg27/documents/page.tsx"), "utf-8");
   const customerDocsPageCode = fs.readFileSync(path.join(rootDir, "src/app/dashboard/documents/page.tsx"), "utf-8");
   const customerOrderDetailCode = fs.readFileSync(path.join(rootDir, "src/app/dashboard/orders/[id]/page.tsx"), "utf-8");
   const orderServiceCode = fs.readFileSync(path.join(rootDir, "src/services/order.service.ts"), "utf-8");
@@ -183,15 +183,21 @@ function runTests() {
   // ── CRITERION 8: Admin POS and Regular Orders Use Same Document Hub ─────────
   console.log("\n▶ Criterion 8: Admin POS and Regular Orders Uniformity");
   assert(
-    posPageCode.includes("/ayc/documents/OFFER_SHEET/order_") &&
-      posPageCode.includes("/ayc/documents/PROFORMA_INVOICE/order_") &&
-      posPageCode.includes("/ayc/documents/COMMERCIAL_INVOICE/order_"),
+    (posPageCode.includes('adminRoute(`/documents/OFFER_SHEET/order_') ||
+      posPageCode.includes("/efg27/documents/OFFER_SHEET/order_")) &&
+      (posPageCode.includes('adminRoute(`/documents/PROFORMA_INVOICE/order_') ||
+        posPageCode.includes("/efg27/documents/PROFORMA_INVOICE/order_")) &&
+      (posPageCode.includes('adminRoute(`/documents/COMMERCIAL_INVOICE/order_') ||
+        posPageCode.includes("/efg27/documents/COMMERCIAL_INVOICE/order_")),
     "Admin POS links directly to the canonical admin document viewer routes"
   );
   assert(
-    orderHeaderCode.includes("/ayc/documents/OFFER_SHEET/order_") &&
-      orderHeaderCode.includes("/ayc/documents/PROFORMA_INVOICE/order_") &&
-      orderHeaderCode.includes("/ayc/documents/COMMERCIAL_INVOICE/order_"),
+    (orderHeaderCode.includes('adminRoute(`/documents/OFFER_SHEET/order_') ||
+      orderHeaderCode.includes("/efg27/documents/OFFER_SHEET/order_")) &&
+      (orderHeaderCode.includes('adminRoute(`/documents/PROFORMA_INVOICE/order_') ||
+        orderHeaderCode.includes("/efg27/documents/PROFORMA_INVOICE/order_")) &&
+      (orderHeaderCode.includes('adminRoute(`/documents/COMMERCIAL_INVOICE/order_') ||
+        orderHeaderCode.includes("/efg27/documents/COMMERCIAL_INVOICE/order_")),
     "Admin Order Details dropdown links to the exact same canonical admin document routes as POS"
   );
 

@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { adminRoute } from "@/config/site-urls";
 import {
   FormField,
   FormFieldOption,
@@ -293,7 +294,7 @@ export function FormSectionEditor({ data, onChange }: FormSectionEditorProps) {
             {safeData.formKey}
           </code>
           <Link
-            href={`/ayc/form-submissions?formKey=${encodeURIComponent(safeData.formKey)}`}
+            href={adminRoute(`/form-submissions?formKey=${encodeURIComponent(safeData.formKey)}`)}
             target="_blank"
             className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-800 transition-colors ml-2"
           >

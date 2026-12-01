@@ -184,7 +184,7 @@
   min-width: 0;
   background: transparent;
   overflow: hidden;
-  touch-action: pan-y;
+  touch-action: pan-y pinch-zoom;
   cursor: grab;
 }
 

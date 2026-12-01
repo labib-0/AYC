@@ -31,13 +31,13 @@ export async function captureScreenshots(prefix = 'before', baseUrl = 'https://a
     await page.setViewport({ width: 1440, height: 900 });
 
     // Pre-seed admin authentication
-    await page.goto(`${baseUrl}/ayc`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${baseUrl}/efg27`, { waitUntil: 'domcontentloaded' });
     await page.evaluate((token, user) => {
       localStorage.setItem('ayaan_admin_token', token);
       localStorage.setItem('ayaan_admin_session', JSON.stringify(user));
     }, ADMIN_TOKEN, ADMIN_USER);
 
-    const targetUrl = `${baseUrl}/ayc/products/new`;
+    const targetUrl = `${baseUrl}/efg27/products/new`;
     console.log(`Navigating to ${targetUrl} as authenticated super admin...`);
     await page.goto(targetUrl, { waitUntil: 'networkidle2', timeout: 30000 });
 

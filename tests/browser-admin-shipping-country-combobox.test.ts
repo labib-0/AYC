@@ -156,7 +156,7 @@ async function run() {
   const capturedSaves: unknown[] = [];
 
   try {
-    await waitForServer(`${BASE_URL}/ayc/products/new`);
+    await waitForServer(`${BASE_URL}/efg27/products/new`);
 
     browser = await puppeteer.launch({
       executablePath: CHROME_PATH,
@@ -182,7 +182,7 @@ async function run() {
       );
     });
 
-    await page.goto(`${BASE_URL}/ayc/products/new`, { waitUntil: "networkidle2" });
+    await page.goto(`${BASE_URL}/efg27/products/new`, { waitUntil: "networkidle2" });
 
     // Wait for Country combobox trigger to mount inside Shipping Pricing
     const triggerSel = '[data-testid="admin-shipping-country-select"]';

@@ -21,7 +21,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 1. **Decoupled Topology**:
    - The frontend is built on **Next.js 16.3.2** (Turbopack, App Router, React 19) located at the repository root and `src/`.
    - The backend is built on **Laravel 13.x** (PHP 8.4) located in `backend/`.
-   - Storefront and admin share the Next.js App Router codebase. Admin routes live under `src/app/ayc/` and receive administrative header injection via `scripts/admin-proxy.js` on port 3001.
+   - Storefront and admin share the Next.js App Router codebase. Admin routes live under `src/app/efg27/` (`/efg27/*`) and receive administrative header injection via `scripts/admin-proxy.js` on port 3001. Legacy `/ayc` and `/admin` routes are retired with HTTP 404.
    - Database persistence is **PostgreSQL 16** (`ayaan_production` in production, `ayaan_testing` in test suites).
    - In-memory caching, sessions, and queues are managed via **Redis 7.x** (DB 0: Cache, DB 1: Queues).
 
@@ -37,10 +37,10 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
    - Primary deployment branch is **`main`**. In GitHub Actions, pushes to `main` run frontend and backend validation; deployment to the production VPS is triggered only when the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` and both validation jobs pass.
    - Pushes to **`development`** and pull requests strictly run validation only and never deploy to production.
    - Manual production deployments via `workflow_dispatch` require explicit authorization (`enable_deployment: true`) targeting branch `main`.
-   - **Tri-Tier Environment Model**:
-     - *GitHub Actions Validation*: Automated CI running linters, tests, and builds in isolated Ubuntu runners.
-     - *Vercel Deployment*: Optional frontend-only preview deployments, strictly decoupled from the production database and backend.
-     - *Production VPS Deployment*: Full-stack atomic single-pointer release to Hostinger VPS `200.97.169.230` under `/var/www/ayaan/current`.
+   - **Deployment Environment Model (Hostinger VPS + GitHub Actions CI)**:
+     - *GitHub Actions Validation*: Automated CI running linters, tests, and builds in isolated Ubuntu runners on `development` and `main`.
+     - *Production VPS Deployment*: Full-stack atomic single-pointer release to Hostinger VPS `200.97.169.230` (`https://ayaanclothing.com`) under `/var/www/ayaan/current`, triggered only from `main` (never from `development`).
+     - *Historical Note*: Earlier frontend-only Vercel previews are decommissioned (`vercel.json` absent; production runs exclusively on Hostinger VPS).
 
 ---
 

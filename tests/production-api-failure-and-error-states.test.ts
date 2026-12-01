@@ -185,8 +185,8 @@ async function main() {
       wholesalePrice: 1.8,
       fullStockPrice: 1.6,
       images: [
-        "/ayc/storage/products/PJf8YTw8AuK73aJcJs60w3NG.webp",
-        "/ayc/storage/products/fYUQ2i1xLRPd2lTUBhhdYfI5.webp",
+        "/efg27/storage/products/PJf8YTw8AuK73aJcJs60w3NG.webp",
+        "/efg27/storage/products/fYUQ2i1xLRPd2lTUBhhdYfI5.webp",
       ],
       audience: "BOYS",
       design_type: "ORIGINAL",
@@ -203,7 +203,7 @@ async function main() {
     assert.strictEqual(mapped.standardPrice, 1.8);
     assert.strictEqual(mapped.fullStockPrice, 1.6);
     assert.strictEqual(mapped.images.length, 2);
-    assert.strictEqual(mapped.images[0], "/ayc/storage/products/PJf8YTw8AuK73aJcJs60w3NG.webp");
+    assert.strictEqual(mapped.images[0], "/efg27/storage/products/PJf8YTw8AuK73aJcJs60w3NG.webp");
   });
 
   // 7. Product API success with zero results vs error state
@@ -301,8 +301,8 @@ async function main() {
       id: "90",
       name: "8 Seconds",
       slug: "8-seconds",
-      logo: "/ayc/storage/brands/F2wU2JTjVxMeuU7vdPI88FCg.webp",
-      logo_url: "/ayc/storage/brands/F2wU2JTjVxMeuU7vdPI88FCg.webp",
+      logo: "/efg27/storage/brands/F2wU2JTjVxMeuU7vdPI88FCg.webp",
+      logo_url: "/efg27/storage/brands/F2wU2JTjVxMeuU7vdPI88FCg.webp",
       website: null,
       sort_order: 1,
       is_active: true,
@@ -310,7 +310,7 @@ async function main() {
 
     assert.strictEqual(rawApiBrand.name, "8 Seconds");
     assert.strictEqual(rawApiBrand.slug, "8-seconds");
-    assert.strictEqual(rawApiBrand.logo_url, "/ayc/storage/brands/F2wU2JTjVxMeuU7vdPI88FCg.webp");
+    assert.strictEqual(rawApiBrand.logo_url, "/efg27/storage/brands/F2wU2JTjVxMeuU7vdPI88FCg.webp");
     assert.strictEqual(rawApiBrand.is_active, true);
   });
 

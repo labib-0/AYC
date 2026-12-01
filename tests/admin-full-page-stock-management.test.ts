@@ -24,8 +24,8 @@ async function runTests() {
   }
 
   const rootDir = process.cwd();
-  const productsPagePath = path.join(rootDir, "src/app/ayc/products/page.tsx");
-  const stockPagePath = path.join(rootDir, "src/app/ayc/products/stock/page.tsx");
+  const productsPagePath = path.join(rootDir, "src/app/efg27/products/page.tsx");
+  const stockPagePath = path.join(rootDir, "src/app/efg27/products/stock/page.tsx");
   const sidebarPath = path.join(rootDir, "src/components/admin/layout/AdminSidebar.tsx");
   const breadcrumbsPath = path.join(rootDir, "src/components/admin/layout/AdminBreadcrumbs.tsx");
 
@@ -44,25 +44,25 @@ async function runTests() {
   // ── Verification 2: Row-level action routes to Inventory ──
   console.log("\n▶ 2. Row Action Navigation to Inventory:");
   assert(
-    productsSrc.includes('router.push(`/ayc/inventory?productId=') ||
+    productsSrc.includes('adminRoute("/inventory")') ||
       productsSrc.includes('encodeURIComponent(String(pid))'),
-    "Row-level Adjust Stock action navigates to '/ayc/inventory?productId=...' instead of opening modal"
+    "Row-level Adjust Stock action navigates to '/efg27/inventory?productId=...' instead of opening modal"
   );
 
   // ── Verification 3 & 4: Breadcrumbs, Page Title & Back to Products ──
   console.log("\n▶ 3. Breadcrumbs, Header & Back to Products:");
-  const breadcrumbs = getAdminBreadcrumbs("/ayc/products/stock");
+  const breadcrumbs = getAdminBreadcrumbs("/efg27/products/stock");
   const crumbLabels = breadcrumbs.map((b) => b.label);
   assert(
     crumbLabels.includes("Catalog") &&
       crumbLabels.includes("Inventory"),
-    "AdminBreadcrumbs generates 'Admin → Catalog → Inventory' for /ayc/products/stock",
+    "AdminBreadcrumbs generates 'Admin → Catalog → Inventory' for /efg27/products/stock",
     `Actual: ${crumbLabels.join(" → ")}`
   );
 
   assert(
     stockSrc.includes("Back to Products") &&
-      stockSrc.includes('href="/ayc/products"'),
+      (stockSrc.includes('adminRoute("/products")') || stockSrc.includes('href="/efg27/products"')),
     "Stock management workspace provides obvious 'Back to Products' return action"
   );
 
@@ -75,7 +75,7 @@ async function runTests() {
   console.log("\n▶ 4. Sidebar Active Section & Hierarchy:");
   assert(
     sidebarSrc.includes('label: "Inventory"') &&
-      sidebarSrc.includes('href: "/ayc/inventory"'),
+      (sidebarSrc.includes('adminRoute("/inventory")') || sidebarSrc.includes('href: "/efg27/inventory"')),
     "Dedicated Inventory navigation item is present in sidebar after Products"
   );
 

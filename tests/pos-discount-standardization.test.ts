@@ -5,7 +5,7 @@ import path from "node:path";
 import { ADMIN_PERMISSIONS } from "../src/lib/permissions";
 
 describe("POS Discount UI/UX Standardization", () => {
-  const posPagePath = path.join(process.cwd(), "src/app/ayc/pos/page.tsx");
+  const posPagePath = path.join(process.cwd(), "src/app/efg27/pos/page.tsx");
   const posSource = fs.readFileSync(posPagePath, "utf-8");
 
   // Extract the Discounts Section (Section 3)

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ChevronRight, Home } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { ADMIN_BASE_PATH, adminRoute } from "@/config/site-urls";
 
 interface BreadcrumbItem {
   label: string;
@@ -12,167 +13,177 @@ interface BreadcrumbItem {
   isCurrent?: boolean;
 }
 
+function stripAdminPrefix(pathname: string): string {
+  if (pathname === ADMIN_BASE_PATH) return "/";
+  if (pathname.startsWith(`${ADMIN_BASE_PATH}/`)) {
+    return pathname.slice(ADMIN_BASE_PATH.length);
+  }
+  return pathname || "/";
+}
+
 export function getAdminBreadcrumbs(pathname: string): BreadcrumbItem[] {
+  const rel = stripAdminPrefix(pathname);
+
   // Base root
   const items: BreadcrumbItem[] = [
-    { label: "Dashboard", href: "/ayc/dashboard" },
+    { label: "Dashboard", href: adminRoute("/dashboard") },
   ];
 
-  if (pathname === "/ayc" || pathname === "/ayc/dashboard") {
+  if (rel === "/" || rel === "/dashboard") {
     items[0].isCurrent = true;
     return items;
   }
 
   // Catalog
-  if (pathname === "/ayc/products") {
+  if (rel === "/products") {
     items.push({ label: "Catalog" });
     items.push({ label: "Products", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/products/new") {
+  if (rel === "/products/new") {
     items.push({ label: "Catalog" });
-    items.push({ label: "Products", href: "/ayc/products" });
+    items.push({ label: "Products", href: adminRoute("/products") });
     items.push({ label: "Add Product", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/products/stock" || pathname === "/ayc/inventory") {
+  if (rel === "/products/stock" || rel === "/inventory") {
     items.push({ label: "Catalog" });
     items.push({ label: "Inventory", isCurrent: true });
     return items;
   }
-  if (pathname.startsWith("/ayc/products/") && pathname.endsWith("/edit")) {
+  if (rel.startsWith("/products/") && rel.endsWith("/edit")) {
     items.push({ label: "Catalog" });
-    items.push({ label: "Products", href: "/ayc/products" });
+    items.push({ label: "Products", href: adminRoute("/products") });
     items.push({ label: "Edit Product", isCurrent: true });
     return items;
   }
-  if (pathname.startsWith("/ayc/products/")) {
+  if (rel.startsWith("/products/")) {
     items.push({ label: "Catalog" });
-    items.push({ label: "Products", href: "/ayc/products" });
+    items.push({ label: "Products", href: adminRoute("/products") });
     items.push({ label: "Product Details", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/categories") {
+  if (rel === "/categories") {
     items.push({ label: "Catalog" });
     items.push({ label: "Categories", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/brands") {
+  if (rel === "/brands") {
     items.push({ label: "Catalog" });
     items.push({ label: "Brands", isCurrent: true });
     return items;
   }
 
   // Commerce
-  if (pathname === "/ayc/orders") {
+  if (rel === "/orders") {
     items.push({ label: "Commerce" });
     items.push({ label: "Orders", isCurrent: true });
     return items;
   }
-  if (pathname.startsWith("/ayc/orders/")) {
-    const orderId = pathname.replace("/ayc/orders/", "");
+  if (rel.startsWith("/orders/")) {
+    const orderId = rel.replace("/orders/", "");
     items.push({ label: "Commerce" });
-    items.push({ label: "Orders", href: "/ayc/orders" });
+    items.push({ label: "Orders", href: adminRoute("/orders") });
     items.push({ label: `Order #${orderId}`, isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/rfq") {
+  if (rel === "/rfq") {
     items.push({ label: "Commerce" });
     items.push({ label: "RFQs", isCurrent: true });
     return items;
   }
-  if (pathname.startsWith("/ayc/rfq/")) {
-    const rfqId = pathname.replace("/ayc/rfq/", "");
+  if (rel.startsWith("/rfq/")) {
+    const rfqId = rel.replace("/rfq/", "");
     items.push({ label: "Commerce" });
-    items.push({ label: "RFQs", href: "/ayc/rfq" });
+    items.push({ label: "RFQs", href: adminRoute("/rfq") });
     items.push({ label: `RFQ #${rfqId}`, isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/rfq-quotes" || pathname === "/ayc/quotations") {
+  if (rel === "/rfq-quotes" || rel === "/quotations") {
     items.push({ label: "Commerce" });
-    items.push({ label: "RFQs", href: "/ayc/rfq" });
+    items.push({ label: "RFQs", href: adminRoute("/rfq") });
     items.push({ label: "Quotations", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/pos") {
+  if (rel === "/pos") {
     items.push({ label: "Commerce" });
     items.push({ label: "POS", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/customers") {
+  if (rel === "/customers") {
     items.push({ label: "Commerce" });
     items.push({ label: "Customers", isCurrent: true });
     return items;
   }
-  if (pathname.startsWith("/ayc/customers/")) {
-    const custId = pathname.replace("/ayc/customers/", "");
+  if (rel.startsWith("/customers/")) {
+    const custId = rel.replace("/customers/", "");
     items.push({ label: "Commerce" });
-    items.push({ label: "Customers", href: "/ayc/customers" });
+    items.push({ label: "Customers", href: adminRoute("/customers") });
     items.push({ label: `Customer #${custId}`, isCurrent: true });
     return items;
   }
 
   // Marketing
-  if (pathname === "/ayc/coupons") {
+  if (rel === "/coupons") {
     items.push({ label: "Marketing" });
     items.push({ label: "Coupons", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/coupon-sales") {
+  if (rel === "/coupon-sales") {
     items.push({ label: "Marketing" });
     items.push({ label: "Coupon Sales", isCurrent: true });
     return items;
   }
 
   // Storefront
-  if (pathname === "/ayc/homepage") {
+  if (rel === "/homepage") {
     items.push({ label: "Storefront" });
     items.push({ label: "Homepage", isCurrent: true });
     return items;
   }
 
   // Documents
-  if (pathname === "/ayc/documents") {
+  if (rel === "/documents") {
     items.push({ label: "Documents" });
     items.push({ label: "Commercial Documents", isCurrent: true });
     return items;
   }
-  if (pathname.startsWith("/ayc/documents/")) {
-    const parts = pathname.replace("/ayc/documents/", "").split("/");
+  if (rel.startsWith("/documents/")) {
+    const parts = rel.replace("/documents/", "").split("/");
     const docType = parts[0] ? parts[0].toUpperCase() : "DOC";
     const docId = parts[1] || "";
     items.push({ label: "Documents" });
-    items.push({ label: "Commercial Documents", href: "/ayc/documents" });
+    items.push({ label: "Commercial Documents", href: adminRoute("/documents") });
     items.push({ label: `${docType} #${docId}`, isCurrent: true });
     return items;
   }
 
   // Administration
-  if (pathname === "/ayc/administrators" || pathname === "/ayc/admins") {
+  if (rel === "/administrators" || rel === "/admins") {
     items.push({ label: "Administration" });
     items.push({ label: "Administrators", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/roles") {
+  if (rel === "/roles") {
     items.push({ label: "Administration" });
-    items.push({ label: "Roles & Permissions", href: "/ayc/roles" });
+    items.push({ label: "Roles & Permissions", href: adminRoute("/roles") });
     items.push({ label: "Roles", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/permissions") {
+  if (rel === "/permissions") {
     items.push({ label: "Administration" });
-    items.push({ label: "Roles & Permissions", href: "/ayc/roles" });
+    items.push({ label: "Roles & Permissions", href: adminRoute("/roles") });
     items.push({ label: "Permissions Matrix", isCurrent: true });
     return items;
   }
-  if (pathname === "/ayc/settings") {
+  if (rel === "/settings") {
     items.push({ label: "Administration" });
     items.push({ label: "Settings & Config", isCurrent: true });
     return items;
   }
 
   // Fallback for unmapped routes
-  const cleanPath = pathname.replace("/ayc/", "").replace("/", " ");
+  const cleanPath = rel.replace(/^\//, "").replace("/", " ");
   items.push({ label: cleanPath || "Page", isCurrent: true });
   return items;
 }
@@ -183,7 +194,7 @@ export default function AdminBreadcrumbs() {
 
   // Don't render on login pages
   if (
-    pathname === "/ayc/login" ||
+    pathname === adminRoute("/login") ||
     pathname === "/admin/login" ||
     pathname === "/login"
   ) {
@@ -205,7 +216,7 @@ export default function AdminBreadcrumbs() {
   const breadcrumbs = getAdminBreadcrumbs(pathname);
 
   // If on Dashboard root, render compact indicator
-  if (pathname === "/ayc" || pathname === "/ayc/dashboard") {
+  if (pathname === ADMIN_BASE_PATH || pathname === adminRoute("/dashboard")) {
     return (
       <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-xs text-muted-foreground pb-1">
         <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-foreground">
@@ -219,7 +230,7 @@ export default function AdminBreadcrumbs() {
   return (
     <nav aria-label="Breadcrumb" className="flex items-center flex-wrap gap-1.5 text-xs text-muted-foreground pb-1">
       <Link
-        href={isSalesManagerOnly ? "/ayc/coupon-sales" : "/ayc/dashboard"}
+        href={isSalesManagerOnly ? adminRoute("/coupon-sales") : adminRoute("/dashboard")}
         className="flex items-center gap-1 hover:text-foreground transition-colors p-1 -m-1 rounded-md"
         title={isSalesManagerOnly ? "Go to Coupon Sales" : "Go to Dashboard"}
       >

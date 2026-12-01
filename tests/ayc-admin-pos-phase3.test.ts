@@ -52,7 +52,7 @@ function runTests() {
     }
   }
 
-  const posPagePath = path.join(cwd, "src/app/ayc/pos/page.tsx");
+  const posPagePath = path.join(cwd, "src/app/efg27/pos/page.tsx");
   const posModalPath = path.join(cwd, "src/components/admin/pos/PosThermalReceiptModal.tsx");
   const orderHeaderPath = path.join(cwd, "src/components/admin/orders/OrderDetailHeader.tsx");
   const backendPosServicePath = path.join(
@@ -152,18 +152,21 @@ function runTests() {
   );
   assert(
     posPageCode.includes('id="btn-pos-doc-offersheet"') &&
-      posPageCode.includes("/ayc/documents/OFFER_SHEET/order_"),
-    "Exposes canonical Offer Sheet (/ayc/documents/OFFER_SHEET/order_{id})"
+      (posPageCode.includes('adminRoute(`/documents/OFFER_SHEET/order_') ||
+        posPageCode.includes("/efg27/documents/OFFER_SHEET/order_")),
+    "Exposes canonical Offer Sheet (/efg27/documents/OFFER_SHEET/order_{id})"
   );
   assert(
     posPageCode.includes('id="btn-pos-doc-pi"') &&
-      posPageCode.includes("/ayc/documents/PROFORMA_INVOICE/order_"),
-    "Exposes canonical Proforma Invoice (PI) (/ayc/documents/PROFORMA_INVOICE/order_{id})"
+      (posPageCode.includes('adminRoute(`/documents/PROFORMA_INVOICE/order_') ||
+        posPageCode.includes("/efg27/documents/PROFORMA_INVOICE/order_")),
+    "Exposes canonical Proforma Invoice (PI) (/efg27/documents/PROFORMA_INVOICE/order_{id})"
   );
   assert(
     posPageCode.includes('id="btn-pos-doc-ci"') &&
-      posPageCode.includes("/ayc/documents/COMMERCIAL_INVOICE/order_"),
-    "Exposes canonical Commercial Invoice (CI) (/ayc/documents/COMMERCIAL_INVOICE/order_{id})"
+      (posPageCode.includes('adminRoute(`/documents/COMMERCIAL_INVOICE/order_') ||
+        posPageCode.includes("/efg27/documents/COMMERCIAL_INVOICE/order_")),
+    "Exposes canonical Commercial Invoice (CI) (/efg27/documents/COMMERCIAL_INVOICE/order_{id})"
   );
   assert(
     !posPageCode.includes('id="btn-pos-doc-invoice"') &&
@@ -172,8 +175,8 @@ function runTests() {
   );
   assert(
     posPageCode.includes('id="btn-pos-view-full-order"') &&
-      posPageCode.includes("/ayc/orders/"),
-    "Exposes direct link to full standard admin order details (/ayc/orders/{id})"
+      (posPageCode.includes('adminRoute(`/orders/') || posPageCode.includes("/efg27/orders/")),
+    "Exposes direct link to full standard admin order details (/efg27/orders/{id})"
   );
 
   // ── GROUP 4: Direct Order Management & Canonical Lifecycle in POS ──────────

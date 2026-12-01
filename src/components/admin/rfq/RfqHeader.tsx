@@ -4,6 +4,7 @@ import { RfqRecord, QuotationRecord } from "@/types/b2b";
 import RfqStatusBadge from "./RfqStatusBadge";
 import { ArrowLeft, RefreshCw, DollarSign, Printer, CheckCircle2, Clock } from "lucide-react";
 import { formatRfqDateTime } from "@/lib/rfq-datetime";
+import { adminRoute } from "@/config/site-urls";
 
 export interface RfqHeaderProps {
   rfq: RfqRecord;
@@ -24,7 +25,7 @@ export default function RfqHeader({
   onOpenQuotationBuilder,
   onRefresh,
   isLoading,
-  documentBaseUrl = "/ayc/documents",
+  documentBaseUrl = adminRoute("/documents"),
 }: RfqHeaderProps) {
   return (
     <div className="space-y-3">

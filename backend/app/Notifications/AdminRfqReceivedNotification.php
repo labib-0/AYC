@@ -33,11 +33,18 @@ class AdminRfqReceivedNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
-        $adminBase = rtrim(config('app.admin_frontend_url', 'https://ayaanclothing.com/ayc'), '/');
-        // Ensure no duplicated /ayc/ayc if admin_frontend_url already includes /ayc
-        $adminUrl = str_ends_with($adminBase, '/ayc')
+        $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
+        $adminBase = rtrim((string) config('app.admin_frontend_url', 'https://ayaanclothing.com' . $adminBasePath), '/');
+        // Normalize trailing retired legacy admin suffix if stale env config supplies one
+        foreach (['/ayc', '/admin'] as $retiredSuffix) {
+            if (str_ends_with(strtolower($adminBase), $retiredSuffix)) {
+                $adminBase = substr($adminBase, 0, -strlen($retiredSuffix));
+                break;
+            }
+        }
+        $adminUrl = str_ends_with($adminBase, $adminBasePath)
             ? "{$adminBase}/rfq/{$this->rfq->id}"
-            : "{$adminBase}/ayc/rfq/{$this->rfq->id}";
+            : "{$adminBase}{$adminBasePath}/rfq/{$this->rfq->id}";
 
         $subject = "New RFQ Received: {$this->rfq->rfq_number} — {$this->rfq->company_name}";
 

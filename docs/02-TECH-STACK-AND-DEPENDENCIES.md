@@ -12,7 +12,7 @@ This document provides the complete inventory of languages, runtimes, frontend/b
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Operating System (VPS)** | Ubuntu Linux | `24.04` LTS | `24.04.5 LTS` (kernel `6.8.0-147-generic` `x86_64`) `[CONFIRMED]` | Hostinger KVM VPS host (`srv2010990`) | Implemented |
 | **Local Dev OS Verified** | macOS (Apple Silicon) | — | arm64 workstation (`ayaan_local` / `ayaan_testing`) `[CONFIRMED]` | Primary engineering workstation running full local stack | Implemented |
-| **Frontend Framework** | Next.js (App Router + Turbopack/proxy) | `16.3.2` (pinned) | `16.3.2` (`package-lock.json`) `[CONFIRMED]` | Unified storefront (`/`), buyer portal (`/dashboard/*`), and admin UI (`/ayc/*`); uses Next.js 16 [src/proxy.ts](../src/proxy.ts) edge proxy | Implemented |
+| **Frontend Framework** | Next.js (App Router + Turbopack/proxy) | `16.3.2` (pinned) | `16.3.2` (`package-lock.json`) `[CONFIRMED]` | Unified storefront (`/`), buyer portal (`/dashboard/*`), and admin UI (`/efg27/*`); uses Next.js 16 [src/proxy.ts](../src/proxy.ts) edge proxy | Implemented |
 | **UI Library** | React / React DOM | `19.2.8` | `19.2.8` `[CONFIRMED]` | React 19 compiler rules active; strict client/server boundary across App Router | Implemented |
 | **Frontend Language** | TypeScript | `^5` | `5.9.3` (`strict: true`) `[CONFIRMED]` | Type safety via `npx tsc --noEmit`; bypassed during `next build` due to `ignoreBuildErrors: true` | Implemented |
 | **CSS & Styling** | Tailwind CSS v4 + PostCSS | `^4.3.3` / `^8.5.26` | `4.3.3` / `8.5.26` `[CONFIRMED]` | Utility-first styling loaded via `@tailwindcss/postcss` and [src/app/globals.css](../src/app/globals.css) | Implemented |
@@ -52,7 +52,7 @@ Every declared dependency and devDependency in [package.json](../package.json) w
 | `jspdf` | `^4.2.1` | `4.2.1` `[CONFIRMED]` | Client-side PDF generation helpers for client previews/exports |
 | `jspdf-autotable` | `^5.0.8` | `5.0.8` `[CONFIRMED]` | Tabular grid rendering add-on for `jspdf` |
 | `lucide-react` | `^1.33.0` | `1.33.0` `[CONFIRMED]` | Standard SVG icon library across storefront and admin interfaces |
-| `recharts` | `^3.10.1` | `3.10.1` `[CONFIRMED]` | Interactive charts on `/ayc/dashboard` and sales/profit analytics views |
+| `recharts` | `^3.10.1` | `3.10.1` `[CONFIRMED]` | Interactive charts on `/efg27/dashboard` and sales/profit analytics views |
 | `@types/node` | `^20` | `20.19.43` `[CONFIRMED]` | Node.js TypeScript definitions |
 | `@types/react` | `^19` | `19.2.18` `[CONFIRMED]` | React 19 TypeScript definitions |
 | `@types/react-dom` | `^19` | `19.2.4` `[CONFIRMED]` | React DOM 19 TypeScript definitions |

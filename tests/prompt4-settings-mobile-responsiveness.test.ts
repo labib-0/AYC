@@ -14,7 +14,7 @@ describe("Prompt 4 Hotfix Regression Suite (Issues #37 & #38 — Admin Settings 
   const businessPath = path.resolve("src/components/admin/settings/business/BusinessSettings.tsx");
   const legalPath = path.resolve("src/components/admin/settings/legal/LegalPagesAdminSettings.tsx");
   const adminUsersPath = path.resolve("src/components/admin/settings/users/AdminUsersSettings.tsx");
-  const pagePath = path.resolve("src/app/ayc/settings/page.tsx");
+  const pagePath = path.resolve("src/app/efg27/settings/page.tsx");
 
   const settingsTabsSource = fs.readFileSync(settingsTabsPath, "utf-8");
   const settingsHeaderSource = fs.readFileSync(settingsHeaderPath, "utf-8");

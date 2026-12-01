@@ -399,7 +399,7 @@ class DocumentHelper
             }
             $clean = explode('?', explode('#', $trimmed)[0])[0];
             $clean = preg_replace('#^https?://[^/]+#i', '', $clean);
-            $clean = preg_replace('#^/ayc#i', '', $clean);
+            $clean = preg_replace('#^/(?:efg27|ayc)(?=/|$)#i', '', $clean);
             $clean = preg_replace('#^/?storage/#i', '', $clean);
             return strtolower(ltrim($clean, '/'));
         };
@@ -558,7 +558,7 @@ class DocumentHelper
             $clean = explode('?', explode('#', $trimmed)[0])[0];
             $clean = urldecode($clean);
             $clean = preg_replace('#^https?://[^/]+#i', '', $clean);
-            $clean = preg_replace('#^/ayc#i', '', $clean);
+            $clean = preg_replace('#^/(?:efg27|ayc)(?=/|$)#i', '', $clean);
             $clean = preg_replace('#^/?storage/#i', '', $clean);
             $cleanRel = ltrim($clean, '/');
 

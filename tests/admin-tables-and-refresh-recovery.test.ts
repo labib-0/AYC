@@ -78,7 +78,7 @@ describe("AYC Prompt 8 — Refresh Controls, Coupon/Document/Role Table Responsi
   // 2. Issue #19: Admin Product Categories Refresh Icon (page.tsx & CategoryToolbar.tsx)
   // ───────────────────────────────────────────────────────────────────────────
   describe("Admin Product Categories Refresh Control (Issue #19)", () => {
-    const categoriesPagePath = path.join(rootDir, "src/app/ayc/categories/page.tsx");
+    const categoriesPagePath = path.join(rootDir, "src/app/efg27/categories/page.tsx");
     const categoryToolbarPath = path.join(rootDir, "src/components/admin/categories/CategoryToolbar.tsx");
     const categoriesPageContent = fs.readFileSync(categoriesPagePath, "utf-8");
     const categoryToolbarContent = fs.readFileSync(categoryToolbarPath, "utf-8");
@@ -129,7 +129,7 @@ describe("AYC Prompt 8 — Refresh Controls, Coupon/Document/Role Table Responsi
   // 3. Issue #20: Admin Brands Refresh Icon (page.tsx & BrandToolbar.tsx)
   // ───────────────────────────────────────────────────────────────────────────
   describe("Admin Brands Refresh Control (Issue #20)", () => {
-    const brandsPagePath = path.join(rootDir, "src/app/ayc/brands/page.tsx");
+    const brandsPagePath = path.join(rootDir, "src/app/efg27/brands/page.tsx");
     const brandToolbarPath = path.join(rootDir, "src/components/admin/brands/BrandToolbar.tsx");
     const brandsPageContent = fs.readFileSync(brandsPagePath, "utf-8");
     const brandToolbarContent = fs.readFileSync(brandToolbarPath, "utf-8");
@@ -176,7 +176,7 @@ describe("AYC Prompt 8 — Refresh Controls, Coupon/Document/Role Table Responsi
   // 4. Issue #21: Admin Orders Refresh Icon (page.tsx & OrderListHeader.tsx)
   // ───────────────────────────────────────────────────────────────────────────
   describe("Admin Orders Refresh Control (Issue #21)", () => {
-    const ordersPagePath = path.join(rootDir, "src/app/ayc/orders/page.tsx");
+    const ordersPagePath = path.join(rootDir, "src/app/efg27/orders/page.tsx");
     const orderListHeaderPath = path.join(rootDir, "src/components/admin/orders/OrderListHeader.tsx");
     const ordersPageContent = fs.readFileSync(ordersPagePath, "utf-8");
     const orderListHeaderContent = fs.readFileSync(orderListHeaderPath, "utf-8");
@@ -272,7 +272,7 @@ describe("AYC Prompt 8 — Refresh Controls, Coupon/Document/Role Table Responsi
   // 6. Issue #31: Admin Documents Hub Mobile Responsiveness
   // ───────────────────────────────────────────────────────────────────────────
   describe("Admin Documents Hub Mobile Responsiveness (Issue #31)", () => {
-    const documentsPagePath = path.join(rootDir, "src/app/ayc/documents/page.tsx");
+    const documentsPagePath = path.join(rootDir, "src/app/efg27/documents/page.tsx");
     const documentsPageContent = fs.readFileSync(documentsPagePath, "utf-8");
 
     it("documents page header reflows with vertical stacking on mobile", () => {

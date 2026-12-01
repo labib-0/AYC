@@ -59,7 +59,7 @@ describe("Customer Account Reset, Email Reuse & Auth UI Guarantees", () => {
 
   it("preserves protected administrator provisioning in AdminFormModal & administrators page", () => {
     const modal = read("src/components/admin/administrators/AdminFormModal.tsx");
-    const page = read("src/app/ayc/administrators/page.tsx");
+    const page = read("src/app/efg27/administrators/page.tsx");
 
     assert.match(modal, /email:\s*email\.trim\(\)\.toLowerCase\(\)/);
     assert.match(modal, /send_invitation/);

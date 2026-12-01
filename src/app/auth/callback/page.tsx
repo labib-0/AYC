@@ -60,7 +60,7 @@ function CallbackHandler() {
             });
             const authData = "data" in res && res.data ? res.data : res;
             if (authData?.user && authData.user.role !== "customer") {
-              throw new Error("Google Sign-In is restricted to customer accounts only. Administrators must sign in using the admin login page at /ayc.");
+              throw new Error("Google Sign-In is restricted to customer accounts only. Administrators must sign in through the dedicated administrator portal.");
             }
             if (authData?.token) {
               tokenToSet = authData.token;

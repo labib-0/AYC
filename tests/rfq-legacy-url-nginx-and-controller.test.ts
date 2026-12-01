@@ -60,7 +60,7 @@ http {
         location ^~ /storage/rfq/ {
             return 404;
         }
-        location ^~ /ayc/storage/rfq/ {
+        location ^~ /efg27/storage/rfq/ {
             return 404;
         }
 
@@ -68,7 +68,7 @@ http {
         location ^~ /storage/ {
             alias /var/www/ayaan/shared/storage/app/public/;
         }
-        location ^~ /ayc/storage/ {
+        location ^~ /efg27/storage/ {
             alias /var/www/ayaan/shared/storage/app/public/;
         }
     }
@@ -88,11 +88,11 @@ http {
     );
     record(curlRfq.includes("404"), `Direct /storage/rfq/... returns 404 Not Found (Blocked): ${curlRfq.trim()}`);
 
-    // Scenario 1b: Direct /ayc/storage/rfq/... is blocked (404)
-    const curlAycRfq = runRemoteCommand(
-      'curl -I -s http://127.0.0.1:8889/ayc/storage/rfq/reference-images/160/rfq_160_6afd999984eb0_1795004825.png | head -n 1'
+    // Scenario 1b: Direct /efg27/storage/rfq/... is blocked (404)
+    const curlAdminRfq = runRemoteCommand(
+      'curl -I -s http://127.0.0.1:8889/efg27/storage/rfq/reference-images/160/rfq_160_6afd999984eb0_1795004825.png | head -n 1'
     );
-    record(curlAycRfq.includes("404"), `Direct /ayc/storage/rfq/... returns 404 Not Found (Blocked): ${curlAycRfq.trim()}`);
+    record(curlAdminRfq.includes("404"), `Direct /efg27/storage/rfq/... returns 404 Not Found (Blocked): ${curlAdminRfq.trim()}`);
 
     // Scenario 2: Direct /storage/products/... is allowed (200 OK)
     const curlProd = runRemoteCommand(

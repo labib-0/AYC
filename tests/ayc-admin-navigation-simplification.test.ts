@@ -100,7 +100,7 @@ console.log("✔ Separate Operations navigation group successfully removed.");
 console.log("\n▶ Suite 3: Contextual Add Product Action in Products");
 
 const productsSource = fs.readFileSync(
-  path.join(rootDir, "src/app/ayc/products/page.tsx"),
+  path.join(rootDir, "src/app/efg27/products/page.tsx"),
   "utf8"
 );
 
@@ -121,7 +121,7 @@ console.log("✔ Add Product verified as prominent contextual action in Products
 console.log("\n▶ Suite 4: Dedicated Inventory Navigation & Stock Integration");
 
 const inventorySource = fs.readFileSync(
-  path.join(rootDir, "src/app/ayc/inventory/page.tsx"),
+  path.join(rootDir, "src/app/efg27/inventory/page.tsx"),
   "utf8"
 );
 
@@ -150,7 +150,7 @@ console.log("✔ Inventory successfully accessible via dedicated admin navigatio
 console.log("\n▶ Suite 5: Pending Orders Integration into Orders");
 
 const ordersSource = fs.readFileSync(
-  path.join(rootDir, "src/app/ayc/orders/page.tsx"),
+  path.join(rootDir, "src/app/efg27/orders/page.tsx"),
   "utf8"
 );
 const kpisSource = fs.readFileSync(
@@ -179,11 +179,11 @@ console.log("✔ Pending Orders successfully accessible via summary cards and fi
 console.log("\n▶ Suite 6: Roles & Permissions Grouping and Sub-Navigation");
 
 const rolesSource = fs.readFileSync(
-  path.join(rootDir, "src/app/ayc/roles/page.tsx"),
+  path.join(rootDir, "src/app/efg27/roles/page.tsx"),
   "utf8"
 );
 const permissionsSource = fs.readFileSync(
-  path.join(rootDir, "src/app/ayc/permissions/page.tsx"),
+  path.join(rootDir, "src/app/efg27/permissions/page.tsx"),
   "utf8"
 );
 
@@ -201,8 +201,8 @@ const rolesItem = ADMIN_NAV_SECTIONS
   .find((it) => it.label === "Roles & Permissions");
 
 assert(Boolean(rolesItem), "Roles & Permissions item must exist in sidebar");
-assert.strictEqual(rolesItem?.href, "/ayc/roles");
-assert.strictEqual(rolesItem?.fallbackHref, "/ayc/permissions");
+assert.strictEqual(rolesItem?.href, "/efg27/roles");
+assert.strictEqual(rolesItem?.fallbackHref, "/efg27/permissions");
 
 console.log("✔ Roles and Permissions grouped cleanly with bidirectional sub-nav tabs.");
 
@@ -212,7 +212,7 @@ console.log("✔ Roles and Permissions grouped cleanly with bidirectional sub-na
 console.log("\n▶ Suite 7: Collapsible Desktop Sidebar & Responsive Drawer");
 
 const layoutSource = fs.readFileSync(
-  path.join(rootDir, "src/app/ayc/AdminLayoutClient.tsx"),
+  path.join(rootDir, "src/app/efg27/AdminLayoutClient.tsx"),
   "utf8"
 );
 
@@ -246,39 +246,39 @@ console.log("\n▶ Suite 8: Admin Breadcrumbs Resolution");
 
 const testCases = [
   {
-    path: "/ayc/dashboard",
+    path: "/efg27/dashboard",
     expectedLabels: ["Dashboard"],
   },
   {
-    path: "/ayc/products",
+    path: "/efg27/products",
     expectedLabels: ["Dashboard", "Catalog", "Products"],
   },
   {
-    path: "/ayc/products/new",
+    path: "/efg27/products/new",
     expectedLabels: ["Dashboard", "Catalog", "Products", "Add Product"],
   },
   {
-    path: "/ayc/products/123/edit",
+    path: "/efg27/products/123/edit",
     expectedLabels: ["Dashboard", "Catalog", "Products", "Edit Product"],
   },
   {
-    path: "/ayc/orders",
+    path: "/efg27/orders",
     expectedLabels: ["Dashboard", "Commerce", "Orders"],
   },
   {
-    path: "/ayc/orders/ORD-2026-0001",
+    path: "/efg27/orders/ORD-2026-0001",
     expectedLabels: ["Dashboard", "Commerce", "Orders", "Order #ORD-2026-0001"],
   },
   {
-    path: "/ayc/rfq/456",
+    path: "/efg27/rfq/456",
     expectedLabels: ["Dashboard", "Commerce", "RFQs", "RFQ #456"],
   },
   {
-    path: "/ayc/roles",
+    path: "/efg27/roles",
     expectedLabels: ["Dashboard", "Administration", "Roles & Permissions", "Roles"],
   },
   {
-    path: "/ayc/permissions",
+    path: "/efg27/permissions",
     expectedLabels: ["Dashboard", "Administration", "Roles & Permissions", "Permissions Matrix"],
   },
 ];
@@ -301,47 +301,47 @@ console.log("✔ Admin breadcrumbs generation verified across all nested route t
 console.log("\n▶ Suite 9: Active Route Resolution Logic");
 
 function resolveActive(itemHref: string, pathname: string): boolean {
-  if (itemHref === "/ayc/dashboard") {
-    return pathname === "/ayc/dashboard" || pathname === "/ayc";
+  if (itemHref === "/efg27/dashboard") {
+    return pathname === "/efg27/dashboard" || pathname === "/efg27";
   }
-  if (itemHref === "/ayc/roles") {
+  if (itemHref === "/efg27/roles") {
     return (
-      pathname.startsWith("/ayc/roles") ||
-      pathname.startsWith("/ayc/permissions") ||
+      pathname.startsWith("/efg27/roles") ||
+      pathname.startsWith("/efg27/permissions") ||
       pathname.startsWith("/admin/roles") ||
       pathname.startsWith("/admin/permissions")
     );
   }
-  if (itemHref === "/ayc/rfq") {
+  if (itemHref === "/efg27/rfq") {
     return (
-      pathname.startsWith("/ayc/rfq") ||
-      pathname.startsWith("/ayc/rfq-quotes") ||
-      pathname.startsWith("/ayc/quotations") ||
+      pathname.startsWith("/efg27/rfq") ||
+      pathname.startsWith("/efg27/rfq-quotes") ||
+      pathname.startsWith("/efg27/quotations") ||
       pathname.startsWith("/admin/rfq")
     );
   }
-  if (itemHref === "/ayc/administrators") {
+  if (itemHref === "/efg27/administrators") {
     return (
-      pathname.startsWith("/ayc/administrators") ||
-      pathname.startsWith("/ayc/admins")
+      pathname.startsWith("/efg27/administrators") ||
+      pathname.startsWith("/efg27/admins")
     );
   }
   return pathname === itemHref || pathname.startsWith(itemHref + "/");
 }
 
-assert(resolveActive("/ayc/dashboard", "/ayc"), "/ayc activates Dashboard");
-assert(resolveActive("/ayc/dashboard", "/ayc/dashboard"), "/ayc/dashboard activates Dashboard");
-assert(!resolveActive("/ayc/dashboard", "/ayc/products"), "/ayc/products does NOT activate Dashboard");
+assert(resolveActive("/efg27/dashboard", "/efg27"), "/efg27 activates Dashboard");
+assert(resolveActive("/efg27/dashboard", "/efg27/dashboard"), "/efg27/dashboard activates Dashboard");
+assert(!resolveActive("/efg27/dashboard", "/efg27/products"), "/efg27/products does NOT activate Dashboard");
 
-assert(resolveActive("/ayc/products", "/ayc/products"), "/ayc/products activates Products");
-assert(resolveActive("/ayc/products", "/ayc/products/new"), "/ayc/products/new activates Products");
-assert(resolveActive("/ayc/products", "/ayc/products/99/edit"), "/ayc/products/99/edit activates Products");
+assert(resolveActive("/efg27/products", "/efg27/products"), "/efg27/products activates Products");
+assert(resolveActive("/efg27/products", "/efg27/products/new"), "/efg27/products/new activates Products");
+assert(resolveActive("/efg27/products", "/efg27/products/99/edit"), "/efg27/products/99/edit activates Products");
 
-assert(resolveActive("/ayc/orders", "/ayc/orders"), "/ayc/orders activates Orders");
-assert(resolveActive("/ayc/orders", "/ayc/orders/ORD-001"), "/ayc/orders/ORD-001 activates Orders");
+assert(resolveActive("/efg27/orders", "/efg27/orders"), "/efg27/orders activates Orders");
+assert(resolveActive("/efg27/orders", "/efg27/orders/ORD-001"), "/efg27/orders/ORD-001 activates Orders");
 
-assert(resolveActive("/ayc/roles", "/ayc/roles"), "/ayc/roles activates Roles & Permissions");
-assert(resolveActive("/ayc/roles", "/ayc/permissions"), "/ayc/permissions activates Roles & Permissions");
+assert(resolveActive("/efg27/roles", "/efg27/roles"), "/efg27/roles activates Roles & Permissions");
+assert(resolveActive("/efg27/roles", "/efg27/permissions"), "/efg27/permissions activates Roles & Permissions");
 
 console.log("✔ Active route highlighting verified for all top-level and nested routes.");
 

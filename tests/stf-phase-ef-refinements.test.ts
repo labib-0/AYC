@@ -33,6 +33,9 @@ assert(sanitizeRedirectUrl("/path\\with\\backslash") === "/dashboard", "Must blo
 // Block customer redirection into administrative routes
 assert(sanitizeRedirectUrl("/admin") === "/dashboard", "Must block /admin");
 assert(sanitizeRedirectUrl("/admin/dashboard") === "/dashboard", "Must block /admin/dashboard");
+assert(sanitizeRedirectUrl("/efg27") === "/dashboard", "Must block /efg27");
+assert(sanitizeRedirectUrl("/efg27/products") === "/dashboard", "Must block /efg27/products");
+assert(sanitizeRedirectUrl("/efg27/dashboard") === "/dashboard", "Must block /efg27/dashboard");
 assert(sanitizeRedirectUrl("/ayc") === "/dashboard", "Must block /ayc");
 assert(sanitizeRedirectUrl("/ayc/products") === "/dashboard", "Must block /ayc/products");
 assert(sanitizeRedirectUrl("/ayc/dashboard") === "/dashboard", "Must block /ayc/dashboard");

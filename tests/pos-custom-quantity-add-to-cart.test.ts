@@ -326,7 +326,7 @@ test("POS Custom Quantity Parsing & Validation Suite", async (t) => {
 
   await t.test("12. Frontend POS page binds string addQuantity and uses shared policy helpers without modulo blocker", () => {
     const posCode = fs.readFileSync(
-      path.resolve(process.cwd(), "src/app/ayc/pos/page.tsx"),
+      path.resolve(process.cwd(), "src/app/efg27/pos/page.tsx"),
       "utf-8"
     );
     assert.ok(posCode.includes("useState<string>(\"1\")"));

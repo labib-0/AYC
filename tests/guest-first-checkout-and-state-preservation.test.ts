@@ -209,6 +209,10 @@ describe("AYAAN CLOTHING — Guest-First Checkout & Deferred Authentication Arch
         sanitizeRedirectUrl("/ayc/orders", "/dashboard", false),
         "/dashboard"
       );
+      assert.equal(
+        sanitizeRedirectUrl("/efg27/orders", "/dashboard", false),
+        "/dashboard"
+      );
     });
   });
 

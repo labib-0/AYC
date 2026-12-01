@@ -102,7 +102,7 @@ npm run dev:fullstack   # Or run individually in 3 terminals (Section 2.3)
 | **Frontend + Admin Only** | `npm run dev:both` | `:3000`, `:3001` | Starts `next dev -p 3000` + `node scripts/admin-proxy.js` (`scripts/start-dev.js`) (`[CONFIRMED]`). |
 | **Laravel API** | `cd backend && php artisan serve --host=127.0.0.1 --port=8000` | `http://127.0.0.1:8000/api/v1` | REST API + `/api/v1/health` (`[CONFIRMED]`). |
 | **Customer Storefront** | `npm run dev:customer` | `http://localhost:3000` | Next.js customer portal (`src/proxy.ts` allows loopback without MaxMind DB) (`[CONFIRMED]`). |
-| **Admin Gateway Proxy** | `npm run dev:admin` | `http://localhost:3001/ayc` | Injects `x-admin-app: true` and `x-is-admin-host: 1` -> `:3000` (`scripts/admin-proxy.js`) (`[CONFIRMED]`). |
+| **Admin Gateway Proxy** | `npm run dev:admin` | `http://localhost:3001/efg27` | Injects `x-admin-app: true` and `x-is-admin-host: 1` -> `:3000` (`scripts/admin-proxy.js`) (`[CONFIRMED]`). |
 
 - **Demo credentials (`LocalDevelopmentSeeder.php:13-16` `[DEMO CREDENTIAL IN REPO]`):** `DEFAULT_ADMIN_EMAIL = 'admin@ayaan-local.test'` (`LOCAL_ADMIN_PASSWORD` / demo password defined in source constant) and `DEFAULT_CUSTOMER_EMAIL = 'customer@ayaan-local.test'` (approved Net 30 B2B buyer). Note `MAIL_MAILER=log` writes verification/order emails to `backend/storage/logs/laravel.log` when `MAIL_MAILER` uses log driver `[CONFIRMED]`.
 

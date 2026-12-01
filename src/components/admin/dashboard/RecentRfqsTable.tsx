@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { FileText, ArrowUpRight, Inbox } from "lucide-react";
 import { DashboardMetrics } from "@/services/admin/dashboard.service";
+import { adminRoute } from "@/config/site-urls";
 
 interface RecentRfqsTableProps {
   rfqs: DashboardMetrics["recent_rfqs"];
@@ -46,7 +47,7 @@ export default function RecentRfqsTable({ rfqs }: RecentRfqsTableProps) {
           </h2>
         </div>
         <Link
-          href="/ayc/rfq"
+          href={adminRoute("/rfq")}
           className="text-xs font-semibold text-primary hover:underline inline-flex items-center gap-1 font-sans shrink-0 ml-2"
         >
           <span>View All</span>
@@ -83,7 +84,7 @@ export default function RecentRfqsTable({ rfqs }: RecentRfqsTableProps) {
                   >
                     <td className="py-2.5 px-3.5 font-mono font-medium text-foreground whitespace-nowrap">
                       <Link
-                        href={`/ayc/rfq/${rfq.id}`}
+                        href={adminRoute(`/rfq/${rfq.id}`)}
                         className="hover:text-primary transition-colors inline-block"
                       >
                         {rfq.rfq_number}

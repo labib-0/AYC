@@ -44,7 +44,7 @@ const localStoragePolyfill = {
     port: "3000",
     protocol: "http:",
     search: "",
-    pathname: "/ayc/orders",
+    pathname: "/efg27/orders",
   },
   localStorage: localStoragePolyfill,
   dispatchEvent: () => true,

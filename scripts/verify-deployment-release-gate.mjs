@@ -32,9 +32,9 @@ const ROUTES_TO_AUDIT = [
   { path: "/products", name: "Product Catalogue", isAdmin: false },
   { path: "/rfq", name: "Customer RFQ Form", isAdmin: false },
   { path: "/dashboard/rfq", name: "Customer Dashboard RFQ", isAdmin: false },
-  { path: "/ayc", name: "Admin Portal Gateway", isAdmin: true },
-  { path: "/ayc/rfq", name: "Admin RFQ Management", isAdmin: true },
-  { path: "/ayc/products", name: "Admin Product Catalogue", isAdmin: true },
+  { path: "/efg27", name: "Admin Portal Gateway", isAdmin: true },
+  { path: "/efg27/rfq", name: "Admin RFQ Management", isAdmin: true },
+  { path: "/efg27/products", name: "Admin Product Catalogue", isAdmin: true },
 ];
 
 function fetchEndpoint(urlStr, headers = {}, timeoutMs = 8000) {

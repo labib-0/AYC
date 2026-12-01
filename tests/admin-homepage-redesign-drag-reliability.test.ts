@@ -29,7 +29,7 @@ console.log("===================================================================
 // Read source files
 const projectRoot = resolve(__dirname, "..");
 const packageJsonPath = resolve(projectRoot, "package.json");
-const pagePath = resolve(projectRoot, "src/app/ayc/homepage/page.tsx");
+const pagePath = resolve(projectRoot, "src/app/efg27/homepage/page.tsx");
 const previewPath = resolve(projectRoot, "src/components/admin/homepage/HomepageBannerPreview.tsx");
 const logoManagerPath = resolve(projectRoot, "src/components/admin/homepage/HomepageLogoManager.tsx");
 const uploaderPath = resolve(projectRoot, "src/components/admin/homepage/BannerImageUploader.tsx");
@@ -42,7 +42,7 @@ const brandPath = resolve(projectRoot, "src/components/admin/homepage/ShopByBran
 const hotSalePath = resolve(projectRoot, "src/components/admin/homepage/HotSaleCategoryManager.tsx");
 const featuredPath = resolve(projectRoot, "src/components/admin/homepage/FeaturedProductManager.tsx");
 
-assert(existsSync(pagePath), "src/app/ayc/homepage/page.tsx exists");
+assert(existsSync(pagePath), "src/app/efg27/homepage/page.tsx exists");
 assert(existsSync(previewPath), "HomepageBannerPreview.tsx exists");
 assert(existsSync(logoManagerPath), "HomepageLogoManager.tsx exists");
 assert(existsSync(uploaderPath), "BannerImageUploader.tsx exists");

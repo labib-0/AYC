@@ -10,15 +10,18 @@
  * 6. Broken root paths (/storage, /storage/, empty) return fallback or empty string.
  */
 
+import {
+  ADMIN_BASE_PATH,
+  ADMIN_STORAGE_BASE_PATH,
+  isAdminRoutePath,
+} from "@/config/site-urls";
+
 function isAdminMediaContext(): boolean {
   if (typeof window === "undefined" || !window.location || typeof window.location.pathname !== "string") return false;
   const pathname = window.location.pathname;
   const hostname = window.location.hostname || "";
   return (
-    pathname === "/ayc" ||
-    pathname.startsWith("/ayc/") ||
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
+    isAdminRoutePath(pathname) ||
     window.location.port === "3001" ||
     hostname.startsWith("admin.") ||
     hostname === "admin.localhost"
@@ -41,33 +44,40 @@ export function normalizeImageUrl(url?: string | null, fallback: string = ""): s
   }
 
   // Reject bare root /storage directory references (prevents broken-image 404s)
-  if (trimmed === "/storage" || trimmed === "/storage/" || trimmed === "storage" ||
-      trimmed === "/ayc/storage" || trimmed === "/ayc/storage/") {
+  if (
+    trimmed === "/storage" ||
+    trimmed === "/storage/" ||
+    trimmed === "storage" ||
+    trimmed === ADMIN_STORAGE_BASE_PATH ||
+    trimmed === `${ADMIN_STORAGE_BASE_PATH}/` ||
+    trimmed === "/ayc/storage" ||
+    trimmed === "/ayc/storage/"
+  ) {
     return fallback;
   }
-  if (/^https?:\/\/[^\/]+\/(ayc\/)?storage\/?$/i.test(trimmed)) {
+  if (/^https?:\/\/[^\/]+\/(?:(?:efg27|ayc)\/)?storage\/?$/i.test(trimmed)) {
     return fallback;
   }
 
   const isAdmin = isAdminMediaContext();
-  const storagePrefix = isAdmin ? "/ayc/storage" : "/storage";
+  const storagePrefix = isAdmin ? ADMIN_STORAGE_BASE_PATH : "/storage";
 
   // Clean localhost or IP-based storage URLs to relative storage paths
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(ayc\/)?storage\/(.+)$/i.test(trimmed)) {
-    const match = trimmed.match(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(ayc\/)?storage\/(.+)$/i);
-    return `${storagePrefix}/${match![4]}`;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i.test(trimmed)) {
+    const match = trimmed.match(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i);
+    return `${storagePrefix}/${match![3]}`;
   }
 
   // Clean api.ayaanclothing.com or other subdomains pointing to /storage/
-  if (/^https?:\/\/api\.ayaanclothing\.com\/(ayc\/)?storage\/(.+)$/i.test(trimmed)) {
-    const match = trimmed.match(/^https?:\/\/api\.ayaanclothing\.com\/(ayc\/)?storage\/(.+)$/i);
-    return `${storagePrefix}/${match![2]}`;
+  if (/^https?:\/\/api\.ayaanclothing\.com\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i.test(trimmed)) {
+    const match = trimmed.match(/^https?:\/\/api\.ayaanclothing\.com\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i);
+    return `${storagePrefix}/${match![1]}`;
   }
 
-  // Production domain with /storage/ or /ayc/storage/
-  if (/^https?:\/\/(www\.)?ayaanclothing\.com\/(ayc\/)?storage\/(.+)$/i.test(trimmed)) {
-    const match = trimmed.match(/^https?:\/\/(www\.)?ayaanclothing\.com\/(ayc\/)?storage\/(.+)$/i);
-    return `${storagePrefix}/${match![3]}`;
+  // Production domain with /storage/, /efg27/storage/, or legacy /ayc/storage/
+  if (/^https?:\/\/(www\.)?ayaanclothing\.com\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i.test(trimmed)) {
+    const match = trimmed.match(/^https?:\/\/(www\.)?ayaanclothing\.com\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i);
+    return `${storagePrefix}/${match![2]}`;
   }
 
   // Valid external HTTP/HTTPS URL (e.g. Unsplash, S3, CDN)
@@ -75,14 +85,19 @@ export function normalizeImageUrl(url?: string | null, fallback: string = ""): s
     return trimmed;
   }
 
-  // Starts with /ayc/storage/
+  // Normalize active /efg27/storage/ or legacy /ayc/storage/ relative paths per caller context
+  if (trimmed.startsWith(`${ADMIN_STORAGE_BASE_PATH}/`)) {
+    const rel = trimmed.slice(ADMIN_STORAGE_BASE_PATH.length + 1);
+    return `${storagePrefix}/${rel}`;
+  }
   if (trimmed.startsWith("/ayc/storage/")) {
-    return trimmed;
+    const rel = trimmed.slice("/ayc/storage/".length);
+    return `${storagePrefix}/${rel}`;
   }
 
   // Starts with /storage/
   if (trimmed.startsWith("/storage/")) {
-    return isAdmin ? `/ayc${trimmed}` : trimmed;
+    return isAdmin ? `${ADMIN_BASE_PATH}${trimmed}` : trimmed;
   }
 
   // Starts with storage/
@@ -117,7 +132,7 @@ export function isValidImageUrl(url?: string | null): boolean {
 
 /**
  * Generates a normalized, canonical uniqueness key for media records to prevent duplicate rendering.
- * Strips origin domain, /ayc prefix, /storage prefix, query parameters, and hashes.
+ * Strips origin domain, admin prefix, /storage prefix, query parameters, and hashes.
  */
 export function getCanonicalMediaKey(url?: string | null): string {
   if (!url || typeof url !== "string") return "";
@@ -128,7 +143,7 @@ export function getCanonicalMediaKey(url?: string | null): string {
   }
   let clean = trimmed.split("?")[0].split("#")[0];
   clean = clean.replace(/^https?:\/\/[^\/]+/i, "");
-  clean = clean.replace(/^\/ayc/, "");
+  clean = clean.replace(/^\/(?:efg27|ayc)(?=\/|$)/i, "");
   clean = clean.replace(/^\/?storage\//, "");
   clean = clean.replace(/^\/+/, "");
   return clean.toLowerCase();

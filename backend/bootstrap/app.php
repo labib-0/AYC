@@ -41,11 +41,11 @@ return Application::configure(basePath: dirname(__DIR__))
             $middleware->trustProxies(at: []);
         }
 
-        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') || $request->is('ayc/api/*') || $request->expectsJson() ? null : '/login');
+        $middleware->redirectGuestsTo(fn (Request $request) => $request->is('api/*') || $request->is('efg27/api/*') || $request->expectsJson() ? null : '/login');
         $middleware->append(\App\Http\Middleware\SecurityHeadersMiddleware::class);
         $middleware->validateCsrfTokens(except: [
             'api/*',
-            'ayc/api/*',
+            'efg27/api/*',
         ]);
         $middleware->alias([
             'role'                      => \App\Http\Middleware\EnsureUserHasRole::class,
@@ -59,10 +59,10 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
-            fn (Request $request) => $request->is('api/*') || $request->is('ayc/api/*') || $request->expectsJson(),
+            fn (Request $request) => $request->is('api/*') || $request->is('efg27/api/*') || $request->expectsJson(),
         );
 
-        $isApi = fn (Request $request) => $request->is('api/*') || $request->is('ayc/api/*') || $request->expectsJson();
+        $isApi = fn (Request $request) => $request->is('api/*') || $request->is('efg27/api/*') || $request->expectsJson();
 
         $exceptions->render(function (ValidationException $e, Request $request) use ($isApi) {
             if ($isApi($request)) {

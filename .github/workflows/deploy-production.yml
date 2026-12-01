@@ -183,6 +183,11 @@ jobs:
           echo "▶ Running admin security phase 2 controls tests..."
           npx tsx tests/admin-security-phase2-controls.test.ts
 
+      - name: Admin Portal /efg27 Route Migration & 404 Retirement Tests
+        run: |
+          echo "▶ Running /efg27 admin route migration and security tests..."
+          npx tsx tests/admin-efg27-route-migration.test.ts
+
       - name: Delivered Order Cancellation & Item Delivery Tests
         run: |
           echo "▶ Running delivered order cancellation and item delivery tests..."
@@ -865,7 +870,7 @@ jobs:
           for i in $(seq 1 40); do
             B_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8000/api/health || true)
             S_CODE=$(curl -s -o /dev/null -w "%{http_code}" -H "X-Real-IP: 8.8.8.8" http://127.0.0.1:3000/ || true)
-            A_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3001/ayc || true)
+            A_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3001/efg27 || true)
 
             echo "  Attempt $i: Backend=$B_CODE, Storefront=$S_CODE, AdminGateway=$A_CODE"
             if [ "$B_CODE" = "200" ] && [ "$S_CODE" = "200" ] && [ "$A_CODE" = "200" ]; then

@@ -564,7 +564,7 @@ async function run() {
   let browser: Browser | null = null;
   try {
     await waitForServer(`${BASE_URL}/brands/zara.svg`, 60000);
-    await waitForServer(`${BASE_URL}/ayc/products/119/edit`, 60000);
+    await waitForServer(`${BASE_URL}/efg27/products/119/edit`, 60000);
 
     browser = await puppeteer.launch({
       headless: true,
@@ -593,7 +593,7 @@ async function run() {
     // SCENARIO 1: Packaging Net Weight <= Gross Weight + Multi-profile (#119)
     // =========================================================================
     await page.setViewport({ width: 1440, height: 960 });
-    await page.goto(`${BASE_URL}/ayc/products/119/edit`, { waitUntil: "networkidle2" });
+    await page.goto(`${BASE_URL}/efg27/products/119/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#packaging-profile-1-gross-weight", { timeout: 25000 });
     await page.waitForSelector("#packaging-profile-1-net-weight", { timeout: 10000 });
 
@@ -648,9 +648,9 @@ async function run() {
     });
 
     // =========================================================================
-    // SCENARIO 2: Manual Unique Product ID on /ayc/products/new
+    // SCENARIO 2: Manual Unique Product ID on /efg27/products/new
     // =========================================================================
-    await page.goto(`${BASE_URL}/ayc/products/new`, { waitUntil: "networkidle2" });
+    await page.goto(`${BASE_URL}/efg27/products/new`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#product-id-input", { timeout: 25000 });
 
     const newPidInitial = await page.$eval("#product-id-input", (el) => (el as HTMLInputElement).value);
@@ -683,7 +683,7 @@ async function run() {
     // =========================================================================
     // SCENARIO 3: Bulk Delete Selected -> Cancel + Confirm Move to Trash -> Trash View
     // =========================================================================
-    await page.goto(`${BASE_URL}/ayc/products`, { waitUntil: "networkidle2" });
+    await page.goto(`${BASE_URL}/efg27/products`, { waitUntil: "networkidle2" });
     await page.waitForFunction(() => document.body.innerText.includes("LADIES SEXY SHORT PANT"), {
       timeout: 25000,
     });
@@ -722,7 +722,7 @@ async function run() {
     // =========================================================================
     // SCENARIO 4: Responsive checks across 1440, 1280, 850, 480, 375 on Packaging form
     // =========================================================================
-    await page.goto(`${BASE_URL}/ayc/products/new`, { waitUntil: "networkidle2" });
+    await page.goto(`${BASE_URL}/efg27/products/new`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#section-packaging");
     for (const vp of [1440, 1280, 850, 480, 375]) {
       await page.setViewport({ width: vp, height: 900 });

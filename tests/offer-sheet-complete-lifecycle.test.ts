@@ -103,7 +103,7 @@ describe("AYC Offer Sheet Complete Lifecycle Architecture Verification", () => {
   });
 
   it("Admin Products page maintains ordered selection and integrates bulk Offer Sheet generation", () => {
-    const pagePath = path.join(rootDir, "src/app/ayc/products/page.tsx");
+    const pagePath = path.join(rootDir, "src/app/efg27/products/page.tsx");
     const content = fs.readFileSync(pagePath, "utf-8");
 
     assert.ok(content.includes("const [bulkOfferSheetLoading, setBulkOfferSheetLoading] = useState(false);"), "Tracks bulkOfferSheetLoading");

@@ -21,7 +21,7 @@ AYAAN CLOTHING runs as a modern, decoupled full-stack application. In local deve
 ┌──────────────────────────────────┐        ┌──────────────────────────────────┐
 │   Next.js Customer Storefront    │        │       Admin Gateway Proxy        │
 │   (Next.js 16.3.2 App Router)    │◄───────│      (scripts/admin-proxy.js)    │
-│   http://localhost:3000          │        │      http://localhost:3001/ayc   │
+│   http://localhost:3000          │        │      http://localhost:3001/efg27 │
 └────────────────┬─────────────────┘        └──────────────────────────────────┘
                  │
                  │ HTTP (X-Internal-Secret: <INTERNAL_API_SECRET>)
@@ -45,7 +45,7 @@ AYAAN CLOTHING runs as a modern, decoupled full-stack application. In local deve
 | Service | Local URL | Port | Process Command | Description |
 |:---|:---|:---:|:---|:---|
 | **Customer Storefront** | `http://localhost:3000` | `3000` | `npx next dev -p 3000` | Public e-commerce storefront, product catalog, cart, RFQ checkout. |
-| **Admin Portal** | `http://localhost:3001/ayc` | `3001` | `node scripts/admin-proxy.js` | Dedicated administrative back-office portal with header injection. |
+| **Admin Portal** | `http://localhost:3001/efg27` | `3001` | `node scripts/admin-proxy.js` | Dedicated administrative back-office portal with header injection. |
 | **Backend REST API** | `http://127.0.0.1:8000` | `8000` | `php artisan serve --port=8000` | Core business logic, authentication, inventory, export documents. |
 | **API Health Check** | `http://127.0.0.1:8000/api/v1/health` | `8000` | *Built-in endpoint* | Instant health check verifying database and storage connectivity. |
 | **PostgreSQL Database**| `127.0.0.1:5432/ayaan_local` | `5432` | PostgreSQL 16 daemon | Relational database persistence. |
@@ -252,7 +252,7 @@ npm run dev:fullstack
 
 | Role | Email Address | Password | Permissions / Capabilities |
 |:---|:---|:---|:---|
-| **Super Admin** | `admin@ayaan-local.test` | `AdminLocal!12345` | Full administrative access to Admin Portal (`http://localhost:3001/ayc`): Catalog, Products, Orders, RFQs, POS, Users, Settings. |
+| **Super Admin** | `admin@ayaan-local.test` | `AdminLocal!12345` | Full administrative access to Admin Portal (`http://localhost:3001/efg27`): Catalog, Products, Orders, RFQs, POS, Users, Settings. |
 | **B2B Wholesale Customer** | `customer@ayaan-local.test` | `CustomerLocal!12345` | Approved B2B customer access to Storefront (`http://localhost:3000`): Tiered pricing, cart checkout, RFQ negotiation, order tracking. |
 
 ---

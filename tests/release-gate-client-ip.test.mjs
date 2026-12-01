@@ -27,7 +27,7 @@ test("public catalogue and RFQ routes use the same ordinary visitor identity", (
 });
 
 test("admin page audit retains admin gateway markers without spoofing a customer IP", () => {
-  const headers = buildPageAuditHeaders({ path: "/ayc", isAdmin: true });
+  const headers = buildPageAuditHeaders({ path: "/efg27", isAdmin: true });
 
   assert.deepEqual(headers, {
     "x-admin-app": "true",

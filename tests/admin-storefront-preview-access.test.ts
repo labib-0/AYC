@@ -96,7 +96,8 @@ test("Nginx customer location / explicitly clears X-Admin-Preview-Active and X-A
   expect(nginxSrc).toContain('proxy_set_header X-Admin-Preview-User "";');
 });
 
-test("Nginx admin location ^~ /ayc sets authoritative admin markers", () => {
+test("Nginx admin location ^~ /efg27 sets authoritative admin markers", () => {
+  expect(nginxSrc).toContain('location ^~ /efg27');
   expect(nginxSrc).toContain('proxy_set_header X-Admin-App "true";');
   expect(nginxSrc).toContain('proxy_set_header X-Is-Admin-Host "1";');
 });
@@ -109,7 +110,8 @@ test("Nginx FastCGI @laravel block strips admin headers and internal secrets", (
   expect(nginxSrc).toContain('fastcgi_param HTTP_X_INTERNAL_SECRET "";');
 });
 
-test("Nginx FastCGI @laravel_ayc block sets authoritative admin markers", () => {
+test("Nginx FastCGI @laravel_efg27 block sets authoritative admin markers", () => {
+  expect(nginxSrc).toContain('location @laravel_efg27');
   expect(nginxSrc).toContain('fastcgi_param HTTP_X_ADMIN_APP "true";');
   expect(nginxSrc).toContain('fastcgi_param HTTP_X_IS_ADMIN_HOST "1";');
   expect(nginxSrc).toContain('fastcgi_param HTTP_X_INTERNAL_SECRET "";');
@@ -119,9 +121,9 @@ test("Nginx FastCGI @laravel_ayc block sets authoritative admin markers", () => 
 console.log("\n▶ Suite 2: Next.js Proxy Security & Preview Gate");
 
 test("Next.js proxy decouples admin gateway from public storefront routes", () => {
-  expect(proxySrc).toContain("isPathAyc");
-  // Admin panel bypass strictly requires isPathAyc, port 3001, or admin subdomain
-  expect(proxySrc).toContain("if (isPathAyc || isPort3001 || isExplicitAdminSubdomain)");
+  expect(proxySrc).toContain("isPathAdmin");
+  // Admin panel bypass strictly requires isPathAdmin, port 3001, or admin subdomain
+  expect(proxySrc).toContain("if (isPathAdmin || isPort3001 || isExplicitAdminSubdomain)");
 });
 
 test("Next.js proxy strips spoofed admin and preview headers from client requests", () => {
@@ -195,7 +197,7 @@ test("AdminPreviewBanner renders required notice and badge", () => {
 });
 
 test("AdminPreviewBanner provides Admin Portal link and Exit Preview action", () => {
-  expect(bannerSrc).toContain('href="/ayc/dashboard"');
+  expect(bannerSrc).toContain('href={adminRoute("/dashboard")}');
   expect(bannerSrc).toContain("Exit Preview");
   expect(bannerSrc).toContain("revokePreviewGrant");
 });

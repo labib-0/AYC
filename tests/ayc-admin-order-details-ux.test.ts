@@ -357,17 +357,17 @@ async function runTests() {
   test("8. Documents Dropdown: Replaces separate buttons with unified dropdown retaining all 5 types", () => {
     const order = mockOrder();
     const docTypes = [
-      { key: "INVOICE", label: "Sales Invoice", path: `/ayc/documents/INVOICE/order_${order.id}` },
-      { key: "ORDER_SHEET", label: "Order Sheet", path: `/ayc/documents/ORDER_SHEET/order_${order.id}` },
-      { key: "PROFORMA_INVOICE", label: "Proforma Invoice (PI)", path: `/ayc/documents/PROFORMA_INVOICE/order_${order.id}` },
-      { key: "COMMERCIAL_INVOICE", label: "Commercial Invoice", path: `/ayc/documents/COMMERCIAL_INVOICE/order_${order.id}` },
-      { key: "PACKING_LIST", label: "Packing List", path: `/ayc/documents/PACKING_LIST/order_${order.id}` },
+      { key: "INVOICE", label: "Sales Invoice", path: `/efg27/documents/INVOICE/order_${order.id}` },
+      { key: "ORDER_SHEET", label: "Order Sheet", path: `/efg27/documents/ORDER_SHEET/order_${order.id}` },
+      { key: "PROFORMA_INVOICE", label: "Proforma Invoice (PI)", path: `/efg27/documents/PROFORMA_INVOICE/order_${order.id}` },
+      { key: "COMMERCIAL_INVOICE", label: "Commercial Invoice", path: `/efg27/documents/COMMERCIAL_INVOICE/order_${order.id}` },
+      { key: "PACKING_LIST", label: "Packing List", path: `/efg27/documents/PACKING_LIST/order_${order.id}` },
     ];
 
     assert.strictEqual(docTypes.length, 5);
     for (const doc of docTypes) {
       assert.ok(doc.path.includes(order.id));
-      assert.ok(doc.path.startsWith("/ayc/documents/"));
+      assert.ok(doc.path.startsWith("/efg27/documents/"));
     }
   });
 

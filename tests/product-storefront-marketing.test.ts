@@ -54,7 +54,7 @@ describe("AYAAN CLOTHING — Product, Storefront & Marketing Test Suite", () => 
       assert.ok(modalContent.includes("productService.restoreProduct"), "Modal must execute product restore");
       assert.ok(modalContent.includes("has_conflict"), "Modal must display conflict warnings");
 
-      const pagePath = path.join(ROOT_DIR, "src/app/ayc/products/page.tsx");
+      const pagePath = path.join(ROOT_DIR, "src/app/efg27/products/page.tsx");
       const pageContent = fs.readFileSync(pagePath, "utf-8");
       assert.ok(pageContent.includes("TrashedProductsModal"), "Admin products page must embed TrashedProductsModal");
       assert.ok(pageContent.includes("btn-view-trashed-products"), "Admin products page must have trash button");
@@ -255,12 +255,15 @@ describe("AYAAN CLOTHING — Product, Storefront & Marketing Test Suite", () => 
       const content = fs.readFileSync(sidebarPath, "utf-8");
 
       assert.ok(content.includes('label: "Marketing & SEO"'), "AdminSidebar must contain Marketing & SEO nav item");
-      assert.ok(content.includes('href: "/ayc/marketing"'), "Nav item must point to /ayc/marketing");
+      assert.ok(
+        content.includes('adminRoute("/marketing")') || content.includes('href: "/efg27/marketing"'),
+        "Nav item must point to marketing route"
+      );
     });
 
     it("Admin Marketing page provides Overview, Global SEO settings, and Sitemap inspection", () => {
-      const pagePath = path.join(ROOT_DIR, "src/app/ayc/marketing/page.tsx");
-      assert.ok(fs.existsSync(pagePath), "/ayc/marketing/page.tsx must exist");
+      const pagePath = path.join(ROOT_DIR, "src/app/efg27/marketing/page.tsx");
+      assert.ok(fs.existsSync(pagePath), "/efg27/marketing/page.tsx must exist");
 
       const content = fs.readFileSync(pagePath, "utf-8");
       assert.ok(content.includes("MarketingOverviewData"), "Page must consume overview data");
@@ -300,7 +303,7 @@ describe("AYAAN CLOTHING — Product, Storefront & Marketing Test Suite", () => 
       );
       assert.ok(!marketingBlock.includes("fallbackPermission"), "Marketing nav item must not have fallbackPermission");
 
-      const pagePath = path.join(ROOT_DIR, "src/app/ayc/marketing/page.tsx");
+      const pagePath = path.join(ROOT_DIR, "src/app/efg27/marketing/page.tsx");
       const pageContent = fs.readFileSync(pagePath, "utf-8");
       assert.ok(pageContent.includes("permission={ADMIN_PERMISSIONS.MARKETING_VIEW}"), "Marketing page gate must require MARKETING_VIEW");
       assert.ok(pageContent.includes("permission={ADMIN_PERMISSIONS.MARKETING_MANAGE}"), "Marketing save action must require MARKETING_MANAGE");

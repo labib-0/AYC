@@ -263,16 +263,16 @@ test("11. Admin Sidebar: Contains Pages (CMS) navigation item under STOREFRONT w
 
   expect(src).toContain("LayoutTemplate");
   expect(src).toContain("label: \"Pages (CMS)\"");
-  expect(src).toContain("href: \"/ayc/pages\"");
+  expect(src).toContain('adminRoute("/pages")');
   expect(src).toContain("permission: ADMIN_PERMISSIONS.PAGE_VIEW");
 });
 
 // 12. Admin Pages & Section Editors
 test("12. Admin CMS Management UI: Index, New, and [id] editor pages and section editors exist", () => {
   const paths = [
-    "../src/app/ayc/pages/page.tsx",
-    "../src/app/ayc/pages/new/page.tsx",
-    "../src/app/ayc/pages/[id]/page.tsx",
+    "../src/app/efg27/pages/page.tsx",
+    "../src/app/efg27/pages/new/page.tsx",
+    "../src/app/efg27/pages/[id]/page.tsx",
     "../src/components/admin/pages/SectionListEditor.tsx",
     "../src/components/admin/pages/PagePreviewModal.tsx",
     "../src/components/admin/pages/editors/HeroBannerEditor.tsx",
@@ -290,7 +290,7 @@ test("12. Admin CMS Management UI: Index, New, and [id] editor pages and section
     expect(fs.existsSync(fullPath)).toBe(true);
   }
 
-  const editorSrc = fs.readFileSync(path.resolve(__dirname, "../src/app/ayc/pages/[id]/page.tsx"), "utf-8");
+  const editorSrc = fs.readFileSync(path.resolve(__dirname, "../src/app/efg27/pages/[id]/page.tsx"), "utf-8");
   expect(editorSrc).toContain("handleSaveDraft");
   expect(editorSrc).toContain("handlePublish");
   expect(editorSrc).toContain("PagePreviewModal");

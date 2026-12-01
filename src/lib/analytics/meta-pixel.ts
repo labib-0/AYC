@@ -102,16 +102,16 @@ export function isMetaPixelAllowed(customPathname?: string): boolean {
   }
 
   const pathname = (customPathname || window.location.pathname || "").toLowerCase();
+  // Active (/efg27) and retired (/ayc, /admin) admin paths must never emit tracking pixels
   if (
-    pathname.startsWith("/ayc") ||
-    pathname.startsWith("/admin") ||
-    pathname === "/login" ||
-    pathname === "/signup"
+    pathname === "/efg27" ||
+    pathname.startsWith("/efg27/") ||
+    pathname === "/ayc" ||
+    pathname.startsWith("/ayc/") ||
+    pathname === "/admin" ||
+    pathname.startsWith("/admin/")
   ) {
-    // Note: Customer auth pages are also excluded from tracking to guarantee customer privacy
-    if (pathname.startsWith("/ayc") || pathname.startsWith("/admin")) {
-      return false;
-    }
+    return false;
   }
 
   return true;

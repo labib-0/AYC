@@ -38,7 +38,7 @@ function runTests() {
     }
   }
 
-  const posPagePath = path.join(cwd, "src/app/ayc/pos/page.tsx");
+  const posPagePath = path.join(cwd, "src/app/efg27/pos/page.tsx");
   const posServicePath = path.join(cwd, "src/services/admin/pos.service.ts");
   const backendPosControllerPath = path.join(
     cwd,
@@ -154,8 +154,8 @@ function runTests() {
     "Bank payment provides optional Bank Payment Note input (id='pos-bank-payment-note')"
   );
   assert(
-    posPageCode.includes("/ayc/settings"),
-    "Bank payment links to Admin Settings (/ayc/settings) for authorized bank detail configuration"
+    posPageCode.includes('adminRoute("/settings")') || posPageCode.includes("/efg27/settings"),
+    "Bank payment links to Admin Settings (/efg27/settings) for authorized bank detail configuration"
   );
 
   // ── GROUP 4: AUTHORITATIVE SOURCE OF TRUTH & NO FABRICATION ─────────────────

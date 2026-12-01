@@ -12,8 +12,8 @@ const packagingPath = path.join(AYC_ROOT, "src/components/admin/products/form/Pr
 const pricingPath = path.join(AYC_ROOT, "src/components/admin/products/form/ProductPricingSection.tsx");
 const assortmentPath = path.join(AYC_ROOT, "src/components/admin/products/form/ProductPackageBreakdownSection.tsx");
 const inventorySectionPath = path.join(AYC_ROOT, "src/components/admin/products/form/ProductInventorySection.tsx");
-const dedicatedInventoryPagePath = path.join(AYC_ROOT, "src/app/ayc/inventory/page.tsx");
-const stockManagementPagePath = path.join(AYC_ROOT, "src/app/ayc/products/stock/page.tsx");
+const dedicatedInventoryPagePath = path.join(AYC_ROOT, "src/app/efg27/inventory/page.tsx");
+const stockManagementPagePath = path.join(AYC_ROOT, "src/app/efg27/products/stock/page.tsx");
 
 const formContent = fs.readFileSync(formPath, "utf-8");
 const basicInfoContent = fs.readFileSync(basicInfoPath, "utf-8");

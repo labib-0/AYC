@@ -220,7 +220,7 @@ async function runTestSuite() {
   // ------------------------------------------------------------------
   console.log("\n▶ 7. Admin Homepage Section Integration");
 
-  const adminHomepagePath = path.join(repoRoot, "src/app/ayc/homepage/page.tsx");
+  const adminHomepagePath = path.join(repoRoot, "src/app/efg27/homepage/page.tsx");
   const adminHomepageContent = fs.readFileSync(adminHomepagePath, "utf-8");
 
   assert(

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Download, Printer, Lock } from "lucide-react";
 import { CommercialDocument } from "@/types/b2b";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminRoute } from "@/config/site-urls";
 
 export interface DocumentToolbarProps {
   doc: CommercialDocument;
@@ -23,11 +24,11 @@ export default function DocumentToolbar({
   const canDownload = isSuperAdmin || can("document.download");
   const canPrint = isSuperAdmin || can("document.print");
 
-  const backHref = doc.orderNumber 
-    ? `/ayc/orders/${doc.order_id || doc.orderNumber}`
-    : doc.quotationNumber 
-    ? `/ayc/rfq` 
-    : `/ayc/documents`;
+  const backHref = doc.orderNumber
+    ? adminRoute(`/orders/${doc.order_id || doc.orderNumber}`)
+    : doc.quotationNumber
+    ? adminRoute("/rfq")
+    : adminRoute("/documents");
 
   const backLabel = doc.orderNumber
     ? `Back to Order #${doc.orderNumber}`
@@ -47,7 +48,7 @@ export default function DocumentToolbar({
         </Link>
         <span className="text-muted-foreground/40">•</span>
         <Link
-          href="/ayc/documents"
+          href={adminRoute("/documents")}
           className="text-xs font-semibold text-muted-foreground hover:text-primary transition-colors"
         >
           Documents Hub

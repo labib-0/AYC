@@ -61,8 +61,8 @@ check(
 // =========================================================================
 console.log("\n▶ 2. Products Page Header & Quick Stock Adjustments:");
 
-const productsPagePath = path.join(rootDir, "src/app/ayc/products/page.tsx");
-check(fs.existsSync(productsPagePath), "Products page file exists at src/app/ayc/products/page.tsx");
+const productsPagePath = path.join(rootDir, "src/app/efg27/products/page.tsx");
+check(fs.existsSync(productsPagePath), "Products page file exists at src/app/efg27/products/page.tsx");
 const productsPageContent = fs.readFileSync(productsPagePath, "utf-8");
 
 check(
@@ -193,8 +193,8 @@ check(
 // =========================================================================
 console.log("\n▶ 7. Backward Compatibility & Routing Redirects:");
 
-const inventoryPagePath = path.join(rootDir, "src/app/ayc/inventory/page.tsx");
-check(fs.existsSync(inventoryPagePath), "Dedicated inventory page exists at src/app/ayc/inventory/page.tsx");
+const inventoryPagePath = path.join(rootDir, "src/app/efg27/inventory/page.tsx");
+check(fs.existsSync(inventoryPagePath), "Dedicated inventory page exists at src/app/efg27/inventory/page.tsx");
 const inventoryPageContent = fs.readFileSync(inventoryPagePath, "utf-8");
 
 check(
@@ -205,23 +205,24 @@ check(
 const dashboardActionsPath = path.join(rootDir, "src/components/admin/dashboard/DashboardQuickActions.tsx");
 const dashboardActionsContent = fs.readFileSync(dashboardActionsPath, "utf-8");
 check(
-  dashboardActionsContent.includes("/ayc/inventory"),
-  "Dashboard Quick Actions links to /ayc/inventory"
+  dashboardActionsContent.includes('adminRoute("/inventory")') || dashboardActionsContent.includes("/efg27/inventory"),
+  "Dashboard Quick Actions links to /efg27/inventory"
 );
 
-const dashboardPagePath = path.join(rootDir, "src/app/ayc/dashboard/page.tsx");
+const dashboardPagePath = path.join(rootDir, "src/app/efg27/dashboard/page.tsx");
 const dashboardPageContent = fs.readFileSync(dashboardPagePath, "utf-8");
 check(
-  dashboardPageContent.includes('href="/ayc/products?availability=low_stock"'),
-  "Dashboard LOW STOCK KPI card links to /ayc/products?availability=low_stock"
+  dashboardPageContent.includes('adminRoute("/products?availability=low_stock")') ||
+    dashboardPageContent.includes('href="/efg27/products?availability=low_stock"'),
+  "Dashboard LOW STOCK KPI card links to /efg27/products?availability=low_stock"
 );
 
 const breadcrumbsPath = path.join(rootDir, "src/components/admin/layout/AdminBreadcrumbs.tsx");
 const breadcrumbsContent = fs.readFileSync(breadcrumbsPath, "utf-8");
 check(
-  breadcrumbsContent.includes('pathname === "/ayc/inventory"') &&
+  (breadcrumbsContent.includes('rel === "/inventory"') || breadcrumbsContent.includes('pathname === "/efg27/inventory"')) &&
     breadcrumbsContent.includes('label: "Inventory"'),
-  "AdminBreadcrumbs maps /ayc/inventory to Inventory"
+  "AdminBreadcrumbs maps /efg27/inventory to Inventory"
 );
 
 // =========================================================================

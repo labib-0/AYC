@@ -4,6 +4,7 @@ import { CustomerRecord } from "@/services/admin";
 import { Eye, Trash2, KeyRound, Ban, CheckCircle2, RotateCcw } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import CustomerStatusBadge from "./CustomerStatusBadge";
+import { adminRoute } from "@/config/site-urls";
 
 export interface CustomerTableRowProps {
   customer: CustomerRecord;
@@ -17,7 +18,7 @@ export interface CustomerTableRowProps {
 
 export default function CustomerTableRow({
   customer,
-  detailBaseUrl = "/ayc/customers",
+  detailBaseUrl = adminRoute("/customers"),
   onDeleteCustomer,
   onManagePassword,
   onSuspendCustomer,

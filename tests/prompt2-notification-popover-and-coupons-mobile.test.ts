@@ -232,7 +232,7 @@ describe("Prompt 2 Hotfix Regression Suite (Issues #24 & #25)", () => {
 
     it("T25.2: Coupons page tabs are responsive, horizontally scrollable and touch-friendly", () => {
       const code = fs.readFileSync(
-        path.join(projectRoot, "src/app/ayc/coupons/page.tsx"),
+        path.join(projectRoot, "src/app/efg27/coupons/page.tsx"),
         "utf8"
       );
 

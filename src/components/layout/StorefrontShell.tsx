@@ -10,6 +10,7 @@ import GlobalToast from "@/components/common/GlobalToast";
 import GlobalPageViewTracker from "@/components/analytics/GlobalPageViewTracker";
 import MetaPixelTracker from "@/components/analytics/MetaPixel";
 import AdminPreviewBanner from "@/components/layout/AdminPreviewBanner";
+import { isAdminRoutePath } from "@/config/site-urls";
 
 interface StorefrontShellProps {
   children: React.ReactNode;
@@ -42,8 +43,7 @@ export default function StorefrontShell({
   const isAdminRoute =
     isAdminHost ||
     isClientAdmin ||
-    pathname?.startsWith("/ayc") ||
-    pathname?.startsWith("/admin");
+    isAdminRoutePath(pathname);
 
   // On Admin routes: isolate completely by rendering ONLY the admin hierarchy without customer shell
   if (isAdminRoute) {

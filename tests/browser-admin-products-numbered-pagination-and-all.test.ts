@@ -323,7 +323,7 @@ async function run() {
   let browser: Browser | null = null;
 
   try {
-    await waitForServer(`${BASE_URL}/ayc/products`);
+    await waitForServer(`${BASE_URL}/efg27/products`);
 
     browser = await puppeteer.launch({
       executablePath: CHROME_PATH,
@@ -350,7 +350,7 @@ async function run() {
     });
 
     // 1. Initial load: strictly 10 products, Showing 1–10 of 169 products, Show: 10
-    await page.goto(`${BASE_URL}/ayc/products`, { waitUntil: "networkidle2" });
+    await page.goto(`${BASE_URL}/efg27/products`, { waitUntil: "networkidle2" });
     await page.waitForSelector('select option[value="all"]', { timeout: 15000 });
     await page.waitForFunction(() => document.querySelectorAll("tbody tr").length === 10, { timeout: 15000 });
 

@@ -22,7 +22,7 @@ test("Prompt 3 Suite: Inventory Stock Adjustment Interface Redesign & Functional
   });
 
   await t.test("Suite A.2: Stock Page renders simplified Add/Deduct segmented control", () => {
-    const pagePath = path.join(process.cwd(), "src/app/ayc/products/stock/page.tsx");
+    const pagePath = path.join(process.cwd(), "src/app/efg27/products/stock/page.tsx");
     const pageSrc = fs.readFileSync(pagePath, "utf8");
 
     assert.ok(pageSrc.includes("btn-adjust-type-add"), "Stock page must have btn-adjust-type-add");
@@ -33,7 +33,7 @@ test("Prompt 3 Suite: Inventory Stock Adjustment Interface Redesign & Functional
 
   await t.test("Suite A.3: Quantity input controls, single steppers, and PCS unit badge", () => {
     const modalSrc = fs.readFileSync(path.join(process.cwd(), "src/components/admin/inventory/StockAdjustmentModal.tsx"), "utf8");
-    const pageSrc = fs.readFileSync(path.join(process.cwd(), "src/app/ayc/products/stock/page.tsx"), "utf8");
+    const pageSrc = fs.readFileSync(path.join(process.cwd(), "src/app/efg27/products/stock/page.tsx"), "utf8");
 
     // Modal controls
     assert.ok(modalSrc.includes("btn-modal-qty-decrement"), "Modal has decrement stepper");
@@ -50,7 +50,7 @@ test("Prompt 3 Suite: Inventory Stock Adjustment Interface Redesign & Functional
 
   await t.test("Suite A.4: Live projected stock preview elements and formula calculation", () => {
     const modalSrc = fs.readFileSync(path.join(process.cwd(), "src/components/admin/inventory/StockAdjustmentModal.tsx"), "utf8");
-    const pageSrc = fs.readFileSync(path.join(process.cwd(), "src/app/ayc/products/stock/page.tsx"), "utf8");
+    const pageSrc = fs.readFileSync(path.join(process.cwd(), "src/app/efg27/products/stock/page.tsx"), "utf8");
 
     assert.ok(modalSrc.includes("id=\"stock-live-preview\""), "Modal has #stock-live-preview element");
     assert.ok(pageSrc.includes("id=\"stock-live-preview\""), "Stock page has #stock-live-preview element");
@@ -71,7 +71,7 @@ test("Prompt 3 Suite: Inventory Stock Adjustment Interface Redesign & Functional
 
   await t.test("Suite A.5: Current stock breakdown strip: On-Hand, Reserved, Available", () => {
     const modalSrc = fs.readFileSync(path.join(process.cwd(), "src/components/admin/inventory/StockAdjustmentModal.tsx"), "utf8");
-    const pageSrc = fs.readFileSync(path.join(process.cwd(), "src/app/ayc/products/stock/page.tsx"), "utf8");
+    const pageSrc = fs.readFileSync(path.join(process.cwd(), "src/app/efg27/products/stock/page.tsx"), "utf8");
 
     assert.ok(modalSrc.includes("On-Hand") && modalSrc.includes("Reserved") && modalSrc.includes("Available"), "Modal includes 3-card stock strip");
     assert.ok(pageSrc.includes("On-Hand") && pageSrc.includes("Reserved") && pageSrc.includes("Available"), "Stock page includes 3-card stock strip");

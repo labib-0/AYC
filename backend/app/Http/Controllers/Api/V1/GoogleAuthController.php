@@ -329,12 +329,13 @@ class GoogleAuthController extends ApiController
             return '/dashboard';
         }
 
-        // Google OAuth is customer-only: never redirect to admin paths!
-        if (
-            $target === '/admin' || str_starts_with($target, '/admin') ||
-            $target === '/ayc' || str_starts_with($target, '/ayc')
-        ) {
-            return '/dashboard';
+        // Google OAuth is customer-only: never redirect to active or retired admin paths!
+        $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
+        $lowerPath = strtolower((string) strtok($target, '?#'));
+        foreach ([$adminBasePath, '/ayc', '/admin'] as $adminPrefix) {
+            if ($lowerPath === $adminPrefix || str_starts_with($lowerPath, $adminPrefix . '/')) {
+                return '/dashboard';
+            }
         }
 
         // Allow relative paths starting with single '/' (reject '//', '/\', and backslashes)

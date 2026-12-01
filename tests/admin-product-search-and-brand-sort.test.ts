@@ -110,7 +110,7 @@ async function runTests() {
   const cwd = process.cwd();
   const brandSortSrc = fs.readFileSync(path.join(cwd, "src/lib/brand-sort.ts"), "utf-8");
   const filtersSrc = fs.readFileSync(path.join(cwd, "src/components/admin/products/ProductSearchFilters.tsx"), "utf-8");
-  const productsPageSrc = fs.readFileSync(path.join(cwd, "src/app/ayc/products/page.tsx"), "utf-8");
+  const productsPageSrc = fs.readFileSync(path.join(cwd, "src/app/efg27/products/page.tsx"), "utf-8");
   const productFormSrc = fs.readFileSync(path.join(cwd, "src/components/admin/products/form/ProductForm.tsx"), "utf-8");
   const searchableSelectSrc = fs.readFileSync(path.join(cwd, "src/components/common/SearchableSelect.tsx"), "utf-8");
   const basicInfoSrc = fs.readFileSync(path.join(cwd, "src/components/admin/products/form/ProductBasicInfoSection.tsx"), "utf-8");

@@ -4,6 +4,7 @@ import { RfqRecord } from "@/types/b2b";
 import RfqStatusBadge from "./RfqStatusBadge";
 import { Eye, Trash2, RotateCcw } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminRoute } from "@/config/site-urls";
 
 export interface RfqTableRowProps {
   rfq: RfqRecord;
@@ -14,7 +15,7 @@ export interface RfqTableRowProps {
 
 export default function RfqTableRow({
   rfq,
-  detailBaseUrl = "/ayc/rfq",
+  detailBaseUrl = adminRoute("/rfq"),
   onDeleteRfq,
   onRestoreRfq,
 }: RfqTableRowProps) {

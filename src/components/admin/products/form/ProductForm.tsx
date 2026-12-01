@@ -13,6 +13,7 @@ import { validateShippingPackageProfiles } from "@/lib/services/shipping-package
 import { productDraftService } from "@/lib/services/product-draft.service";
 import AdminAuthModal from "@/components/admin/auth/AdminAuthModal";
 import { ApiError } from "@/services/api-client";
+import { adminRoute, isAdminRoutePath } from "@/config/site-urls";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { useSiteSettings } from "@/lib/SiteSettingsContext";
 import { shippingService } from "@/services/shipping.service";
@@ -123,8 +124,8 @@ export default function ProductForm({
   const canAdjustInventory = isSuperAdmin || can("inventory.adjust");
 
   // Navigation back link context
-  const isUnderAdminPath = pathname.startsWith("/ayc") || pathname.startsWith("/admin");
-  const backHref = propBackHref || (isUnderAdminPath ? "/ayc/products" : "/products");
+  const isUnderAdminPath = isAdminRoutePath(pathname);
+  const backHref = propBackHref || (isUnderAdminPath ? adminRoute("/products") : "/products");
 
   // Reference Data State
   const [brands, setBrands] = useState<Array<{ id: string; name: string; logo_url?: string }>>([]);
@@ -2751,8 +2752,8 @@ export default function ProductForm({
 
         const isDraftOrNew = !isEdit || status !== "published";
         const stockUrl = initialData?.id
-          ? `/ayc/products/stock?search=${encodeURIComponent(sku || productId || String(initialData.id))}`
-          : "/ayc/products/stock";
+          ? adminRoute(`/products/stock?search=${encodeURIComponent(sku || productId || String(initialData.id))}`)
+          : adminRoute("/products/stock");
 
         return (
           <div

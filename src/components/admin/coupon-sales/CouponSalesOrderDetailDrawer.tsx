@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import { adminRoute } from "@/config/site-urls";
 import { 
   X, 
   ExternalLink, 
@@ -144,7 +145,7 @@ export default function CouponSalesOrderDetailDrawer({
           <div className="flex items-center gap-1.5">
             {canViewFullOrder && (
               <Link
-                href={`/ayc/orders/${order.id}`}
+                href={adminRoute(`/orders/${order.id}`)}
                 className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-secondary hover:bg-primary hover:text-primary-foreground text-foreground border border-border/60 transition-colors"
                 title="Open full order management view"
               >

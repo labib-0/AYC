@@ -10,10 +10,10 @@ AYAAN CLOTHING (AYC) separates a **Next.js 16.3.2 / React 19 App Router** fronte
 flowchart TD
     Browser["Buyer / Admin Browser"] -->|HTTPS 443| Nginx["Nginx 1.24.0 Edge Proxy & Rate Limiter"]
     Nginx -- "/, /products/*, /checkout, /dashboard, /_next/*" --> Next["Next.js Server (:3000)"]
-    Nginx -- "/ayc/*" --> AdminGW["Admin Gateway Proxy (:3001, scripts/admin-proxy.js)"]
+    Nginx -- "/efg27/*" --> AdminGW["Admin Gateway Proxy (:3001, scripts/admin-proxy.js)"]
     AdminGW -- "Injects X-Admin-App & X-Is-Admin-Host" --> Next
     Next -- "GET /api/v1/internal/storefront/access-check\n(+ X-Internal-Secret)" --> InternalNginx["Nginx Loopback Vhost (:8000)"]
-    Nginx -- "/api/*, /ayc/api/*, /sanctum/*\n(scrubs HTTP_X_INTERNAL_SECRET)" --> PHP["PHP 8.4-FPM (Laravel 13 API)"]
+    Nginx -- "/api/*, /efg27/api/*, /sanctum/*\n(scrubs HTTP_X_INTERNAL_SECRET)" --> PHP["PHP 8.4-FPM (Laravel 13 API)"]
     InternalNginx --> PHP
     Nginx -- "/storage/* (non-RFQ public disk)" --> PublicDisk["/var/www/ayaan/shared/storage/app/public/"]
     PHP --> PG["PostgreSQL 16.15 (ayaan_production)"]
@@ -33,9 +33,9 @@ flowchart TD
 | Trust Zone | Entry Point & Transport | Boundary Controls | Architecture Link |
 | :--- | :--- | :--- | :--- |
 | **Public Storefront Edge** | HTTPS `443` -> Nginx `/` -> Next.js `:3000` | `default_server` drops direct-IP traffic (`444`); Nginx injects `X-Real-IP`, blanks `X-Admin-App` / `X-Is-Admin-Host`, enforces rate limits (`30r/s` storefront, `25` conn/IP). `src/proxy.ts` gates BD IPs fail-closed via `:8000` (`[CONFIRMED]`). | [15-INFRASTRUCTURE-AND-VPS.md](15-INFRASTRUCTURE-AND-VPS.md) |
-| **Administrative Portal** | HTTPS `443` -> Nginx `/ayc*` -> `:3001` (`admin-proxy.js`) -> `:3000` | `:3001` injects trusted admin headers (never geo-blocked). Legacy `/admin` returns `404`. Frontend isolates `ayaan_admin_token`; backend enforces `auth:sanctum` -> `impersonation` -> `role:admin` -> `password.change.enforced` -> `permission:*` (`[CONFIRMED]`). | [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md) |
+| **Administrative Portal** | HTTPS `443` -> Nginx `/efg27*` -> `:3001` (`admin-proxy.js`) -> `:3000` | `:3001` injects trusted admin headers (never geo-blocked). Legacy `/admin` returns `404`. Frontend isolates `ayaan_admin_token`; backend enforces `auth:sanctum` -> `impersonation` -> `role:admin` -> `password.change.enforced` -> `permission:*` (`[CONFIRMED]`). | [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md) |
 | **Loopback Internal Plane** | `127.0.0.1:8000` (`Nginx internal`) | Only accepts loopback socket connections; forwards `X-Internal-Secret` to `InternalStorefrontAccessController`. Public Nginx FastCGI blocks zero out `HTTP_X_INTERNAL_SECRET ""` (`[CONFIRMED]`). | [09-SECURITY-AND-PRIVACY.md](09-SECURITY-AND-PRIVACY.md) |
-| **Protected Storage Plane** | `shared/storage/app/private` & `/storage/rfq/` | Nginx returns `404` on `/storage/rfq/` and `/ayc/storage/rfq/`. RFQ files, payment proofs, and commercial PDFs stream exclusively through authorized PHP controllers (`[CONFIRMED]`). | [07-API-AND-INTEGRATIONS.md](07-API-AND-INTEGRATIONS.md) |
+| **Protected Storage Plane** | `shared/storage/app/private` & `/storage/rfq/` | Nginx returns `404` on `/storage/rfq/` and `/efg27/storage/rfq/`. RFQ files, payment proofs, and commercial PDFs stream exclusively through authorized PHP controllers (`[CONFIRMED]`). | [07-API-AND-INTEGRATIONS.md](07-API-AND-INTEGRATIONS.md) |
 
 ---
 
@@ -80,12 +80,12 @@ sequenceDiagram
     participant Nginx as Nginx Edge
     participant RFQ as RfqController / QuotationController
     participant Priv as Local Disk (private)
-    participant Admin as Admin Portal (/ayc/rfq)
+    participant Admin as Admin Portal (/efg27/rfq)
 
     Buyer->>RFQ: POST /api/v1/rfq/upload-image (image/tech pack)
     RFQ->>Priv: Store under private/rfq/... (Nginx /storage/rfq/* -> 404)
     Buyer->>RFQ: POST /api/v1/rfq (+ NativeBotProtection token)
-    RFQ-->>Admin: Visible in /ayc/rfq (RfqCreatedNotification)
+    RFQ-->>Admin: Visible in /efg27/rfq (RfqCreatedNotification)
     Buyer->>Nginx: GET /api/v1/rfq/attachments/{id}
     Nginx->>RFQ: RfqAttachmentController verifies owner or rfq.view permission
     RFQ-->>Buyer: Stream file with Cache-Control private headers
@@ -97,7 +97,7 @@ sequenceDiagram
 
 ### 3.3 Geo-Gate & Admin Preview Resolution
 
-Detailed sequence documented in [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md#6-storefront-country-access-gate-bangladesh-lock--admin-preview-grant--implemented): `src/proxy.ts` skips `/ayc*` and `:3001`, strips spoofed admin headers on storefront requests, checks HttpOnly `ayc_admin_preview` cookie against Redis (`AdminStorefrontPreviewGrantService`), or fails closed (`403 GEO_BLOCKED_HTML` / `503 SERVICE_UNAVAILABLE_HTML`) if Bangladesh restriction is enabled or backend check fails (`[CONFIRMED]`).
+Detailed sequence documented in [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md#6-storefront-country-access-gate-bangladesh-lock--admin-preview-grant--implemented): `src/proxy.ts` skips `/efg27*` and `:3001`, strips spoofed admin headers on storefront requests, checks HttpOnly `ayc_admin_preview` cookie against Redis (`AdminStorefrontPreviewGrantService`), or fails closed (`403 GEO_BLOCKED_HTML` / `503 SERVICE_UNAVAILABLE_HTML`) if Bangladesh restriction is enabled or backend check fails (`[CONFIRMED]`).
 
 ---
 
@@ -116,7 +116,7 @@ Detailed sequence documented in [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTH
 
 | Failure Scenario | System Response | Verification / Risk |
 | :--- | :--- | :--- |
-| **PostgreSQL 16 unreachable** | `/api/v1/health` returns HTTP `503`; storefront Geo-Gate check still fails closed (`503 SERVICE_UNAVAILABLE_HTML` on storefront pages unless admin portal `/ayc`). | Verified in `HealthController.php:47-49` & `src/proxy.ts:330-334` (`[CONFIRMED]`). |
+| **PostgreSQL 16 unreachable** | `/api/v1/health` returns HTTP `503`; storefront Geo-Gate check still fails closed (`503 SERVICE_UNAVAILABLE_HTML` on storefront pages unless admin portal `/efg27`). | Verified in `HealthController.php:47-49` & `src/proxy.ts:330-334` (`[CONFIRMED]`). |
 | **Redis 7 unreachable / degraded** | `/api/v1/health` reports `overallStatus = "degraded"` (`HTTP 200`); RBAC `AdminAuthorizationService` falls back to live Eloquent queries; preview grants (`Cache::get`) fail closed (`valid = false`), blocking BD admin preview until Redis recovers. | Verified in `HealthController.php:50-53`, `AdminStorefrontPreviewGrantService.php` (`[CONFIRMED]`). |
 | **Laravel worker (`ayaan-worker`) stopped** | HTTP API requests continue uninterrupted; queued order emails & async document jobs buffer cleanly in Redis `queues:default`. | Monitored via `/api/v1/health` worker PID diagnostics (`HealthController.php:76-100`) (`[CONFIRMED]`). |
 | **Offer Sheet exceeds 5.0 MB (`ProductOfferSheetService::MAX_SIZE_BYTES`)** | Throws `RuntimeException` and marks `product_offer_sheets.status = failed`; warns above `2.0 MB` (`TARGET_SIZE_BYTES`). | Verified in `ProductOfferSheetService.php:16-17,211-221` (`[CONFIRMED]`). |

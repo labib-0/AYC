@@ -23,7 +23,7 @@ import { productService } from "../src/services/product.service";
 const rootDir = process.cwd();
 
 describe("Phase 1: Add Category Button Polish & Content", () => {
-  const categoryPageFile = path.join(rootDir, "src/app/ayc/categories/page.tsx");
+  const categoryPageFile = path.join(rootDir, "src/app/efg27/categories/page.tsx");
 
   it("displays exactly one plus icon and label 'Add Category' without duplicate '+' character", () => {
     const content = fs.readFileSync(categoryPageFile, "utf-8");
@@ -103,7 +103,7 @@ describe("Phase 3: Categories Reordering System", () => {
   const categoryTableFile = path.join(rootDir, "src/components/admin/categories/CategoryTable.tsx");
   const categoryRowFile = path.join(rootDir, "src/components/admin/categories/CategoryRow.tsx");
   const categoryCardFile = path.join(rootDir, "src/components/admin/categories/CategoryCard.tsx");
-  const categoryPageFile = path.join(rootDir, "src/app/ayc/categories/page.tsx");
+  const categoryPageFile = path.join(rootDir, "src/app/efg27/categories/page.tsx");
 
   it("CategoryTable, CategoryRow, and CategoryCard wire drag handle and move controls", () => {
     const tableContent = fs.readFileSync(categoryTableFile, "utf-8");
@@ -149,7 +149,7 @@ describe("Phase 3: Categories Reordering System", () => {
 describe("Phase 4: Products Reordering System", () => {
   const productTableFile = path.join(rootDir, "src/components/admin/products/ProductTable.tsx");
   const productRowFile = path.join(rootDir, "src/components/admin/products/ProductTableRow.tsx");
-  const productPageFile = path.join(rootDir, "src/app/ayc/products/page.tsx");
+  const productPageFile = path.join(rootDir, "src/app/efg27/products/page.tsx");
 
   it("ProductTable and ProductTableRow wire drag handle and move controls", () => {
     const tableContent = fs.readFileSync(productTableFile, "utf-8");
@@ -199,7 +199,7 @@ describe("Phase 5: Brands Reordering System", () => {
   const brandTableFile = path.join(rootDir, "src/components/admin/brands/BrandTable.tsx");
   const brandRowFile = path.join(rootDir, "src/components/admin/brands/BrandRow.tsx");
   const brandCardFile = path.join(rootDir, "src/components/admin/brands/BrandCard.tsx");
-  const brandPageFile = path.join(rootDir, "src/app/ayc/brands/page.tsx");
+  const brandPageFile = path.join(rootDir, "src/app/efg27/brands/page.tsx");
 
   it("BrandTable, BrandRow, and BrandCard wire drag handle and move controls", () => {
     const tableContent = fs.readFileSync(brandTableFile, "utf-8");
@@ -245,9 +245,9 @@ describe("Phase 5: Brands Reordering System", () => {
 
 describe("Phase 7 & 8: Search/Filter Guard and Regression Protection", () => {
   it("Admin page sizes enforce module standards (10 progressive on Products, 5 on Categories & Brands)", () => {
-    const categoryPageFile = path.join(rootDir, "src/app/ayc/categories/page.tsx");
-    const productPageFile = path.join(rootDir, "src/app/ayc/products/page.tsx");
-    const brandPageFile = path.join(rootDir, "src/app/ayc/brands/page.tsx");
+    const categoryPageFile = path.join(rootDir, "src/app/efg27/categories/page.tsx");
+    const productPageFile = path.join(rootDir, "src/app/efg27/products/page.tsx");
+    const brandPageFile = path.join(rootDir, "src/app/efg27/brands/page.tsx");
 
     assert.ok(
       fs.readFileSync(productPageFile, "utf-8").includes("ADMIN_PRODUCTS_PAGE_SIZE"),
@@ -260,9 +260,9 @@ describe("Phase 7 & 8: Search/Filter Guard and Regression Protection", () => {
   });
 
   it("Filter guard disables reordering when search or filters are active", () => {
-    const categoryPageFile = path.join(rootDir, "src/app/ayc/categories/page.tsx");
-    const productPageFile = path.join(rootDir, "src/app/ayc/products/page.tsx");
-    const brandPageFile = path.join(rootDir, "src/app/ayc/brands/page.tsx");
+    const categoryPageFile = path.join(rootDir, "src/app/efg27/categories/page.tsx");
+    const productPageFile = path.join(rootDir, "src/app/efg27/products/page.tsx");
+    const brandPageFile = path.join(rootDir, "src/app/efg27/brands/page.tsx");
 
     const catContent = fs.readFileSync(categoryPageFile, "utf-8");
     assert.ok(catContent.includes("isReorderDisabled: isFiltered"), "Categories must guard with isFiltered");

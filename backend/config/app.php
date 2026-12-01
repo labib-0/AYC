@@ -68,7 +68,9 @@ return [
 
     'frontend_url' => env('FRONTEND_URL', env('CUSTOMER_FRONTEND_URL', env('APP_ENV') === 'production' ? 'https://ayaanclothing.com' : 'http://localhost:3000')),
 
-    'admin_frontend_url' => env('ADMIN_FRONTEND_URL', env('APP_ENV') === 'production' ? 'https://ayaanclothing.com/ayc' : 'http://localhost:3001/ayc'),
+    'admin_base_path' => '/' . trim((string) env('ADMIN_BASE_PATH', '/efg27'), '/'),
+
+    'admin_frontend_url' => env('ADMIN_FRONTEND_URL', env('APP_ENV') === 'production' ? 'https://ayaanclothing.com/efg27' : 'http://localhost:3001/efg27'),
 
 
     /*

@@ -12,7 +12,7 @@ Reconciles and updates docs 01 through 21 to ensure:
    - Commission math: per_piece, flat, legacy percentage; cent-residual assigned to highest NMV line.
    - Hot Sale permanent invariant: 12 randomly selected eligible products, non-category-curated.
    - Category UI: text chips with mobile 4-row cutoff.
-   - Marketing & SEO workspace: centralized at /ayc/marketing.
+   - Marketing & SEO workspace: centralized at /efg27/marketing.
    - Admin Page Builder: out of scope, unapproved future initiative.
 """
 
@@ -124,7 +124,7 @@ METADATA = {
         "audience": "Frontend Engineers, POS Technicians, Operations Staff, Autonomous AI Agents.",
         "prereqs": "Retail/wholesale POS workflows, thermal receipt printing, and cashier session accounting.",
         "sources": [
-            "src/app/ayc/pos/page.tsx — POS frontend terminal interface.",
+            "src/app/efg27/pos/page.tsx — POS frontend terminal interface.",
             "backend/app/Http/Controllers/Api/V1/Admin/AdminPosController.php — POS transaction endpoints.",
             "backend/tests/Feature/Admin/AdminPosStandardOrderIntegrationTest.php — POS integration test suite."
         ]
@@ -148,7 +148,7 @@ METADATA = {
         "sources": [
             "backend/app/Models/Quote.php & Quotation.php — RFQ and quote data entities.",
             "backend/app/Http/Controllers/Api/V1/Customer/RfqController.php — Customer RFQ endpoints.",
-            "src/app/ayc/quotations/page.tsx — Admin quotation generator interface."
+            "src/app/efg27/quotations/page.tsx — Admin quotation generator interface."
         ]
     },
     "docs/12_SHIPPING_LOGISTICS_AND_FULFILLMENT.md": {
@@ -169,7 +169,7 @@ METADATA = {
         "prereqs": "Next.js App Router, Tailwind CSS, search indexing, and web performance optimization.",
         "sources": [
             "src/app/page.tsx & src/components/home/*.tsx — Storefront homepage components.",
-            "src/app/ayc/marketing/page.tsx — Centralized Marketing & SEO workspace.",
+            "src/app/efg27/marketing/page.tsx — Centralized Marketing & SEO workspace.",
             "backend/app/Http/Controllers/Api/V1/HomepageController.php — Hot Sale and homepage payloads."
         ]
     },

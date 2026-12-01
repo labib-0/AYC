@@ -191,8 +191,7 @@ assert(
   "GlobalPageViewTracker wraps useSearchParams in Suspense boundary"
 );
 assert(
-  trackerSource.includes("pathname.startsWith(\"/ayc\")") &&
-  trackerSource.includes("pathname.startsWith(\"/admin\")"),
+  trackerSource.includes("isAnyAdminRoutePath(pathname)"),
   "GlobalPageViewTracker contains explicit defense-in-depth exclusion for admin routes"
 );
 assert(

@@ -18,6 +18,7 @@ import {
 import { MetaPixelHead } from "@/components/analytics/MetaPixel";
 import { siteSettingsService } from "@/services/site-settings.service";
 import { PublicSiteSettings } from "@/types/settings";
+import { isAdminRoutePath } from "@/config/site-urls";
 import "./globals.css";
 
 const manrope = Manrope({
@@ -57,7 +58,7 @@ export default async function RootLayout({
   const pathname = headersList.get("x-pathname") || "";
   const isAdminHeader = headersList.get("x-is-admin-host") === "1" || headersList.get("x-admin-app") === "true";
   const isAdminHost = isAdminHeader || host.includes(":3001") || host.startsWith("admin.") || host === "admin.localhost";
-  const isAdminRoute = isAdminHost || pathname.startsWith("/ayc") || pathname.startsWith("/admin");
+  const isAdminRoute = isAdminHost || isAdminRoutePath(pathname);
   const isPreviewMode = headersList.get("x-admin-preview-active") === "1";
   const previewUser = headersList.get("x-admin-preview-user")
     ? decodeURIComponent(headersList.get("x-admin-preview-user")!)

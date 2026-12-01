@@ -278,7 +278,7 @@ describe("AYC CMS — Hero Banner Rich Text Editor Suite", () => {
   it("26. Relative internal URLs (/products, /rfq, /contact) are valid safe URLs", () => {
     assert.equal(isSafeUrl("/products"), true);
     assert.equal(isSafeUrl("/rfq"), true);
-    assert.equal(isSafeUrl("/ayc/pages/17"), true);
+    assert.equal(isSafeUrl("/efg27/pages/17"), true);
     assert.equal(isSafeUrl("#details"), true);
     assert.equal(isSafeUrl("/javascript:alert(1)"), false);
   });

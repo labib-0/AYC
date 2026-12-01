@@ -2,6 +2,14 @@
 
 import React, { createContext, useContext, useState, useEffect, useRef } from "react";
 import { ISO_COUNTRIES, findCountry, getCountryFlag } from "./data/countries";
+import { ADMIN_API_BASE_PATH, isAdminRoutePath } from "@/config/site-urls";
+
+function getGeolocationDetectUrl(): string {
+  if (typeof window !== "undefined" && isAdminRoutePath(window.location.pathname)) {
+    return `${ADMIN_API_BASE_PATH}/geolocation/detect`;
+  }
+  return "/api/v1/geolocation/detect";
+}
 
 export interface CountryInfo {
   code: string;
@@ -200,7 +208,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
 
       // Query authoritative Laravel IP-based geolocation endpoint
       try {
-        const res = await fetch("/ayc/api/v1/geolocation/detect");
+        const res = await fetch(getGeolocationDetectUrl());
         if (res.ok) {
           const data = await res.json();
           if (
@@ -355,7 +363,7 @@ export function PreferencesProvider({ children }: { children: React.ReactNode })
     setPreferences(NEUTRAL_PREFERENCES);
 
     // Re-detect country via IP
-    fetch("/ayc/api/v1/geolocation/detect")
+    fetch(getGeolocationDetectUrl())
       .then((res) => res.json())
       .then((data) => {
         if (

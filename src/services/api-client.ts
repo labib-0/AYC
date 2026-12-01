@@ -1,4 +1,5 @@
 import { ApiValidationError } from "@/types/api";
+import { ADMIN_API_BASE_PATH, isAdminRoutePath } from "@/config/site-urls";
 
 export class ApiError extends Error {
   status: number;
@@ -79,15 +80,15 @@ class ApiClient {
     if (typeof process !== "undefined" && process.env.NEXT_PUBLIC_ADMIN_API_URL) {
       let url = process.env.NEXT_PUBLIC_ADMIN_API_URL;
       if (url.endsWith("/")) url = url.slice(0, -1);
-      if (!url.includes("/ayc/api/v1") && !url.includes("/api")) {
-        url = `${url}/ayc/api/v1`;
+      if (!url.includes(ADMIN_API_BASE_PATH) && !url.includes("/api")) {
+        url = `${url}${ADMIN_API_BASE_PATH}`;
       }
       return url;
     }
     if (typeof window !== "undefined") {
-      return `${window.location.origin}/ayc/api/v1`;
+      return `${window.location.origin}${ADMIN_API_BASE_PATH}`;
     }
-    return this.baseUrl.replace(/\/api\/v1$/, "/ayc/api/v1");
+    return this.baseUrl.replace(/\/api\/v1$/, ADMIN_API_BASE_PATH);
   }
 
   public getBaseUrl(): string {
@@ -146,10 +147,7 @@ class ApiClient {
     const port = window.location.port || "";
     const hostname = window.location.hostname || "";
     return (
-      pathname === "/ayc" ||
-      pathname.startsWith("/ayc/") ||
-      pathname === "/admin" ||
-      pathname.startsWith("/admin/") ||
+      isAdminRoutePath(pathname) ||
       port === "3001" ||
       hostname.startsWith("admin.") ||
       hostname === "admin.localhost"
@@ -174,7 +172,7 @@ class ApiClient {
     };
 
     if (isAdmin) {
-      // In Admin Context (/ayc): strictly return ONLY adminToken
+      // In Admin Context: strictly return ONLY adminToken
       return sanitizeToken(adminToken);
     }
 
@@ -215,9 +213,9 @@ class ApiClient {
   private buildUrl(path: string, params?: Record<string, string | number | boolean | undefined | null>): string {
     let cleanPath = path.startsWith("/") ? path : `/${path}`;
     const base = this.getBaseUrl();
-    if (base.endsWith("/ayc/api/v1")) {
-      if (cleanPath.startsWith("/ayc/api/v1")) {
-        cleanPath = cleanPath.slice(11);
+    if (base.endsWith(ADMIN_API_BASE_PATH)) {
+      if (cleanPath.startsWith(ADMIN_API_BASE_PATH)) {
+        cleanPath = cleanPath.slice(ADMIN_API_BASE_PATH.length);
       } else if (cleanPath.startsWith("/api/v1")) {
         cleanPath = cleanPath.slice(7);
       }

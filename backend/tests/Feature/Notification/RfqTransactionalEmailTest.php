@@ -320,10 +320,10 @@ class RfqTransactionalEmailTest extends TestCase
         // Admin created view
         $html2 = view('emails.rfq.admin-created', [
             'rfq' => $rfq,
-            'adminUrl' => 'https://ayaanclothing.com/ayc/rfq/' . $rfq->id,
+            'adminUrl' => 'https://ayaanclothing.com/efg27/rfq/' . $rfq->id,
             'subject' => 'New RFQ Received',
         ])->render();
-        $this->assertStringContainsString('https://ayaanclothing.com/ayc/rfq/' . $rfq->id, $html2);
+        $this->assertStringContainsString('https://ayaanclothing.com/efg27/rfq/' . $rfq->id, $html2);
         $this->assertStringContainsString('Protected Administrative Link', $html2);
 
         // Customer approved view

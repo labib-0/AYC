@@ -65,7 +65,7 @@ The doctor automatically tests:
 ---
 
 ### C. Admin Portal "Unauthorized" (HTTP 401)
-- **Error**: When accessing `http://localhost:3001/ayc`, requests fail with 401 Unauthorized or Next.js server actions report internal secret failure.
+- **Error**: When accessing `http://localhost:3001/efg27`, requests fail with 401 Unauthorized or Next.js server actions report internal secret failure.
 - **Cause**: The `INTERNAL_API_SECRET` in `.env.local` does not match `INTERNAL_API_SECRET` in `backend/.env`.
 - **Solution**:
   1. Open `.env.local` and locate `INTERNAL_API_SECRET=...`.

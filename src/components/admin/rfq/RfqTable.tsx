@@ -5,6 +5,7 @@ import RfqTableRow from "./RfqTableRow";
 import RfqStatusBadge from "./RfqStatusBadge";
 import { FileText, AlertCircle, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminRoute } from "@/config/site-urls";
 
 export interface RfqTableProps {
   rfqs: RfqRecord[];
@@ -28,7 +29,7 @@ export default function RfqTable({
   onRetry,
   hasFilters,
   onResetFilters,
-  detailBaseUrl = "/ayc/rfq",
+  detailBaseUrl = adminRoute("/rfq"),
   onDeleteRfq,
   onRestoreRfq,
   isTrashView = false,

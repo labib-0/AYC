@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { UserCheck, LogOut } from "lucide-react";
+import { adminRoute } from "@/config/site-urls";
 
 export default function AdminImpersonationBanner() {
   const router = useRouter();
@@ -18,7 +19,7 @@ export default function AdminImpersonationBanner() {
     setExiting(true);
     try {
       await exitImpersonation();
-      router.push("/ayc/administrators");
+      router.push(adminRoute("/administrators"));
     } catch (err) {
       console.warn("Failed to exit impersonation:", err);
     } finally {

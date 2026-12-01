@@ -20,10 +20,10 @@ test('Prompt 5 Master Integration Suite (Issues #23–#30)', async (t) => {
     const loginPage = fs.readFileSync(path.join(ROOT, 'src/app/login/page.tsx'), 'utf-8');
     assert.ok(loginPage.includes('setFlashToast'), 'login/page.tsx must use setFlashToast on login');
 
-    const adminPage = fs.readFileSync(path.join(ROOT, 'src/app/ayc/page.tsx'), 'utf-8');
-    assert.ok(adminPage.includes('setFlashToast'), 'src/app/ayc/page.tsx must use setFlashToast on admin login');
+    const adminPage = fs.readFileSync(path.join(ROOT, 'src/app/efg27/page.tsx'), 'utf-8');
+    assert.ok(adminPage.includes('setFlashToast'), 'src/app/efg27/page.tsx must use setFlashToast on admin login');
 
-    const adminLayout = fs.readFileSync(path.join(ROOT, 'src/app/ayc/AdminLayoutClient.tsx'), 'utf-8');
+    const adminLayout = fs.readFileSync(path.join(ROOT, 'src/app/efg27/AdminLayoutClient.tsx'), 'utf-8');
     assert.ok(adminLayout.includes('setFlashToast') && adminLayout.includes('Logged out successfully'), 'AdminLayoutClient must stage logout toast');
   });
 
@@ -38,7 +38,7 @@ test('Prompt 5 Master Integration Suite (Issues #23–#30)', async (t) => {
   });
 
   await t.test('Issue #25 Reconciliation: Admin Coupons Mobile Usability', () => {
-    const couponsPage = fs.readFileSync(path.join(ROOT, 'src/app/ayc/coupons/page.tsx'), 'utf-8');
+    const couponsPage = fs.readFileSync(path.join(ROOT, 'src/app/efg27/coupons/page.tsx'), 'utf-8');
     assert.ok(couponsPage.includes('overflow-x-auto') || couponsPage.includes('scrollbar-none'), 'Coupons page tabs must allow horizontal scrolling');
 
     const header = fs.readFileSync(path.join(ROOT, 'src/components/admin/coupons/CouponHeader.tsx'), 'utf-8');

@@ -5,15 +5,16 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Plus, ShoppingBag, Warehouse } from "lucide-react";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminRoute, isAdminRoutePath } from "@/config/site-urls";
 
 export default function DashboardQuickActions() {
   const pathname = usePathname();
   const { can, isSuperAdmin } = useAdminAuth();
-  const isUnderAdminPath = pathname.startsWith("/ayc") || pathname.startsWith("/admin");
+  const isUnderAdminPath = isAdminRoutePath(pathname);
 
-  const addProductHref = isUnderAdminPath ? "/ayc/products/new" : "/products/new";
-  const ordersHref = isUnderAdminPath ? "/ayc/orders" : "/orders";
-  const inventoryHref = isUnderAdminPath ? "/ayc/inventory" : "/inventory";
+  const addProductHref = isUnderAdminPath ? adminRoute("/products/new") : "/products/new";
+  const ordersHref = isUnderAdminPath ? adminRoute("/orders") : "/orders";
+  const inventoryHref = isUnderAdminPath ? adminRoute("/inventory") : "/inventory";
 
   const canAddProduct = isSuperAdmin || can("product.create");
   const canReviewOrders = isSuperAdmin || can("order.view");

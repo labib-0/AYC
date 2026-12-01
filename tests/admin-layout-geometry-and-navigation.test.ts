@@ -14,8 +14,8 @@ const rootDir = path.resolve(__dirname, "..");
 // =========================================================================
 console.log("\n▶ 1. Shared Admin Application Shell Layout Inspection");
 
-const layoutPath = path.join(rootDir, "src/app/ayc/AdminLayoutClient.tsx");
-assert(fs.existsSync(layoutPath), "src/app/ayc/layout.tsx exists");
+const layoutPath = path.join(rootDir, "src/app/efg27/AdminLayoutClient.tsx");
+assert(fs.existsSync(layoutPath), "src/app/efg27/layout.tsx exists");
 const layoutContent = fs.readFileSync(layoutPath, "utf8");
 
 // 1.1 Verify removal of max-w-[1600px] and mx-auto
@@ -134,15 +134,15 @@ for (const label of expectedLabels) {
 console.log(`✓ All ${expectedLabels.length} required navigation links are intact.`);
 
 // Check operations shortcuts contextual preservation
-const productsPagePath = path.join(rootDir, "src/app/ayc/products/page.tsx");
+const productsPagePath = path.join(rootDir, "src/app/efg27/products/page.tsx");
 const productsPageContent = fs.readFileSync(productsPagePath, "utf8");
 assert(productsPageContent.includes("Add Product"), "Products page must preserve contextual Add Product action");
 
 assert(productsPageContent.includes("Adjust Stock"), "Products page must provide consolidated Adjust Stock action");
 
-const inventoryPagePath = path.join(rootDir, "src/app/ayc/inventory/page.tsx");
+const inventoryPagePath = path.join(rootDir, "src/app/efg27/inventory/page.tsx");
 const inventoryPageContent = fs.readFileSync(inventoryPagePath, "utf8");
-assert(inventoryPageContent.includes("/ayc/products"), "Inventory page cleanly redirects to Products");
+assert(inventoryPageContent.includes("efg27/products"), "Inventory page cleanly resolves Products stock management");
 
 const kpisPagePath = path.join(rootDir, "src/components/admin/orders/OrderKpis.tsx");
 const kpisPageContent = fs.readFileSync(kpisPagePath, "utf8");
@@ -251,26 +251,26 @@ console.log("✓ Active sidebar state mapping verified across all route patterns
 console.log("\n▶ 5. Admin Pages Container Full-Width Consistency");
 
 const pagesToCheck = [
-  { file: "src/app/ayc/products/[id]/edit/page.tsx", name: "Edit Product" },
-  { file: "src/app/ayc/products/new/page.tsx", name: "Add Product" },
-  { file: "src/app/ayc/products/page.tsx", name: "Products Catalog" },
-  { file: "src/app/ayc/dashboard/page.tsx", name: "Dashboard" },
-  { file: "src/app/ayc/orders/page.tsx", name: "Orders List" },
-  { file: "src/app/ayc/orders/[id]/page.tsx", name: "Order Details" },
-  { file: "src/app/ayc/customers/page.tsx", name: "Customers List" },
-  { file: "src/app/ayc/customers/[id]/page.tsx", name: "Customer Details" },
-  { file: "src/app/ayc/rfq/page.tsx", name: "RFQ List" },
-  { file: "src/app/ayc/rfq/[id]/page.tsx", name: "RFQ Details" },
-  { file: "src/app/ayc/settings/page.tsx", name: "Settings" },
-  { file: "src/app/ayc/homepage/page.tsx", name: "Homepage" },
-  { file: "src/app/ayc/roles/page.tsx", name: "Roles" },
-  { file: "src/app/ayc/permissions/page.tsx", name: "Permissions" },
-  { file: "src/app/ayc/administrators/page.tsx", name: "Administrators" },
-  { file: "src/app/ayc/inventory/page.tsx", name: "Inventory" },
-  { file: "src/app/ayc/categories/page.tsx", name: "Categories" },
-  { file: "src/app/ayc/brands/page.tsx", name: "Brands" },
-  { file: "src/app/ayc/coupons/page.tsx", name: "Coupons" },
-  { file: "src/app/ayc/documents/page.tsx", name: "Documents" },
+  { file: "src/app/efg27/products/[id]/edit/page.tsx", name: "Edit Product" },
+  { file: "src/app/efg27/products/new/page.tsx", name: "Add Product" },
+  { file: "src/app/efg27/products/page.tsx", name: "Products Catalog" },
+  { file: "src/app/efg27/dashboard/page.tsx", name: "Dashboard" },
+  { file: "src/app/efg27/orders/page.tsx", name: "Orders List" },
+  { file: "src/app/efg27/orders/[id]/page.tsx", name: "Order Details" },
+  { file: "src/app/efg27/customers/page.tsx", name: "Customers List" },
+  { file: "src/app/efg27/customers/[id]/page.tsx", name: "Customer Details" },
+  { file: "src/app/efg27/rfq/page.tsx", name: "RFQ List" },
+  { file: "src/app/efg27/rfq/[id]/page.tsx", name: "RFQ Details" },
+  { file: "src/app/efg27/settings/page.tsx", name: "Settings" },
+  { file: "src/app/efg27/homepage/page.tsx", name: "Homepage" },
+  { file: "src/app/efg27/roles/page.tsx", name: "Roles" },
+  { file: "src/app/efg27/permissions/page.tsx", name: "Permissions" },
+  { file: "src/app/efg27/administrators/page.tsx", name: "Administrators" },
+  { file: "src/app/efg27/inventory/page.tsx", name: "Inventory" },
+  { file: "src/app/efg27/categories/page.tsx", name: "Categories" },
+  { file: "src/app/efg27/brands/page.tsx", name: "Brands" },
+  { file: "src/app/efg27/coupons/page.tsx", name: "Coupons" },
+  { file: "src/app/efg27/documents/page.tsx", name: "Documents" },
 ];
 
 for (const { file, name } of pagesToCheck) {

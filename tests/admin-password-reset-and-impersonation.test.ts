@@ -36,9 +36,9 @@ test("Admin Password Reset Simplification & Super Admin Impersonation Test Suite
     assert.ok(content.includes("maskEmail"), "Must mask recipient email in feedback");
   });
 
-  await t.test("2. Public /ayc/reset-password page exists and submits to /api/v1/auth/reset-password", () => {
-    const resetPagePath = path.join(rootDir, "src/app/ayc/reset-password/page.tsx");
-    assert.ok(fs.existsSync(resetPagePath), "src/app/ayc/reset-password/page.tsx must exist");
+  await t.test("2. Public /efg27/reset-password page exists and submits to /api/v1/auth/reset-password", () => {
+    const resetPagePath = path.join(rootDir, "src/app/efg27/reset-password/page.tsx");
+    assert.ok(fs.existsSync(resetPagePath), "src/app/efg27/reset-password/page.tsx must exist");
 
     const content = fs.readFileSync(resetPagePath, "utf-8");
     assert.ok(content.includes("authService.resetPassword"), "Must submit to authService.resetPassword");
@@ -46,12 +46,13 @@ test("Admin Password Reset Simplification & Super Admin Impersonation Test Suite
     assert.ok(content.includes("token"), "Must read token from searchParams");
     assert.ok(content.includes("email"), "Must read email from searchParams");
 
-    // Verify AdminLayoutClient exempts /ayc/reset-password from authentication barrier
-    const layoutPath = path.join(rootDir, "src/app/ayc/AdminLayoutClient.tsx");
+    // Verify AdminLayoutClient exempts /efg27/reset-password from authentication barrier
+    const layoutPath = path.join(rootDir, "src/app/efg27/AdminLayoutClient.tsx");
     const layoutContent = fs.readFileSync(layoutPath, "utf-8");
     assert.ok(
-      layoutContent.includes('pathname === "/ayc/reset-password"'),
-      "AdminLayoutClient must exempt /ayc/reset-password from admin login barrier"
+      layoutContent.includes('pathname === adminRoute("/reset-password")') ||
+        layoutContent.includes('pathname === "/efg27/reset-password"'),
+      "AdminLayoutClient must exempt /efg27/reset-password from admin login barrier"
     );
   });
 
@@ -82,7 +83,7 @@ test("Admin Password Reset Simplification & Super Admin Impersonation Test Suite
     );
     assert.ok(bannerContent.includes("Exit Impersonation"), "Banner must have 'Exit Impersonation' button");
 
-    const layoutPath = path.join(rootDir, "src/app/ayc/AdminLayoutClient.tsx");
+    const layoutPath = path.join(rootDir, "src/app/efg27/AdminLayoutClient.tsx");
     const layoutContent = fs.readFileSync(layoutPath, "utf-8");
     assert.ok(layoutContent.includes("<AdminImpersonationBanner />"), "Layout must render AdminImpersonationBanner");
   });

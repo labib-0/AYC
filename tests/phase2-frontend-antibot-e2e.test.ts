@@ -126,7 +126,7 @@ assert(
   "adminAuthService.loginAdmin attaches X-Form-Token header and forwards honeypot"
 );
 
-const adminPagePath = path.join(srcDir, "app", "ayc", "page.tsx");
+const adminPagePath = path.join(srcDir, "app", "efg27", "page.tsx");
 const adminPageContent = fs.readFileSync(adminPagePath, "utf-8");
 assert(
   adminPageContent.includes('securityService.getFormToken("admin-login")') &&

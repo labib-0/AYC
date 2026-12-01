@@ -1,9 +1,9 @@
+import { isAnyAdminRoutePath } from "@/config/site-urls";
+
 /**
  * Safe Redirect Utility for Storefront Navigation
  * Protects against open redirect vulnerabilities and enforces customer boundary isolation.
  */
-
-const BLOCKED_ADMIN_PREFIXES = ["/admin", "/ayc"];
 
 /**
  * Sanitizes a target destination string to ensure it is a safe relative internal route.
@@ -55,13 +55,10 @@ export function sanitizeRedirectUrl(
     return fallback;
   }
 
-  // Disallow administrative destinations for customer flows
+  // Disallow administrative destinations (both active and retired) for customer flows
   if (!allowAdmin) {
-    const lower = trimmed.toLowerCase();
-    for (const prefix of BLOCKED_ADMIN_PREFIXES) {
-      if (lower === prefix || lower.startsWith(`${prefix}/`)) {
-        return fallback;
-      }
+    if (isAnyAdminRoutePath(trimmed)) {
+      return fallback;
     }
   }
 

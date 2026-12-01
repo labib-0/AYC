@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AdminUserRecord } from "@/services/admin/admin-user.service";
 import { adminAuthService } from "@/services/admin/admin-auth.service";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
+import { adminRoute } from "@/config/site-urls";
 import { 
   UserCheck, 
   X, 
@@ -42,7 +43,7 @@ export default function AdminImpersonateDialog({
       await refreshAdminSession();
       onSuccess?.();
       onClose();
-      router.push("/ayc/dashboard");
+      router.push(adminRoute("/dashboard"));
     } catch (err: any) {
       setError(err?.message || "Failed to establish impersonation session.");
     } finally {

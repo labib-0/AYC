@@ -60,7 +60,7 @@ export function toAbsolutePublicImageUrl(
   // If already absolute external HTTPS URL
   if (/^https:\/\/(?!localhost|127\.0\.0\.1)/i.test(trimmed)) {
     const match = trimmed.match(
-      /^https?:\/\/(?:www\.|api\.)?ayaanclothing\.com(?:\/ayc)?\/storage\/(.+)$/i
+      /^https?:\/\/(?:www\.|api\.)?ayaanclothing\.com(?:\/(?:efg27|ayc))?\/storage\/(.+)$/i
     );
     if (match) {
       return `${cleanDomain}/storage/${match[1]}`;
@@ -69,9 +69,9 @@ export function toAbsolutePublicImageUrl(
   }
 
   // If localhost / 127.0.0.1 with storage path, strip local host and attach canonical domain
-  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:ayc\/)?storage\/(.+)$/i.test(trimmed)) {
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i.test(trimmed)) {
     const match = trimmed.match(
-      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:ayc\/)?storage\/(.+)$/i
+      /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/(?:(?:efg27|ayc)\/)?storage\/(.+)$/i
     );
     return `${cleanDomain}/storage/${match![3]}`;
   }
@@ -88,8 +88,8 @@ export function toAbsolutePublicImageUrl(
   if (trimmed.startsWith("storage/")) {
     return `${cleanDomain}/${trimmed}`;
   }
-  if (trimmed.startsWith("/ayc/storage/")) {
-    return `${cleanDomain}/storage/${trimmed.slice("/ayc/storage/".length)}`;
+  if (/^\/(?:efg27|ayc)\/storage\//i.test(trimmed)) {
+    return `${cleanDomain}/storage/${trimmed.replace(/^\/(?:efg27|ayc)\/storage\//i, "")}`;
   }
 
   // Known subfolders
