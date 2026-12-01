@@ -30,6 +30,7 @@ import { usePreferences } from "@/lib/PreferencesContext";
 import { useAuth } from "@/lib/AuthContext";
 import { useRfq } from "@/lib/RfqContext";
 import { useSiteSettings } from "@/lib/SiteSettingsContext";
+import { normalizeImageUrl } from "@/lib/media";
 import BUSINESS_PROFILE from "@/config/business-profile";
 
 
@@ -549,7 +550,7 @@ function HeaderContent() {
                       style={{ aspectRatio: "1 / 1" }}
                     >
                       <img
-                        src={settings.site_logo}
+                        src={normalizeImageUrl(settings.site_logo, settings.site_logo)}
                         alt={settings.site_title}
                         className="w-full h-full object-contain pointer-events-none"
                       />

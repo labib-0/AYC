@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { getBrandLogoUrl, BRAND_LOGO_MAP } from "@/lib/brand-logos";
+import { normalizeImageUrl } from "@/lib/media";
 import { BRAND_LOGO_CONTAINER_SURFACE_CLASS } from "@/components/common/ProductBadge";
 
 export { getBrandLogoUrl, BRAND_LOGO_MAP };
@@ -34,7 +35,10 @@ export default function ProductBrandLogoOverlay({
   }
 
   // Resolves identical database-backed logo asset used by Shop By Brand
-  const logoUrl = getBrandLogoUrl(brandName, rawLogo) || (rawLogo && !rawLogo.includes("placeholder") ? rawLogo : null);
+  const normalizedRawLogo = rawLogo ? normalizeImageUrl(rawLogo, "") : "";
+  const logoUrl =
+    getBrandLogoUrl(brandName, normalizedRawLogo) ||
+    (normalizedRawLogo && !normalizedRawLogo.includes("placeholder") ? normalizedRawLogo : null);
   if (!logoUrl) {
     return null;
   }

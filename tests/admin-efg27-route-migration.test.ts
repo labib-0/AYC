@@ -18,6 +18,7 @@ import {
 } from "../src/config/site-urls";
 import { sanitizeRedirectUrl } from "../src/lib/safe-redirect";
 import { normalizeImageUrl, getCanonicalMediaKey } from "../src/lib/media";
+import { getBrandLogoUrl } from "../src/lib/brand-logos";
 import { apiClient } from "../src/services/api-client";
 import { ADMIN_NAV_SECTIONS } from "../src/components/admin/layout/AdminSidebar";
 import { getAdminBreadcrumbs } from "../src/components/admin/layout/AdminBreadcrumbs";
@@ -214,12 +215,14 @@ describe("AYC Admin Portal Route Migration (/ayc -> /efg27)", () => {
       assert.equal(apiClient.getBaseUrl(), "https://ayaanclothing.com/efg27/api/v1");
       assert.equal(normalizeImageUrl("/storage/products/a.jpg"), "/efg27/storage/products/a.jpg");
       assert.equal(normalizeImageUrl("/ayc/storage/products/a.jpg"), "/efg27/storage/products/a.jpg");
+      assert.equal(getBrandLogoUrl("Primark", "/ayc/storage/brands/primark.svg"), "/efg27/storage/brands/primark.svg");
 
       // Retired /ayc must NOT activate admin API or admin media context
       setMockWindow({ origin: "https://ayaanclothing.com", pathname: "/ayc/orders" });
       assert.equal(apiClient.isAdminContext(), false);
       assert.equal(normalizeImageUrl("/storage/products/a.jpg"), "/storage/products/a.jpg");
       assert.equal(normalizeImageUrl("/efg27/storage/products/a.jpg"), "/storage/products/a.jpg");
+      assert.equal(getBrandLogoUrl("Primark", "/ayc/storage/brands/primark.svg"), "/storage/brands/primark.svg");
     } finally {
       delete (globalThis as any).window;
     }
