@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import { normalizeImageUrl } from "@/lib/media";
 
 export interface BrandLogoTileProps {
   id?: string | number;
@@ -68,10 +69,11 @@ export default function BrandLogoTile({
 }: BrandLogoTileProps) {
   const [imgError, setImgError] = useState(false);
 
+  const resolvedLogoUrl = logoUrl ? normalizeImageUrl(logoUrl, "") : "";
   const hasValidLogo = Boolean(
-    logoUrl &&
-      logoUrl.trim() !== "" &&
-      !logoUrl.includes("pexels.com") &&
+    resolvedLogoUrl &&
+      resolvedLogoUrl.trim() !== "" &&
+      !resolvedLogoUrl.includes("pexels.com") &&
       !imgError
   );
 
@@ -90,7 +92,7 @@ export default function BrandLogoTile({
       {hasValidLogo ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={logoUrl || undefined}
+          src={resolvedLogoUrl || undefined}
           alt={`${name} official brand logo`}
           className={`w-auto h-auto max-h-[76%] max-w-[84%] object-contain transition-transform duration-200 group-hover:scale-105 ${
             isCompactLogo ? "scale-[1.12]" : ""

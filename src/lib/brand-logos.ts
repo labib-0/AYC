@@ -3,6 +3,8 @@
  * Maps brand names and slugs to verified static logo assets.
  */
 
+import { normalizeImageUrl } from "./media";
+
 export const BRAND_LOGO_MAP: Record<string, string> = {
   "ayaan": "/logo.png",
   "ayaan clothing": "/logo.png",
@@ -98,7 +100,8 @@ const VERIFIED_STATIC_BRAND_LOGOS = new Set(Object.values(BRAND_LOGO_MAP));
  * Follows Rule 92: The admin-uploaded logo is authoritative, with fallback to verified SVG/PNG assets.
  */
 export function getBrandLogoUrl(brandName?: string, explicitLogo?: string | null): string | null {
-  const norm = explicitLogo?.trim();
+  const rawNorm = explicitLogo?.trim();
+  const norm = rawNorm ? normalizeImageUrl(rawNorm, "") : "";
   if (
     norm &&
     !norm.includes("placeholder") &&

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MediaUrlNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -30,6 +31,11 @@ class HomepageBanner extends Model
         'is_active' => 'boolean',
         'sort_order' => 'integer',
     ];
+
+    public function getImageUrlAttribute(?string $value): ?string
+    {
+        return MediaUrlNormalizer::stripRetiredAdminStoragePrefix($value);
+    }
 
     public function creator(): BelongsTo
     {

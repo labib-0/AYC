@@ -2,6 +2,7 @@
 
 import React from "react";
 import Image from "next/image";
+import { normalizeImageUrl } from "@/lib/media";
 
 export interface HeaderBrandingProps {
   siteTitle: string;
@@ -34,6 +35,7 @@ export default function HeaderBranding({
   onClick,
 }: HeaderBrandingProps) {
   const displayTitle = siteTitle || "AYAAN CLOTHING";
+  const resolvedSiteLogo = siteLogo ? normalizeImageUrl(siteLogo, "") : "";
 
   const sizeClasses =
     logoSizeClass ||
@@ -44,13 +46,13 @@ export default function HeaderBranding({
   return (
     <div className={className} onClick={onClick}>
       {/* [ DEDICATED TRANSPARENT SQUARE LOGO CONTAINER ] */}
-      {siteLogo ? (
+      {resolvedSiteLogo ? (
         <div
           className={`${sizeClasses} aspect-square flex items-center justify-center shrink-0 overflow-hidden select-none bg-transparent border-0 shadow-none outline-none`}
           style={{ aspectRatio: "1 / 1" }}
         >
           <img
-            src={siteLogo}
+            src={resolvedSiteLogo}
             alt={displayTitle}
             className="w-full h-full max-w-full max-h-full object-contain pointer-events-none"
             loading="eager"

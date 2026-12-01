@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\MediaUrlNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +37,11 @@ class ProductImage extends Model
                 Product::scheduleOfferSheetRegeneration((int) $image->product_id);
             }
         });
+    }
+
+    public function getImageUrlAttribute(?string $value): ?string
+    {
+        return MediaUrlNormalizer::stripRetiredAdminStoragePrefix($value);
     }
 
     public function product(): BelongsTo
