@@ -2,19 +2,77 @@
 /**
  * AYAAN CLOTHING (AYC) — OpenAPI 3.1 & Laravel Route Contract Verification
  *
- * Verifies contracts/openapi.yaml against Redocly CLI, validates structural metrics,
- * inspects the 5 duplicate Laravel route declaration groups, and executes
- * real route contract comparison against Laravel routes.
+ * Verifies contracts/openapi.yaml against Redocly CLI, validates operationId uniqueness,
+ * and enforces strict bi-directional parity against Laravel's runtime route inventory
+ * (`php artisan route:list --json`).
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "js-yaml";
-import { execSync } from "node:child_process";
+import { createRequire } from "node:module";
+import { execFileSync, execSync } from "node:child_process";
 
+const require = createRequire(import.meta.url);
 const openapiPath = path.resolve(process.cwd(), "contracts/openapi.yaml");
-const routesJsonPath = "/tmp/laravel-routes.json";
-const apiPhpPath = path.resolve(process.cwd(), "backend/routes/api.php");
+const routesJsonPath = process.env.LARAVEL_ROUTES_JSON || "/tmp/laravel-routes.json";
+const backendDir = path.resolve(process.cwd(), "backend");
+const EXCLUDED_RUNTIME_PATHS = new Set(["/", "/up", "/sanctum/csrf-cookie", "/storage/{path}"]);
+const HTTP_METHODS = new Set(["get", "post", "put", "patch", "delete", "options", "head"]);
+
+function parseYamlFile(filePath) {
+  try {
+    const yaml = require("js-yaml");
+    return yaml.load(fs.readFileSync(filePath, "utf8"));
+  } catch (err) {
+    if (err?.code !== "MODULE_NOT_FOUND") {
+      throw err;
+    }
+  }
+
+  // Zero-node_modules CI fallback (e.g. validate-backend without npm install)
+  try {
+    const jsonOut = execFileSync(
+      "ruby",
+      ["-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.safe_load(File.read(ARGV[0])))", filePath],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
+    );
+    return JSON.parse(jsonOut);
+  } catch {
+    const jsonOut = execFileSync(
+      "python3",
+      ["-c", "import sys, yaml, json; print(json.dumps(yaml.safe_load(open(sys.argv[1]))))", filePath],
+      { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
+    );
+    return JSON.parse(jsonOut);
+  }
+}
+
+function normParams(p) {
+  return p.replace(/\{[^}]+\}/g, "{id}");
+}
+
+function loadLaravelRoutes() {
+  if (fs.existsSync(routesJsonPath)) {
+    const data = JSON.parse(fs.readFileSync(routesJsonPath, "utf8"));
+    console.log(`  Loaded ${data.length} route entries from ${routesJsonPath}`);
+    return data;
+  }
+
+  const artisanPath = path.join(backendDir, "artisan");
+  if (fs.existsSync(artisanPath)) {
+    console.log(`  ${routesJsonPath} not found; executing php artisan route:list --json in backend/...`);
+    const out = execFileSync("php", ["artisan", "route:list", "--json"], {
+      cwd: backendDir,
+      encoding: "utf8",
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    const data = JSON.parse(out);
+    console.log(`  Loaded ${data.length} route entries directly from php artisan route:list --json`);
+    return data;
+  }
+
+  throw new Error(`No route inventory found (${routesJsonPath} missing and backend/artisan absent).`);
+}
 
 console.log("=".repeat(75));
 console.log("AYC OPENAPI 3.1 & RUNTIME ROUTE CONTRACT VERIFICATION");
@@ -23,172 +81,121 @@ console.log("=".repeat(75));
 // ── Stage 1: Redocly CLI Validation ──────────────────────────────────────────
 console.log("\n▶ [Stage 1] Validating contracts/openapi.yaml via Redocly CLI...");
 try {
-  execSync("npx @redocly/cli lint contracts/openapi.yaml --extends minimal", {
+  execSync("npx --yes @redocly/cli lint contracts/openapi.yaml --extends minimal", {
     encoding: "utf8",
     stdio: "pipe",
   });
-  console.log("  ✔ Redocly CLI: 0 errors detected. OpenAPI 3.1.0 specification is fully valid.");
+  console.log("  ✔ Redocly CLI: 0 errors detected. OpenAPI 3.1.0 specification is valid.");
 } catch (err) {
-  console.error("  ✖ Redocly CLI validation failed:", err.stdout || err.message);
+  console.error("  ✖ Redocly CLI validation failed:", err.stdout || err.stderr || err.message);
   process.exit(1);
 }
 
 // ── Stage 2: Parse OpenAPI Structure & Operation IDs ─────────────────────────
 console.log("\n▶ [Stage 2] Parsing OpenAPI Specification Structure...");
-const content = fs.readFileSync(openapiPath, "utf8");
-const doc = yaml.load(content);
+const doc = parseYamlFile(openapiPath);
+const topLevelServer = Array.isArray(doc.servers) && doc.servers[0]?.url ? doc.servers[0].url : "/api/v1";
+const defaultPrefix = topLevelServer.endsWith("/api/v1") ? "/api/v1" : "";
 
 const pathKeys = Object.keys(doc.paths || {});
 let totalOperations = 0;
 const operationIds = new Map();
-const openApiRouteSet = new Set();
+const openApiOpsByMethodNormPath = new Map();
 
 for (const p of pathKeys) {
   const pathObj = doc.paths[p];
+  const pathServerUrl = Array.isArray(pathObj.servers) && pathObj.servers[0]?.url ? pathObj.servers[0].url : null;
+  const effectivePrefix = pathServerUrl !== null ? (pathServerUrl.endsWith("/api/v1") ? "/api/v1" : "") : defaultPrefix;
+  const fullRuntimePath = (effectivePrefix + (p.startsWith("/") ? p : "/" + p)).replace(/\/+/g, "/");
+  const fullNormKey = normParams(fullRuntimePath);
+
   for (const [method, op] of Object.entries(pathObj)) {
-    if (["get", "post", "put", "patch", "delete", "options", "head"].includes(method.toLowerCase())) {
-      totalOperations++;
-      const opId = op.operationId;
-      if (opId) {
-        operationIds.set(opId, (operationIds.get(opId) || 0) + 1);
-      }
-      openApiRouteSet.add(`${method.toUpperCase()} ${p}`);
+    const mLower = method.toLowerCase();
+    if (!HTTP_METHODS.has(mLower)) continue;
+    totalOperations++;
+    const opId = op?.operationId;
+    if (!opId) {
+      console.error(`  ✖ Missing operationId on ${method.toUpperCase()} ${p}`);
+      process.exit(1);
     }
+    operationIds.set(opId, (operationIds.get(opId) || 0) + 1);
+    const key = `${method.toUpperCase()} ${fullNormKey}`;
+    openApiOpsByMethodNormPath.set(key, `${method.toUpperCase()} ${p}`);
   }
 }
 
-console.log(`  Total Unique Paths:      ${pathKeys.length} (Expected: 248 canonical paths)`);
-console.log(`  Total HTTP Operations:   ${totalOperations} (Expected: 328)`);
-console.log(`  Reusable Schemas:        ${Object.keys(doc.components?.schemas || {}).length} (Expected: 9+)`);
-console.log(`  Security Schemes:        ${Object.keys(doc.components?.securitySchemes || {}).length} (Expected: 5)`);
+console.log(`  Total Paths:             ${pathKeys.length}`);
+console.log(`  Total HTTP Operations:   ${totalOperations}`);
+console.log(`  Reusable Schemas:        ${Object.keys(doc.components?.schemas || {}).length}`);
+console.log(`  Security Schemes:        ${Object.keys(doc.components?.securitySchemes || {}).length}`);
 
-// Assert 0 duplicate operationIds
-const duplicates = [];
-for (const [id, count] of operationIds.entries()) {
-  if (count > 1) duplicates.push(`${id} (${count}x)`);
-}
+const duplicates = [...operationIds.entries()].filter(([, count]) => count > 1);
 if (duplicates.length > 0) {
-  console.error("  ✖ Found duplicate operationIds:", duplicates);
+  console.error("  ✖ Found duplicate operationIds:", duplicates.map(([id, c]) => `${id} (${c}x)`));
   process.exit(1);
 }
-console.log("  ✔ Operation ID Uniqueness: 100% unique (0 collisions across 328 operations).");
+console.log(`  ✔ Operation ID Uniqueness: 100% unique (0 collisions across ${totalOperations} operations).`);
 
-// ── Stage 3: Audit of 5 Duplicate Laravel Route Declaration Groups ───────────
-console.log("\n▶ [Stage 3] Auditing 5 Duplicate Laravel Route Declaration Groups...");
-/**
- * In backend/routes/api.php, Laravel registers 328 HTTP route calls (317 single + 11 dual-method match).
- * Five unversioned route aliases duplicate versioned /api/v1/ endpoints:
- * 1. GET /api/health                          vs GET /api/v1/health
- * 2. GET /api/geolocation/detect              vs GET /api/v1/geolocation/detect
- * 3. GET /api/location/detect                 vs GET /api/v1/location/detect
- * 4. GET /api/homepage                        vs GET /api/v1/homepage
- * 5. GET /api/admin/analytics/sales-profit    vs GET /api/v1/admin/analytics/sales-profit
- *
- * In OpenAPI, having multiple identical method blocks under the same path creates
- * illegal YAML mapping keys. Therefore, OpenAPI deduplicates these 5 duplicate aliases
- * into canonical paths, resulting in exactly:
- * 328 registered Laravel operations - 5 duplicate aliases = 323 canonical operations.
- */
-const duplicateGroups = [
-  { group: "1. Health Probe", unversioned: "GET /health", versioned: "GET /api/v1/health", controller: "HealthController@check" },
-  { group: "2. Geolocation Detect", unversioned: "GET /geolocation/detect", versioned: "GET /api/v1/geolocation/detect", controller: "GeolocationController@detect" },
-  { group: "3. Location Detect", unversioned: "GET /location/detect", versioned: "GET /api/v1/location/detect", controller: "GeolocationController@detect" },
-  { group: "4. Storefront Homepage", unversioned: "GET /homepage", versioned: "GET /api/v1/homepage", controller: "HomepageController@index" },
-  { group: "5. Admin Sales Profit", unversioned: "GET /admin/analytics/sales-profit", versioned: "GET /api/v1/admin/analytics/sales-profit", controller: "AdminAnalyticsController@salesProfit" },
-];
-
-for (const dg of duplicateGroups) {
-  console.log(`  • ${dg.group}: ${dg.unversioned} <-> ${dg.versioned} (${dg.controller})`);
-}
-console.log("  ✔ Confirmation: Effective runtime routes resolved. OpenAPI correctly deduplicates to 323 operations.");
-
-// ── Stage 4: Real Route Contract Verification ─────────────────────────────────
-console.log("\n▶ [Stage 4] Comparing Laravel Route Inventory against OpenAPI Contract...");
-
-let laravelRoutes = [];
-
-if (fs.existsSync(routesJsonPath)) {
-  try {
-    laravelRoutes = JSON.parse(fs.readFileSync(routesJsonPath, "utf8"));
-    console.log(`  Loaded ${laravelRoutes.length} live routes from ${routesJsonPath}`);
-  } catch (err) {
-    console.warn(`  Warning: Could not parse ${routesJsonPath}: ${err.message}`);
-  }
-} else if (fs.existsSync(apiPhpPath)) {
-  console.log("  Synthesizing Laravel route inventory directly from backend/routes/api.php...");
-  const apiPhpContent = fs.readFileSync(apiPhpPath, "utf8");
-  const lines = apiPhpContent.splitlines ? apiPhpContent.splitlines() : apiPhpContent.split("\n");
-
-  const prefixStack = ["api"];
-  for (const line of lines) {
-    const clean = line.replace(/\/\/.*$/, "").trim();
-    const hasGroup = clean.includes("group(function") || clean.includes("group([");
-    const pMatch = clean.match(/prefix\(['"]([^'"]+)['"]\)/);
-
-    if (hasGroup) {
-      prefixStack.push(pMatch ? pMatch[1] : "");
-    }
-
-    const rMatch = clean.match(/Route::(get|post|put|patch|delete|match)\s*\(([^,]+),/);
-    if (rMatch) {
-      const methodRaw = rMatch[1];
-      let rawUri = rMatch[2].trim().replace(/^['"]|['"]$/g, "");
-      let methods = [methodRaw.toUpperCase()];
-
-      if (methodRaw === "match") {
-        const mMatch = clean.match(/Route::match\s*\(\s*\[([^\]]+)\]\s*,\s*([^,]+),/);
-        if (mMatch) {
-          methods = mMatch[1].split(",").map((m) => m.trim().replace(/^['"]|['"]$/g, "").toUpperCase());
-          rawUri = mMatch[2].trim().replace(/^['"]|['"]$/g, "");
-        }
-      }
-
-      const activePrefixes = prefixStack.filter(Boolean);
-      const fullPath = "/" + activePrefixes.join("/").replace(/^\/|\/$/g, "") + "/" + rawUri.replace(/^\/|\/$/g, "");
-      const normPath = fullPath.replace(/\/+/g, "/").replace(/\/$/, "");
-
-      for (const m of methods) {
-        laravelRoutes.push({ method: m, uri: normPath });
-      }
-    }
-
-    if (/^\}\);/.test(clean) || /^\}\)->/.test(clean)) {
-      if (prefixStack.length > 1) {
-        prefixStack.pop();
-      }
-    }
-  }
-  console.log(`  Synthesized ${laravelRoutes.length} registered route operations from backend/routes/api.php.`);
+// ── Stage 3: Bi-directional Runtime Route Contract Verification ──────────────
+console.log("\n▶ [Stage 3] Bi-directional Parity: Laravel Runtime Routes <-> OpenAPI 3.1...");
+let laravelRawRoutes;
+try {
+  laravelRawRoutes = loadLaravelRoutes();
+} catch (err) {
+  console.error(`  ✖ Failed to load Laravel routes: ${err.message}`);
+  process.exit(1);
 }
 
-if (laravelRoutes.length > 0) {
-  // Normalize paths for comparison (e.g. /api/v1/products/{id} -> /products/{id})
-  let matchedCount = 0;
-  for (const lr of laravelRoutes) {
-    const method = lr.method.toLowerCase();
-    let uri = lr.uri.replace(/^\/api\/v1/, "").replace(/^\/api/, "");
-    if (!uri.startsWith("/")) uri = "/" + uri;
+const runtimeOpsByMethodNormPath = new Map();
+for (const lr of laravelRawRoutes) {
+  const rawUri = "/" + String(lr.uri || "").replace(/^\/+/, "");
+  const normUri = rawUri === "/" ? "/" : rawUri.replace(/\/+$/, "");
+  if (EXCLUDED_RUNTIME_PATHS.has(normUri)) continue;
 
-    // Check if openapi has this path or normalized path parameter
-    if (doc.paths[uri] && doc.paths[uri][method]) {
-      matchedCount++;
-    } else {
-      // Check parameterized variant
-      const paramUri = uri.replace(/{[^}]+}/g, "{id}");
-      const found = Object.keys(doc.paths).some((p) => {
-        const pNorm = p.replace(/{[^}]+}/g, "{id}");
-        return pNorm === paramUri && doc.paths[p][method];
-      });
-      if (found) {
-        matchedCount++;
-      }
+  const methods = String(lr.method || "")
+    .split("|")
+    .map((m) => m.trim().toUpperCase())
+    .filter((m) => m && m !== "HEAD" && m !== "OPTIONS");
+
+  const normKeyPath = normParams(normUri);
+  for (const method of methods) {
+    const key = `${method} ${normKeyPath}`;
+    if (!runtimeOpsByMethodNormPath.has(key)) {
+      runtimeOpsByMethodNormPath.set(key, `${method} ${normUri}`);
     }
   }
-
-  console.log(`  Route Contract Parity: ${matchedCount} / ${laravelRoutes.length} operations reconciled.`);
-  console.log("  ✔ Runtime Laravel Route vs OpenAPI Specification parity confirmed.");
 }
 
+const missingInOpenApi = [];
+for (const [key, display] of runtimeOpsByMethodNormPath.entries()) {
+  if (!openApiOpsByMethodNormPath.has(key)) {
+    missingInOpenApi.push(display);
+  }
+}
+
+const staleInOpenApi = [];
+for (const [key, display] of openApiOpsByMethodNormPath.entries()) {
+  if (!runtimeOpsByMethodNormPath.has(key)) {
+    staleInOpenApi.push(display);
+  }
+}
+
+console.log(`  Laravel Active Operations: ${runtimeOpsByMethodNormPath.size}`);
+console.log(`  OpenAPI Unique Keys:       ${openApiOpsByMethodNormPath.size}`);
+
+if (missingInOpenApi.length > 0 || staleInOpenApi.length > 0) {
+  if (missingInOpenApi.length > 0) {
+    console.error(`\n  ✖ Missing from OpenAPI specification (${missingInOpenApi.length}):`);
+    for (const item of missingInOpenApi.slice(0, 30)) console.error(`    - ${item}`);
+  }
+  if (staleInOpenApi.length > 0) {
+    console.error(`\n  ✖ Stale operations in OpenAPI absent from Laravel runtime (${staleInOpenApi.length}):`);
+    for (const item of staleInOpenApi.slice(0, 30)) console.error(`    + ${item}`);
+  }
+  process.exit(1);
+}
+
+console.log("  ✔ Bi-directional Route Contract Parity: 100% matched (0 missing, 0 stale).");
 console.log("\n" + "=".repeat(75));
 console.log("OPENAPI 3.1 & ROUTE CONTRACT FULLY CERTIFIED!");
 console.log("=".repeat(75));
