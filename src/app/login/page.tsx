@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
@@ -22,6 +22,38 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [sessionNotice, setSessionNotice] = useState<string | null>(null);
 
+  const handleClose = useCallback(() => {
+    if (typeof window !== "undefined") {
+      sessionStorage.removeItem("ayaan_intended_destination");
+      sessionStorage.removeItem("ayaan_login_notice");
+      sessionStorage.removeItem("ayaan_session_expired_message");
+      sessionStorage.removeItem("ayaan_logged_out");
+
+      const params = new URLSearchParams(window.location.search);
+      const rawTarget = params.get("returnUrl") || params.get("redirect");
+      if (rawTarget) {
+        let safe = sanitizeRedirectUrl(rawTarget, "/", false);
+        // Do NOT redirect unauthenticated users back to protected routes (like /dashboard, admin routes, /login, /signup)
+        // because that will trigger the auth guard and bounce straight back to /login!
+        if (
+          !safe.startsWith("/dashboard") &&
+          !isAnyAdminRoutePath(safe) &&
+          safe !== "/login" &&
+          safe !== "/signup"
+        ) {
+          if (safe.includes("openCheckout=true")) {
+            safe = safe.replace(/[?&]openCheckout=true/, "").replace(/\?$/, "");
+            if (safe === "") safe = "/cart";
+          }
+          router.replace(safe);
+          return;
+        }
+      }
+    }
+    // Always navigate to a safe public page (homepage) and replace URL to clear stale login params
+    router.replace("/");
+  }, [router]);
+
   // Lock body scroll and register Escape key listener while overlay is active
   useEffect(() => {
     document.body.style.overflow = "hidden";
@@ -35,7 +67,7 @@ export default function LoginPage() {
       document.body.style.overflow = "";
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, []);
+  }, [handleClose]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -70,59 +102,30 @@ export default function LoginPage() {
     }
   }, []);
 
-  const getRedirectUrl = (targetUser?: any) => {
-    const u = targetUser || user;
-    if (u && u.role !== "customer") {
-      return "/login";
-    }
-
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const rawTarget =
-        params.get("returnUrl") ||
-        params.get("redirect") ||
-        sessionStorage.getItem("ayaan_intended_destination");
-
-      if (rawTarget) {
-        sessionStorage.removeItem("ayaan_intended_destination");
-        const safe = sanitizeRedirectUrl(rawTarget, "/dashboard", false);
-        return safe;
+  const getRedirectUrl = useCallback(
+    (targetUser?: unknown) => {
+      const u = (targetUser as { role?: string } | undefined) || user;
+      if (u && u.role !== "customer") {
+        return "/login";
       }
-    }
-    return "/dashboard";
-  };
 
-  const handleClose = () => {
-    if (typeof window !== "undefined") {
-      sessionStorage.removeItem("ayaan_intended_destination");
-      sessionStorage.removeItem("ayaan_login_notice");
-      sessionStorage.removeItem("ayaan_session_expired_message");
-      sessionStorage.removeItem("ayaan_logged_out");
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const rawTarget =
+          params.get("returnUrl") ||
+          params.get("redirect") ||
+          sessionStorage.getItem("ayaan_intended_destination");
 
-      const params = new URLSearchParams(window.location.search);
-      const rawTarget = params.get("returnUrl") || params.get("redirect");
-      if (rawTarget) {
-        let safe = sanitizeRedirectUrl(rawTarget, "/", false);
-        // Do NOT redirect unauthenticated users back to protected routes (like /dashboard, admin routes, /login, /signup)
-        // because that will trigger the auth guard and bounce straight back to /login!
-        if (
-          !safe.startsWith("/dashboard") &&
-          !isAnyAdminRoutePath(safe) &&
-          safe !== "/login" &&
-          safe !== "/signup"
-        ) {
-          if (safe.includes("openCheckout=true")) {
-            safe = safe.replace(/[?&]openCheckout=true/, "").replace(/\?$/, "");
-            if (safe === "") safe = "/cart";
-          }
-          router.replace(safe);
-          return;
+        if (rawTarget) {
+          sessionStorage.removeItem("ayaan_intended_destination");
+          const safe = sanitizeRedirectUrl(rawTarget, "/dashboard", false);
+          return safe;
         }
       }
-    }
-    // Always navigate to a safe public page (homepage) and replace URL to clear stale login params
-    router.replace("/");
-  };
+      return "/dashboard";
+    },
+    [user]
+  );
 
   const isRedirectingRef = useRef(false);
   // If already logged in as customer, redirect to target or customer dashboard
@@ -131,7 +134,7 @@ export default function LoginPage() {
       isRedirectingRef.current = true;
       router.push(getRedirectUrl(user));
     }
-  }, [user, router]);
+  }, [user, router, getRedirectUrl]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -169,7 +172,11 @@ export default function LoginPage() {
       target = "/dashboard";
     }
     const apiBase = apiClient.getBaseUrl();
-    window.location.href = `${apiBase}/auth/google/redirect?redirect=${encodeURIComponent(target)}`;
+    const targetUrl = new URL(
+      `${apiBase}/auth/google/redirect?redirect=${encodeURIComponent(target)}`,
+      window.location.origin
+    ).toString();
+    window.location.assign(targetUrl);
   };
 
   return (

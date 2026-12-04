@@ -217,7 +217,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     } else {
       mergedUserIdRef.current = null;
     }
-  }, [user?.id, refreshCart]);
+  }, [user?.id, refreshCart, applyCartData]);
 
   // Synchronize selection state whenever cart items change
   useEffect(() => {

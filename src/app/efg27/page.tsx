@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -41,7 +41,7 @@ export default function AdminLoginPage() {
     securityService.getFormToken("admin-login").then(setFormToken);
   }, []);
 
-  const getRedirectTarget = () => {
+  const getRedirectTarget = useCallback(() => {
     if (isSalesManagerOnly) {
       return adminRoute("/coupon-sales");
     }
@@ -65,14 +65,14 @@ export default function AdminLoginPage() {
       }
     }
     return adminRoute("/dashboard");
-  };
+  }, [isSalesManagerOnly]);
 
   // If already authenticated as admin, redirect to intended target or Admin Dashboard
   React.useEffect(() => {
     if (isAdmin) {
       router.push(getRedirectTarget());
     }
-  }, [isAdmin, router]);
+  }, [isAdmin, router, getRedirectTarget]);
 
   const handleAdminLogin = async (e: React.FormEvent) => {
     e.preventDefault();

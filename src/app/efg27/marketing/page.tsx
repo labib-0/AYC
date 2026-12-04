@@ -57,18 +57,6 @@ export default function AdminMarketingPage() {
   const [canonicalDomain, setCanonicalDomain] = useState("https://ayaanclothing.com");
   const [robotsIndex, setRobotsIndex] = useState(true);
 
-  const handleUploadGlobalOg = async (file: File) => {
-    const res = await marketingService.uploadGlobalOgImage(file);
-    setOgImage(res.url);
-    await loadData();
-  };
-
-  const handleRemoveGlobalOg = async () => {
-    const res = await marketingService.removeGlobalOgImage();
-    setOgImage(res.url);
-    await loadData();
-  };
-
   const addToast = useCallback((type: "success" | "error", message: string) => {
     const id = `toast_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     setToasts((prev) => [...prev, { id, type, message }]);
@@ -105,6 +93,18 @@ export default function AdminMarketingPage() {
       setLoading(false);
     }
   }, [addToast]);
+
+  const handleUploadGlobalOg = async (file: File) => {
+    const res = await marketingService.uploadGlobalOgImage(file);
+    setOgImage(res.url);
+    await loadData();
+  };
+
+  const handleRemoveGlobalOg = async () => {
+    const res = await marketingService.removeGlobalOgImage();
+    setOgImage(res.url);
+    await loadData();
+  };
 
   useEffect(() => {
     loadData();

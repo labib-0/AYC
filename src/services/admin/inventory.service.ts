@@ -350,18 +350,8 @@ export class AdminInventoryService {
   }
 
   async getWarehouses(): Promise<Warehouse[]> {
-    if (isFrontendOnly()) {
-      return mockStore.getWarehouses();
-    }
-    try {
-      const res = await apiClient.get<any>("/admin/warehouses");
-      const list = Array.isArray(res) ? res : res?.data;
-      if (Array.isArray(list)) return list;
-      return [];
-    } catch (err) {
-      console.warn("Failed to fetch warehouses from API:", err);
-      return mockStore.getWarehouses();
-    }
+    // Platform uses SinglePoolInventory (global pooled stock; /admin/warehouses was retired).
+    return mockStore.getWarehouses();
   }
 
   async getInventoryItemHistory(inventoryId: number | string): Promise<InventoryRecord["adjustments"]> {

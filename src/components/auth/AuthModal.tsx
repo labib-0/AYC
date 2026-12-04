@@ -204,7 +204,11 @@ export default function AuthModal({
     }
     const currentPath = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/dashboard";
     const apiBase = apiClient.getBaseUrl();
-    window.location.href = `${apiBase}/auth/google/redirect?redirect=${encodeURIComponent(currentPath)}`;
+    const targetUrl = new URL(
+      `${apiBase}/auth/google/redirect?redirect=${encodeURIComponent(currentPath)}`,
+      window.location.origin
+    ).toString();
+    window.location.assign(targetUrl);
   };
 
   return (

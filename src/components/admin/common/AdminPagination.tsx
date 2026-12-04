@@ -145,11 +145,10 @@ export default function AdminPagination({
                     type="button"
                     id={`${idPrefix}-page-${p}`}
                     onClick={() => onPageChange(p)}
-                    className={`h-8 min-w-8 px-2 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer ${
-                      p === safePage
-                        ? "bg-foreground text-background shadow-2xs"
-                        : "border border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
-                    }`}
+                    className={`h-8 min-w-8 px-2 rounded-lg text-xs font-bold tabular-nums transition-colors cursor-pointer ${p === safePage
+                      ? "bg-foreground text-background shadow-2xs"
+                      : "border border-border text-muted-foreground hover:text-foreground hover:bg-secondary"
+                      }`}
                     aria-label={`Page ${p}`}
                     aria-current={p === safePage ? "page" : undefined}
                   >

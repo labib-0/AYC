@@ -201,12 +201,10 @@ export class AdminPosService {
   }
 
   /**
-   * List active warehouses for inventory fulfillment.
+   * List active warehouses for inventory fulfillment (SinglePoolInventory architecture).
    */
   async getWarehouses(): Promise<PosWarehouse[]> {
-    const res = await apiClient.get<any>("/admin/pos/warehouses");
-    const data = res?.data || res;
-    return Array.isArray(data) ? data : [];
+    return [];
   }
 
   /**

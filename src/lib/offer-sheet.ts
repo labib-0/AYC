@@ -93,7 +93,7 @@ export interface OfferSheetData {
 export const CONSOLIDATED_OFFER_SHEET_COMMERCIAL_TERMS: string[] = [
   "Freight & Shipping Terms: All prices quoted on FOB Dhaka (Port / Airport) basis. Ocean / Air freight charges are negotiated and quoted separately.",
   "Document Nature: Official Offer Sheet and product presentation schedule; this document does not constitute a tax invoice.",
-  "Validity: Quotation valid for order placement within 30 calendar days from the date of issuance.",
+  "Validity: Offer Sheet valid for order placement within 7 calendar days from the date of issuance.",
   "Payment Terms: 100% Advance Bank Wire Transfer (T/T) or Irrevocable Confirmed Letter of Credit (L/C) at sight.",
   "Inspection & Quality: Pre-shipment commercial inspection by buyer or nominated inspection agency welcomed prior to dispatch.",
 ];

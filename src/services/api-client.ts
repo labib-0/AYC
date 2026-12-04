@@ -204,7 +204,17 @@ class ApiClient {
     if (typeof window === "undefined") return "";
     let sessionId = localStorage.getItem("ayaan_session_id");
     if (!sessionId) {
-      sessionId = "sess_" + Math.random().toString(36).substring(2, 15) + Date.now().toString(36);
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        sessionId = "sess_" + crypto.randomUUID().replace(/-/g, "");
+      } else if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        sessionId =
+          "sess_" +
+          Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      } else {
+        sessionId = "sess_" + Date.now().toString(36);
+      }
       localStorage.setItem("ayaan_session_id", sessionId);
     }
     return sessionId;

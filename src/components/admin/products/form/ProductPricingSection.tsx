@@ -98,17 +98,15 @@ export default function ProductPricingSection({
   const currentStandardPrice = standardPrice !== undefined ? standardPrice : wholesalePrice;
   const standardPriceError = errors.standardPrice || errors.standard_price || errors.wholesalePrice || errors.wholesale_price;
   const inputClass = (hasError?: boolean) =>
-    `w-full h-10 pl-8 pr-3.5 rounded-xl border bg-card text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 transition-colors tabular-nums ${
-      hasError
-        ? "border-red-500 focus:ring-red-500/30"
-        : "border-border focus:ring-ring/40"
+    `w-full h-10 pl-8 pr-3.5 rounded-xl border bg-card text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 transition-colors tabular-nums ${hasError
+      ? "border-red-500 focus:ring-red-500/30"
+      : "border-border focus:ring-ring/40"
     }`;
 
   const plainInputClass = (hasError?: boolean) =>
-    `w-full h-10 px-3.5 pr-12 rounded-xl border bg-card text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 transition-colors tabular-nums ${
-      hasError
-        ? "border-red-500 focus:ring-red-500/30"
-        : "border-border focus:ring-ring/40"
+    `w-full h-10 px-3.5 pr-12 rounded-xl border bg-card text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 transition-colors tabular-nums ${hasError
+      ? "border-red-500 focus:ring-red-500/30"
+      : "border-border focus:ring-ring/40"
     }`;
 
   // Helper to format ISO date to readable label
@@ -435,19 +433,17 @@ export default function ProductPricingSection({
                         </label>
                         <div
                           title="Authoritative Available Stock"
-                          className={`h-10 px-2.5 rounded-xl border flex items-center justify-between gap-1.5 overflow-hidden ${
-                            belowMoqEdit
-                              ? "border-amber-400 bg-amber-50/70 dark:border-amber-700 dark:bg-amber-950/30"
-                              : "border-border bg-secondary/30"
-                          }`}
+                          className={`h-10 px-2.5 rounded-xl border flex items-center justify-between gap-1.5 overflow-hidden ${belowMoqEdit
+                            ? "border-amber-400 bg-amber-50/70 dark:border-amber-700 dark:bg-amber-950/30"
+                            : "border-border bg-secondary/30"
+                            }`}
                         >
                           <span className="text-[11px] font-medium text-foreground whitespace-nowrap shrink-0">
                             Stock:
                           </span>
                           <span
-                            className={`text-[11px] font-mono font-bold tabular-nums shrink-0 whitespace-nowrap ${
-                              belowMoqEdit ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"
-                            }`}
+                            className={`text-[11px] font-mono font-bold tabular-nums shrink-0 whitespace-nowrap ${belowMoqEdit ? "text-amber-700 dark:text-amber-300" : "text-muted-foreground"
+                              }`}
                           >
                             {availableStock !== undefined && availableStock !== null
                               ? `${numericAvail.toLocaleString()} PCS`
@@ -567,11 +563,10 @@ export default function ProductPricingSection({
           <div className="grid grid-cols-1 gap-3">
             {/* 1. New Arrival Card */}
             <div
-              className={`p-3.5 rounded-xl border transition-all ${
-                isNew
-                  ? "bg-blue-50/60 dark:bg-blue-950/30 border-blue-300 dark:border-blue-800/80"
-                  : "bg-card border-border hover:bg-secondary/40"
-              }`}
+              className={`p-3.5 rounded-xl border transition-all ${isNew
+                ? "bg-blue-50/60 dark:bg-blue-950/30 border-blue-300 dark:border-blue-800/80"
+                : "bg-card border-border hover:bg-secondary/40"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
@@ -626,11 +621,10 @@ export default function ProductPricingSection({
                     <button
                       type="button"
                       onClick={() => onIsNewChange(true, null)}
-                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
-                        !newUntil
-                          ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
-                          : "border-blue-300 dark:border-blue-700 bg-card hover:bg-blue-100 dark:hover:bg-blue-900/50"
-                      }`}
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${!newUntil
+                        ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
+                        : "border-blue-300 dark:border-blue-700 bg-card hover:bg-blue-100 dark:hover:bg-blue-900/50"
+                        }`}
                     >
                       Until I change it
                     </button>
@@ -654,11 +648,10 @@ export default function ProductPricingSection({
 
             {/* 2. Hot Sale Card */}
             <div
-              className={`p-3.5 rounded-xl border transition-all ${
-                isHot
-                  ? "bg-orange-50/60 dark:bg-orange-950/30 border-orange-300 dark:border-orange-800/80"
-                  : "bg-card border-border hover:bg-secondary/40"
-              }`}
+              className={`p-3.5 rounded-xl border transition-all ${isHot
+                ? "bg-orange-50/60 dark:bg-orange-950/30 border-orange-300 dark:border-orange-800/80"
+                : "bg-card border-border hover:bg-secondary/40"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
@@ -713,11 +706,10 @@ export default function ProductPricingSection({
                     <button
                       type="button"
                       onClick={() => onIsHotChange(true, null)}
-                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
-                        !hotUntil
-                          ? "bg-orange-600 text-white border-orange-600 shadow-2xs"
-                          : "border-orange-300 dark:border-orange-700 bg-card hover:bg-orange-100 dark:hover:bg-orange-900/50"
-                      }`}
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${!hotUntil
+                        ? "bg-orange-600 text-white border-orange-600 shadow-2xs"
+                        : "border-orange-300 dark:border-orange-700 bg-card hover:bg-orange-100 dark:hover:bg-orange-900/50"
+                        }`}
                     >
                       Until I change it
                     </button>
@@ -741,11 +733,10 @@ export default function ProductPricingSection({
 
             {/* 3. Featured Card */}
             <div
-              className={`p-3.5 rounded-xl border transition-all ${
-                isFeatured
-                  ? "bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/80"
-                  : "bg-card border-border hover:bg-secondary/40"
-              }`}
+              className={`p-3.5 rounded-xl border transition-all ${isFeatured
+                ? "bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800/80"
+                : "bg-card border-border hover:bg-secondary/40"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
@@ -800,11 +791,10 @@ export default function ProductPricingSection({
                     <button
                       type="button"
                       onClick={() => onIsFeaturedChange(true, null)}
-                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${
-                        !featuredUntil
-                          ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
-                          : "border-emerald-300 dark:border-emerald-700 bg-card hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
-                      }`}
+                      className={`px-2 py-1 rounded-md text-[10px] font-bold border transition-colors ${!featuredUntil
+                        ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+                        : "border-emerald-300 dark:border-emerald-700 bg-card hover:bg-emerald-100 dark:hover:bg-emerald-900/50"
+                        }`}
                     >
                       Until I change it
                     </button>
@@ -828,11 +818,10 @@ export default function ProductPricingSection({
 
             {/* 4. Preorder Card */}
             <div
-              className={`p-3.5 rounded-xl border transition-all ${
-                isPreorder
-                  ? "bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-800/80"
-                  : "bg-card border-border hover:bg-secondary/40"
-              }`}
+              className={`p-3.5 rounded-xl border transition-all ${isPreorder
+                ? "bg-indigo-50/60 dark:bg-indigo-950/30 border-indigo-300 dark:border-indigo-800/80"
+                : "bg-card border-border hover:bg-secondary/40"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">
@@ -898,9 +887,8 @@ export default function ProductPricingSection({
                       onChange={(e) => {
                         onIsPreorderChange?.(true, e.target.value || null);
                       }}
-                      className={`h-8 px-2.5 text-xs rounded-lg border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-indigo-500 ${
-                        errors.estimatedDeliveryDate ? "border-red-500 ring-1 ring-red-500/30" : "border-border"
-                      }`}
+                      className={`h-8 px-2.5 text-xs rounded-lg border bg-card text-foreground focus:outline-none focus:ring-1 focus:ring-indigo-500 ${errors.estimatedDeliveryDate ? "border-red-500 ring-1 ring-red-500/30" : "border-border"
+                        }`}
                     />
                     <span className="text-[11px] text-muted-foreground">
                       Expected delivery date to customer
@@ -918,11 +906,10 @@ export default function ProductPricingSection({
 
             {/* 5. Sold Out Card */}
             <div
-              className={`p-3.5 rounded-xl border transition-all ${
-                isSoldOut
-                  ? "bg-slate-100 dark:bg-slate-900/60 border-slate-400 dark:border-slate-700"
-                  : "bg-card border-border hover:bg-secondary/40"
-              }`}
+              className={`p-3.5 rounded-xl border transition-all ${isSoldOut
+                ? "bg-slate-100 dark:bg-slate-900/60 border-slate-400 dark:border-slate-700"
+                : "bg-card border-border hover:bg-secondary/40"
+                }`}
             >
               <div className="flex items-center justify-between">
                 <label className="flex items-center gap-2.5 cursor-pointer">

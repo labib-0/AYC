@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/AuthContext";
@@ -24,51 +24,9 @@ export default function SignUpPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [emailConflict, setEmailConflict] = useState(false);
-  const [verificationSentEmail, setVerificationSentEmail] = useState<string | null>(null);
+  const [verificationSentEmail] = useState<string | null>(null);
 
-  // Lock body scroll and register Escape key listener while overlay is active
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        handleClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
-
-  useEffect(() => {
-    securityService.getFormToken("signup").then(setFormToken);
-  }, []);
-
-  const maskEmail = (str: string) => {
-    const [local, domain] = str.split("@");
-    if (!domain) return str;
-    if (local.length <= 2) return `${local}***@${domain}`;
-    return `${local[0]}***${local[local.length - 1]}@${domain}`;
-  };
-
-  const getRedirectUrl = (_targetUser?: any) => {
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const rawTarget =
-        params.get("returnUrl") ||
-        params.get("redirect") ||
-        sessionStorage.getItem("ayaan_intended_destination");
-
-      if (rawTarget) {
-        sessionStorage.removeItem("ayaan_intended_destination");
-        return sanitizeRedirectUrl(rawTarget, "/dashboard", false);
-      }
-    }
-    return "/dashboard";
-  };
-
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (typeof window !== "undefined") {
       sessionStorage.removeItem("ayaan_intended_destination");
       sessionStorage.removeItem("ayaan_login_notice");
@@ -95,6 +53,48 @@ export default function SignUpPage() {
       }
     }
     router.replace("/");
+  }, [router]);
+
+  // Lock body scroll and register Escape key listener while overlay is active
+  useEffect(() => {
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [handleClose]);
+
+  useEffect(() => {
+    securityService.getFormToken("signup").then(setFormToken);
+  }, []);
+
+  const maskEmail = (str: string) => {
+    const [local, domain] = str.split("@");
+    if (!domain) return str;
+    if (local.length <= 2) return `${local}***@${domain}`;
+    return `${local[0]}***${local[local.length - 1]}@${domain}`;
+  };
+
+  const getRedirectUrl = (_targetUser?: any) => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const rawTarget =
+        params.get("returnUrl") ||
+        params.get("redirect") ||
+        sessionStorage.getItem("ayaan_intended_destination");
+
+      if (rawTarget) {
+        sessionStorage.removeItem("ayaan_intended_destination");
+        return sanitizeRedirectUrl(rawTarget, "/dashboard", false);
+      }
+    }
+    return "/dashboard";
   };
 
   const isRedirectingRef = useRef(false);

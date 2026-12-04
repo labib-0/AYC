@@ -230,17 +230,32 @@ function AdminProductsContent() {
   // ── Selection & Pinning State ──
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pinningIds, setPinningIds] = useState<Set<string>>(new Set());
+  const [selectedProductMetaById, setSelectedProductMetaById] = useState<
+    Map<string, { id: string; name: string; productId?: string | null; sku?: string | null }>
+  >(() => new Map());
 
-  useEffect(() => {
-    products.forEach((p) => {
-      selectedProductMetaRef.current.set(p.id, {
-        id: p.id,
-        name: p.name,
-        productId: p.productId || (p as any).product_id || null,
-        sku: p.sku || null,
-      });
+  const selectedProductsForModal = useMemo(() => {
+    const productById = new Map(products.map((p) => [p.id, p]));
+    return Array.from(selectedIds).map((id) => {
+      const live = productById.get(id);
+      if (live) {
+        return {
+          id: live.id,
+          name: live.name,
+          productId: live.productId || (live as B2BProductInput & { product_id?: string | null }).product_id || null,
+          sku: live.sku || null,
+        };
+      }
+      return (
+        selectedProductMetaById.get(id) || {
+          id,
+          name: `Product #${id}`,
+          productId: null,
+          sku: null,
+        }
+      );
     });
-  }, [products]);
+  }, [selectedIds, products, selectedProductMetaById]);
 
   // History synchronization flags
   const isInitialUrlMountRef = useRef(true);
@@ -311,8 +326,6 @@ function AdminProductsContent() {
   const [isBulkDeleteOpen, setIsBulkDeleteOpen] = useState(false);
   const [isBulkDeleting, setIsBulkDeleting] = useState(false);
   const [bulkDeleteError, setBulkDeleteError] = useState<string | null>(null);
-  const [bulkDeletePreviewItems, setBulkDeletePreviewItems] = useState<Array<{ id: string; name: string; productId?: string | null; sku?: string | null }>>([]);
-  const selectedProductMetaRef = useRef<Map<string, { id: string; name: string; productId?: string | null; sku?: string | null }>>(new Map());
   const [soldOutTarget, setSoldOutTarget] = useState<B2BProductInput | null>(null);
   const [isTrashModalOpen, setIsTrashModalOpen] = useState(false);
   const [modalLoading, setModalLoading] = useState(false);
@@ -536,6 +549,18 @@ function AdminProductsContent() {
       }
 
       setProducts(deduplicated);
+      setSelectedProductMetaById((prev) => {
+        const next = new Map(prev);
+        deduplicated.forEach((p) => {
+          next.set(p.id, {
+            id: p.id,
+            name: p.name,
+            productId: p.productId || (p as B2BProductInput & { product_id?: string | null }).product_id || null,
+            sku: p.sku || null,
+          });
+        });
+        return next;
+      });
       setFilteredTotal(total);
       setTotalPages(serverLastPage);
       syncMetricsFromResponseCounts(res.meta.counts);
@@ -853,7 +878,7 @@ function AdminProductsContent() {
         homepageService.invalidateStorefrontCache();
         window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
       }
-      Promise.all([loadProducts(), loadGlobalMetrics()]).catch(() => {});
+      Promise.all([loadProducts(), loadGlobalMetrics()]).catch(() => { });
     } catch (err: any) {
       // Restore previous state on failure
       setProducts(previousProducts);
@@ -1025,32 +1050,6 @@ function AdminProductsContent() {
     );
     setSelectedIds(new Set());
     await Promise.all([loadProducts(), loadGlobalMetrics()]);
-  };
-
-  const handleOpenBulkDeleteModal = () => {
-    const productById = new Map(products.map((p) => [p.id, p]));
-    const items = Array.from(selectedIds).map((id) => {
-      const live = productById.get(id);
-      if (live) {
-        return {
-          id: live.id,
-          name: live.name,
-          productId: live.productId || (live as any).product_id || null,
-          sku: live.sku || null,
-        };
-      }
-      return (
-        selectedProductMetaRef.current.get(id) || {
-          id,
-          name: `Product #${id}`,
-          productId: null,
-          sku: null,
-        }
-      );
-    });
-    setBulkDeletePreviewItems(items);
-    setBulkDeleteError(null);
-    setIsBulkDeleteOpen(true);
   };
 
   const handleBulkDeleteConfirm = async () => {
@@ -1414,7 +1413,7 @@ function AdminProductsContent() {
     } catch (err: unknown) {
       setBulkError(
         (err as Error)?.message ||
-          "Failed to complete bulk adjustment. Please verify input."
+        "Failed to complete bulk adjustment. Please verify input."
       );
     } finally {
       setIsBulkSubmitting(false);
@@ -1557,7 +1556,14 @@ function AdminProductsContent() {
         onBulkPublish={canPublish ? handleBulkPublish : undefined}
         onBulkUnpublish={canPublish ? handleBulkUnpublish : undefined}
         onBulkAdjustStock={canAdjustStock ? handleOpenBulkAdjust : undefined}
-        onBulkDelete={canDelete ? handleOpenBulkDeleteModal : undefined}
+        onBulkDelete={
+          canDelete
+            ? () => {
+              setBulkDeleteError(null);
+              setIsBulkDeleteOpen(true);
+            }
+            : undefined
+        }
         loading={isBulkDeleting || modalLoading}
         onClearSelection={() => setSelectedIds(new Set())}
       />
@@ -1656,7 +1662,7 @@ function AdminProductsContent() {
       {/* Bulk Delete (Move to Trash) Modal */}
       <BulkDeleteProductsModal
         open={isBulkDeleteOpen}
-        selectedProducts={bulkDeletePreviewItems}
+        selectedProducts={selectedProductsForModal}
         selectedCount={selectedIds.size}
         onConfirm={handleBulkDeleteConfirm}
         onCancel={() => {
@@ -1763,11 +1769,10 @@ function AdminProductsContent() {
                       type="button"
                       onClick={() => setBulkDeltaSign("+")}
                       disabled={isBulkSubmitting}
-                      className={`px-3 py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${
-                        bulkDeltaSign === "+"
-                          ? "bg-emerald-500 text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
+                      className={`px-3 py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${bulkDeltaSign === "+"
+                        ? "bg-emerald-500 text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                        }`}
                     >
                       + Add
                     </button>
@@ -1775,11 +1780,10 @@ function AdminProductsContent() {
                       type="button"
                       onClick={() => setBulkDeltaSign("-")}
                       disabled={isBulkSubmitting}
-                      className={`px-3 py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${
-                        bulkDeltaSign === "-"
-                          ? "bg-rose-500 text-white shadow-xs"
-                          : "text-muted-foreground hover:text-foreground"
-                      }`}
+                      className={`px-3 py-2 rounded-lg font-bold text-xs transition-colors cursor-pointer ${bulkDeltaSign === "-"
+                        ? "bg-rose-500 text-white shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                        }`}
                     >
                       - Deduct
                     </button>
@@ -1814,11 +1818,10 @@ function AdminProductsContent() {
                       type="button"
                       onClick={() => setBulkReason(r)}
                       disabled={isBulkSubmitting}
-                      className={`text-[10px] px-2.5 py-1 rounded-full font-semibold border transition-all cursor-pointer ${
-                        bulkReason === r
-                          ? "bg-foreground text-background border-foreground shadow-2xs"
-                          : "bg-secondary/30 border-border/70 text-muted-foreground hover:text-foreground hover:bg-secondary"
-                      }`}
+                      className={`text-[10px] px-2.5 py-1 rounded-full font-semibold border transition-all cursor-pointer ${bulkReason === r
+                        ? "bg-foreground text-background border-foreground shadow-2xs"
+                        : "bg-secondary/30 border-border/70 text-muted-foreground hover:text-foreground hover:bg-secondary"
+                        }`}
                     >
                       {r}
                     </button>

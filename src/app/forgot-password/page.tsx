@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { authService } from "@/services/auth.service";
@@ -20,26 +20,7 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
 
-  // Lock body scroll and register Escape key listener while overlay is active
-  useEffect(() => {
-    document.body.style.overflow = "hidden";
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        handleClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = "";
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, []);
-
-  useEffect(() => {
-    securityService.getFormToken("forgot-password").then(setFormToken).catch(() => {});
-  }, []);
-
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (typeof window !== "undefined") {
       sessionStorage.removeItem("ayaan_intended_destination");
       sessionStorage.removeItem("ayaan_login_notice");
@@ -66,7 +47,26 @@ export default function ForgotPasswordPage() {
       }
     }
     router.replace("/");
-  };
+  }, [router]);
+
+  // Lock body scroll and register Escape key listener while overlay is active
+  useEffect(() => {
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        handleClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = "";
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [handleClose]);
+
+  useEffect(() => {
+    securityService.getFormToken("forgot-password").then(setFormToken).catch(() => {});
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
