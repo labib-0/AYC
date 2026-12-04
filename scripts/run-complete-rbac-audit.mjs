@@ -100,10 +100,11 @@ async function apiRequest(method, endpoint, body = null, token = "") {
         : `http://127.0.0.1:8000${endpoint.startsWith("/") ? endpoint : "/" + endpoint}`
     );
 
+    const internalSecret = process.env.INTERNAL_API_SECRET || "";
     const headers = {
       Accept: "application/json",
       "Content-Type": "application/json",
-      "x-internal-secret": "c0ce71ca5f5ba4f9fdb2e60b3deaa277b503e4d83ce5f217c10e20c3c4327513",
+      ...(internalSecret ? { "x-internal-secret": internalSecret } : {}),
     };
     if (token) {
       headers["Authorization"] = `Bearer ${token}`;

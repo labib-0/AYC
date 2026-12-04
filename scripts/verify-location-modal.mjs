@@ -29,10 +29,11 @@ function assert(condition, message) {
   console.log(`✔ [PASS] ${message}`);
 }
 
-const INTERNAL_SECRET = "c0ce71ca5f5ba4f9fdb2e60b3deaa277b503e4d83ce5f217c10e20c3c4327513";
+const INTERNAL_SECRET = process.env.INTERNAL_API_SECRET || "";
 
 function testHeaders(testIp) {
-  const h = { "X-Internal-Secret": INTERNAL_SECRET };
+  const h = {};
+  if (INTERNAL_SECRET) h["X-Internal-Secret"] = INTERNAL_SECRET;
   if (testIp) h["X-Test-Client-IP"] = testIp;
   return h;
 }

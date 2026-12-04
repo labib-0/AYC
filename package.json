@@ -31,11 +31,11 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "dompurify": "^3.4.17",
+    "dompurify": "^3.5.1",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
     "lucide-react": "^1.33.0",
-    "next": "16.3.2",
+    "next": "16.5.0",
     "postcss": "^8.5.26",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -45,7 +45,7 @@
   },
   "devDependencies": {
     "eslint": "^9",
-    "eslint-config-next": "16.3.2",
+    "eslint-config-next": "16.5.0",
     "puppeteer-core": "^24.43.1"
   }
 }

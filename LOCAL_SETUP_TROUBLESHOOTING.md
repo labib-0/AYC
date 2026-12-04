@@ -70,7 +70,7 @@ The doctor automatically tests:
 - **Solution**:
   1. Open `.env.local` and locate `INTERNAL_API_SECRET=...`.
   2. Open `backend/.env` and locate `INTERNAL_API_SECRET=...`.
-  3. Ensure both strings are identical (e.g. `c0ce71ca5f5ba4f9fdb2e60b3deaa277b503e4d83ce5f217c10e20c3c4327513`).
+  3. Ensure both strings are identical (generate one with `openssl rand -hex 32`, or run `./scripts/setup-local.sh`).
   4. Run `npm run doctor` to verify.
 
 ---

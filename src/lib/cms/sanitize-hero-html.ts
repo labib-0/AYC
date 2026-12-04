@@ -159,10 +159,16 @@ function sanitizeServerSide(raw: string): string {
         return "";
       }
 
+      const escapedHref = href
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
       const targetAttr = target ? ` target="${target}"` : "";
       const relAttr = target === "_blank" ? ' rel="noopener noreferrer"' : "";
 
-      return `<a href="${href}"${targetAttr}${relAttr}>`;
+      return `<a href="${escapedHref}"${targetAttr}${relAttr}>`;
     }
 
     // For other allowed tags: strip all attributes (including styles, classes, ids)

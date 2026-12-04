@@ -7,7 +7,46 @@ const nextConfig: NextConfig = {
   // so `resolve-routes` treats them as internal instead of proxying https://localhost:<port>.
   skipProxyUrlNormalize: true,
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
+  },
+  async headers() {
+    const isProd = process.env.NODE_ENV === "production";
+    const scriptSrc = isProd
+      ? "script-src 'self' 'unsafe-inline' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com"
+      : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com";
+
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          {
+            key: "Permissions-Policy",
+            value: "camera=(), microphone=(), geolocation=()",
+          },
+          { key: "X-DNS-Prefetch-Control", value: "on" },
+          {
+            key: "Content-Security-Policy",
+            value: [
+              "default-src 'self'",
+              "base-uri 'self'",
+              "object-src 'none'",
+              "frame-ancestors 'self'",
+              "form-action 'self' https://accounts.google.com",
+              "img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
+              "media-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
+              scriptSrc,
+              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
+              "font-src 'self' data: https://fonts.gstatic.com",
+              "connect-src 'self' https: http://127.0.0.1:* http://localhost:*",
+              "frame-src 'self' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com",
+            ].join("; "),
+          },
+        ],
+      },
+    ];
   },
   async redirects() {
     return [
@@ -62,7 +101,7 @@ const nextConfig: NextConfig = {
     ];
   },
   images: {
-    dangerouslyAllowLocalIP: true,
+    dangerouslyAllowLocalIP: process.env.NODE_ENV !== "production",
     dangerouslyAllowSVG: true,
     contentDispositionType: "attachment",
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",

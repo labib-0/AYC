@@ -119,15 +119,26 @@ echo -e "\n${BOLD}[4/8] Cryptographic Secrets Synchronization...${RESET}"
 FRONT_SECRET=$(grep -E '^[[:space:]]*INTERNAL_API_SECRET=' "${ROOT_DIR}/.env.local" | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d ' ')
 BACK_SECRET=$(grep -E '^[[:space:]]*INTERNAL_API_SECRET=' "${BACKEND_DIR}/.env" | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d ' ')
 
+if [[ "${FRONT_SECRET}" == replace-with-* ]] || [[ "${FRONT_SECRET}" == "<"* ]]; then
+  FRONT_SECRET=""
+fi
+if [[ "${BACK_SECRET}" == replace-with-* ]] || [[ "${BACK_SECRET}" == "<"* ]]; then
+  BACK_SECRET=""
+fi
+
 if [ -z "${FRONT_SECRET}" ] && [ -z "${BACK_SECRET}" ]; then
   NEW_SECRET=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+  sed -i.bak '/^[[:space:]]*INTERNAL_API_SECRET=/d' "${ROOT_DIR}/.env.local" && rm -f "${ROOT_DIR}/.env.local.bak"
+  sed -i.bak '/^[[:space:]]*INTERNAL_API_SECRET=/d' "${BACKEND_DIR}/.env" && rm -f "${BACKEND_DIR}/.env.bak"
   echo "INTERNAL_API_SECRET=${NEW_SECRET}" >> "${ROOT_DIR}/.env.local"
   echo "INTERNAL_API_SECRET=${NEW_SECRET}" >> "${BACKEND_DIR}/.env"
   echo -e "  ${GREEN}✓${RESET} Generated and synchronized new random INTERNAL_API_SECRET."
 elif [ -z "${FRONT_SECRET}" ] && [ -n "${BACK_SECRET}" ]; then
+  sed -i.bak '/^[[:space:]]*INTERNAL_API_SECRET=/d' "${ROOT_DIR}/.env.local" && rm -f "${ROOT_DIR}/.env.local.bak"
   echo "INTERNAL_API_SECRET=${BACK_SECRET}" >> "${ROOT_DIR}/.env.local"
   echo -e "  ${GREEN}✓${RESET} Synchronized INTERNAL_API_SECRET to .env.local."
 elif [ -n "${FRONT_SECRET}" ] && [ -z "${BACK_SECRET}" ]; then
+  sed -i.bak '/^[[:space:]]*INTERNAL_API_SECRET=/d' "${BACKEND_DIR}/.env" && rm -f "${BACKEND_DIR}/.env.bak"
   echo "INTERNAL_API_SECRET=${FRONT_SECRET}" >> "${BACKEND_DIR}/.env"
   echo -e "  ${GREEN}✓${RESET} Synchronized INTERNAL_API_SECRET to backend/.env."
 else

@@ -1,8 +1,22 @@
 const http = require('http');
 const https = require('https');
 const dns = require('dns');
+const fs = require('fs');
+const path = require('path');
 
 dns.setDefaultResultOrder('ipv4first');
+
+function resolveLocalInternalSecret() {
+  if (process.env.INTERNAL_API_SECRET) return process.env.INTERNAL_API_SECRET;
+  for (const rel of ['.env.local', 'backend/.env']) {
+    try {
+      const content = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+      const m = content.match(/^\s*INTERNAL_API_SECRET\s*=\s*([^\r\n]+)/m);
+      if (m && m[1]) return m[1].trim().replace(/^['"]|['"]$/g, '');
+    } catch {}
+  }
+  return '';
+}
 
 const PORT = 8000;
 const TARGET_HOST = 'ayaanclothing.com';
@@ -91,7 +105,10 @@ const server = http.createServer((req, res) => {
   const headers = { ...req.headers };
   headers.host = TARGET_HOST;
   if (!headers['x-internal-secret']) {
-    headers['x-internal-secret'] = 'c0ce71ca5f5ba4f9fdb2e60b3deaa277b503e4d83ce5f217c10e20c3c4327513';
+    const resolvedSecret = resolveLocalInternalSecret();
+    if (resolvedSecret) {
+      headers['x-internal-secret'] = resolvedSecret;
+    }
   }
 
   const options = {

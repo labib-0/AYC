@@ -44,8 +44,8 @@ export async function proxy(request: NextRequest) {
   const url = request.nextUrl;
   const hostname = request.headers.get('host') || '';
 
-  // Remove port if present for consistent checking
-  const currentHost = hostname.replace(`:${url.port}`, '');
+  // Remove port if present for consistent checking (strip trailing :port even if nextUrl.port is empty)
+  const currentHost = hostname.replace(/:\d+$/, '').toLowerCase();
 
   // ── Sitemap & Metadata URL Normalization ─────────────────────────────────
   // Handle requests with leading multiple slashes (e.g. //sitemap.xml when submitted

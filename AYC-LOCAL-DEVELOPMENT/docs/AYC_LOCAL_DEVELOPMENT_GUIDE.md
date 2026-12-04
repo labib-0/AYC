@@ -162,7 +162,7 @@ cp backend/.env.example backend/.env
 ```
 
 > [!IMPORTANT]
-> Both `.env.local` and `backend/.env` contain an identical `INTERNAL_API_SECRET` (`c0ce71ca5f5ba4f9fdb2e60b3deaa277b503e4d83ce5f217c10e20c3c4327513`). This secret allows Next.js to authenticate administrative and internal requests with Laravel. If you change it in one file, you must change it in both.
+> Both `.env.local` and `backend/.env` contain an identical generated `INTERNAL_API_SECRET` (for example generated via `openssl rand -hex 32` or automatically synchronized by `./scripts/setup-local.sh`). This secret allows Next.js to authenticate administrative and internal requests with Laravel. If you change it in one file, you must change it in both.
 
 ### Step 3: Install Dependencies
 ```bash

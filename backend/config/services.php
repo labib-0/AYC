@@ -37,11 +37,11 @@ return [
 
     'aramex' => [
         'base_url' => env('ARAMEX_BASE_URL', 'https://ws.aramex.net/ShippingAPI.V2'),
-        'username' => env('ARAMEX_USERNAME', 'demo@ayaanclothing.com'),
-        'password' => env('ARAMEX_PASSWORD', 'SecretPass123!'),
+        'username' => env('ARAMEX_USERNAME', env('APP_ENV') === 'production' ? null : 'demo@ayaanclothing.com'),
+        'password' => env('ARAMEX_PASSWORD'),
         'version' => env('ARAMEX_VERSION', 'v1.0'),
-        'account_number' => env('ARAMEX_ACCOUNT_NUMBER', '987654321'),
-        'account_pin' => env('ARAMEX_ACCOUNT_PIN', '123456'),
+        'account_number' => env('ARAMEX_ACCOUNT_NUMBER', env('APP_ENV') === 'production' ? null : '987654321'),
+        'account_pin' => env('ARAMEX_ACCOUNT_PIN', env('APP_ENV') === 'production' ? null : '123456'),
         'account_entity' => env('ARAMEX_ACCOUNT_ENTITY', 'DAC'),
         'account_country_code' => env('ARAMEX_ACCOUNT_COUNTRY_CODE', 'BD'),
         'shipper' => [
