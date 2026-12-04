@@ -1,0 +1,31 @@
+# ==============================================================================
+# Ayaan Clothing (AYC) — Fail2Ban Jails Configuration
+# Target VPS path (requires operator sign-off): /etc/fail2ban/jail.d/ayaan.local
+# ==============================================================================
+
+[DEFAULT]
+bantime = 1h
+findtime = 10m
+maxretry = 5
+ignoreip = 127.0.0.1/8 ::1
+
+[sshd]
+enabled = true
+port = ssh
+backend = systemd
+maxretry = 4
+
+[nginx-limit-req]
+enabled = true
+port = http,https
+logpath = /var/log/nginx/*error.log
+findtime = 5m
+maxretry = 20
+bantime = 30m
+
+[nginx-botsearch]
+enabled = true
+port = http,https
+logpath = /var/log/nginx/*access.log
+maxretry = 5
+bantime = 1h

@@ -1,8 +1,8 @@
-> **Document:** `12-CONFIGURATION-AND-ENVIRONMENT.md` | **Audience:** Both | **Scope:** `All backend, frontend, and CLI env vars, live VPS vs template parity, rebuild/restart semantics, and retained config drift` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+> **Document:** `12-CONFIGURATION-AND-ENVIRONMENT.md` | **Audience:** Both | **Scope:** `All backend, frontend, and CLI env vars, live VPS vs template parity, rebuild/restart semantics, and retained config drift` | **Verified against:** Local (`remediation/full-platform-hardening-20261204`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-05`
 
 # Configuration & Environment Reference
 
-> **Security & Redaction Notice:** Zero secret values, credentials, private keys, or live tokens appear in this document (`[CONFIRMED]`). Existing literal non-production values committed inside example templates (e.g., `INTERNAL_API_SECRET` 64-hex string, `NEXT_PUBLIC_META_PIXEL_ID`) are flagged by location only (`[CONFIRMED]`). Historical config docs [`archive/legacy-docs/11_CONFIGURATION_REFERENCE.md`](../archive/legacy-docs/11_CONFIGURATION_REFERENCE.md) and [`archive/legacy-docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md`](../archive/legacy-docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md) remain archived byte-identical outside `docs/`; all still-valid variables, runtime `system_settings`, and parity corrections are consolidated here.
+> **Security & Redaction Notice:** Zero secret values, credentials, private keys, or live tokens appear in this document (`[CONFIRMED]`). Following `SEC-04` remediation, literal sample secrets previously committed inside `.env*.example`, `backend/.env.example`, `scripts/local-api-proxy.js`, `src/proxy.ts`, and `config/services.php` have been replaced with empty/placeholder strings. Historical config docs [`archive/legacy-docs/11_CONFIGURATION_REFERENCE.md`](../archive/legacy-docs/11_CONFIGURATION_REFERENCE.md) and [`archive/legacy-docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md`](../archive/legacy-docs/AYC_LOCAL_ENVIRONMENT_AUDIT.md) remain archived byte-identical outside `docs/` (`[CONFIRMED]`).
 
 ---
 
@@ -11,7 +11,7 @@
 | Environment | Frontend Env Source | Backend Env Source | Notes |
 | :--- | :--- | :--- | :--- |
 | **Local Development** | `.env.local` (copied from `.env.example` / `.env.local.example` / `AYC-LOCAL-DEVELOPMENT/.env.local.example`) | `backend/.env` (from `backend/.env.example`) | Next.js loads `.env.local` on `:3000`; `scripts/admin-proxy.js` listens `:3001`; Laravel loads `backend/.env` on `:8000` (`[CONFIRMED]`). |
-| **Production VPS (`ayaan-vps`)** | Symlink `<release>/.env.production -> /var/www/ayaan/shared/.env.production` (`12` keys, Nov 22) and `<release>/.env.local -> /var/www/ayaan/shared/.env.local` (`12` keys) | Symlink `<release>/backend/.env -> /var/www/ayaan/shared/backend.env` (`71` keys, Nov 4) | **Drift warning:** Un-symlinked legacy files remain at `/var/www/ayaan/.env.production` (`8` keys, missing Meta Pixel keys, Oct 22) and `/var/www/ayaan/backend/.env` (`Oct 20`) and are mistakenly targeted by VPS backup scripts (`[CONFIRMED]`). |
+| **Production VPS (`srv2010990`)** | Symlink `<release>/.env.production -> /var/www/ayaan/shared/.env.production` (`12` keys) and `<release>/.env.local -> /var/www/ayaan/shared/.env.local` (`12` keys) | Symlink `<release>/backend/.env -> /var/www/ayaan/shared/backend.env` (`71` keys) | **Drift warning:** Un-symlinked legacy files remain at `/var/www/ayaan/.env.production` and `/var/www/ayaan/backend/.env` and are mistakenly targeted by VPS backup scripts ([24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md](24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md)) (`[CONFIRMED]`). |
 | **PHPUnit Tests** | N/A | `backend/phpunit.xml` `<php><env>` overrides (`APP_ENV=testing`, `DB_DATABASE=ayaan_testing`, `CACHE_STORE=array`, `QUEUE_CONNECTION=sync`, `SESSION_DRIVER=array`, `MAIL_MAILER=array`, `BCRYPT_ROUNDS=4`) | Isolated from production PostgreSQL `ayaan_production` (`[CONFIRMED]`). |
 
 ---
@@ -34,12 +34,12 @@
 | `NEXT_PUBLIC_META_PIXEL_ID` | No | `''` | `<META_PIXEL_ID>` *(concrete 15-digit value in `.env*.example`)* | **Build-time** (`src/lib/analytics/meta-pixel.ts`). Public pixel ID. | Set (`[CONFIRMED]`) |
 | `NEXT_PUBLIC_WHATSAPP_DISPLAY` | No | Canonical default in `business-profile.ts` | `+880 1620-853502` | **Build-time**. Storefront header/contact display. | Set (`[CONFIRMED]`) |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | No | Canonical default in `business-profile.ts` | `8801620853502` | **Build-time**. WhatsApp deep links. | Set (`[CONFIRMED]`) |
-| `INTERNAL_API_URL` | **Yes** | `http://127.0.0.1:8000/api/v1` (forced to loopback in `proxy.ts:169-171` if HTTPS/`ayaanclothing.com`) | `http://127.0.0.1:8000/api/v1` | **Server runtime** (`src/proxy.ts`, SSR `ApiClient`). PM2 restart required. | Set (`[CONFIRMED]`) |
-| `INTERNAL_API_SECRET` | **Yes** | Non-prod fallback `'ayc_internal_country_lock_secret_2026'` (`proxy.ts:174`); **fails closed 403** if unset in prod | `<64-hex-secret>` *(literal 64-hex value committed in `.env*.example`)* | **Server runtime Secret** (`X-Internal-Secret`). Must match backend `INTERNAL_API_SECRET`. PM2 restart required. | Set (`[CONFIRMED]`) |
-| `NEXT_DIST_DIR` | No | `.next` | `.next` | **Build + start** (`next.config.ts:4`). Isolated test/dev build dirs. | Unset (`[CONFIRMED]`) |
+| `INTERNAL_API_URL` | **Yes** | `http://127.0.0.1:8000/api/v1` (forced to loopback in `proxy.ts:210-214` if HTTPS/`ayaanclothing.com`) | `http://127.0.0.1:8000/api/v1` | **Server runtime** (`src/proxy.ts`, SSR `ApiClient`). PM2 restart required. | Set (`[CONFIRMED]`) |
+| `INTERNAL_API_SECRET` | **Yes** | Ephemeral non-prod warning fallback in dev; **fails closed 403** if unset in prod | `<GENERATED_64_HEX_SECRET>` *(scrubbed from tracked `.env*.example` per `SEC-04`)* | **Server runtime Secret** (`X-Internal-Secret`). Must match backend `INTERNAL_API_SECRET`. PM2 restart required. | Set (`[CONFIRMED]`) |
+| `NEXT_DIST_DIR` | No | `.next` | `.next` | **Build + start** (`next.config.ts:5`). Isolated test/dev build dirs. | Unset (`[CONFIRMED]`) |
 
 - **Dormant / template-only frontend variables (`[CONFIRMED]`):**
-  - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`: present in `shared/.env.production` on `ayaan-vps`, **zero references** in `src/` or `next.config.ts`.
+  - `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`: present in `shared/.env.production` on `srv2010990`, **zero references** in `src/` or `next.config.ts`.
   - `NEXT_PUBLIC_STORAGE_URL`: present in `.env.example` / `.env.local.example` (`29ch`) and checked by `scripts/check-local.js:274-278`, **zero references** in `src/`.
   - Standard runtime `NODE_ENV` (`development`/`production`/`test`) and `APP_ENV` (`src/services/api-client.ts:66`) are also read directly.
 
@@ -53,7 +53,7 @@ Used exclusively by CLI scripts (`scripts/verify-deployment-release-gate.mjs`, `
 
 ## 3. Backend Environment Variables (`backend/config/` & `backend/app/`) — `Implemented`
 
-All **`197` distinct `env()` keys** detected across `backend/config/*.php`, `backend/bootstrap/app.php`, and `backend/app/**/*.php` are grouped below by subsystem (`[CONFIRMED]` by direct PHP/Python AST scan). Changing any backend `.env` value in production requires `php artisan config:clear && php artisan config:cache` (plus `supervisorctl restart ayaan-worker` for queue workers).
+All **`214` distinct `env()` keys** detected across `backend/config/*.php`, `backend/bootstrap/app.php`, and `backend/app/**/*.php` (`[CONFIRMED]` by remediation audit scan; incl. `ADMIN_BASE_PATH`, `STRIPE_KEY`, `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET`, `PAYMENT_WEBHOOK_SECRET`). Changing any backend `.env` value in production requires `php artisan config:clear && php artisan config:cache` (plus `supervisorctl restart ayaan-worker` for queue workers).
 
 ### 3.1 Core Application, URLs, Security & Proxies
 
@@ -65,11 +65,12 @@ All **`197` distinct `env()` keys** detected across `backend/config/*.php`, `bac
 | `APP_DEBUG` | `false` | No | Set (`true`) | Set (`false`) |
 | `APP_TIMEZONE` | `'UTC'` | No | Set | Set (`UTC`) |
 | `APP_URL` | `'http://localhost'` | No | Set | Set |
+| `ADMIN_BASE_PATH` | `'/efg27'` (`config/app.php:71`) | No | Unset (defaults `'/efg27'`) | Unset (uses `'/efg27'`) |
 | `FRONTEND_URL` | Config/app fallback | No | Set | Set |
 | `CUSTOMER_FRONTEND_URL` | `FRONTEND_URL` / app URL | No | Missing (comment/optional) | Set |
 | `ADMIN_FRONTEND_URL` | `APP_ENV`-conditional URL | No | Missing | Set |
 | `CORS_ALLOWED_ORIGINS` | `''` (`config/cors.php:3`) | No | Missing | Set |
-| `INTERNAL_API_SECRET` | `'ayc_internal_country_lock_secret_2026'` non-prod; `null` prod | **Yes** | Set *(concrete 64-hex literal at line 89)* | Set |
+| `INTERNAL_API_SECRET` | `null` (`config/services.php` — fail-closed if unset) | **Yes** | Empty placeholder *(scrubbed per `SEC-04`)* | Set *(rotate on operator approval)* |
 | `TRUSTED_PROXIES` | `''` (`bootstrap/app.php:29` — trusts `[]` when empty) | No | Missing | **Unset** (`[CONFIRMED]`) |
 | `SANCTUM_STATEFUL_DOMAINS` | Localhost list (`config/sanctum.php`) | No | Set | Set |
 | `SANCTUM_TOKEN_PREFIX` | `''` | No | Missing | Unset |
@@ -110,7 +111,7 @@ All **`197` distinct `env()` keys** detected across `backend/config/*.php`, `bac
 | :--- | :--- | :---: | :---: | :--- |
 | `ARAMEX_BASE_URL`, `ARAMEX_USERNAME`, `ARAMEX_PASSWORD`, `ARAMEX_VERSION`, `ARAMEX_ACCOUNT_NUMBER`, `ARAMEX_ACCOUNT_PIN`, `ARAMEX_ACCOUNT_ENTITY`, `ARAMEX_ACCOUNT_COUNTRY_CODE`, `ARAMEX_SHIPPER_EMAIL`, `ARAMEX_SHIPPER_PHONE` | Placeholder demo creds (`SecretPass123!`, acct `987654321`) | Password/PIN (**Yes**) | **All unset** (`[CONFIRMED]`) | Live shipping falls back to demo credentials until configured |
 | `AKIJ_LOGISTICS_ENABLED`, `AKIJ_CONTACT_EMAIL`, `AKIJ_CONTACT_PHONE` | `true`, `freight@akijlogistics.com`, `+880 9612 888 888` | No | Unset | Uses hardcoded LCL CBM rate table in `services.php` |
-| `STRIPE_WEBHOOK_SECRET`, `PAYMENT_WEBHOOK_SECRET` | `null` (`services.stripe.webhook_secret`, `services.payment_webhook.secret`) | **Yes** | **Unset** (`[CONFIRMED]`) | Fails closed with `HTTP 503` on live VPS until a webhook secret is configured |
+| `STRIPE_KEY`, `STRIPE_SECRET`, `STRIPE_WEBHOOK_SECRET`, `PAYMENT_WEBHOOK_SECRET` | `null` (`services.stripe.{key,secret,webhook_secret}`, `services.payment_webhook.secret`) | **Yes** | **Unset** (`[CONFIRMED]`) | Fails closed with `HTTP 503` on live `srv2010990` until a webhook secret is configured |
 | `MAXMIND_DATABASE_PATH`, `MAXMIND_DATABASE_TYPE`, `MAXMIND_LICENSE_KEY`, `MAXMIND_USER_ID`, `IPINFO_TOKEN`, `IPDATA_TOKEN`, `IP2LOCATIONIO_TOKEN`, `IP_API_TOKEN`, `KLOUDEND_TOKEN`, `LOCATION_TESTING` | `'maxmind/GeoLite2-Country.mmdb'`, `'country'`, `null`, `false` | API tokens/license (**Yes**) | **All unset** (`[CONFIRMED]`) | Without `MAXMIND_LICENSE_KEY`, `geoip:update` cannot refresh local MMDB (`[CONFIRMED]`) |
 | `FILESYSTEM_DISK`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_URL`, `AWS_ENDPOINT`, `AWS_USE_PATH_STYLE_ENDPOINT` | `'local'` | AWS keys (**Yes**) | `FILESYSTEM_DISK=local` | Active media & PDF cache stored locally on disk |
 | `IMAGE_DRIVER` | `'gd'` (`config/images.php`) | No | Set (`[CONFIRMED]`) | Also listed in `shared/backend.env` |
@@ -122,7 +123,7 @@ All **`197` distinct `env()` keys** detected across `backend/config/*.php`, `bac
 
 ### 3.5 Dynamic Database Settings (`system_settings`) & Cache Invalidation — `Implemented`
 
-Runtime mutable configuration is persisted in PostgreSQL table `system_settings` (`69` live rows on `ayaan-vps`; `99` keys referenced across backend PHP via `SystemSetting::get($key, $default)` and `SystemSetting::set($key, $value, $type, $group)` in [`SystemSetting.php`](../backend/app/Models/SystemSetting.php)) `[CONFIRMED]`:
+Runtime mutable configuration is persisted in PostgreSQL table `system_settings` (`99` keys referenced across backend PHP via `SystemSetting::get($key, $default)` and `SystemSetting::set($key, $value, $type, $group)` in [`SystemSetting.php`](../backend/app/Models/SystemSetting.php)) `[CONFIRMED]`:
 
 - **Type Coercion & Serialization (`SystemSetting.php:19-55`):** Supports `boolean` (`'1'`/`'0'`), `integer`, `float`, `json`, and `string` `[CONFIRMED]`.
 - **Cache Invalidations on Admin Mutations (`AdminSettingsController.php`, `AdminDocumentSettingsController.php`, `CatalogCacheService.php`):**
@@ -152,13 +153,13 @@ Runtime mutable configuration is persisted in PostgreSQL table `system_settings`
    - Claims `REDIS_DB=0` (Cache) / `REDIS_QUEUE_DB=1` (Queues) (actual `backend/config/database.php`: `REDIS_DB=0` serves `default`/queues, `REDIS_CACHE_DB=1` serves `cache`; note [`AGENTS.md`](../AGENTS.md) Section 1.1 repeats this inverted DB number claim).
    - Claims `RESEND_API_KEY`, `LOCATION_MAXMIND_PATH`, `PORT`/`ADMIN_PORT` via PM2 ecosystem config, and WhatsApp `+8801712345678` — none match live code (`MAXMIND_DATABASE_PATH`, SMTP mailer on VPS, no `ecosystem.config.js`, canonical `8801620853502`).
 2. **Local vs. Production Defaults Matrix Highlights:** Local `.env.example` / `.env.local.example` runs `APP_ENV=local`, `APP_DEBUG=true`, `SESSION_DRIVER=file`, `CACHE_STORE=file`, `QUEUE_CONNECTION=sync`, `MAIL_MAILER=log`, `FILESYSTEM_DISK=local`, `BCRYPT_ROUNDS` tuned per test/dev, `BROADCAST_CONNECTION=log`, `SESSION_ENCRYPT=false`, avoiding any hard Redis daemon dependency during local onboarding ([`13-LOCAL-SETUP-AND-DEVELOPMENT.md`](13-LOCAL-SETUP-AND-DEVELOPMENT.md)).
-3. **Stale root `.env` backups on VPS (`[CONFIRMED]`):** `/var/www/ayaan/.env.production` (Oct 22, missing 2 Meta Pixel keys) and `/var/www/ayaan/backend/.env` (Oct 20) sit outside `/var/www/ayaan/shared/`, causing VPS backup scripts to archive stale templates instead of active `shared/` env files ([17-OPERATIONS-AND-TROUBLESHOOTING.md](17-OPERATIONS-AND-TROUBLESHOOTING.md)).
+3. **Stale root `.env` backups on VPS (`[CONFIRMED]`):** `/var/www/ayaan/.env.production` and `/var/www/ayaan/backend/.env` sit outside `/var/www/ayaan/shared/`, causing VPS backup scripts ([24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md](24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md)) to archive stale templates instead of active `shared/` env files ([17-OPERATIONS-AND-TROUBLESHOOTING.md](17-OPERATIONS-AND-TROUBLESHOOTING.md)).
 4. **Committed secret & hardcoded defaults (`[CONFIRMED]`):** Concrete 64-hex `INTERNAL_API_SECRET` in 4 tracked templates + `scripts/local-api-proxy.js:94`, plus fallback strings `'ayc_internal_country_lock_secret_2026'` and `'SecretPass123!'` in source code (remediated in [09-SECURITY-AND-PRIVACY.md](09-SECURITY-AND-PRIVACY.md)).
 
 ---
 
 ## Unverified items and open questions
 
-1. **[UNVERIFIED: Exact runtime boolean values inside `shared/backend.env` on `ayaan-vps` for `ORDER_EMAILS_ENABLED`, `EMAIL_VERIFICATION_ENABLED`, and `RFQ_NOTIFICATIONS_ENABLED`]:** Key names were audited without dumping non-flag secret lines; only explicit architectural/system keys (`APP_ENV=production`, `APP_DEBUG=false`, `APP_TIMEZONE=UTC`, `SESSION_DRIVER=database`, `SESSION_LIFETIME=120`, `FILESYSTEM_DISK=local`, `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`, `ORDER_MAIL_QUEUE=default`) were directly captured in read-only inspection.
-2. **[UNVERIFIED: Whether `MAIL_MAILER` on `ayaan-vps` routes to external SMTP relay or local MTA]:** `MAIL_HOST`/`MAIL_PORT`/`MAIL_USERNAME`/`MAIL_PASSWORD` keys exist in `shared/backend.env`; actual values were intentionally excluded under zero-secrets rules.
+1. **[UNVERIFIED: Exact runtime boolean values inside `shared/backend.env` on `srv2010990` for `ORDER_EMAILS_ENABLED`, `EMAIL_VERIFICATION_ENABLED`, and `RFQ_NOTIFICATIONS_ENABLED`]:** Key names were audited without dumping non-flag secret lines; only explicit architectural/system keys (`APP_ENV=production`, `APP_DEBUG=false`, `APP_TIMEZONE=UTC`, `SESSION_DRIVER=database`, `SESSION_LIFETIME=120`, `FILESYSTEM_DISK=local`, `QUEUE_CONNECTION=redis`, `CACHE_STORE=redis`, `ORDER_MAIL_QUEUE=default`) were directly captured in read-only inspection.
+2. **[UNVERIFIED: Whether `MAIL_MAILER` on `srv2010990` routes to external SMTP relay or local MTA]:** `MAIL_HOST`/`MAIL_PORT`/`MAIL_USERNAME`/`MAIL_PASSWORD` keys exist in `shared/backend.env`; actual values were intentionally excluded under zero-secrets rules.
 3. **[UNVERIFIED: Unused `.env*` variable cleanup priority]:** Whether `SEED_DEMO_DATA`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`, and `NEXT_PUBLIC_STORAGE_URL` were retained intentionally for future hooks or left over from earlier iterations cannot be established from code alone.

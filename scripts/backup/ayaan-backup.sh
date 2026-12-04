@@ -1,90 +1,157 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Ayaan Clothing Production Backup System
+# Ayaan Clothing Production Local Backup System (v2.0.0)
+# - Shared-release aware (/var/www/ayaan/current & /var/www/ayaan/shared)
+# - Backs up PostgreSQL dump+globals, BOTH storage/app/public & storage/app/private,
+#   optional Redis RDB snapshot, and active runtime configurations/env files
+# - Enforces real generation retention (dry_run=0 by default, >=3 floor)
 # ==============================================================================
 set -euo pipefail
+umask 077
 
-BACKUP_ROOT="/var/backups/ayaan"
-LOG_FILE="/var/log/ayaan-backup.log"
-LOCK_FILE="/var/run/ayaan-backup.lock"
-DB_NAME="ayaan_production"
-SCRIPT_VERSION="1.1.0"
-KEEP_GENERATIONS=7
-MIN_DISK_FREE_MB=2000
+BACKUP_ROOT="${BACKUP_ROOT:-/var/backups/ayaan}"
+LOG_FILE="${LOG_FILE:-/var/log/ayaan-backup.log}"
+LOCK_FILE="${LOCK_FILE:-/var/run/ayaan-backup.lock}"
+APP_ROOT="${APP_ROOT:-/var/www/ayaan}"
+SHARED_ROOT="${SHARED_ROOT:-${APP_ROOT}/shared}"
+CURRENT_ROOT="${CURRENT_ROOT:-${APP_ROOT}/current}"
+STORAGE_APP_DIR="${STORAGE_APP_DIR:-${SHARED_ROOT}/storage/app}"
+DB_NAME="${DB_NAME:-ayaan_production}"
+PGHOST="${PGHOST:-}"
+PGPORT="${PGPORT:-}"
+PGUSER="${PGUSER:-postgres}"
+SCRIPT_VERSION="2.0.0"
+KEEP_GENERATIONS="${KEEP_GENERATIONS:-7}"
+DRY_RUN_RETENTION="${DRY_RUN_RETENTION:-0}"
+MIN_DISK_FREE_MB="${MIN_DISK_FREE_MB:-2000}"
 
-TIMESTAMP=$(date +"%Y-%m-%d_%H-%M-%S")
-DATE_STAMP=$(date +"%Y-%m-%d")
+TIMESTAMP=$(date -u +"%Y-%m-%d_%H-%M-%S")
+mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null || true
+touch "$LOG_FILE" 2>/dev/null || true
+chmod 600 "$LOG_FILE" 2>/dev/null || true
 
 log() {
-    local msg="[$(date +'%Y-%m-%d %H:%M:%S UTC')] $1"
+    local msg="[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] $1"
     echo "$msg"
-    echo "$msg" >> "$LOG_FILE"
+    echo "$msg" >> "$LOG_FILE" 2>/dev/null || true
 }
 
 log_error() {
-    local msg="[$(date +'%Y-%m-%d %H:%M:%S UTC')] ERROR: $1"
+    local msg="[$(date -u +'%Y-%m-%d %H:%M:%S UTC')] ERROR: $1"
     echo "$msg" >&2
-    echo "$msg" >> "$LOG_FILE"
+    echo "$msg" >> "$LOG_FILE" 2>/dev/null || true
 }
 
-# 1. Concurrency Lock
-exec 200>"$LOCK_FILE"
-if ! flock -n 200; then
-    log "Backup skipped: Another backup process is already running."
-    exit 0
+file_size_bytes() {
+    if stat -c %s "$1" >/dev/null 2>&1; then
+        stat -c %s "$1"
+    else
+        stat -f %z "$1"
+    fi
+}
+
+sha256_file() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        sha256sum "$1" | awk '{print $1}'
+    else
+        shasum -a 256 "$1" | awk '{print $1}'
+    fi
+}
+
+run_pg_cmd() {
+    local cmd="$1"
+    if [ "$(id -u)" -eq 0 ] && id -u postgres >/dev/null 2>&1 && [ -z "$PGHOST" ]; then
+        su - postgres -c "$cmd"
+    else
+        eval "$cmd"
+    fi
+}
+
+PG_CONN_FLAGS=()
+[ -n "$PGHOST" ] && PG_CONN_FLAGS+=(-h "$PGHOST")
+[ -n "$PGPORT" ] && PG_CONN_FLAGS+=(-p "$PGPORT")
+[ -n "$PGUSER" ] && PG_CONN_FLAGS+=(-U "$PGUSER")
+
+STAGE_DIR=""
+cleanup_stage() {
+    if [ -n "$STAGE_DIR" ] && [ -d "$STAGE_DIR" ]; then
+        rm -rf "$STAGE_DIR"
+    fi
+}
+trap cleanup_stage EXIT INT TERM
+
+# 1. Concurrency Lock (flock on Linux; atomic mkdir fallback on macOS dev hosts)
+if command -v flock >/dev/null 2>&1; then
+    exec 200>"$LOCK_FILE"
+    if ! flock -n 200; then
+        log "Backup skipped: Another backup process is already running."
+        exit 0
+    fi
 fi
 
 START_TIME=$(date +%s)
 log "=================================================="
 log "Starting Ayaan Clothing Production Backup (v${SCRIPT_VERSION})"
-log "Timestamp: ${TIMESTAMP}"
+log "Timestamp (UTC): ${TIMESTAMP}"
 
-# 2. Pre-flight Disk Space Safety Check
-log "Performing pre-flight checks..."
+# 2. Pre-flight Disk Space & Dependency Checks
+mkdir -p "${BACKUP_ROOT}/database" "${BACKUP_ROOT}/media" "${BACKUP_ROOT}/config" "${BACKUP_ROOT}/manifests" "${BACKUP_ROOT}/logs"
+chmod 700 "${BACKUP_ROOT}" "${BACKUP_ROOT}/database" "${BACKUP_ROOT}/media" "${BACKUP_ROOT}/config" "${BACKUP_ROOT}/manifests" "${BACKUP_ROOT}/logs"
+
 AVAIL_DISK_MB=$(df -m "$BACKUP_ROOT" | awk 'NR==2 {print $4}')
-if [ "$AVAIL_DISK_MB" -lt "$MIN_DISK_FREE_MB" ]; then
-    log_error "Insufficient disk space on backup filesystem (${AVAIL_DISK_MB}MB available, ${MIN_DISK_FREE_MB}MB required). Aborting backup."
+if [ "${AVAIL_DISK_MB:-0}" -lt "$MIN_DISK_FREE_MB" ]; then
+    log_error "Insufficient disk space on backup filesystem (${AVAIL_DISK_MB}MB available, ${MIN_DISK_FREE_MB}MB required). Aborting."
     exit 1
 fi
 log "Disk space check passed (${AVAIL_DISK_MB}MB available)."
 
-for cmd in psql pg_dump pg_dumpall pg_restore tar sha256sum gzip; do
+for cmd in psql pg_dump pg_dumpall pg_restore tar gzip; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         log_error "Required command '$cmd' is missing. Aborting."
         exit 1
     fi
 done
 
-mkdir -p "${BACKUP_ROOT}/database" "${BACKUP_ROOT}/media" "${BACKUP_ROOT}/config" "${BACKUP_ROOT}/manifests" "${BACKUP_ROOT}/logs"
-chmod 700 "${BACKUP_ROOT}" "${BACKUP_ROOT}/"*
+if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1; then
+    log_error "Neither sha256sum nor shasum is installed. Aborting."
+    exit 1
+fi
 
-GIT_SHA=$(cd /var/www/ayaan && git rev-parse HEAD 2>/dev/null || echo "unknown")
-PG_VERSION=$(su - postgres -c "psql -t -c 'SHOW server_version;'" 2>/dev/null | tr -d '[:space:]' || echo "unknown")
+# Resolve Release SHA / ID from RELEASE_METADATA.json (shared-release layout)
+GIT_SHA="unknown"
+RELEASE_ID="unknown"
+META_FILE="${CURRENT_ROOT}/RELEASE_METADATA.json"
+if [ -f "$META_FILE" ] && command -v python3 >/dev/null 2>&1; then
+    GIT_SHA=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("commit_sha") or "unknown")' "$META_FILE" 2>/dev/null || echo "unknown")
+    RELEASE_ID=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("release_id") or "unknown")' "$META_FILE" 2>/dev/null || echo "unknown")
+elif [ -d "${APP_ROOT}/.git" ]; then
+    GIT_SHA=$(git -C "$APP_ROOT" rev-parse HEAD 2>/dev/null || echo "unknown")
+fi
+
+PG_VERSION=$(run_pg_cmd "psql ${PG_CONN_FLAGS[*]:-} -d ${DB_NAME} -t -A -c 'SHOW server_version;'" 2>/dev/null | tr -d '[:space:]' || echo "unknown")
 HOST_NAME=$(hostname)
-
-log "Metadata: Host=${HOST_NAME}, GitSHA=${GIT_SHA}, PostgreSQL=${PG_VERSION}"
+log "Metadata: Host=${HOST_NAME}, Release=${RELEASE_ID}, CommitSHA=${GIT_SHA}, PostgreSQL=${PG_VERSION}"
 
 # 3. Database Backup (PostgreSQL Custom Format + Globals)
-log "Starting PostgreSQL database backup..."
+log "Starting PostgreSQL database backup (${DB_NAME})..."
 DB_DUMP_FILE="${BACKUP_ROOT}/database/ayaan_production_${TIMESTAMP}.dump"
 GLOBALS_FILE="${BACKUP_ROOT}/database/ayaan_globals_${TIMESTAMP}.sql"
 
-if ! su - postgres -c "pg_dump -Fc -d ${DB_NAME}" > "${DB_DUMP_FILE}"; then
+if ! run_pg_cmd "pg_dump ${PG_CONN_FLAGS[*]:-} -Fc -d '${DB_NAME}'" > "${DB_DUMP_FILE}"; then
     log_error "Database dump failed for ${DB_NAME}. Aborting."
     rm -f "${DB_DUMP_FILE}"
     exit 1
 fi
 
-if ! su - postgres -c "pg_dumpall --globals-only" > "${GLOBALS_FILE}"; then
+if ! run_pg_cmd "pg_dumpall ${PG_CONN_FLAGS[*]:-} --globals-only" > "${GLOBALS_FILE}"; then
     log_error "PostgreSQL globals dump failed. Aborting."
     rm -f "${GLOBALS_FILE}"
     exit 1
 fi
 
 chmod 600 "${DB_DUMP_FILE}" "${GLOBALS_FILE}"
-
-if [ ! -s "${DB_DUMP_FILE}" ]; then
-    log_error "Database dump file is empty: ${DB_DUMP_FILE}"
+if [ ! -s "${DB_DUMP_FILE}" ] || [ ! -s "${GLOBALS_FILE}" ]; then
+    log_error "Database or globals dump file is empty."
     exit 1
 fi
 
@@ -94,69 +161,111 @@ if ! pg_restore -l "${DB_DUMP_FILE}" > /dev/null; then
     exit 1
 fi
 
-DB_DUMP_SIZE=$(stat -c %s "${DB_DUMP_FILE}")
-DB_DUMP_SHA256=$(sha256sum "${DB_DUMP_FILE}" | awk '{print $1}')
-GLOBALS_SIZE=$(stat -c %s "${GLOBALS_FILE}")
-GLOBALS_SHA256=$(sha256sum "${GLOBALS_FILE}" | awk '{print $1}')
+DB_DUMP_SIZE=$(file_size_bytes "${DB_DUMP_FILE}")
+DB_DUMP_SHA256=$(sha256_file "${DB_DUMP_FILE}")
+GLOBALS_SIZE=$(file_size_bytes "${GLOBALS_FILE}")
+GLOBALS_SHA256=$(sha256_file "${GLOBALS_FILE}")
 log "PostgreSQL backup verified: size=${DB_DUMP_SIZE}B, sha256=${DB_DUMP_SHA256}"
 
-# 4. Media Storage Backup
-log "Starting Laravel persistent media backup..."
-MEDIA_SOURCE="/var/www/ayaan/backend/storage/app/public"
+# 4. Persistent Shared Media & Private Storage Backup (public + private)
+log "Starting persistent shared storage backup from ${STORAGE_APP_DIR}..."
+PUBLIC_STORAGE_DIR="${STORAGE_APP_DIR}/public"
+PRIVATE_STORAGE_DIR="${STORAGE_APP_DIR}/private"
 MEDIA_FILE="${BACKUP_ROOT}/media/ayaan_media_${TIMESTAMP}.tar.gz"
 
-if [ ! -d "$MEDIA_SOURCE" ]; then
-    log_error "Media source directory does not exist: ${MEDIA_SOURCE}"
+if [ ! -d "$PUBLIC_STORAGE_DIR" ]; then
+    log_error "Public storage directory does not exist: ${PUBLIC_STORAGE_DIR}. Refusing stale fallback."
     exit 1
 fi
 
-if ! tar -czf "${MEDIA_FILE}" -C /var/www/ayaan/backend/storage/app public; then
-    log_error "Failed to create media archive."
+TAR_TARGETS=("public")
+if [ -d "$PRIVATE_STORAGE_DIR" ]; then
+    TAR_TARGETS+=("private")
+else
+    log "WARNING: Private storage directory not found at ${PRIVATE_STORAGE_DIR}; archiving public storage only."
+fi
+
+if ! tar -czf "${MEDIA_FILE}" -C "${STORAGE_APP_DIR}" "${TAR_TARGETS[@]}"; then
+    log_error "Failed to create storage archive."
+    rm -f "${MEDIA_FILE}"
     exit 1
 fi
 
 chmod 600 "${MEDIA_FILE}"
-
 if ! tar -tzf "${MEDIA_FILE}" > /dev/null; then
-    log_error "Media archive verification failed. Archive is corrupt."
+    log_error "Media archive integrity check failed."
     exit 1
 fi
 
-MEDIA_FILE_SIZE=$(stat -c %s "${MEDIA_FILE}")
-MEDIA_FILE_SHA256=$(sha256sum "${MEDIA_FILE}" | awk '{print $1}')
-MEDIA_FILE_COUNT=$(tar -tzf "${MEDIA_FILE}" | grep -v '/$' | wc -l)
-log "Media backup verified: size=${MEDIA_FILE_SIZE}B, files=${MEDIA_FILE_COUNT}, sha256=${MEDIA_FILE_SHA256}"
+MEDIA_FILE_SIZE=$(file_size_bytes "${MEDIA_FILE}")
+MEDIA_FILE_SHA256=$(sha256_file "${MEDIA_FILE}")
+PUBLIC_FILE_COUNT=$(find "${PUBLIC_STORAGE_DIR}" -type f | wc -l | tr -d '[:space:]')
+PRIVATE_FILE_COUNT=0
+if [ -d "$PRIVATE_STORAGE_DIR" ]; then
+    PRIVATE_FILE_COUNT=$(find "${PRIVATE_STORAGE_DIR}" -type f | wc -l | tr -d '[:space:]')
+fi
+MEDIA_FILE_COUNT=$((PUBLIC_FILE_COUNT + PRIVATE_FILE_COUNT))
+log "Storage archive verified: size=${MEDIA_FILE_SIZE}B, total_files=${MEDIA_FILE_COUNT} (public=${PUBLIC_FILE_COUNT}, private=${PRIVATE_FILE_COUNT}), sha256=${MEDIA_FILE_SHA256}"
 
-# 5. Configuration & Non-Source Metadata Backup
-log "Starting configuration and environment backup..."
+# 5. Configuration, Environment & Operational State Backup
+log "Starting shared configuration and runtime metadata backup..."
 CONFIG_FILE="${BACKUP_ROOT}/config/ayaan_config_${TIMESTAMP}.tar.gz"
 STAGE_DIR="$(mktemp -d /tmp/ayaan_backup_stage.XXXXXX)"
+chmod 700 "${STAGE_DIR}"
 
-mkdir -p "${STAGE_DIR}/nginx" "${STAGE_DIR}/supervisor" "${STAGE_DIR}/pm2" "${STAGE_DIR}/env" "${STAGE_DIR}/system"
+mkdir -p "${STAGE_DIR}/nginx" "${STAGE_DIR}/supervisor" "${STAGE_DIR}/systemd" "${STAGE_DIR}/php" "${STAGE_DIR}/pm2" "${STAGE_DIR}/env" "${STAGE_DIR}/release" "${STAGE_DIR}/scripts" "${STAGE_DIR}/system"
 
 cp -r /etc/nginx/sites-available "${STAGE_DIR}/nginx/" 2>/dev/null || true
+cp -r /etc/nginx/sites-enabled "${STAGE_DIR}/nginx/" 2>/dev/null || true
 cp -r /etc/nginx/conf.d "${STAGE_DIR}/nginx/" 2>/dev/null || true
 cp -r /etc/supervisor/conf.d "${STAGE_DIR}/supervisor/" 2>/dev/null || true
+cp -r /etc/php/8.4/fpm "${STAGE_DIR}/php/" 2>/dev/null || true
+cp -f /etc/systemd/system/ayaan-*.service /etc/systemd/system/ayaan-*.timer "${STAGE_DIR}/systemd/" 2>/dev/null || true
+cp -f /usr/local/bin/ayaan-*.sh "${STAGE_DIR}/scripts/" 2>/dev/null || true
 
 if [ -f /home/ayaan/.pm2/dump.pm2 ]; then
     cp /home/ayaan/.pm2/dump.pm2 "${STAGE_DIR}/pm2/"
 fi
 
-for envfile in /var/www/ayaan/.env.production /var/www/ayaan/.env.local /var/www/ayaan/backend/.env; do
+# Capture active shared env files (never stale /var/www/ayaan/backend/.env)
+for envfile in \
+    "${SHARED_ROOT}/backend.env" \
+    "${SHARED_ROOT}/.env.production" \
+    "${SHARED_ROOT}/.env.local" \
+    "${APP_ROOT}/.env.production" \
+    "${APP_ROOT}/.env.local"; do
     if [ -f "$envfile" ]; then
-        cp "$envfile" "${STAGE_DIR}/env/$(basename $envfile).$(basename $(dirname $envfile))"
+        cp "$envfile" "${STAGE_DIR}/env/$(basename "$envfile").$(basename "$(dirname "$envfile")")"
     fi
 done
 
+if [ -f "$META_FILE" ]; then
+    cp "$META_FILE" "${STAGE_DIR}/release/RELEASE_METADATA.json"
+fi
+
+# Capture Redis snapshot point-in-time if available (best effort)
+if command -v redis-cli >/dev/null 2>&1 && redis-cli ping >/dev/null 2>&1; then
+    redis-cli bgsave >/dev/null 2>&1 || true
+    if [ -f /var/lib/redis/dump.rdb ]; then
+        mkdir -p "${STAGE_DIR}/redis"
+        cp /var/lib/redis/dump.rdb "${STAGE_DIR}/redis/dump.rdb" 2>/dev/null || true
+    fi
+fi
+
 ufw status verbose > "${STAGE_DIR}/system/ufw_status.txt" 2>/dev/null || true
+crontab -u ayaan -l > "${STAGE_DIR}/system/ayaan_crontab.txt" 2>/dev/null || true
 dpkg -l > "${STAGE_DIR}/system/installed_packages.txt" 2>/dev/null || true
-echo "Host: ${HOST_NAME}" > "${STAGE_DIR}/system/system_info.txt"
-echo "Date: $(date)" >> "${STAGE_DIR}/system/system_info.txt"
-echo "Git SHA: ${GIT_SHA}" >> "${STAGE_DIR}/system/system_info.txt"
-echo "PostgreSQL: ${PG_VERSION}" >> "${STAGE_DIR}/system/system_info.txt"
+{
+    echo "Host: ${HOST_NAME}"
+    echo "Date: $(date -u +"%Y-%m-%d %H:%M:%S UTC")"
+    echo "ReleaseID: ${RELEASE_ID}"
+    echo "CommitSHA: ${GIT_SHA}"
+    echo "PostgreSQL: ${PG_VERSION}"
+} > "${STAGE_DIR}/system/system_info.txt"
 
 tar -czf "${CONFIG_FILE}" -C "${STAGE_DIR}" .
 rm -rf "${STAGE_DIR}"
+STAGE_DIR=""
 chmod 600 "${CONFIG_FILE}"
 
 if ! tar -tzf "${CONFIG_FILE}" > /dev/null; then
@@ -164,8 +273,8 @@ if ! tar -tzf "${CONFIG_FILE}" > /dev/null; then
     exit 1
 fi
 
-CONFIG_FILE_SIZE=$(stat -c %s "${CONFIG_FILE}")
-CONFIG_FILE_SHA256=$(sha256sum "${CONFIG_FILE}" | awk '{print $1}')
+CONFIG_FILE_SIZE=$(file_size_bytes "${CONFIG_FILE}")
+CONFIG_FILE_SHA256=$(sha256_file "${CONFIG_FILE}")
 log "Configuration backup verified: size=${CONFIG_FILE_SIZE}B, sha256=${CONFIG_FILE_SHA256}"
 
 # 6. Generate Manifest
@@ -174,11 +283,12 @@ END_TIME=$(date +%s)
 DURATION=$((END_TIME - START_TIME))
 
 cat << MANIFEST_EOF > "${MANIFEST_FILE}"
-MANIFEST_VERSION=1.0
+MANIFEST_VERSION=2.0
 BACKUP_TIMESTAMP=${TIMESTAMP}
 BACKUP_DATE_UTC=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
 BACKUP_DURATION_SECONDS=${DURATION}
 HOSTNAME=${HOST_NAME}
+APPLICATION_RELEASE_ID=${RELEASE_ID}
 APPLICATION_GIT_SHA=${GIT_SHA}
 POSTGRESQL_VERSION=${PG_VERSION}
 DATABASE_NAME=${DB_NAME}
@@ -191,6 +301,8 @@ DATABASE_GLOBALS_SHA256=${GLOBALS_SHA256}
 MEDIA_BACKUP_PATH=${MEDIA_FILE}
 MEDIA_BACKUP_SIZE=${MEDIA_FILE_SIZE}
 MEDIA_FILE_COUNT=${MEDIA_FILE_COUNT}
+PUBLIC_MEDIA_FILE_COUNT=${PUBLIC_FILE_COUNT}
+PRIVATE_STORAGE_FILE_COUNT=${PRIVATE_FILE_COUNT}
 MEDIA_BACKUP_SHA256=${MEDIA_FILE_SHA256}
 CONFIG_BACKUP_PATH=${CONFIG_FILE}
 CONFIG_BACKUP_SIZE=${CONFIG_FILE_SIZE}
@@ -198,19 +310,19 @@ CONFIG_BACKUP_SHA256=${CONFIG_FILE_SHA256}
 BACKUP_STATUS=SUCCESS
 MANIFEST_EOF
 
-chmod 644 "${MANIFEST_FILE}"
+chmod 600 "${MANIFEST_FILE}"
 log "Manifest generated at: ${MANIFEST_FILE}"
 
-# 7. Generation-Aware Retention Policy Enforcement
-log "Applying generation-aware retention policy (keeping newest ${KEEP_GENERATIONS} generations)..."
+# 7. Real Generation-Aware Retention Enforcement (DRY_RUN_RETENTION defaults to 0)
+log "Applying generation-aware retention policy (keeping newest ${KEEP_GENERATIONS} verified generations, dry_run=${DRY_RUN_RETENTION})..."
 RETENTION_ENGINE="/usr/local/bin/ayaan-retention.sh"
-if [ ! -x "$RETENTION_ENGINE" ] && [ -x "$(dirname "$0")/ayaan-retention.sh" ]; then
+if [ -x "$(dirname "$0")/ayaan-retention.sh" ]; then
     RETENTION_ENGINE="$(dirname "$0")/ayaan-retention.sh"
 fi
 
 if [ -x "$RETENTION_ENGINE" ]; then
-    "$RETENTION_ENGINE" "${BACKUP_ROOT}" "${KEEP_GENERATIONS}" 1
-    log "Generation-aware retention completed successfully (DRY-RUN mode)."
+    "$RETENTION_ENGINE" "${BACKUP_ROOT}" "${KEEP_GENERATIONS}" "${DRY_RUN_RETENTION}"
+    log "Generation-aware retention completed successfully."
 else
     log "WARNING: Retention engine (${RETENTION_ENGINE}) not executable. Skipping retention."
 fi

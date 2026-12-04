@@ -1,0 +1,7 @@
+# ==============================================================================
+# Ayaan Clothing (AYC) — Production Scheduler Crontab (`ayaan` user)
+# Fixes stale `/var/www/ayaan/backend` pointer -> `/var/www/ayaan/current/backend`
+# Install (operator only): crontab -u ayaan scripts/ops/crontab-ayaan
+# ==============================================================================
+
+* * * * * cd /var/www/ayaan/current/backend && /usr/bin/php artisan schedule:run >> /var/www/ayaan/shared/storage/logs/scheduler.log 2>&1

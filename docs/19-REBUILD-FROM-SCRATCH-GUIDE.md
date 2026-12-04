@@ -1,4 +1,4 @@
-> **Document:** `19-REBUILD-FROM-SCRATCH-GUIDE.md` | **Audience:** Both | **Scope:** `Clean-room Ubuntu 24.04 VPS provisioning, DB/storage bootstrap, sanitized config templates, reconstruction blueprint & E2E parity checklist` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+> **Document:** `19-REBUILD-FROM-SCRATCH-GUIDE.md` | **Audience:** Both | **Scope:** `Clean-room Ubuntu 24.04 VPS provisioning, DB/storage bootstrap, sanitized config templates, reconstruction blueprint & E2E parity checklist` | **Verified against:** Local (`development@fc20df26` / `main@0478e6e2`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-04`
 
 # Rebuild-From-Scratch Guide
 
@@ -163,20 +163,20 @@ RFQ_ADMIN_EMAILS=<ADMIN_RFQ_INBOX_CSV>
 
 ### Stage 6 — Nginx Reverse Proxy, Cron & Backups
 
-1. Configure `/etc/nginx/conf.d/default_block_direct_ip.conf`, `/etc/nginx/conf.d/security-limits.conf`, and `/etc/nginx/sites-available/ayaan-customer.conf` per [15-INFRASTRUCTURE-AND-VPS.md](15-INFRASTRUCTURE-AND-VPS.md) — **fixing `/admin/setup-account` alongside `/admin/set-password` and restoring Cloudflare `set_real_ip_from`**. Issue TLS certs via `certbot --nginx -d ayaanclothing.com -d www.ayaanclothing.com`.
+1. Configure `/etc/nginx/conf.d/default_block_direct_ip.conf`, `/etc/nginx/conf.d/security-limits.conf`, and `/etc/nginx/sites-available/ayaan-customer.conf` per [15-INFRASTRUCTURE-AND-VPS.md](15-INFRASTRUCTURE-AND-VPS.md) (exempting both `/admin/set-password` and `/admin/setup-account` alongside `^~ /ayc` & `^~ /admin` `404`, and restoring Cloudflare `set_real_ip_from`). Issue TLS certs via `certbot --nginx -d ayaanclothing.com -d www.ayaanclothing.com`.
 2. Add user `ayaan` crontab targeting `/var/www/ayaan/current/backend`:
    ```cron
    * * * * * cd /var/www/ayaan/current/backend && php artisan schedule:run >> /dev/null 2>&1
    ```
-3. Configure local & Backblaze B2 `restic` timers backing up PostgreSQL dump, Redis RDB, `/var/www/ayaan/shared/storage/app/public`, `/var/www/ayaan/shared/storage/app/private`, and `/var/www/ayaan/shared/*.env*`, then run an isolated DB + media restore drill ([17-OPERATIONS-AND-TROUBLESHOOTING.md](17-OPERATIONS-AND-TROUBLESHOOTING.md)).
+3. Configure local & Backblaze B2 `restic` timers backing up PostgreSQL dump, Redis RDB, `/var/www/ayaan/shared/storage/app/public`, `/var/www/ayaan/shared/storage/app/private`, and `/var/www/ayaan/shared/*.env*`, then run an isolated DB + media restore drill per [24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md](24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md) and [17-OPERATIONS-AND-TROUBLESHOOTING.md](17-OPERATIONS-AND-TROUBLESHOOTING.md).
 
-   > [!IMPORTANT] **Restic B2 initialization on a fresh server:** The Backblaze B2 bucket and restic repository must be initialized before the timer scripts will work:
+   > [!IMPORTANT] **Restic B2 initialization on a fresh server:** Use S3-compatible Backblaze B2 syntax (`s3:https://s3.<region>.backblazeb2.com/<bucket>`) stored under `/etc/restic/` (`chmod 600`), never inside `/usr/local/bin/*.sh`:
    > ```bash
-   > # Set B2 credentials and repo URI (from shared/backend.env or secure vault)
-   > export B2_ACCOUNT_ID=<B2_ACCOUNT_ID>
-   > export B2_ACCOUNT_KEY=<B2_ACCOUNT_KEY>
-   > export RESTIC_REPOSITORY=b2:<BUCKET_NAME>:<PATH>
-   > export RESTIC_PASSWORD=<STRONG_RESTIC_PASSWORD>  # Store in systemd env file, not in shell history
+   > # Set B2 S3 credentials and repo URI from /etc/restic/ (never commit credentials)
+   > export AWS_ACCESS_KEY_ID=<B2_KEY_ID>
+   > export AWS_SECRET_ACCESS_KEY=<B2_APPLICATION_KEY>
+   > export RESTIC_REPOSITORY=s3:https://s3.<REGION>.backblazeb2.com/<BUCKET_NAME>
+   > export RESTIC_PASSWORD_FILE=/etc/restic/password
    >
    > # Initialize repo (once only — do NOT run on existing repo, it will fail safely)
    > restic init
@@ -184,18 +184,19 @@ RFQ_ADMIN_EMAILS=<ADMIN_RFQ_INBOX_CSV>
    > # Verify connectivity
    > restic snapshots
    > ```
-   > Store `RESTIC_PASSWORD` in the systemd environment file (e.g. `/etc/systemd/system/ayaan-offsite-backup.service.d/env.conf`) with `chmod 600`, not in `/usr/local/bin/*.sh` scripts.
+   > Complete step-by-step clean-room B2 disaster recovery instructions and `/etc/restic/` templates live in [24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md](24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md).
 
 ---
 
 ## 2. Clean-Room Application Reconstruction Specification
 
 To rebuild or re-implement AYC without reading historical code, re-implement strictly from the reconstructed module specifications:
-- **Database & Schema (`64` tables, `788` columns, `89` FKs):** [06-DATA-AND-SCHEMA.md](06-DATA-AND-SCHEMA.md) + [`contracts/schema.sql`](../contracts/schema.sql) (`[CONFIRMED]`).
-- **REST API Surface (`367` routes, OpenAPI `3.1`, `14` FormRequests, `212` write specs, `17` Resources):** [07-API-AND-INTEGRATIONS.md](07-API-AND-INTEGRATIONS.md), [21-API-CONTRACTS-AND-SCHEMAS.md](21-API-CONTRACTS-AND-SCHEMAS.md) + [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`[CONFIRMED]`).
-- **Auth, Sanctum Isolation, Google OAuth, `158` RBAC Permissions / `17` Matrix Columns, Geo-Gate:** [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md) + [22-RBAC-ROLE-PERMISSION-MATRIX.md](22-RBAC-ROLE-PERMISSION-MATRIX.md) (`[CONFIRMED]`).
-- **Pricing Tiers, Single-Pool Stock, Sorting Rules A–D, Order Lifecycle, POS Custom Quantities, Offer Sheet/PI/CI PDFs, 8-Section CMS:** [05-FEATURES-AND-BUSINESS-LOGIC.md](05-FEATURES-AND-BUSINESS-LOGIC.md) + §2.1 below (`[CONFIRMED]`).
-- **Frontend App Router (`51` pages) & Backend Service Layers (`53` controllers, `32` services):** [10-FRONTEND-ARCHITECTURE.md](10-FRONTEND-ARCHITECTURE.md), [11-BACKEND-ARCHITECTURE.md](11-BACKEND-ARCHITECTURE.md) (`[CONFIRMED]`).
+- **Database & Schema (`65` tables, `814` columns, `90` FKs, `249` indexes, `130` migrations):** [06-DATA-AND-SCHEMA.md](06-DATA-AND-SCHEMA.md) + [`contracts/schema.sql`](../contracts/schema.sql) (`[CONFIRMED]`).
+- **REST API Surface (`379` Artisan / `374` API routes = `385` expanded ops, OpenAPI `3.1`, `14` FormRequests, `221` write specs, `17` Resources):** [07-API-AND-INTEGRATIONS.md](07-API-AND-INTEGRATIONS.md), [21-API-CONTRACTS-AND-SCHEMAS.md](21-API-CONTRACTS-AND-SCHEMAS.md) + [`contracts/openapi.yaml`](../contracts/openapi.yaml) (`[CONFIRMED]`).
+- **Auth, Sanctum Isolation, Google OAuth, `158` RBAC Permissions / `15` Roles, Geo-Gate:** [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md) + [22-RBAC-ROLE-PERMISSION-MATRIX.md](22-RBAC-ROLE-PERMISSION-MATRIX.md) (`[CONFIRMED]`).
+- **Pricing Tiers, Single-Pool Stock, Sorting Rules A–D, Three-Mode Per-Piece Shipping (`door_to_door`, `sea_cargo`, `fob`), Packaging Validation, Order Lifecycle, POS Custom Quantities, Offer Sheet/PI/CI PDFs, 8-Section CMS:** [05-FEATURES-AND-BUSINESS-LOGIC.md](05-FEATURES-AND-BUSINESS-LOGIC.md) + §2.1 below (`[CONFIRMED]`).
+- **UI/UX Design System, Breakpoints, iOS Safari/`WKWebView` Gallery Lightbox & `/efg27` Table Rules:** [23-UI-UX-DESIGN-SYSTEM.md](23-UI-UX-DESIGN-SYSTEM.md) (`[CONFIRMED]`).
+- **Frontend App Router (`79` `page.tsx`, `106` files in `src/app/`, `369` components) & Backend Service Layers (`53` controller files, `46` service PHP files, `49` models, `26` Artisan commands):** [10-FRONTEND-ARCHITECTURE.md](10-FRONTEND-ARCHITECTURE.md), [11-BACKEND-ARCHITECTURE.md](11-BACKEND-ARCHITECTURE.md) (`[CONFIRMED]`).
 
 ### 2.1 Authoritative Core Business Rule Specifications (Pseudocode) — `[CONFIRMED]`
 
@@ -315,11 +316,14 @@ Run cleanly after initial deploy (`[CONFIRMED]` gates):
 | **7-Day PI, 2MB/5MB Offer Sheet & Dual-Ledger CI** | [05](05-FEATURES-AND-BUSINESS-LOGIC.md) | `ProformaInvoiceService`, `ProductOfferSheetService`, `CommercialInvoiceService` | `ProformaInvoiceConsistencyTest.php`, `CommercialInvoiceConsistencyTest.php` |
 | **158-Permission RBAC & Impersonation** | [08](08-AUTHENTICATION-AND-AUTHORIZATION.md) | `AdminAuthorizationService`, `AdminImpersonationService` | `RoleAuthorizationTest.php`, `rbac-authorization-dashboard-and-security.test.ts` |
 | **Fail-Closed BD Geo-Gate & Preview Grant** | [08](08-AUTHENTICATION-AND-AUTHORIZATION.md) | `src/proxy.ts`, `InternalStorefrontAccessController`, `AdminStorefrontPreviewGrantService` | `admin-storefront-preview-real-e2e.test.ts` (42 scenarios), `AdminStorefrontPreviewGrantTest.php` |
-| **Single-Pointer Atomic Deploy & Rollback** | [16](16-DEPLOYMENT-AND-CICD.md) | `scripts/deploy-production.sh`, `verify-deployment-release-gate.mjs` | `tests/deploy-production-script.test.mjs` (`75` tests), `tests/release-gate-client-ip.test.mjs` |
+| **Single-Pointer Atomic Deploy & Rollback** | [16](16-DEPLOYMENT-AND-CICD.md) | `scripts/deploy-production.sh`, `verify-deployment-release-gate.mjs` | `tests/deploy-production-script.test.mjs` (`77` tests), `tests/release-gate-client-ip.test.mjs` |
+| **Per-Piece & Sea Cargo Shipping** | [05](05-FEATURES-AND-BUSINESS-LOGIC.md), [21](21-API-CONTRACTS-AND-SCHEMAS.md) | `ProductShippingPricingService`, `ShippingController`, `ProductShippingCountryRate` | `ShippingController` & `ProductShippingPricing` PHPUnit suites |
+| **UI/UX Tokens & iOS Lightbox Parity** | [23](23-UI-UX-DESIGN-SYSTEM.md), [10](10-FRONTEND-ARCHITECTURE.md) | `globals.css`, `ProductDetailView`, `CheckoutModal` | `tests/admin-efg27-route-migration.test.ts` |
+| **Backblaze B2 Offsite Backup & DR** | [24](24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md), [17](17-OPERATIONS-AND-TROUBLESHOOTING.md) | `/usr/local/bin/ayaan-*.sh`, `/etc/restic/`, `scripts/backup/*` | `scripts/backup/verify-isolated-db-restore.sh`, `test-retention-policy.sh` |
 
 ---
 
 ## Unverified items and open questions
 
-1. **[UNVERIFIED: Cold rebuild execution from blank Ubuntu 24.04 VM]:** All runtime configs, schemas, and scripts were verified individually against `main@d086636` and live `ayaan-vps`, but an end-to-end clean-room spin-up onto a fresh disposable VM was not performed during this audit.
+1. **[UNVERIFIED: Cold rebuild execution from blank Ubuntu 24.04 VM]:** All runtime configs, schemas, and scripts were verified individually against `development@fc20df26`, `main@0478e6e2`, and live `srv2010990`, but an end-to-end clean-room spin-up onto a fresh disposable VM was not performed during this audit.
 2. **[UNVERIFIED: `contracts/schema.sql` + subsequent incremental migration order]:** Executing [`contracts/schema.sql`](../contracts/schema.sql) directly requires reconciling Laravel's `migrations` tracking table before future `php artisan migrate` calls; for greenfield builds, running `php artisan migrate --force` from an empty `ayaan_production` database guarantees clean `migrations` state (`[INFERRED]`).

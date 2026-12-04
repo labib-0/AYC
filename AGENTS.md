@@ -19,11 +19,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## 1. Core Architectural Directives
 
 1. **Decoupled Topology**:
-   - The frontend is built on **Next.js 16.3.2** (Turbopack, App Router, React 19) located at the repository root and `src/`.
-   - The backend is built on **Laravel 13.x** (PHP 8.4) located in `backend/`.
+   - The frontend is built on **Next.js 16.5.0** (Turbopack, App Router, React 19) located at the repository root and `src/`.
+   - The backend is built on **Laravel 13.x** (`v13.45.0`, PHP 8.4) located in `backend/`.
    - Storefront and admin share the Next.js App Router codebase. Admin routes live under `src/app/efg27/` (`/efg27/*`) and receive administrative header injection via `scripts/admin-proxy.js` on port 3001. Legacy `/ayc` and `/admin` routes are retired with HTTP 404.
    - Database persistence is **PostgreSQL 16** (`ayaan_production` in production, `ayaan_testing` in test suites).
-   - In-memory caching, sessions, and queues are managed via **Redis 7.x** (DB 0: Cache, DB 1: Queues).
+   - In-memory caching, sessions, and queues are managed via **Redis 7.x** (DB 0: Queues/Default, DB 1: Cache).
 
 2. **Single-Pointer Shared-Release Deployment Model**:
    - Production lives on an isolated Hostinger VPS (`200.97.169.230`) under `/var/www/ayaan`.
@@ -54,12 +54,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
    - **Storefront Featured Ordering Invariant**: The storefront Featured Products section must strictly follow the admin catalog sequence (`sort_order ASC`), without pinned items artificially displacing earlier manual catalog entries.
 
 2. **Commercial Export Documents**:
-   - **Product Offer Sheets**: Canonical 2–3-page product specification PDFs pre-generated, compressed ($\le 1.5$ MB target, 2.0 MB hard limit), and cached on disk. Order downloads merge these pre-generated PDFs using `PdfMergerService`.
+   - **Product Offer Sheets**: Canonical 2–3-page product specification PDFs pre-generated, compressed ($\le 2.0$ MB target, 5.0 MB hard limit), and cached on disk. Order downloads merge these pre-generated PDFs using `PdfMergerService`.
    - **Proforma Invoices (PI)**: Dynamic order-specific documents generated on-the-fly containing banking coordinates and order pricing.
    - **SHA-256 Byte Parity**: The exact PDF artifact downloaded by the browser must be identical to the PDF attached to transactional order emails.
 
 3. **Mandatory Identity Verification**:
-   - All buyers must verify their email address before completing checkout. The middleware `EnsureEmailIsVerified` guards commercial order creation.
+   - Buyers are expected to verify their email address before completing checkout. The middleware alias `verified` (`EnsureEmailIsVerified`) is registered in `backend/bootstrap/app.php` (re-attaching it to `POST /api/v1/orders` in `backend/routes/api.php` is tracked as an owner commercial decision).
    - Google OAuth (Socialite) is strictly isolated to customer accounts and cannot grant administrative role privileges.
 
 4. **Explicitly Excluded Feature Boundary**:

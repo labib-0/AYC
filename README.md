@@ -1,7 +1,7 @@
 # AYAAN CLOTHING (AYC) — Enterprise B2B Apparel Platform
 
 [![Production](https://img.shields.io/badge/Production-Live%20(Hostinger%20VPS)-emerald?style=flat-square)](https://ayaanclothing.com)
-[![Next.js](https://img.shields.io/badge/Next.js-16.3.2%20(Turbopack)-black?style=flat-square&logo=next.js)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.5.0%20(Turbopack)-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![Laravel](https://img.shields.io/badge/Laravel-13.x%20(PHP%208.4)-red?style=flat-square&logo=laravel)](https://laravel.com/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue?style=flat-square&logo=postgresql)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-7.x-crimson?style=flat-square&logo=redis)](https://redis.io/)
@@ -37,33 +37,35 @@ npm run dev:fullstack
 
 ## 📚 Authoritative Project Documentation
 
-The complete technical knowledge base for AYAAN CLOTHING is structured flat inside [`docs/`](docs/README.md) (`docs/README.md` master index + `01`–`22`, `23` Markdown files total), paired with machine contracts in [`contracts/`](contracts/README.md) (`schema.sql`, `openapi.yaml`) and historical archives in [`archive/legacy-docs/`](archive/legacy-docs/).
+The complete technical knowledge base for AYAAN CLOTHING is structured flat inside [`docs/`](docs/README.md) (`docs/README.md` master index + `01`–`24`, `25` Markdown files total), paired with machine contracts in [`contracts/`](contracts/README.md) (`schema.sql`, `openapi.yaml`) and historical archives in [`archive/legacy-docs/`](archive/legacy-docs/).
 
 | Document | Topic & Focus Area |
 |---|---|
-| [**docs/README.md**](docs/README.md) | **Master Documentation Index**: Reading paths by role, verification legend, canonical file index (`01`–`22`), and retired legacy file ledger. |
+| [**docs/README.md**](docs/README.md) | **Master Documentation Index**: Reading paths by role, verification legend, canonical file index (`01`–`24`), and retired legacy file ledger. |
 | [**01-PROJECT-OVERVIEW.md**](docs/01-PROJECT-OVERVIEW.md) | **High-Level Context**: Business purpose, B2B/showroom personas, core capabilities, and platform invariants. |
-| [**02-TECH-STACK-AND-DEPENDENCIES.md**](docs/02-TECH-STACK-AND-DEPENDENCIES.md) | **Runtime & Packages**: Next.js `16.3.2`, Laravel `13.x`, PHP `8.4`, PostgreSQL `16`, Redis `7`, npm/Composer manifests, and `npm`/`composer` audit summary. |
+| [**02-TECH-STACK-AND-DEPENDENCIES.md**](docs/02-TECH-STACK-AND-DEPENDENCIES.md) | **Runtime & Packages**: Next.js `16.5.0`, Laravel `13.45.0`, PHP `8.4`, PostgreSQL `16`, Redis `7`, npm/Composer manifests, and `npm`/`composer` audit summary. |
 | [**03-SYSTEM-ARCHITECTURE.md**](docs/03-SYSTEM-ARCHITECTURE.md) | **System Topology**: Dual Next.js ports (`3000`/`3001`), Laravel API (`8000`/FPM), Redis/Supervisor queues, single-pointer releases, and Mermaid flows. |
-| [**04-CODEBASE-MAP.md**](docs/04-CODEBASE-MAP.md) | **Repository Navigation**: Directory tree, `src/` routes/components, `backend/` controllers/models/services, and orphan inventory. |
+| [**04-CODEBASE-MAP.md**](docs/04-CODEBASE-MAP.md) | **Repository Navigation**: Directory tree, `src/` routes/components, `backend/` controllers/models/services, `scripts/ops/`, and orphan inventory. |
 | [**05-FEATURES-AND-BUSINESS-LOGIC.md**](docs/05-FEATURES-AND-BUSINESS-LOGIC.md) | **Core Domain Logic**: 3-tier pricing, catalog ordering (`Rules A–D`), POS custom quantities, order lifecycle, offer sheets, PI/CI dual-ledger math, and CMS/RFQ/Shipping. |
-| [**06-DATA-AND-SCHEMA.md**](docs/06-DATA-AND-SCHEMA.md) | **Database Schema**: Live PostgreSQL `16` (`64` tables, `89` FKs, `244` indexes), Eloquent models, ER diagrams, and [`contracts/schema.sql`](contracts/schema.sql) drift catalog. |
-| [**07-API-AND-INTEGRATIONS.md**](docs/07-API-AND-INTEGRATIONS.md) | **REST API & Webhooks**: Middleware stack, envelopes, `367` Artisan route summary, [`contracts/openapi.yaml`](contracts/openapi.yaml) (`367` vs `371` reconciliation), and external integrations. |
+| [**06-DATA-AND-SCHEMA.md**](docs/06-DATA-AND-SCHEMA.md) | **Database Schema**: PostgreSQL `16` (`65` tables [`64` app + `migrations`], `90` FKs, `229` non-PK indexes + PKs, `131` migrations), Eloquent models, ER diagrams, and [`contracts/schema.sql`](contracts/schema.sql) parity. |
+| [**07-API-AND-INTEGRATIONS.md**](docs/07-API-AND-INTEGRATIONS.md) | **REST API & Webhooks**: Middleware stack, envelopes, `380` Artisan route entries, [`contracts/openapi.yaml`](contracts/openapi.yaml) (`301` paths / `386` operations, 100% parity), and external integrations. |
 | [**08-AUTHENTICATION-AND-AUTHORIZATION.md**](docs/08-AUTHENTICATION-AND-AUTHORIZATION.md) | **Auth & RBAC**: Customer/Admin token isolation, Google OAuth, `EnsureEmailIsVerified` drift, BD geo-gate + admin preview bypass, and RBAC permission hierarchy. |
-| [**09-SECURITY-AND-PRIVACY.md**](docs/09-SECURITY-AND-PRIVACY.md) | **Security & Findings**: Threat model, webhook/secret/UFW/SSH/CVE audit findings (`SEC-01`..`SEC-09`), and secret hygiene rules. |
+| [**09-SECURITY-AND-PRIVACY.md**](docs/09-SECURITY-AND-PRIVACY.md) | **Security & Findings**: Threat model, webhook/secret/UFW/SSH/CVE audit & remediation (`SEC-01`..`SEC-13`), and secret hygiene rules. |
 | [**10-FRONTEND-ARCHITECTURE.md**](docs/10-FRONTEND-ARCHITECTURE.md) | **Next.js App Router**: `src/app/` storefront + `/efg27/*` admin pages, contexts, `api-client.ts`, hooks, and styling. |
 | [**11-BACKEND-ARCHITECTURE.md**](docs/11-BACKEND-ARCHITECTURE.md) | **Laravel 13 Backend**: Controllers, FormRequests, services, queue jobs, notifications, Dompdf Blade views, and storage disks. |
-| [**12-CONFIGURATION-AND-ENVIRONMENT.md**](docs/12-CONFIGURATION-AND-ENVIRONMENT.md) | **Env & `system_settings`**: Every `.env` key (`197` backend + `56` frontend), live VPS `shared/` keys (redacted), and full `system_settings` catalog. |
-| [**13-LOCAL-SETUP-AND-DEVELOPMENT.md**](docs/13-LOCAL-SETUP-AND-DEVELOPMENT.md) | **Onboarding & Scripts**: macOS/Ubuntu/WSL2 prerequisites, `setup-local.sh` / `check-local.js`, port model, `174` scripts inventory, and troubleshooting playbooks. |
-| [**14-TESTING-AND-QUALITY.md**](docs/14-TESTING-AND-QUALITY.md) | **QA & Audits**: Observed `tsc`, `eslint`, OpenAPI, TS/Node suites, and full `2,034`-test PHPUnit breakdown. |
-| [**15-INFRASTRUCTURE-AND-VPS.md**](docs/15-INFRASTRUCTURE-AND-VPS.md) | **Live Hostinger VPS**: Topology on `200.97.169.230`, Nginx vhosts, PM2, PHP-FPM, Supervisor, PostgreSQL, Redis, cron, and firewall state. |
-| [**16-DEPLOYMENT-AND-CICD.md**](docs/16-DEPLOYMENT-AND-CICD.md) | **CI/CD & Releases**: GitHub Actions workflows, `deploy-production.sh` (`12` stages), rollback procedures, and VPS release history. |
+| [**12-CONFIGURATION-AND-ENVIRONMENT.md**](docs/12-CONFIGURATION-AND-ENVIRONMENT.md) | **Env & `system_settings`**: Every `.env` key (`214` backend `env()` keys + `56` frontend/script vars), live VPS `shared/` keys (redacted), and full `system_settings` catalog. |
+| [**13-LOCAL-SETUP-AND-DEVELOPMENT.md**](docs/13-LOCAL-SETUP-AND-DEVELOPMENT.md) | **Onboarding & Scripts**: macOS/Ubuntu/WSL2 prerequisites, `setup-local.sh` / `check-local.js`, port model, `scripts/` & `scripts/ops/` inventory, and troubleshooting playbooks. |
+| [**14-TESTING-AND-QUALITY.md**](docs/14-TESTING-AND-QUALITY.md) | **QA & Audits**: Verified `tsc`, `eslint`, `npm run build`, OpenAPI, Chrome E2E (`42/42`), TS/Node suites (`80/80`), and full `2,135`-test PG16 PHPUnit breakdown. |
+| [**15-INFRASTRUCTURE-AND-VPS.md**](docs/15-INFRASTRUCTURE-AND-VPS.md) | **Hostinger VPS & Hardening Templates**: Topology on `200.97.169.230`, Nginx vhosts, PM2, PHP-FPM, Supervisor, PostgreSQL, Redis, `scripts/ops/*` templates, cron, and firewall state. |
+| [**16-DEPLOYMENT-AND-CICD.md**](docs/16-DEPLOYMENT-AND-CICD.md) | **CI/CD & Releases**: GitHub Actions workflows, `deploy-production.sh` (`13` stages), security/audit/PHPUnit CI gates, rollback procedures, and VPS release history. |
 | [**17-OPERATIONS-AND-TROUBLESHOOTING.md**](docs/17-OPERATIONS-AND-TROUBLESHOOTING.md) | **Runbooks & Backups**: Service restarts, queue diagnostics, local & Backblaze B2 `restic` backups, and production incident playbooks. |
-| [**18-DECISIONS-LIMITATIONS-AND-DRIFT.md**](docs/18-DECISIONS-LIMITATIONS-AND-DRIFT.md) | **ADRs & Drift Register**: `ADR-001`..`ADR-012`, code/docs/VPS contradictions, and client business decisions `1–6`. |
+| [**18-DECISIONS-LIMITATIONS-AND-DRIFT.md**](docs/18-DECISIONS-LIMITATIONS-AND-DRIFT.md) | **ADRs & Drift Register**: `ADR-001`..`ADR-015`, code/docs/VPS contradictions, and client business decisions `1–6`. |
 | [**19-REBUILD-FROM-SCRATCH-GUIDE.md**](docs/19-REBUILD-FROM-SCRATCH-GUIDE.md) | **Fresh-Server Rebuild**: Provisioning Ubuntu `24.04` from zero, rule pseudocode specs, requirement traceability matrix, and parity checklist. |
 | [**20-AI-AGENT-CONTEXT.md**](docs/20-AI-AGENT-CONTEXT.md) | **AI Agent Brief**: 60-second mental model, invariants, change-impact matrix, codebase landmines, and post-edit checks. |
-| [**21-API-CONTRACTS-AND-SCHEMAS.md**](docs/21-API-CONTRACTS-AND-SCHEMAS.md) | **Exhaustive API Contracts**: Complete `212` write route specs, `14` FormRequests, `17` JsonResources, synthetic payloads, and OpenAPI diff. |
+| [**21-API-CONTRACTS-AND-SCHEMAS.md**](docs/21-API-CONTRACTS-AND-SCHEMAS.md) | **Exhaustive API Contracts**: Complete write route specs, `14` FormRequests, `17` JsonResources, synthetic payloads, and OpenAPI parity (`386/386`). |
 | [**22-RBAC-ROLE-PERMISSION-MATRIX.md**](docs/22-RBAC-ROLE-PERMISSION-MATRIX.md) | **Exhaustive RBAC Matrix**: Complete `158 × 17` role-permission matrix with exact permission descriptions, dependencies, and legacy drift. |
+| [**23-UI-UX-DESIGN-SYSTEM.md**](docs/23-UI-UX-DESIGN-SYSTEM.md) | **Design Tokens & UI Contracts**: OKLCH/HEX palette, typography (`Manrope`/`Inter`/`Alro`), responsive media grids, checkout/shipping UX, and `/efg27` portal UI specs. |
+| [**24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md**](docs/24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md) | **Offsite Backup & DR**: Dual-tier backup architecture (local + Backblaze B2 S3 `restic`), `scripts/backup/*` fixes, and clean-room disaster recovery runbooks. |
 
 ---
 
@@ -88,7 +90,7 @@ graph TD
 
     subgraph PersistenceCluster ["Data Persistence & Caching Tier"]
         PHPFPM -->|TCP 5432| Postgres[("PostgreSQL 16<br/>Database: ayaan_production")]
-        PHPFPM -->|TCP 6379| Redis[("Redis 7.x<br/>DB 0: Cache, DB 1: Queues")]
+        PHPFPM -->|TCP 6379| Redis[("Redis 7.x<br/>DB 0: Queues/Default, DB 1: Cache")]
         Worker --> Postgres
         Worker --> Redis
         PHPFPM -->|Symlinked Shared Storage| SharedStorage["Persistent Shared Storage<br/>/var/www/ayaan/shared/<br/>Media, PDFs, Receipts, Env Files"]
@@ -127,12 +129,11 @@ The live VPS operates under an immutable release model where releases are deploy
    - Dedicated three-dot action menu **Sort** modal for precise numeric repositioning with automatic sequential shifting.
    - Pinned product hierarchy invariant strictly enforced: pinned items remain prioritized, while storefront featured products respect the exact relative sequence established in the administrative catalog.
 2. **Authoritative Export Trade Documentation**:
-   - **Canonical Product Offer Sheets**: 2–3-page product specification documents pre-generated, compressed ($\le 1.5$ MB target, 2.0 MB hard limit), and cached on disk. Multi-product order downloads are merged on-the-fly via a pure PHP PDF merger.
+   - **Canonical Product Offer Sheets**: 2–3-page product specification documents pre-generated, compressed ($\le 2.0$ MB target, 5.0 MB hard limit), and cached on disk. Multi-product order downloads are merged on-the-fly via a pure PHP PDF merger.
    - **Order-Specific Proforma Invoices (PI)**: Dynamic export billing documents generated with international banking remittance coordinates, itemized tariffs, and consignee records.
    - **100% SHA-256 Byte Parity**: Exact identical PDF artifacts served for browser downloads and dispatched as transactional email attachments.
-3. **Identity & Checkout Security Gate**:
-   - Cryptographic email verification tokens (SHA-256 hashed, 24-hour expiration) enforced via backend middleware (`EnsureEmailIsVerified`).
-   - Strict checkout gate: unverified users cannot create commercial orders or download proforma invoices.
+3. **Identity & Checkout Verification Architecture**:
+   - Cryptographic email verification tokens (SHA-256 hashed, 24-hour expiration) paired with backend middleware (`EnsureEmailIsVerified`, registered under alias `verified`; strict re-attachment to `POST /api/v1/orders` awaits owner commercial decision).
    - Isolated Google OAuth (Socialite) for customer accounts with strict separation from administrative role boundaries.
 4. **Physical Factory Showroom POS**:
    - Real-time barcode scanning, customer profile creation, instant inventory deductions, coupon validation, and direct receipt printing for walk-in showroom buyers.
@@ -140,7 +141,7 @@ The live VPS operates under an immutable release model where releases are deploy
    - Multi-round technical specification and tech-pack quotation negotiation workflow connecting buyers directly to factory merchandisers.
 6. **Automated CI/CD & Deployment Safety (Hostinger VPS Production Model)**:
    - **Authoritative Infrastructure**: Production hosting runs exclusively on Hostinger VPS (`200.97.169.230`, domain `https://ayaanclothing.com`, `/var/www/ayaan/current`) and is deployed via GitHub Actions from branch `main` (with checksum-verified direct `scripts/deploy-production.sh` fallback when Actions billing is blocked). Previous frontend-only Vercel previews are decommissioned.
-   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`, `e2e-browser-suite`) validate Next.js builds, TypeScript, sorting suites, 77 deployment-script safety tests and 3 release-gate client-IP tests, and Laravel feature tests on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `development`, and pull requests targeting `main` or `development`.
+   - **GitHub Actions Validation (CI)**: Parallel jobs (`validate-frontend`, `validate-backend`, `e2e-browser-suite`) validate Next.js builds, TypeScript, ESLint, sorting suites, `npm`/`composer` security audits, 77 deployment-script safety tests + 3 release-gate client-IP tests, and the full Laravel PHPUnit test suite on isolated PostgreSQL 16. Runs automatically on pushes to `main`, pushes to `development`, and pull requests targeting `main` or `development`.
    - **Production VPS Deployment Gate**: Deployment to the Hostinger VPS (`200.97.169.230`) runs automatically on pushes to `main` **only** if all validation jobs pass AND the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` is set. When unset or false, deployment is safely skipped.
    - **Branch Gating**: Two-branch architecture — `development` and pull requests run validation only and never deploy to production; `main` is the sole production deployment branch.
    - 77 automated deployment-script safety tests plus 3 release-gate client-IP tests guarding symlink dereferencing, immutable bytecode release identities, worker drain/handover, two-branch CI gating / SHA-pinned actions, and automatic rollback gates.
@@ -149,7 +150,7 @@ The live VPS operates under an immutable release model where releases are deploy
 
 ## 📚 Canonical Technical Documentation
 
-The authoritative documentation index is [docs/README.md](docs/README.md). It catalogs the 22 numbered technical and business documents (`01`–`22`, making `23` flat Markdown files under `docs/`) alongside machine contracts in [`contracts/`](contracts/) and retired snapshots in [`archive/legacy-docs/`](archive/legacy-docs/). Keep the index and relevant numbered documents synchronized whenever implementation, business rules, infrastructure, or verified production state changes.
+The authoritative documentation index is [docs/README.md](docs/README.md). It catalogs the 24 numbered technical and business documents (`01`–`24`, making `25` flat Markdown files under `docs/`) alongside machine contracts in [`contracts/`](contracts/) and retired snapshots in [`archive/legacy-docs/`](archive/legacy-docs/). Keep the index and relevant numbered documents synchronized whenever implementation, business rules, infrastructure, or verified production state changes.
 
 ---
 ## 🛠️ Developer Quickstart & Commands

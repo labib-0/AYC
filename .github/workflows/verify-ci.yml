@@ -70,10 +70,21 @@ jobs:
           node --check scripts/verify-deployment-release-gate.mjs
           echo "✔ verify-deployment-release-gate.mjs syntax verified."
 
+          echo "▶ Validating ops & backup shell scripts..."
+          bash -n scripts/ops/ufw-cloudflare-hardening.sh
+          for bscript in scripts/backup/*.sh; do bash -n "$bscript"; done
+          echo "✔ Ops & backup scripts syntax verified."
+
       - name: Install Frontend Dependencies
         run: |
           echo "▶ Installing frontend dependencies using package-lock.json..."
           npm ci --no-audit --no-fund
+
+      - name: Audit Production Frontend Dependencies
+        run: |
+          echo "▶ Auditing production npm dependencies for high/critical vulnerabilities..."
+          npm audit --omit=dev --audit-level=high
+          echo "✔ Zero high or critical vulnerabilities in production npm dependencies."
 
       - name: TypeScript Typecheck Validation
         run: |
@@ -242,6 +253,12 @@ jobs:
           composer validate --strict
           echo "✔ Backend composer.json is strictly valid."
 
+      - name: Setup Node.js Runtime (OpenAPI Verification)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
       - name: Run PHP Syntax Checks
         run: |
           echo "▶ Running php -l syntax checks on application PHP files..."
@@ -287,6 +304,17 @@ jobs:
           echo "▶ Installing backend Composer dependencies (including require-dev)..."
           composer install --prefer-dist --no-interaction --no-progress
           echo "✔ Composer dependencies installed."
+
+      - name: Audit Backend Composer Dependencies
+        working-directory: backend
+        run: |
+          echo "▶ Auditing Composer lockfile for known security advisories..."
+          composer audit --locked --no-interaction
+          echo "✔ Zero known Composer security advisories."
+
+      - name: Install Frontend Contract Validator Dependencies
+        run: |
+          npm ci --no-audit --no-fund
 
       - name: Configure Isolated Laravel Testing Environment
         working-directory: backend
@@ -341,7 +369,7 @@ jobs:
         run: |
           echo "▶ Running Laravel migrations against ayaan_migration_verify..."
           php artisan migrate:fresh --force --no-interaction
-          echo "✔ All 110 migrations migrated successfully."
+          echo "✔ All Laravel migrations migrated successfully."
 
       - name: Reconcile PostgreSQL 16 Catalogs and Schema Parity
         env:
@@ -713,6 +741,20 @@ jobs:
         run: |
           echo "▶ Running InventoryConcurrencyPostgresIntegrationTest, InventoryTwoConnectionPostgresConcurrencyTest, and WholesaleFinancialPrecisionArithmeticTest in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Order/InventoryConcurrencyPostgresIntegrationTest.php tests/Feature/Order/InventoryTwoConnectionPostgresConcurrencyTest.php tests/Unit/Order/WholesaleFinancialPrecisionArithmeticTest.php
+
+      - name: Run Full Backend PHPUnit Suite (PostgreSQL 16)
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running complete backend PHPUnit suite against PostgreSQL 16..."
+          ./vendor/bin/phpunit
 
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:

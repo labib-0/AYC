@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Timer for Ayaan Clothing Off-Site Backup (Backblaze B2 + Restic)
+After=network-online.target
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 UTC
+Persistent=true
+RandomizedDelaySec=180
+
+[Install]
+WantedBy=timers.target

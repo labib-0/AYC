@@ -1,18 +1,17 @@
-> **Document:** `16-DEPLOYMENT-AND-CICD.md` | **Audience:** Both | **Scope:** `GitHub Actions CI/CD pipelines, deploy-production.sh 13-stage runbook, migration safety, rollback, and live deployment status` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+> **Document:** `16-DEPLOYMENT-AND-CICD.md` | **Audience:** Both | **Scope:** `GitHub Actions CI/CD pipelines, deploy-production.sh 13-stage runbook, migration safety, rollback, and live deployment status` | **Verified against:** Local (`remediation/full-platform-hardening-20261204`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-05`
 
 # Deployment & CI/CD Pipeline
 
-## 1. Current Release & CI/CD Status — `[CONFIRMED]` Alert
+## 1. Current Release & CI/CD Status — `[CONFIRMED]`
 
-| Dimension | Verified Live State (`2026-11-25`) | Source |
+| Dimension | Verified State (`2026-12-05`) | Source |
 | :--- | :--- | :--- |
-| **Authoritative Remote & Branch** | `ayaanclproject26-max/ayaan` (`PRIVATE`), default branch `main` (`HEAD = d086636`, `2026-11-25 16:07:49 +0600`) | Local Git & `gh` CLI `[CONFIRMED]` |
-| **Live Production VPS (`ayaan-vps`)** | Active release `release_20261125_100021_870f6a3` (`commit_sha: 870f6a3`, `build_id: BLH_RIg54ouwTX7EY_pNw`, `PREVIOUS_RELEASE: release_20261124_213753_fbfb8bc`, `5` kept releases) | `ayaan-vps` inspection `[CONFIRMED]` |
-| **Git vs. VPS Delta (`870f6a3..d086636`)** | Code-identical runtime: diff contains 2 docs files only (`AYC_POS_CUSTOM_QUANTITY_ADD_TO_CART_FIX_REPORT.md` + `docs/README.md` before docs cleanup) | `git diff` `[CONFIRMED]` |
-| **`ENABLE_PRODUCTION_DEPLOYMENT`** | **`false`** (repository variable updated `2026-11-10T13:29:32Z`; `ENABLE_PRODUCTION_MIGRATIONS="true"`) | GitHub repo vars `[CONFIRMED]` |
-| **GitHub Actions Runner Status** | **BLOCKED on billing (`2026-11-25`):** Runs on `d086636`, `870f6a3`, `f107c09`, `fbfb8bc`, `e955670` failed in 2–3s with zero steps run (`"recent account payments have failed or your spending limit needs to be increased"`). Last green run: `43693792988` (`9e1a5e6`, `2026-11-15T08:17:21Z`). | `gh run list` `[CONFIRMED]` |
+| **Authoritative Remote & Branches** | `ayaanclproject26-max/ayaan` (`PRIVATE`), `main` (`0478e6e2` — PR `#89` after PR `#87` `21451236` & PR `#88` `247ac2e2`), `development` (`fc20df26`), plus local remediation branch `remediation/full-platform-hardening-20261204` | Local Git & GitHub `[CONFIRMED]` |
+| **Live Production VPS (`srv2010990`)** | Active release `release_20261201_074015_0478e6e` (`commit_sha: 0478e6e2...`, `5` kept releases); Nginx `/ayc*` -> `404` & `/efg27*` live | `srv2010990` inspection `[CONFIRMED]` |
+| **`ENABLE_PRODUCTION_DEPLOYMENT`** | **`false`** on GitHub (`ENABLE_PRODUCTION_MIGRATIONS="true"`); toggling to `'true'` requires explicit operator authorization `[REQUIRES_OPERATOR_AUTH]` | GitHub repo vars `[CONFIRMED]` |
+| **GitHub Actions CI Hardening (`remediation/full-platform-hardening-20261204`)** | Both `.github/workflows/verify-ci.yml` & `deploy-production.yml` updated in repo: added `npm audit --omit=dev --audit-level=high`, `composer audit --locked`, SHA-pinned `setup-node` + `npm ci` (`js-yaml`) in `validate-backend`, `bash -n` on `scripts/{ops,backup}/*.sh`, full PG 16 `./vendor/bin/phpunit`, and synchronized `21` TSX suites + PG concurrency PHPUnit step. Earlier ESLint & PHPUnit failures resolved locally (`0` ESLint errors, `2,134/2,135` PHPUnit pass w/ `1` path-skip). | Workflow & local audit `[CONFIRMED]` |
 
-Because GitHub Actions runners are halted on billing and `ENABLE_PRODUCTION_DEPLOYMENT=false`, recent VPS releases (`870f6a3` and predecessors) were executed directly on the VPS outside automated GitHub Actions push triggers (`[INFERRED]` from timestamps & GH failure logs).
+Because live GitHub `ENABLE_PRODUCTION_DEPLOYMENT=false` awaits operator approval before automated deployments run from `main`, recent VPS releases (`release_20261201_074015_0478e6e`) were deployed manually over SSH using checksum-verified `scripts/deploy-production.sh` from clean `origin/main` (`[CONFIRMED]`).
 
 ---
 
@@ -31,15 +30,15 @@ Because GitHub Actions runners are halted on billing and `ENABLE_PRODUCTION_DEPL
 
 ### 2.1 `.github/workflows/verify-ci.yml` vs. `.github/workflows/deploy-production.yml`
 
-| Feature | `verify-ci.yml` (`925` lines) | `deploy-production.yml` (`1,146` lines) |
+| Feature | `verify-ci.yml` | `deploy-production.yml` |
 | :--- | :--- | :--- |
-| **Triggers** | `push` (`main`, `development`), `pull_request` (`main`, `development`), `workflow_dispatch` | `push` (`main`), `pull_request` (`main`), `workflow_dispatch` (`enable_deployment`, `run_migrations`, `target_commit`) |
-| **`validate-frontend` extras** | Runs 4 additional `tsx` suites: `financial-precision-and-rounding`, `inventory-concurrency-and-payment-safety`, `offer-sheet-refined-spacing-and-full-stock`, `proforma-invoice-7-day-validity-and-rejection` | Shared checks (`git ls-files` secret scan, bash/node script checks, `npm ci`, `tsc --noEmit`, `npm run lint`, 14+ `tsx` suites, `deploy-production-script.test.mjs` + `release-gate-client-ip.test.mjs`, `npm run build`) |
-| **`validate-backend` extras** | Includes `Inventory Concurrency & Wholesale Financial Precision` PHPUnit step | PG 16 service (`ayaan_testing`), Composer strict validate + `php -l`, dual-DB parity (`contracts/schema.sql` -> `ayaan_schema_verify` vs `migrate:fresh` -> `ayaan_migration_verify` -> `scripts/reconcile-postgresql-catalogs.py`), `route:list --json` -> `scripts/verify-openapi-route-contract.mjs`, targeted PHPUnit groups, Blade-to-Dompdf PI visual regression |
-| **`e2e-browser-suite`** | Identical: runs PG 16 + Redis 7 services, ephemeral OpenSSL secrets (`add-mask`), compiled `next start :3000` + `artisan serve :8000` + `admin-proxy.js :3001`, then `npm run test:e2e:admin-preview` | Identical (`42-scenario` Chrome/Puppeteer E2E suite requiring all 3 daemons healthy) |
-| **`deploy-production`** | **None (zero deployment risk)** | Runs only if `!failure() && !cancelled()`, `vars.ENABLE_PRODUCTION_DEPLOYMENT == 'true'`, on `push` to `main` OR `workflow_dispatch` on `main` (`enable_deployment == true`) |
+| **Triggers** | `push` (`main`, `development`), `pull_request` (`main`, `development`), `workflow_dispatch` | `push` (`main` only), `pull_request` (`main` only), `workflow_dispatch` (`enable_deployment`, `run_migrations`, `target_commit`) |
+| **`validate-frontend` extras** | Synchronized checks: secret scan, `bash -n` (`scripts/deploy-production.sh`, `scripts/ops/*.sh`, `scripts/backup/*.sh`), `npm ci`, `tsc --noEmit`, `npm run lint`, `npm audit --omit=dev --audit-level=high`, all `21` TSX suites, `80` Node deploy/gate tests (`77` + `3`), `npm run build` (`ignoreBuildErrors: false`), SHA-pinned Actions | Same `21` TSX suites, `80` Node deploy/gate tests, `npm audit --omit=dev --audit-level=high`, `tsc`, `eslint`, `npm run build`, and SHA-pinned Actions (`actions/checkout`, `setup-node`, `setup-php`, `upload-artifact`) |
+| **`validate-backend` extras** | PG 16 service (`ayaan_testing`), Composer strict validate + `composer audit --locked` + `php -l`, SHA-pinned `setup-node` + `npm ci` (`js-yaml`), dual-DB parity (`contracts/schema.sql` -> `ayaan_schema_verify` vs `migrate:fresh` -> `ayaan_migration_verify` -> `scripts/reconcile-postgresql-catalogs.py`), `route:list --json` -> `scripts/verify-openapi-route-contract.mjs`, **full PG 16 `./vendor/bin/phpunit`**, PG concurrency PHPUnit step, Blade-to-Dompdf PI visual regression | Same PG 16 service, `composer audit --locked`, `setup-node` + `npm ci`, dual-DB PG 16 parity, OpenAPI parity (`386/386`), **full PG 16 `./vendor/bin/phpunit`**, PG concurrency PHPUnit step, Blade-to-Dompdf PI visual regression |
+| **`e2e-browser-suite`** | Identical: runs PG 16 + Redis 7 services, ephemeral OpenSSL secrets (`add-mask`), compiled `next start :3000` + `artisan serve :8000` + `admin-proxy.js :3001` (probing `:3001/efg27`), then `npm run test:e2e:admin-preview` | Identical (`42-scenario` Chrome/Puppeteer E2E suite requiring all 3 daemons healthy) |
+| **`deploy-production`** | **None (zero deployment risk)** | Verifies `GITHUB_SHA === git ls-remote origin refs/heads/main` (Out-of-Order Guard) before SSH deploy; runs only if `!failure() && !cancelled()`, `vars.ENABLE_PRODUCTION_DEPLOYMENT == 'true'`, on `push` to `main` OR `workflow_dispatch` on `main` (`enable_deployment == true`) |
 
-*Sources: `.github/workflows/verify-ci.yml:1-925`, `.github/workflows/deploy-production.yml:1-1146` `[CONFIRMED]`.*
+*Sources: `.github/workflows/verify-ci.yml:1-928`, `.github/workflows/deploy-production.yml:1-1163` `[CONFIRMED]`.*
 
 ### 2.2 CI/CD Deployment Auth, Secrets & Host Verification (`deploy-production`)
 
@@ -68,12 +67,12 @@ flowchart TD
     Gate -- "PASS" --> Prune["13. Prune > 5 old releases (keep CURRENT & PREVIOUS)"]
 ```
 
-*Sources: `scripts/deploy-production.sh:1-1363`, `scripts/verify-deployment-release-gate.mjs:1-100` `[CONFIRMED]`.*
+*Sources: `scripts/deploy-production.sh:1-1375`, `scripts/verify-deployment-release-gate.mjs:1-100` `[CONFIRMED]`.*
 
 ### 3.1 Key Script Rules, Flags & Drift Note
 
 - **Safety-first CLI defaults (`scripts/deploy-production.sh:50-97`):** Running with no args enters `--dry-run` (zero mutations). Mutations require `--execute`. Supported flags: `--commit <SHA>`, `--branch <NAME>` (runtime `DEFAULT_BRANCH="main"` at line `57`, header line `9` and `--help` line `83` updated to `main`), `--run-migrations`, `--rollback`, `--expected-checksum <HEX>`, `--repo-dir <PATH>`, `--skip-git`.
-- **Concurrency & isolation (`lines 282-366, 765-874`):** Uses `flock` on `/var/www/ayaan/.deploy.lock`, extracts exact `CURRENT_GIT_COMMIT` via `git archive` (never copies dirty working tree in non-mock mode), keeps frontend `node_modules` strictly inside each candidate release via `npm ci --include=dev` (never symlinks shared `node_modules`), compiles Next.js in candidate directory, and injects immutable OPcache constants into `backend/app/Support/ReleaseIdentity.php` + `RELEASE_METADATA.json` (`release_id`, `commit_sha`, `frontend_sha`, `backend_sha`, `build_id`, `branch`, `deployed_at`) `[CONFIRMED]`.
+- **Concurrency & isolation (`lines 282-366, 765-874`):** Uses `flock` on `/var/www/ayaan/.deploy.lock`, extracts exact `CURRENT_GIT_COMMIT` via `git archive` (never copies dirty working tree in non-mock mode), links public media subfolders (`products brands categories banners branding`) into `<release>/public/storage/` while keeping `rfq/` private (`lines 790-804`), keeps frontend `node_modules` strictly inside each candidate release via `npm ci --include=dev`, compiles Next.js in candidate directory, and injects immutable OPcache constants into `backend/app/Support/ReleaseIdentity.php` + `RELEASE_METADATA.json` (`release_id`, `commit_sha`, `frontend_sha`, `backend_sha`, `build_id`, `branch`, `deployed_at`) `[CONFIRMED]`.
 - **Static chunk continuity (`preserve_asset_continuity`, `lines 1001-1018`):** Copies prior `.next/static/chunks/*` with `cp -n -r` into the candidate release so in-flight customer/admin browser sessions do not receive `404` during rollout `[CONFIRMED]`.
 - **Migration gate & rollback policy (`lines 1098-1121, 1263`):** Automated `php artisan migrate:rollback` is **strictly prohibited**; if pending migrations exist without `--run-migrations`, deployment aborts *before* swapping `current`; during rollout, migrations run before the atomic `current` swap so backward-compatible schema additions precede code switchover `[CONFIRMED]`.
 - **Mandatory Post-Switch Verification (`verify-deployment-release-gate.mjs`):** Verifies `RELEASE_METADATA.json` (`frontend_sha === backend_sha`), PM2 online status + `cwd === /var/www/ayaan/current`, Supervisor worker PID handover (`DEPLOY_PRIOR_WORKER_PID`), `/api/v1/health` DB+Redis+commit parity, HTTP `200` on 7 critical customer/admin routes (via `:3000`, `:3001`, and Nginx), and every referenced CSS/JS chunk asset returning `200` — automatically swapping `current` back to `PREVIOUS_RELEASE` upon any failure `[CONFIRMED]`.
@@ -81,9 +80,9 @@ flowchart TD
 
 ---
 
-## 4. Safe Manual Deployment & Rollback Runbook (When CI Billing Is Blocked) — `[CONFIRMED]`
+## 4. Safe Manual Deployment & Rollback Runbook (When `ENABLE_PRODUCTION_DEPLOYMENT=false` or CI Is Blocked) — `[CONFIRMED]`
 
-Because GitHub Actions is currently blocked on billing and `ENABLE_PRODUCTION_DEPLOYMENT=false`, emergency/authorized deployments from a clean `main` commit follow the exact same verified script over SSH (never run `npm run build` or edit inside live `current/`):
+Because `ENABLE_PRODUCTION_DEPLOYMENT=false` and CI ESLint / `js-yaml` fixes are pending before automated push deploys can be enabled, emergency/authorized deployments from a clean `main` commit follow the exact same verified script over SSH (never run `npm run build` or edit inside live `current/`):
 
 ```bash
 # 1. On ayaan-vps (ensure clean /var/www/ayaan checkout at target commit on main):
@@ -105,6 +104,6 @@ ssh ayaan-vps 'bash /var/www/ayaan/scripts/deploy-production.sh --execute --roll
 
 ## Unverified items and open questions
 
-1. **[UNVERIFIED: How `release_20261125_100021_870f6a3` was deployed on `2026-11-25 10:00:21 UTC`]:** GitHub Actions workflow runs for `870f6a3` failed in `3s` on runner billing, confirming deployment ran directly on `ayaan-vps` (matching `deploy-production.sh` metadata artifacts on disk), though exact operator CLI invocation logs were not preserved in a separate deploy log.
+1. **Live release provenance (`release_20261201_074015_0478e6e`):** Deployed on `srv2010990` from `origin/main` `0478e6e2` (PR `#89`) via `scripts/deploy-production.sh`, with `/efg27` Nginx cutover and `0478e6e2` verified on live HTTPS (`[CONFIRMED]`).
 2. **[RESOLVED — Historical conflict in `deploy-production.sh`]:** Comments at lines `9` and `83` previously referenced `backend-development`; aligned with `DEFAULT_BRANCH="main"` as part of the two-branch repository transition.
-3. **[UNVERIFIED: Whether `e2e-browser-suite` currently passes cleanly under clean CI Postgres 16 after warehouse-removal refactors]:** Last green GH Actions run was `2026-11-15` (`9e1a5e6`), pre-dating recent warehouse-removal and POS commits (`[INFERRED]` risk tracked in [14-TESTING-AND-QUALITY.md](14-TESTING-AND-QUALITY.md)).
+3. **[PENDING_CI_EXECUTION_ON_PUSH]:** Following local remediation of ESLint (`0` errors), `js-yaml` installation in `validate-backend`, `npm`/`composer` audits, and full PHPUnit parity, actual remote GitHub Actions runner execution occurs upon pushing/merging `remediation/full-platform-hardening-20261204` (local Chrome E2E `test:e2e:admin-preview` verified `42/42` scenarios cleanly with real Next.js + PHP + Admin Proxy daemons) (`[CONFIRMED]`).

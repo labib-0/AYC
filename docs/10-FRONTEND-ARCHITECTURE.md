@@ -1,8 +1,8 @@
-> **Document:** `10-FRONTEND-ARCHITECTURE.md` | **Audience:** Both | **Scope:** `Next.js 16 App Router, React 19 UI hierarchy, edge proxy, client state, API services, forms, and responsive rules` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+> **Document:** `10-FRONTEND-ARCHITECTURE.md` | **Audience:** Both | **Scope:** `Next.js 16.5.0 App Router, React 19 UI hierarchy, edge proxy, client state, API services, forms, and responsive rules` | **Verified against:** Local (`remediation/full-platform-hardening-20261204`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-05`
 
 # 10 — Frontend Architecture
 
-The frontend is a unified **Next.js `16.3.2`** App Router + **React `19.2.8`** + **TypeScript `5.9.3`** application serving three surfaces from a single build (`[CONFIRMED]`):
+The frontend is a unified **Next.js `16.5.0`** App Router + **React `19.2.8`** + **TypeScript `5.9.3`** application serving three surfaces from a single build (`[CONFIRMED]`):
 1. **Public B2B Storefront** (`/`, `/search`, `/products/[slug]`, `/cart`, `/rfq`, CMS/legal pages)
 2. **Customer Account Portal** (`/dashboard/*` plus legacy `/profile/*` redirects)
 3. **Administrative Portal** (`/efg27/*`, exposed internally via `scripts/admin-proxy.js` on port `3001` and externally behind Nginx `/efg27` header injection)
@@ -13,16 +13,17 @@ The frontend is a unified **Next.js `16.3.2`** App Router + **React `19.2.8`** +
 
 ### 1.1 `next.config.ts` Build & Rewrite Behavior (`[CONFIRMED]`)
 - **Build directory**: `distDir: process.env.NEXT_DIST_DIR || ".next"`.
-- **Typecheck bypass risk**: `typescript: { ignoreBuildErrors: true }` allows `next build` to succeed even with TypeScript errors; CI and developers must execute `npx tsc --noEmit` separately.
+- **Internal Proxy Origin Preservation**: `skipProxyUrlNormalize: true` (`next.config.ts:8`) preserves bound `127.0.0.1:<port>` origin across Proxy rewrites so `resolve-routes` treats internal rewrites locally rather than proxying `https://localhost:<port>`.
+- **Strict TypeScript build gate (`SEC-11`):** `typescript: { ignoreBuildErrors: false }` ensures `next build` fails immediately on TypeScript errors, backed by explicit `npx tsc --noEmit` in CI.
 - **Redirects (`permanent: false`)**: `/register -> /signup`, `/orders -> /dashboard/orders`, `/account -> /profile`, `/addresses -> /dashboard/addresses`, `/quotations -> /dashboard/quotes`, `/dashboard/reorder -> /dashboard/orders`.
 - **Rewrites**: resolves API target via `NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1"` (trimmed to `/api`):
   - `/api/:path* -> ${apiBase}/:path*`
   - `/efg27/api/:path* -> ${apiBase}/:path*`
   - `/efg27/storage/:path* -> /storage/:path*`
-- **Image Optimization (`images`)**: `dangerouslyAllowLocalIP: true`; `remotePatterns` allows `ayaanclothing.com`, `www.ayaanclothing.com`, `images.unsplash.com`, `images.pexels.com`, `placehold.co`, `via.placeholder.com`, `127.0.0.1`, `localhost`, and `**.amazonaws.com`.
+- **Image Optimization (`images`) & CSP (`SEC-10`/`SEC-11`)**: `dangerouslyAllowLocalIP` removed; `remotePatterns` allows `ayaanclothing.com`, `www.ayaanclothing.com`, `images.unsplash.com`, `images.pexels.com`, `placehold.co`, `via.placeholder.com`, `127.0.0.1`, `localhost`, and `**.amazonaws.com`. `next.config.ts` sets `Content-Security-Policy` headers permitting required Google Tag Manager / Google Analytics / Google Ads hosts (`googletagmanager.com`, `google-analytics.com`, `googleadservices.com`, `doubleclick.net`, `google.com`).
 
-### 1.2 Next.js 16 Edge Proxy (`src/proxy.ts`, 349 lines `[CONFIRMED]`)
-Next.js 16 replaces legacy `src/middleware.ts` with `proxy(request: NextRequest)` matching `/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)`:
+### 1.2 Next.js 16 Edge Proxy (`src/proxy.ts`, 391 lines `[CONFIRMED]`)
+Next.js 16 replaces legacy `src/middleware.ts` with `proxy(request: NextRequest)` (`createInternalRewriteUrl()` at lines `22-28` preserves `request.url` origin so `NextResponse.rewrite` resolves internally even behind `X-Forwarded-Proto: https`) matching `/((?!api|_next/static|_next/image|favicon.ico|sitemap.xml|robots.txt).*)`:
 1. **Sitemap/Robots normalization**: rewrites `^/+sitemap\.xml/?$` -> `/sitemap.xml` and `^/+robots\.txt/?$` -> `/robots.txt` to avoid HTTP `308` redirects for search crawlers.
 2. **Legacy `/ayc/*` & `/admin/*` isolation**: `/admin/set-password` and `/admin/setup-account` use internal `NextResponse.rewrite` to `/efg27/setup-account` preserving query params without leaking `/efg27` in HTTP `Location` headers; all `/ayc`, `/ayc/*`, and other `/admin`, `/admin/*` requests rewrite to `/_not-found` with HTTP `404` (avoiding admin URL enumeration).
 3. **Admin host & portal rewrite**: requests on `:3001`, `admin.*` host, or trusted gateway headers rewrite root `/` -> `/efg27/dashboard`, `/login` -> `/efg27`, and non-`/efg27` paths -> `/efg27${pathname}`, injecting `x-is-admin-host: 1`, `x-admin-app: true`, `x-pathname`, and `X-Robots-Tag: noindex, nofollow, noarchive`. `/efg27*` requests skip storefront geo-blocking.
@@ -31,7 +32,7 @@ Next.js 16 replaces legacy `src/middleware.ts` with `proxy(request: NextRequest)
 
 ---
 
-## 2. Complete Route & Page Map (`src/app/`: 105 Files, 79 `page.tsx`)
+## 2. Complete Route & Page Map (`src/app/`: 106 Files, 79 `page.tsx`)
 
 Note: Zero Next.js API Route Handlers (`route.ts`) or `loading.tsx` files exist in `src/app/`. Backend REST routes are proxied via Nginx and `next.config.ts`.
 
@@ -120,14 +121,16 @@ Instead of `src/context/`, state lives across 8 React Context providers inside [
 
 ## 5. Components, Forms, Toasts, Design System & UI Constraints
 
-- **Component Distribution (`374` files)**: `admin/` (`271` across 25 module directories), `common/` (`22` incl. `SearchableCountryCombobox.tsx`), `account/` (`15`), `home/` (`14`), `product/` (`15` incl. `ProductCountryCombobox.tsx`), `cms/` (`10`, 8 section renderers matching backend `CmsPage::SECTION_TYPES`), `dashboard/` (`8`), `layout/` (`8`), `cart/` (`4`), `analytics/` (`3`), `auth/` (`1`), `legal/` (`1`), `ui/` (`1`), `wishlist/` (`1`). Standard admin pagination/filtering reuses [`useAdminListing`](../src/hooks/useAdminListing.ts).
+Full UI design tokens, typography, grids, Apple `WKWebView`/iOS Safari lightbox rules, overlay focus contracts, and `/efg27` table/pagination specs live in [`23-UI-UX-DESIGN-SYSTEM.md`](./23-UI-UX-DESIGN-SYSTEM.md).
+
+- **Component Distribution (`369` files)**: `admin/` (`267`), `common/` (`21` incl. `SearchableCountryCombobox.tsx`), `product/` (`20` incl. `ProductCountryCombobox.tsx`), `home/` (`14`), `account/` (`11`), `cms/` (`10`, 8 section renderers matching backend `CmsPage::SECTION_TYPES`), `dashboard/` (`8`), `layout/` (`7`), `cart/` (`4`), `analytics/` (`3`), `auth/` (`1`), `legal/` (`1`), `ui/` (`1`), `wishlist/` (`1`). Standard admin pagination/filtering reuses [`useAdminListing`](../src/hooks/useAdminListing.ts).
 - **UI & Form Invariants**:
-  - **Product Form (`ProductForm.tsx`)**: Left column (`Basic Info -> Basic Specs -> Packaging [logistics-only dimensions/cartons] -> Per-Piece Shipping Pricing [Default Door-to-Door & FOB USD/pc + independent ISO-2 country overrides with searchable accessible `SearchableCountryCombobox` via ProductShippingPricingSection.tsx] -> collapsed Package Assortment`); Right column (`Pricing [TIER | MOQ | UNIT PRICE] -> Media & Gallery -> SEO -> Publishing`). Create mode sends `initial_stock`/`stock` (requiring `inventory.adjust` when `> 0`); edit mode passes `undefined` so catalog updates never overwrite inventory.
-  - **Checkout Modal (`CheckoutModal.tsx`)**: Calls public `POST /api/v1/checkout/validate`, reconciles multi-item cart `(shipping_method, shipping_country_code)` states cleanly (Case A/B/C), transitions sequentially with `CheckoutAuthGateModal` (1 modal backdrop at a time), persists tab-scoped `ayc_guest_checkout_draft_v1`, keeps promo `useEffect` hooks unconditionally above `if (!isOpen) return null` (preventing React Error #310), offers equal-height `DOOR TO DOOR` vs `FOB` cards driven by product-specific per-piece rates (both included in payable total), and renders legacy UI copy stating email verification is optional while retaining HTTP 403 `EMAIL_VERIFICATION_REQUIRED` error handling (`[CONFLICTING]`). Zero Stripe checkout controls exist on storefront checkout (`paymentMethod: "proforma_invoice"`), although admin modals (`OrderRefundModal.tsx`, `OrderPaymentInventoryCard.tsx`) list `"credit_card"`/`"stripe"` options.
+  - **Product Form (`ProductForm.tsx`)**: Left column (`Basic Info` incl. manual unique `Product ID` -> `Basic Specs` -> `Packaging` [cartons, dimensions, `net_weight <= gross_weight`] -> `Per-Piece Shipping Pricing` [Door-to-Door Courier, optional positive Sea Cargo, and FOB defaults + independent ISO-2 country overrides via `ProductShippingPricingSection.tsx` & `SearchableCountryCombobox`] -> collapsed `Package Assortment`); Right column (`Pricing [TIER | MOQ | UNIT PRICE]` -> `Media & Gallery` -> `SEO` -> `Publishing`). Create mode sends `initial_stock`/`stock` (requiring `inventory.adjust` when `> 0`); edit mode passes `undefined` so catalog updates never overwrite inventory.
+  - **Checkout Modal (`CheckoutModal.tsx`)**: Calls public `POST /api/v1/checkout/validate`, reconciles multi-item cart `(shipping_method, shipping_country_code)` states cleanly (Case A/B/C), transitions sequentially with `CheckoutAuthGateModal` (1 modal backdrop at a time), persists tab-scoped `ayc_guest_checkout_draft_v1`, keeps promo `useEffect` hooks unconditionally above `if (!isOpen) return null` (preventing React Error #310), offers equal-height `DOOR TO DOOR`, optional positive `SEA CARGO`, and `FOB` selector cards (paid methods included in payable total; `FOB` `$0.00` buyer-arranged freight), and renders legacy UI copy stating email verification is optional while retaining HTTP 403 `EMAIL_VERIFICATION_REQUIRED` error handling (`[CONFLICTING]`). Zero Stripe checkout controls exist on storefront checkout (`paymentMethod: "proforma_invoice"`), although admin modals (`OrderRefundModal.tsx`, `OrderPaymentInventoryCard.tsx`) list `"credit_card"`/`"stripe"` options.
   - **POS Terminal (`src/app/efg27/pos/page.tsx` & `src/lib/pos-quantity.ts`)**: String-backed `#pos-custom-quantity-input` prevents `parseInt || 1` input jumping; deterministic React 19 pure line keys `${product.id}_${variant?.id || "base"}`; requires variant selection when product has active variants.
-  - **Toast & Modal Portals**: Global feedback uses [`notify`](../src/lib/flash-toast.ts) -> `GlobalToast.tsx` (`fixed top-4 right-4 z-[9999]`); `AdminLogoutConfirmModal` portals to `document.body`; `StorefrontShell` applies `pointer-events-none select-none inert aria-hidden` behind blocking auth overlays.
+  - **Toast, Media & Modal Portals**: Global feedback uses [`notify`](../src/lib/flash-toast.ts) -> `GlobalToast.tsx` (`fixed top-4 right-4 z-[9999]`); `AdminLogoutConfirmModal` and PDP gallery lightbox portal to `document.body` (`100dvh` fixed iOS `WKWebView` / Safari hardening); `normalizeImageUrl()` / `getBrandLogoUrl()` strip legacy `/ayc/storage/` prefixes; `StorefrontShell` applies `pointer-events-none select-none inert aria-hidden` behind blocking auth overlays.
   - **Admin `403` vs Backend Auth**: `AdminPageGate` hides route views client-side (`isSuperAdmin` only sees permission slugs/email details); actual security is enforced server-side by Laravel `permission:*` and `super_admin` middleware.
-  - **Design & Responsive Rules**: Tailwind v4 utility tokens, responsive breakpoints `xs (320px)` / `sm (360px)` / `md (768px)` / `lg (1024px)` / `xl (1280px)`, fixed USD pricing, `4:5` PDP image ratio, inline text-only mobile category chip bar (4-row limit), single-language `<html lang="en" dir="ltr">`.
+  - **Design & Responsive Rules**: Tailwind v4 OKLCH/HEX theme tokens, responsive breakpoints `xs (320px)` / `sm (360px)` / `md (768px)` / `lg (1024px)` / `xl (1280px)`, fixed USD pricing, `4:5` (catalog grid/PDP) & `3:4` (related/search) aspect ratios, inline text-only mobile category chip bar (4-row limit), single-language `<html lang="en" dir="ltr">`. Details in [`23-UI-UX-DESIGN-SYSTEM.md`](./23-UI-UX-DESIGN-SYSTEM.md).
 
 ---
 

@@ -1,60 +1,39 @@
-> **Document:** `14-TESTING-AND-QUALITY.md` | **Audience:** Developer | **Scope:** `Test suites topology, observed 2026-11-25 test/lint/audit results on main@d086636, PHPUnit failures breakdown, and broken docs/ test refs` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+> **Document:** `14-TESTING-AND-QUALITY.md` | **Audience:** Developer | **Scope:** `Test suites topology (389 root files, 214 PHPUnit suites / 2,135 executed cases), post-remediation verification on remediation/full-platform-hardening-20261204, historical baselines, and doc test refs` | **Verified against:** Local (`remediation/full-platform-hardening-20261204`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-05`
 
 # Testing & Quality Assurance
 
-## 1. Test & Quality Architecture — `Implemented` (`Mixed Health`)
+## 1. Test & Quality Architecture — `Implemented` (`Remediated Locally`)
 
 | Layer | Location & Volume | Runner / Environment | Notes |
 | :--- | :--- | :--- | :--- |
-| **Static Type & Lint** | Frontend `src/`, `tests/` | `npx tsc --noEmit` · `npm run lint` (`eslint`) | Note `next.config.ts:6` sets `typescript.ignoreBuildErrors: true`, hiding type errors during `next build` unless `tsc` runs explicitly (`[CONFIRMED]`). |
-| **Root TS/Node/Browser Suites** | `337` files in [`tests/`](../tests/) (`2` subdirs `artifacts/`, `fixtures/`) | `npx tsx <file>`, `node --test <file>`, `npm run test:storefront` (`scripts/run-storefront-regression.mjs`), `scripts/run-all-tests.js` | Mix of static source-assertion tests, mock/integration tests, and Chrome/Puppeteer E2E suites (`admin-storefront-preview-real-e2e.test.ts`) (`[CONFIRMED]`). |
-| **Backend PHPUnit Suite** | `194` `*Test.php` files in `backend/tests/{Feature,Unit}` | `cd backend && ./vendor/bin/phpunit` (`backend/phpunit.xml`) | Configured against PostgreSQL `ayaan_testing` (`/tmp:5432`), `CACHE_STORE=array`, `QUEUE_CONNECTION=sync`, `SESSION_DRIVER=array`, `MAIL_MAILER=array`, `BCRYPT_ROUNDS=4` (`[CONFIRMED]`). |
-| **API & DB Contracts** | OpenAPI & PG catalogs | `node scripts/verify-openapi-route-contract.mjs`, `python3 scripts/reconcile-postgresql-catalogs.py` | CI verifies `contracts/schema.sql` parity against `migrate:fresh` and `contracts/openapi.yaml` (OpenAPI 3.1) against `route:list --json` (`[CONFIRMED]`). |
-| **Deployment Pipeline Tests** | `tests/deploy-production-script.test.mjs`, `tests/release-gate-client-ip.test.mjs` | `node --test` | Note [`AGENTS.md`](../AGENTS.md) states `55` tests while actual run executes **`75` tests** (`[CONFIRMED]`). |
+| **Static Type & Lint** | Frontend `src/`, `tests/` | `npx tsc --noEmit` · `npm run lint` (`eslint`) | `next.config.ts` enforces `typescript.ignoreBuildErrors: false`, so `next build` also fails on any type error (`SEC-11`, `[CONFIRMED]`). |
+| **Root TS/Node/Browser Suites** | `389` files in [`tests/`](../tests/) (`354` `.ts`, `3` `.mjs`, `9` `.php`, `1` `.py`, `artifacts/`, `fixtures/`) | `npx tsx <file>`, `node --test <file>`, `npm run test:e2e:admin-preview` | Mix of static source-assertion tests, mock/integration tests, and Chrome/Puppeteer E2E suites (`admin-storefront-preview-real-e2e.test.ts`); legacy `npm run test:storefront` retains historical static-string specs superseded by `21` CI TSX suites + Chrome E2E (`[CONFIRMED]`). |
+| **Backend PHPUnit Suite** | `214` `*Test.php` files in `backend/tests/{Feature,Unit}` (`2,135` PG16 executed tests) | `cd backend && ./vendor/bin/phpunit` (`backend/phpunit.xml`) | Configured against PostgreSQL `ayaan_testing` (`/tmp:5432`), `CACHE_STORE=array`, `QUEUE_CONNECTION=sync`, `SESSION_DRIVER=array`, `MAIL_MAILER=array`, `BCRYPT_ROUNDS=4` (`[CONFIRMED]`). *(Never run multiple PHPUnit processes concurrently against `ayaan_testing`.)* |
+| **API & DB Contracts** | OpenAPI & PG catalogs | `node scripts/verify-openapi-route-contract.mjs`, `python3 scripts/reconcile-postgresql-catalogs.py` | CI verifies regenerated `contracts/schema.sql` parity against `migrate:fresh` (`0` drift) and `contracts/openapi.yaml` (`301` paths / `386` ops, 100% matched) against `route:list --json` (`[CONFIRMED]`). |
+| **Deployment Pipeline Tests** | `tests/deploy-production-script.test.mjs`, `tests/release-gate-client-ip.test.mjs` | `node --test` | Executes **`77` tests** (`deploy-production-script.test.mjs`) + **`3` tests** (`release-gate-client-ip.test.mjs`) = **`80/80`** (`[CONFIRMED]`). |
 
 ---
 
-## 2. Verified Verification Results on `main@d086636` (`2026-11-25`) — `[CONFIRMED]`
+## 2. Remediated Verification Baseline (`2026-12-04/05`, `remediation/full-platform-hardening-20261204`) — `[CONFIRMED]`
 
-All commands below were executed directly on the audit workstation on `2026-11-25` (`[CONFIRMED]`):
+*(Replaces the historical `2026-11-25` pre-remediation baseline of `7` ESLint errors, `21` npm / `9` composer advisories, and `115` PHPUnit failures/errors; original pre-remediation snapshot is preserved in [`tests/artifacts/remediation/INITIAL_BASELINE_AUDIT.md`](../tests/artifacts/remediation/INITIAL_BASELINE_AUDIT.md).)*
 
-### 2.1 Frontend Typecheck, ESLint, Contract & Security Audits
+### 2.1 Post-Remediation Verified Checks
 
-| Check | Exact Command | Outcome | Observed Result Details |
+| Check / Suite | Exact Command | Outcome | Observed Result Details |
 | :--- | :--- | :---: | :--- |
-| **TypeScript** | `npx tsc --noEmit` | **PASS** | `0` type errors (`[CONFIRMED]`). |
-| **ESLint** | `npx eslint .` | **FAIL** | **`2,751` problems (`7` errors, `2,744` warnings)**. Errors: `src/app/efg27/marketing/page.tsx` L72, L77, L81 (`react-hooks/preserve-manual-memoization` x3); `src/app/forgot-password/page.tsx:27`, `src/app/login/page.tsx:29`, `src/app/signup/page.tsx:33` (`react-hooks/immutability` — `handleClose` referenced before declaration x3); `tests/quantity-stepper-boundary.test.ts:56` (`prefer-const` x1) (`[CONFIRMED]`). |
-| **OpenAPI Contract** | `node scripts/verify-openapi-route-contract.mjs` | **PASS** | Exited `0` (`--extends minimal` `0` errors; `248` paths, `328` operations; `177/371` synthesized routes matched) (`[CONFIRMED]`). |
-| **NPM Supply Chain** | `npm audit` | **WARN / VULNS** | **`21` vulnerabilities (`1` critical, `13` high, `7` moderate)** — `next@16.3.2` accounts for 19 advisories (incl. Linux AVIF/SVG RCE `GHSA-2xp9-vwfh-vxw4`/`GHSA-2464-fhr4-w9xw`, `next/og` RCE `GHSA-vcvr-r3jv-pc5j`, `use cache` RCE `GHSA-673q-mjm6-r5xr`, Image Optimization SSRF `GHSA-cjq9-62q9-8jv4`, Windows RCE `GHSA-p293-qw3h-jr36`; upstream fix in `next@16.4.6`); plus `sharp`, `js-yaml`, `zod`, `puppeteer-core`, `basic-ftp`, `extract-zip` (`[CONFIRMED]`). |
-| **Composer Supply Chain** | `cd backend && composer audit` | **WARN / VULNS** | **`9` advisories across `6` packages:** `laravel/framework` (`CVE-2026-128083`), `phpseclib/phpseclib`, `symfony/http-foundation` x4 (`CVE-2026-121619`, `CVE-2026-135802`, `CVE-2026-135801`, `CVE-2026-118514`), `symfony/http-kernel` (`CVE-2026-123339`), `symfony/mime` (`CVE-2026-45070`), `symfony/routing` (`CVE-2026-118516`) (`[CONFIRMED]`). |
+| **TypeScript & Lint** | `npx tsc --noEmit` & `npm run lint` | **PASS** | `0` type errors; `0` ESLint errors (`[CONFIRMED]`). |
+| **Production Build** | `npm run build` | **PASS** | Compiles cleanly with `Next.js 16.5.0` and `typescript.ignoreBuildErrors: false` (`[CONFIRMED]`). |
+| **Dependency Security Audits** | `npm audit --omit=dev --audit-level=high` · `composer audit --locked` | **PASS** | **`0` production npm vulnerabilities** and **`0` Composer advisories** (`Laravel v13.45.0`) (`[CONFIRMED]`). |
+| **OpenAPI & Schema Parity** | `node scripts/verify-openapi-route-contract.mjs` · `reconcile-postgresql-catalogs.py` | **PASS** | `380` Artisan route entries, `301` OpenAPI paths, `386/386` matched (`0` missing, `0` stale, `0` Redocly errors); `0` schema drift across `64` active tables (`[CONFIRMED]`). |
+| **Deploy & Gate Node Suites** | `node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs` | **PASS** | `80/80` passed (`77` + `3`) (`[CONFIRMED]`). |
+| **CI TSX & Sorting/RBAC Suites** | `21` CI TSX suites (incl. sorting, featured ordering, drag-drop, RBAC matrix, PI 7d, `/efg27` migration, financial precision, concurrency) | **PASS** | All `21` CI TSX suites pass; note legacy `npm run test:storefront` retains `21` pre-existing static-regex PDP/UI assertions unchanged (`[CONFIRMED]`). |
+| **Real-Daemon Chrome E2E** | `REQUIRE_SERVERS=true npm run test:e2e:admin-preview` | **PASS** | **`42/42` scenarios passed** (`0` hydration errors, `0` CSP console errors) (`[CONFIRMED]`). |
+| **Full Backend PHPUnit (`PG 16`)** | `cd backend && ./vendor/bin/phpunit` | **PASS (1 skip)** | **`2,135` tests (`2,134` passed, `12,758` assertions, `1` path-skip `test_frontend_image_upload_component_source_is_correct` checking outside `backend/` where `ProductImagesSection.tsx` enforces `20 MB` / `image/*`)** (`[CONFIRMED]`). |
 
-### 2.2 Targeted TS/Node Suites Executed (`2026-11-25`)
+### 2.2 CI Workflow Hardening Summary
 
-| Suite File | Outcome | Result Details |
-| :--- | :---: | :--- |
-| `tests/product-serial-number-and-position-sorting.test.ts` | **PASS** | `20/20` passed (`[CONFIRMED]`). |
-| `tests/admin-storefront-featured-ordering-reconciliation.test.ts` | **PASS** | `7/7` passed (`[CONFIRMED]`). |
-| `tests/storefront-featured-products-ordering-cases.test.ts` | **PASS** | `10/10` passed (`[CONFIRMED]`). |
-| `tests/admin-drag-drop-reorder.test.ts` | **PASS** | `14/14` passed (`[CONFIRMED]`). |
-| `tests/deploy-production-script.test.mjs` (`node --test`) | **PASS** | `75/75` passed (`[CONFIRMED]`). |
-| `tests/local-development-readiness.test.ts` | **PASS** | `13/13` passed (`[CONFIRMED]`). |
-| `tests/proforma-invoice-7-day-validity-and-rejection.test.ts` | **PASS** | `7/7` passed; reads archived `11_CONFIGURATION_REFERENCE.md` and `AYC_UNRESOLVED_BUSINESS_DECISIONS.md` (`[CONFIRMED]`). |
-| **`tests/rbac-pending-admin-and-matrix.test.ts`** | **PASS (`7/7`)** | Reconciled Checks 1–3 against authoritative `158`-slug `Permission::catalog()` (`19` modules), deduplicated `rbac-feature-inventory.json`, and [`22-RBAC-ROLE-PERMISSION-MATRIX.md`](22-RBAC-ROLE-PERMISSION-MATRIX.md) (`[CONFIRMED]`). |
-
-*(Scopes above represent targeted suites plus full lint/PHPUnit/security audits; all remaining unrun `tsx` / Puppeteer live suites under `tests/` and `npm run build` are listed under Unverified.)*
-
-### 2.3 Full Backend PHPUnit Suite (`./vendor/bin/phpunit` against PostgreSQL `ayaan_testing`)
-
-- **Aggregate observed result (`2026-11-25`):** **`2,034` tests run — `1,918` passed, `89` failures, `26` errors, `1` skipped (`10,587` assertions, `214,956 ms`)** `[CONFIRMED]`.
-- Why CI did not catch these regressions earlier: `.github/workflows/{verify-ci,deploy-production}.yml` execute **selective `./vendor/bin/phpunit tests/...` file lists** (`[CONFIRMED]`) rather than the entire `2,034`-test PHPUnit suite, and GitHub Actions itself has been blocked on billing since `2026-11-15` `[CONFIRMED]`.
-
-| Failure / Error Cluster | Affected PHPUnit Tests (`Observed`) | Underlying Code / Fixture Root Cause (`[CONFIRMED]` / `[INFERRED]`) |
-| :--- | :--- | :--- |
-| **1. Post-Warehouse-Removal Schema & Fixture Drift** | `DashboardLowStockTest`, `InventoryCountAndBrandLogoConsistencyTest`, `ProductEditInventoryAdjustmentTest`, `ProductInitialInventoryTest`, `AdminPosStandardOrderIntegrationTest` | Factories/tests still reference dropped `warehouse_id` FK or violate single-pool unique inventory constraints (`[CONFIRMED]`). |
-| **2. PostgreSQL NOT NULL Factory Violations** | `InventoryConcurrencyPostgresIntegrationTest` (x6), `InventoryTwoConnectionPostgresConcurrencyTest` (x5), `RfqAdminTrashManagementTest` | Test fixtures insert `orders` rows omitting required `orders.shipping_name` NOT NULL or `quotes` omitting `quotes.company_name` NOT NULL (`[CONFIRMED]`). |
-| **3. Anti-Bot Helper Signature Drift** | `AntiBotAndSubmissionTest` (x6 errors) | Calls `NativeBotProtectionService::generateFormToken($action)` with `1` arg instead of current signature `generateFormToken(string $action, Request $request)` (`NativeBotProtectionService.php:16`) (`[CONFIRMED]`). |
-| **4. RBAC & Analytics Authorization Regressions** | `CouponSalesAuditTest`, `CouponSalesReportTest`, `CouponSalesDynamicBindingAndSuperAdminOverviewTest` | Unexpected HTTP `403` responses under strict permission/binding updates (`[CONFIRMED]`). |
-| **5. Hardcoded Date / Endpoint / PDF Mismatches** | `OrderDocumentTotalsAndAddressConsistencyTest`, `CustomerAuthEnforcementTest`, `RfqGuestAndCustomImageTest`, `LandingPageManagementTest`, plus Dompdf/optional pricing tests | `2026-11-17` date check vs `2026-12-02` run date; guest checkout returning `200` vs expected `401`; private RFQ attachment route checks; removed legacy landing routes returning `410 Gone`; compressed/binary PDF text checks (`[CONFIRMED]`). |
+Both `.github/workflows/verify-ci.yml` and `.github/workflows/deploy-production.yml` now install Node tooling for YAML validation (`js-yaml`), pin third-party Actions to commit SHAs, enforce `npm audit --omit=dev --audit-level=high` and `composer audit --locked --no-interaction`, validate `scripts/{ops,backup}/*.sh` syntax, and execute the **full PG 16 `./vendor/bin/phpunit` suite** (`[CONFIRMED]`).
 
 ---
 
@@ -73,15 +52,15 @@ After relocating the `7` legacy files out of `docs/` ([`contracts/`](../contract
 
 ---
 
-## 4. Recommended Quality Priorities — `[INFERRED]`
+## 4. Remaining Quality Priorities — `[INFERRED]`
 
-1. Update failing PHPUnit fixtures/signatures (`NativeBotProtectionService::generateFormToken`, `warehouse_id` remnants, `shipping_name`/`company_name` factories) and prune the 2 stale warehouse DB permission rows (`inventory.view_warehouse`, `inventory.transfer`).
-2. Fix the `7` ESLint errors in `src/app/` & `tests/quantity-stepper-boundary.test.ts`, remove `ignoreBuildErrors: true` from `next.config.ts`, and resolve GitHub Actions billing so `verify-ci.yml` + `deploy-production.yml` run cleanly on PRs and pushes.
-3. *(Completed in cleanup)* Plain screenshot/QA output paths in legacy scripts/tests (`57` + `3`) were redirected to `tests/artifacts/`.
+1. Obtain owner decision on legacy `npm run test:storefront` static-regex assertions vs the active `21` CI TSX suites + Chrome E2E suite (plus `SEC-08` `EnsureEmailIsVerified` on `POST /orders`).
+2. Monitor first push run on GitHub Actions (`verify-ci.yml`) to confirm the remote Ubuntu runner passes `eslint`, `js-yaml` + OpenAPI parity (`386/386`), `npm`/`composer` audits (`0`), full PG 16 PHPUnit, and `e2e-browser-suite`.
+3. *(Completed in remediation)* Resolved all `2,135`-case PG 16 PHPUnit failures (`0` failures / `0` errors / `1` path-skip), fixed ESLint errors (`0`), removed `ignoreBuildErrors: true`, updated CI workflows, and kept `docs/` strictly flat with artifacts under `tests/artifacts/`.
 
 ---
 
 ## Unverified items and open questions
 
-1. **[UNVERIFIED: Full execution of remaining `~329` root `tests/*.test.ts` and `npm run build` at commit `d086636`]:** Only TypeScript, ESLint, `npm/composer audit`, OpenAPI verification, `8` targeted JS/TS suites (`7` pass + `1` fail), and the full `2,034`-test PHPUnit suite were run during this audit; `npm run build` and live Puppeteer browser E2E (`test:e2e:admin-preview`) were not executed locally.
-2. **[UNVERIFIED: Cause of historical `1` skipped PHPUnit test]:** Aggregate PHPUnit summary reported `1` skipped case among `2,034` tests without printing individual test skip reason in truncated run logs.
+1. **[PENDING_CI_RUN & LEGACY_STATIC_SUITE]:** Full PG 16 PHPUnit (`2,135` tests: `2,134` passed, `1` audited path-skip), Chrome E2E (`42/42`), `80/80` Node deploy/gate tests, `21/21` CI TSX suites, `npm run build`, `tsc`, and `eslint` are verified locally on `remediation/full-platform-hardening-20261204`. Remote GitHub Actions runner execution and VPS deployment await push + operator authorization, and legacy `npm run test:storefront` retains `21` outdated static-string regex checks from historical PDP/UI refactors.
+2. **[RESOLVED — Cause of single skipped PHPUnit test]:** Audited `ProductImageStorageAndPipelineTest::test_frontend_image_upload_component_source_is_correct`; it skips solely because `base_path('../../src/components/admin/products/form/ProductImagesSection.tsx')` points outside `backend/` (confirmed directly at `ProductImagesSection.tsx:91-98` enforcing `20 MB` and `image/*`).

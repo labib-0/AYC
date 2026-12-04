@@ -96,10 +96,21 @@ jobs:
           node --check scripts/verify-deployment-release-gate.mjs
           echo "✔ verify-deployment-release-gate.mjs syntax verified."
 
+          echo "▶ Validating ops & backup shell scripts..."
+          bash -n scripts/ops/ufw-cloudflare-hardening.sh
+          for bscript in scripts/backup/*.sh; do bash -n "$bscript"; done
+          echo "✔ Ops & backup scripts syntax verified."
+
       - name: Install Frontend Dependencies
         run: |
           echo "▶ Installing frontend dependencies using package-lock.json..."
           npm ci --no-audit --no-fund
+
+      - name: Audit Production Frontend Dependencies
+        run: |
+          echo "▶ Auditing production npm dependencies for high/critical vulnerabilities..."
+          npm audit --omit=dev --audit-level=high
+          echo "✔ Zero high or critical vulnerabilities in production npm dependencies."
 
       - name: TypeScript Typecheck Validation
         run: |
@@ -167,6 +178,26 @@ jobs:
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
           node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs
+
+      - name: Financial Precision & Wholesale Arithmetic Tests
+        run: |
+          echo "▶ Running financial precision and rounding tests..."
+          npx tsx tests/financial-precision-and-rounding.test.ts
+
+      - name: Inventory Concurrency & Payment Safety Simulation Tests
+        run: |
+          echo "▶ Running inventory concurrency and payment safety tests..."
+          npx tsx tests/inventory-concurrency-and-payment-safety.test.ts
+
+      - name: Offer Sheet Refined Spacing & Full Stock Tests
+        run: |
+          echo "▶ Running offer sheet refined spacing and full stock tests..."
+          npx tsx tests/offer-sheet-refined-spacing-and-full-stock.test.ts
+
+      - name: Proforma Invoice 7-Day Validity & Rejection Tests
+        run: |
+          echo "▶ Running proforma invoice 7-day validity and rejection tests..."
+          npx tsx tests/proforma-invoice-7-day-validity-and-rejection.test.ts
 
       - name: Admin Storefront Preview Access Security & Integration Tests
         run: |
@@ -248,6 +279,12 @@ jobs:
           composer validate --strict
           echo "✔ Backend composer.json is strictly valid."
 
+      - name: Setup Node.js Runtime (OpenAPI Verification)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
       - name: Run PHP Syntax Checks
         run: |
           echo "▶ Running php -l syntax checks on application PHP files..."
@@ -293,6 +330,17 @@ jobs:
           echo "▶ Installing backend Composer dependencies (including require-dev)..."
           composer install --prefer-dist --no-interaction --no-progress
           echo "✔ Composer dependencies installed."
+
+      - name: Audit Backend Composer Dependencies
+        working-directory: backend
+        run: |
+          echo "▶ Auditing Composer lockfile for known security advisories..."
+          composer audit --locked --no-interaction
+          echo "✔ Zero known Composer security advisories."
+
+      - name: Install Frontend Contract Validator Dependencies
+        run: |
+          npm ci --no-audit --no-fund
 
       - name: Configure Isolated Laravel Testing Environment
         working-directory: backend
@@ -347,7 +395,7 @@ jobs:
         run: |
           echo "▶ Running Laravel migrations against ayaan_migration_verify..."
           php artisan migrate:fresh --force --no-interaction
-          echo "✔ All 110 migrations migrated successfully."
+          echo "✔ All Laravel migrations migrated successfully."
 
       - name: Reconcile PostgreSQL 16 Catalogs and Schema Parity
         env:
@@ -705,6 +753,34 @@ jobs:
         run: |
           echo "▶ Running MarketingRbacAndSeoTest, ProductRestorationAndConflictTest, HotSaleAndDateSortingTest, and CatalogUniquenessAndRollbackTest in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Admin/MarketingRbacAndSeoTest.php tests/Feature/Catalog/ProductRestorationAndConflictTest.php tests/Feature/Catalog/HotSaleAndDateSortingTest.php tests/Feature/Catalog/CatalogUniquenessAndRollbackTest.php
+
+      - name: Run Inventory Concurrency & Wholesale Financial Precision Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running InventoryConcurrencyPostgresIntegrationTest, InventoryTwoConnectionPostgresConcurrencyTest, and WholesaleFinancialPrecisionArithmeticTest in isolated PostgreSQL environment..."
+          ./vendor/bin/phpunit tests/Feature/Order/InventoryConcurrencyPostgresIntegrationTest.php tests/Feature/Order/InventoryTwoConnectionPostgresConcurrencyTest.php tests/Unit/Order/WholesaleFinancialPrecisionArithmeticTest.php
+
+      - name: Run Full Backend PHPUnit Suite (PostgreSQL 16)
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          echo "▶ Running complete backend PHPUnit suite against PostgreSQL 16..."
+          ./vendor/bin/phpunit
 
   # ── Job 3: Full-Stack E2E Browser Verification Suite (Puppeteer & Real Daemons) ──
   e2e-browser-suite:

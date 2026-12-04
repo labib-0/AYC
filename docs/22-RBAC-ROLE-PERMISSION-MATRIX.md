@@ -1,4 +1,4 @@
-> **Document:** `22-RBAC-ROLE-PERMISSION-MATRIX.md` | **Audience:** Both | **Scope:** `Authoritative 158-permission x 17-role matrix (Super Admin, Unassigned + 15 seeded roles from Permission::catalog() and RbacPermissionCatalogSeeder), transitive dependencies & legacy DB/matrix drift` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+> **Document:** `22-RBAC-ROLE-PERMISSION-MATRIX.md` | **Audience:** Both | **Scope:** `Authoritative 158-permission x 17-role matrix (Super Admin, Unassigned + 15 seeded roles from Permission::catalog() and RbacPermissionCatalogSeeder), transitive dependencies & legacy DB/matrix drift` | **Verified against:** Local (`development@fc20df26` / `main@0478e6e2`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-04`
 
 # 22 — RBAC Role-Permission Matrix (`158` Permissions × `17` Roles)
 

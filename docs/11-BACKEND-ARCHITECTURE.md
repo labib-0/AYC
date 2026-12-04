@@ -1,8 +1,8 @@
-> **Document:** `11-BACKEND-ARCHITECTURE.md` | **Audience:** Both | **Scope:** `Laravel 13.34 modules, controllers, services, models, middleware chain, queues, scheduler, logging, and error handling` | **Verified against:** Local (`main@d086636`) · GitHub (`ayaanclproject26-max/ayaan` `main@d086636`) · VPS (`ayaan-vps`, deployed `870f6a3`) | **Last reconstructed:** `2026-11-25`
+> **Document:** `11-BACKEND-ARCHITECTURE.md` | **Audience:** Both | **Scope:** `Laravel 13.45 modules, controllers, services, models, middleware chain, queues, scheduler, logging, and error handling` | **Verified against:** Local (`remediation/full-platform-hardening-20261204`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-05`
 
 # 11 — Backend Architecture
 
-The backend is a monolithic **Laravel `v13.34.0`** REST API and async job/CLI application residing in [backend/](../backend) running on **PHP `8.4.26` NTS** (`php8.4-fpm.sock` in production, `127.0.0.1:8000` in development). It uses direct Controller -> Service -> Eloquent Model layering without an intermediate Repository abstraction (`[CONFIRMED]`).
+The backend is a monolithic **Laravel `v13.45.0`** REST API and async job/CLI application residing in [backend/](../backend) running on **PHP `8.4.26` NTS** (`php8.4-fpm.sock` in production, `127.0.0.1:8000` in development). It uses direct Controller -> Service -> Eloquent Model layering without an intermediate Repository abstraction (`[CONFIRMED]`).
 
 ---
 
@@ -16,7 +16,7 @@ Every backend request enters [backend/public/index.php](../backend/public/index.
    - CSRF verification exemptions: `except: ['api/*', 'efg27/api/*']` (SPA/token clients use Sanctum Bearer tokens or Nginx-rewritten `/efg27/api/*`; only `/sanctum/csrf-cookie` and web OAuth routes use session cookies).
    - Unauthenticated redirect suppression: `redirectGuestsTo()` returns `null` (triggering JSON `401`) for `api/*`, `efg27/api/*`, or JSON-expecting requests.
 2. **Route Group Wrapping (`backend/routes/api.php`)**:
-   - Outer `/api/v1` group wraps nearly all endpoints with `throttle:api` (`300 req/min`, bypassed when `X-Internal-Secret` matches `INTERNAL_API_SECRET` from loopback/VPS origin IPs). *Exception:* Google OAuth routes use `['web']` and `->withoutMiddleware('throttle:api')` with dedicated `throttle:google-oauth`. Unversioned root aliases (`/api/health`, `/api/homepage`, `/api/geolocation/detect`, `/api/location/detect`, `/api/admin/analytics/sales-profit`) omit `throttle:api`.
+   - Outer `/api/v1` group wraps nearly all endpoints with `throttle:api` (`300 req/min`, bypassed when `X-Internal-Secret` matches `INTERNAL_API_SECRET` from loopback/VPS origin IPs). *Exception:* Google OAuth routes use `['web']` and `->withoutMiddleware('throttle:api')` with dedicated `throttle:google-oauth`. Unversioned public aliases (`/api/health`, `/api/homepage`, `/api/geolocation/detect`, `/api/location/detect`) omit `throttle:api`; `/api/admin/analytics/sales-profit` now enforces `throttle:api`, `password.change.enforced`, and `impersonation`.
    - Storefront endpoints apply `storefront.country.access` (`EnforceStorefrontCountryAccess`), checking Bangladesh GeoIP blocking unless bypassed by active admins or valid `ayc_admin_preview` grant.
    - Authenticated customer endpoints stack `['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access']`.
    - Admin `/api/v1/admin/*` endpoints stack `['auth:sanctum', 'role:admin', 'password.change.enforced', 'impersonation']`, followed per-route by `permission:<slug>` or `super_admin`.
@@ -38,12 +38,13 @@ Every backend request enters [backend/public/index.php](../backend/public/index.
 
 ## 2. Controllers, FormRequests, Resources & Policies
 
-### 2.1 Controllers (`53` Classes in [backend/app/Http/Controllers/](../backend/app/Http/Controllers))
+### 2.1 Controllers (`52` Files in [backend/app/Http/Controllers/](../backend/app/Http/Controllers))
 
-- **Base & Health (`2` + root `Controller.php`)**: `Controller`, `ApiController` (standard response helpers), `HealthCheckController` (`/api/health` readiness & Redis probe).
+- **Base (`1` root + `1` under `Api/`):** `Controller`, `ApiController` (standard response helpers; legacy duplicate `HealthCheckController` retired in favor of `V1\HealthController`).
 - **V1 Public & Customer (`27` in `Api/V1/`)**: `AddressController`, `AuthController`, `BrandController`, `CartController`, `CategoryController`, `CouponController`, `EmailVerificationController`, `GeolocationController`, `GoogleAuthController`, `HealthController` (`/api/v1/health` + worker PID heartbeat diagnostics when internal/authorized), `HomepageController`, `NotificationController`, `OrderController`, `PaymentWebhookController`, `ProductController`, `PublicCmsPageController`, `PublicFormSubmissionController`, `PublicSettingsController`, `QuotationController`, `RfqAttachmentController`, `RfqController`, `SearchController`, `SecurityController`, `ShippingController`, `UploadController`, `UserController`, `WishlistController`.
 - **V1 Admin Controllers (`22` under `Api/V1/Admin/`)**: `ActivityController`, `AdminCmsPageController`, `AdminDocumentSettingsController`, `AdminFormSubmissionController`, `AdminImpersonationController`, `AdminPasswordManagementController`, `AdminSettingsController`, `AdminStorefrontPreviewGrantController`, `AdminUserController`, `AnalyticsController`, `CouponAdminBindingController`, `CouponController`, `CouponSalesReportController`, `CustomerController`, `DashboardController`, `HomepageManagementController`, `InventoryController`, `MarketingController`, `OrderController`, `PosController`, `RbacController`, `SupplierController`. *(Note: `RfqController`, `QuotationController`, `ProductController`, `BrandController`, `CategoryController`, and `UploadController` under `V1/` also serve admin routes under the `/api/v1/admin/*` and `/api/v1/*` `role:admin` groups.)*
 - **V1 Internal Controller (`1`)**: `Internal\InternalStorefrontAccessController` (`GET /api/v1/internal/storefront/access-check`, strictly verified via `X-Internal-Secret` against `INTERNAL_API_SECRET`).
+- **Shared Support Helpers (`backend/app/Support/`)**: `ReleaseIdentity` (build/SHA identity constants stamped by `deploy-production.sh`) and `MediaUrlNormalizer` (`stripRetiredAdminStoragePrefix()` rewriting retired `/ayc/storage/` paths to `/storage/`).
 
 ### 2.2 FormRequests (`14`), Resources (`17`), Policies (`7`) & Exceptions (`2`)
 
@@ -54,28 +55,28 @@ Every backend request enters [backend/public/index.php](../backend/public/index.
 
 ---
 
-## 3. Domain Services Layer (`42` Classes in [backend/app/Services/](../backend/app/Services))
+## 3. Domain Services Layer (`46` PHP Files in [backend/app/Services/](../backend/app/Services))
 
 | Domain Package | Service Classes | Core Responsibilities & Boundaries |
 | :--- | :--- | :--- |
 | **Order & Pricing** | `Order\OrderCalculationService`, `Order\AdminPosSaleService`, `Tax\TaxCalculationService` | Wholesale/POS pricing calculations, tax base (`NMV`), quantity validation policy (`storefront_wholesale` vs `admin_pos_custom`), POS transaction creation |
 | **Documents & Email** | `Documents\{CommercialInvoice,CommercialPdfArtifact,DocumentHelper,DocumentPdf,Invoice,OfferSheet,PdfMerger,ProductOfferSheet,ProformaInvoice}Service`, `Mail\OrderEmailService` | Dompdf PDF compilation, GD image pre-scaling (`pdf_cache/`), SHA-256 disk caching, pure-PHP PDF merging, idempotent transactional order email outbox (`order_email_dispatches`) |
-| **RBAC & Auth** | `Rbac\AdminAuthorizationService`, `Auth\{AdminImpersonation,AdminPasswordManagement,EmailVerification}Service` | Permission + dependency graph resolution (`1800s` Redis cache), impersonation state (`7200s`), Super Admin/customer password resets, signed email verification tokens |
-| **Catalog & Merchandising** | `Catalog\{AdminProductMetrics,HomepageOrdering,ProductCatalogOrdering}Service` | Catalog pin/unpinned insertion (`pinned_count + 1`), normalized `sort_order`, homepage sequences, KPI aggregations |
+| **RBAC & Auth** | `Rbac\AdminAuthorizationService`, `Auth\{AdminImpersonation,AdminPasswordManagement,CustomerAccountReset,EmailVerification}Service` | Permission + dependency graph resolution (`1800s` Redis cache), impersonation state (`7200s`), Super Admin/customer password resets, controlled customer account reset, signed email verification tokens |
+| **Catalog & Merchandising** | `Catalog\{AdminProductMetrics,HomepageOrdering,ProductCatalogOrdering,ProductPackagingValidation}Service` | Catalog pin/unpinned insertion (`pinned_count + 1`), normalized `sort_order`, homepage sequences, KPI aggregations, carton/dimension/`net_weight <= gross_weight` validation |
 | **Caching** | `Cache\{CatalogCache,CouponSalesCache}Service` | Monotonic version-key invalidation (`catalog:products:featured:version`, `coupon_sales:global_version`) without Redis tags |
 | **Coupons & Analytics** | `Coupon\{CouponAdminBinding,CouponManagerCommission,CouponSalesReport}Service`, `Analytics\SalesProfitAnalyticsService` | 1:1 admin coupon ownership, flat/`per_piece`/percentage commissions with cent-residual assignment, `Asia/Dhaka` sales/profit reporting |
 | **Media & Uploads** | `Media\{ProductImagePipeline,SvgSanitizer}Service`, `ReceiptImageService` | WebP stepped quality compression (`500 KB` target for products), payment proof validation/WebP conversion, DOMDocument SVG sanitization |
 | **Security & SEO** | `Security\{AdminStorefrontPreviewGrant,GeoIpDatabaseManager,NativeBotProtection,StorefrontCountryAccess}Service`, `Seo\GoogleVerificationService` | Preview cookie grants, MaxMind DB verification/swapping, HMAC form tokens & replay nonces, Bangladesh GeoIP gate, GSC meta tag extraction |
-| **Shipping** | `Shipping\{AkijSeaShipping,AramexShipping,PackageCalculator,ShippingManager}Service`, `Contracts\ShippingProviderInterface` | Aramex live JSON v2 API, Akij tariff calculator, carton CBM calculator |
+| **Shipping** | `Shipping\{ProductShippingPricing,AkijSeaShipping,AramexShipping,PackageCalculator,ShippingManager,WeightBasedShipping}Service`, `Contracts\ShippingProviderInterface` | Per-piece USD rate resolution (`door_to_door`, positive `sea_cargo`, `fob`), Aramex live JSON v2 API, Akij tariff calculator, carton CBM calculator, legacy weight fallback |
 | **Audit, Settings & RFQ** | `Audit\ActivityLogger`, `Settings\WhatsAppNormalizationService`, `Notification\RfqNotificationService` | Immutable activity trail (`activities` table incl. impersonation actor/target), WhatsApp normalization, deduplicated RFQ mail alerts |
 
 ---
 
-## 4. Models (`48` Classes in [backend/app/Models/](../backend/app/Models))
+## 4. Models (`49` Classes in [backend/app/Models/](../backend/app/Models))
 
 Full column/relation mappings are cataloged in [`06-DATA-AND-SCHEMA.md`](./06-DATA-AND-SCHEMA.md). Notable behavioral logic inside Eloquent models:
 - [`Order`](../backend/app/Models/Order.php): computes virtual `customer_status` (`getCustomerStatusAttribute()` precedence), executes pessimistic `lockForUpdate()` inventory deduction (`decrementInventory()`) and partial/quarantine restoration (`restoreInventory()`), and triggers `CatalogCacheService::invalidateProduct()` inside `DB::afterCommit()`.
-- [`Product`](../backend/app/Models/Product.php): implements pricing tier waterfall (`getUnitPriceForQuantity()`, `getEffectiveCustomerPrice()`, `getResolvedFullStockPrice()`), package allocation scaling (`getPackageUnits()`, `getMaxCompletePackages()`, `getPackageBreakdownForQuantity()`), and `booted()` model hooks scheduling `GenerateProductOfferSheetJob` on save (`Product::scheduleOfferSheetRegeneration()`).
+- [`Product`](../backend/app/Models/Product.php) & [`ProductShippingCountryRate`](../backend/app/Models/ProductShippingCountryRate.php): implement pricing tier waterfall (`getUnitPriceForQuantity()`, `getEffectiveCustomerPrice()`, `getResolvedFullStockPrice()`), package allocation scaling (`getPackageUnits()`, `getMaxCompletePackages()`, `getPackageBreakdownForQuantity()`), per-country independent Door-to-Door / Sea Cargo / FOB overrides (`NUMERIC(18,8)`), and `booted()` hooks scheduling `GenerateProductOfferSheetJob` on save (`Product::scheduleOfferSheetRegeneration()`). `Brand`, `ProductImage`, and `HomepageBanner` strip retired `/ayc/storage/` URL prefixes via `MediaUrlNormalizer`.
 - [`CmsPage`](../backend/app/Models/CmsPage.php): normalizes all 8 canonical CMS sections (`normalizeSection()`), enforces 26 `RESERVED_SLUGS`, and promotes `draft_sections -> sections` in `publishDraft()`.
 - [`Warehouse`](../backend/app/Models/Warehouse.php): **`@deprecated` no-op Eloquent shim** remaining after `2026_11_24_160000` dropped the `warehouses` table; returns static `'Main Inventory Pool'` stub (`id=1`) for backward compatibility with older tests/scripts.
 
@@ -98,7 +99,7 @@ Full column/relation mappings are cataloged in [`06-DATA-AND-SCHEMA.md`](./06-DA
 - **Queued Standalone Mailables (`5`)**: `AdminInitiatedPasswordResetMail`, `AdminOnboardingMail`, `CustomerPasswordResetMail`, `UserPasswordChangedMail`, *(plus 4 synchronous order mailables sent inside the `Send*EmailJob` classes: `CustomerOrderConfirmationMail`, `CustomerOrderConfirmedMail`, `CustomerPaymentProofReceivedMail`, `CustomerPaymentProofRejectedMail` — totaling 8 Mailable files)*.
 - **Notifications (`10`)**: `AdminRfqReceivedNotification`, `CustomerVerifyEmailNotification`, `OrderCreatedNotification`, `QuotationCreatedNotification`, `QuotationStatusNotification`, `RfqApprovedNotification`, `RfqCreatedNotification`, `RfqMessageNotification`, `RfqRejectedNotification` (`ShouldQueue`), and `OrderLifecycleNotification` (**synchronous** DB/channel notification).
 
-### 5.3 Console Commands (`23`) & Scheduled Tasks (`5`)
+### 5.3 Console Commands (`26`) & Scheduled Tasks (`5`)
 
 **Active Cron Schedules (`backend/routes/console.php`, all `->withoutOverlapping()` `[CONFIRMED]`):**
 1. `* * * * *` -> `pages:sync-scheduled` (`SyncScheduledCmsPagesCommand`: auto-publishes/unpublishes scheduled `cms_pages`)
@@ -107,7 +108,7 @@ Full column/relation mappings are cataloged in [`06-DATA-AND-SCHEMA.md`](./06-DA
 4. `dailyAt('02:00')` -> `temp-files:cleanup` (`CleanupTemporaryFilesCommand`: prunes temporary artifacts)
 5. `weeklyOn(3, '03:00')` -> `geoip:update` (`GeoIpUpdateCommand`: downloads MaxMind GeoLite2 DB if licensed, validates 8.8.8.8/BD lookups, swaps atomically, bumps cache salt)
 
-**Additional Artisan Commands (`18` on-demand CLI tools):** `app:create-admin`, `app:reset-empty-state`, `ayaan:cleanup-category-images`, `ayaan:pregenerate-offer-sheets`, `ayaan:restore-category-images`, `ayc:complete-order-cleanup`, `ayc:reset-test-business-data`, `catalog:initialize-pinned-products`, `db:production-cleanup`, `demo:clear`, `demo:seed`, `geoip:status`, `mail:test-order`, `mail:test-rfq`, `mail:test-verification`, `media:optimize`, `rbac:promote-super-admin`, `rbac:test-assign`.
+**Additional Artisan Commands (`21` on-demand CLI tools):** `app:create-admin`, `app:reset-customer-accounts`, `app:reset-empty-state`, `ayaan:cleanup-category-images`, `ayaan:cleanup-specific-demo-orders`, `ayaan:pregenerate-offer-sheets`, `ayaan:recover-genuine-order`, `ayaan:restore-category-images`, `ayc:complete-order-cleanup`, `ayc:reset-test-business-data`, `catalog:initialize-pinned-products`, `db:production-cleanup`, `demo:clear`, `demo:seed`, `geoip:status`, `mail:test-order`, `mail:test-rfq`, `mail:test-verification`, `media:optimize`, `rbac:promote-super-admin`, `rbac:test-assign`.
 
 ---
 
