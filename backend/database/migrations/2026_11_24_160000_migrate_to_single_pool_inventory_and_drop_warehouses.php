@@ -143,20 +143,12 @@ return new class extends Migration
         // ---------------------------------------------------------------------
         $obsoletePermissions = ['inventory.view_warehouse', 'inventory.transfer'];
         $permIds = DB::table('permissions')
-            ->where(function ($q) use ($obsoletePermissions) {
-                $q->whereIn('name', $obsoletePermissions)
-                    ->orWhereIn('slug', $obsoletePermissions);
-            })
+            ->whereIn('name', $obsoletePermissions)
             ->pluck('id')
             ->toArray();
 
         if (!empty($permIds)) {
-            if (Schema::hasTable('role_permissions')) {
-                DB::table('role_permissions')->whereIn('permission_id', $permIds)->delete();
-            }
-            if (Schema::hasTable('permission_role')) {
-                DB::table('permission_role')->whereIn('permission_id', $permIds)->delete();
-            }
+            DB::table('permission_role')->whereIn('permission_id', $permIds)->delete();
             DB::table('permissions')->whereIn('id', $permIds)->delete();
         }
 

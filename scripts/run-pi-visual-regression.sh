@@ -25,6 +25,7 @@ FEATURE_SHA="${3:-$(git rev-parse HEAD 2>/dev/null || echo 'unknown')}"
 RENDERED_TREE_SHA="${4:-${FEATURE_SHA}}"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "${REPO_ROOT}/scripts/pi-visual-layout-mode.sh"
 OUTPUT_DIR="/tmp/pi-visual-regression"
 BASELINE_BLADE="${OUTPUT_DIR}/pi-baseline.blade.php"
 BASELINE_MARKER_BLADE="${OUTPUT_DIR}/pi-baseline-marker.blade.php"
@@ -76,6 +77,8 @@ echo "✔ Python image comparison libraries ready."
 
 # ─── STEP 0: Run Comparator Regression Tests (12 failure cases + 1 valid) ─
 echo ""
+echo "▶ Running PI layout-version selection regression tests..."
+bash "${REPO_ROOT}/tests/test-pi-visual-layout-mode.sh"
 echo "▶ Running comparator automated regression unit tests..."
 python3 -m unittest "${REPO_ROOT}/tests/test_pi_visual_regression_comparator.py"
 echo "✔ Comparator regression tests passed (all 13 scenarios verified)."
@@ -134,7 +137,7 @@ echo "✔ Current marker template created."
 echo ""
 echo "▶ Rendering all cases (standard and marker PDFs) via Laravel Blade + Dompdf..."
 RENDER_EXTRA_ARGS=()
-if [ "${LAYOUT_UPGRADE}" -eq 1 ] || [[ "${CURR_LAYOUT_VER}" == *"v13"* ]]; then
+if pi_uses_dynamic_layout "${CURR_LAYOUT_VER}" "${LAYOUT_UPGRADE}"; then
   RENDER_EXTRA_ARGS+=("--preserve-case-financials")
 fi
 
@@ -196,7 +199,7 @@ echo ""
 echo "▶ Running pixel & multi-marker comparison across all cases..."
 COMPARE_EXIT=0
 EXTRA_COMPARE_ARGS=()
-if [ "${LAYOUT_UPGRADE}" -eq 1 ] || [[ "${CURR_LAYOUT_VER}" == *"v13"* ]]; then
+if pi_uses_dynamic_layout "${CURR_LAYOUT_VER}" "${LAYOUT_UPGRADE}"; then
   EXTRA_COMPARE_ARGS+=(
     "--canonical-card-height=262"
     "--dynamic-card-height"

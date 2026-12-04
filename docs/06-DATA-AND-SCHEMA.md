@@ -1,4 +1,4 @@
-> **Document:** `06-DATA-AND-SCHEMA.md` | **Audience:** Both | **Scope:** `All data stores, PostgreSQL 16 schema (65 total / 64 app + migrations tables, 90 FKs, 229 non-PK indexes + PKs), Redis patterns, storage layout, and 131 migrations` | **Verified against:** Local (`remediation/full-platform-hardening-20261204`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-05`
+> **Document:** `06-DATA-AND-SCHEMA.md` | **Audience:** Both | **Scope:** `All data stores, PostgreSQL 16 schema (65 total / 64 app + migrations tables, 90 FKs, 229 non-PK indexes + PKs), Redis patterns, storage layout, and 132 migration files (latest correction pending CI)` | **Verified against:** Local (`remediation/full-platform-hardening-20261204`) · GitHub (`ayaanclproject26-max/ayaan` `main@0478e6e2`) · VPS (`srv2010990`, `release_20261201_074015_0478e6e`) | **Last reconstructed:** `2026-12-05`
 
 # 06 — Data and Schema
 
@@ -23,7 +23,7 @@ This document is the authoritative data-layer specification for **AYAAN CLOTHING
 
 Direct `information_schema` / `pg_catalog` introspection on `ayaan_production` (`srv2010990`) compared against [backend/database/migrations/](../backend/database/migrations) and [`contracts/schema.sql`](../contracts/schema.sql):
 
-| Metric | Live Production DB (`srv2010990`, pre-`#131`) | Code Migrations (`131` files) | Regenerated [`contracts/schema.sql`](../contracts/schema.sql) | Legacy `docs/05_DATABASE.md` Claim | Drift Summary |
+| Metric | Live Production DB (`srv2010990`, pre-`#131`) | Code Migrations (131-file verified baseline; 132 files now) | Regenerated [`contracts/schema.sql`](../contracts/schema.sql) | Legacy `docs/05_DATABASE.md` Claim | Drift Summary |
 | :--- |---:|---:|---:|---:|---|
 | **Base Tables** | `65` (`64` app + `migrations`, `814` columns) `[CONFIRMED]` | `65` total (`64` app + `migrations`, `811` columns in fresh migrate excl. 3 dropped cols) `[CONFIRMED]` | **`64` app tables (`0` drift vs `migrate:fresh`)** `[CONFIRMED]` | `61` claimed (`62` listed) | Reconciled cleanly via regenerated `contracts/schema.sql` (`--static-only` & PG16 dual-DB check `0` drift) |
 | **Foreign Keys** | `90` `[CONFIRMED]` | `90` `[CONFIRMED]` | **`90` (`0` drift)** | `72` | 100% FK parity verified between `contracts/schema.sql` and `migrate:fresh` |
@@ -462,7 +462,7 @@ All timestamps unless noted are `timestamp(0) without time zone` in `UTC`. `bigi
 
 ## 6. Migrations & Seed Tooling
 
-- **Migration Count**: **130** PHP migrations (`0001_01_01_000000` through `2026_11_28_000002`) — `130/130` applied on `ayaan_production` (`[CONFIRMED]`). Domain distribution: Catalog/Shipping/Inventory/Pricing (`57`), Orders/Cart/Payments/POS (`23`), Auth/Users/RBAC/Addresses (`18`), Core Infra/Settings/Audit (`11`), Coupons/Commissions/Promotions (`7`), RFQ/Quotations (`7`), CMS/Homepage/SEO/GeoBlock (`7`).
+- **Migration Count**: The production snapshot had **130** PHP migrations (`0001_01_01_000000` through `2026_11_28_000002`) — `130/130` applied on `ayaan_production` (`[CONFIRMED]`). Development now contains 132 migration files; the new index migration and forward-only RBAC cleanup require release verification before production application. Domain distribution: Catalog/Shipping/Inventory/Pricing (`57`), Orders/Cart/Payments/POS (`23`), Auth/Users/RBAC/Addresses (`18`), Core Infra/Settings/Audit (`11`), Coupons/Commissions/Promotions (`7`), RFQ/Quotations (`7`), CMS/Homepage/SEO/GeoBlock (`7`).
 - **Production Migration Apply Protocol**: Never run `php artisan migrate` inside `/var/www/ayaan/current/` against pending schema changes before symlink cutover, and **never** execute `migrate:rollback` during a code rollback (`deploy-production.sh` checks pending migrations in the candidate release directory and requires explicit `--run-migrations` before `current` swap `[CONFIRMED]`).
 - **Seeder Tooling (`16` PHP classes under `backend/database/seeders/`)**:
   - Production-safe idempotent catalog: `RbacPermissionCatalogSeeder` (`Permission::catalog()` `158` permissions + `15` default roles + auto super-admin fallback).
@@ -480,5 +480,9 @@ See [`24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md`](./24-OFFSITE-BACKUP-AND-DISAS
 
 ## Unverified items and open questions
 
-1. **[UNVERIFIED: Local vs VPS migration cleanup for `inventory.view_warehouse` & `inventory.transfer`]:** Production `permissions` holds `160` rows (`158` canonical + `2` unpruned warehouse rows) due to the column/table-name typo in `2026_11_24_160000_migrate_to_single_pool_inventory_and_drop_warehouses.php`. Whether any active `role_permissions` rows in `ayaan_production` remain linked to those two legacy permission IDs was not queried at row-join level.
+1. **[PENDING CI AND PRODUCTION UPGRADE VERIFICATION: forward-only cleanup for `inventory.view_warehouse` & `inventory.transfer`]:** Production `permissions` holds `160` rows (`158` canonical + `2` unpruned warehouse rows) due to the column/table-name typo in `2026_11_24_160000_migrate_to_single_pool_inventory_and_drop_warehouses.php`. Whether any active `role_permissions` rows in `ayaan_production` remain linked to those two legacy permission IDs was not queried at row-join level.
 2. **[UNVERIFIED: Purpose of `failed_jobs` rows (`178`) retention policy]:** Live `ayaan_production.failed_jobs` retains historical Oct/Nov failures (`137` legacy 2MB offer sheet failures, `19` `$piNumber` errors, `11` SMTP/mail failures, `8` missing `User` model errors); whether any automated `queue:prune-failed` cleanup runs was not found in `backend/routes/console.php` or crontab.
+
+
+### Independent migration correction (2026-12-05)
+The deployed November 24 migration has been restored byte-for-byte to the version on `main@0478e6e2`. The new data-only migration `2026_12_05_000001_remove_retired_warehouse_permissions.php` removes the two exact retired slugs, deletes their restricted role grants, relies on declared cascading foreign keys for direct grants/dependencies, and invalidates only RBAC caches. It intentionally does not recreate retired grants on rollback. The schema DDL is unchanged; the forward upgrade, fresh migration, and regression test still require PostgreSQL/CI verification. The historical counts and earlier test results above are point-in-time evidence, not results for this new candidate.

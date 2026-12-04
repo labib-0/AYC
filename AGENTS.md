@@ -36,6 +36,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
    - The authoritative production remote is **`ayaanclproject26-max/ayaan`**.
    - Primary deployment branch is **`main`**. In GitHub Actions, pushes to `main` run frontend and backend validation; deployment to the production VPS is triggered only when the repository variable `ENABLE_PRODUCTION_DEPLOYMENT=true` and both validation jobs pass.
    - Pushes to **`development`** and pull requests strictly run validation only and never deploy to production.
+   - Only `main` and `development` are permanent branches. Agents should commit coherent, reviewed batches directly to `development` using a non-force fast-forward update after rechecking the remote head. Do not create extra branches unless strictly necessary; remove any agent-created temporary branch once its work is safely integrated. Never force-push either permanent branch. Production promotion remains explicitly authorized.
    - Manual production deployments via `workflow_dispatch` require explicit authorization (`enable_deployment: true`) targeting branch `main`.
    - **Deployment Environment Model (Hostinger VPS + GitHub Actions CI)**:
      - *GitHub Actions Validation*: Automated CI running linters, tests, and builds in isolated Ubuntu runners on `development` and `main`.

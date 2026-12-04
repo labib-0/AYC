@@ -783,13 +783,11 @@ class ProductImageStorageAndPipelineTest extends TestCase
      */
     public function test_frontend_image_upload_component_source_is_correct(): void
     {
-        $frontendPath = base_path('../../src/components/admin/products/form/ProductImagesSection.tsx');
+        $frontendPath = dirname(base_path()) . '/src/components/admin/products/form/ProductImagesSection.tsx';
 
-        if (!file_exists($frontendPath)) {
-            $this->markTestSkipped('Frontend component not accessible from backend test suite.');
-        }
-
+        $this->assertFileExists($frontendPath, 'The full-stack checkout must contain the frontend upload component.');
         $content = file_get_contents($frontendPath);
+        $this->assertIsString($content);
 
         // 20 MB limit
         $this->assertStringContainsString('20 * 1024 * 1024', $content,

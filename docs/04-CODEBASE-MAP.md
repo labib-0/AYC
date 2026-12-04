@@ -54,7 +54,7 @@ This document maps the directory structure, runtime boot sequences, module owner
 │   │   └── providers.php                         # Service provider registration
 │   ├── config/                                   # 17 Laravel configuration files
 │   ├── database/
-│   │   ├── migrations/                           # 131 PostgreSQL/SQLite migrations (0001_01..2026_12_04_000001)
+│   │   ├── migrations/                           # 132 PostgreSQL/SQLite migrations (0001_01..2026_12_05_000001)
 │   │   ├── seeders/                              # 16 PHP seeders + data/rbac-feature-inventory.json
 │   │   ├── factories/                            # Model factories for testing
 │   │   ├── maxmind/GeoLite2-Country.mmdb         # 8.0 MB local GeoIP country database
