@@ -14,6 +14,8 @@ class AdminOnboardingMail extends Mailable implements ShouldQueue
 {
     use Queueable, SerializesModels;
 
+    public bool $deleteWhenMissingModels = true;
+
     /**
      * Create a new message instance.
      *

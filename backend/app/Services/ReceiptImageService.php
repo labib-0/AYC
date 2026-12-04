@@ -4,6 +4,7 @@ namespace App\Services;
 
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Intervention\Image\Drivers\Gd\Driver;
@@ -56,12 +57,13 @@ class ReceiptImageService
      *
      * @param  UploadedFile  $file
      * @param  string  $orderNumber
+     * @param  int|string|null  $orderKey
      * @return array{path: string, url: string, filename: string, mime_type: string, size: int, original_name: string, original_path: string, original_url: string, original_mime_type: string}
      *
      * @throws ValidationException
      * @throws \RuntimeException
      */
-    public function convertAndStore(UploadedFile $file, string $orderNumber): array
+    public function convertAndStore(UploadedFile $file, string $orderNumber, int|string|null $orderKey = null): array
     {
         // 1. Enforce strict 10MB source limit
         $size = $file->getSize();
@@ -79,31 +81,43 @@ class ReceiptImageService
             ]);
         }
 
-        // 2.5 Support PDF receipts directly without image re-encoding
-        if ($realMime === 'application/pdf' || strtolower($file->getClientOriginalExtension()) === 'pdf') {
+        // 2.5 Support verified PDF receipts directly without image re-encoding
+        if ($realMime === 'application/pdf') {
+            $rawRealPath = $file->getRealPath();
+            $rawDiskBytes = $rawRealPath ? (@filesize($rawRealPath) ?: 0) : 0;
+            if ($rawDiskBytes > 0) {
+                $pdfHeader = (string) @file_get_contents($rawRealPath, false, null, 0, 1024);
+                if (!str_contains($pdfHeader, '%PDF-')) {
+                    throw ValidationException::withMessages([
+                        'receipt' => ['The uploaded PDF receipt failed signature verification. Please upload a valid PDF or image receipt.'],
+                    ]);
+                }
+            }
+
             $cleanOrder = Str::slug($orderNumber, '_') ?: 'order';
             $uniqueToken = bin2hex(random_bytes(6));
             $timestamp = time();
             $filename = "receipt_{$cleanOrder}_{$uniqueToken}_{$timestamp}.pdf";
             $storagePath = "receipts/{$filename}";
 
-            Storage::disk('public')->putFileAs('receipts', $file, $filename);
-            if (!Storage::disk('public')->exists($storagePath)) {
+            Storage::disk('local')->putFileAs('receipts', $file, $filename);
+            if (!Storage::disk('local')->exists($storagePath)) {
                 throw new \RuntimeException('Failed to store PDF receipt to storage disk.');
             }
 
-            $storedSize = Storage::disk('public')->size($storagePath);
+            $storedSize = Storage::disk('local')->size($storagePath);
             $origName = $file->getClientOriginalName() ?: "receipt_{$cleanOrder}.pdf";
+            $signedUrl = $this->makeSignedReceiptUrl($orderKey, $orderNumber, $storagePath);
 
             return [
                 'path' => $storagePath,
-                'url' => asset('storage/' . $storagePath),
+                'url' => $signedUrl,
                 'filename' => $filename,
                 'mime_type' => 'application/pdf',
                 'size' => $storedSize,
                 'original_name' => $origName,
                 'original_path' => $storagePath,
-                'original_url' => asset('storage/' . $storagePath),
+                'original_url' => $signedUrl,
                 'original_mime_type' => 'application/pdf',
             ];
         }
@@ -168,24 +182,35 @@ class ReceiptImageService
         $filename = "receipt_{$cleanOrder}_{$uniqueToken}_{$timestamp}.webp";
         $storagePath = "order-receipts/{$filename}";
 
-        // 10. Store converted WebP to public storage disk
-        $stored = Storage::disk('public')->put($storagePath, (string) $encoded);
-        if (!$stored || !Storage::disk('public')->exists($storagePath)) {
+        // 10. Store converted WebP to private local storage disk
+        $stored = Storage::disk('local')->put($storagePath, (string) $encoded);
+        if (!$stored || !Storage::disk('local')->exists($storagePath)) {
             throw new \RuntimeException('Failed to store converted WebP receipt to storage disk.');
         }
 
-        $storedSize = Storage::disk('public')->size($storagePath);
+        $storedSize = Storage::disk('local')->size($storagePath);
         if ($storedSize === 0) {
-            Storage::disk('public')->delete($storagePath);
+            Storage::disk('local')->delete($storagePath);
             throw new \RuntimeException('Stored WebP receipt has zero bytes.');
         }
 
-        // 11. Preserve original uploaded payment evidence securely in originals folder
-        $origExt = strtolower($file->getClientOriginalExtension()) ?: 'img';
+        // 11. Preserve original uploaded payment evidence securely in private originals folder
+        $origExt = match ($realMime) {
+            'image/jpeg', 'image/jpg' => 'jpg',
+            'image/png' => 'png',
+            'image/webp' => 'webp',
+            'image/gif' => 'gif',
+            'image/bmp', 'image/x-ms-bmp' => 'bmp',
+            'image/avif' => 'avif',
+            'image/heic' => 'heic',
+            'image/heif' => 'heif',
+            'image/tiff' => 'tiff',
+            default => 'bin',
+        };
         $origFilename = "orig_{$cleanOrder}_{$uniqueToken}_{$timestamp}.{$origExt}";
         $origStoragePath = "order-receipts/originals/{$origFilename}";
         try {
-            Storage::disk('public')->putFileAs('order-receipts/originals', $file, $origFilename);
+            Storage::disk('local')->putFileAs('order-receipts/originals', $file, $origFilename);
         } catch (\Throwable $e) {
             // Non-fatal: if originals folder write fails, WebP derivative is still safely stored
             $origStoragePath = $storagePath;
@@ -196,14 +221,31 @@ class ReceiptImageService
 
         return [
             'path' => $storagePath,
-            'url' => asset('storage/' . $storagePath),
+            'url' => $this->makeSignedReceiptUrl($orderKey, $orderNumber, $storagePath),
             'filename' => $filename,
             'mime_type' => 'image/webp',
             'size' => $storedSize,
             'original_name' => "{$cleanOrigName}.webp",
             'original_path' => $origStoragePath,
-            'original_url' => asset('storage/' . $origStoragePath),
+            'original_url' => $this->makeSignedReceiptUrl($orderKey, $orderNumber, $origStoragePath),
             'original_mime_type' => $realMime,
         ];
+    }
+
+    /**
+     * Build a temporary signed delivery URL for a private receipt asset.
+     */
+    private function makeSignedReceiptUrl(int|string|null $orderKey, string $orderNumber, string $storagePath): string
+    {
+        $routeOrderKey = ($orderKey !== null && $orderKey !== '') ? (string) $orderKey : $orderNumber;
+
+        return URL::temporarySignedRoute(
+            'orders.payment-proof.signed',
+            now()->addHours(24),
+            [
+                'id' => $routeOrderKey,
+                'path' => $storagePath,
+            ]
+        );
     }
 }

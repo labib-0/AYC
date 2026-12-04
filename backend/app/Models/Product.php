@@ -864,13 +864,13 @@ class Product extends Model
         if ($hasBulkTier) {
             $bulkMinimum = (int) $this->bulk_threshold;
 
-            // When Available Inventory <= Minimum Bulk Order Quantity:
-            // Always falls back to normal MOQ / standard applicable price.
-            if ($availableStock <= $bulkMinimum) {
+            // When Available Inventory < Minimum Bulk Order Quantity:
+            // Falls back to normal MOQ / standard applicable price.
+            if ($availableStock < $bulkMinimum) {
                 return $normalMoqPrice;
             }
 
-            // When Available Inventory > Minimum Bulk Order Quantity:
+            // When Available Inventory >= Minimum Bulk Order Quantity:
             // Applicable normal price for this volume (bulk price if configured, else normal MOQ price)
             $applicableNormalPrice = ($this->bulk_price !== null && $availableStock >= $this->bulk_threshold)
                 ? (float) $this->bulk_price

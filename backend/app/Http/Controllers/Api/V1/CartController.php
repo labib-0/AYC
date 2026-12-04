@@ -29,11 +29,10 @@ class CartController extends ApiController
             );
         }
 
-        $sessionId = (string) ($request->header('X-Session-Id') ?? $request->input('session_id') ?? session()->getId());
-        
-        if (empty($sessionId)) {
-            $sessionId = 'sess_' . bin2hex(random_bytes(16));
-        }
+        $rawSessionId = trim((string) ($request->header('X-Session-Id') ?? $request->input('session_id') ?? session()->getId()));
+        $sessionId = preg_match('/^[A-Za-z0-9_-]{12,128}$/', $rawSessionId) === 1
+            ? $rawSessionId
+            : 'sess_' . bin2hex(random_bytes(16));
 
         return Cart::firstOrCreate(
             ['session_id' => $sessionId, 'status' => 'active'],
@@ -310,6 +309,11 @@ class CartController extends ApiController
                 ], 422);
             }
         } else {
+            $maxPoolStock = $variant ? $availableStock : $totalAvailStock;
+            if ($effectiveMoq > 1 && $newQuantity >= $effectiveMoq && $newQuantity % $effectiveMoq !== 0 && $totalProductRequested <= $maxPoolStock) {
+                return $this->invalidMoqMultipleResponse($product, $effectiveMoq, $newQuantity);
+            }
+
             if (!$product->is_preorder && $totalProductRequested > $availableStock) {
                 $sizeLabel = $variant ? " size {$variant->size}" : (!empty($size) && $size !== 'Assorted' ? " size {$size}" : "");
                 $existingQty = $existingProductQty;
@@ -358,21 +362,7 @@ class CartController extends ApiController
                     ], 422);
                 }
                 if ($newQuantity % $effectiveMoq !== 0) {
-                    return response()->json([
-                        'success' => false,
-                        'error_code' => 'INVALID_MOQ_MULTIPLE',
-                        'message' => "Order quantity for '{$product->name}' must be a multiple of {$effectiveMoq} units.",
-                        'errors' => [
-                            'quantity' => ["Order quantity must be an exact multiple of the MOQ ({$effectiveMoq} units)."]
-                        ],
-                        'data' => [
-                            'code' => 'INVALID_MOQ_MULTIPLE',
-                            'product_id' => $product->id,
-                            'product_name' => $product->name,
-                            'moq' => $effectiveMoq,
-                            'requested_quantity' => $newQuantity,
-                        ]
-                    ], 422);
+                    return $this->invalidMoqMultipleResponse($product, $effectiveMoq, $newQuantity);
                 }
             }
         }
@@ -677,21 +667,7 @@ class CartController extends ApiController
                             ], 422);
                         }
                         if ($quantity % $effectiveMoq !== 0) {
-                            return response()->json([
-                                'success' => false,
-                                'error_code' => 'INVALID_MOQ_MULTIPLE',
-                                'message' => "Order quantity for '{$product->name}' must be a multiple of {$effectiveMoq} units.",
-                                'errors' => [
-                                    'quantity' => ["Order quantity must be an exact multiple of the MOQ ({$effectiveMoq} units)."]
-                                ],
-                                'data' => [
-                                    'code' => 'INVALID_MOQ_MULTIPLE',
-                                    'product_id' => $product->id,
-                                    'product_name' => $product->name,
-                                    'moq' => $effectiveMoq,
-                                    'requested_quantity' => $quantity,
-                                ]
-                            ], 422);
+                            return $this->invalidMoqMultipleResponse($product, $effectiveMoq, $quantity);
                         }
                     }
                 }
@@ -949,7 +925,8 @@ class CartController extends ApiController
             return $this->unauthorized('Authentication required to merge cart');
         }
 
-        $sessionId = (string) ($request->input('session_id') ?? $request->header('X-Session-Id') ?? '');
+        $rawSessionId = trim((string) ($request->input('session_id') ?? $request->header('X-Session-Id') ?? ''));
+        $sessionId = preg_match('/^[A-Za-z0-9_-]{12,128}$/', $rawSessionId) === 1 ? $rawSessionId : '';
         
         $userCart = Cart::firstOrCreate(
             ['user_id' => $user->id, 'status' => 'active']
@@ -1242,5 +1219,27 @@ class CartController extends ApiController
             'violations' => $violations,
             'items' => $validatedList,
         ], 200);
+    }
+
+    /**
+     * Build standard HTTP 422 payload when cart quantity violates product MOQ multiple rules.
+     */
+    private function invalidMoqMultipleResponse(Product $product, int $effectiveMoq, int $requestedQuantity): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'INVALID_MOQ_MULTIPLE',
+            'message' => "Order quantity for '{$product->name}' must be a multiple of {$effectiveMoq} units.",
+            'errors' => [
+                'quantity' => ["Order quantity must be an exact multiple of the MOQ ({$effectiveMoq} units)."],
+            ],
+            'data' => [
+                'code' => 'INVALID_MOQ_MULTIPLE',
+                'product_id' => $product->id,
+                'product_name' => $product->name,
+                'moq' => $effectiveMoq,
+                'requested_quantity' => $requestedQuantity,
+            ],
+        ], 422);
     }
 }

@@ -190,7 +190,7 @@ class PosController extends ApiController
         $admin = $request->user();
 
         $validated = $request->validate([
-            'customer_id' => ['nullable', 'integer', 'exists:users,id'],
+            'customer_id' => ['required', 'integer', 'exists:users,id'],
             'is_walkin' => ['nullable', 'boolean'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.product_id' => ['required', 'integer', 'exists:products,id'],

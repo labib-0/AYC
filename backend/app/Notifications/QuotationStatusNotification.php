@@ -13,6 +13,8 @@ class QuotationStatusNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(public Quotation $quotation, public string $action, public ?string $notes = null)
     {
     }

@@ -38,4 +38,10 @@ Schedule::command('pages:sync-scheduled')
     ->name('sync-scheduled-cms-pages')
     ->withoutOverlapping();
 
+// Daily pruning of old failed queue jobs (retain 7 days for incident forensics)
+Schedule::command('queue:prune-failed --hours=168')
+    ->dailyAt('02:30')
+    ->name('prune-failed-queue-jobs')
+    ->withoutOverlapping();
+
 

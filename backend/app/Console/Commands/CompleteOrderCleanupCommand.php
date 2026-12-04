@@ -58,6 +58,11 @@ class CompleteOrderCleanupCommand extends Command
      */
     public function handle(): int
     {
+        if (app()->environment('production') && !$this->option('dry-run')) {
+            $this->error('SAFETY ABORT: destructive order cleanup cannot execute directly in production without explicit non-production isolation.');
+            return self::FAILURE;
+        }
+
         $isDryRun = (bool) $this->option('dry-run');
         $isExecute = (bool) $this->option('execute');
 

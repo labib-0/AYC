@@ -504,27 +504,45 @@ class BrandController extends ApiController
             $base64Data = $matches[2];
             $binary = base64_decode($base64Data, true);
 
-            if ($binary !== false) {
-                $ext = match ($mimeType) {
-                    'svg+xml', 'svg' => 'svg',
-                    'png' => 'png',
-                    'jpeg', 'jpg' => 'jpg',
-                    'webp' => 'webp',
-                    'gif' => 'gif',
-                    default => 'png',
-                };
-
-                $filename = 'brand_' . Str::random(24) . '.' . $ext;
-                $relativePath = "brands/{$filename}";
-                Storage::disk('public')->put($relativePath, $binary);
-
-                if (app()->environment('production')) {
-                    return "https://ayaanclothing.com/storage/{$relativePath}";
-                }
-
-                $appUrl = rtrim(config('app.url', 'http://127.0.0.1:8000'), '/');
-                return "{$appUrl}/storage/{$relativePath}";
+            if ($binary === false || $binary === '' || strlen($binary) > 5 * 1024 * 1024) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'logo_url' => ['The provided base64 brand logo is invalid or exceeds the 5MB limit.'],
+                ]);
             }
+
+            if (in_array($mimeType, ['svg+xml', 'svg'], true)) {
+                $sanitizedSvg = \App\Services\Media\SvgSanitizer::sanitize($binary);
+                if ($sanitizedSvg === null) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        'logo_url' => ['The provided SVG brand logo is invalid or contains unsafe markup.'],
+                    ]);
+                }
+                $binary = $sanitizedSvg;
+                $ext = 'svg';
+            } else {
+                $imageInfo = @getimagesizefromstring($binary);
+                $realMime = strtolower((string) ($imageInfo['mime'] ?? ''));
+                $ext = match ($realMime) {
+                    'image/png' => 'png',
+                    'image/jpeg' => 'jpg',
+                    'image/webp' => 'webp',
+                    'image/gif' => 'gif',
+                    default => throw \Illuminate\Validation\ValidationException::withMessages([
+                        'logo_url' => ['Unsupported or invalid base64 brand image format. Allowed: PNG, JPG, WebP, GIF, SVG.'],
+                    ]),
+                };
+            }
+
+            $filename = 'brand_' . Str::random(24) . '.' . $ext;
+            $relativePath = "brands/{$filename}";
+            Storage::disk('public')->put($relativePath, $binary);
+
+            if (app()->environment('production')) {
+                return "https://ayaanclothing.com/storage/{$relativePath}";
+            }
+
+            $appUrl = rtrim(config('app.url', 'http://127.0.0.1:8000'), '/');
+            return "{$appUrl}/storage/{$relativePath}";
         }
 
         return $logo;

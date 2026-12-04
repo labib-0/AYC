@@ -38,6 +38,11 @@ class CleanupSpecificDemoOrdersCommand extends Command
      */
     public function handle(): int
     {
+        if (app()->environment('production') && !$this->option('dry-run')) {
+            $this->error('SAFETY ABORT: demo order deletion cannot execute in production.');
+            return self::FAILURE;
+        }
+
         $isDryRunOption = (bool) $this->option('dry-run');
         $isExecute = (bool) $this->option('execute');
 

@@ -240,10 +240,9 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        // Email Verification limits
+        // Email Verification volumetric abuse guard (authoritative 60s per-account cooldown runs in controller)
         RateLimiter::for('verification-resend', function (Request $request) {
-            $key = $request->user()?->id ?: strtolower(trim((string) $request->input('email', $request->ip())));
-            return Limit::perMinute(1)->by($key);
+            return Limit::perMinute(10)->by($request->ip());
         });
 
         RateLimiter::for('verification-verify', function (Request $request) {

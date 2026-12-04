@@ -30,6 +30,11 @@ class ProductionDatabaseCleanupCommand extends Command
      */
     public function handle(): int
     {
+        if (app()->environment('production')) {
+            $this->error('SAFETY ABORT: db:production-cleanup is disabled in production.');
+            return self::FAILURE;
+        }
+
         $this->info('===============================================================');
         $this->info('  AYAAN CLOTHING — FINAL PRODUCTION DATABASE CLEANUP');
         $this->info('===============================================================');
@@ -85,7 +90,10 @@ class ProductionDatabaseCleanupCommand extends Command
 
         $this->info('Executing transactional data purge across all demo tables...');
 
-        DB::transaction(function () use ($tablesToClean) {
+        $demoAdminPassword = env('DEMO_ADMIN_PASSWORD') ?: \Illuminate\Support\Str::random(24);
+        $demoCustomerPassword = env('DEMO_CUSTOMER_PASSWORD') ?: \Illuminate\Support\Str::random(24);
+
+        DB::transaction(function () use ($tablesToClean, $demoAdminPassword, $demoCustomerPassword) {
             // Delete dependent records in strict foreign-key order
             foreach ($tablesToClean as $table) {
                 if (Schema::hasTable($table)) {
@@ -114,7 +122,7 @@ class ProductionDatabaseCleanupCommand extends Command
                 ['email' => 'admin@ayaan-demo.local'],
                 [
                     'name' => 'Ayaan Demo Admin',
-                    'password' => Hash::make('Admin@12345'),
+                    'password' => Hash::make($demoAdminPassword),
                     'role' => User::ROLE_ADMIN,
                     'phone' => '+880 1982-183886',
                     'company_name' => 'Ayaan Sourcing Ltd.',
@@ -123,14 +131,14 @@ class ProductionDatabaseCleanupCommand extends Command
                     'deleted_at' => null,
                 ]
             );
-            $this->line(" [✓] Provisioned Admin: admin@ayaan-demo.local (Password: Admin@12345, Role: admin)");
+            $this->line(' [✓] Provisioned Admin: admin@ayaan-demo.local (Role: admin)');
 
             // Provision/ensure Customer account (with full B2B capability)
             User::withTrashed()->updateOrCreate(
                 ['email' => 'customer@ayaan-demo.local'],
                 [
                     'name' => 'Demo Customer',
-                    'password' => Hash::make('Customer@12345'),
+                    'password' => Hash::make($demoCustomerPassword),
                     'role' => User::ROLE_CUSTOMER,
                     'phone' => '+880 1982-183886',
                     'company_name' => 'Ayaan Commercial Demo Corp',
@@ -142,7 +150,7 @@ class ProductionDatabaseCleanupCommand extends Command
                     'deleted_at' => null,
                 ]
             );
-            $this->line(" [✓] Provisioned Customer: customer@ayaan-demo.local (Password: Customer@12345, Role: customer)");
+            $this->line(' [✓] Provisioned Customer: customer@ayaan-demo.local (Role: customer)');
         });
 
         // Clear application cache to prevent stale catalog/brand/category data
@@ -200,12 +208,12 @@ class ProductionDatabaseCleanupCommand extends Command
 
         $this->table($headers, $rows);
 
-        // 4. Verify user credentials
+        // 4. Verify user credentials match provisioned secrets
         $admin = User::where('email', 'admin@ayaan-demo.local')->first();
-        $adminAuthPass = $admin && Hash::check('Admin@12345', $admin->password) && $admin->role === 'admin';
+        $adminAuthPass = $admin && Hash::check($demoAdminPassword, $admin->password) && $admin->role === 'admin';
 
         $customer = User::where('email', 'customer@ayaan-demo.local')->first();
-        $customerAuthPass = $customer && Hash::check('Customer@12345', $customer->password) && $customer->role === 'customer';
+        $customerAuthPass = $customer && Hash::check($demoCustomerPassword, $customer->password) && $customer->role === 'customer';
 
         $this->info("Admin Authentication Verification: " . ($adminAuthPass ? 'PASS' : 'FAIL'));
         $this->info("Customer Authentication Verification: " . ($customerAuthPass ? 'PASS' : 'FAIL'));

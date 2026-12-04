@@ -40,6 +40,17 @@ class SvgSanitizer
         'html',
         'body',
         'head',
+        'animate',
+        'animatetransform',
+        'animatemotion',
+        'set',
+        'discard',
+        'use',
+        'feimage',
+        'handler',
+        'listener',
+        'tref',
+        'altglyph',
     ];
 
     /**
@@ -102,12 +113,16 @@ class SvgSanitizer
         // 5. Walk DOM and clean elements & attributes
         $xpath = new DOMXPath($dom);
 
-        // Remove disallowed elements
-        foreach (self::$disallowedTags as $disallowedTag) {
-            $nodes = $xpath->query('//*[local-name() = "' . $disallowedTag . '"]');
-            if ($nodes) {
-                for ($i = $nodes->length - 1; $i >= 0; $i--) {
-                    $node = $nodes->item($i);
+        // Remove disallowed elements case-insensitively (e.g. <feImage>, <foreignObject>, <animateTransform>)
+        $candidateNodes = $xpath->query('//*');
+        if ($candidateNodes) {
+            for ($i = $candidateNodes->length - 1; $i >= 0; $i--) {
+                $node = $candidateNodes->item($i);
+                if (!($node instanceof DOMElement)) {
+                    continue;
+                }
+                $tag = strtolower($node->localName ?? $node->tagName);
+                if (in_array($tag, self::$disallowedTags, true)) {
                     $node->parentNode?->removeChild($node);
                 }
             }
@@ -137,18 +152,30 @@ class SvgSanitizer
                         continue;
                     }
 
-                    // Check for JavaScript URLs, VBScript, or data:text/html in attribute values
+                    // Block JavaScript, VBScript, and any non-safe-raster data: URIs (including without trailing colon after data:text/html)
                     $decoded = rawurldecode($attrValue);
                     $decoded = html_entity_decode($decoded, ENT_QUOTES | ENT_HTML5, 'UTF-8');
                     $strippedProtocol = preg_replace('/[\x00-\x20\s]+/', '', $decoded);
 
-                    if (preg_match('/(javascript|vbscript|data:text\/html|data:text\/javascript|data:application\/javascript):/i', $strippedProtocol)) {
+                    if (preg_match('/^(javascript|vbscript):/i', $strippedProtocol) || preg_match('/(javascript|vbscript):/i', $strippedProtocol)) {
                         $attrsToRemove[] = $attr->name;
                         continue;
                     }
 
-                    // Remove CSS expressions or dangerous behavior references
-                    if (stripos($decoded, 'expression(') !== false || stripos($decoded, '-moz-binding') !== false) {
+                    if (
+                        str_starts_with(strtolower($strippedProtocol), 'data:')
+                        && !preg_match('/^data:image\/(png|jpeg|jpg|gif|webp)[;,]/i', $strippedProtocol)
+                    ) {
+                        $attrsToRemove[] = $attr->name;
+                        continue;
+                    }
+
+                    // Block CSS url(javascript:...) / url(data:...) / expressions in style attributes
+                    if (
+                        stripos($decoded, 'expression(') !== false
+                        || stripos($decoded, '-moz-binding') !== false
+                        || preg_match('/url\s*\(\s*[\'"]?\s*(?:javascript|vbscript|data:|https?:|\/\/)/i', $decoded)
+                    ) {
                         $attrsToRemove[] = $attr->name;
                         continue;
                     }
@@ -161,13 +188,13 @@ class SvgSanitizer
                 // If element is <style>, sanitize style text content
                 if (strtolower($node->localName ?? $node->tagName) === 'style') {
                     $css = $node->textContent;
-                    if (preg_match('/(@import|expression\(|-moz-binding|javascript:)/i', $css)) {
-                        // Strip dangerous CSS or remove style tag if severely compromised
-                        $cleanCss = preg_replace('/@import[^;]*;/i', '', $css);
-                        $cleanCss = preg_replace('/expression\([^)]*\)/i', '', $cleanCss);
-                        $cleanCss = preg_replace('/javascript:[^;)]*/i', '', $cleanCss);
-                        $node->textContent = $cleanCss;
-                    }
+                    $cleanCss = preg_replace('/@import[^;]*;?/i', '', $css);
+                    $cleanCss = preg_replace('/expression\s*\([^)]*\)/i', '', $cleanCss);
+                    $cleanCss = preg_replace('/-moz-binding\s*:[^;}]*/i', '', $cleanCss);
+                    $cleanCss = preg_replace('/behavior\s*:[^;}]*/i', '', $cleanCss);
+                    $cleanCss = preg_replace('/url\s*\([^)]*\)/i', '', $cleanCss);
+                    $cleanCss = preg_replace('/(javascript|vbscript)\s*:[^;)]*/i', '', $cleanCss);
+                    $node->textContent = $cleanCss;
                 }
             }
         }

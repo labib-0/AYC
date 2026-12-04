@@ -23,6 +23,11 @@ class RbacTestAssignCommand extends Command
 
     public function handle(AdminAuthorizationService $authService): int
     {
+        if (app()->environment('production')) {
+            $this->error('SAFETY ABORT: rbac:test-assign is strictly forbidden in production.');
+            return self::FAILURE;
+        }
+
         $email = $this->option('email');
         $user = User::where('email', $email)->first();
 

@@ -109,16 +109,40 @@ class RfqAttachmentController extends Controller
             }
         }
 
-        // 4. Resolve Storage Path (Private Disk with Legacy Public Disk Fallback)
-        $disk = Storage::disk('local');
-        $storagePath = $attachment->storage_path;
-        $resolvedFullPath = null;
+        // 4. Resolve Storage Path (Strictly confine to user's RFQ folder on private local disk or legacy public/rfq/)
+        $storagePath = trim((string) $attachment->storage_path, '/');
+        if (
+            $storagePath === ''
+            || str_contains($storagePath, '..')
+            || str_contains($storagePath, '\\')
+            || str_contains($storagePath, "\0")
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid attachment storage path.',
+            ], 403);
+        }
 
-        if ($disk->exists($storagePath)) {
-            $resolvedFullPath = $disk->path($storagePath);
-        } elseif (Storage::disk('public')->exists($storagePath)) {
-            $resolvedFullPath = Storage::disk('public')->path($storagePath);
-        } else {
+        $resolvedFullPath = null;
+        $localDisk = Storage::disk('local');
+        if (preg_match('#^(rfq-attachments|rfq/reference-images)/[0-9]+/[A-Za-z0-9._-]+$#', $storagePath) === 1) {
+            if ($localDisk->exists($storagePath)) {
+                $candidate = realpath($localDisk->path($storagePath));
+                $root = realpath($localDisk->path(''));
+                if ($candidate !== false && $root !== false && str_starts_with($candidate, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                    $resolvedFullPath = $candidate;
+                }
+            } elseif (Storage::disk('public')->exists($storagePath)) {
+                $publicDisk = Storage::disk('public');
+                $candidate = realpath($publicDisk->path($storagePath));
+                $root = realpath($publicDisk->path(''));
+                if ($candidate !== false && $root !== false && str_starts_with($candidate, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                    $resolvedFullPath = $candidate;
+                }
+            }
+        }
+
+        if ($resolvedFullPath === null) {
             return response()->json([
                 'success' => false,
                 'message' => 'Attachment file not found on storage disk.',
@@ -150,6 +174,7 @@ class RfqAttachmentController extends Controller
         $response->headers->set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
         $response->headers->set('Pragma', 'no-cache');
         $response->headers->set('Expires', '0');
+        $response->headers->set('Referrer-Policy', 'no-referrer');
 
         return $response;
     }

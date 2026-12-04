@@ -614,47 +614,30 @@ class ProductImagePipelineService
             throw new \InvalidArgumentException('Uploaded SVG file is empty or unreadable.');
         }
 
-        // Basic SVG structure verification
-        if (!str_contains($content, '<svg') || !str_contains($content, '</svg>')) {
-            throw new \InvalidArgumentException('Uploaded file is not a valid SVG document.');
+        if (strlen($content) > 2 * 1024 * 1024) {
+            throw new \InvalidArgumentException('Uploaded SVG exceeds the 2 MB maximum allowed size.');
         }
 
-        // Security sanitization: reject scripts, external entities, or active executable vectors
-        $disallowed = [
-            '/<script[\s>]/i',
-            '/<\/script>/i',
-            '/javascript\s*:/i',
-            '/onload\s*=/i',
-            '/onerror\s*=/i',
-            '/onclick\s*=/i',
-            '/<iframe[\s>]/i',
-            '/<embed[\s>]/i',
-            '/<object[\s>]/i',
-            '/<!ENTITY/i',
-        ];
-
-        foreach ($disallowed as $pattern) {
-            if (preg_match($pattern, $content)) {
-                Log::warning('SVG upload rejected: unsafe content detected', [
-                    'admin_id' => $adminId,
-                    'filename' => $originalName,
-                    'pattern'  => $pattern,
-                ]);
-                throw new \InvalidArgumentException('SVG contains disallowed script or active content.');
-            }
+        $sanitized = SvgSanitizer::sanitize($content);
+        if ($sanitized === null) {
+            Log::warning('SVG upload rejected by SvgSanitizer', [
+                'admin_id' => $adminId,
+                'filename' => $originalName,
+            ]);
+            throw new \InvalidArgumentException('Uploaded file is not a valid or safe SVG document.');
         }
 
         $filename = Str::random(24) . '.svg';
         $relativePath = "{$folder}/{$filename}";
 
-        Storage::disk('public')->put($relativePath, $content);
+        Storage::disk('public')->put($relativePath, $sanitized);
         $canonicalUrl = $this->generateCanonicalPublicUrl($relativePath);
 
         Log::info('SVG processed and stored successfully', [
             'admin_id'    => $adminId,
             'original'    => $originalName,
             'stored_path' => $relativePath,
-            'size'        => strlen($content),
+            'size'        => strlen($sanitized),
             'mime'        => 'image/svg+xml',
             'context'     => $context,
         ]);
@@ -664,7 +647,7 @@ class ProductImagePipelineService
             'path'   => $relativePath,
             'key'    => $relativePath,
             'name'   => $filename,
-            'size'   => strlen($content),
+            'size'   => strlen($sanitized),
             'mime'   => 'image/svg+xml',
             'width'  => 0,
             'height' => 0,

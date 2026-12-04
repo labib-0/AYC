@@ -1427,8 +1427,11 @@ class ProductController extends ApiController
             $tiersForReadiness = $hasPricingTiers && is_array($request->input('pricing_tiers'))
                 ? $request->input('pricing_tiers')
                 : null;
-            $prospectiveInitialStock = $variantsForReadiness !== null
+            $variantStockSum = $variantsForReadiness !== null
                 ? array_reduce($variantsForReadiness, fn ($carry, $v) => $carry + max(0, (int) ($v['stock'] ?? 0)), 0)
+                : 0;
+            $prospectiveInitialStock = $variantStockSum > 0
+                ? $variantStockSum
                 : max(0, (int) $effectiveInitialStock);
 
             $countryRatesPayload = $validatedCountryRates['rows'] ?? [];
@@ -1609,23 +1612,25 @@ class ProductController extends ApiController
                 $product->stock = $resolvedStock;
                 $product->save();
 
-                // Create single-pool product inventory record
-                $inv = \App\Models\Inventory::create([
-                    'product_id' => $product->id,
-                    'product_variant_id' => null,
-                    'quantity' => $resolvedStock,
-                ]);
-
-                // Audit log for stock initialization
-                if ($resolvedStock > 0) {
-                    \App\Models\AdminInventoryAdjustment::create([
-                        'inventory_id' => $inv->id,
-                        'admin_user_id' => $user->id,
-                        'previous_quantity' => 0,
-                        'adjustment_amount' => $resolvedStock,
-                        'resulting_quantity' => $resolvedStock,
-                        'reason' => 'Initial stock on product creation',
+                // Create single-pool product inventory record when published or explicit stock was supplied (avoid fabricating 0-stock for minimal drafts)
+                if ($product->status !== 'draft' || $initialStock !== null) {
+                    $inv = \App\Models\Inventory::create([
+                        'product_id' => $product->id,
+                        'product_variant_id' => null,
+                        'quantity' => $resolvedStock,
                     ]);
+
+                    // Audit log for stock initialization
+                    if ($resolvedStock > 0) {
+                        \App\Models\AdminInventoryAdjustment::create([
+                            'inventory_id' => $inv->id,
+                            'admin_user_id' => $user->id,
+                            'previous_quantity' => 0,
+                            'adjustment_amount' => $resolvedStock,
+                            'resulting_quantity' => $resolvedStock,
+                            'reason' => 'Initial stock on product creation',
+                        ]);
+                    }
                 }
             }
 
@@ -2440,6 +2445,10 @@ class ProductController extends ApiController
                     } else {
                         $prospectiveUpdateStock = max(0, (int) ($request->input('stock') ?? $request->input('initial_stock') ?? $product->stock ?? 0));
                     }
+                } elseif ($request->has('stock') || $request->has('initial_stock') || $request->has('initialStock')) {
+                    if (!$product->variants()->where('is_active', true)->exists()) {
+                        $prospectiveUpdateStock = max(0, (int) ($request->input('stock') ?? $request->input('initial_stock') ?? $request->input('initialStock') ?? 0));
+                    }
                 }
 
                 $readinessEval = $packagingValidator->evaluatePublishReadiness(
@@ -2750,19 +2759,21 @@ class ProductController extends ApiController
                             $product->stock = $stockVal;
                             $product->save();
 
-                            $existingInv = \App\Models\Inventory::where('product_id', $product->id)
-                                ->whereNull('product_variant_id')
-                                ->first();
-                            if ($existingInv) {
-                                $existingInv->update([
-                                    'quantity' => $stockVal,
-                                ]);
-                            } else {
-                                \App\Models\Inventory::create([
-                                    'product_id' => $product->id,
-                                    'product_variant_id' => null,
-                                    'quantity' => $stockVal,
-                                ]);
+                            if ($hasStockInput) {
+                                $existingInv = \App\Models\Inventory::where('product_id', $product->id)
+                                    ->whereNull('product_variant_id')
+                                    ->first();
+                                if ($existingInv) {
+                                    $existingInv->update([
+                                        'quantity' => $stockVal,
+                                    ]);
+                                } else {
+                                    \App\Models\Inventory::create([
+                                        'product_id' => $product->id,
+                                        'product_variant_id' => null,
+                                        'quantity' => $stockVal,
+                                    ]);
+                                }
                             }
                         }
                     }
@@ -3199,16 +3210,61 @@ class ProductController extends ApiController
         $perPage = max(1, min(100, (int) $request->input('per_page', 25)));
         $paginator = $query->orderBy('deleted_at', 'desc')->paginate($perPage);
 
-        $items = collect($paginator->items())->map(function ($product) {
+        $trashedItems = collect($paginator->items());
+        $cleanedSlugs = $trashedItems->map(fn ($p) => preg_replace('/-deleted-\d+-\d+$/', '', $p->slug))->filter()->unique()->values()->all();
+        $cleanedSkus = $trashedItems->map(fn ($p) => preg_replace('/-del-\d+-\d+$/', '', $p->sku))->filter()->unique()->values()->all();
+        $cleanedNormPids = $trashedItems
+            ->map(fn ($p) => $p->product_id ? mb_strtolower(trim((string) preg_replace('/-del-\d+-\d+$/', '', $p->product_id))) : '')
+            ->filter(fn ($v) => $v !== '')
+            ->unique()
+            ->values();
+
+        $activeSlugSet = !empty($cleanedSlugs)
+            ? Product::whereNull('deleted_at')->whereIn('slug', $cleanedSlugs)->pluck('slug')->flip()
+            : collect();
+        $activeSkuSet = !empty($cleanedSkus)
+            ? Product::whereNull('deleted_at')->whereIn('sku', $cleanedSkus)->pluck('sku')->flip()
+            : collect();
+
+        $pidConflictLookup = collect();
+        if ($cleanedNormPids->isNotEmpty()) {
+            $normSet = $cleanedNormPids->flip();
+            $allPidRows = Product::withTrashed()
+                ->whereNotNull('product_id')
+                ->whereRaw('TRIM(product_id) <> ?', [''])
+                ->get(['id', 'product_id', 'deleted_at']);
+            foreach ($allPidRows as $row) {
+                $rowPid = trim((string) $row->product_id);
+                $normRow = mb_strtolower($rowPid);
+                $baseNorm = $row->deleted_at !== null
+                    ? mb_strtolower(trim((string) preg_replace('/-del-\d+-\d+$/', '', $rowPid)))
+                    : $normRow;
+                if ($normSet->has($normRow)) {
+                    $list = $pidConflictLookup->get($normRow, collect());
+                    $list->push($row);
+                    $pidConflictLookup->put($normRow, $list);
+                }
+                if ($row->deleted_at !== null && $baseNorm !== $normRow && $normSet->has($baseNorm)) {
+                    $list = $pidConflictLookup->get($baseNorm, collect());
+                    $list->push($row);
+                    $pidConflictLookup->put($baseNorm, $list);
+                }
+            }
+        }
+
+        $items = $trashedItems->map(function ($product) use ($activeSlugSet, $activeSkuSet, $pidConflictLookup) {
             $cleanedSlug = preg_replace('/-deleted-\d+-\d+$/', '', $product->slug);
             $cleanedSku = preg_replace('/-del-\d+-\d+$/', '', $product->sku);
             $cleanedProductId = $product->product_id ? preg_replace('/-del-\d+-\d+$/', '', $product->product_id) : null;
 
-            $hasSlugConflict = Product::whereNull('deleted_at')->where('slug', $cleanedSlug)->exists();
-            $hasSkuConflict = Product::whereNull('deleted_at')->where('sku', $cleanedSku)->exists();
-            $hasProductIdConflict = $cleanedProductId
-                ? ($this->findProductIdConflict($cleanedProductId, (int) $product->id) !== null)
-                : false;
+            $hasSlugConflict = $activeSlugSet->has($cleanedSlug);
+            $hasSkuConflict = $activeSkuSet->has($cleanedSku);
+            $hasProductIdConflict = false;
+            if ($cleanedProductId !== null && trim($cleanedProductId) !== '') {
+                $normPid = mb_strtolower(trim($cleanedProductId));
+                $matchingRows = $pidConflictLookup->get($normPid, collect());
+                $hasProductIdConflict = $matchingRows->contains(fn ($r) => (int) $r->id !== (int) $product->id);
+            }
             $hasConflict = $hasSlugConflict || $hasSkuConflict || $hasProductIdConflict;
 
             $reasons = [];
@@ -4871,16 +4927,6 @@ class ProductController extends ApiController
                 ];
                 continue;
             }
-
-            // Re-evaluate fresh authoritative DB inventory, packaging, pricing, and MOQ state before publishing
-            $product = Product::with([
-                'shippingPackageProfiles',
-                'shippingCountryRates',
-                'pricingTiers',
-                'variants.inventories',
-                'directInventories',
-                'packageAllocations',
-            ])->find($product->id) ?? $product;
 
             $missing = [];
             if (empty(trim((string) $product->name)) || strlen(trim((string) $product->name)) < 3) {

@@ -39,7 +39,7 @@ class OrderController extends ApiController
         }
 
         $orders = $user->orders()
-            ->with(['items', 'statusEvents', 'payments', 'refunds'])
+            ->with(['items.product.variants', 'items.variant', 'items.deliveredByAdmin', 'statusEvents', 'payments', 'refunds'])
             ->orderBy('created_at', 'desc')
             ->get();
 
@@ -53,7 +53,7 @@ class OrderController extends ApiController
     {
         $user = $request->user();
 
-        $query = Order::with(['items', 'statusEvents', 'payments', 'refunds']);
+        $query = Order::with(['items.product.variants', 'items.variant', 'items.deliveredByAdmin', 'statusEvents', 'payments', 'refunds']);
 
         if (is_numeric($id)) {
             $order = $query->where('id', (int) $id)->first();
@@ -689,12 +689,14 @@ class OrderController extends ApiController
                     ];
                 }
 
-                // Process Coupon / Discounts
+                // Process Coupon / Discounts (Authoritative Server-Side Only; ignore arbitrary client discount_amount)
                 $discountAmount = 0.00;
                 $couponDiscountAmount = 0.00;
                 $appliedCoupon = null;
                 if (!empty($couponCodeReq)) {
-                    $coupon = Coupon::where('code', strtoupper(trim($couponCodeReq)))->first();
+                    $coupon = Coupon::where('code', strtoupper(trim((string) $couponCodeReq)))
+                        ->lockForUpdate()
+                        ->first();
                     if ($coupon && $coupon->isValid()) {
                         if (!$coupon->min_spend || $subtotal >= (float) $coupon->min_spend) {
                             if ($coupon->discount_type === 'percentage') {
@@ -711,8 +713,6 @@ class OrderController extends ApiController
                             $appliedCoupon = $coupon;
                         }
                     }
-                } elseif ($discountAmountReq !== null && (float) $discountAmountReq > 0) {
-                    $discountAmount = min($subtotal, round((float) $discountAmountReq, 2));
                 }
 
                 // Authoritative Manager Commission Snapshot
@@ -1205,7 +1205,7 @@ class OrderController extends ApiController
         if ($hasFile) {
             $file = $request->file('receipt');
             $receiptService = app(\App\Services\ReceiptImageService::class);
-            $processed = $receiptService->convertAndStore($file, $order->order_number);
+            $processed = $receiptService->convertAndStore($file, $order->order_number, $order->id);
             $path = $processed['path'];
             $url = $processed['url'];
             $originalName = $processed['original_name'];
@@ -1322,8 +1322,12 @@ class OrderController extends ApiController
         } catch (\Throwable $e) {
             DB::rollBack();
             // Transactional rollback: Clean up any newly created orphan file on disk
-            if ($newStoredPath && Storage::disk('public')->exists($newStoredPath)) {
+            if ($newStoredPath) {
+                Storage::disk('local')->delete($newStoredPath);
                 Storage::disk('public')->delete($newStoredPath);
+            }
+            if (!empty($processed['original_path']) && $processed['original_path'] !== $newStoredPath) {
+                Storage::disk('local')->delete($processed['original_path']);
             }
             throw $e;
         }
@@ -1331,16 +1335,23 @@ class OrderController extends ApiController
         // Safe cleanup: Only AFTER successful DB commit, remove old receipt file if not referenced elsewhere
         if ($newStoredPath && $oldUrl && $oldUrl !== $url) {
             $oldRelativePath = null;
-            if (str_contains($oldUrl, 'storage/order-receipts/')) {
-                $oldRelativePath = 'order-receipts/' . basename(parse_url($oldUrl, PHP_URL_PATH));
+            $parsedQuery = [];
+            parse_str((string) parse_url($oldUrl, PHP_URL_QUERY), $parsedQuery);
+            if (!empty($parsedQuery['path']) && is_string($parsedQuery['path'])) {
+                $oldRelativePath = ltrim($parsedQuery['path'], '/');
+            } elseif (str_contains($oldUrl, 'storage/order-receipts/')) {
+                $oldRelativePath = 'order-receipts/' . basename((string) parse_url($oldUrl, PHP_URL_PATH));
+            } elseif (str_contains($oldUrl, 'storage/receipts/')) {
+                $oldRelativePath = 'receipts/' . basename((string) parse_url($oldUrl, PHP_URL_PATH));
             }
-            if ($oldRelativePath && Storage::disk('public')->exists($oldRelativePath)) {
+            if ($oldRelativePath && !str_contains($oldRelativePath, '..')) {
                 $otherOrder = Order::where('id', '!=', $order->id)->where('payment_proof_url', $oldUrl)->exists();
                 $otherPayment = Payment::where('order_id', '!=', $order->id)
                     ->where(function ($q) use ($oldRelativePath, $oldUrl) {
                         $q->where('receipt_path', $oldRelativePath)->orWhere('receipt_url', $oldUrl);
                     })->exists();
                 if (!$otherOrder && !$otherPayment) {
+                    Storage::disk('local')->delete($oldRelativePath);
                     Storage::disk('public')->delete($oldRelativePath);
                 }
             }
@@ -1409,7 +1420,12 @@ class OrderController extends ApiController
             $isOwner = false;
             if ($order->user_id !== null && (int) $order->user_id === (int) $user->id) {
                 $isOwner = true;
-            } elseif ($order->user_id === null && strtolower(trim($order->email ?? '')) === strtolower(trim($user->email ?? ''))) {
+            } elseif (
+                $order->user_id === null
+                && $user->hasVerifiedEmail()
+                && !empty($order->email)
+                && strtolower(trim($order->email)) === strtolower(trim((string) $user->email))
+            ) {
                 $isOwner = true;
             }
             if (!$isOwner) {
@@ -1520,7 +1536,7 @@ class OrderController extends ApiController
             if ($user && $order->user_id !== null && (int) $order->user_id === (int) $user->id) {
                 $isOwner = true;
             } elseif ($order->user_id === null) {
-                $checkEmail = $request->query('email') ?? ($user?->email);
+                $checkEmail = $request->query('email') ?? ($user?->hasVerifiedEmail() ? $user->email : null);
                 if ($checkEmail && strtolower(trim($checkEmail)) === strtolower(trim($order->email ?? ''))) {
                     $isOwner = true;
                 }
@@ -1743,8 +1759,11 @@ class OrderController extends ApiController
                 if (!$isAdmin || ($isAdmin && $request->has('user_id'))) {
                     $quotesQuery->where(function ($qq) use ($targetUserId, $user) {
                         $qq->where('user_id', $targetUserId);
-                        if (!empty($user->email)) {
-                            $qq->orWhere('buyer_email', $user->email);
+                        if (!empty($user->email) && $user->hasVerifiedEmail()) {
+                            $qq->orWhere(function ($unclaimed) use ($user) {
+                                $unclaimed->whereNull('user_id')
+                                    ->whereRaw('LOWER(buyer_email) = ?', [strtolower((string) $user->email)]);
+                            });
                         }
                     });
                 }
@@ -1830,5 +1849,145 @@ class OrderController extends ApiController
             ],
             'message' => 'Customer document groups retrieved successfully',
         ]);
+    }
+
+    /**
+     * GET /api/v1/orders/{id}/payment-proof/file
+     * Serve privately stored payment receipt files via valid signed URL or authorized owner/admin session.
+     */
+    public function downloadPaymentProofFile(Request $request, int|string $id): \Symfony\Component\HttpFoundation\Response
+    {
+        $order = Order::with(['payments'])
+            ->where(function ($q) use ($id) {
+                if (is_numeric($id)) {
+                    $q->where('id', (int) $id);
+                } else {
+                    $q->where('order_number', $id);
+                }
+            })
+            ->first();
+
+        if (!$order) {
+            return $this->notFound('Order not found');
+        }
+
+        $hasValidSignature = $request->hasValidSignature();
+        if (!$hasValidSignature) {
+            $user = $request->user() ?: auth('sanctum')->user();
+            if (!$user) {
+                return $this->unauthorized('Authentication or a valid signed URL is required to access payment receipts.');
+            }
+
+            if ($user->isAdmin()) {
+                $authorization = app(\App\Services\Rbac\AdminAuthorizationService::class);
+                if (!$user->isSuperAdmin() && !$authorization->can($user, 'payment.receipt.view') && !$authorization->can($user, 'order.view')) {
+                    return $this->forbidden('Forbidden: you do not have permission to view payment receipts.');
+                }
+            } else {
+                $isOwner = ($order->user_id !== null && (int) $order->user_id === (int) $user->id)
+                    || ($order->user_id === null && $user->hasVerifiedEmail() && strtolower(trim((string) $order->email)) === strtolower(trim((string) $user->email)));
+                if (!$isOwner) {
+                    return $this->forbidden('You are not authorized to access this order receipt.');
+                }
+            }
+        }
+
+        $details = is_array($order->payment_details) ? $order->payment_details : (json_decode((string) $order->payment_details, true) ?: []);
+        $requestedPath = trim((string) $request->query('path', ''));
+
+        if ($requestedPath === '') {
+            if (!empty($details['receipt_path']) && is_string($details['receipt_path'])) {
+                $requestedPath = $details['receipt_path'];
+            } else {
+                $latestWithPath = $order->payments->filter(fn ($p) => !empty($p->receipt_path))->last();
+                if ($latestWithPath) {
+                    $requestedPath = (string) $latestWithPath->receipt_path;
+                }
+            }
+        }
+
+        $relativePath = ltrim($requestedPath, '/');
+        if (
+            $relativePath === ''
+            || str_contains($relativePath, '..')
+            || str_contains($relativePath, '\\')
+            || str_contains($relativePath, "\0")
+            || preg_match('#^(order-receipts(/originals)?|receipts)/[A-Za-z0-9._-]+$#', $relativePath) !== 1
+        ) {
+            return $this->forbidden('Invalid payment receipt path.');
+        }
+
+        // Verify the requested file is genuinely associated with this order
+        $basename = basename($relativePath);
+        $knownPaths = array_filter([
+            $details['receipt_path'] ?? null,
+            $details['receipt_url'] ?? null,
+            $order->payment_proof_url,
+            ...$order->payments->pluck('receipt_path')->all(),
+            ...$order->payments->pluck('receipt_url')->all(),
+        ], fn ($val) => is_string($val) && $val !== '');
+
+        $belongsToOrder = false;
+        foreach ($knownPaths as $known) {
+            if ($known === $relativePath || str_contains($known, $relativePath) || str_contains($known, rawurlencode($relativePath)) || basename((string) parse_url($known, PHP_URL_PATH)) === $basename) {
+                $belongsToOrder = true;
+                break;
+            }
+        }
+
+        if (!$belongsToOrder && str_starts_with($relativePath, 'order-receipts/originals/')) {
+            // Allow matching original evidence derivative uploaded alongside a WebP receipt on the same order
+            $stem = preg_replace('/^orig_(.+)\.[a-z0-9]+$/i', 'receipt_$1.webp', $basename);
+            foreach ($knownPaths as $known) {
+                if ($stem && str_contains($known, $stem)) {
+                    $belongsToOrder = true;
+                    break;
+                }
+            }
+        }
+
+        if (!$belongsToOrder) {
+            return $this->forbidden('The requested receipt file does not belong to this order.');
+        }
+
+        $resolvedFullPath = null;
+        foreach (['local', 'public'] as $diskName) {
+            $disk = \Illuminate\Support\Facades\Storage::disk($diskName);
+            if ($disk->exists($relativePath)) {
+                $candidate = realpath($disk->path($relativePath));
+                $root = realpath($disk->path(''));
+                if ($candidate !== false && $root !== false && str_starts_with($candidate, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                    $resolvedFullPath = $candidate;
+                    break;
+                }
+            }
+        }
+
+        if ($resolvedFullPath === null) {
+            return $this->notFound('Payment receipt file not found on storage disk.');
+        }
+
+        $mime = strtolower((string) (@mime_content_type($resolvedFullPath) ?: ''));
+        if ($mime === '' || $mime === 'application/octet-stream') {
+            $mime = str_ends_with(strtolower($basename), '.pdf') ? 'application/pdf' : 'image/webp';
+        }
+        if (str_contains($mime, 'svg') || str_contains($mime, 'html') || str_contains($mime, 'xml') || str_contains($mime, 'php') || str_contains($mime, 'javascript')) {
+            return $this->forbidden('Disallowed payment receipt media type.');
+        }
+
+        $safeFilename = str_replace(['"', "\r", "\n"], '', $basename);
+        $disposition = ($request->boolean('download') || $request->query('download') === '1') ? 'attachment' : 'inline';
+
+        $response = response()->file($resolvedFullPath, [
+            'Content-Type' => $mime,
+            'Content-Disposition' => "{$disposition}; filename=\"{$safeFilename}\"",
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+        $response->setPrivate();
+        $response->headers->set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+        $response->headers->set('Pragma', 'no-cache');
+        $response->headers->set('Expires', '0');
+
+        return $response;
     }
 }

@@ -21,7 +21,7 @@ class SendOrderConfirmedEmailJob implements ShouldQueue
 
     public int $tries = 3;
     public array $backoff = [30, 90, 180];
-    public int $timeout = 60;
+    public int $timeout = 180;
 
     /**
      * Create a new job instance.

@@ -12,6 +12,8 @@ class OrderCreatedNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(public Order $order)
     {
     }
@@ -27,13 +29,15 @@ class OrderCreatedNotification extends Notification implements ShouldQueue
 
     public function toMail(object $notifiable): MailMessage
     {
+        $frontendUrl = rtrim((string) config('app.customer_frontend_url', config('app.frontend_url', 'https://ayaanclothing.com')), '/');
+
         return (new MailMessage)
             ->subject("Order Confirmation: {$this->order->order_number} — AYAAN CLOTHING")
             ->greeting("Hello {$notifiable->name},")
             ->line("Thank you for your export order ({$this->order->order_number}).")
             ->line("Total Amount: \${$this->order->total_amount} USD")
             ->line("Status: " . ucfirst($this->order->status))
-            ->action('View Order Details', url("/dashboard/orders/{$this->order->id}"))
+            ->action('View Order Details', "{$frontendUrl}/dashboard/orders/{$this->order->id}")
             ->line('Thank you for partnering with AYAAN CLOTHING.');
     }
 

@@ -353,6 +353,9 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         });
 
         // Detail, document, and payment-proof updates (accessible by customer owner or admin)
+        Route::get('/{id}/payment-proof/file', [OrderController::class, 'downloadPaymentProofFile'])
+            ->name('orders.payment-proof.signed')
+            ->middleware('storefront.country.access');
         Route::middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access'])->group(function () {
             Route::get('/{id}', [OrderController::class, 'show']);
             Route::post('/{id}/payment-proof', [OrderController::class, 'uploadPaymentProof'])->middleware('throttle:payment-proof-upload');
@@ -631,7 +634,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:order.update_status');
         Route::post('/orders/{id}/handover', [AdminOrderController::class, 'handover'])
             ->middleware('permission:order.update_status');
-        Route::get('/orders/{id}/refunds/{refundId}/proof', [AdminOrderController::class, 'downloadRefundProof']);
+        Route::get('/orders/{id}/refunds/{refundId}/proof', [AdminOrderController::class, 'downloadRefundProof'])
+            ->middleware('permission:order.view|payment.receipt.view');
         Route::patch('/orders/{id}/fulfillment', [AdminOrderController::class, 'updateFulfillment'])
             ->middleware('permission:order.update_fulfillment');
         Route::patch('/orders/{id}/items/{itemId}/delivery', [AdminOrderController::class, 'deliverItem'])
@@ -656,7 +660,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
         Route::post('/orders/{id}/tracking/refresh', [AdminOrderController::class, 'refreshTracking'])
             ->middleware('permission:tracking.refresh');
         Route::post('/orders/{id}/emails/{dispatchId}/retry', [AdminOrderController::class, 'retryEmailDispatch'])
-            ->middleware('permission:order.update');
+            ->middleware('permission:order.update_status');
 
         // Point of Sale (POS) Phase 1 & Phase 2
         Route::prefix('pos')->group(function () {
@@ -935,7 +939,7 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
 });
 
 // Direct alias for /api/admin/analytics/sales-profit
-Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])->group(function () {
+Route::prefix('admin')->middleware(['throttle:api', 'auth:sanctum', 'role:admin', 'password.change.enforced', 'impersonation'])->group(function () {
     Route::get('/analytics/sales-profit', [AdminAnalyticsController::class, 'salesProfit']);
 });
 

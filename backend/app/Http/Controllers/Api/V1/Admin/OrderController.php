@@ -36,7 +36,7 @@ class OrderController extends ApiController
      */
     public function index(Request $request): JsonResponse
     {
-        $query = Order::with(['user', 'items', 'payments', 'statusEvents', 'refunds']);
+        $query = Order::with(['user', 'items.product.variants', 'items.variant', 'items.deliveredByAdmin', 'payments', 'statusEvents', 'refunds']);
 
         // Search by order number, customer name, email, or shipping name
         if ($request->filled('search')) {
@@ -239,7 +239,7 @@ class OrderController extends ApiController
      */
     public function show(int|string $id): JsonResponse
     {
-        $query = Order::with(['user', 'items.variant', 'payments', 'statusEvents.user', 'emailDispatches', 'refunds.adminUser']);
+        $query = Order::with(['user', 'items.product.variants', 'items.variant', 'items.deliveredByAdmin', 'payments', 'statusEvents.user', 'emailDispatches', 'refunds.adminUser']);
 
         if (is_numeric($id)) {
             $order = $query->where('id', (int) $id)->first();
@@ -505,10 +505,10 @@ class OrderController extends ApiController
                 $adminReceiptName = null;
                 if ($request->hasFile('receipt')) {
                     $adminFile        = $request->file('receipt');
-                    $receiptService   = app(\App\Services\ReceiptImageService::class);
-                    $orderIdentifier  = is_numeric($id) ? "order_{$id}" : (string) $id;
-                    $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier);
-                    $adminReceiptPath = $receiptData['path'];
+            $receiptService   = app(\App\Services\ReceiptImageService::class);
+            $orderIdentifier  = is_numeric($id) ? "order_{$id}" : (string) $id;
+            $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier, $lockedOrder->id);
+            $adminReceiptPath = $receiptData['path'];
                     $adminReceiptUrl  = $receiptData['url'];
                     $adminReceiptName = $receiptData['original_name'];
                 }
@@ -714,7 +714,11 @@ class OrderController extends ApiController
         } catch (\DomainException $e) {
             if ($adminReceiptPath) {
                 try {
+                    \Illuminate\Support\Facades\Storage::disk('local')->delete($adminReceiptPath);
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
+                    if (!empty($receiptData['original_path']) && $receiptData['original_path'] !== $adminReceiptPath) {
+                        \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptData['original_path']);
+                    }
                 } catch (\Throwable $delEx) {
                     \Illuminate\Support\Facades\Log::warning("Failed to clean up receipt after aborted status update: " . $delEx->getMessage());
                 }
@@ -723,7 +727,11 @@ class OrderController extends ApiController
         } catch (\Throwable $e) {
             if ($adminReceiptPath) {
                 try {
+                    \Illuminate\Support\Facades\Storage::disk('local')->delete($adminReceiptPath);
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
+                    if (!empty($receiptData['original_path']) && $receiptData['original_path'] !== $adminReceiptPath) {
+                        \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptData['original_path']);
+                    }
                 } catch (\Throwable $delEx) {
                     \Illuminate\Support\Facades\Log::warning("Failed to clean up receipt after aborted status update: " . $delEx->getMessage());
                 }
@@ -1282,7 +1290,7 @@ class OrderController extends ApiController
                         $adminFile        = $request->file('receipt');
                         $receiptService   = app(\App\Services\ReceiptImageService::class);
                         $orderIdentifier  = is_numeric($id) ? "order_{$id}" : (string) $id;
-                        $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier);
+                        $receiptData      = $receiptService->convertAndStore($adminFile, $orderIdentifier, $order->id);
                         $adminReceiptPath = $receiptData['path'];
                         $adminReceiptUrl  = $receiptData['url'];
                         $adminReceiptName = $receiptData['original_name'];
@@ -1502,7 +1510,11 @@ class OrderController extends ApiController
         } catch (\RuntimeException $e) {
             if ($adminReceiptPath) {
                 try {
+                    \Illuminate\Support\Facades\Storage::disk('local')->delete($adminReceiptPath);
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
+                    if (!empty($receiptData['original_path']) && $receiptData['original_path'] !== $adminReceiptPath) {
+                        \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptData['original_path']);
+                    }
                 } catch (\Throwable $delEx) {
                     \Illuminate\Support\Facades\Log::warning("Failed to clean up uploaded receipt after aborted payment approval: " . $delEx->getMessage());
                 }
@@ -1515,7 +1527,11 @@ class OrderController extends ApiController
         } catch (\Throwable $e) {
             if ($adminReceiptPath) {
                 try {
+                    \Illuminate\Support\Facades\Storage::disk('local')->delete($adminReceiptPath);
                     \Illuminate\Support\Facades\Storage::disk('public')->delete($adminReceiptPath);
+                    if (!empty($receiptData['original_path']) && $receiptData['original_path'] !== $adminReceiptPath) {
+                        \Illuminate\Support\Facades\Storage::disk('local')->delete($receiptData['original_path']);
+                    }
                 } catch (\Throwable $delEx) {
                     \Illuminate\Support\Facades\Log::warning("Failed to clean up uploaded receipt after aborted payment approval: " . $delEx->getMessage());
                 }
@@ -1758,7 +1774,7 @@ class OrderController extends ApiController
     {
         $admin = $request->user();
         $authorization = app(\App\Services\Rbac\AdminAuthorizationService::class);
-        if (!$authorization->can($admin, 'order.update')) {
+        if (!$authorization->can($admin, 'order.update_status')) {
             return $this->forbidden("Forbidden: you do not have permission to retry order notifications.");
         }
 
@@ -1788,16 +1804,16 @@ class OrderController extends ApiController
     }
 
     /**
-     * Resolve authenticated administrator from request context or bearer/query token.
+     * Resolve authenticated administrator from request context or bearer token.
      */
-    private function resolveAdminUser(Request $request): ?User
+    private function resolveAdminUser(Request $request, bool $allowQueryToken = false): ?User
     {
         $user = $request->user() ?: auth('sanctum')->user();
         if ($user instanceof User && $user->isAdmin()) {
             return $user;
         }
 
-        $rawToken = $request->bearerToken() ?: $request->query('token');
+        $rawToken = $request->bearerToken() ?: ($allowQueryToken ? $request->query('token') : null);
         if (!empty($rawToken) && is_string($rawToken)) {
             $accessToken = PersonalAccessToken::findToken($rawToken);
             if ($accessToken && (!$accessToken->expires_at || $accessToken->expires_at->isFuture())) {
@@ -2414,7 +2430,7 @@ class OrderController extends ApiController
      */
     public function downloadRefundProof(Request $request, int|string $id, int|string $refundId): Response|JsonResponse
     {
-        $admin = $this->resolveAdminUser($request);
+        $admin = $this->resolveAdminUser($request, true);
         if (!$admin) {
             return response()->json([
                 'success' => false,
@@ -2470,6 +2486,7 @@ class OrderController extends ApiController
         $response->headers->set('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
         $response->headers->set('Pragma', 'no-cache');
         $response->headers->set('Expires', '0');
+        $response->headers->set('Referrer-Policy', 'no-referrer');
 
         return $response;
     }

@@ -7,6 +7,8 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class OrderItemResource extends JsonResource
 {
+    private static ?\WeakMap $orderCommissionsCache = null;
+
     /**
      * Transform the resource into an array.
      *
@@ -67,10 +69,14 @@ class OrderItemResource extends JsonResource
             // Authoritative inventory visibility for Admin approval gate
             $availableStock = 0;
             if ($this->product_variant_id) {
-                $variant = $this->variant ?? \App\Models\ProductVariant::find($this->product_variant_id);
+                $variant = $this->relationLoaded('variant')
+                    ? $this->variant
+                    : \App\Models\ProductVariant::find($this->product_variant_id);
                 $availableStock = (int) ($variant?->stock ?? 0);
             } elseif ($this->product_id) {
-                $prod = $this->product ?? \App\Models\Product::find($this->product_id);
+                $prod = $this->relationLoaded('product')
+                    ? $this->product
+                    : \App\Models\Product::find($this->product_id);
                 $availableStock = $prod ? (int) ($prod->getTotalAvailableStock() ?: ($prod->stock ?? 0)) : 0;
             }
             $data['current_stock'] = $availableStock;
@@ -79,15 +85,26 @@ class OrderItemResource extends JsonResource
 
             // Per-Product Commission Resolution (Requirement 18)
             // Available strictly to Super Admins, Commission Owners, or Admins with coupon viewing permissions
-            $order = $this->order ?? ($this->order_id ? \App\Models\Order::find($this->order_id) : null);
+            $order = $this->relationLoaded('order')
+                ? $this->order
+                : ($this->order_id ? \App\Models\Order::find($this->order_id) : null);
             $isSuperAdmin = $user->isSuperAdmin();
             $isCommissionOwner = $order && (int) $order->coupon_manager_user_id === (int) $user->id;
             $authorization = app(\App\Services\Rbac\AdminAuthorizationService::class);
             $hasCommissionPermission = $authorization->can($user, 'coupon.sales.view') || $authorization->can($user, 'coupon.view');
 
             if ($isSuperAdmin || $isCommissionOwner || $hasCommissionPermission) {
-                $commissionService = app(\App\Services\Coupon\CouponManagerCommissionService::class);
-                $allocations = $order ? $commissionService->calculateLineItemCommissionsForOrder($order) : [];
+                $allocations = [];
+                if ($order) {
+                    self::$orderCommissionsCache ??= new \WeakMap();
+                    if (isset(self::$orderCommissionsCache[$order])) {
+                        $allocations = self::$orderCommissionsCache[$order];
+                    } else {
+                        $commissionService = app(\App\Services\Coupon\CouponManagerCommissionService::class);
+                        $allocations = $commissionService->calculateLineItemCommissionsForOrder($order);
+                        self::$orderCommissionsCache[$order] = $allocations;
+                    }
+                }
                 $itemAlloc = $allocations[(string) $this->id] ?? null;
 
                 $data['commission_type'] = $itemAlloc['commission_type'] ?? null;

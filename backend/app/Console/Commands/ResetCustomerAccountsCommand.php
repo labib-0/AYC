@@ -25,6 +25,11 @@ class ResetCustomerAccountsCommand extends Command
 
     public function handle(CustomerAccountResetService $resetService): int
     {
+        if (app()->environment('production') && !$this->option('dry-run')) {
+            $this->error('SAFETY ABORT: customer account reset cannot execute destructive changes in production.');
+            return self::FAILURE;
+        }
+
         $dryRun = (bool) $this->option('dry-run');
         $force = (bool) $this->option('force');
 

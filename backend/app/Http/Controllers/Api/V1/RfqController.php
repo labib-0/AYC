@@ -50,8 +50,13 @@ class RfqController extends ApiController
             }
             $query = Quote::with(['items.attachments', 'items.product.images', 'messages', 'latestQuotation'])
                 ->where(function ($q) use ($user) {
-                    $q->where('user_id', $user->id)
-                      ->orWhere('buyer_email', $user->email);
+                    $q->where('user_id', $user->id);
+                    if (!empty($user->email) && $user->hasVerifiedEmail()) {
+                        $q->orWhere(function ($unclaimed) use ($user) {
+                            $unclaimed->whereNull('user_id')
+                                ->whereRaw('LOWER(buyer_email) = ?', [strtolower((string) $user->email)]);
+                        });
+                    }
                 });
         } else {
             $query = $isTrashQuery
@@ -188,9 +193,7 @@ class RfqController extends ApiController
 
         // Enforce Ownership Isolation
         if (!$user->isAdmin()) {
-            $isOwner = ($rfq->user_id && (int) $rfq->user_id === (int) $user->id) ||
-                       ($rfq->buyer_email && strtolower($rfq->buyer_email) === strtolower($user->email));
-            if (!$isOwner) {
+            if (!$this->customerOwnsRfq($user, $rfq)) {
                 return $this->forbidden('You are not authorized to view this RFQ');
             }
         }
@@ -399,12 +402,12 @@ class RfqController extends ApiController
 
                         // Case 2: Base64 fallback decoding (store to private local disk)
                         if (str_starts_with($imgUrl, 'data:image/')) {
-                            if (preg_match('/^data:image\/(\w+);base64,/', $imgUrl, $matches)) {
+                            if (preg_match('/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i', $imgUrl, $matches)) {
                                 $mimeSub = strtolower($matches[1]);
                                 $base64Str = substr($imgUrl, strpos($imgUrl, ',') + 1);
                                 $decoded = base64_decode($base64Str, true);
-                                if ($decoded !== false && strlen($decoded) <= 5242880) {
-                                    $ext = $mimeSub === 'jpeg' ? 'jpg' : ($mimeSub === 'webp' ? 'webp' : 'png');
+                                if ($decoded !== false && strlen($decoded) <= 5242880 && @getimagesizefromstring($decoded) !== false) {
+                                    $ext = ($mimeSub === 'jpeg' || $mimeSub === 'jpg') ? 'jpg' : $mimeSub;
                                     $fileName = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
                                     $storagePath = "rfq-attachments/{$user->id}/{$fileName}";
                                     Storage::disk('local')->put($storagePath, $decoded);
@@ -423,25 +426,17 @@ class RfqController extends ApiController
                             continue;
                         }
 
-                        // Ownership validation: If file is in rfq-attachments or rfq/reference-images, ensure it is in current user's folder
-                        if (str_contains($imgUrl, 'rfq-attachments/')) {
-                            if (!str_contains($imgUrl, "rfq-attachments/{$user->id}/")) {
-                                continue; // omit references to other users' directories
-                            }
-                        } elseif (str_contains($imgUrl, 'rfq/reference-images/')) {
-                            if (!str_contains($imgUrl, "rfq/reference-images/{$user->id}/")) {
-                                continue; // omit references to other users' directories
-                            }
+                        $storagePath = $this->resolveOwnedRfqStoragePath($imgUrl, (int) $user->id);
+                        if ($storagePath === null) {
+                            continue;
                         }
-
-                        $storagePath = str_replace(['/storage/', '/api/v1/rfq/attachments/'], '', parse_url($imgUrl, PHP_URL_PATH) ?? $imgUrl);
-                        $filename = is_array($refImg) ? ($refImg['filename'] ?? basename($imgUrl)) : basename($imgUrl);
-                        $origName = is_array($refImg) ? ($refImg['original_filename'] ?? $refImg['originalFilename'] ?? $filename) : $filename;
+                        $filename = is_array($refImg) ? basename((string) ($refImg['filename'] ?? $storagePath)) : basename($storagePath);
+                        $origName = is_array($refImg) ? basename((string) ($refImg['original_filename'] ?? $refImg['originalFilename'] ?? $filename)) : $filename;
                         $mime = is_array($refImg) ? ($refImg['mime_type'] ?? $refImg['mimeType'] ?? null) : null;
                         $fileSize = is_array($refImg) ? ($refImg['size'] ?? null) : null;
 
                         $cleanAttachments[] = [
-                            'url' => $imgUrl,
+                            'url' => '/api/v1/rfq/attachments/pending',
                             'storage_path' => $storagePath,
                             'filename' => $filename,
                             'original_filename' => $origName,
@@ -474,12 +469,12 @@ class RfqController extends ApiController
                                 ];
                             }
                         }
-                    } elseif (str_contains($legacyImg, "rfq-attachments/{$user->id}/") || str_contains($legacyImg, "rfq/reference-images/{$user->id}/")) {
+                    } elseif (($ownedLegacyPath = $this->resolveOwnedRfqStoragePath($legacyImg, (int) $user->id)) !== null) {
                         $cleanAttachments[] = [
-                            'url' => $legacyImg,
-                            'storage_path' => str_replace(['/storage/', '/api/v1/rfq/attachments/'], '', parse_url($legacyImg, PHP_URL_PATH) ?? $legacyImg),
-                            'filename' => basename($legacyImg),
-                            'original_filename' => basename($legacyImg),
+                            'url' => '/api/v1/rfq/attachments/pending',
+                            'storage_path' => $ownedLegacyPath,
+                            'filename' => basename($ownedLegacyPath),
+                            'original_filename' => basename($ownedLegacyPath),
                             'display_order' => 0,
                         ];
                     }
@@ -611,9 +606,7 @@ class RfqController extends ApiController
         }
 
         if (!$user->isAdmin()) {
-            $isOwner = ($rfq->user_id && (int) $rfq->user_id === (int) $user->id) ||
-                       ($rfq->buyer_email && strtolower($rfq->buyer_email) === strtolower($user->email));
-            if (!$isOwner) {
+            if (!$this->customerOwnsRfq($user, $rfq)) {
                 return $this->forbidden('You are not authorized to update this RFQ');
             }
         }
@@ -722,9 +715,7 @@ class RfqController extends ApiController
         }
 
         if (!$user->isAdmin()) {
-            $isOwner = ($rfq->user_id && (int) $rfq->user_id === (int) $user->id) ||
-                       ($rfq->buyer_email && strtolower($rfq->buyer_email) === strtolower($user->email));
-            if (!$isOwner) {
+            if (!$this->customerOwnsRfq($user, $rfq)) {
                 return $this->forbidden('You are not authorized to view messages for this RFQ');
             }
         } else {
@@ -755,9 +746,7 @@ class RfqController extends ApiController
         }
 
         if (!$user->isAdmin()) {
-            $isOwner = ($rfq->user_id && (int) $rfq->user_id === (int) $user->id) ||
-                       ($rfq->buyer_email && strtolower($rfq->buyer_email) === strtolower($user->email));
-            if (!$isOwner) {
+            if (!$this->customerOwnsRfq($user, $rfq)) {
                 return $this->forbidden('You are not authorized to post messages on this RFQ');
             }
         } else {
@@ -786,8 +775,11 @@ class RfqController extends ApiController
         if ($user->isAdmin() && $rfq->user) {
             $rfq->user->notify(new RfqMessageNotification($message));
         } else {
-            // If customer replied, notify export admins
-            $admins = User::where('role', 'admin')->get();
+            // If customer replied, notify active export admins
+            $admins = User::where('role', 'admin')
+                ->where('status', 'active')
+                ->whereNotNull('email')
+                ->get();
             if ($admins->isNotEmpty()) {
                 Notification::send($admins, new RfqMessageNotification($message));
             }
@@ -1012,7 +1004,11 @@ class RfqController extends ApiController
                 if ($imageInfo === false || !in_array($imageInfo['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'])) {
                     return $this->error('The uploaded file is not a valid image format.', 422);
                 }
-                $ext = strtolower($file->getClientOriginalExtension() ?: 'png');
+                $ext = match ($imageInfo['mime'] ?? '') {
+                    'image/jpeg' => 'jpg',
+                    'image/webp' => 'webp',
+                    default => 'png',
+                };
                 $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $ext;
                 $path = $file->storeAs("rfq-attachments/{$user->id}", $filename, 'local');
 
@@ -1055,7 +1051,11 @@ class RfqController extends ApiController
             if ($imageInfo === false || !in_array($imageInfo['mime'] ?? '', ['image/jpeg', 'image/png', 'image/webp'])) {
                 return $this->error('The uploaded file is not a valid image format.', 422);
             }
-            $extension = $file->getClientOriginalExtension() ?: 'png';
+            $extension = match ($imageInfo['mime'] ?? '') {
+                'image/jpeg' => 'jpg',
+                'image/webp' => 'webp',
+                default => 'png',
+            };
             $filename = 'rfq_' . $user->id . '_' . uniqid() . '_' . time() . '.' . $extension;
             $path = $file->storeAs("rfq-attachments/{$user->id}", $filename, 'local');
 
@@ -1088,28 +1088,69 @@ class RfqController extends ApiController
         } elseif ($request->has('reference_images')) {
             $rawImages = $request->input('reference_images');
             $rawImages = is_array($rawImages) ? $rawImages : [];
-            // Remove existing attachments and replace
-            QuoteItemAttachment::where('quote_item_id', $item->id)->delete();
-            $orderIndex = 0;
+            $existingIdsToKeep = [];
+            $resolvedEntries = [];
+
             foreach ($rawImages as $rImg) {
+                $imgId = is_array($rImg) ? ($rImg['id'] ?? null) : null;
                 $imgUrl = is_array($rImg) ? ($rImg['url'] ?? '') : (string) $rImg;
-                if (empty($imgUrl)) continue;
-                $storagePath = str_replace('/storage/', '', parse_url($imgUrl, PHP_URL_PATH) ?? $imgUrl);
-                $att = QuoteItemAttachment::create([
-                    'quote_id' => $rfq->id,
-                    'quote_item_id' => $item->id,
-                    'user_id' => $user->id,
+                if (!empty($imgId) && is_numeric($imgId)) {
+                    $owned = QuoteItemAttachment::where('id', (int) $imgId)
+                        ->where('user_id', $user->id)
+                        ->first();
+                    if ($owned) {
+                        $existingIdsToKeep[] = $owned->id;
+                        $resolvedEntries[] = ['model' => $owned];
+                    }
+                    continue;
+                }
+                if (empty($imgUrl)) {
+                    continue;
+                }
+                $storagePath = $this->resolveOwnedRfqStoragePath($imgUrl, (int) $user->id);
+                if ($storagePath === null) {
+                    return $this->error('Invalid or unauthorized reference image path provided.', 422);
+                }
+                $resolvedEntries[] = [
                     'storage_path' => $storagePath,
-                    'url' => $imgUrl,
-                    'filename' => is_array($rImg) ? ($rImg['filename'] ?? basename($imgUrl)) : basename($imgUrl),
-                    'original_filename' => is_array($rImg) ? ($rImg['original_filename'] ?? basename($imgUrl)) : basename($imgUrl),
-                    'display_order' => $orderIndex++,
-                ]);
+                    'filename' => basename($storagePath),
+                    'original_filename' => is_array($rImg) ? basename((string) ($rImg['original_filename'] ?? $storagePath)) : basename($storagePath),
+                ];
+            }
+
+            QuoteItemAttachment::where('quote_item_id', $item->id)
+                ->when(!empty($existingIdsToKeep), fn ($q) => $q->whereNotIn('id', $existingIdsToKeep))
+                ->delete();
+
+            $orderIndex = 0;
+            foreach ($resolvedEntries as $entry) {
+                if (isset($entry['model'])) {
+                    $att = $entry['model'];
+                    $att->update([
+                        'quote_id' => $rfq->id,
+                        'quote_item_id' => $item->id,
+                        'display_order' => $orderIndex++,
+                    ]);
+                } else {
+                    $att = QuoteItemAttachment::create([
+                        'quote_id' => $rfq->id,
+                        'quote_item_id' => $item->id,
+                        'user_id' => $user->id,
+                        'storage_path' => $entry['storage_path'],
+                        'url' => '/api/v1/rfq/attachments/pending',
+                        'filename' => $entry['filename'],
+                        'original_filename' => $entry['original_filename'],
+                        'display_order' => $orderIndex++,
+                    ]);
+                    $att->url = "/api/v1/rfq/attachments/{$att->id}";
+                    $att->save();
+                }
                 $updatedAttachments[] = [
                     'id' => (string) $att->id,
-                    'url' => $imgUrl,
-                    'path' => $storagePath,
+                    'url' => $att->url,
+                    'path' => $att->storage_path,
                     'filename' => $att->filename,
+                    'original_filename' => $att->original_filename,
                     'display_order' => $att->display_order,
                 ];
             }
@@ -1237,5 +1278,54 @@ class RfqController extends ApiController
             'rejected' => $rejected,
             'deleted' => $deleted,
         ], 'RFQ summary retrieved successfully');
+    }
+
+    /**
+     * Strictly validate that a client-supplied reference image URL/path maps cleanly
+     * to a pre-uploaded file inside the authenticated user's own RFQ storage folder.
+     */
+    private function resolveOwnedRfqStoragePath(string $rawUrl, int $userId): ?string
+    {
+        $parsedPath = parse_url(trim($rawUrl), PHP_URL_PATH);
+        $candidate = is_string($parsedPath) && $parsedPath !== '' ? $parsedPath : trim($rawUrl);
+        $candidate = rawurldecode($candidate);
+
+        if (
+            $candidate === ''
+            || str_contains($candidate, '..')
+            || str_contains($candidate, '\\')
+            || str_contains($candidate, "\0")
+        ) {
+            return null;
+        }
+
+        $relative = preg_replace('#^/(?:efg27|ayc)/#i', '/', $candidate);
+        $relative = ltrim(str_replace(['/storage/', '/api/v1/rfq/attachments/'], '', $relative), '/');
+
+        if (preg_match("#^(?:rfq-attachments|rfq/reference-images)/{$userId}/[A-Za-z0-9._-]+$#", $relative) !== 1) {
+            return null;
+        }
+
+        if (Storage::disk('local')->exists($relative) || Storage::disk('public')->exists($relative)) {
+            return $relative;
+        }
+
+        return null;
+    }
+
+    /**
+     * Check whether a customer owns an RFQ via user_id or verified email match on an unclaimed quote.
+     */
+    private function customerOwnsRfq(User $user, Quote $rfq): bool
+    {
+        if ($rfq->user_id !== null && (int) $rfq->user_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($rfq->user_id === null && $user->hasVerifiedEmail() && !empty($rfq->buyer_email)) {
+            return strtolower(trim((string) $rfq->buyer_email)) === strtolower(trim((string) $user->email));
+        }
+
+        return false;
     }
 }

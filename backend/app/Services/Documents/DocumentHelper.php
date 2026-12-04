@@ -550,37 +550,62 @@ class DocumentHelper
             return $trimmed;
         }
 
-        $sourceFile = null;
-        if (file_exists($trimmed) && is_file($trimmed)) {
-            $sourceFile = $trimmed;
-        } else {
-            // Clean URL to local relative path
-            $clean = explode('?', explode('#', $trimmed)[0])[0];
-            $clean = urldecode($clean);
-            $clean = preg_replace('#^https?://[^/]+#i', '', $clean);
-            $clean = preg_replace('#^/(?:efg27|ayc)(?=/|$)#i', '', $clean);
-            $clean = preg_replace('#^/?storage/#i', '', $clean);
-            $cleanRel = ltrim($clean, '/');
+        // Reject remote streams, file:// schemes, null bytes, or directory traversal
+        if (
+            str_contains($trimmed, "\0")
+            || str_starts_with(strtolower($trimmed), 'file://')
+            || str_contains($trimmed, '..')
+        ) {
+            return null;
+        }
 
-            // Check possible local file locations
-            $candidates = [
-                storage_path("app/public/{$cleanRel}"),
-                public_path("storage/{$cleanRel}"),
-                public_path($cleanRel),
-                base_path($cleanRel),
-                storage_path("app/{$cleanRel}"),
-            ];
+        $allowedRoots = array_values(array_filter([
+            realpath(storage_path('app/public')),
+            realpath(public_path()),
+        ]));
 
-            foreach ($candidates as $c) {
-                if (file_exists($c) && is_file($c)) {
-                    $sourceFile = $c;
-                    break;
+        $isInsideAllowedRoot = static function (string $path) use ($allowedRoots): ?string {
+            $real = realpath($path);
+            if ($real === false || !is_file($real)) {
+                return null;
+            }
+            foreach ($allowedRoots as $root) {
+                if (str_starts_with($real, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                    return $real;
                 }
+            }
+            return null;
+        };
+
+        // Clean URL to local relative path strictly confined to public storage / public assets
+        $clean = explode('?', explode('#', $trimmed)[0])[0];
+        $clean = urldecode($clean);
+        $clean = preg_replace('#^https?://[^/]+#i', '', $clean);
+        $clean = preg_replace('#^/(?:efg27|ayc)(?=/|$)#i', '', $clean);
+        $clean = preg_replace('#^/?storage/#i', '', $clean);
+        $cleanRel = ltrim((string) $clean, '/');
+
+        if ($cleanRel === '' || str_contains($cleanRel, '..') || str_contains($cleanRel, '\\')) {
+            return null;
+        }
+
+        $sourceFile = null;
+        $candidates = [
+            storage_path("app/public/{$cleanRel}"),
+            public_path("storage/{$cleanRel}"),
+            public_path($cleanRel),
+        ];
+
+        foreach ($candidates as $c) {
+            $verified = $isInsideAllowedRoot($c);
+            if ($verified !== null) {
+                $sourceFile = $verified;
+                break;
             }
         }
 
         if (!$sourceFile) {
-            return $trimmed;
+            return null;
         }
 
         $detectLogo = $isLogo

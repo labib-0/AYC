@@ -22,36 +22,42 @@ class InventoryController extends ApiController
      */
     protected function ensureInventorySync(): void
     {
+        $now = now();
+
         $untrackedVariants = ProductVariant::whereHas('product')
             ->whereDoesntHave('inventories')
             ->get(['id', 'product_id', 'stock']);
 
-        foreach ($untrackedVariants as $var) {
-            Inventory::firstOrCreate(
-                [
-                    'product_variant_id' => $var->id,
-                ],
-                [
-                    'product_id' => $var->product_id,
-                    'quantity' => (int) ($var->stock ?? 0),
-                ]
-            );
+        if ($untrackedVariants->isNotEmpty()) {
+            $variantRows = $untrackedVariants->map(fn ($var) => [
+                'product_id' => $var->product_id,
+                'product_variant_id' => $var->id,
+                'quantity' => (int) ($var->stock ?? 0),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+
+            foreach (array_chunk($variantRows, 200) as $chunk) {
+                Inventory::insertOrIgnore($chunk);
+            }
         }
 
         $untrackedProducts = \App\Models\Product::whereDoesntHave('variants')
             ->whereDoesntHave('directInventories')
             ->get(['id', 'stock']);
 
-        foreach ($untrackedProducts as $prod) {
-            Inventory::firstOrCreate(
-                [
-                    'product_id' => $prod->id,
-                    'product_variant_id' => null,
-                ],
-                [
-                    'quantity' => (int) ($prod->stock ?? 0),
-                ]
-            );
+        if ($untrackedProducts->isNotEmpty()) {
+            $productRows = $untrackedProducts->map(fn ($prod) => [
+                'product_id' => $prod->id,
+                'product_variant_id' => null,
+                'quantity' => (int) ($prod->stock ?? 0),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ])->all();
+
+            foreach (array_chunk($productRows, 200) as $chunk) {
+                Inventory::insertOrIgnore($chunk);
+            }
         }
     }
 

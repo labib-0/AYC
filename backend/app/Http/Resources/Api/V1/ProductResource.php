@@ -20,9 +20,13 @@ class ProductResource extends JsonResource
             ? $this->images->pluck('image_url')->filter()->values()->all()
             : [];
 
-        $variantsCollection = $this->relationLoaded('variants') 
-            ? ($this->variants ?? collect()) 
-            : ($this->variants()->exists() ? $this->variants : collect());
+        $variantsCollection = $this->relationLoaded('variants')
+            ? ($this->variants ?? collect())
+            : ($this->exists ? ($this->variants ?? collect()) : collect());
+
+        $packageAllocationsCollection = $this->relationLoaded('packageAllocations')
+            ? ($this->packageAllocations ?? collect())
+            : ($this->exists ? ($this->packageAllocations ?? collect()) : collect());
         
         $sizes = $variantsCollection->pluck('size')->filter()->unique()->values()->all();
 
@@ -159,7 +163,7 @@ class ProductResource extends JsonResource
             'completePackageStock' => $this->getCompletePackageStock(),
             'package_units' => $this->getPackageUnits(),
             'packageUnits' => $this->getPackageUnits(),
-            'in_stock' => ($this->relationLoaded('packageAllocations') ? $this->packageAllocations->isNotEmpty() : $this->packageAllocations()->exists())
+            'in_stock' => $packageAllocationsCollection->isNotEmpty()
                 ? $this->getMaxCompletePackages() > 0
                 : $totalAvailableStock > 0,
             'youtubeVideoId' => $this->getYoutubeVideoId(),
@@ -203,9 +207,9 @@ class ProductResource extends JsonResource
             'estimated_delivery_date' => $this->estimated_delivery_date?->format('Y-m-d'),
             'sizes' => $sizes,
             'colors' => $colors,
-            'variants' => $this->relationLoaded('variants')
-                ? ProductVariantResource::collection($this->variants)->resolve()
-                : ($this->exists && $this->variants()->exists() ? ProductVariantResource::collection($this->variants)->resolve() : []),
+            'variants' => $variantsCollection->isNotEmpty()
+                ? ProductVariantResource::collection($variantsCollection)->resolve()
+                : [],
             'pricing_tiers' => $this->whenLoaded('pricingTiers', function () {
                 return $this->pricingTiers->map(fn($t) => [
                     'min_quantity' => $t->min_quantity,

@@ -67,6 +67,11 @@ class ResetTestBusinessDataCommand extends Command
      */
     public function handle(): int
     {
+        if (app()->environment('production') && !$this->option('dry-run')) {
+            $this->error('SAFETY ABORT: test business data reset cannot execute in production.');
+            return self::FAILURE;
+        }
+
         $isDryRun = (bool) $this->option('dry-run');
         $isExecute = (bool) $this->option('execute');
 

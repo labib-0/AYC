@@ -141,6 +141,11 @@ class HomepageManagementController extends ApiController
      */
     public function updateBanner(Request $request): JsonResponse
     {
+        $user = $request->user();
+        if (!$this->authorization->can($user, 'homepage.banner.edit')) {
+            return $this->forbidden("Forbidden: you do not have permission to edit the homepage banner.");
+        }
+
         $validated = $request->validate([
             'id' => ['nullable', 'integer', 'exists:homepage_banners,id'],
             'headline' => ['required', 'string', 'max:150'],
@@ -150,31 +155,21 @@ class HomepageManagementController extends ApiController
             'destination_value' => ['nullable', 'string', 'max:255'],
             'is_active' => ['nullable', 'boolean'],
             'image_url' => ['nullable', 'string', 'max:500'],
-            'file' => ['nullable', 'file', 'image', 'mimes:jpeg,jpg,png,webp,svg', 'max:10240'],
+            'file' => ['nullable', 'file', 'mimes:jpeg,jpg,png,webp,svg', 'max:10240'],
         ]);
 
-        $imagePath = null;
         $imageUrl = $validated['image_url'] ?? null;
+        $imagePath = null;
 
         if ($request->hasFile('file')) {
             $file = $request->file('file');
-            $ext = strtolower($file->getClientOriginalExtension() ?: '');
-            if ($ext === 'svg' || str_contains(strtolower($file->getClientMimeType() ?: ''), 'svg')) {
-                $imagePath = $file->store('banners', 'public');
-                $imageUrl = asset('storage/' . $imagePath);
-            } else {
-                $pipeline = app(\App\Services\Media\ProductImagePipelineService::class);
-                $result = $pipeline->processAndStore($file, 'banners', ['action' => 'homepage_banner_upload']);
-                $imageUrl = $result['url'];
-            }
+            $pipeline = app(\App\Services\Media\ProductImagePipelineService::class);
+            $result = $pipeline->processAndStore($file, 'banners', ['action' => 'homepage_banner_upload']);
+            $imageUrl = $result['url'];
+            $imagePath = $result['path'] ?? null;
         }
 
         $isActive = true;
-
-        $user = $request->user();
-        if (!$this->authorization->can($user, 'homepage.banner.edit')) {
-            return $this->forbidden("Forbidden: you do not have permission to edit the homepage banner.");
-        }
 
         DB::beginTransaction();
         try {

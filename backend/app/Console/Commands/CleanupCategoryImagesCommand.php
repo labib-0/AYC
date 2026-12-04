@@ -53,12 +53,13 @@ class CleanupCategoryImagesCommand extends Command
 
         foreach ($categoryFiles as $filePath) {
             $filename = basename($filePath);
+            $escapedFilename = addcslashes($filename, '%_\\');
 
             // 1. Check if filename appears in product_images
             $inProductImages = false;
             if (Schema::hasTable('product_images')) {
                 $inProductImages = DB::table('product_images')
-                    ->where('image_url', 'LIKE', "%{$filename}%")
+                    ->where('image_url', 'LIKE', "%{$escapedFilename}%")
                     ->exists();
             }
 
@@ -66,7 +67,7 @@ class CleanupCategoryImagesCommand extends Command
             $inBanners = false;
             if (Schema::hasTable('homepage_banners')) {
                 $inBanners = DB::table('homepage_banners')
-                    ->where('image_url', 'LIKE', "%{$filename}%")
+                    ->where('image_url', 'LIKE', "%{$escapedFilename}%")
                     ->exists();
             }
 
@@ -74,7 +75,7 @@ class CleanupCategoryImagesCommand extends Command
             $inBrands = false;
             if (Schema::hasTable('brands')) {
                 $inBrands = DB::table('brands')
-                    ->where('logo_url', 'LIKE', "%{$filename}%")
+                    ->where('logo_url', 'LIKE', "%{$escapedFilename}%")
                     ->exists();
             }
 
@@ -83,10 +84,10 @@ class CleanupCategoryImagesCommand extends Command
             if (Schema::hasTable('cms_pages')) {
                 $query = DB::table('cms_pages');
                 if (Schema::hasColumn('cms_pages', 'sections')) {
-                    $query->whereRaw("CAST(sections AS TEXT) LIKE ?", ["%{$filename}%"]);
+                    $query->whereRaw("CAST(sections AS TEXT) LIKE ?", ["%{$escapedFilename}%"]);
                 }
                 if (Schema::hasColumn('cms_pages', 'og_image_url')) {
-                    $query->orWhere('og_image_url', 'LIKE', "%{$filename}%");
+                    $query->orWhere('og_image_url', 'LIKE', "%{$escapedFilename}%");
                 }
                 $inCms = $query->exists();
             }

@@ -518,27 +518,43 @@ class CommercialPdfArtifactService
             return crc32($trimmed);
         }
 
+        if (str_contains($trimmed, '..') || str_contains($trimmed, '\\') || str_contains($trimmed, "\0")) {
+            return 0;
+        }
+
         $clean = explode('?', explode('#', $trimmed)[0])[0];
         $clean = preg_replace('#^https?://[^/]+#i', '', $clean);
         $clean = preg_replace('#^/(?:efg27|ayc)(?=/|$)#i', '', $clean);
         $clean = preg_replace('#^/?storage/#i', '', $clean);
-        $cleanRel = ltrim($clean, '/');
+        $cleanRel = ltrim((string) $clean, '/');
         $decodedRel = urldecode($cleanRel);
+
+        if (str_contains($decodedRel, '..') || str_contains($decodedRel, '\\')) {
+            return 0;
+        }
+
+        $allowedRoots = array_values(array_filter([
+            realpath(storage_path('app/public')),
+            realpath(public_path()),
+        ]));
 
         $candidates = [
             storage_path("app/public/{$cleanRel}"),
             public_path("storage/{$cleanRel}"),
             public_path($cleanRel),
-            base_path($cleanRel),
             storage_path("app/public/{$decodedRel}"),
             public_path("storage/{$decodedRel}"),
             public_path($decodedRel),
-            base_path($decodedRel),
         ];
 
         foreach ($candidates as $c) {
-            if (file_exists($c) && is_file($c)) {
-                return (int) @filemtime($c);
+            $real = realpath($c);
+            if ($real !== false && is_file($real)) {
+                foreach ($allowedRoots as $root) {
+                    if (str_starts_with($real, rtrim($root, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR)) {
+                        return (int) @filemtime($real);
+                    }
+                }
             }
         }
 

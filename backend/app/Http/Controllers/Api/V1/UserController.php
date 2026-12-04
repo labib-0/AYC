@@ -39,8 +39,14 @@ class UserController extends ApiController
             unset($validated['current_password'], $validated['password'], $validated['password_confirmation']);
         }
 
-        // Only allow validated fields (excludes role, arbitrary user IDs, etc.)
-        $user->update($validated);
+        // Explicitly allowlist editable profile columns to prevent mass assignment
+        $safeProfileFields = collect($validated)
+            ->only(['name', 'phone', 'company_name', 'avatar_url'])
+            ->all();
+        if (!empty($safeProfileFields) || $user->isDirty('password')) {
+            $user->fill($safeProfileFields);
+            $user->save();
+        }
 
         return $this->success($user->fresh(), 'Profile updated successfully');
     }

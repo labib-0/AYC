@@ -59,47 +59,58 @@ class StorefrontCountryAccessService
             return null;
         }
 
-        // Cache resolution for 30 minutes with dynamic salt so database updates invalidate instantly
+        // Skip external GeoIP HTTP fallbacks on loopback/private/reserved addresses
+        if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) {
+            return null;
+        }
+
+        // Cache resolution for 30 minutes (5 min negative cache for unresolvable public IPs) with dynamic salt
         $salt = Cache::get(GeoIpDatabaseManager::CACHE_SALT_KEY, 1);
         $cacheKey = self::CACHE_PREFIX . "v{$salt}:" . $ip;
 
-        return Cache::remember($cacheKey, self::CACHE_TTL_SECONDS, function () use ($ip) {
-            try {
-                // Monitor database file existence
-                $dbPath = app(GeoIpDatabaseManager::class)->getDatabasePath();
-                if (!file_exists($dbPath)) {
-                    if (Cache::add('log_geoip_missing_db', 1, 300)) {
-                        Log::warning('StorefrontCountryAccessService: Local MaxMind database file is missing', [
-                            'path' => $dbPath,
-                        ]);
-                    }
-                }
+        $cached = Cache::get($cacheKey);
+        if ($cached === '__UNKNOWN__') {
+            return null;
+        }
+        if (is_string($cached) && $cached !== '') {
+            return $cached;
+        }
 
-                $position = Location::get($ip);
-
-                if (!$position) {
-                    return null;
-                }
-
-                $countryCode = $position->countryCode ?? $position->isoCode ?? null;
-
-                if (!empty($countryCode) && is_string($countryCode)) {
-                    return strtoupper(trim($countryCode));
-                }
-
-                return null;
-            } catch (\Throwable $e) {
-                // Fail-safe: Rate-limited error logging (at most once every 5 minutes per error hash)
-                $errHash = md5($e->getMessage() . $e->getFile() . $e->getLine());
-                if (Cache::add('log_geoip_err:' . $errHash, 1, 300)) {
-                    Log::warning('StorefrontCountryAccessService: GeoIP lookup failed', [
-                        'ip' => $ip,
-                        'error' => $e->getMessage(),
+        try {
+            // Monitor database file existence
+            $dbPath = app(GeoIpDatabaseManager::class)->getDatabasePath();
+            if (!file_exists($dbPath)) {
+                if (Cache::add('log_geoip_missing_db', 1, 300)) {
+                    Log::warning('StorefrontCountryAccessService: Local MaxMind database file is missing', [
+                        'path' => $dbPath,
                     ]);
                 }
-                return null;
             }
-        });
+
+            $position = Location::get($ip);
+
+            if ($position) {
+                $countryCode = $position->countryCode ?? $position->isoCode ?? null;
+                if (!empty($countryCode) && is_string($countryCode)) {
+                    $normalized = strtoupper(trim($countryCode));
+                    Cache::put($cacheKey, $normalized, self::CACHE_TTL_SECONDS);
+                    return $normalized;
+                }
+            }
+
+            Cache::put($cacheKey, '__UNKNOWN__', 300);
+            return null;
+        } catch (\Throwable $e) {
+            // Fail-safe: Rate-limited error logging (at most once every 5 minutes per error hash)
+            $errHash = md5($e->getMessage() . $e->getFile() . $e->getLine());
+            if (Cache::add('log_geoip_err:' . $errHash, 1, 300)) {
+                Log::warning('StorefrontCountryAccessService: GeoIP lookup failed', [
+                    'ip' => $ip,
+                    'error' => $e->getMessage(),
+                ]);
+            }
+            return null;
+        }
     }
 
     /**

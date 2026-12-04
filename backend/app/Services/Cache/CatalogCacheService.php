@@ -164,7 +164,7 @@ class CatalogCacheService
         Cache::forget(self::featuredKey());
         Cache::forget(self::hotSalesKey());
 
-        $products = Product::select('id', 'slug')->get();
+        $products = Product::select('id', 'slug', 'sku', 'product_id', 'previous_slugs')->get();
         foreach ($products as $p) {
             self::invalidateProduct($p);
         }

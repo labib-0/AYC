@@ -13,6 +13,8 @@ class RfqMessageNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public bool $deleteWhenMissingModels = true;
+
     public function __construct(public RfqMessage $rfqMessage)
     {
     }
@@ -29,13 +31,32 @@ class RfqMessageNotification extends Notification implements ShouldQueue
     public function toMail(object $notifiable): MailMessage
     {
         $rfq = $this->rfqMessage->quote;
+        if (!$rfq) {
+            return (new MailMessage)
+                ->subject('New Message on RFQ — AYAAN CLOTHING')
+                ->greeting("Hello {$notifiable->name},")
+                ->line("{$this->rfqMessage->sender_name} sent a new RFQ conversation message.")
+                ->line("\"{$this->rfqMessage->message}\"");
+        }
+
+        $isAdminRecipient = method_exists($notifiable, 'isAdmin') && $notifiable->isAdmin();
+        if ($isAdminRecipient) {
+            $adminBasePath = '/' . trim((string) config('app.admin_base_path', '/efg27'), '/');
+            $adminBase = rtrim((string) config('app.admin_frontend_url', 'https://ayaanclothing.com' . $adminBasePath), '/');
+            $conversationUrl = str_ends_with($adminBase, $adminBasePath)
+                ? "{$adminBase}/rfq/{$rfq->id}"
+                : "{$adminBase}{$adminBasePath}/rfq/{$rfq->id}";
+        } else {
+            $frontendUrl = rtrim((string) config('app.customer_frontend_url', config('app.frontend_url', 'https://ayaanclothing.com')), '/');
+            $conversationUrl = "{$frontendUrl}/dashboard/rfq/{$rfq->id}";
+        }
 
         return (new MailMessage)
             ->subject("New Message on RFQ: {$rfq->rfq_number}")
             ->greeting("Hello {$notifiable->name},")
             ->line("{$this->rfqMessage->sender_name} ({$this->rfqMessage->sender_role}) sent a message regarding RFQ {$rfq->rfq_number}:")
             ->line("\"{$this->rfqMessage->message}\"")
-            ->action('View Conversation', url("/rfq/{$rfq->id}"));
+            ->action('View Conversation', $conversationUrl);
     }
 
     public function toArray(object $notifiable): array

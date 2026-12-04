@@ -100,10 +100,14 @@ class HomepageController extends ApiController
                         $query->with([
                             'images' => fn($q) => $q->orderBy('sort_order', 'asc'),
                             'brand',
+                            'supplier',
                             'categories',
                             'variants.inventories',
+                            'directInventories',
                             'pricingTiers',
                             'packageAllocations',
+                            'shippingPackageProfiles',
+                            'shippingCountryRates',
                         ]);
                     }
                 ])
@@ -132,10 +136,14 @@ class HomepageController extends ApiController
                 ->with([
                     'images' => fn($q) => $q->orderBy('sort_order', 'asc'),
                     'brand',
+                    'supplier',
                     'categories',
                     'variants.inventories',
+                    'directInventories',
                     'pricingTiers',
                     'packageAllocations',
+                    'shippingPackageProfiles',
+                    'shippingCountryRates',
                 ])
                 ->orderBy('sort_order', 'asc')
                 ->orderBy('id', 'asc')
@@ -164,10 +172,14 @@ class HomepageController extends ApiController
                     ->with([
                         'images' => fn($q) => $q->orderBy('sort_order', 'asc'),
                         'brand',
+                        'supplier',
                         'categories',
                         'variants.inventories',
+                        'directInventories',
                         'pricingTiers',
                         'packageAllocations',
+                        'shippingPackageProfiles',
+                        'shippingCountryRates',
                     ])
                     ->orderByRaw('COALESCE(pinned_order, featured_sort_order, sort_order, 0) asc')
                     ->orderBy('id', 'asc')
@@ -194,10 +206,14 @@ class HomepageController extends ApiController
                         ->with([
                             'images' => fn($q) => $q->orderBy('sort_order', 'asc'),
                             'brand',
+                            'supplier',
                             'categories',
                             'variants.inventories',
+                            'directInventories',
                             'pricingTiers',
                             'packageAllocations',
+                            'shippingPackageProfiles',
+                            'shippingCountryRates',
                         ])
                         ->orderBy('sort_order', 'asc')
                         ->orderBy('id', 'asc')
@@ -273,7 +289,18 @@ class HomepageController extends ApiController
             ->where(function ($sq) {
                 $sq->whereNull('stock')->orWhere('stock', '>', 0);
             })
-            ->with(['brand', 'categories', 'images', 'variants'])
+            ->with([
+                'brand',
+                'supplier',
+                'categories',
+                'images',
+                'variants.inventories',
+                'directInventories',
+                'pricingTiers',
+                'packageAllocations',
+                'shippingPackageProfiles',
+                'shippingCountryRates',
+            ])
             ->inRandomOrder()
             ->limit(12)
             ->get();

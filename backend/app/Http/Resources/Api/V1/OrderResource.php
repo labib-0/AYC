@@ -123,17 +123,25 @@ class OrderResource extends JsonResource
             'can_create_aramex_shipment' => $this->canCreateAramexShipment(),
             'billing_address' => $canViewCustomer ? $this->billing_address : null,
             'payment_method' => $this->payment_method ?: 'card',
-            'payment_proof_url' => $canViewReceipt ? $this->payment_proof_url : null,
+            'payment_proof_url' => $canViewReceipt ? $this->resolveProtectedReceiptUrl($this->payment_proof_url) : null,
             'notes' => $this->notes,
-            'payment_details' => $this->when($this->payment_details !== null, function () use ($request) {
-                if (!$request->user() || $request->user()->role !== 'admin') {
-                    $details = is_array($this->payment_details) ? $this->payment_details : json_decode($this->payment_details, true);
-                    if (is_array($details)) {
-                        unset($details['confirmed_by_id']);
-                    }
-                    return $details;
+            'payment_details' => $this->when($this->payment_details !== null, function () use ($request, $canViewReceipt) {
+                $details = is_array($this->payment_details) ? $this->payment_details : json_decode($this->payment_details, true);
+                if (!is_array($details)) {
+                    return $this->payment_details;
                 }
-                return $this->payment_details;
+                if (!$request->user() || $request->user()->role !== 'admin') {
+                    unset($details['confirmed_by_id']);
+                }
+                if (!$canViewReceipt) {
+                    unset($details['receipt_url'], $details['receipt_path'], $details['receipt_original_name']);
+                } elseif (!empty($details['receipt_url']) || !empty($details['receipt_path'])) {
+                    $details['receipt_url'] = $this->resolveProtectedReceiptUrl(
+                        isset($details['receipt_url']) ? (string) $details['receipt_url'] : null,
+                        isset($details['receipt_path']) ? (string) $details['receipt_path'] : null
+                    );
+                }
+                return $details;
             }),
             'payment_confirmed_at' => $this->payment_confirmed_at?->toISOString(),
             'payment_confirmed_by' => $this->when($request->user()?->role === 'admin', fn () => $this->payment_confirmed_by ? (string) $this->payment_confirmed_by : null),
@@ -149,7 +157,11 @@ class OrderResource extends JsonResource
             'placed_at' => $this->placed_at?->toISOString() ?: $this->created_at?->toISOString(),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
-            'items' => $canViewItems ? OrderItemResource::collection($this->whenLoaded('items')) : [],
+            'items' => $canViewItems ? $this->whenLoaded('items', function () {
+                $this->items->each(fn ($item) => $item->setRelation('order', $this->resource));
+
+                return OrderItemResource::collection($this->items);
+            }) : [],
             'status_events' => $this->whenLoaded('statusEvents', function () {
                 return $this->statusEvents->map(function ($event) {
                     return [
@@ -179,7 +191,7 @@ class OrderResource extends JsonResource
                         'account_number' => $payment->account_number,
                         'payment_date' => $payment->payment_date?->format('Y-m-d') ?: null,
                         'notes' => $payment->notes,
-                        'receipt_url' => $canViewReceipt ? $payment->receipt_url : null,
+                        'receipt_url' => $canViewReceipt ? $this->resolveProtectedReceiptUrl($payment->receipt_url, $payment->receipt_path) : null,
                         'receipt_original_name' => $canViewReceipt ? $payment->receipt_original_name : null,
                         'receipt_mime_type' => $canViewReceipt ? $payment->receipt_mime_type : null,
                         'submitted_at' => $payment->submitted_at?->toISOString(),
@@ -239,5 +251,48 @@ class OrderResource extends JsonResource
                     : (float) ($this->payment_details['refunded_amount'] ?? 0.0)
             )), 2),
         ];
+    }
+
+    /**
+     * Resolve internal receipt storage paths or signed URLs to a fresh 24-hour signed delivery route.
+     */
+    private function resolveProtectedReceiptUrl(?string $url, ?string $path = null): ?string
+    {
+        $candidatePath = null;
+
+        $normalizedExplicitPath = ltrim(trim((string) $path), '/');
+        if ($normalizedExplicitPath !== '' && preg_match('#^(order-receipts(/originals)?|receipts)/[A-Za-z0-9._-]+$#', $normalizedExplicitPath) === 1) {
+            $candidatePath = $normalizedExplicitPath;
+        }
+
+        if ($candidatePath === null && $url !== null && trim($url) !== '') {
+            if (str_contains($url, '/payment-proof/file')) {
+                $parsedQuery = [];
+                parse_str((string) parse_url($url, PHP_URL_QUERY), $parsedQuery);
+                $queryPath = ltrim(trim((string) ($parsedQuery['path'] ?? '')), '/');
+                if (preg_match('#^(order-receipts(/originals)?|receipts)/[A-Za-z0-9._-]+$#', $queryPath) === 1) {
+                    $candidatePath = $queryPath;
+                }
+            } elseif (str_contains($url, 'storage/order-receipts/originals/')) {
+                $candidatePath = 'order-receipts/originals/' . basename((string) parse_url($url, PHP_URL_PATH));
+            } elseif (str_contains($url, 'storage/order-receipts/')) {
+                $candidatePath = 'order-receipts/' . basename((string) parse_url($url, PHP_URL_PATH));
+            } elseif (str_contains($url, 'storage/receipts/')) {
+                $candidatePath = 'receipts/' . basename((string) parse_url($url, PHP_URL_PATH));
+            }
+        }
+
+        if ($candidatePath !== null && preg_match('#^(order-receipts(/originals)?|receipts)/[A-Za-z0-9._-]+$#', $candidatePath) === 1) {
+            return \Illuminate\Support\Facades\URL::temporarySignedRoute(
+                'orders.payment-proof.signed',
+                now()->addHours(24),
+                [
+                    'id' => $this->id,
+                    'path' => $candidatePath,
+                ]
+            );
+        }
+
+        return $url;
     }
 }

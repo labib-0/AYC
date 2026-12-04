@@ -47,8 +47,13 @@ class QuotationController extends ApiController
         // Customer Access Isolation: customers only see their own quotations
         if (!$user->isAdmin()) {
             $query->where(function ($q) use ($user) {
-                $q->where('user_id', $user->id)
-                  ->orWhere('buyer_email', $user->email);
+                $q->where('user_id', $user->id);
+                if (!empty($user->email) && $user->hasVerifiedEmail()) {
+                    $q->orWhere(function ($unclaimed) use ($user) {
+                        $unclaimed->whereNull('user_id')
+                            ->whereRaw('LOWER(buyer_email) = ?', [strtolower((string) $user->email)]);
+                    });
+                }
             });
         }
 
@@ -102,9 +107,7 @@ class QuotationController extends ApiController
 
         // Authorization check
         if (!$user->isAdmin()) {
-            $isOwner = ((int) $quotation->user_id === (int) $user->id) ||
-                       (strtolower($quotation->buyer_email) === strtolower($user->email));
-            if (!$isOwner) {
+            if (!$this->customerOwnsQuotation($user, $quotation)) {
                 return $this->forbidden('You are not authorized to view this quotation');
             }
         }
@@ -319,9 +322,7 @@ class QuotationController extends ApiController
 
         // Ownership enforcement: only owner customer or admin can respond
         if (!$user->isAdmin()) {
-            $isOwner = ((int) $quotation->user_id === (int) $user->id) ||
-                       (strtolower($quotation->buyer_email) === strtolower($user->email));
-            if (!$isOwner) {
+            if (!$this->customerOwnsQuotation($user, $quotation)) {
                 return $this->forbidden('You are not authorized to respond to this quotation');
             }
         }
@@ -377,8 +378,11 @@ class QuotationController extends ApiController
             }
         });
 
-        // Notify Admins
-        $admins = User::where('role', 'admin')->get();
+        // Notify active Admins
+        $admins = User::where('role', 'admin')
+            ->where('status', 'active')
+            ->whereNotNull('email')
+            ->get();
         if ($admins->isNotEmpty()) {
             \Illuminate\Support\Facades\Notification::send($admins, new QuotationStatusNotification($quotation, $action, $notes));
         }
@@ -418,9 +422,7 @@ class QuotationController extends ApiController
         }
 
         if (!$user->isAdmin()) {
-            $isOwner = ((int) $quotation->user_id === (int) $user->id) ||
-                       (strtolower($quotation->buyer_email) === strtolower($user->email));
-            if (!$isOwner) {
+            if (!$this->customerOwnsQuotation($user, $quotation)) {
                 return $this->forbidden('You are not authorized to view commercial documents for this quotation');
             }
         } else {
@@ -673,5 +675,21 @@ class QuotationController extends ApiController
             'document_type' => $validated['document_type'],
             'status' => 'queued',
         ], 'Commercial document generation queued successfully');
+    }
+
+    /**
+     * Check whether a customer owns a quotation via user_id or verified email match on an unclaimed quote.
+     */
+    private function customerOwnsQuotation(User $user, Quotation $quotation): bool
+    {
+        if ($quotation->user_id !== null && (int) $quotation->user_id === (int) $user->id) {
+            return true;
+        }
+
+        if ($quotation->user_id === null && $user->hasVerifiedEmail() && !empty($quotation->buyer_email)) {
+            return strtolower(trim((string) $quotation->buyer_email)) === strtolower(trim((string) $user->email));
+        }
+
+        return false;
     }
 }
