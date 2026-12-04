@@ -272,40 +272,45 @@ class OrderDocumentTotalsAndAddressConsistencyTest extends TestCase
      */
     public function test_pi_validity_strictly_enforces_7_days_even_if_database_setting_attempts_override(): void
     {
-        // Attempt to set pi_validity_days in database to 30 or 15
-        \App\Models\SystemSetting::set('pi_validity_days', 30, 'integer', 'documents');
+        Carbon::setTestNow('2026-11-10 10:00:00');
+        try {
+            // Attempt to set pi_validity_days in database to 30 or 15
+            \App\Models\SystemSetting::set('pi_validity_days', 30, 'integer', 'documents');
 
-        $order = Order::create([
-            'order_number' => 'AYN-20261110-STRICT7',
-            'user_id' => $this->customer->id,
-            'email' => $this->customer->email,
-            'shipping_name' => 'Strict 7 Buyer',
-            'shipping_address1' => 'Commercial Road',
-            'shipping_city' => 'Dhaka',
-            'shipping_postal_code' => '1212',
-            'shipping_country_code' => 'BD',
-            'status' => 'pending',
-            'payment_status' => 'pending',
-            'fulfillment_status' => 'unfulfilled',
-            'currency' => 'USD',
-            'subtotal' => 1000.00,
-            'total_amount' => 1000.00,
-            'created_at' => '2026-11-10 10:00:00',
-        ]);
+            $order = Order::create([
+                'order_number' => 'AYN-20261110-STRICT7',
+                'user_id' => $this->customer->id,
+                'email' => $this->customer->email,
+                'shipping_name' => 'Strict 7 Buyer',
+                'shipping_address1' => 'Commercial Road',
+                'shipping_city' => 'Dhaka',
+                'shipping_postal_code' => '1212',
+                'shipping_country_code' => 'BD',
+                'status' => 'pending',
+                'payment_status' => 'pending',
+                'fulfillment_status' => 'unfulfilled',
+                'currency' => 'USD',
+                'subtotal' => 1000.00,
+                'total_amount' => 1000.00,
+                'created_at' => '2026-11-10 10:00:00',
+            ]);
 
-        $piService = app(ProformaInvoiceService::class);
-        $doc = $piService->generateForOrder($order);
+            $piService = app(ProformaInvoiceService::class);
+            $doc = $piService->generateForOrder($order);
 
-        // Must still be 7 days and 2026-11-17, NOT 30 days
-        $this->assertEquals(7, $doc['validityDays']);
-        $this->assertEquals('2026-11-17', $doc['validUntil']);
+            // Must still be 7 days and 2026-11-17, NOT 30 days
+            $this->assertEquals(7, $doc['validityDays']);
+            $this->assertEquals('2026-11-17', $doc['validUntil']);
 
-        $modelDoc = $order->getCommercialDocument('PROFORMA_INVOICE');
-        $this->assertEquals('2026-11-17', $modelDoc['valid_until']);
+            $modelDoc = $order->getCommercialDocument('PROFORMA_INVOICE');
+            $this->assertEquals('2026-11-17', $modelDoc['valid_until']);
 
-        $html = view('pdf.proforma-invoice', ['doc' => $doc])->render();
-        $this->assertStringContainsString('7 Days (Nov 17, 2026)', $html);
-        $this->assertStringNotContainsString('30 Days', $html);
+            $html = view('pdf.proforma-invoice', ['doc' => $doc])->render();
+            $this->assertStringContainsString('7 Days (Nov 17, 2026)', $html);
+            $this->assertStringNotContainsString('30 Days', $html);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     /**
@@ -398,25 +403,30 @@ class OrderDocumentTotalsAndAddressConsistencyTest extends TestCase
      */
     public function test_quotation_based_pi_receives_seven_day_validity(): void
     {
-        $quotation = Quotation::create([
-            'quotation_number' => 'QT-20261110-001',
-            'user_id' => $this->customer->id,
-            'buyer_name' => 'Consignee Quotation Buyer',
-            'buyer_email' => $this->customer->email,
-            'buyer_phone' => '+880 1711 000000',
-            'company_name' => 'Consignee Global Ltd',
-            'destination_country' => 'Bangladesh',
-            'currency' => 'USD',
-            'subtotal' => 5000.00,
-            'grand_total' => 5000.00,
-            'created_at' => '2026-11-10 10:00:00',
-        ]);
+        Carbon::setTestNow('2026-11-10 10:00:00');
+        try {
+            $quotation = Quotation::create([
+                'quotation_number' => 'QT-20261110-001',
+                'user_id' => $this->customer->id,
+                'buyer_name' => 'Consignee Quotation Buyer',
+                'buyer_email' => $this->customer->email,
+                'buyer_phone' => '+880 1711 000000',
+                'company_name' => 'Consignee Global Ltd',
+                'destination_country' => 'Bangladesh',
+                'currency' => 'USD',
+                'subtotal' => 5000.00,
+                'grand_total' => 5000.00,
+                'created_at' => '2026-11-10 10:00:00',
+            ]);
 
-        $piService = app(ProformaInvoiceService::class);
-        $doc = $piService->generateForQuotation($quotation);
+            $piService = app(ProformaInvoiceService::class);
+            $doc = $piService->generateForQuotation($quotation);
 
-        $this->assertEquals(7, $doc['validityDays']);
-        $this->assertEquals('2026-11-17', $doc['validUntil']);
+            $this->assertEquals(7, $doc['validityDays']);
+            $this->assertEquals('2026-11-17', $doc['validUntil']);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     /**

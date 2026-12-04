@@ -7,7 +7,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Product;
-use App\Models\ShippingPackageProfile;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -52,12 +52,52 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
-     * Requirement: Product creation can be published without initial warehouse or initial stock.
-     * Physical inventory is managed in the dedicated Inventory module.
+     * Requirement: Product draft creation does not require initial warehouse or initial stock,
+     * and publishing succeeds without a warehouse once packaging and MOQ stock are satisfied.
      */
     public function test_product_can_be_created_and_published_without_initial_warehouse(): void
     {
+        $draftResponse = $this->actingAs($this->adminUser, 'sanctum')->postJson('/api/v1/products', [
+            'product_id' => 'AY-9001-DRAFT',
+            'name' => 'Restructured Draft Polo Shirt',
+            'slug' => 'restructured-draft-polo-shirt',
+            'sku' => 'POLO-REST-DRAFT',
+            'brand_id' => $this->brand->id,
+            'category_id' => $this->category->id,
+            'audience' => 'MEN',
+            'design_type' => 'ORIGINAL',
+            'description' => 'A premium restructured polo shirt specification.',
+            'wholesale_price' => 2.50,
+            'standard_price' => 2.50,
+            'moq' => 150,
+            'bulk_pricing_enabled' => false,
+            'full_stock_price' => 2.30,
+            'status' => 'draft',
+            // Notice: ZERO initial_stock, ZERO warehouse_id provided from product form
+        ]);
+
+        $draftResponse->assertStatus(201);
+        $draftId = $draftResponse->json('data.id') ?? $draftResponse->json('id');
+        $draftProduct = Product::findOrFail($draftId);
+        $this->assertEquals('draft', $draftProduct->status);
+        $this->assertFalse(Inventory::where('product_id', $draftProduct->id)->exists());
+
         $response = $this->actingAs($this->adminUser, 'sanctum')->postJson('/api/v1/products', [
             'product_id' => 'AY-9001',
             'name' => 'Restructured Test Polo Shirt',
@@ -71,10 +111,12 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
             'wholesale_price' => 2.50,
             'standard_price' => 2.50,
             'moq' => 150,
+            'initial_stock' => 150,
             'bulk_pricing_enabled' => false,
             'full_stock_price' => 2.30,
             'status' => 'published',
-            // Notice: ZERO initial_stock, ZERO warehouse_id provided from product form
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
+            // Notice: ZERO warehouse_id provided under single-pool inventory
         ]);
 
         $response->assertStatus(201);
@@ -87,9 +129,7 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
         $this->assertEquals(150, $product->moq);
         $this->assertEquals(2.50, (float) $product->wholesale_price);
         $this->assertEquals(2.30, (float) $product->full_stock_price);
-
-        // Zero fabricated inventory rows
-        $this->assertFalse(Inventory::where('product_id', $product->id)->exists());
+        $this->assertTrue(Inventory::where('product_id', $product->id)->exists());
     }
 
     /**
@@ -99,6 +139,7 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
     public function test_product_edit_preserves_existing_inventory_records_and_quantities(): void
     {
         $product = Product::create([
+            'product_id' => 'AYC-HVF-9988',
             'name' => 'Heritage Vintage Fleece',
             'slug' => 'heritage-vintage-fleece',
             'sku' => 'HVF-9988-01',
@@ -118,8 +159,20 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
 
         $inventory = Inventory::create([
             'product_id' => $product->id,
-            'warehouse_id' => $this->warehouse->id,
             'quantity' => 850,
+        ]);
+
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 100,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         AdminInventoryAdjustment::create([
@@ -161,7 +214,6 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
         // Verify physical inventory was 100% untouched
         $inventory->refresh();
         $this->assertEquals(850, $inventory->quantity);
-        $this->assertEquals($this->warehouse->id, $inventory->warehouse_id);
 
         // Verify no false inventory audit logs were created
         $this->assertEquals(1, AdminInventoryAdjustment::count());
@@ -183,8 +235,27 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
             'wholesale_price' => 1.92,
             'standard_price' => 1.92,
             'moq' => 200,
+            'stock' => 400,
             'status' => 'published',
             'sort_order' => 2,
+        ]);
+
+        Inventory::create([
+            'product_id' => $product->id,
+            'quantity' => 400,
+        ]);
+
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 200,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         // Enable bulk and full stock price

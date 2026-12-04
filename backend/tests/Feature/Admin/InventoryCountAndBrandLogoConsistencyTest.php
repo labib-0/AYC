@@ -176,21 +176,22 @@ class InventoryCountAndBrandLogoConsistencyTest extends TestCase
     }
 
     /**
-     * Test 5: Multiple warehouses do not multiply product count.
+     * Test 5: Single-pool variant inventory enforces uniqueness and counts product once.
      */
     public function test_multiple_warehouses_do_not_multiply_product_count(): void
     {
-        $product = Product::factory()->create(['name' => 'Multi-Warehouse Apparel']);
-        $variant = ProductVariant::factory()->create(['product_id' => $product->id, 'stock' => 300]);
+        $product = Product::factory()->create(['name' => 'Single-Pool Multi-Variant Apparel']);
+        $variant1 = ProductVariant::factory()->create(['product_id' => $product->id, 'stock' => 200]);
+        $variant2 = ProductVariant::factory()->create(['product_id' => $product->id, 'stock' => 100]);
 
-        // Stock across Warehouse 1 AND Warehouse 2
+        // Single-pool inventory tracks one row per variant; warehouse references collapse cleanly
         Inventory::create([
-            'product_variant_id' => $variant->id,
+            'product_variant_id' => $variant1->id,
             'warehouse_id' => $this->warehouse1->id,
             'quantity' => 200,
         ]);
         Inventory::create([
-            'product_variant_id' => $variant->id,
+            'product_variant_id' => $variant2->id,
             'warehouse_id' => $this->warehouse2->id,
             'quantity' => 100,
         ]);
@@ -201,7 +202,7 @@ class InventoryCountAndBrandLogoConsistencyTest extends TestCase
         $res->assertStatus(200);
         $data = $res->json('data');
 
-        $this->assertEquals(1, $data['totalProducts'], 'Product count must remain 1 across multiple warehouses');
+        $this->assertEquals(1, $data['totalProducts'], 'Product count must remain 1 in single-pool summary');
         $this->assertEquals(1, $data['totalItems']);
         $this->assertEquals(2, $data['totalRecords']);
         $this->assertEquals(300, $data['totalQuantity']);

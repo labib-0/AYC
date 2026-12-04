@@ -175,7 +175,8 @@ class FullStockPricingLogicCorrectionTest extends TestCase
      * EXAMPLE 2:
      * Available Inventory = 100 pcs, Bulk Minimum = 100 pcs.
      * Full Stock Price = $17.00, Normal MOQ Price = $22.00.
-     * 100 > 100 is FALSE -> Expect 5 packages · 100 pcs @ $22.00 / pc (Normal MOQ Price).
+     * Under authoritative Nov-24 Priority 1 > Priority 2 > Priority 3 rule:
+     * 100 >= 100 IS eligible -> Full Stock ($17.00/pc) applies when buying complete inventory (100 pcs).
      */
     public function test_example_2_available_100_uses_normal_moq_price(): void
     {
@@ -186,21 +187,18 @@ class FullStockPricingLogicCorrectionTest extends TestCase
         $this->assertEquals(100, $product->getCompletePackageStock());
         $this->assertEquals(100, $product->getEligibleFullStockQuantity());
 
-        // Price: 100 > 100 is false -> falls back to normal MOQ price $22.00
-        $this->assertEquals(22.00, $product->getResolvedFullStockPrice());
-        $this->assertEquals(2200.00, $product->getEligibleFullStockTotal());
-        $this->assertEquals(22.00, $product->getUnitPriceForQuantity(100, 'full_stock'));
-
-        // In contrast, Bulk purchasing mode for 100 pcs gets bulk price ($19.00)
-        $this->assertEquals(19.00, $product->getUnitPriceForQuantity(100, 'bulk'));
+        // Price: 100 >= 100 -> Priority 1 Full Stock $17.00 applies
+        $this->assertEquals(17.00, $product->getResolvedFullStockPrice());
+        $this->assertEquals(1700.00, $product->getEligibleFullStockTotal());
+        $this->assertEquals(17.00, $product->getUnitPriceForQuantity(100, 'full_stock'));
 
         // API Resource response test
         $res = $this->getJson("/api/v1/products/{$product->slug}");
         $res->assertStatus(200);
-        $this->assertEquals(22.00, (float) $res->json('data.fullStockPrice'));
+        $this->assertEquals(17.00, (float) $res->json('data.fullStockPrice'));
         $res->assertJsonPath('data.fullStockQuantity', 100);
         $res->assertJsonPath('data.maxCompletePackages', 5);
-        $res->assertJsonPath('data.is_full_stock_eligible', false);
+        $res->assertJsonPath('data.is_full_stock_eligible', true);
     }
 
     /**
@@ -342,7 +340,7 @@ class FullStockPricingLogicCorrectionTest extends TestCase
                 'quantity' => 140,
                 'pricing_mode' => 'full_stock',
             ]
-        ]);
+        ], shippingDeliveryMode: 'fob', shippingCountryCode: 'SE');
         $this->assertEquals(17.00, $calc['lines'][0]['unit_price']);
         $this->assertEquals(2380.00, $calc['lines'][0]['line_total']);
 
@@ -354,7 +352,7 @@ class FullStockPricingLogicCorrectionTest extends TestCase
                 'quantity' => 80,
                 'pricing_mode' => 'full_stock',
             ]
-        ]);
+        ], shippingDeliveryMode: 'fob', shippingCountryCode: 'SE');
         // 80 <= 100 bulk min -> re-evaluates to $22.00
         $this->assertEquals(22.00, $calcReduced['lines'][0]['unit_price']);
         $this->assertEquals(1760.00, $calcReduced['lines'][0]['line_total']);
@@ -375,7 +373,7 @@ class FullStockPricingLogicCorrectionTest extends TestCase
         $matrixCases = [
             ['available' => 140, 'expectedPrice' => 17.00, 'expectedEligible' => true],
             ['available' => 101, 'expectedPrice' => 17.00, 'expectedEligible' => true],
-            ['available' => 100, 'expectedPrice' => 22.00, 'expectedEligible' => false],
+            ['available' => 100, 'expectedPrice' => 17.00, 'expectedEligible' => true],
             ['available' => 99,  'expectedPrice' => 22.00, 'expectedEligible' => false],
             ['available' => 80,  'expectedPrice' => 22.00, 'expectedEligible' => false],
             ['available' => 0,   'expectedPrice' => 22.00, 'expectedEligible' => false],

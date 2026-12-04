@@ -3,6 +3,7 @@
 namespace Tests\Feature\Documents;
 
 use App\Jobs\GenerateProductOfferSheetJob;
+use App\Models\Inventory;
 use App\Models\Product;
 use App\Models\ProductOfferSheet;
 use App\Models\User;
@@ -98,7 +99,12 @@ class ProductOfferSheetLifecycleTest extends TestCase
             'sku' => 'SHO-CAR-MEN-1002',
             'wholesale_price' => 5.25,
             'moq' => 100,
+            'stock' => 200,
             'status' => 'published',
+        ]);
+        Inventory::create([
+            'product_id' => $product->id,
+            'quantity' => 200,
         ]);
 
         \App\Models\ProductShippingPackageProfile::create([

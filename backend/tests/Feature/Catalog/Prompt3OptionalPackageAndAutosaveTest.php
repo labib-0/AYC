@@ -289,6 +289,22 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
         $this->assertNull($foundHack);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'package_quantity' => 10,
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 10.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /** 10. Publish remains deliberate/manual */
     public function test_10_publish_remains_deliberate_and_manual(): void
     {
@@ -303,7 +319,10 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
             'bulk_threshold' => 100,
             'bulk_price' => 18.00,
             'moq' => 10,
+            'stock' => 50,
+            'initial_stock' => 50,
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$draft->id}", $publishPayload);
@@ -330,8 +349,10 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
             'bulk_threshold' => 50,
             'bulk_price' => 20.00,
             'moq' => 10,
+            'initial_stock' => 50,
             'warehouse_id' => $this->warehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             // No package allocations!
         ];
 

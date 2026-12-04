@@ -236,7 +236,7 @@ class LandingPageManagementTest extends TestCase
 
     public function test_admin_can_sync_and_reorder_hot_sale_categories(): void
     {
-        // Set Hot Sale in order: Jackets (1), Sweaters (2), Towels (3)
+        // Category-level Hot Sale curation is retired; endpoint strictly returns 410 Gone
         $payload = [
             'categories' => [
                 ['category_id' => $this->category3->id, 'sort_order' => 0],
@@ -248,20 +248,8 @@ class LandingPageManagementTest extends TestCase
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/admin/homepage/hot-sale-categories', $payload);
 
-        $response->assertStatus(200);
-        $data = $response->json('data');
-        $this->assertCount(3, $data);
-        $this->assertEquals($this->category3->id, $data[0]['category_id']);
-        $this->assertEquals($this->category1->id, $data[1]['category_id']);
-        $this->assertEquals($this->category2->id, $data[2]['category_id']);
-
-        // Check customer storefront receives exactly this selection in this order
-        $storefront = $this->getJson('/api/v1/homepage');
-        $storefrontCats = $storefront->json('data.hot_sale_categories');
-        $this->assertCount(3, $storefrontCats);
-        $this->assertEquals('Jackets', $storefrontCats[0]['category']['name']);
-        $this->assertEquals('Sweaters', $storefrontCats[1]['category']['name']);
-        $this->assertEquals('Towels', $storefrontCats[2]['category']['name']);
+        $response->assertStatus(410)
+            ->assertJsonPath('success', false);
     }
 
     // =========================================================================

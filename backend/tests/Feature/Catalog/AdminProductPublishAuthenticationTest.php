@@ -130,11 +130,24 @@ class AdminProductPublishAuthenticationTest extends TestCase
             'bulk_price' => 26.00,
             'full_stock_price' => 22.00,
             'warehouse_id' => $this->warehouse->id,
+            'initial_stock' => 50,
             'msrp_price' => 85.00,
             'status' => 'published',
             'package_allocations' => [
                 ['color' => 'Blue', 'size' => 'M', 'quantity' => 10],
                 ['color' => 'Blue', 'size' => 'L', 'quantity' => 15],
+            ],
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 25,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
             ],
         ];
 

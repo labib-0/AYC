@@ -220,6 +220,21 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
         $this->assertEquals('draft', $product->status);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 10.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * Section 5: Draft Save vs Publish Separation & Storefront Visibility.
      * Incomplete product fails publish. Complete product publishes. Storefront only sees published.
@@ -257,9 +272,13 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
         $publishPayload = array_merge($incompletePayload, [
             'id' => $id,
             'status' => 'published',
+            'moq' => 10,
+            'stock' => 100,
+            'initial_stock' => 100,
             'bulk_threshold' => 100,
             'bulk_price' => 28.00,
             'full_stock_price' => 25.00,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
         $pubRes = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$id}", $publishPayload);
         $pubRes->assertStatus(200)
@@ -471,12 +490,14 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
             'categories' => [$this->category->id],
             'wholesale_price' => 30.00,
             'moq' => 50,
+            'initial_stock' => 100,
             'bulk_threshold' => 100,
             'bulk_price' => 25.00,
             'full_stock_price' => 22.00,
             'cost_price' => 12.00,
             'status' => 'published',
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -512,6 +533,7 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
             'categories' => [$this->category->id],
             'wholesale_price' => 25.00,
             'moq' => 50,
+            'initial_stock' => 100,
             'bulk_threshold' => 100,
             'bulk_price' => 22.00,
             'full_stock_price' => 20.00,
@@ -519,6 +541,7 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
             'is_preorder' => true,
             'estimated_delivery_date' => null, // Missing!
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $failRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $preorderFailPayload);
@@ -553,11 +576,13 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
             'categories' => [$this->category->id],
             'wholesale_price' => 20.00,
             'moq' => 50,
+            'initial_stock' => 100,
             'bulk_threshold' => 100,
             'bulk_price' => 18.00,
             'full_stock_price' => 16.00,
             'status' => 'published',
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);

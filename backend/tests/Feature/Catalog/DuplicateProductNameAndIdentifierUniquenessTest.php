@@ -207,7 +207,7 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $this->assertEquals('Self Test Product Renamed', $update->json('data.name'));
         $this->assertEquals('AYC-SELF-001', $update->json('data.product_id'));
         $this->assertEquals('SELF-SKU-001', $update->json('data.sku'));
-        $this->assertEquals('self-test-product', $update->json('data.slug'));
+        $this->assertEquals('self-test-product-renamed', $update->json('data.slug'));
     }
 
     /**

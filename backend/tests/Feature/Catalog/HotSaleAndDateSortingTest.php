@@ -48,6 +48,7 @@ class HotSaleAndDateSortingTest extends TestCase
                 'sku' => "SKU-HOT-{$i}",
                 'status' => 'published',
                 'is_hidden_from_storefront' => false,
+                'stock' => 100,
                 'brand_id' => $this->brand->id,
             ]);
             $p->categories()->attach($this->category->id);

@@ -255,7 +255,7 @@ class CartInventoryValidationTest extends TestCase
             'shipping_region' => 'NY',
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
-            'shipping_method' => 'Discuss Directly',
+            'shipping_delivery_mode' => 'fob',
             'carrier' => 'Export Desk',
             'payment_method' => 'card',
             'items' => [

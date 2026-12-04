@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Shipping;
 
+use App\Models\Coupon;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Product;
@@ -336,6 +337,14 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
         SystemSetting::set('tax_enabled', '1', 'tax');
         SystemSetting::set('tax_rate_percent', '10', 'tax');
 
+        $coupon = Coupon::create([
+            'code' => 'AUDIT4880',
+            'discount_type' => Coupon::TYPE_FIXED,
+            'discount_value' => 48.80,
+            'min_spend' => 0,
+            'is_active' => true,
+        ]);
+
         $orderRes = $this->actingAs($this->customer)->postJson('/api/v1/orders', [
             'shipping_name' => 'Tax Discount Buyer',
             'shipping_phone' => '1234567890',
@@ -345,7 +354,7 @@ class Order116AndPackagingCalculationAuditTest extends TestCase
             'shipping_postal_code' => '10115',
             'shipping_country_code' => 'DE',
             'shipping_delivery_mode' => 'door_to_door',
-            'discount_amount' => 48.80,
+            'coupon_code' => $coupon->code,
             'payment_method' => 'proforma_invoice',
             'items' => [
                 ['product_id' => $p1->id, 'quantity' => 200, 'unit_price' => 3.30],

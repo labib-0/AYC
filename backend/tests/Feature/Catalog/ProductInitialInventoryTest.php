@@ -92,6 +92,7 @@ class ProductInitialInventoryTest extends TestCase
             'initial_stock' => 250,
             'warehouse_id' => $this->activeWarehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')
@@ -112,7 +113,7 @@ class ProductInitialInventoryTest extends TestCase
         $inventory = Inventory::where(function ($q) use ($product) {
             $q->where('product_id', $product->id)
               ->orWhereIn('product_variant_id', $product->variants()->pluck('id'));
-        })->where('warehouse_id', $this->activeWarehouse->id)->firstOrFail();
+        })->firstOrFail();
 
         $this->assertEquals(250, $inventory->quantity);
 
@@ -123,6 +124,21 @@ class ProductInitialInventoryTest extends TestCase
         $this->assertEquals(250, $adjustment->adjustment_amount);
         $this->assertEquals(250, $adjustment->resulting_quantity);
         $this->assertEquals('Initial stock on product creation', $adjustment->reason);
+    }
+
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
     }
 
     public function test_available_moq_calculates_correctly_with_partial_stock(): void
@@ -141,6 +157,7 @@ class ProductInitialInventoryTest extends TestCase
             'initial_stock' => 220, // 220 / 50 = 4 complete MOQs (+ 20 partial)
             'warehouse_id' => $this->activeWarehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')
@@ -170,7 +187,8 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 100,
             'initial_stock' => 0,
             'warehouse_id' => $this->activeWarehouse->id,
-            'status' => 'published',
+            'status' => 'draft',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')
@@ -185,7 +203,6 @@ class ProductInitialInventoryTest extends TestCase
         $product = Product::where('sku', 'AYN-TEE-003')->firstOrFail();
         $this->assertDatabaseHas('inventories', [
             'product_id' => $product->id,
-            'warehouse_id' => $this->activeWarehouse->id,
             'quantity' => 0,
         ]);
     }
@@ -258,7 +275,7 @@ class ProductInitialInventoryTest extends TestCase
     public function test_product_creation_rejects_inactive_warehouse(): void
     {
         $payload = [
-            'name' => 'Invalid Inactive Warehouse Product',
+            'name' => 'Single Pool Deprecated Warehouse Product',
             'slug' => 'invalid-inactive-warehouse-product',
             'sku' => 'AYN-INV-WH',
             'wholesale_price' => 10.00,
@@ -268,13 +285,19 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 10,
             'initial_stock' => 50,
             'warehouse_id' => $this->inactiveWarehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $payload);
 
-        $response->assertStatus(422);
-        $this->assertStringContainsString('inactive', strtolower($response->json('message')));
+        // Under single-pool architecture (9b1d491c), legacy warehouse_id is ignored cleanly
+        $response->assertStatus(201);
+        $product = Product::where('sku', 'AYN-INV-WH')->firstOrFail();
+        $this->assertDatabaseHas('inventories', [
+            'product_id' => $product->id,
+            'quantity' => 50,
+        ]);
     }
 
     public function test_product_creation_with_variants_distributes_stock_and_creates_audits(): void
@@ -297,6 +320,7 @@ class ProductInitialInventoryTest extends TestCase
                 ['color' => 'Navy', 'size' => 'L', 'price' => 12.00, 'stock' => 40],
             ],
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')
@@ -312,12 +336,12 @@ class ProductInitialInventoryTest extends TestCase
         $product = Product::where('sku', 'AYN-POLO-MVAR')->firstOrFail();
         $this->assertCount(2, $product->variants);
 
-        // Check each variant inventory in the selected warehouse
+        // Check each variant inventory in single-pool storage
         $navyM = $product->variants()->where('size', 'M')->firstOrFail();
         $navyL = $product->variants()->where('size', 'L')->firstOrFail();
 
-        $invM = Inventory::where('product_variant_id', $navyM->id)->where('warehouse_id', $this->activeWarehouse->id)->firstOrFail();
-        $invL = Inventory::where('product_variant_id', $navyL->id)->where('warehouse_id', $this->activeWarehouse->id)->firstOrFail();
+        $invM = Inventory::where('product_variant_id', $navyM->id)->firstOrFail();
+        $invL = Inventory::where('product_variant_id', $navyL->id)->firstOrFail();
 
         $this->assertEquals(60, $invM->quantity);
         $this->assertEquals(40, $invL->quantity);
@@ -373,6 +397,7 @@ class ProductInitialInventoryTest extends TestCase
             'initial_stock' => 500,
             'warehouse_id' => $this->activeWarehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -400,6 +425,7 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 50,
             'initial_stock' => 500,
             'warehouse_id' => $this->activeWarehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -431,6 +457,7 @@ class ProductInitialInventoryTest extends TestCase
                 'moq' => $tc['moq'],
                 'initial_stock' => $tc['stock'],
                 'warehouse_id' => $this->activeWarehouse->id,
+                'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             ];
 
             $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -454,6 +481,7 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 20,
             'initial_stock' => 200,
             'warehouse_id' => $this->activeWarehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -507,6 +535,7 @@ class ProductInitialInventoryTest extends TestCase
             'initial_stock' => 100,
             'warehouse_id' => $this->activeWarehouse->id,
             'bulk_pricing_enabled' => false,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
         $resNoTier = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payloadNoTier);
         $resNoTier->assertStatus(201);
@@ -552,6 +581,7 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 20,
             'initial_stock' => 140,
             'warehouse_id' => $this->activeWarehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -577,6 +607,7 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 20,
             'initial_stock' => 100,
             'warehouse_id' => $this->activeWarehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -584,7 +615,8 @@ class ProductInitialInventoryTest extends TestCase
 
         $product = Product::where('sku', 'SKU-EQUAL-TH')->firstOrFail();
         $this->assertEquals(100, $product->getTotalAvailableStock());
-        $this->assertEquals(20.00, $product->getResolvedFullStockPrice());
+        // Under 9cda7626, availableStock (100) >= bulk_threshold (100) qualifies for Full Stock ($12.00)
+        $this->assertEquals(12.00, $product->getResolvedFullStockPrice());
     }
 
     /** 9. Available stock below threshold -> Normal bulk/MOQ price applies */
@@ -602,6 +634,7 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 20,
             'initial_stock' => 80,
             'warehouse_id' => $this->activeWarehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -672,10 +705,13 @@ class ProductInitialInventoryTest extends TestCase
         // When stock = 150 (> 100 threshold) -> Full stock price 14.50
         $this->assertEquals(14.50, $product->getResolvedFullStockPrice(150));
 
-        // When stock = 100 (<= 100 threshold) -> Normal MOQ price 22.00
-        $this->assertEquals(22.00, $product->getResolvedFullStockPrice(100));
+        // When stock = 100 (>= 100 threshold per 9cda7626) -> Full stock price 14.50
+        $this->assertEquals(14.50, $product->getResolvedFullStockPrice(100));
 
-        // When stock = 75 (<= 100 threshold) -> Normal MOQ price 22.00
+        // When stock = 99 (< 100 threshold) -> Normal MOQ price 22.00
+        $this->assertEquals(22.00, $product->getResolvedFullStockPrice(99));
+
+        // When stock = 75 (< 100 threshold) -> Normal MOQ price 22.00
         $this->assertEquals(22.00, $product->getResolvedFullStockPrice(75));
     }
 
@@ -693,6 +729,7 @@ class ProductInitialInventoryTest extends TestCase
             'moq' => 20,
             'initial_stock' => 150,
             'warehouse_id' => $this->activeWarehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -709,7 +746,7 @@ class ProductInitialInventoryTest extends TestCase
         $inventory->update(['quantity' => 60]);
 
         // Dynamic price changes to normal MOQ price
-        $this->assertEquals(30.00, $product->getResolvedFullStockPrice());
+        $this->assertEquals(30.00, $product->fresh()->getResolvedFullStockPrice());
 
         // Stored configured full_stock_price on the model remains exactly 20.00!
         $this->assertEquals(20.00, (float) $product->fresh()->full_stock_price);
@@ -718,7 +755,7 @@ class ProductInitialInventoryTest extends TestCase
         $inventory->update(['quantity' => 200]);
 
         // Dynamic price changes back to full stock price
-        $this->assertEquals(20.00, $product->getResolvedFullStockPrice());
+        $this->assertEquals(20.00, $product->fresh()->getResolvedFullStockPrice());
 
         // Stored full_stock_price remains 20.00
         $this->assertEquals(20.00, (float) $product->fresh()->full_stock_price);

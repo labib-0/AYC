@@ -3,6 +3,7 @@
 namespace Tests\Feature\Catalog;
 
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -67,6 +68,17 @@ class AdminAssignedProductIdTest extends TestCase
             'warehouse_id' => $this->warehouse->id,
             'colors' => ['Navy'],
             'sizes' => ['M', 'L'],
+            'shipping_package_profiles' => [
+                [
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ], $overrides);
     }
 
@@ -159,7 +171,7 @@ class AdminAssignedProductIdTest extends TestCase
         $response->assertStatus(422);
         $errors = $response->json('errors.product_id');
         $this->assertNotEmpty($errors);
-        $this->assertStringContainsString('Product ID AYC-2026-DUP01 is already in use', $errors[0]);
+        $this->assertStringContainsString('This Product ID is already assigned to another product.', $errors[0]);
     }
 
     /**
@@ -184,7 +196,7 @@ class AdminAssignedProductIdTest extends TestCase
         $response->assertStatus(422);
         $errors = $response->json('errors.product_id');
         $this->assertNotEmpty($errors);
-        $this->assertStringContainsString('Product ID AYC-2026-PRODA is already in use', $errors[0]);
+        $this->assertStringContainsString('This Product ID is already assigned to another product.', $errors[0]);
     }
 
     /**
@@ -196,6 +208,18 @@ class AdminAssignedProductIdTest extends TestCase
         $product = Product::factory()->create([
             'product_id' => 'AYC-2026-STABLE',
             'name' => 'Original Name',
+        ]);
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 1,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         $response = $this->actingAs($admin, 'sanctum')

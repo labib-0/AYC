@@ -75,8 +75,21 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
             'bulk_threshold' => 50,
             'bulk_price' => 20.00,
             'moq' => 10,
+            'initial_stock' => 50,
             'warehouse_id' => $this->warehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ]);
         $response->assertStatus(201);
         $this->assertDatabaseHas('products', [
@@ -126,6 +139,18 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
             'moq' => 10,
             'warehouse_id' => $this->warehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
             'variants' => [
                 ['color' => 'Navy', 'size' => 'M', 'stock' => 50],
                 ['color' => 'Navy', 'size' => 'L', 'stock' => 50],
@@ -354,8 +379,21 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
             'bulk_price' => 14.00,
             'moq' => 10,
             'stock' => 500,
+            'initial_stock' => 500,
             'warehouse_id' => $this->warehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
             'variants' => [], // zero variants
         ]);
 

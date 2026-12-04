@@ -166,17 +166,25 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     }
 
     /**
-     * TEST 6: Product ID with spaces/slashes is normalized properly
+     * TEST 6: Product ID enforces format without internal spaces while supporting slashes and outer trimming
      */
     public function test_05_product_id_spaces_normalized_and_slashes_supported(): void
     {
-        $payload = [
-            'product_id' => 'AY / 2026 - A ',
-            'status' => 'draft',
-        ];
+        // Internal whitespace must be rejected cleanly
+        $invalidRes = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/products', [
+                'product_id' => 'AY / 2026 - A ',
+                'status' => 'draft',
+            ]);
+        $invalidRes->assertStatus(422)
+            ->assertJsonValidationErrors(['product_id']);
 
+        // Valid format with slashes/hyphens and outer spaces trims cleanly
         $response = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $payload);
+            ->postJson('/api/v1/products', [
+                'product_id' => '  AY/2026-A  ',
+                'status' => 'draft',
+            ]);
 
         $response->assertStatus(201);
         $this->assertEquals('AY/2026-A', $response->json('data.productId'));
@@ -187,11 +195,11 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     }
 
     /**
-     * TEST 7, 8, 9, 10, 11: Warehouse is NOT auto-selected; Admin can assign warehouse later
+     * TEST 7, 8, 9, 10, 11: Draft starts without phantom inventory; Admin assigns single-pool stock later
      */
     public function test_06_draft_warehouse_lifecycle_starts_empty_and_assigns_later(): void
     {
-        // 1. Initial draft without warehouse
+        // 1. Initial draft without stock
         $createRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'product_id' => 'AY-WH-FLOW',
             'status' => 'draft',
@@ -203,32 +211,28 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
             'product_id' => $id,
         ]);
 
-        // 2. Admin later edits draft and selects warehouse with stock
+        // 2. Admin later edits draft and assigns single-pool stock
         $updateRes = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$id}", [
             'status' => 'draft',
-            'warehouse_id' => $this->warehouse1->id,
             'stock' => 150,
         ]);
         $updateRes->assertStatus(200);
 
-        // Verify inventory row was created for chosen warehouse
+        // Verify single-pool inventory row was created with updated stock
         $this->assertDatabaseHas('inventories', [
             'product_id' => $id,
-            'warehouse_id' => $this->warehouse1->id,
             'quantity' => 150,
         ]);
 
-        // 3. Admin switches to warehouse 2
+        // 3. Admin updates stock to 200
         $updateRes2 = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$id}", [
             'status' => 'draft',
-            'warehouse_id' => $this->warehouse2->id,
             'stock' => 200,
         ]);
         $updateRes2->assertStatus(200);
 
         $this->assertDatabaseHas('inventories', [
             'product_id' => $id,
-            'warehouse_id' => $this->warehouse2->id,
             'quantity' => 200,
         ]);
     }
@@ -317,7 +321,7 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
             ]);
         $failPublish->assertStatus(422);
 
-        // Now provide all required publishing data
+        // Now provide all required publishing data including valid master carton packaging
         $successPublish = $this->actingAs($this->admin, 'sanctum')
             ->putJson("/api/v1/products/{$productId}", [
                 'status' => 'published',
@@ -327,6 +331,19 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
                 'warehouse_id' => $this->warehouse1->id,
                 'stock' => 500,
                 'moq' => 20,
+                'shipping_package_profiles' => [
+                    [
+                        'package_name' => 'Master Carton',
+                        'package_quantity' => 20,
+                        'carton_count' => 1,
+                        'carton_length' => 60,
+                        'carton_width' => 40,
+                        'carton_height' => 30,
+                        'gross_weight' => 8.5,
+                        'net_weight' => 8.0,
+                        'is_active' => true,
+                    ],
+                ],
             ]);
 
         $successPublish->assertStatus(200)

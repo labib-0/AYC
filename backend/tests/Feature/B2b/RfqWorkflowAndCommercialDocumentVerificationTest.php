@@ -371,11 +371,11 @@ class RfqWorkflowAndCommercialDocumentVerificationTest extends TestCase
         $this->assertEquals(75.00, (float) $resQuote->json('data.shipping_fee'));
         $this->assertEquals(1075.00, (float) $resQuote->json('data.grand_total'));
 
-        // 2. PI
+        // 2. PI (Proforma Invoice intentionally excludes quotation shipping under canonical FOB PI rule)
         $resPI = $this->actingAs($this->admin)->getJson("/api/v1/admin/quotations/{$quotation->id}/documents/PROFORMA_INVOICE");
         $resPI->assertStatus(200);
-        $this->assertEquals(75.00, (float) $resPI->json('data.shipping'));
-        $this->assertEquals(1075.00, (float) $resPI->json('data.grandTotal'));
+        $this->assertEquals(0.00, (float) $resPI->json('data.shipping'));
+        $this->assertEquals(1000.00, (float) $resPI->json('data.grandTotal'));
 
         // 3. Offer Sheet
         $resOffer = $this->actingAs($this->admin)->getJson("/api/v1/admin/quotations/{$quotation->id}/documents/OFFER_SHEET");

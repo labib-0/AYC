@@ -99,11 +99,11 @@ async function runTests() {
   // ---------------------------------------------------------------------------
   console.log("--- Section 1: Order Status Transition Matrix & Cancellation Rules ---");
 
-  // Invariant 1.1: Transition matrix permits cancellation and refund from delivered
+  // Invariant 1.1: Transition matrix permits physical return and refund from delivered
   const deliveredTransitions = ORDER_STATUS_TRANSITIONS["delivered"] || [];
   assert(
-    deliveredTransitions.includes("cancelled"),
-    "ORDER_STATUS_TRANSITIONS['delivered'] allows transition to 'cancelled'"
+    deliveredTransitions.includes("returned"),
+    "ORDER_STATUS_TRANSITIONS['delivered'] allows transition to 'returned'"
   );
   assert(
     deliveredTransitions.includes("refunded"),
@@ -210,12 +210,12 @@ async function runTests() {
     "Delivered order cancellation keeps payment_status decoupled (remains paid until explicit refund)"
   );
 
-  // Invariant 1.4: Canonical Customer Status on Cancelled Delivered Order
+  // Invariant 1.4: Canonical Customer Status on Returned/Cancelled Delivered Order
   const canonicalCancelled = getCanonicalCustomerStatus(cancelledOrderResult as OrderRecord);
   assertEqual(
     canonicalCancelled,
-    "CANCELLED",
-    "Cancelled delivered order maps canonically to 'CANCELLED'"
+    "RETURNED",
+    "Cancelled delivered order with confirmed physical return maps canonically to 'RETURNED'"
   );
 
   // Invariant 1.5: Idempotent repeat cancellation
@@ -582,8 +582,20 @@ async function runTests() {
   const presCancelled = getOrderStatusPresentation(cancelledOrderResult as OrderRecord);
   assertEqual(
     presCancelled.label,
+    "Returned",
+    "Returned delivered order presentation label is 'Returned'"
+  );
+
+  const presPreDeliveryCancelled = getOrderStatusPresentation({
+    ...testDeliveredOrder,
+    status: "cancelled",
+    fulfillment_status: "unfulfilled",
+    payment_details: {},
+  } as OrderRecord);
+  assertEqual(
+    presPreDeliveryCancelled.label,
     "Cancelled",
-    "Cancelled order presentation label is 'Cancelled'"
+    "Pre-delivery cancelled order presentation label is 'Cancelled'"
   );
 
   // ---------------------------------------------------------------------------

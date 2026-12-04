@@ -138,7 +138,7 @@ class AdminPasswordAndCmsRenderingTest extends TestCase
 
         $hero = $data['sections'][0];
         $this->assertEquals('hero_banner', $hero['type']);
-        $this->assertEquals('Organic Cotton Supply Chain', $hero['headline']);
-        $this->assertEquals('h1', $hero['heading_level']);
+        $this->assertEquals('Organic Cotton Supply Chain', $hero['data']['headline'] ?? $hero['data']['title']);
+        $this->assertEquals('h1', $hero['data']['headingLevel'] ?? $hero['data']['heading_level']);
     }
 }

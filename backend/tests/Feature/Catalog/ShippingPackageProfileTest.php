@@ -91,6 +91,7 @@ class ShippingPackageProfileTest extends TestCase
             'bulk_price' => 30.00,
             'full_stock_price' => 25.00,
             'moq' => 50,
+            'initial_stock' => 150,
             'warehouse_id' => $this->warehouse->id,
             'status' => 'published',
             'shipping_package_profiles' => [

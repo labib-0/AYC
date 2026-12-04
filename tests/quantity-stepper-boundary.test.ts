@@ -53,7 +53,7 @@ describe("QUANTITY STEPPER & EXACT STOCK BOUNDARY TEST SUITE", () => {
   }
 
   it("1. Normal increment progression in MOQ increments from 500 pcs", () => {
-    let current = 500;
+    const current = 500;
     const step1 = computeNextIncrement(current, availableStock, step);
     assert.equal(step1.nextQty, 1000);
     assert.equal(step1.isDisabled, false);

@@ -42,7 +42,7 @@ class CouponSalesAuditTest extends TestCase
         $this->bindingService = app(CouponAdminBindingService::class);
         $this->reportService = app(CouponSalesReportService::class);
 
-        $this->couponRole = Role::where('slug', 'coupon_sales')->firstOrFail();
+        $this->couponRole = Role::where('slug', 'sales_manager_coupon')->firstOrFail();
 
         // 1. Super Admin
         $this->superAdmin = User::factory()->create([
@@ -216,18 +216,12 @@ class CouponSalesAuditTest extends TestCase
 
     public function test_audit_csv_export_tampering_defense(): void
     {
-        // Admin A attempts to export with coupon_id of Coupon B
+        // Admin A attempts to export with coupon_id of Coupon B (unbound)
+        // Server-side export security explicitly rejects unauthorized coupon scopes with 403
         $response = $this->actingAs($this->adminA, 'sanctum')
             ->get("/api/v1/admin/coupon-sales/export?coupon_id={$this->couponB->id}");
 
-        $response->assertOk();
-        $content = $response->streamedContent();
-
-        // Header exists
-        $this->assertStringContainsString('Order Number', $content);
-        // Neither B1 nor A1/A2 are in this filtered export
-        $this->assertStringNotContainsString('AYN-AUDIT-B01', $content);
-        $this->assertStringNotContainsString('AYN-AUDIT-A01', $content);
+        $response->assertForbidden();
     }
 
     // ── Audit 4: Dynamic Binding Changes Update Reporting Instantly ──────────
@@ -270,8 +264,8 @@ class CouponSalesAuditTest extends TestCase
         $resInit = $this->actingAs($this->adminA, 'sanctum')->getJson('/api/v1/admin/coupon-sales/summary');
         $resInit->assertOk();
 
-        // Revoke 'analytics.sales.view' permission from 'coupon_sales' role
-        $salesViewPerm = Permission::where('slug', 'analytics.sales.view')->firstOrFail();
+        // Revoke 'coupon.sales.view' permission from 'sales_manager_coupon' role
+        $salesViewPerm = Permission::where('slug', 'coupon.sales.view')->firstOrFail();
         $this->couponRole->permissions()->detach($salesViewPerm->id);
         app(\App\Services\Rbac\AdminAuthorizationService::class)->invalidateRole($this->couponRole);
 
@@ -279,7 +273,7 @@ class CouponSalesAuditTest extends TestCase
         $resRevoked = $this->actingAs($this->adminA, 'sanctum')->getJson('/api/v1/admin/coupon-sales/summary');
         $resRevoked->assertForbidden();
 
-        // Restore 'analytics.sales.view' permission
+        // Restore 'coupon.sales.view' permission
         $this->couponRole->permissions()->attach($salesViewPerm->id);
         app(\App\Services\Rbac\AdminAuthorizationService::class)->invalidateRole($this->couponRole);
 

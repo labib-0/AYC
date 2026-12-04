@@ -317,6 +317,18 @@ class WholesalePackageAssortmentTest extends TestCase
                 ['color' => 'Black', 'size' => 'M', 'stock' => 100],
                 ['color' => 'Black', 'size' => 'L', 'stock' => 100],
             ],
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
             'package_allocations' => [
                 ['color' => 'Black', 'size' => 'M', 'quantity' => 5],
                 ['color' => 'Black', 'size' => 'L', 'quantity' => 5],

@@ -238,6 +238,7 @@ class RfqAdminTrashManagementTest extends TestCase
             'rfq_number' => 'RFQ-INSPECT-301',
             'buyer_name' => 'Inspect Candidate',
             'buyer_email' => 'inspect@example.com',
+            'company_name' => 'Inspect Fabrics Ltd',
             'status' => 'PENDING',
         ]);
         $quote->delete();

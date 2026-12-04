@@ -189,6 +189,11 @@ class EmailVerificationTest extends TestCase
             'moq' => 1,
             'status' => 'published',
         ]);
+        ProductVariant::factory()->create([
+            'product_id' => $product->id,
+            'size' => 'M',
+            'stock' => 20,
+        ]);
 
         $response = $this->actingAs($unverifiedCustomer, 'sanctum')->postJson('/api/v1/checkout/validate', [
             'shipping_country_code' => 'US',
@@ -292,7 +297,14 @@ class EmailVerificationTest extends TestCase
             'moq' => 1,
             'status' => 'published',
         ]);
+        ProductVariant::factory()->create([
+            'product_id' => $product->id,
+            'size' => 'M',
+            'stock' => 20,
+        ]);
         $valRes = $this->actingAs($customer, 'sanctum')->postJson('/api/v1/checkout/validate', [
+            'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'items' => [['product_id' => $product->id, 'quantity' => 1]],
         ]);
         $valRes->assertStatus(200);
@@ -561,6 +573,9 @@ class EmailVerificationTest extends TestCase
 
         $resAuthVerified = $this->actingAs($verified, 'sanctum')->getJson('/api/v1/auth/email/verification-status');
         $resAuthVerified->assertStatus(200)->assertJson(['data' => ['is_verified' => true]]);
+
+        // Clear previous actingAs() guard state before testing unauthenticated public lookup
+        $this->app['auth']->forgetGuards();
 
         // 2. Unauthenticated status check with email parameter (for pending page)
         $resPublicUnverified = $this->getJson('/api/v1/auth/email/verification-status?email=' . urlencode($unverified->email));

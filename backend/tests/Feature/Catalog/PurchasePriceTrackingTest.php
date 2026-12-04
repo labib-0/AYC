@@ -69,6 +69,18 @@ class PurchasePriceTrackingTest extends TestCase
             'initial_stock' => 500,
             'moq' => 100,
             'status' => 'draft',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 100,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 12.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ], $overrides);
     }
 

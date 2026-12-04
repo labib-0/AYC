@@ -50,6 +50,21 @@ class SinglePoolInventoryTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 10.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * 1. Direct product inventory creation and manual stock adjustment under single-pool architecture.
      */
@@ -70,6 +85,7 @@ class SinglePoolInventoryTest extends TestCase
             'status' => 'published',
             'stock' => 500,
             'initial_stock' => 500,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
 
         $response->assertStatus(201);
@@ -121,6 +137,7 @@ class SinglePoolInventoryTest extends TestCase
                 ['title' => 'Red / S', 'color' => 'Red', 'size' => 'S', 'price' => 12.00, 'stock' => 100],
                 ['title' => 'Red / M', 'color' => 'Red', 'size' => 'M', 'price' => 12.00, 'stock' => 150],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
 
         $response->assertStatus(201);

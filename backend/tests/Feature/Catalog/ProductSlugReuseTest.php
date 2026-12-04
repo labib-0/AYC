@@ -5,6 +5,7 @@ namespace Tests\Feature\Catalog;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,6 +42,21 @@ class ProductSlugReuseTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 10.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * Test that deleting a product via DELETE /api/v1/products/{id}
      * releases its slug and permits creating a brand new product with the same slug.
@@ -58,9 +74,11 @@ class ProductSlugReuseTest extends TestCase
             'bulk_price' => 18.00,
             'full_stock_price' => 15.00,
             'moq' => 20,
+            'initial_stock' => 50,
             'warehouse_id' => $this->warehouse->id,
             'brand_id' => $this->brand->id,
             'category_ids' => [$this->category->id],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
         $createRes1->assertStatus(201);
         $productId1 = $createRes1->json('data.id');
@@ -76,7 +94,9 @@ class ProductSlugReuseTest extends TestCase
             'bulk_price' => 18.00,
             'full_stock_price' => 15.00,
             'moq' => 20,
+            'initial_stock' => 50,
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
         $dupRes->assertStatus(201);
         $this->assertEquals('test-resilience-shirt-01', $dupRes->json('data.slug'));
@@ -102,9 +122,11 @@ class ProductSlugReuseTest extends TestCase
             'bulk_price' => 20.00,
             'full_stock_price' => 17.00,
             'moq' => 20,
+            'initial_stock' => 50,
             'warehouse_id' => $this->warehouse->id,
             'brand_id' => $this->brand->id,
             'category_ids' => [$this->category->id],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
         $createRes2->assertStatus(201);
         $productId2 = $createRes2->json('data.id');
@@ -170,11 +192,26 @@ class ProductSlugReuseTest extends TestCase
 
         // 2. Create product B with a different slug
         $productB = Product::create([
+            'product_id' => 'AYC-PRODB-001',
             'name' => 'Product B',
             'slug' => 'initial-product-b-slug',
             'sku' => 'PROD-B-001',
             'wholesale_price' => 20.00,
+            'full_stock_price' => 17.00,
             'moq' => 10,
+            'stock' => 50,
+        ]);
+        ProductShippingPackageProfile::create([
+            'product_id' => $productB->id,
+            'package_quantity' => 10,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         // 3. Update product B to use product A's former slug

@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductPackageAllocation;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -43,6 +44,37 @@ class ManualPackageAssortmentTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
+    private function attachDefaultPackaging(Product $product): void
+    {
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => max(1, (int) ($product->moq ?? 1)),
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
+    }
+
     /**
      * Case 1-5: Create product with 2 colors x 4 sizes with unique manual assortment, save, reload, verify.
      */
@@ -62,6 +94,7 @@ class ManualPackageAssortmentTest extends TestCase
             'warehouse_id' => $this->warehouse->id,
             'moq' => 20,
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             'variants' => [
                 ['color' => 'Black', 'size' => 'S', 'stock' => 50],
                 ['color' => 'Black', 'size' => 'M', 'stock' => 50],
@@ -128,16 +161,20 @@ class ManualPackageAssortmentTest extends TestCase
     public function test_edit_assortment_after_publishing_modifies_only_intended_cell(): void
     {
         $product = Product::create([
+            'product_id' => 'AYC-CRD-001',
             'name' => 'Merino Zip Cardigan',
             'slug' => 'merino-zip-cardigan',
             'sku' => 'AYN-CRD-001',
             'brand_id' => $this->brand->id,
             'wholesale_price' => 50.00,
+            'full_stock_price' => 35.00,
             'bulk_threshold' => 100,
             'bulk_price' => 40.00,
             'moq' => 20,
+            'stock' => 100,
             'status' => 'published',
         ]);
+        $this->attachDefaultPackaging($product);
 
         $vBlackS = ProductVariant::create(['product_id' => $product->id, 'sku' => 'CRD-BLK-S', 'title' => 'Color: Black / Size: S', 'color' => 'Black', 'size' => 'S', 'stock' => 50]);
         $vBlackM = ProductVariant::create(['product_id' => $product->id, 'sku' => 'CRD-BLK-M', 'title' => 'Color: Black / Size: M', 'color' => 'Black', 'size' => 'M', 'stock' => 50]);
@@ -170,14 +207,18 @@ class ManualPackageAssortmentTest extends TestCase
     public function test_changing_inventory_or_description_does_not_modify_assortment(): void
     {
         $product = Product::create([
+            'product_id' => 'AYC-OXF-001',
             'name' => 'Oxford Button Down',
             'slug' => 'oxford-button-down',
             'sku' => 'AYN-OXF-001',
             'brand_id' => $this->brand->id,
             'wholesale_price' => 30.00,
+            'full_stock_price' => 25.00,
             'moq' => 10,
+            'stock' => 80,
             'status' => 'published',
         ]);
+        $this->attachDefaultPackaging($product);
 
         $variant = ProductVariant::create(['product_id' => $product->id, 'sku' => 'OXF-BLU-M', 'title' => 'Color: Blue / Size: M', 'color' => 'Blue', 'size' => 'M', 'stock' => 80]);
         $allocation = ProductPackageAllocation::create([
@@ -223,7 +264,9 @@ class ManualPackageAssortmentTest extends TestCase
             'full_stock_price' => 18.00,
             'warehouse_id' => $this->warehouse->id,
             'moq' => 10,
+            'initial_stock' => 50,
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             'package_allocations' => [
                 // Black S is intentionally 0 (excluded from pack)
                 ['package_name' => 'Pack A', 'color' => 'Black', 'size' => 'S', 'quantity' => 0],

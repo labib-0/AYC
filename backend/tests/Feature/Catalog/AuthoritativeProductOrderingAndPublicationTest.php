@@ -6,6 +6,7 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\HomepageFeaturedProduct;
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\User;
 use App\Services\Cache\CatalogCacheService;
 use App\Services\Catalog\ProductCatalogOrderingService;
@@ -50,12 +51,14 @@ class AuthoritativeProductOrderingAndPublicationTest extends TestCase
         static $seq = 100;
         $n = ++$seq;
 
-        return Product::create(array_merge([
+        $product = Product::create(array_merge([
+            'product_id'                => 'AYC-CAT-' . $n,
             'name'                      => $name,
             'slug'                      => 'prod-' . $n . '-' . str_replace(' ', '-', strtolower($name)),
             'sku'                       => 'SKU-' . str_pad((string) $n, 5, '0', STR_PAD_LEFT),
             'brand_id'                  => $this->brand->id,
             'wholesale_price'           => 15.00,
+            'full_stock_price'          => 12.00,
             'stock'                     => 100,
             'moq'                       => 1,
             'status'                    => 'published',
@@ -67,6 +70,21 @@ class AuthoritativeProductOrderingAndPublicationTest extends TestCase
             'featured_sort_order'       => 0,
             'created_at'                => now()->subMinutes(1000 - $sortOrder),
         ], $overrides));
+
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => max(1, (int) ($product->moq ?? 1)),
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
+
+        return $product;
     }
 
     /**
@@ -171,15 +189,30 @@ class AuthoritativeProductOrderingAndPublicationTest extends TestCase
 
         // Create new published product via API
         $payload = [
+            'product_id' => 'AYC-ORD-NEW-01',
             'name' => 'Brand New Product',
             'slug' => 'brand-new-product',
             'sku' => 'SKU-NEW-01',
             'brand_id' => $this->brand->id,
             'category_id' => $this->category->id,
             'wholesale_price' => 25.00,
+            'full_stock_price' => 20.00,
             'stock' => 50,
+            'initial_stock' => 50,
             'moq' => 1,
             'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 1,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);

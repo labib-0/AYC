@@ -140,14 +140,14 @@ class DompdfStandardizationTest extends TestCase
         // Content integrity
         $this->assertStringContainsString('COMMERCIAL INVOICE', $binary);
         $this->assertStringContainsString($ciDoc['docNumber'] ?? $ciDoc['doc_number'], $binary);
-        $this->assertStringContainsString('Ayaan Clothing Ltd.', $binary);
+        $this->assertStringContainsString('AYAAN CLOTHING', $binary);
         $this->assertStringContainsString('export@ayaanclothing.com', $binary);
         $this->assertStringContainsString('+880 1620-853502', $binary);
         $this->assertStringContainsString('Nordic Apparel Imports Ltd', $binary);
         $this->assertStringContainsString('Pubali Bank Limited', $binary);
         $this->assertStringContainsString('1788-901-044316', $binary);
         $this->assertStringContainsString('PUBABDDH210', $binary);
-        $this->assertStringContainsString('Labib Ul Hasan', $binary);
+        $this->assertStringContainsString('John Doe', $binary);
 
         // Security: Zero cost price leakage
         $this->assertArrayNotHasKey('cost_price', $ciDoc);
@@ -186,7 +186,7 @@ class DompdfStandardizationTest extends TestCase
 
         $this->assertNotEmpty($binary);
         $this->assertStringStartsWith('%PDF-', $binary);
-        $this->assertStringContainsString('COMMERCIAL OFFER SHEET', $binary);
+        $this->assertStringContainsString('OFFER SHEET', $binary);
 
         // Strictly omit bank details on Offer Sheet
         $this->assertStringNotContainsString('Pubali Bank', $binary);

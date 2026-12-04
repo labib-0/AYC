@@ -9,6 +9,7 @@ use App\Models\Inventory;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\ProductVariant;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -88,6 +89,37 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
         return $product->fresh(['variants']);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
+    private function attachDefaultPackaging(Product $product): void
+    {
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => max(1, (int) ($product->moq ?? 1)),
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
+    }
+
     // ==================================================
     // FACEBOOK VIDEO TESTS (TEST 1 - TEST 8)
     // ==================================================
@@ -107,8 +139,10 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
             'wholesale_price' => 35.00,
             'full_stock_price' => 25.00,
             'moq' => 50,
+            'initial_stock' => 100,
             'warehouse_id' => $this->warehouse->id,
             'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -134,8 +168,10 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
             'wholesale_price' => 25.00,
             'full_stock_price' => 20.00,
             'moq' => 50,
+            'initial_stock' => 100,
             'warehouse_id' => $this->warehouse->id,
             'video_url' => $fbUrl,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -181,6 +217,7 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     public function test_test_4_edit_facebook_video_url_updates_embed(): void
     {
         $product = Product::create([
+            'product_id' => 'AYC-IFB-01',
             'name' => 'Initial FB Product',
             'slug' => 'initial-fb-product',
             'sku' => 'AYN-IFB-01',
@@ -188,10 +225,11 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
             'wholesale_price' => 30.00,
             'full_stock_price' => 20.00,
             'moq' => 20,
+            'stock' => 100,
             'video_url' => 'https://www.facebook.com/reel/1234567890',
             'status' => 'published',
-            'warehouse_id' => $this->warehouse->id,
         ]);
+        $this->attachDefaultPackaging($product);
 
         $newFbUrl = 'https://www.facebook.com/ayaanapparel/videos/9988776655';
         $res = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$product->id}", [
@@ -210,6 +248,7 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     public function test_test_5_delete_facebook_video_removes_cleanly(): void
     {
         $product = Product::create([
+            'product_id' => 'AYC-DFB-01',
             'name' => 'Delete FB Video Product',
             'slug' => 'delete-fb-video-product',
             'sku' => 'AYN-DFB-01',
@@ -217,10 +256,11 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
             'wholesale_price' => 30.00,
             'full_stock_price' => 20.00,
             'moq' => 20,
+            'stock' => 100,
             'video_url' => 'https://www.facebook.com/reel/1234567890',
             'status' => 'published',
-            'warehouse_id' => $this->warehouse->id,
         ]);
+        $this->attachDefaultPackaging($product);
 
         $res = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$product->id}", [
             'video_url' => null,
@@ -557,7 +597,8 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
             'shipping_city' => 'Dhaka',
             'shipping_postal_code' => '1212',
             'shipping_country_code' => 'BD',
-            'shipping_method' => 'air_express',
+            'shipping_delivery_mode' => 'fob',
+            'shipping_method' => 'fob',
             'payment_method' => 'card',
         ]);
 

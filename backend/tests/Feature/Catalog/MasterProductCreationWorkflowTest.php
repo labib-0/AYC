@@ -76,9 +76,21 @@ class MasterProductCreationWorkflowTest extends TestCase
             'bulk_threshold' => 100,
             'bulk_price' => 26.00,
             'moq' => 10,
+            'initial_stock' => 100,
             'warehouse_id' => $this->warehouse->id,
             'status' => 'draft',
             'is_preorder' => false,
+            'shipping_package_profiles' => [
+                [
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 12.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ], $overrides);
     }
 
@@ -166,7 +178,7 @@ class MasterProductCreationWorkflowTest extends TestCase
         $response->assertStatus(422)
             ->assertJsonValidationErrors(['product_id'])
             ->assertJsonFragment([
-                'product_id' => ['Product ID TEST-AYC-001 is already in use.'],
+                'product_id' => ['This Product ID is already assigned to another product.'],
             ]);
 
         $this->assertDatabaseCount('products', 1);
@@ -311,6 +323,7 @@ class MasterProductCreationWorkflowTest extends TestCase
             'full_stock_price' => 38.00,
             'bulk_threshold' => 100,
             'bulk_price' => 40.00,
+            'initial_stock' => 250,
             'status' => 'published',
             'shipping_package_profiles' => [
                 [

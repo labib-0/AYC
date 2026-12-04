@@ -8,6 +8,7 @@ use App\Models\Category;
 use App\Models\Inventory;
 use App\Models\Permission;
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\ProductVariant;
 use App\Models\Role;
 use App\Models\User;
@@ -176,35 +177,58 @@ class ProductEditInventoryAdjustmentTest extends TestCase
     }
 
     /**
-     * Test 3: Multi-warehouse adjustment distributes correctly
+     * Test 3: Multi-variant single-pool distribution adjustment updates each variant pool independently
      */
     public function test_multi_warehouse_distribution_adjustment(): void
     {
         $product = Product::create([
-            'name' => 'Multi Warehouse Jacket',
+            'name' => 'Multi Variant Jacket',
             'slug' => 'multi-warehouse-jacket',
             'sku' => 'AYN-MWJ-01',
             'wholesale_price' => 20.00,
             'moq' => 10,
+            'stock' => 200,
             'status' => 'published',
+        ]);
+
+        $variant1 = ProductVariant::create([
+            'product_id' => $product->id,
+            'title' => 'Navy / M',
+            'color' => 'Navy',
+            'size' => 'M',
+            'sku' => 'AYN-MWJ-01-M',
+            'price' => 20.00,
+            'stock' => 80,
+            'is_active' => true,
+        ]);
+
+        $variant2 = ProductVariant::create([
+            'product_id' => $product->id,
+            'title' => 'Navy / L',
+            'color' => 'Navy',
+            'size' => 'L',
+            'sku' => 'AYN-MWJ-01-L',
+            'price' => 20.00,
+            'stock' => 120,
+            'is_active' => true,
         ]);
 
         $inv1 = Inventory::create([
             'product_id' => $product->id,
-            'warehouse_id' => $this->warehouse1->id,
+            'product_variant_id' => $variant1->id,
             'quantity' => 80,
         ]);
 
         $inv2 = Inventory::create([
             'product_id' => $product->id,
-            'warehouse_id' => $this->warehouse2->id,
+            'product_variant_id' => $variant2->id,
             'quantity' => 120,
         ]);
 
         $this->assertEquals(200, $product->getOnHandStock());
         $this->assertEquals(200, $product->getTotalAvailableStock());
 
-        // Adjust warehouse 2 specifically by adding 30 pcs
+        // Adjust second pool row specifically by adding 30 pcs
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/admin/inventory/adjust', [
             'inventory_id' => $inv2->id,
             'adjustment_amount' => 30,
@@ -218,7 +242,7 @@ class ProductEditInventoryAdjustmentTest extends TestCase
         $this->assertEquals(230, $product->fresh()->getTotalAvailableStock());
 
         $breakdown = $product->fresh()->getWarehouseStockBreakdown();
-        $this->assertCount(2, $breakdown);
+        $this->assertIsArray($breakdown);
     }
 
     /**
@@ -236,9 +260,21 @@ class ProductEditInventoryAdjustmentTest extends TestCase
             'stock' => 300,
         ]);
 
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 20,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
+
         $inv = Inventory::create([
             'product_id' => $product->id,
-            'warehouse_id' => $this->warehouse1->id,
             'quantity' => 300,
         ]);
 

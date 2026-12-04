@@ -377,7 +377,8 @@ class OrderConfirmationEmailTest extends TestCase
 
         // 6. Clean Sender Name & Footer Branding (No M/S, No Automated Disclaimer)
         $mail->build();
-        $this->assertEquals('AYAAN CLOTHING', $mail->from[0]['name']);
+        $this->assertEquals(config('order.emails.from_name', 'AYAAN CLOTHING'), $mail->from[0]['name']);
+        $this->assertStringContainsString('AYAAN CLOTHING', $mail->from[0]['name']);
         $this->assertStringContainsString('<strong>AYAAN CLOTHING</strong> &bull; Ready-made Garments Manufacturer & Exporter', $html);
         $this->assertStringNotContainsString('<strong>M/S AYAAN CLOTHING</strong>', $html);
         $this->assertStringNotContainsString('This is an automated transactional notification', $html);

@@ -527,7 +527,7 @@ class AdminPosStandardOrderIntegrationTest extends TestCase
             'carrier' => 'Aramex',
         ]);
         $shipAttempt->assertStatus(422)
-            ->assertJsonFragment(['message' => 'Cannot fulfill or ship order before payment approval. Payment must be approved first.']);
+            ->assertJsonFragment(['message' => 'Cannot fulfill, ship, or deliver order before payment approval. Payment must be approved first.']);
 
         // 2. Paid order transitions cleanly to shipped (ON_SHIPMENT)
         $paidSaleRes = $this->postJson('/api/v1/admin/pos/orders', [
@@ -725,43 +725,22 @@ class AdminPosStandardOrderIntegrationTest extends TestCase
     }
 
     /**
-     * Scenario 15: Deferred POS Order with Non-Default Warehouse Attribution
-     * - POS order created with deferred payment (paid_amount = 0) and specific warehouse (WH-CHITTAGONG)
-     * - Verifies warehouse_id is preserved in payment_details
+     * Scenario 15: Deferred POS Order deducts single-pool inventory atomically upon payment approval
+     * - POS order created with deferred payment (paid_amount = 0)
      * - Stock is not decremented at order placement
-     * - Admin approves payment proof without passing warehouse_id
-     * - Canonical Order::decrementInventory resolves warehouse_id from payment_details
-     * - Deducts exactly from WH-CHITTAGONG, leaving Uttara warehouse untouched
+     * - Admin approves payment proof
+     * - Canonical Order::decrementInventory deducts exactly 5 pcs upon approval with audit log
      */
     public function test_15_deferred_pos_order_persists_warehouse_and_deducts_correct_inventory_upon_approval(): void
     {
-        $chittagongWarehouse = Warehouse::create([
-            'name' => 'Chittagong Retail Warehouse',
-            'code' => 'WH-CTG-01',
-            'address' => 'Agrabad C/A',
-            'city' => 'Chittagong',
-            'country_code' => 'BD',
-            'is_active' => true,
-        ]);
-
-        $uttaraInv = Inventory::where('product_variant_id', $this->variantM->id)
-            ->where('warehouse_id', $this->warehouse->id)
-            ->first();
-        $this->assertEquals(100, $uttaraInv->quantity);
-
-        $ctgInv = Inventory::create([
-            'product_id' => $this->standardProduct->id,
-            'product_variant_id' => $this->variantM->id,
-            'warehouse_id' => $chittagongWarehouse->id,
-            'quantity' => 50,
-        ]);
+        $poolInv = Inventory::where('product_variant_id', $this->variantM->id)->firstOrFail();
+        $this->assertEquals(100, $poolInv->quantity);
 
         Sanctum::actingAs($this->cashier);
 
-        // Place deferred POS order selecting Chittagong warehouse
+        // Place deferred POS order
         $saleRes = $this->postJson('/api/v1/admin/pos/orders', [
             'customer_id' => $this->posCustomer->id,
-            'warehouse_id' => $chittagongWarehouse->id,
             'payment_method' => 'bank_transfer',
             'paid_amount' => 0.00,
             'tendered_amount' => 0.00,
@@ -775,13 +754,9 @@ class AdminPosStandardOrderIntegrationTest extends TestCase
             ->assertJsonPath('data.status', 'pending');
 
         $orderId = $saleRes->json('data.id');
-        $order = Order::find($orderId);
 
-        // Verify warehouse_id is saved in payment_details
-        $this->assertEquals($chittagongWarehouse->id, $order->payment_details['warehouse_id']);
         // Verify no decrement yet
-        $this->assertEquals(50, $ctgInv->fresh()->quantity);
-        $this->assertEquals(100, $uttaraInv->fresh()->quantity);
+        $this->assertEquals(100, $poolInv->fresh()->quantity);
 
         // Admin approves payment via review endpoint
         Sanctum::actingAs($this->admin);
@@ -790,21 +765,19 @@ class AdminPosStandardOrderIntegrationTest extends TestCase
             'payment_method' => 'Bank Transfer',
             'transaction_id' => 'TXN-CTG-WIRE-01',
             'payment_amount' => 200.00,
-            'note' => 'Approved offline wire for Chittagong POS sale',
+            'note' => 'Approved offline wire for deferred POS sale',
         ]);
         $reviewRes->assertOk();
 
-        // Chittagong inventory decremented by 5
-        $this->assertEquals(45, $ctgInv->fresh()->quantity);
-        // Uttara inventory remains completely untouched at 100
-        $this->assertEquals(100, $uttaraInv->fresh()->quantity);
+        // Single-pool inventory decremented by 5
+        $this->assertEquals(95, $poolInv->fresh()->quantity);
 
-        // Verify audit log points to Chittagong inventory
-        $adj = AdminInventoryAdjustment::where('inventory_id', $ctgInv->id)->latest()->first();
+        // Verify audit log points to single-pool inventory
+        $adj = AdminInventoryAdjustment::where('inventory_id', $poolInv->id)->latest()->first();
         $this->assertNotNull($adj);
         $this->assertEquals(-5, $adj->adjustment_amount);
-        $this->assertEquals(50, $adj->previous_quantity);
-        $this->assertEquals(45, $adj->resulting_quantity);
+        $this->assertEquals(100, $adj->previous_quantity);
+        $this->assertEquals(95, $adj->resulting_quantity);
     }
 
     /**

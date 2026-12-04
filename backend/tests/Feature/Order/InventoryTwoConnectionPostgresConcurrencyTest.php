@@ -118,6 +118,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
         $orderA = Order::create([
             'order_number' => 'ORD-CONC-001',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'Concurrent Buyer A',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'unpaid',
             'subtotal' => 1200.00,
@@ -128,15 +132,20 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
             'order_id' => $orderA->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 100,
             'unit_price' => 12.00,
-            'total_price' => 1200.00,
+            'line_total' => 1200.00,
         ]);
 
         // Buyer B simultaneously checks out for 100 units
         $orderB = Order::create([
             'order_number' => 'ORD-CONC-002',
             'user_id' => $this->customerB->id,
+            'shipping_name' => 'Concurrent Buyer B',
+            'shipping_address1' => '200 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'unpaid',
             'subtotal' => 1200.00,
@@ -147,9 +156,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
             'order_id' => $orderB->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 100,
             'unit_price' => 12.00,
-            'total_price' => 1200.00,
+            'line_total' => 1200.00,
         ]);
 
         // Physical inventory must remain 100
@@ -170,6 +180,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
         $orderA = Order::create([
             'order_number' => 'ORD-RACE-A',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'Race Buyer A',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'submitted',
             'subtotal' => 1200.00,
@@ -180,14 +194,19 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
             'order_id' => $orderA->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 100,
             'unit_price' => 12.00,
-            'total_price' => 1200.00,
+            'line_total' => 1200.00,
         ]);
 
         $orderB = Order::create([
             'order_number' => 'ORD-RACE-B',
             'user_id' => $this->customerB->id,
+            'shipping_name' => 'Race Buyer B',
+            'shipping_address1' => '200 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'submitted',
             'subtotal' => 1200.00,
@@ -198,9 +217,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
             'order_id' => $orderB->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 100,
             'unit_price' => 12.00,
-            'total_price' => 1200.00,
+            'line_total' => 1200.00,
         ]);
 
         // Connection 1 executes atomic payment approval with lockForUpdate
@@ -259,6 +279,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
         $order = Order::create([
             'order_number' => 'ORD-IDEM-001',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'Idempotent Buyer',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'submitted',
             'subtotal' => 600.00,
@@ -269,9 +293,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
             'order_id' => $order->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 50,
             'unit_price' => 12.00,
-            'total_price' => 600.00,
+            'line_total' => 600.00,
         ]);
         Payment::create([
             'order_id' => $order->id,
@@ -309,6 +334,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
         $order = Order::create([
             'order_number' => 'ORD-ALREADY-PAID',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'Paid Buyer',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'confirmed',
             'payment_status' => 'paid',
             'subtotal' => 600.00,
@@ -331,6 +360,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
         $order = Order::create([
             'order_number' => 'ORD-RESTORE-TEST',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'Restore Buyer',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'confirmed',
             'payment_status' => 'paid',
             'payment_details' => [
@@ -345,9 +378,10 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
             'order_id' => $order->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 50,
             'unit_price' => 12.00,
-            'total_price' => 600.00,
+            'line_total' => 600.00,
         ]);
 
         // Post-approval stock is 50
@@ -356,7 +390,7 @@ class InventoryTwoConnectionPostgresConcurrencyTest extends TestCase
         $this->product->update(['stock' => 50]);
 
         // Cancel order via admin route
-        $res = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/orders/{$order->id}/status", [
+        $res = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
             'status' => 'cancelled',
             'cancellation_reason' => 'Buyer order cancellation request',
         ]);

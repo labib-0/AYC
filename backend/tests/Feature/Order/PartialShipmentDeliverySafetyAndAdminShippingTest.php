@@ -865,7 +865,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
      */
     public function test_duplicate_approval_with_new_receipt_prevents_orphan_file_and_preserves_original(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $order = Order::factory()->create([
             'user_id' => $this->customer->id,
@@ -905,7 +905,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $approvedReceiptUrl = $order->payment_proof_url;
         $this->assertNotNull($approvedReceiptUrl);
 
-        $filesBeforeDuplicate = Storage::disk('public')->allFiles();
+        $filesBeforeDuplicate = Storage::disk('local')->allFiles();
         $this->assertNotEmpty($filesBeforeDuplicate);
 
         // Second approval attempt with a DIFFERENT receipt attached
@@ -920,7 +920,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $this->assertStringContainsString("This payment proof has already been reviewed and approved.", $res2->json('message'));
 
         // Files on disk must be identical (no orphaned receipt stored)
-        $filesAfterDuplicate = Storage::disk('public')->allFiles();
+        $filesAfterDuplicate = Storage::disk('local')->allFiles();
         sort($filesBeforeDuplicate);
         sort($filesAfterDuplicate);
         $this->assertEquals($filesBeforeDuplicate, $filesAfterDuplicate, 'Duplicate approval must not write or leave orphaned files on disk');
@@ -934,7 +934,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
      */
     public function test_new_approval_with_admin_receipt_updates_ledger_and_snapshot(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         $order = Order::factory()->create([
             'user_id' => $this->customer->id,
@@ -973,7 +973,8 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
         $res->assertOk();
         $order->refresh();
 
-        $this->assertStringContainsString('receipts/', $order->payment_proof_url);
+        $this->assertStringContainsString('/payment-proof/file', $order->payment_proof_url);
+        $this->assertStringContainsString('receipts/', urldecode((string) $order->payment_proof_url));
         $this->assertEquals($order->payment_proof_url, $order->payment_details['receipt_url']);
         $this->assertEquals('bank_wire_verified.pdf', $order->payment_details['receipt_original_name']);
 
@@ -988,7 +989,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
      */
     public function test_failed_database_transaction_cleans_up_orphaned_file_and_preserves_original(): void
     {
-        Storage::fake('public');
+        Storage::fake('local');
 
         // Order where inventory is insufficient (demanding 200 units when stock is only 100)
         $order = Order::factory()->create([
@@ -1029,7 +1030,7 @@ class PartialShipmentDeliverySafetyAndAdminShippingTest extends TestCase
             ->assertJsonPath('error_code', 'INSUFFICIENT_INVENTORY');
 
         // Verify no files remain in storage disk (aborted file was safely deleted)
-        $filesOnDisk = Storage::disk('public')->allFiles();
+        $filesOnDisk = Storage::disk('local')->allFiles();
         $this->assertEmpty($filesOnDisk, 'Aborted transaction must leave zero files in storage');
 
         $order->refresh();

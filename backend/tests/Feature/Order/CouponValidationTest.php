@@ -446,7 +446,7 @@ class CouponValidationTest extends TestCase
             'min_spend' => 10.00,
             'usage_count' => 0,
             'usage_limit' => 100,
-            'expires_at' => Carbon::create(2026, 12, 1, 23, 59, 59),
+            'expires_at' => now()->addDays(30),
             'is_active' => true,
         ]);
 

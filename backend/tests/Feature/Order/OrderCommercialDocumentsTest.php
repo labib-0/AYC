@@ -81,6 +81,7 @@ class OrderCommercialDocumentsTest extends TestCase
             'other_charges' => 0.00,
             'discount_amount' => 0.00,
             'total_amount' => 5620.00,
+            'shipping_included_in_payable' => true,
             'shipping_method' => 'Aramex Priority Parcel Express',
             'carrier' => 'Aramex',
             'shipping_snapshot' => [

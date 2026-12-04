@@ -42,6 +42,21 @@ class RefinePricingPromotionMediaTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 10.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * TEST: Pricing B2B tiers & derived MOQ without manufacturing cost.
      */
@@ -58,8 +73,10 @@ class RefinePricingPromotionMediaTest extends TestCase
             'bulk_threshold' => 100,
             'bulk_price' => 20.02,
             'full_stock_price' => 17.50,
+            'initial_stock' => 100,
             'warehouse_id' => $this->warehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             'package_allocations' => [
                 ['color' => 'Black', 'size' => 'M', 'quantity' => 10],
                 ['color' => 'Black', 'size' => 'L', 'quantity' => 15],
@@ -95,12 +112,14 @@ class RefinePricingPromotionMediaTest extends TestCase
             'bulk_threshold' => 100,
             'bulk_price' => 25.00,
             'full_stock_price' => 20.00,
+            'initial_stock' => 100,
             'warehouse_id' => $this->warehouse->id,
             'is_new' => true,
             'new_duration_days' => 7,
             'is_hot' => true,
             'hot_until' => null, // Until I change it
             'is_featured' => false,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             'package_allocations' => [
                 ['color' => 'Navy', 'size' => 'M', 'quantity' => 20],
             ],
@@ -155,8 +174,10 @@ class RefinePricingPromotionMediaTest extends TestCase
             'bulk_threshold' => 100,
             'bulk_price' => 25.00,
             'full_stock_price' => 20.00,
+            'initial_stock' => 100,
             'warehouse_id' => $this->warehouse->id,
             'video_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             'package_allocations' => [['color' => 'Navy', 'size' => 'M', 'quantity' => 10]],
         ];
         $res1 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $ytPayload);

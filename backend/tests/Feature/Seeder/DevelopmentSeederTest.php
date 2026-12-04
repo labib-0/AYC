@@ -48,11 +48,11 @@ class DevelopmentSeederTest extends TestCase
         $this->assertEquals(User::ROLE_CUSTOMER, $customer->role);
         $this->assertTrue($customer->is_demo);
 
-        // 4. Single Warehouse Constraint (Uttara only)
+        // 4. Single-Pool Inventory Constraint (synthetic Main Inventory Pool stub)
         $warehouses = Warehouse::all();
-        $this->assertCount(1, $warehouses, 'Only a single warehouse must exist.');
-        $this->assertEquals('WH-UTTARA-01', $warehouses->first()->code);
-        $this->assertStringContainsString('Uttara', $warehouses->first()->name);
+        $this->assertCount(1, $warehouses, 'Only a single pool stub must exist.');
+        $this->assertEquals('MAIN', $warehouses->first()->code);
+        $this->assertStringContainsString('Main Inventory Pool', $warehouses->first()->name);
 
         // 5. Products Volume & Design Type Constraints
         $products = Product::all();

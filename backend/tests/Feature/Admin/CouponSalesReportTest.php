@@ -44,7 +44,7 @@ class CouponSalesReportTest extends TestCase
         $this->bindingService = app(CouponAdminBindingService::class);
         $this->reportService = app(CouponSalesReportService::class);
 
-        $couponRole = Role::where('slug', 'coupon_sales')->first();
+        $couponRole = Role::where('slug', 'sales_manager_coupon')->firstOrFail();
 
         // 1. Super Admin
         $this->superAdmin = User::factory()->create([
@@ -133,9 +133,10 @@ class CouponSalesReportTest extends TestCase
             'status'          => 'processing',
             'payment_status'  => 'paid',
             'currency'        => 'USD',
-            'subtotal'        => 1100.00,
-            'discount_amount' => 100.00,
-            'total_amount'    => 1000.00,
+            'subtotal'               => 1100.00,
+            'discount_amount'        => 100.00,
+            'coupon_discount_amount' => 100.00,
+            'total_amount'           => 1000.00,
             'email'           => 'buyer@retail.com',
             'shipping_name'   => 'Alice Customer 1',
             'placed_at'       => now(),
@@ -150,9 +151,10 @@ class CouponSalesReportTest extends TestCase
             'status'          => 'delivered',
             'payment_status'  => 'paid',
             'currency'        => 'USD',
-            'subtotal'        => 2200.00,
-            'discount_amount' => 200.00,
-            'total_amount'    => 2000.00,
+            'subtotal'               => 2200.00,
+            'discount_amount'        => 200.00,
+            'coupon_discount_amount' => 200.00,
+            'total_amount'           => 2000.00,
             'email'           => 'buyer@retail.com',
             'shipping_name'   => 'Alice Customer 2',
             'placed_at'       => now(),
@@ -167,9 +169,10 @@ class CouponSalesReportTest extends TestCase
             'status'          => 'confirmed',
             'payment_status'  => 'pending',
             'currency'        => 'USD',
-            'subtotal'        => 3025.00,
-            'discount_amount' => 25.00,
-            'total_amount'    => 3000.00,
+            'subtotal'               => 3025.00,
+            'discount_amount'        => 25.00,
+            'coupon_discount_amount' => 25.00,
+            'total_amount'           => 3000.00,
             'email'           => 'bob.buyer@retail.com',
             'shipping_name'   => 'Bob Customer 1',
             'placed_at'       => now(),
@@ -373,13 +376,11 @@ class CouponSalesReportTest extends TestCase
             ->assertJsonPath('data.order_number', 'AYN-20261005-AAA001')
             ->assertJsonPath('data.coupon_code', 'AYC-ALICE-10');
 
-        // Via standard admin order detail endpoint
+        // Sales Manager (Coupon) role intentionally lacks 'order.view' for core /admin/orders endpoint
         $resGeneral = $this->actingAs($this->salesAdminA, 'sanctum')
             ->getJson("/api/v1/admin/orders/{$this->orderA1->id}");
 
-        $resGeneral->assertOk()
-            ->assertJsonPath('success', true)
-            ->assertJsonPath('data.order_number', 'AYN-20261005-AAA001');
+        $resGeneral->assertForbidden();
     }
 
     public function test_admin_a_cannot_view_admin_b_order_details(): void

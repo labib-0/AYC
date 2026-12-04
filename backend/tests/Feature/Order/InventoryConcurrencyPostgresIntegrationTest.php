@@ -110,6 +110,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
         $orderA = Order::create([
             'order_number' => 'ORD-TEST-001',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'PG Test Buyer A',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'unpaid',
             'subtotal' => 7750.00,
@@ -120,15 +124,20 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
             'order_id' => $orderA->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 500,
             'unit_price' => 15.50,
-            'total_price' => 7750.00,
+            'line_total' => 7750.00,
         ]);
 
         // Buyer B places order for 500 pcs against the same product
         $orderB = Order::create([
             'order_number' => 'ORD-TEST-002',
             'user_id' => $this->customerB->id,
+            'shipping_name' => 'PG Test Buyer B',
+            'shipping_address1' => '200 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'unpaid',
             'subtotal' => 7750.00,
@@ -139,9 +148,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
             'order_id' => $orderB->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 500,
             'unit_price' => 15.50,
-            'total_price' => 7750.00,
+            'line_total' => 7750.00,
         ]);
 
         // Physical inventory MUST remain exactly 600
@@ -158,6 +168,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
         $order = Order::create([
             'order_number' => 'ORD-LOCK-001',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'PG Lock Buyer',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'submitted',
             'subtotal' => 7750.00,
@@ -168,9 +182,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
             'order_id' => $order->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 500,
             'unit_price' => 15.50,
-            'total_price' => 7750.00,
+            'line_total' => 7750.00,
         ]);
 
         Payment::create([
@@ -221,6 +236,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
         $orderB = Order::create([
             'order_number' => 'ORD-BLOCK-002',
             'user_id' => $this->customerB->id,
+            'shipping_name' => 'PG Block Buyer',
+            'shipping_address1' => '200 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'submitted',
             'subtotal' => 7750.00,
@@ -231,9 +250,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
             'order_id' => $orderB->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 500,
             'unit_price' => 15.50,
-            'total_price' => 7750.00,
+            'line_total' => 7750.00,
         ]);
 
         Payment::create([
@@ -265,6 +285,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
         $order = Order::create([
             'order_number' => 'ORD-IDEMPOTENT-001',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'PG Idempotent Buyer',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'payment_pending',
             'payment_status' => 'submitted',
             'subtotal' => 1550.00,
@@ -275,9 +299,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
             'order_id' => $order->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 100,
             'unit_price' => 15.50,
-            'total_price' => 1550.00,
+            'line_total' => 1550.00,
         ]);
 
         Payment::create([
@@ -316,6 +341,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
         $order = Order::create([
             'order_number' => 'ORD-PAID-001',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'PG Paid Buyer',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'confirmed',
             'payment_status' => 'paid',
             'subtotal' => 1550.00,
@@ -338,6 +367,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
         $order = Order::create([
             'order_number' => 'ORD-CANCEL-RESTORE-001',
             'user_id' => $this->customerA->id,
+            'shipping_name' => 'PG Cancel Restore Buyer',
+            'shipping_address1' => '100 Trade St',
+            'shipping_city' => 'Dhaka',
+            'shipping_postal_code' => '1230',
             'status' => 'confirmed',
             'payment_status' => 'paid',
             'payment_details' => [
@@ -352,9 +385,10 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
             'order_id' => $order->id,
             'product_id' => $this->product->id,
             'product_variant_id' => $this->variant->id,
+            'product_name' => $this->product->name,
             'quantity' => 100,
             'unit_price' => 15.50,
-            'total_price' => 1550.00,
+            'line_total' => 1550.00,
         ]);
 
         // Initial stock post-deduction is 500
@@ -363,7 +397,7 @@ class InventoryConcurrencyPostgresIntegrationTest extends TestCase
         $this->product->update(['stock' => 500]);
 
         // Cancel order via admin route
-        $res = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/orders/{$order->id}/status", [
+        $res = $this->actingAs($this->admin, 'sanctum')->patchJson("/api/v1/admin/orders/{$order->id}/status", [
             'status' => 'cancelled',
             'cancellation_reason' => 'Customer requested pre-production cancellation',
         ]);

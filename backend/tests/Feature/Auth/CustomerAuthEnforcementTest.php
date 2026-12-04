@@ -91,9 +91,9 @@ class CustomerAuthEnforcementTest extends TestCase
     }
 
     /**
-     * 3. Guest cannot validate checkout without authentication.
+     * 3. Guest can calculate checkout totals via validate under deferred authentication policy.
      */
-    public function test_guest_checkout_validate_is_rejected_with_401(): void
+    public function test_guest_checkout_validate_is_allowed_for_deferred_auth_preview(): void
     {
         $res = $this->postJson('/api/v1/checkout/validate', [
             'shipping_country_code' => 'US',
@@ -108,7 +108,8 @@ class CustomerAuthEnforcementTest extends TestCase
             ],
         ]);
 
-        $res->assertStatus(401);
+        $res->assertStatus(200)
+            ->assertJsonPath('success', true);
     }
 
     /**

@@ -58,7 +58,20 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
             'full_stock_price' => 40.00,
             'warehouse_id' => $this->warehouse->id,
             'moq' => 10,
+            'initial_stock' => 50,
             'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
             'design_type' => 'ORIGINAL',
             'material' => '100% Japanese Selvedge Cotton',
             'size_description' => '28–38',
@@ -255,8 +268,22 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
             'bulk_price' => 38.00,
             'full_stock_price' => 35.00,
             'moq' => 10,
+            'stock' => 50,
             'status' => 'published',
             'package_assortment_visible' => true,
+        ]);
+
+        \App\Models\ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 10,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         $updatePayload = [

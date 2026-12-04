@@ -5,6 +5,7 @@ namespace Tests\Feature\Catalog;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\User;
 use App\Models\Warehouse;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -57,6 +58,38 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'package_quantity' => 10,
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 10.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
+    private function attachDefaultPackaging(Product $product): void
+    {
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => max(1, (int) ($product->moq ?? 1)),
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
+    }
+
     /**
      * Test 1 & 8: Newly created SEO keywords persist into database.
      */
@@ -77,6 +110,7 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
             'seo_title' => 'Wholesale Men Relaxed Denim Jeans',
             'seo_description' => 'Premium export denim jeans direct from manufacturer.',
             'keywords' => ['jeans', 'denim', "men's jeans", 'wholesale jeans'],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -174,9 +208,12 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
             'brand_id' => $this->brand->id,
             'wholesale_price' => 30.00,
             'full_stock_price' => 25.00,
+            'moq' => 10,
+            'stock' => 50,
             'status' => 'published',
             'keywords' => $initialKeywords,
         ]);
+        $this->attachDefaultPackaging($product);
 
         // Edit price and name only; omit keywords from payload
         $updatePayload = [
@@ -224,8 +261,10 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
         $publishPayload = [
             'status' => 'published',
             'warehouse_id' => $this->warehouse->id,
+            'moq' => 10,
             'stock' => 100,
             'keywords' => $keywords,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $pubRes = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$draftProduct['id']}", $publishPayload);
@@ -293,9 +332,12 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
             'brand_id' => $this->brand->id,
             'wholesale_price' => 20.00,
             'full_stock_price' => 16.00,
+            'moq' => 10,
+            'stock' => 50,
             'status' => 'published',
             'keywords' => ['tag1', 'tag2'],
         ]);
+        $this->attachDefaultPackaging($productWithKws);
 
         $clearRes = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$productWithKws->id}", [
             'keywords' => [],

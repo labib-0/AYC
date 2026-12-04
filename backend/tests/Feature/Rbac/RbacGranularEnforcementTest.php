@@ -196,8 +196,8 @@ class RbacGranularEnforcementTest extends TestCase
             'product.publish',
         ], 'Product Publisher');
 
-        // 1. Can create published product directly
-        $res = $this->actingAs($publisher, 'sanctum')->postJson('/api/v1/products', [
+        // 1. Create product as draft without inventory.adjust, stock it in Inventory, then publish & update
+        $resDraft = $this->actingAs($publisher, 'sanctum')->postJson('/api/v1/products', [
             'product_id'      => 'AYC-RBAC-002',
             'name'            => 'Publisher Direct Polo',
             'slug'            => 'publisher-direct-polo',
@@ -210,12 +210,26 @@ class RbacGranularEnforcementTest extends TestCase
             'full_stock_price' => 20.00,
             'warehouse_id'    => $this->warehouse->id,
             'moq'             => 10,
-            'status'          => 'published',
+            'status'          => 'draft',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count'     => 1,
+                    'carton_length'    => 60,
+                    'carton_width'     => 40,
+                    'carton_height'    => 30,
+                    'dimension_unit'   => 'cm',
+                    'gross_weight'     => 10.0,
+                    'weight_unit'      => 'kg',
+                ],
+            ],
         ]);
-        $res->assertStatus(201);
-        $productId = $res->json('data.id');
+        $resDraft->assertStatus(201);
+        $productId = $resDraft->json('data.id');
 
-        // 2. Can update status
+        Inventory::create(['product_id' => $productId, 'quantity' => 50]);
+
+        // 2. Can publish & update status without inventory.adjust
         $resUpdate = $this->actingAs($publisher, 'sanctum')->putJson("/api/v1/products/{$productId}", [
             'name'   => 'Publisher Direct Polo Updated',
             'status' => 'published',
@@ -493,7 +507,20 @@ class RbacGranularEnforcementTest extends TestCase
             'full_stock_price' => 25.00,
             'warehouse_id'    => $this->warehouse->id,
             'moq'             => 10,
+            'initial_stock'   => 50,
             'status'          => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count'     => 1,
+                    'carton_length'    => 60,
+                    'carton_width'     => 40,
+                    'carton_height'    => 30,
+                    'dimension_unit'   => 'cm',
+                    'gross_weight'     => 10.0,
+                    'weight_unit'      => 'kg',
+                ],
+            ],
         ]);
         $resPub->assertStatus(201);
         $productId = $resPub->json('data.id');

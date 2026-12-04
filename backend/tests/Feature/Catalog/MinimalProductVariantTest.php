@@ -101,6 +101,17 @@ class MinimalProductVariantTest extends TestCase
             'colors' => [],
             'sizes' => [],
             'variants' => [],
+            'shipping_package_profiles' => [
+                [
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ], $overrides);
     }
 
@@ -440,6 +451,7 @@ class MinimalProductVariantTest extends TestCase
             'shipping_region' => 'NY',
             'shipping_postal_code' => '10001',
             'shipping_country_code' => 'US',
+            'shipping_delivery_mode' => 'fob',
             'items' => [
                 [
                     'product_id' => $productId,

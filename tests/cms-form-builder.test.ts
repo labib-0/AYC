@@ -310,7 +310,9 @@ test("34. Different forms cannot access or leak one another's submissions", () =
 /* ─── GROUP D: ADMIN RESPONSE MANAGEMENT & AUDIT (Cases 35 - 40) ─── */
 
 test("35. Unauthorized visitors cannot access admin submissions endpoints", () => {
-  expect(routesSrc).toContain("Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin'])");
+  expect(routesSrc).toContain(
+    "Route::prefix('admin')->middleware(['auth:sanctum', 'role:admin', 'password.change.enforced', 'impersonation'])",
+  );
   expect(adminControllerSrc).toContain("!$this->authorization->can($user, 'page.view')");
   expect(adminControllerSrc).toContain("return $this->forbidden");
 });

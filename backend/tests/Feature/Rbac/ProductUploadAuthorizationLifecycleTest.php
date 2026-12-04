@@ -4,9 +4,11 @@ namespace Tests\Feature\Rbac;
 
 use App\Models\Brand;
 use App\Models\Category;
+use App\Models\Inventory;
 use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductImage;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -178,10 +180,13 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
             'shipping_package_profiles'  => [
                 [
                     'package_quantity' => 200,
+                    'carton_count'     => 1,
                     'gross_weight'     => 18.0,
+                    'weight_unit'      => 'kg',
                     'carton_length'    => 60.0,
                     'carton_width'     => 40.0,
                     'carton_height'    => 30.0,
+                    'dimension_unit'   => 'cm',
                 ],
             ],
         ]);
@@ -201,14 +206,16 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
     {
         Sanctum::actingAs($this->admin);
 
-        $res = $this->postJson('/api/v1/products', [
+        // 1. Without inventory.adjust permission, attempting to set initial_stock > 0 is forbidden (403),
+        //    while creating a draft with packaging profiles succeeds (201).
+        $resDraft = $this->postJson('/api/v1/products', [
             'product_id'                 => 'AY-PUB-202',
             'name'                       => 'Girls Luxury Cardigan',
             'slug'                       => 'girls-luxury-cardigan',
             'sku'                        => 'GLC-PUB-002',
             'brand_id'                   => $this->brand->id,
             'category_id'                => $this->category->id,
-            'status'                     => 'published',
+            'status'                     => 'draft',
             'wholesale_price'            => 2.50,
             'full_stock_price'           => 2.20,
             'warehouse_id'               => $this->warehouse->id,
@@ -219,15 +226,26 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
             'shipping_package_profiles'  => [
                 [
                     'package_quantity' => 100,
+                    'carton_count'     => 1,
                     'gross_weight'     => 15.0,
+                    'weight_unit'      => 'kg',
                     'carton_length'    => 50.0,
                     'carton_width'     => 40.0,
                     'carton_height'    => 25.0,
+                    'dimension_unit'   => 'cm',
                 ],
             ],
         ]);
+        $resDraft->assertStatus(201);
+        $productId = $resDraft->json('data.id');
 
-        $res->assertStatus(201);
+        // 2. Once inventory pool is stocked (>= MOQ), product_upload role publishes without inventory.adjust
+        Inventory::create(['product_id' => $productId, 'quantity' => 200]);
+        $res = $this->putJson("/api/v1/products/{$productId}", [
+            'status' => 'published',
+        ]);
+
+        $res->assertStatus(200);
         $this->assertEquals('published', $res->json('data.status'));
         $this->assertDatabaseHas('products', [
             'product_id' => 'AY-PUB-202',
@@ -294,10 +312,13 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
             'shipping_package_profiles'  => [
                 [
                     'package_quantity' => 200,
+                    'carton_count'     => 1,
                     'gross_weight'     => 18.0,
+                    'weight_unit'      => 'kg',
                     'carton_length'    => 60.0,
                     'carton_width'     => 40.0,
                     'carton_height'    => 30.0,
+                    'dimension_unit'   => 'cm',
                 ],
             ],
         ]);
@@ -320,17 +341,34 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         $product = Product::factory()->create([
-            'brand_id'        => $this->brand->id,
-            'status'          => 'draft',
-            'wholesale_price' => 2.00,
+            'product_id'       => 'AY-PUB-DRF-7',
+            'brand_id'         => $this->brand->id,
+            'status'           => 'draft',
+            'wholesale_price'  => 2.00,
+            'full_stock_price' => 1.80,
+            'moq'              => 10,
+            'stock'            => 50,
         ]);
         $product->categories()->attach($this->category->id);
+        Inventory::create(['product_id' => $product->id, 'quantity' => 50]);
 
         $res = $this->putJson("/api/v1/products/{$product->id}", [
             'name'            => $product->name,
             'status'          => 'published',
             'wholesale_price' => 2.00,
             'warehouse_id'    => $this->warehouse->id,
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count'     => 1,
+                    'gross_weight'     => 10.0,
+                    'weight_unit'      => 'kg',
+                    'carton_length'    => 50.0,
+                    'carton_width'     => 40.0,
+                    'carton_height'    => 25.0,
+                    'dimension_unit'   => 'cm',
+                ],
+            ],
         ]);
 
         $res->assertStatus(200);

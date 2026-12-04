@@ -5,6 +5,7 @@ namespace Tests\Feature\Admin;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\Supplier;
 use App\Models\User;
 use App\Models\Warehouse;
@@ -114,6 +115,21 @@ class SupplierManagementAndProductIntegrationTest extends TestCase
         $response->assertStatus(403);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * Test: Associate supplier with product on create and update, and verify public storefront hides supplier.
      */
@@ -141,6 +157,7 @@ class SupplierManagementAndProductIntegrationTest extends TestCase
                 'stock' => 100,
                 'warehouse_id' => $this->warehouse->id,
                 'status' => 'published',
+                'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
             ]);
 
         $createRes->assertStatus(201);
@@ -203,7 +220,23 @@ class SupplierManagementAndProductIntegrationTest extends TestCase
             'sku' => 'AY-IRP-01',
             'brand_id' => $this->brand->id,
             'wholesale_price' => 25.00,
+            'full_stock_price' => 20.00,
+            'moq' => 1,
+            'stock' => 20,
             'status' => 'published',
+        ]);
+
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 1,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         // Initial image A

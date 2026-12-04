@@ -25,7 +25,9 @@ class AntiBotAndSubmissionTest extends TestCase
 
     private function generateValidFormToken(string $action): string
     {
-        return app(NativeBotProtectionService::class)->generateFormToken($action);
+        $request = \Illuminate\Http\Request::create('/api/v1/rfq', 'POST');
+
+        return app(NativeBotProtectionService::class)->generateFormToken($action, $request)['token'];
     }
 
     /**
@@ -139,6 +141,7 @@ class AntiBotAndSubmissionTest extends TestCase
             'shipping_city' => 'Dubai',
             'shipping_postal_code' => '00000',
             'shipping_country_code' => 'AE',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'proforma_invoice',
             'website_url_hp' => 'https://credential-stuffing-bot.org',
             'items' => [
@@ -180,6 +183,7 @@ class AntiBotAndSubmissionTest extends TestCase
             'shipping_city' => 'Dubai',
             'shipping_postal_code' => '00000',
             'shipping_country_code' => 'AE',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'proforma_invoice',
             'website_url_hp' => '',
             'items' => [
@@ -202,8 +206,12 @@ class AntiBotAndSubmissionTest extends TestCase
             'payment_status' => 'pending',
         ]);
 
-        // Stock correctly decremented from 50 to 45
-        $this->assertEquals(45, $variant->fresh()->stock);
+        // Inventory is deferred until payment approval; pending order leaves live variant stock intact
+        $this->assertEquals(50, $variant->fresh()->stock);
+        $this->assertDatabaseHas('order_items', [
+            'product_id' => $product->id,
+            'quantity' => 5,
+        ]);
     }
 
     /**
@@ -261,6 +269,7 @@ class AntiBotAndSubmissionTest extends TestCase
             'shipping_city' => 'Dubai',
             'shipping_postal_code' => '00000',
             'shipping_country_code' => 'AE',
+            'shipping_delivery_mode' => 'fob',
             'payment_method' => 'proforma_invoice',
             'website_url_hp' => '',
             'items' => [
@@ -282,8 +291,11 @@ class AntiBotAndSubmissionTest extends TestCase
         $res1->assertStatus(201);
         $orderId1 = $res1->json('data.id');
 
-        // Rapid retry with identical idempotency key
-        $res2 = $this->actingAs($customer, 'sanctum')->postJson('/api/v1/orders', $payload, $headers);
+        // Rapid retry with identical idempotency key and fresh single-use form token
+        $res2 = $this->actingAs($customer, 'sanctum')->postJson('/api/v1/orders', $payload, [
+            'X-Form-Token' => $this->generateValidFormToken('order-checkout'),
+            'X-Idempotency-Key' => $idempotencyKey,
+        ]);
         // Returns 200 or 201 with the exact same order ID
         $this->assertTrue(in_array($res2->status(), [200, 201]));
         $orderId2 = $res2->json('data.id');
@@ -293,7 +305,7 @@ class AntiBotAndSubmissionTest extends TestCase
         // Exactly one order exists in the database
         $this->assertEquals(1, Order::where('user_id', $customer->id)->count());
 
-        // Stock was decremented exactly once (100 - 10 = 90)
-        $this->assertEquals(90, $variant->fresh()->stock);
+        // Deferred decrement: pending order preserves sellable stock until payment approval
+        $this->assertEquals(100, $variant->fresh()->stock);
     }
 }

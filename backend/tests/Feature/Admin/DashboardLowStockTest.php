@@ -186,13 +186,13 @@ class DashboardLowStockTest extends TestCase
     }
 
     /**
-     * Test 4: Product with multiple variants across multiple warehouses counts as exactly ONE product.
+     * Test 4: Product with multiple variants in single-pool inventory counts as exactly ONE product.
      */
     public function test_multiple_variants_and_warehouses_counted_as_single_product(): void
     {
-        // Product with 4 variants, each variant across 2 warehouses (8 inventory rows)
-        // Total available = 4 * (2 + 2) = 16. MOQ = 30.
-        // Must count as 1 low-stock product, NOT 4 or 8!
+        // Product with 4 variants, each having 4 units in single-pool inventory
+        // Total available = 4 * 4 = 16. MOQ = 30.
+        // Must count as 1 low-stock product, NOT 4!
         $p = Product::factory()->create([
             'brand_id' => $this->brand->id,
             'moq' => 30,
@@ -207,12 +207,7 @@ class DashboardLowStockTest extends TestCase
             Inventory::create([
                 'product_variant_id' => $v->id,
                 'warehouse_id' => $this->warehouse1->id,
-                'quantity' => 2,
-            ]);
-            Inventory::create([
-                'product_variant_id' => $v->id,
-                'warehouse_id' => $this->warehouse2->id,
-                'quantity' => 2,
+                'quantity' => 4,
             ]);
         }
 

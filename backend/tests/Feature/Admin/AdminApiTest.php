@@ -11,6 +11,7 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Payment;
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\ProductVariant;
 use App\Models\Quote;
 use App\Models\User;
@@ -174,6 +175,17 @@ class AdminApiTest extends TestCase
                 ['size' => 'M', 'color' => 'Navy', 'stock' => 150],
                 ['size' => 'L', 'color' => 'Navy', 'stock' => 200],
             ],
+            'shipping_package_profiles' => [
+                [
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 12.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ];
 
         $response = $this->actingAs($this->admin, 'sanctum')
@@ -197,6 +209,18 @@ class AdminApiTest extends TestCase
     public function test_admin_can_update_and_delete_product(): void
     {
         $product = Product::factory()->create(['wholesale_price' => 50.00, 'name' => 'Old Name']);
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 1,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
+        ]);
 
         // Update
         $this->actingAs($this->admin, 'sanctum')
@@ -533,6 +557,17 @@ class AdminApiTest extends TestCase
             'shipping_postal_code' => '75001',
             'shipping_country_code' => 'US',
             'payment_method' => 'bank_transfer',
+        ]);
+
+        $product = Product::factory()->create(['wholesale_price' => 50.00]);
+        OrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'product_name' => $product->name,
+            'quantity' => 2,
+            'unit_price' => 50.00,
+            'line_total' => 100.00,
+            'fulfillment_status' => 'shipped',
         ]);
 
         // 1. Pending -> Processing (Valid)

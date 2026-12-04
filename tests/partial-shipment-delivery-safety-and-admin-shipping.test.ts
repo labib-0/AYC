@@ -235,8 +235,10 @@ async function runTests() {
 
   // Test 2.5: OrderFinancialSummary displays "Excluded" when shipping cost <= 0
   assert.ok(
-    financialSummarySource.includes('shippingCost <= 0 ? "Excluded"'),
-    "OrderFinancialSummary must display 'Excluded' when shipping cost <= 0"
+    financialSummarySource.includes("shippingCost <= 0") &&
+      financialSummarySource.includes('"Excluded"') &&
+      financialSummarySource.includes('"$0.00 (FOB)"'),
+    "OrderFinancialSummary must display 'Excluded' (or '$0.00 (FOB)' for FOB) when shipping cost <= 0"
   );
   assert.ok(
     financialSummarySource.includes("Net Merchandise Value"),

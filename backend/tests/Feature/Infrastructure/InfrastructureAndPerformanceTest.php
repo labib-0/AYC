@@ -7,6 +7,7 @@ use App\Models\Activity;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\Quote;
 use App\Models\Quotation;
 use App\Models\User;
@@ -94,15 +95,31 @@ class InfrastructureAndPerformanceTest extends TestCase
         ]);
 
         $product = Product::create([
+            'product_id' => 'AYC-INF-001',
             'name' => 'Cashmere Pullover',
             'slug' => 'cashmere-pullover',
             'sku' => 'PUL-CSH-001',
             'brand_id' => $brand->id,
             'wholesale_price' => 45.00,
+            'full_stock_price' => 40.00,
             'cost_price' => 28.00,
             'moq' => 50,
+            'stock' => 100,
             'status' => 'published',
             'design_type' => 'ORIGINAL',
+        ]);
+
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 50,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         // First public request caches product

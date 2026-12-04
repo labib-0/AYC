@@ -213,8 +213,8 @@ class ProductRestorationAndConflictTest extends TestCase
         $viewOnlyAdmin = $this->createAdminWithPermissions(['product.view'], 'Product Viewer');
 
         Sanctum::actingAs($viewOnlyAdmin);
-        // Can view trashed products
-        $this->getJson('/api/v1/products/trashed')->assertStatus(200);
+        // Least-privilege RBAC (Nov 23): product.view alone cannot inspect or restore trashed products
+        $this->getJson('/api/v1/products/trashed')->assertStatus(403);
 
         // Cannot restore - must be 403 Forbidden
         $res = $this->postJson("/api/v1/products/{$product->id}/restore");

@@ -88,6 +88,7 @@ class RebuildAssortmentMoqLogisticsTest extends TestCase
             ],
             'shipping_package_profiles' => [
                 [
+                    'carton_count' => 1,
                     'gross_weight' => 15.0,
                     'weight_unit' => 'kg',
                     'carton_length' => 60,
@@ -142,15 +143,30 @@ class RebuildAssortmentMoqLogisticsTest extends TestCase
     public function test_updating_assortment_automatically_updates_moq(): void
     {
         $product = Product::create([
+            'product_id' => 'AYC-EDT-POL-001',
             'name' => 'Editable Assortment Polo',
             'slug' => 'editable-assortment-polo',
             'sku' => 'EDT-POL-001',
             'brand_id' => $this->brand->id,
             'wholesale_price' => 20.00,
+            'full_stock_price' => 15.00,
             'bulk_threshold' => 100,
             'bulk_price' => 16.00,
             'moq' => 20,
+            'stock' => 100,
             'status' => 'published',
+        ]);
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => 20,
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 12.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         $vBlackM = ProductVariant::create([
@@ -285,6 +301,7 @@ class RebuildAssortmentMoqLogisticsTest extends TestCase
             ],
             'shipping_package_profiles' => [
                 [
+                    'carton_count' => 1,
                     'gross_weight' => 18.5,
                     'weight_unit' => 'kg',
                     'carton_length' => 65,

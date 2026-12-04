@@ -24,7 +24,7 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
     {
         parent::setUp();
 
-        Storage::fake('public');
+        Storage::fake('local');
 
         $this->customer = User::factory()->create([
             'role' => User::ROLE_CUSTOMER,
@@ -449,7 +449,7 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
         $fresh = $this->order->fresh();
         $oldPath = $fresh->payment_details['receipt_path'] ?? null;
         $this->assertNotNull($oldPath);
-        Storage::disk('public')->assertExists($oldPath);
+        Storage::disk('local')->assertExists($oldPath);
 
         // Upload replacement
         $file2 = UploadedFile::fake()->image('new_slip.png');
@@ -463,8 +463,8 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
         $this->assertNotNull($newPath);
         $this->assertNotEquals($oldPath, $newPath);
 
-        Storage::disk('public')->assertExists($newPath);
-        Storage::disk('public')->assertMissing($oldPath);
+        Storage::disk('local')->assertExists($newPath);
+        Storage::disk('local')->assertMissing($oldPath);
     }
 
     public function test_receipt_update_does_not_modify_inventory_or_mark_order_confirmed(): void
@@ -495,11 +495,12 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
 
         $fresh = $this->order->fresh();
         $this->assertNotNull($fresh->payment_proof_url);
-        $this->assertStringEndsWith('.webp', $fresh->payment_proof_url);
+        $this->assertStringContainsString('/payment-proof/file', $fresh->payment_proof_url);
+        $this->assertStringContainsString('.webp', $fresh->payment_proof_url);
 
         $storedPath = $fresh->payment_details['receipt_path'] ?? '';
         $this->assertStringEndsWith('.webp', $storedPath);
-        Storage::disk('public')->assertExists($storedPath);
+        Storage::disk('local')->assertExists($storedPath);
     }
 
     public function test_corrupted_image_file_is_safely_rejected(): void
@@ -528,7 +529,7 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
         $initialOrder = $this->order->fresh();
         $oldPath = $initialOrder->payment_details['receipt_path'];
         $oldUrl = $initialOrder->payment_proof_url;
-        Storage::disk('public')->assertExists($oldPath);
+        Storage::disk('local')->assertExists($oldPath);
 
         // 2. Mock ReceiptImageService to simulate conversion failure
         $mockService = $this->createMock(\App\Services\ReceiptImageService::class);
@@ -551,7 +552,7 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
         $afterOrder = $this->order->fresh();
         $this->assertEquals($oldUrl, $afterOrder->payment_proof_url);
         $this->assertEquals($oldPath, $afterOrder->payment_details['receipt_path']);
-        Storage::disk('public')->assertExists($oldPath);
+        Storage::disk('local')->assertExists($oldPath);
     }
 
     public function test_simulated_storage_failure_preserves_old_receipt_and_db_state(): void
@@ -566,7 +567,7 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
         $initialOrder = $this->order->fresh();
         $oldPath = $initialOrder->payment_details['receipt_path'];
         $oldUrl = $initialOrder->payment_proof_url;
-        Storage::disk('public')->assertExists($oldPath);
+        Storage::disk('local')->assertExists($oldPath);
 
         // 2. Mock ReceiptImageService to simulate storage failure
         $mockService = $this->createMock(\App\Services\ReceiptImageService::class);
@@ -588,7 +589,7 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
         // 4. Verify old receipt remains untouched
         $afterOrder = $this->order->fresh();
         $this->assertEquals($oldUrl, $afterOrder->payment_proof_url);
-        Storage::disk('public')->assertExists($oldPath);
+        Storage::disk('local')->assertExists($oldPath);
     }
 
     public function test_simulated_persistence_failure_rolls_back_and_removes_new_stored_file(): void
@@ -603,10 +604,10 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
         $initialOrder = $this->order->fresh();
         $oldPath = $initialOrder->payment_details['receipt_path'];
         $oldUrl = $initialOrder->payment_proof_url;
-        Storage::disk('public')->assertExists($oldPath);
+        Storage::disk('local')->assertExists($oldPath);
 
-        // Count files currently in storage
-        $filesBefore = Storage::disk('public')->allFiles('order-receipts');
+        // Count WebP derivative files currently in receipt directory
+        $filesBefore = Storage::disk('local')->files('order-receipts');
         $this->assertCount(1, $filesBefore);
 
         // 2. Attach a database event listener or throw during order updating to simulate DB persistence crash
@@ -627,9 +628,9 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
 
         // 4. Verify transactional rollback:
         // - Old receipt file is still preserved on disk
-        Storage::disk('public')->assertExists($oldPath);
+        Storage::disk('local')->assertExists($oldPath);
         // - No new orphan file was left on disk
-        $filesAfter = Storage::disk('public')->allFiles('order-receipts');
+        $filesAfter = Storage::disk('local')->files('order-receipts');
         $this->assertCount(1, $filesAfter);
         $this->assertEquals($filesBefore, $filesAfter);
 
@@ -650,6 +651,74 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
             ]);
 
         $response->assertStatus(422)
+            ->assertJsonValidationErrors(['receipt']);
+    }
+
+    public function test_private_receipt_blocks_unauthenticated_and_cross_customer_access_while_allowing_signed_url(): void
+    {
+        $file = UploadedFile::fake()->image('private_wire_receipt.png', 400, 400);
+        $this->actingAs($this->customer, 'sanctum')
+            ->postJson("/api/v1/orders/{$this->order->id}/payment-proof", [
+                'receipt' => $file,
+            ])->assertOk();
+
+        $fresh = $this->order->fresh();
+        $receiptPath = $fresh->payment_details['receipt_path'];
+        $signedUrl = $fresh->payment_proof_url;
+
+        // 1. Cross-customer access without signature is forbidden
+        $this->actingAs($this->otherCustomer, 'sanctum')
+            ->getJson("/api/v1/orders/{$this->order->id}/payment-proof/file?path=" . urlencode($receiptPath))
+            ->assertStatus(403);
+
+        // 2. Path traversal / arbitrary file outside order receipt folders is blocked even for owner
+        $this->actingAs($this->customer, 'sanctum')
+            ->getJson("/api/v1/orders/{$this->order->id}/payment-proof/file?path=" . urlencode('../../.env'))
+            ->assertStatus(403);
+
+        // 3. Clear guard state, verify unsigned anonymous request returns 401 and signed URL returns 200
+        auth('sanctum')->forgetUser();
+        $this->app['auth']->forgetGuards();
+
+        $this->getJson("/api/v1/orders/{$this->order->id}/payment-proof/file?path=" . urlencode($receiptPath))
+            ->assertStatus(401);
+
+        $this->get($signedUrl)->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function test_unauthenticated_anonymous_caller_cannot_access_private_receipt(): void
+    {
+        $service = app(\App\Services\ReceiptImageService::class);
+        $stored = $service->convertAndStore(
+            UploadedFile::fake()->image('anon_check.png', 200, 200),
+            $this->order->order_number,
+            $this->order->id
+        );
+        $this->order->update([
+            'payment_proof_url' => $stored['url'],
+            'payment_details' => ['receipt_path' => $stored['path'], 'receipt_url' => $stored['url']],
+        ]);
+
+        $this->getJson("/api/v1/orders/{$this->order->id}/payment-proof/file?path=" . urlencode($stored['path']))
+            ->assertStatus(401);
+
+        $this->get($stored['url'])->assertOk()
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function test_malicious_svg_receipt_payload_is_rejected(): void
+    {
+        $svgPayload = UploadedFile::fake()->createWithContent(
+            'xss_receipt.svg',
+            '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+        );
+
+        $this->actingAs($this->customer, 'sanctum')
+            ->postJson("/api/v1/orders/{$this->order->id}/payment-proof", [
+                'receipt' => $svgPayload,
+            ])
+            ->assertStatus(422)
             ->assertJsonValidationErrors(['receipt']);
     }
 }

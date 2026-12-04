@@ -421,10 +421,10 @@ class GoogleAuthTest extends TestCase
 
         $response = $this->getJson('/api/v1/auth/google/callback');
 
-        $response->assertStatus(400)
+        $response->assertStatus(403)
             ->assertJson([
                 'success' => false,
-                'message' => 'Google account email is not verified.',
+                'message' => 'Google account email is not verified by Google. Please verify your email with Google or sign up with email and password.',
             ]);
     }
 

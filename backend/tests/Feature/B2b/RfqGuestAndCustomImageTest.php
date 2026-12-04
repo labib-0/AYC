@@ -121,7 +121,7 @@ class RfqGuestAndCustomImageTest extends TestCase
         $this->assertCount(2, $data['images']);
         $this->assertNotEmpty($data['images'][0]['url']);
         $this->assertNotEmpty($data['images'][1]['url']);
-        $this->assertStringStartsWith('/storage/rfq/reference-images/' . $this->customer->id, $data['images'][0]['url']);
+        $this->assertStringStartsWith('/api/v1/rfq/attachments/', $data['images'][0]['url']);
     }
 
     /**
@@ -168,21 +168,31 @@ class RfqGuestAndCustomImageTest extends TestCase
     public function test_customer_can_submit_rfq_with_custom_garment_and_reference_images(): void
     {
         Notification::fake();
+        Storage::fake('local');
+
+        $uploadRes = $this->actingAs($this->customer, 'sanctum')->postJson('/api/v1/rfq/upload-image', [
+            'images' => [
+                UploadedFile::fake()->image('hoodie-front-sketch.png', 400, 400),
+                UploadedFile::fake()->image('hoodie-back-specs.png', 400, 400),
+            ],
+        ]);
+        $uploadRes->assertStatus(201);
+        $uploaded = $uploadRes->json('data.images');
 
         $customRefImages = [
             [
-                'id' => 'custom_ref_1',
-                'url' => '/storage/rfq/reference-images/' . $this->customer->id . '/rfq_ref_front.png',
-                'filename' => 'rfq_ref_front.png',
+                'id' => $uploaded[0]['id'] ?? 'custom_ref_1',
+                'url' => $uploaded[0]['url'],
+                'filename' => $uploaded[0]['filename'] ?? 'rfq_ref_front.png',
                 'originalFilename' => 'hoodie-front-sketch.png',
                 'mimeType' => 'image/png',
                 'size' => 102400,
                 'displayOrder' => 0,
             ],
             [
-                'id' => 'custom_ref_2',
-                'url' => '/storage/rfq/reference-images/' . $this->customer->id . '/rfq_ref_back.png',
-                'filename' => 'rfq_ref_back.png',
+                'id' => $uploaded[1]['id'] ?? 'custom_ref_2',
+                'url' => $uploaded[1]['url'],
+                'filename' => $uploaded[1]['filename'] ?? 'rfq_ref_back.png',
                 'originalFilename' => 'hoodie-back-specs.png',
                 'mimeType' => 'image/png',
                 'size' => 124000,
@@ -238,7 +248,7 @@ class RfqGuestAndCustomImageTest extends TestCase
         $customItem = collect($rfqData['items'])->firstWhere('product_name', 'Custom 450 GSM French Terry Oversized Hoodie');
         $this->assertNotNull($customItem);
         $this->assertEquals(150, $customItem['quantity']);
-        $this->assertEquals($customRefImages[0]['url'], $customItem['image_url']);
+        $this->assertStringStartsWith('/api/v1/rfq/attachments/', $customItem['image_url']);
 
         // Verify persistence in Quote and QuoteItem models
         $quote = Quote::find($rfqData['id']);

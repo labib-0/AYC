@@ -43,7 +43,7 @@ class CouponSalesDynamicBindingAndSuperAdminOverviewTest extends TestCase
         $this->bindingService = app(CouponAdminBindingService::class);
         $this->reportService = app(CouponSalesReportService::class);
 
-        $couponRole = Role::where('slug', 'coupon_sales')->first();
+        $couponRole = Role::where('slug', 'sales_manager_coupon')->firstOrFail();
 
         // 1. Super Admin
         $this->superAdmin = User::factory()->create([
@@ -131,9 +131,10 @@ class CouponSalesDynamicBindingAndSuperAdminOverviewTest extends TestCase
             'status'          => 'delivered',
             'payment_status'  => 'paid',
             'currency'        => 'USD',
-            'subtotal'        => 1000.00,
-            'discount_amount' => 100.00,
-            'total_amount'    => 900.00,
+            'subtotal'               => 1000.00,
+            'discount_amount'        => 100.00,
+            'coupon_discount_amount' => 100.00,
+            'total_amount'           => 900.00,
             'email'           => 'buyer@example.com',
             'shipping_name'   => 'Alice Customer',
             'placed_at'       => now(),
@@ -147,9 +148,10 @@ class CouponSalesDynamicBindingAndSuperAdminOverviewTest extends TestCase
             'status'          => 'confirmed',
             'payment_status'  => 'paid',
             'currency'        => 'USD',
-            'subtotal'        => 500.00,
-            'discount_amount' => 20.00,
-            'total_amount'    => 480.00,
+            'subtotal'               => 500.00,
+            'discount_amount'        => 20.00,
+            'coupon_discount_amount' => 20.00,
+            'total_amount'           => 480.00,
             'email'           => 'buyer@example.com',
             'shipping_name'   => 'Bob Customer',
             'placed_at'       => now(),
@@ -163,9 +165,10 @@ class CouponSalesDynamicBindingAndSuperAdminOverviewTest extends TestCase
             'status'          => 'processing',
             'payment_status'  => 'paid',
             'currency'        => 'USD',
-            'subtotal'        => 800.00,
-            'discount_amount' => 30.00,
-            'total_amount'    => 770.00,
+            'subtotal'               => 800.00,
+            'discount_amount'        => 30.00,
+            'coupon_discount_amount' => 30.00,
+            'total_amount'           => 770.00,
             'email'           => 'buyer@example.com',
             'shipping_name'   => 'Charlie Customer',
             'placed_at'       => now(),

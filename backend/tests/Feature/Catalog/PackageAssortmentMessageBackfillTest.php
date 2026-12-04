@@ -175,7 +175,20 @@ class PackageAssortmentMessageBackfillTest extends TestCase
             'wholesale_price' => 28.00,
             'full_stock_price' => 24.00,
             'moq' => 10,
+            'initial_stock' => 50,
             'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ]);
         $createRes->assertStatus(201);
         $productId = $createRes->json('data.id');

@@ -135,7 +135,7 @@ class WholesaleTierPricingConsistencyTest extends TestCase
         $this->expectException(\InvalidArgumentException::class);
         $this->expectExceptionMessage("Price mismatch for '{$this->product->name}'. Authoritative price for 200 pcs is \$1.92, but received \$1.90.");
 
-        $calculator->calculate($tamperedItems);
+        $calculator->calculate($tamperedItems, shippingDeliveryMode: 'fob', shippingCountryCode: 'US');
     }
 
     public function test_order_calculation_service_accepts_authoritative_prices()
@@ -152,7 +152,7 @@ class WholesaleTierPricingConsistencyTest extends TestCase
             ]
         ];
 
-        $res1 = $calculator->calculate($validStandard);
+        $res1 = $calculator->calculate($validStandard, shippingDeliveryMode: 'fob', shippingCountryCode: 'US');
         $this->assertEquals(384.00, $res1['subtotal']);
         $this->assertEquals(1.92, $res1['lines'][0]['unit_price']);
 
@@ -166,7 +166,7 @@ class WholesaleTierPricingConsistencyTest extends TestCase
             ]
         ];
 
-        $res2 = $calculator->calculate($validFullStock);
+        $res2 = $calculator->calculate($validFullStock, shippingDeliveryMode: 'fob', shippingCountryCode: 'US');
         $this->assertEquals(1900.00, $res2['subtotal']);
         $this->assertEquals(1.90, $res2['lines'][0]['unit_price']);
     }

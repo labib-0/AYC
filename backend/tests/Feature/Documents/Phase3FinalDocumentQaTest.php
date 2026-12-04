@@ -68,6 +68,7 @@ class Phase3FinalDocumentQaTest extends TestCase
             'currency' => 'USD',
             'subtotal' => 2500.00,
             'shipping_cost' => 180.00,
+            'shipping_included_in_payable' => true,
             'tax_amount' => 0.00,
             'discount_amount' => 80.00,
             'manual_discount_amount' => 30.00,

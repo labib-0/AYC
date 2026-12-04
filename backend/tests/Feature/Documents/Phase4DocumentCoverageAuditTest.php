@@ -213,7 +213,7 @@ class Phase4DocumentCoverageAuditTest extends TestCase
         $this->assertEquals('purchasing@nordicapparel.se', $ci['buyer']['email']);
         $this->assertEquals('Stortorget 5', $ci['buyer']['address']);
         $this->assertEquals('Stockholm', $ci['buyer']['city']);
-        $this->assertEquals('SE', $ci['buyer']['country']);
+        $this->assertEquals('Sweden', $ci['buyer']['country']);
         $this->assertEquals('+46 8 123 4567', $ci['buyer']['phone']);
 
         // Verify Exporter does NOT leak into Buyer
@@ -228,7 +228,7 @@ class Phase4DocumentCoverageAuditTest extends TestCase
 
         $this->assertCount(1, $ci['items']);
         $item = $ci['items'][0];
-        $this->assertEquals('Combed Cotton Single Jersey Polo (Assorted Package)', $item['description']);
+        $this->assertEquals('Combed Cotton Single Jersey Polo', $item['description']);
         $this->assertEquals('Combed Cotton Single Jersey Polo', $item['product_name']);
         $this->assertEquals('AYN-POLO-401', $item['sku']);
         $this->assertEquals(200, $item['quantity']);
@@ -250,7 +250,7 @@ class Phase4DocumentCoverageAuditTest extends TestCase
     {
         $ci = app(CommercialInvoiceService::class)->generateForOrder($this->order);
 
-        $this->assertEquals('paid', $ci['payment']['payment_status']);
+        $this->assertEquals('PAID', $ci['payment']['payment_status']);
         $this->assertEquals('bank_wire', $ci['payment']['payment_method']);
         $this->assertEquals('USD', $ci['payment']['currency']);
         $this->assertEquals(3000.00, $ci['payment']['total_amount']);

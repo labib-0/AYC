@@ -50,6 +50,22 @@ class ProductStandardPricingPublishValidationTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(int $packageQty = 200): array
+    {
+        return [
+            [
+                'package_quantity' => $packageQty,
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * TEST 1: Standard Unit Price = $4.30 allows publish validation to pass without legacy wholesale_price.
      */
@@ -61,6 +77,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
             'moq' => 200,
+            'initial_stock' => 400,
             'standard_price' => 4.30,
             'full_stock_price' => 4.00,
             'status' => 'published',
@@ -68,6 +85,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
                 ['color' => 'Navy', 'size' => 'M', 'quantity' => 100],
                 ['color' => 'Navy', 'size' => 'L', 'quantity' => 100],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(200),
         ];
 
         $response = $this->actingAs($this->admin)->postJson('/api/v1/products', $payload);
@@ -97,12 +115,14 @@ class ProductStandardPricingPublishValidationTest extends TestCase
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
             'moq' => 50,
+            'initial_stock' => 200,
             'standardPrice' => 4.30,
             'fullStockPrice' => 4.00,
             'status' => 'published',
             'package_allocations' => [
                 ['color' => 'Black', 'size' => 'S', 'quantity' => 50],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(50),
         ];
 
         $response = $this->actingAs($this->admin)->postJson('/api/v1/products', $payload);
@@ -176,6 +196,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
             'status' => 'draft',
             'category_id' => $this->category->id,
             'moq' => 200,
+            'stock' => 400,
             'wholesale_price' => null, // No initial price
         ]);
 
@@ -183,7 +204,9 @@ class ProductStandardPricingPublishValidationTest extends TestCase
             'status' => 'published',
             'standard_price' => 4.30,
             'full_stock_price' => 4.00,
+            'stock' => 400,
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(200),
         ];
 
         $response = $this->actingAs($this->admin)->putJson("/api/v1/products/{$draft->id}", $updatePayload);
@@ -255,6 +278,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
             'moq' => 200,
+            'initial_stock' => 400,
             'standard_price' => 4.30,
             'full_stock_price' => 4.00,
             'status' => 'published',
@@ -262,6 +286,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
                 ['color' => 'White', 'size' => 'M', 'quantity' => 100],
                 ['color' => 'White', 'size' => 'L', 'quantity' => 100],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(200),
         ];
 
         $response = $this->actingAs($this->admin)->postJson('/api/v1/products', $payload);
@@ -285,6 +310,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
             'moq' => 200,
+            'initial_stock' => 400,
             'standard_price' => 4.30,
             'full_stock_price' => 4.00,
             'bulk_pricing_enabled' => false,
@@ -295,6 +321,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
                 ['color' => 'Grey', 'size' => 'M', 'quantity' => 100],
                 ['color' => 'Grey', 'size' => 'L', 'quantity' => 100],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(200),
         ];
 
         $response = $this->actingAs($this->admin)->postJson('/api/v1/products', $payload);
@@ -401,6 +428,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
             'moq' => 200,
+            'initial_stock' => 400,
             'pricing_tiers' => [
                 ['min_quantity' => 200, 'unit_price' => 4.30],
             ],
@@ -410,6 +438,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
                 ['color' => 'Navy', 'size' => 'M', 'quantity' => 100],
                 ['color' => 'Navy', 'size' => 'L', 'quantity' => 100],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(200),
         ];
 
         $response = $this->actingAs($this->admin)->postJson('/api/v1/products', $payload);

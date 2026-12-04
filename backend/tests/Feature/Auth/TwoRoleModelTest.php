@@ -356,7 +356,19 @@ class TwoRoleModelTest extends TestCase
                 'bulk_price' => 18.00,
                 'full_stock_price' => 15.00,
                 'moq' => 20,
+                'initial_stock' => 100,
                 'warehouse_id' => $this->warehouse->id,
+                'shipping_package_profiles' => [
+                    [
+                        'carton_count' => 1,
+                        'carton_length' => 60,
+                        'carton_width' => 40,
+                        'carton_height' => 30,
+                        'dimension_unit' => 'cm',
+                        'gross_weight' => 10.0,
+                        'weight_unit' => 'kg',
+                    ],
+                ],
             ]);
 
         $response->assertStatus(201);

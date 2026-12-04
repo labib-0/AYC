@@ -250,8 +250,21 @@ class ProductListTest extends TestCase
             'bulk_price' => 75.00,
             'full_stock_price' => 65.00,
             'moq' => 10,
+            'initial_stock' => 50,
             'warehouse_id' => $warehouse->id,
             'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
         ]);
 
         $createResponse->assertStatus(201)

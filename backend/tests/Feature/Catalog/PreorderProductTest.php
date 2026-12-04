@@ -3,6 +3,7 @@
 namespace Tests\Feature\Catalog;
 
 use App\Models\Product;
+use App\Models\ProductShippingPackageProfile;
 use App\Models\User;
 use App\Models\Warehouse;
 use Carbon\Carbon;
@@ -69,6 +70,18 @@ class PreorderProductTest extends TestCase
             'variants' => [
                 ['size' => 'M', 'stock' => 50, 'color' => 'Black'],
                 ['size' => 'L', 'stock' => 50, 'color' => 'Black'],
+            ],
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 10,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
             ],
         ], $overrides);
     }
@@ -141,6 +154,18 @@ class PreorderProductTest extends TestCase
             'status' => 'published',
             'is_preorder' => true,
             'estimated_delivery_date' => Carbon::today()->addDays(45)->toDateString(),
+        ]);
+        ProductShippingPackageProfile::create([
+            'product_id' => $product->id,
+            'package_quantity' => max(1, (int) ($product->moq ?? 1)),
+            'carton_count' => 1,
+            'carton_length' => 60,
+            'carton_width' => 40,
+            'carton_height' => 30,
+            'dimension_unit' => 'cm',
+            'gross_weight' => 10.0,
+            'weight_unit' => 'kg',
+            'is_active' => true,
         ]);
 
         $res = $this->actingAs($admin, 'sanctum')->putJson("/api/v1/products/{$product->id}", [

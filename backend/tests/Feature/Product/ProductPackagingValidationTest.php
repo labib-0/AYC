@@ -137,6 +137,7 @@ class ProductPackagingValidationTest extends TestCase
 
         // A. Using carton gross_weight
         $resGross = $this->postJson('/api/v1/products', $this->baseProductPayload([
+            'initial_stock' => 20,
             'shipping_package_profiles' => [
                 [
                     'package_quantity' => 20,
@@ -156,6 +157,7 @@ class ProductPackagingValidationTest extends TestCase
 
         // B. Using piece-level unit_weight_kg with nullable profile gross_weight
         $resUnitWt = $this->postJson('/api/v1/products', $this->baseProductPayload([
+            'initial_stock' => 20,
             'unit_weight_kg' => 0.35,
             'shipping_package_profiles' => [
                 [

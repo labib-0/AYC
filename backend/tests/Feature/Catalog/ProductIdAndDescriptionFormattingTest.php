@@ -279,37 +279,33 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
         $this->assertDatabaseHas('products', ['product_id' => 'AY/1001']);
     }
 
-    public function test_product_id_with_hyphen_and_spaces_strips_spaces(): void
+    public function test_product_id_with_hyphen_and_spaces_rejects_internal_spaces(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
                 'product_id' => 'AY - 1001',
             ]));
 
-        $response->assertStatus(201)
-            ->assertJsonPath('data.productId', 'AY-1001');
-
-        $this->assertDatabaseHas('products', ['product_id' => 'AY-1001']);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['product_id']);
     }
 
-    public function test_product_id_with_slash_and_spaces_strips_spaces(): void
+    public function test_product_id_with_slash_and_spaces_rejects_internal_spaces(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
                 'product_id' => 'AY / 1001',
             ]));
 
-        $response->assertStatus(201)
-            ->assertJsonPath('data.productId', 'AY/1001');
-
-        $this->assertDatabaseHas('products', ['product_id' => 'AY/1001']);
+        $response->assertStatus(422)
+            ->assertJsonValidationErrors(['product_id']);
     }
 
-    public function test_product_id_with_multiple_spaces_slashes_and_hyphens(): void
+    public function test_product_id_with_outer_spaces_slashes_and_hyphens_trims_cleanly(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => '  STYLE - 2026 / 01  ',
+                'product_id' => '  STYLE-2026/01  ',
             ]));
 
         $response->assertStatus(201)
@@ -318,13 +314,13 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
         $this->assertDatabaseHas('products', ['product_id' => 'STYLE-2026/01']);
     }
 
-    public function test_product_id_model_mutator_directly_strips_spaces(): void
+    public function test_product_id_model_mutator_trims_whitespace_only(): void
     {
         $product = new Product();
-        $product->product_id = 'ABC / 25 - 001';
+        $product->product_id = '  ABC/25-001  ';
         $this->assertEquals('ABC/25-001', $product->product_id);
 
-        $product->product_id = '  AY - 999  ';
+        $product->product_id = '  AY-999  ';
         $this->assertEquals('AY-999', $product->product_id);
     }
 
@@ -362,10 +358,10 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
                 'product_id' => 'AY/1001',
             ]))->assertStatus(201);
 
-        // Second product attempts to use "AY / 1001" which normalizes to "AY/1001"
+        // Duplicate using same Product ID with outer whitespace fails after trim normalization
         $duplicateResponse = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'AY / 1001',
+                'product_id' => '  AY/1001  ',
             ]));
 
         $duplicateResponse->assertStatus(422)
@@ -381,10 +377,10 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
         $res->assertStatus(201);
         $productId = $res->json('data.id');
 
-        // Updating with "AY / 2001" (with spaces) should normalize to "AY/2001" and pass without self-conflict
+        // Updating with the same canonical Product ID (even with outer spaces) passes without self-conflict
         $updateRes = $this->actingAs($this->admin, 'sanctum')
             ->putJson("/api/v1/products/{$productId}", [
-                'product_id' => 'AY / 2001',
+                'product_id' => '  AY/2001  ',
             ]);
 
         $updateRes->assertStatus(200)

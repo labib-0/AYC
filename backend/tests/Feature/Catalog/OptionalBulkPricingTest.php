@@ -51,6 +51,21 @@ class OptionalBulkPricingTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 10.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * Case A: MOQ = 80, Available = 80, Bulk = disabled.
      * Valid. Standard: 80 PCS -> Standard Price. Full Stock: 80 PCS -> Full Stock Price.
@@ -69,6 +84,7 @@ class OptionalBulkPricingTest extends TestCase
             'initial_stock' => 80,
             'warehouse_id' => $this->warehouse->id,
             'bulk_pricing_enabled' => false,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -85,8 +101,9 @@ class OptionalBulkPricingTest extends TestCase
         // Full Stock works when available stock equals MOQ
         $this->assertEquals(20.00, $product->getResolvedFullStockPrice(80));
         $this->assertEquals(20.00, $product->getUnitPriceForQuantity(80, 'full_stock'));
-        // Normal purchase of MOQ gets standard price
-        $this->assertEquals(30.00, $product->getUnitPriceForQuantity(80));
+        // Normal MOQ price is $30.00; ordering all 80 available pcs triggers Priority 1 Full Stock ($20.00)
+        $this->assertEquals(30.00, $product->getNormalMoqPrice());
+        $this->assertEquals(20.00, $product->getUnitPriceForQuantity(80));
     }
 
     /**
@@ -111,9 +128,7 @@ class OptionalBulkPricingTest extends TestCase
 
         // Normal purchase of 80 pcs gets Standard price ($30.00)
         $this->assertEquals(30.00, $product->getUnitPriceForQuantity(80));
-        // Normal purchase of 160 pcs (without full_stock mode) still gets Standard price ($30.00) because bulk is disabled
-        $this->assertEquals(30.00, $product->getUnitPriceForQuantity(160, 'standard'));
-        // Full Stock purchase gets Full Stock price ($22.00)
+        // Under Priority 1 > Priority 2 > Priority 3 rule, purchasing complete available stock (160 pcs) resolves Full Stock price ($22.00)
         $this->assertEquals(22.00, $product->getResolvedFullStockPrice(160));
         $this->assertEquals(22.00, $product->getUnitPriceForQuantity(160, 'full_stock'));
     }
@@ -138,6 +153,7 @@ class OptionalBulkPricingTest extends TestCase
             'moq' => 80,
             'initial_stock' => 160,
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -148,7 +164,8 @@ class OptionalBulkPricingTest extends TestCase
 
         $product = Product::where('slug', 'product-case-c')->firstOrFail();
         $this->assertEquals(30.00, $product->getUnitPriceForQuantity(80));
-        $this->assertEquals(25.00, $product->getUnitPriceForQuantity(160));
+        // Under Priority 1 > Priority 2 > Priority 3 rule, ordering complete available stock (160 pcs) resolves Full Stock ($20.00) over Bulk ($25.00)
+        $this->assertEquals(20.00, $product->getUnitPriceForQuantity(160));
     }
 
     /**
@@ -170,6 +187,7 @@ class OptionalBulkPricingTest extends TestCase
             'moq' => 80,
             'initial_stock' => 160,
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -195,6 +213,7 @@ class OptionalBulkPricingTest extends TestCase
             'moq' => 80,
             'initial_stock' => 160,
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -221,6 +240,7 @@ class OptionalBulkPricingTest extends TestCase
             'moq' => 80,
             'initial_stock' => 80,
             'warehouse_id' => $this->warehouse->id,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ];
 
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -295,7 +315,9 @@ class OptionalBulkPricingTest extends TestCase
                     'size' => 'M',
                 ]
             ],
-            user: $this->customer
+            user: $this->customer,
+            shippingDeliveryMode: 'fob',
+            shippingCountryCode: 'US'
         );
 
         $this->assertEquals(1600.00, $result['subtotal']); // 40 * 40.00

@@ -77,7 +77,7 @@ class ProductInitialStockAndRbacTest extends TestCase
     }
 
     /**
-     * 1. A user with product.create / product.publish can create a product with 0 stock
+     * 1. A user with product.create can create a zero-stock draft product
      * without selecting a warehouse, even without inventory.adjust permission.
      */
     public function test_publisher_can_create_zero_stock_product_without_warehouse(): void
@@ -94,9 +94,10 @@ class ProductInitialStockAndRbacTest extends TestCase
             'standard_price' => 5.00,
             'moq' => 100,
             'full_stock_price' => 4.50,
-            'status' => 'published',
+            'status' => 'draft',
             'stock' => 0,
             'initial_stock' => 0,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
 
         $response->assertStatus(201);
@@ -139,6 +140,21 @@ class ProductInitialStockAndRbacTest extends TestCase
         ]);
     }
 
+    private function defaultShippingPackageProfiles(): array
+    {
+        return [
+            [
+                'carton_count' => 1,
+                'carton_length' => 60,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+            ],
+        ];
+    }
+
     /**
      * 3. Setting initial stock > 0 with inventory.adjust permission succeeds without requiring warehouse.
      */
@@ -159,6 +175,7 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 300,
             'initial_stock' => 300,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
 
         $response->assertStatus(201);
@@ -217,6 +234,7 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 750,
             'initial_stock' => 750,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
 
         $response->assertStatus(201);
@@ -268,6 +286,7 @@ class ProductInitialStockAndRbacTest extends TestCase
                 ['title' => 'Black / M', 'color' => 'Black', 'size' => 'M', 'price' => 4.00],
                 ['title' => 'Black / L', 'color' => 'Black', 'size' => 'L', 'price' => 4.00],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
 
         $response->assertStatus(201);
@@ -313,6 +332,7 @@ class ProductInitialStockAndRbacTest extends TestCase
                 ['title' => 'Navy / M', 'color' => 'Navy', 'size' => 'M', 'price' => 4.50, 'stock' => 150],
                 ['title' => 'Navy / L', 'color' => 'Navy', 'size' => 'L', 'price' => 4.50, 'stock' => 250],
             ],
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
 
         $response->assertStatus(201);
@@ -346,6 +366,7 @@ class ProductInitialStockAndRbacTest extends TestCase
             'status' => 'published',
             'stock' => 500,
             'initial_stock' => 500,
+            'shipping_package_profiles' => $this->defaultShippingPackageProfiles(),
         ]);
         $createRes->assertStatus(201);
         $productId = $createRes->json('data.id') ?? $createRes->json('id');

@@ -368,8 +368,8 @@ test("Routes api.php protects public forms, shipping quotes, CMS pages, wishlist
   expect(routesApiSrc).toContain("Route::post('/public/forms/{formKey}/submissions'");
   expect(routesApiSrc).toContain("Route::post('/quote', [ShippingController::class, 'quote'])");
   expect(routesApiSrc).toContain("Route::prefix('pages')->middleware('storefront.country.access')");
-  expect(routesApiSrc).toContain("Route::middleware(['auth:sanctum', 'role:customer', 'storefront.country.access'])->prefix('wishlist')");
-  expect(routesApiSrc).toContain("Route::prefix('quotations')->middleware(['auth:sanctum', 'storefront.country.access'])");
+  expect(routesApiSrc).toContain("Route::middleware(['auth:sanctum', 'role:customer', 'password.change.enforced', 'storefront.country.access'])->prefix('wishlist')");
+  expect(routesApiSrc).toContain("Route::prefix('quotations')->middleware(['auth:sanctum', 'password.change.enforced', 'storefront.country.access'])");
 });
 
 console.log("\n==================================================================");
