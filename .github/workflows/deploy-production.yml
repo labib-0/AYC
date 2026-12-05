@@ -181,7 +181,7 @@ jobs:
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
-          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs tests/storefront-regression-runner.test.mjs
+          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs tests/storefront-regression-runner.test.mjs tests/scheduler-reconciliation.test.mjs
 
       - name: Current Storefront Unit and Contract Regression
         env:

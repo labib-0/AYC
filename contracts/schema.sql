@@ -4710,7 +4710,7 @@ CREATE INDEX product_variants_product_id_is_active_index ON public.product_varia
 -- Name: products_published_product_id_ci_unique; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX products_published_product_id_ci_unique ON public.products USING btree (lower(btrim((product_id)::text))) WHERE ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (product_id IS NOT NULL) AND (btrim((product_id)::text) <> ''::text));
+CREATE UNIQUE INDEX products_published_product_id_ci_unique ON public.products USING btree (lower(TRIM(BOTH FROM product_id))) WHERE ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (product_id IS NOT NULL) AND (TRIM(BOTH FROM product_id) <> ''::text));
 
 
 --

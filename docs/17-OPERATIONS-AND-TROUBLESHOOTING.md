@@ -43,6 +43,8 @@
 
 ### Product Expiry and Trash Cleanup
 
+The historical legacy-path cron observation above is addressed during feature deployment by `scripts/ops/reconcile-scheduler.mjs`. It installs one scoped application cron after validating the candidate schedules and preserves unrelated host configuration with a private backup. Ambiguous or duplicate system schedulers must be resolved before activation.
+
 The product lifecycle adds two schedules to `backend/routes/console.php`: `products:expire` **every minute**, and `products:purge-trash` **daily at 02:10 Asia/Dhaka**, both with overlap and single-server locks. Inspect the deployed definition with:
 
 ```bash

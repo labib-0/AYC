@@ -9895,6 +9895,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: An administrative legacy manual Product ID identifies multiple drafts; use an internal numeric record ID or unique slug/SKU
       security: []
     put:
       summary: update in ProductController

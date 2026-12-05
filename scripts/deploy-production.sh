@@ -1209,6 +1209,20 @@ activate_single_pointer_release() {
     log_success "Database migrations executed."
   fi
 
+  # Product lifecycle jobs require cron to follow the active release pointer.
+  # Older releases and isolated deployment fixtures do not contain these jobs.
+  if [[ -f "${NEW_REL_DIR}/backend/app/Console/Commands/ExpireProductsCommand.php" || -f "${NEW_REL_DIR}/backend/app/Console/Commands/PurgeProductTrashCommand.php" ]]; then
+    local scheduler_helper="${NEW_REL_DIR}/scripts/ops/reconcile-scheduler.mjs"
+    if [[ ! -f "${scheduler_helper}" ]]; then
+      log_error "Product lifecycle scheduler helper is missing. Aborting before activation."
+      exit 1
+    fi
+    local scheduler_command
+    printf -v scheduler_command 'node %q --execute --app-dir %q --candidate-dir %q' "${scheduler_helper}" "${APP_DIR}" "${NEW_REL_DIR}"
+    log_info "Verifying candidate product schedules and reconciling the application scheduler..."
+    run_as_app_user "${scheduler_command}"
+  fi
+
   # 3. Atomically swap 'current' symlink pointer
   log_info "Atomically swapping '${CURRENT_LINK}' pointer to: ${NEW_REL_DIR}"
   atomic_symlink_swap "${NEW_REL_DIR}" "${CURRENT_LINK}"
