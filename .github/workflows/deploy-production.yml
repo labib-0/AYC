@@ -472,6 +472,31 @@ jobs:
           DB_PASSWORD: ayaan_test_password
         run: ./vendor/bin/phpunit tests/Feature/Catalog/ProductPublicationAndDeletionLifecycleTest.php
 
+      - name: Run Product Lifecycle Compatibility Regressions
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: ./vendor/bin/phpunit --filter="MasterProductCreationWorkflowTest|ProductDeletionResilienceTest|ProductInitialInventoryTest|ProductStorefrontVisibilityAndUnifiedSkuTest|Prompt4FullProductWorkflowRegressionTest|RebuildAssortmentMoqLogisticsTest|StorefrontPricingAndProductAutomationTest|DevelopmentSeederTest"
+
+      - name: Verify Actual Product Scheduler Definitions
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: |
+          php artisan schedule:list --json --no-ansi | node --input-type=module -e 'import fs from "node:fs"; import { verifySchedules } from "../scripts/ops/reconcile-scheduler.mjs"; verifySchedules(fs.readFileSync(0, "utf8")); console.log("Verified product schedules and native timezones.");'
+
       - name: Verify Single-Page Offer Sheets and Render PDF Fixtures
         working-directory: backend
         env:

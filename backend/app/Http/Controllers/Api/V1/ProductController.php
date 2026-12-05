@@ -794,7 +794,7 @@ class ProductController extends ApiController
         if (!$isAdmin) {
             $cached = CatalogCacheService::rememberProduct($slugOrId, (bool) $isCustomer, function () use ($slugOrId) {
                 $p = Product::with(['brand', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
-                    ->storefrontVisible()
+                    ->notExpired()->where('is_hidden_from_storefront', false)
                     ->where(function ($q) use ($slugOrId) {
                         $q->where('slug', $slugOrId);
                         $q->orWhere('sku', $slugOrId);
@@ -833,7 +833,7 @@ class ProductController extends ApiController
      */
     public function store(Request $request): JsonResponse
     {
-        $targetStatus = $request->input('status', 'draft');
+        $targetStatus = $request->input('status', 'published');
         $isPublished = $targetStatus === 'published';
 
         // Repeated autosave protection: if id of an existing draft is passed, update that draft instead of creating duplicate
@@ -1074,7 +1074,7 @@ class ProductController extends ApiController
         }
 
         $user = $request->user();
-        $targetStatus = $validated['status'] ?? 'draft';
+        $targetStatus = $validated['status'] ?? $targetStatus;
 
         if (!empty($validated['scheduled_deletion_date']) && !$this->authorization->can($user, 'product.delete')) {
             return $this->forbidden("Forbidden: product.delete permission is required to schedule product deletion.");

@@ -78,10 +78,10 @@ class ProductDeletionResilienceTest extends TestCase
         $this->assertNotNull($trashed->deleted_at);
         $this->assertStringContainsString('-deleted-', $trashed->slug);
         $this->assertStringContainsString('-del-', $trashed->sku);
-        // Global unique Product ID must remain preserved (not rewritten with -del-) so restore never collides
+        // Trash preserves the manual Product ID without reserving it for publication.
         $this->assertSame('AYC-JKT-001', $trashed->product_id);
 
-        // Attempting to reuse trashed product_id via API must fail cleanly
+        // A new draft can reuse the trashed manual ID and the released slug/SKU.
         $dupPidRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'brand_id' => $this->brand->id,
             'name' => 'Duplicate Trashed PID Jacket',
@@ -92,10 +92,13 @@ class ProductDeletionResilienceTest extends TestCase
             'moq' => 5,
             'status' => 'draft',
         ]);
-        $dupPidRes->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
+        $dupPidRes->assertStatus(201)
+            ->assertJsonPath('data.product_id', 'AYC-JKT-001')
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.slug', 'test-jacket')
+            ->assertJsonPath('data.sku', 'JKT-001');
 
-        // Immediate recreation with freed slug/sku and a fresh unique product_id succeeds
+        // Another draft keeps a distinct slug/SKU even when their requested values are already reused.
         $recreated = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'brand_id' => $this->brand->id,
             'name' => 'Recreated Jacket',
@@ -108,8 +111,8 @@ class ProductDeletionResilienceTest extends TestCase
             'status' => 'draft',
         ]);
         $recreated->assertStatus(201);
-        $this->assertEquals('test-jacket', $recreated->json('data.slug'));
-        $this->assertEquals('JKT-001', $recreated->json('data.sku'));
+        $this->assertEquals('test-jacket-01', $recreated->json('data.slug'));
+        $this->assertEquals('JKT-001-01', $recreated->json('data.sku'));
         $this->assertEquals('AYC-JKT-002', $recreated->json('data.product_id'));
     }
 
@@ -289,3 +292,4 @@ class ProductDeletionResilienceTest extends TestCase
         ]);
     }
 }
+

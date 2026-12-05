@@ -107,8 +107,10 @@ class DevelopmentSeederTest extends TestCase
         // 8. Quotations & Pubali Bank Details
         $quotations = Quotation::all();
         $this->assertGreaterThanOrEqual(5, $quotations->count(), 'At least 5 quotations should be seeded.');
-        $sentQuotation = Quotation::whereNotNull('admin_notes')->first();
+        // Rejected demo quotations also have notes, so select the intended SENT fixture explicitly.
+        $sentQuotation = Quotation::where('quotation_number', 'QT-DEMO-2026-0001')->first();
         $this->assertNotNull($sentQuotation);
+        $this->assertEquals('SENT', $sentQuotation->status);
         $this->assertStringContainsString('Pubali Bank', $sentQuotation->admin_notes);
         $this->assertStringContainsString('1788-901-044316', $sentQuotation->admin_notes);
     }

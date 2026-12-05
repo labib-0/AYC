@@ -13,7 +13,7 @@ Owner-requested changes, 6 December 2026 (Asia/Dhaka), based on `be4cd2cc2f76f10
 
 The owner confirmed **date only, delete at the end of that day in Bangladesh time**. For example, selecting 10 December 2026 means a cutoff of 11 December 00:00 Asia/Dhaka (`2026-12-10T18:00:00Z`).
 
-This work is prepared on `development` while Antigravity deploys the preceding release. The presence of this report does not establish production deployment or successful CI; observed validation and rollout results belong below.
+This work is prepared on `development`; the owner has now confirmed Antigravity finished the preceding release rollout. The presence of this report does not establish production deployment or successful CI; observed validation and rollout results belong below.
 
 ## Important implementation decisions
 
@@ -29,13 +29,13 @@ This work is prepared on `development` while Antigravity deploys the preceding r
 ### Local review
 
 - Frontend lifecycle suite: **23/23 passing**. Default storefront regression gate: **54/54 suites plus contract fixtures passing**; live integrations are correctly blocked because this workspace has no local API server.
-- Modified frontend files pass TypeScript with zero diagnostics and ESLint with zero errors. Existing style warnings remain non-blocking.
-- Focused offer-sheet and related pricing/document Node tests: **37 passing**.
+- Modified frontend files pass TypeScript with zero diagnostics and ESLint with zero errors. Existing style warnings remain non-blocking. The later workflow suites for invoice validity, storefront preview, geographic access, admin security/routing, delivery/cancellation, partial shipments, and order/cart dashboards also passed locally after their unchanged dependencies were materialized; the full CI build and browser jobs remain authoritative.
+- Focused offer-sheet and related pricing/document Node tests: **63/63 passing across 13 suites**, including the reconciled legacy full-stock suite.
 - Deployment safety, release-gate, storefront runner, and scheduler reconciliation tests: **114/114 passing** after the scheduler integration.
 - Browser PDF fixtures for zero, one, eight, and twelve source images contain one page; a two-product fixture contains two pages.
 - The eight-image and dense browser fixtures were visually inspected with an independent PDF renderer. Images, all specification rows, and all five dense-fixture prices fit without overlap or clipping.
 - The bundled Poppler font substitution produces incorrect spacing even for a minimal base-14 jsPDF example. PyMuPDF renders the same fixture correctly; this environment-specific viewer behavior is not treated as an application layout failure.
-- OpenAPI and both workflow files parse as YAML. HTTP route identifiers are unchanged. Exact schema/OpenAPI parity, backend behavior, and full build/E2E results require the CI run.
+- OpenAPI and both workflow files parse as YAML. HTTP route identifiers are unchanged. The corrected CI candidate passed exact PostgreSQL schema and OpenAPI route parity; full-suite/build/E2E results remain separate gates.
 
 ### Required CI gates
 
@@ -43,7 +43,17 @@ Both workflows include focused product lifecycle tests and `OfferSheetSinglePage
 
 The first development candidate (`e900bb4601e049e48e9fecc76c1e50288b5e962e`, run `47563644946`) passed PHP syntax, Composer validation/audit, migration execution, and column/FK/check parity. The exact index catalog gate identified a snapshot serialization difference (`btrim` versus PostgreSQL 16 `TRIM(BOTH FROM ...)`). The snapshot was corrected to the migration output; the gate was retained. Focused PHP tests had not yet run when that gate stopped the job.
 
-**Final CI result: pending the corrected candidate.**
+The corrected candidate (`011fdb7d23062e668e17fcf48ee80171b127c833`, run `47564125233`) passed exact PostgreSQL schema parity, OpenAPI route certification, all 17 focused product lifecycle cases, and all 18 focused offer-sheet cases. Full frontend typecheck, lint, lifecycle tests, storefront regression, and deployment safety gates also passed. A legacy frontend offer-sheet suite still required continuation pages and twelve images; those assertions were reconciled with the owner-requested single-page/eight-image contract while preserving full-stock quantity checks. The revised seven-case suite also verifies 9, 12, 16, and 29 source images remain one page, all commercial text survives, and zero/unknown stock never becomes MOQ.
+
+The actual backend fixture artifact from run `47564125233` (artifact `15950494952`, SHA-256 `4be3d3e98bb3a597aad2b573bba9675242607381f42da0a54bb237645cfad5e4`) was downloaded and independently parsed. All pages are A4. Zero-, one-, eight-, and twelve-source-image fixtures each contain exactly one page, as do dense multi-tier and extended-Unicode fixtures. Both direct and canonical two-product fixtures contain exactly two pages. Visual inspection of the eight-image, dense, extended-Unicode, zero-image, and both canonical merged pages confirmed readable content, first-eight image ordering, all pricing rows, and no overlap or clipping.
+
+Both workflows additionally validate the real Laravel `schedule:list --json` output with the same scheduler verifier used during deployment, including the native Asia/Dhaka purge timezone.
+
+The full backend suite on `011fdb7d` completed **2,177 tests / 13,101 assertions** with **one error and ten failures**. These exposed additional legacy duplicate-draft expectations, an over-broad public-detail filter, changed omitted-status/full-stock validation behavior, and two unordered-data expectations. The 17 new lifecycle tests passed again within the full run. The follow-up restores the original public-detail visibility/price-redaction behavior with only an added expiry cutoff, restores omitted-status publication validation, and aligns its publish-permission check. Four remaining legacy tests now allow duplicate draft IDs while keeping distinct slug/SKU checks. Two new lifecycle regression cases cover those runtime corrections (19 cases in that focused file; the new cases await CI). The two order-sensitive tests retain exact size membership without asserting unspecified database order and select the named sent demo quotation for bank details. Both workflows now run the eight affected classes in an early compatibility gate as well as the complete suite.
+
+The successful schema catalog comparison on `011fdb7d` covered **64 tables, 90 foreign keys, 230 indexes, and six check constraints**. Composer audit found no security vulnerability advisories, and OpenAPI route certification passed.
+
+**Final CI result: pending the final reconciled candidate.**
 
 ## Deployment requirements
 
@@ -52,5 +62,9 @@ Use the existing immutable release procedure and forward migrations. Deployment 
 After rollout, verify the exact commit through the release health endpoint, exercise duplicate draft/save versus publish conflict, create and cancel a Bangladesh date timer, inspect Trash retention/restoration, and download a canonical one-page offer sheet. Check the scheduler and queue from the active release. Production status must be recorded from observed deployment evidence, not inferred from a successful push.
 
 At **6 December 2026, 02:11:37 Asia/Dhaka**, the live `/api/v1/health` response reported the preceding release `be4cd2cc2f76f1061c9974c6488fe99bab349220`, release ID `release_20261205_195225_be4cd2c`, with database/cache/queue healthy. This confirms the earlier application release reached the VPS.
+
+The owner supplied Antigravity's completed rollout report for `be4cd2c`, confirming migration, backup-restore, live route, PM2, Supervisor, and release-pointer checks. It also confirmed `ENABLE_PRODUCTION_DEPLOYMENT=false` and `ENABLE_PRODUCTION_MIGRATIONS=true`; `labib-0` has push access without repository admin permission. Automatic validation can therefore succeed while the deployment job remains skipped. The new manual rollout prompt rechecks these conditions and requires the exact verified `main` SHA.
+
+The reported existing backup scripts still target legacy storage/environment paths. The new rollout prompt requires a fresh verified backup covering active shared public/private media and shared environment files, in addition to the database, and asks for an explicit report on recurring backup coverage. The separately reported missing Stripe webhook secret remains an owner configuration item; no secret is invented or committed as part of these product features.
 
 **Product-feature production rollout: pending successful final CI and promotion.**

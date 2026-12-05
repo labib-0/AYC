@@ -61,7 +61,7 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
         ]);
     }
 
-    public function test_product_id_and_sku_are_unique_and_product_sku_is_manually_set(): void
+    public function test_draft_product_ids_can_repeat_while_skus_remain_unique_and_manually_set(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'product_id' => 'AYC-MANUAL-001',
@@ -110,7 +110,7 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
         $dupSkuResp->assertStatus(201);
         $this->assertEquals('LAC-POLO-001-01', $dupSkuResp->json('data.sku'));
 
-        // Duplicate Product ID should be rejected
+        // A draft can reuse the published manual Product ID while keeping its own SKU.
         $dupPidResp = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'product_id' => 'AYC-MANUAL-001',
             'name' => 'Duplicate PID Product',
@@ -120,7 +120,10 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
             'category_id' => $this->category->id,
             'status' => 'draft',
         ]);
-        $dupPidResp->assertStatus(422);
+        $dupPidResp->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.product_id', 'AYC-MANUAL-001')
+            ->assertJsonPath('data.sku', 'LAC-POLO-002');
     }
 
     public function test_variants_do_not_generate_variant_skus(): void
@@ -404,3 +407,4 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
         $this->assertEquals('AYC-ZERO-SKU', Product::find($productId)->sku);
     }
 }
+

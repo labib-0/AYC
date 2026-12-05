@@ -118,6 +118,40 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $this->assertSame('published', $other->fresh()->status);
     }
 
+    public function test_omitted_create_status_keeps_publication_validation_and_publish_permission(): void
+    {
+        $payload = [
+            'product_id' => 'IMPLICIT-PUBLISH', 'name' => 'Implicit Publish Product',
+            'sku' => 'IMPLICIT-PUBLISH-SKU', 'wholesale_price' => 10,
+            'moq' => 10, 'initial_stock' => 100,
+        ];
+        $this->actingAs($this->admin, 'sanctum');
+        $this->postJson('/api/v1/products', $payload)
+            ->assertUnprocessable()->assertJsonValidationErrors('full_stock_price');
+        $this->postJson('/api/v1/products', array_merge($payload, ['full_stock_price' => 0]))
+            ->assertUnprocessable()->assertJsonValidationErrors('full_stock_price');
+        $creator = $this->administratorWith(['product.view', 'product.create', 'product.save_draft', 'inventory.adjust']);
+        $this->actingAs($creator, 'sanctum');
+        $this->postJson('/api/v1/products', array_merge($payload, ['full_stock_price' => 8]))->assertForbidden();
+        $this->assertFalse(Product::where('product_id', 'IMPLICIT-PUBLISH')->exists());
+        $this->postJson('/api/v1/products', array_merge($payload, ['status' => 'draft']))
+            ->assertCreated()->assertJsonPath('data.status', 'draft');
+    }
+
+    public function test_unpriced_public_detail_preserves_price_redaction_until_its_deletion_cutoff(): void
+    {
+        $product = $this->readyProduct([
+            'status' => 'published', 'wholesale_price' => null, 'full_stock_price' => null,
+            'bulk_price' => null, 'cost_price' => 19.50, 'scheduled_deletion_date' => '2030-01-02',
+        ]);
+        $response = $this->getJson("/api/v1/products/{$product->id}")->assertOk()
+            ->assertJsonPath('data.price', null)->assertJsonPath('data.has_valid_price', false);
+        $this->assertArrayNotHasKey('cost_price', $response->json('data'));
+        $this->assertArrayNotHasKey('product_id', $response->json('data'));
+        $this->travelTo(Carbon::parse('2030-01-02T18:00:00Z'));
+        $this->getJson("/api/v1/products/{$product->id}")->assertNotFound();
+    }
+
     public function test_ambiguous_legacy_manual_id_routes_never_select_an_arbitrary_draft(): void
     {
         $draft = $this->readyProduct(['product_id' => 'LEGACY-REUSED']);

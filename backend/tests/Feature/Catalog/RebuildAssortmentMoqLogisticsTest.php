@@ -323,7 +323,8 @@ class RebuildAssortmentMoqLogisticsTest extends TestCase
         // Verify MOQ derived as 25 (5 + 10 + 10)
         $this->assertEquals(25, $getRes->json('data.moq'));
         $this->assertEquals(['Heather Grey'], $getRes->json('data.colors'));
-        $this->assertEquals(['S', 'M', 'L'], $getRes->json('data.sizes'));
+        // Size facets preserve the exact saved membership; active variant rows have no ordering contract.
+        $this->assertEqualsCanonicalizing(['S', 'M', 'L'], $getRes->json('data.sizes'));
 
         // Verify package allocations
         $allocs = collect($getRes->json('data.package_allocations'));

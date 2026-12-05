@@ -112,15 +112,17 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
         $this->assertEquals(14.50, (float) $product->cost_price);
         $this->assertEquals(0, $product->packageAllocations()->count());
 
-        // Duplicate Product ID must be rejected with 422
+        // Duplicate manual Product IDs are allowed while both products remain drafts.
         $dupPayload = array_merge($payload, [
             'name' => 'Another Product Same ID',
             'slug' => 'another-product-same-id',
             'sku' => 'REG-SKU-002',
         ]);
         $dupRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $dupPayload);
-        $dupRes->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
+        $dupRes->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.product_id', 'TEST-REGRESSION-001');
+        $this->assertSame(2, Product::where('product_id', 'TEST-REGRESSION-001')->count());
     }
 
     /**
@@ -605,3 +607,4 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
         $this->assertArrayNotHasKey('product_id', $data);
     }
 }
+

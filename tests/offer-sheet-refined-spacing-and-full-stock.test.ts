@@ -1,233 +1,165 @@
 import { describe, it } from "node:test";
-import assert from "node:assert";
-import fs from "fs";
-import path from "path";
-import zlib from "zlib";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { inflateSync } from "node:zlib";
 import { generateOfferSheetPDFDoc } from "../src/lib/pdf-generator";
-import { buildOfferSheetData } from "../src/lib/offer-sheet";
+import { buildOfferSheetData, getOfferSheetSpecificationRows } from "../src/lib/offer-sheet";
 
 const repoRoot = process.cwd();
-const bladePath = path.join(repoRoot, "backend/resources/views/pdf/offer-sheet.blade.php");
-const offerServicePath = path.join(repoRoot, "backend/app/Services/Documents/OfferSheetService.php");
-const pServicePath = path.join(repoRoot, "backend/app/Services/Documents/ProductOfferSheetService.php");
-const pdfGenPath = path.join(repoRoot, "src/lib/pdf-generator.ts");
+const bladeContent = fs.readFileSync(path.join(repoRoot, "backend/resources/views/pdf/offer-sheet.blade.php"), "utf-8");
+const offerServiceContent = fs.readFileSync(path.join(repoRoot, "backend/app/Services/Documents/OfferSheetService.php"), "utf-8");
+const productServiceContent = fs.readFileSync(path.join(repoRoot, "backend/app/Services/Documents/ProductOfferSheetService.php"), "utf-8");
+const rendererContent = fs.readFileSync(path.join(repoRoot, "backend/app/Services/Documents/DocumentPdfService.php"), "utf-8");
 
-describe("AYC Offer Sheet — Refined First-Page Spacing & Full-Stock Quantity Suite", () => {
-  const bladeContent = fs.readFileSync(bladePath, "utf-8");
-  const offerServiceContent = fs.readFileSync(offerServicePath, "utf-8");
-  const pServiceContent = fs.readFileSync(pServicePath, "utf-8");
-  const pdfGenContent = fs.readFileSync(pdfGenPath, "utf-8");
+function makeProduct(imageCount: number, moq = 200, fullStock = 660) {
+  return {
+    id: 999,
+    name: "Test Garment with " + imageCount + " Images",
+    brand: "TEST BRAND",
+    sku: "TST-SKU-" + imageCount,
+    price: 1.50,
+    wholesalePrice: 1.50,
+    moq,
+    availableStock: fullStock,
+    fullStockPrice: 1.20,
+    isFullStockEligible: true,
+    images: Array.from({ length: imageCount }, (_, index) => "/images/img_" + (index + 1) + ".jpg"),
+    pricingTiers: [
+      { tierName: "Standard", quantityBasis: moq + " pcs (Minimum Order)", unitPrice: 1.50, totalPrice: 1.50 * moq },
+      { tierName: "Full Stock", quantityBasis: fullStock.toLocaleString("en-US") + " pcs (Available Stock)", unitPrice: 1.20, totalPrice: 1.20 * fullStock },
+    ],
+    colourDescription: "Blue, White",
+    sizeDescription: "S, M, L, XL",
+    material: "100% Cotton",
+  };
+}
 
-  it("1. Backend Blade template implements refined vertical spacing on Page 1", () => {
+function pdfText(doc: ReturnType<typeof generateOfferSheetPDFDoc>): string {
+  const binary = Buffer.from(doc.output("arraybuffer")).toString("latin1");
+  const streams: string[] = [];
+  // Read the declared length: compressed data can itself end in a CR byte.
+  const streamRegex = /<<((?:(?!endobj)[\s\S])*?)>>\s*stream\r?\n/g;
+  let match: RegExpExecArray | null;
+  while ((match = streamRegex.exec(binary)) !== null) {
+    const length = match[1].match(/\/Length\s+(\d+)\b/);
+    if (!length) continue;
+    const end = streamRegex.lastIndex + Number(length[1]);
+    const bytes = Buffer.from(binary.slice(streamRegex.lastIndex, end), "latin1");
+    if (/\/FlateDecode\b/.test(match[1])) streams.push(inflateSync(bytes).toString("latin1"));
+    else if (!/\/Filter\b/.test(match[1])) streams.push(bytes.toString("latin1"));
+    streamRegex.lastIndex = end;
+  }
+  return streams.join("\n");
+}
+
+describe("AYC Offer Sheet — Single-Page Layout and Full-Stock Quantity", () => {
+  it("1. Backend caps product galleries at eight and verifies actual one-page output", () => {
+    assert.match(offerServiceContent, /MAX_PRODUCT_IMAGES\s*=\s*8\b/);
     assert.ok(
-      bladeContent.includes(".gallery-table-p1-3rows"),
-      "Blade template must define .gallery-table-p1-3rows class"
+      bladeContent.includes("array_slice(array_values($rawImages), 0, \\App\\Services\\Documents\\OfferSheetService::MAX_PRODUCT_IMAGES)"),
+      "The Blade renderer must use the shared first-eight gallery limit"
     );
-    assert.ok(
-      bladeContent.includes("border-spacing: 2.5mm 4.5mm;"),
-      "Blade template must define 4.5mm vertical border-spacing for 3-row Page 1 gallery"
-    );
-    assert.ok(
-      bladeContent.includes(".gallery-table-continuation"),
-      "Blade template must define .gallery-table-continuation class"
-    );
-    assert.ok(
-      bladeContent.includes("border-spacing: 2.5mm 3.0mm;"),
-      "Blade template must define 3.0mm vertical border-spacing for continuation pages"
-    );
+    assert.ok(rendererContent.includes("get_page_count() === 1"), "The backend must verify the actual rendered page count");
+    assert.ok(!bladeContent.includes("gallery-table-continuation"), "Offer sheets must not add image continuation pages");
   });
 
-  it("2. Multi-page pagination rules: Max 3 rows on Page 1, Max 4 rows on continuation pages", () => {
-    // Check Blade pagination algorithm
-    assert.ok(bladeContent.includes("$p1Images = array_slice($images, 0, 12);"), "Page 1 must take at most 12 images (3 rows of 4)");
-    assert.ok(bladeContent.includes("$remainingImages = array_slice($images, 12);"), "Remaining images after 12 must go to continuation pages");
-    assert.ok(bladeContent.includes("array_chunk($remainingImages, 16)"), "Continuation images must be grouped into pages of 16 images (4 rows of 4)");
-    
-    // Check client jsPDF pagination algorithm
-    assert.ok(pdfGenContent.includes("const p1Images = galleryImages.slice(0, 12);"), "Client jsPDF must slice at most 12 images for Page 1");
-    assert.ok(pdfGenContent.includes("const remainingImages = galleryImages.slice(12);"), "Client jsPDF must slice remaining images for continuation pages");
-    assert.ok(pdfGenContent.includes("remainingImages.slice(i, i + 16)"), "Client jsPDF must group continuation pages by 16 images");
+  it("2. Gallery selection keeps only the first eight images in their saved order", () => {
+    const source = makeProduct(29);
+    const data = buildOfferSheetData(source);
+    assert.deepEqual(data.products[0].images, source.images.slice(0, 8));
+    assert.ok(!data.products[0].images.includes(source.images[8]), "The ninth image must not enter the offer sheet");
+    assert.ok(!data.products[0].images.includes(source.images[28]), "Later images must not enter the offer sheet");
   });
 
-  it("3. Quantity field label remains exactly 'Quantity' and is sourced strictly from Full-Stock quantity", () => {
-    // In Blade:
+  it("3. Quantity remains exactly 'Quantity' and uses authoritative full stock instead of MOQ", () => {
     assert.ok(
       bladeContent.includes("$validSpecs['Quantity'] = number_format($fullStockQty) . ' pcs';"),
-      "Blade must populate $validSpecs['Quantity'] with full-stock quantity"
+      "Blade must populate Quantity with full-stock quantity"
     );
-    assert.ok(
-      !bladeContent.includes("$validSpecs['Quantity'] = $moqDisplay"),
-      "Blade must NEVER assign MOQ to $validSpecs['Quantity']"
-    );
+    assert.ok(!bladeContent.includes("$validSpecs['Quantity'] = $moqDisplay"));
+    assert.ok(offerServiceContent.includes("resolveFullStockQuantity($product)"));
+    assert.ok(offerServiceContent.includes("'full_stock_quantity' => $eligibleFsQty"));
 
-    // Sourcing in OfferSheetService:
-    assert.ok(
-      offerServiceContent.includes("resolveFullStockQuantity($product)"),
-      "OfferSheetService must resolve eligible full-stock quantity using resolveFullStockQuantity"
-    );
-    assert.ok(
-      offerServiceContent.includes("'full_stock_quantity' => $eligibleFsQty"),
-      "OfferSheetService must pass full_stock_quantity payload"
-    );
+    const product = buildOfferSheetData(makeProduct(8, 200, 660)).products[0];
+    const quantity = getOfferSheetSpecificationRows(product).find((row) => row.label === "Quantity");
+    assert.deepEqual(quantity, { label: "Quantity", value: "660 pcs" });
 
-    // Sourcing in client-side pdf-generator:
-    assert.ok(
-      pdfGenContent.includes('const fsTier = product.pricingTiers?.find((t: any) => t.tierName === "Full Stock");'),
-      "Client jsPDF must locate Full Stock tier for quantity"
-    );
-    assert.ok(
-      pdfGenContent.includes('specRows.push(["Quantity", `${fullStockQty.toLocaleString()} pcs`]);'),
-      "Client jsPDF must display Quantity with pcs"
+    // If explicit stock is absent, a genuine Full Stock tier may provide the same quantity.
+    const tierOnly = { ...product, rawProduct: { moq: 200 } };
+    assert.deepEqual(
+      getOfferSheetSpecificationRows(tierOnly).find((row) => row.label === "Quantity"),
+      { label: "Quantity", value: "660 pcs" }
     );
   });
 
-  it("4. Layout version is bumped to v14.0+ with full-stock fingerprinting", () => {
+  it("4. Layout cache version invalidates legacy multipage artifacts and retains stock fingerprinting", () => {
+    const layoutVersion = productServiceContent.match(/LAYOUT_VERSION\s*=\s*['"]v(\d+)\.(\d+)[^'"]*['"]/);
+    assert.ok(layoutVersion, "A numeric layout cache version must be declared");
+    assert.ok(Number(layoutVersion[1]) >= 19, "The single-page layout requires cache version 19 or newer");
     assert.ok(
-      pServiceContent.includes("v18.0") ||
-      pServiceContent.includes("v15.0") ||
-      pServiceContent.includes("v14.0"),
-      "ProductOfferSheetService must define LAYOUT_VERSION at least v14.0"
-    );
-    assert.ok(
-      pServiceContent.includes("stock:{$product->full_stock_price}:{$fsQty}"),
-      "computeFingerprint must incorporate full-stock quantity to invalidate cache upon stock changes"
+      productServiceContent.includes("stock:{$product->full_stock_price}:{$fsQty}"),
+      "Stock quantity changes must invalidate the cached offer sheet"
     );
   });
 
-  it("5. Mathematical pagination verification across various image counts (jsPDF engine)", () => {
-    const makeProduct = (imgCount: number, moq: number, fullStock: number) => ({
-      id: 999,
-      name: `Test Garment with ${imgCount} Images`,
-      brand: "TEST BRAND",
-      sku: `TST-SKU-${imgCount}`,
-      price: 1.50,
-      wholesalePrice: 1.50,
-      moq,
-      availableStock: fullStock,
-      fullStockPrice: 1.20,
-      isFullStockEligible: true,
-      images: Array.from({ length: imgCount }, (_, i) => `/images/img_${i + 1}.jpg`),
+  it("5. Every product remains one PDF page for zero through twenty-nine source images", () => {
+    for (const imageCount of [0, 1, 6, 8, 9, 12, 16, 29]) {
+      const source = makeProduct(imageCount);
+      const data = buildOfferSheetData(source);
+      const doc = generateOfferSheetPDFDoc(data);
+      assert.equal(data.products[0].images.length, Math.min(imageCount, 8));
+      assert.equal(doc.getNumberOfPages(), 1, imageCount + " source images must produce exactly one product page");
+      const text = pdfText(doc);
+      for (const token of ["PRODUCT SPECIFICATIONS", "Fabric / Composition", "100% Cotton", "PRICING", "300.00", "792.00"]) {
+        assert.ok(text.includes(token), "The single page must retain the specification or price: " + token);
+      }
+    }
+  });
+
+  it("6. Rendered Quantity shows 660 pcs while the Standard pricing tier retains MOQ 200", () => {
+    const source = {
+      ...makeProduct(8, 200, 660),
+      price: 2.00,
+      wholesalePrice: 2.00,
+      fullStockPrice: 1.80,
       pricingTiers: [
-        { tierName: "Standard", quantityBasis: `${moq}+ pcs (Minimum Order)`, unitPrice: 1.50, totalPrice: 1.50 * moq },
-        { tierName: "Full Stock", quantityBasis: `${fullStock.toLocaleString()} pcs (Available Stock)`, unitPrice: 1.20, totalPrice: 1.20 * fullStock }
+        { tierName: "Standard", quantityBasis: "200 pcs (Minimum Order)", unitPrice: 2.00, totalPrice: 400 },
+        { tierName: "Full Stock", quantityBasis: "660 pcs (Available Stock)", unitPrice: 1.80, totalPrice: 1188 },
       ],
-      specificationTiles: {
-        colour: "Blue, White",
-        size: "S, M, L, XL",
-        material: "100% Cotton"
-      }
-    });
-
-    // Test 6 images: 2 rows -> fits on Page 1 (1 page total)
-    const p6 = makeProduct(6, 200, 660);
-    const doc6 = generateOfferSheetPDFDoc(buildOfferSheetData(p6 as any));
-    assert.strictEqual((doc6 as any).internal.getNumberOfPages(), 1, "6 images should produce exactly 1 page");
-
-    // Test 8 images: 2 rows -> fits on Page 1 (1 page total)
-    const p8 = makeProduct(8, 300, 900);
-    const doc8 = generateOfferSheetPDFDoc(buildOfferSheetData(p8 as any));
-    assert.strictEqual((doc8 as any).internal.getNumberOfPages(), 1, "8 images should produce exactly 1 page");
-
-    // Test 9 images: 3 rows -> breaks to Page 2 for specs & pricing (2 pages total)
-    const p9 = makeProduct(9, 200, 860);
-    const doc9 = generateOfferSheetPDFDoc(buildOfferSheetData(p9 as any));
-    assert.strictEqual((doc9 as any).internal.getNumberOfPages(), 2, "9 images should produce exactly 2 pages");
-
-    // Test 12 images: 3 full rows on Page 1 -> breaks to Page 2 for specs & pricing (2 pages total)
-    const p12 = makeProduct(12, 250, 1200);
-    const doc12 = generateOfferSheetPDFDoc(buildOfferSheetData(p12 as any));
-    assert.strictEqual((doc12 as any).internal.getNumberOfPages(), 2, "12 images should produce exactly 2 pages");
-
-    // Test 16 images: 12 on Page 1 (3 rows), 4 on Page 2 (1 row) + specs & pricing (2 pages total)
-    const p16 = makeProduct(16, 300, 2574);
-    const doc16 = generateOfferSheetPDFDoc(buildOfferSheetData(p16 as any));
-    assert.strictEqual((doc16 as any).internal.getNumberOfPages(), 2, "16 images should produce exactly 2 pages");
-
-    // Test 29 images: 12 on Page 1 (3 rows), 16 on Page 2 (4 rows), 1 on Page 3 (1 row) + specs & pricing (3 pages total)
-    const p29 = makeProduct(29, 500, 5000);
-    const doc29 = generateOfferSheetPDFDoc(buildOfferSheetData(p29 as any));
-    assert.strictEqual((doc29 as any).internal.getNumberOfPages(), 3, "29 images should produce exactly 3 pages");
+    };
+    const data = buildOfferSheetData(source);
+    assert.deepEqual(
+      getOfferSheetSpecificationRows(data.products[0]).find((row) => row.label === "Quantity"),
+      { label: "Quantity", value: "660 pcs" }
+    );
+    const doc = generateOfferSheetPDFDoc(data);
+    const text = pdfText(doc);
+    assert.equal(doc.getNumberOfPages(), 1);
+    for (const token of ["660 pcs", "200 pcs", "400.00", "1,188.00"]) {
+      assert.ok(text.includes(token), "Both stock and MOQ commercial details must survive: " + token);
+    }
   });
 
-  it("6. Quantity specification displays full-stock quantity (e.g. 660 pcs, not MOQ 200 pcs)", () => {
-    const productWithDiscrepancy = {
-      id: 777,
-      name: "Discrepancy Garment",
-      brand: "AYC BRAND",
-      sku: "AYC-DISC-777",
-      moq: 200, // MOQ is 200
-      availableStock: 660, // Full stock is 660
-      price: 2.00,
-      pricingTiers: [
-        { tierName: "Standard", quantityBasis: "200+ pcs (Minimum Order)", unitPrice: 2.00, totalPrice: 400 },
-        { tierName: "Full Stock", quantityBasis: "660 pcs (Available Stock)", unitPrice: 1.80, totalPrice: 1188 }
-      ]
-    };
-
-    const offerData = buildOfferSheetData(productWithDiscrepancy as any);
-    const doc = generateOfferSheetPDFDoc(offerData);
-    const raw = Buffer.from(doc.output("arraybuffer"));
-
-    let fullText = "";
-    const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
-    let match;
-    while ((match = streamRegex.exec(raw.toString("binary"))) !== null) {
-      try {
-        fullText += zlib.inflateSync(Buffer.from(match[1], "binary")).toString();
-      } catch (_e) {
-        fullText += match[1];
-      }
+  it("7. Known zero stock and unknown stock never substitute MOQ for Quantity", () => {
+    for (const availableStock of [0, undefined]) {
+      const source = {
+        ...makeProduct(0),
+        availableStock,
+        fullStockPrice: undefined,
+        isFullStockEligible: false,
+        pricingTiers: [{ tierName: "Standard", quantityBasis: "200 pcs (Minimum Order)", unitPrice: 1.50, totalPrice: 300 }],
+      };
+      const data = buildOfferSheetData(source);
+      const quantity = getOfferSheetSpecificationRows(data.products[0]).find((row) => row.label === "Quantity");
+      assert.deepEqual(quantity, availableStock === 0 ? { label: "Quantity", value: "0 pcs" } : undefined);
+      const doc = generateOfferSheetPDFDoc(data);
+      const text = pdfText(doc);
+      assert.equal(doc.getNumberOfPages(), 1);
+      if (availableStock === 0) assert.ok(text.includes("(0 pcs)"), "Known zero stock must be printed as zero");
+      assert.ok(!text.includes("(200 pcs)"), "MOQ must not be printed as the Quantity specification");
+      assert.ok(!text.includes("Full Stock"), "Unstocked products must not include a Full Stock pricing tier");
+      assert.ok(!text.includes("Available Stock"), "Unstocked products must not include an Available Stock pricing tier");
     }
-
-    // Verify "660 pcs" is present in the document
-    assert.ok(fullText.includes("660 pcs"), "Offer sheet document must contain full stock quantity '660 pcs'");
-  });
-
-  it("7. When full-stock quantity is 0 or missing, never substitutes MOQ", () => {
-    const zeroStockProduct = {
-      id: 888,
-      name: "Zero Stock Garment",
-      brand: "ZERO BRAND",
-      sku: "ZERO-SKU-888",
-      moq: 200,
-      availableStock: 0,
-      price: 2.00,
-      pricingTiers: [
-        { tierName: "Standard", quantityBasis: "200+ pcs (Minimum Order)", unitPrice: 2.00, totalPrice: 400 }
-      ]
-    };
-
-    const offerData = buildOfferSheetData(zeroStockProduct as any);
-    const doc = generateOfferSheetPDFDoc(offerData);
-    const raw = Buffer.from(doc.output("arraybuffer"));
-
-    let fullText = "";
-    const streamRegex = /stream\r?\n([\s\S]*?)\r?\nendstream/g;
-    let match;
-    while ((match = streamRegex.exec(raw.toString("binary"))) !== null) {
-      try {
-        fullText += zlib.inflateSync(Buffer.from(match[1], "binary")).toString();
-      } catch (_e) {
-        fullText += match[1];
-      }
-    }
-
-    // In zero stock product, there should be NO Quantity spec with "200 pcs"
-    const has200PcsQuantitySpec = fullText.includes("(Quantity) Tj") && fullText.includes("(200 pcs) Tj");
-    assert.strictEqual(
-      has200PcsQuantitySpec,
-      false,
-      "Zero stock product must never substitute MOQ for Quantity"
-    );
-    assert.strictEqual(
-      fullText.includes("Full Stock"),
-      false,
-      "Zero stock product must never include Full Stock tier"
-    );
-    assert.strictEqual(
-      fullText.includes("Available Stock"),
-      false,
-      "Zero stock product must never display Available Stock tier"
-    );
   });
 });

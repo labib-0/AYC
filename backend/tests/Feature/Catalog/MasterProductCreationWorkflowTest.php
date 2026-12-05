@@ -159,7 +159,7 @@ class MasterProductCreationWorkflowTest extends TestCase
     // =========================================================================
     // TEST B — DUPLICATE PRODUCT ID
     // =========================================================================
-    public function test_b_duplicate_product_id_rejected(): void
+    public function test_b_duplicate_draft_product_id_is_allowed(): void
     {
         // First create TEST-AYC-001
         $this->test_a_save_product_as_draft_with_all_rules();
@@ -175,13 +175,11 @@ class MasterProductCreationWorkflowTest extends TestCase
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $duplicatePayload);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id'])
-            ->assertJsonFragment([
-                'product_id' => ['This Product ID is already assigned to another product.'],
-            ]);
+        $response->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.product_id', 'TEST-AYC-001');
 
-        $this->assertDatabaseCount('products', 1);
+        $this->assertSame(2, Product::where('product_id', 'TEST-AYC-001')->count());
     }
 
     // =========================================================================
@@ -583,3 +581,4 @@ class MasterProductCreationWorkflowTest extends TestCase
         $this->assertArrayNotHasKey('collectionSeason', $publicData);
     }
 }
+
