@@ -113,6 +113,9 @@ jobs:
           echo "▶ Running storefront featured ordering verification cases..."
           npx tsx tests/storefront-featured-products-ordering-cases.test.ts
 
+      - name: Product Publication and Deletion Lifecycle Tests
+        run: node --import tsx tests/admin-product-publication-and-deletion-lifecycle.test.ts
+
       - name: Drag-and-Drop Reorder Tests
         run: |
           echo "▶ Running existing drag-and-drop reorder tests..."
@@ -173,6 +176,9 @@ jobs:
         run: |
           echo "▶ Running offer sheet refined spacing and full stock tests..."
           npx tsx tests/offer-sheet-refined-spacing-and-full-stock.test.ts
+
+      - name: Single-Page Offer Sheet Browser PDF Tests
+        run: node --import tsx tests/offer-sheet-single-page.test.ts
 
       - name: Proforma Invoice 7-Day Validity & Rejection Tests
         run: |
@@ -248,7 +254,7 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
+          extensions: mbstring, xml, ctype, iconv, intl, gd, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
           coverage: none
           tools: composer:v2
 
@@ -426,6 +432,39 @@ jobs:
         run: |
           echo "▶ Running StorefrontFeaturedProductsOrderingTest.php in isolated PostgreSQL environment..."
           ./vendor/bin/phpunit tests/Feature/Catalog/StorefrontFeaturedProductsOrderingTest.php
+
+      - name: Run Product Publication and Deletion Lifecycle Backend Tests
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: ./vendor/bin/phpunit tests/Feature/Catalog/ProductPublicationAndDeletionLifecycleTest.php
+
+      - name: Verify Single-Page Offer Sheets and Render PDF Fixtures
+        working-directory: backend
+        env:
+          APP_ENV: testing
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: ayaan_testing
+          DB_USERNAME: ayaan_test_user
+          DB_PASSWORD: ayaan_test_password
+        run: php artisan test --compact --filter='OfferSheetSinglePageTest|OfferSheetSummaryPageRemovalTest'
+
+      - name: Upload Single-Page Offer Sheet Fixtures
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: product-offer-sheet-fixtures
+          path: backend/tests/artifacts/product-changes/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Run Catalog & Pinned Products Backend Tests
         working-directory: backend
@@ -806,7 +845,7 @@ jobs:
         uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.4'
-          extensions: mbstring, xml, ctype, iconv, intl, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
+          extensions: mbstring, xml, ctype, iconv, intl, gd, pdo, pdo_pgsql, pgsql, sqlite3, pdo_sqlite, redis, bcmath
           coverage: none
           tools: composer:v2
 

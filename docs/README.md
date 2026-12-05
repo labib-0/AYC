@@ -16,6 +16,12 @@ AYAAN CLOTHING (AYC) is an international B2B wholesale garments export, custom m
 
 ---
 
+## Product Changes (`2026-12-06`)
+
+The new product requirements are documented in the existing canonical files: [business rules](05-FEATURES-AND-BUSINESS-LOGIC.md#scheduled-deletion--trash-retention), [schema](06-DATA-AND-SCHEMA.md), [API](07-API-AND-INTEGRATIONS.md#product-publication-and-deletion-contract), [UI](23-UI-UX-DESIGN-SYSTEM.md), [quality checks](14-TESTING-AND-QUALITY.md#product-lifecycle-and-single-page-offer-sheet-checks), and [scheduler operations](17-OPERATIONS-AND-TROUBLESHOOTING.md#product-expiry-and-trash-cleanup). These changes introduce published-only manual Product ID uniqueness, one-page/eight-image offer sheets, and inclusive Bangladesh deletion dates with 60-day Trash retention. The environment snapshot above is historical; it is not evidence that this feature revision is deployed.
+
+---
+
 ## 2. Reconstructed Flat Documentation Index (`25` Documents) — `Implemented`
 
 All canonical documentation files live **flat in `docs/` (`0` subdirectories, `0` non-`.md` files)** (`[CONFIRMED]`), paired with frozen machine contracts in [`contracts/`](../contracts/README.md) and byte-identical retired snapshots in [`archive/legacy-docs/`](../archive/legacy-docs/):

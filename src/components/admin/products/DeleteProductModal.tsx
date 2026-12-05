@@ -61,7 +61,7 @@ export default function DeleteProductModal({
           </div>
 
           <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-bold text-foreground mb-1">Delete Product?</h3>
+            <h3 className="text-sm font-bold text-foreground mb-1">Move Product to Trash?</h3>
             <p className="text-xs text-muted-foreground leading-relaxed mb-1">
               You are about to delete:
             </p>
@@ -69,7 +69,7 @@ export default function DeleteProductModal({
               {productName}
             </p>
             <p className="text-xs text-muted-foreground leading-relaxed">
-              This action cannot be undone. The product will be permanently removed from the catalog.
+              The product will be hidden from the storefront and moved to Trash. You can restore it for 60 days before permanent deletion.
             </p>
           </div>
         </div>
@@ -91,7 +91,7 @@ export default function DeleteProductModal({
             {loading && (
               <span className="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin" />
             )}
-            Delete
+            Move to Trash
           </button>
         </div>
       </div>
@@ -109,3 +109,4 @@ export default function DeleteProductModal({
     </div>
   );
 }
+

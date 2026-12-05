@@ -27,6 +27,7 @@ use Illuminate\Validation\Rule;
 use App\Services\Catalog\AdminProductMetricsService;
 use App\Services\Catalog\ProductCatalogOrderingService;
 use App\Services\Catalog\ProductPackagingValidationService;
+use App\Services\Catalog\ProductLifecycleService;
 
 class ProductController extends ApiController
 {
@@ -76,7 +77,7 @@ class ProductController extends ApiController
     public function index(ProductQueryRequest $request): JsonResponse
     {
         $validated = $request->validated();
-        $query = Product::with([
+        $query = Product::notExpired()->with([
             'brand',
             'categories',
             'images',
@@ -793,7 +794,7 @@ class ProductController extends ApiController
         if (!$isAdmin) {
             $cached = CatalogCacheService::rememberProduct($slugOrId, (bool) $isCustomer, function () use ($slugOrId) {
                 $p = Product::with(['brand', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
-                    ->where('is_hidden_from_storefront', false)
+                    ->storefrontVisible()
                     ->where(function ($q) use ($slugOrId) {
                         $q->where('slug', $slugOrId);
                         $q->orWhere('sku', $slugOrId);
@@ -814,18 +815,11 @@ class ProductController extends ApiController
             return $this->success($cached, 'Product retrieved');
         }
 
-        $product = Product::with(['brand', 'supplier', 'categories', 'images', 'variants.inventories', 'directInventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
-            ->where(function ($q) use ($slugOrId) {
-                $q->where('slug', $slugOrId);
-                $q->orWhere('sku', $slugOrId);
-                $q->orWhere('product_id', $slugOrId);
-                $q->orWhereJsonContains('previous_slugs', $slugOrId);
-                $q->orWhere('previous_slugs', 'like', '%"' . $slugOrId . '"%');
-                if (is_numeric($slugOrId)) {
-                    $q->orWhere('id', (int) $slugOrId);
-                }
-            })
-            ->first();
+        $product = $this->findProductByIdentifier(
+            Product::notExpired()->with(['brand', 'supplier', 'categories', 'images', 'variants.inventories', 'directInventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates']),
+            $slugOrId,
+            true
+        );
 
         if (!$product) {
             return $this->notFound('Product not found');
@@ -839,7 +833,7 @@ class ProductController extends ApiController
      */
     public function store(Request $request): JsonResponse
     {
-        $targetStatus = $request->input('status', 'published');
+        $targetStatus = $request->input('status', 'draft');
         $isPublished = $targetStatus === 'published';
 
         // Repeated autosave protection: if id of an existing draft is passed, update that draft instead of creating duplicate
@@ -933,9 +927,9 @@ class ProductController extends ApiController
                 'string',
                 'max:255',
                 'regex:/^[A-Za-z0-9\-\/]+$/',
-                Rule::unique('products', 'product_id')->whereNull('deleted_at'),
             ],
             'name' => [$isPublished ? 'required' : 'nullable', 'string', 'max:255'],
+            'scheduled_deletion_date' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:' . now(Product::DELETION_TIMEZONE)->toDateString()],
             'slug' => ['nullable', 'string', Rule::unique('products', 'slug')->whereNull('deleted_at')],
             'sku' => ['nullable', 'string', Rule::unique('products', 'sku')->whereNull('deleted_at')],
             'brand_id' => ['nullable', 'exists:brands,id'],
@@ -1049,7 +1043,7 @@ class ProductController extends ApiController
         ], [
             'product_id.required' => 'Product ID is required.',
             'product_id.max' => 'Product ID must not exceed 255 characters.',
-            'product_id.unique' => 'This Product ID is already assigned to another product.',
+            'product_id.unique' => 'This Product ID is already assigned to another published product.',
             'product_id.regex' => 'Product ID may only contain letters, numbers, hyphens (-), and slashes (/).',
             'name.required' => 'Product name is required to publish.',
             'wholesale_price.required' => 'Standard unit price is required to publish.',
@@ -1063,10 +1057,10 @@ class ProductController extends ApiController
             'shipping_sea_cargo_default_usd.numeric' => 'Default Sea Cargo shipping price must be a valid USD amount.',
         ]);
 
-        $productIdConflict = $this->findProductIdConflict($productIdInput);
+        $productIdConflict = $isPublished ? $this->findProductIdConflict($productIdInput) : null;
         if ($productIdConflict) {
-            return $this->error('This Product ID is already assigned to another product.', 422, [
-                'product_id' => ['This Product ID is already assigned to another product.'],
+            return $this->error('This Product ID is already assigned to another published product.', 422, [
+                'product_id' => ['This Product ID is already assigned to another published product.'],
             ]);
         }
 
@@ -1081,6 +1075,10 @@ class ProductController extends ApiController
 
         $user = $request->user();
         $targetStatus = $validated['status'] ?? 'draft';
+
+        if (!empty($validated['scheduled_deletion_date']) && !$this->authorization->can($user, 'product.delete')) {
+            return $this->forbidden("Forbidden: product.delete permission is required to schedule product deletion.");
+        }
 
         if ($targetStatus === 'published' && !$this->authorization->can($user, 'product.publish')) {
             return $this->forbidden("Forbidden: you do not have the 'product.publish' permission to publish products.");
@@ -1120,6 +1118,8 @@ class ProductController extends ApiController
             'initial_stock', 'initialStock', 'stock',
             'supplierName', 'supplierId',
         ])->toArray();
+
+        $productData['status'] = $targetStatus;
 
         $pricingHelper = app(ProductShippingPricingService::class);
         if (array_key_exists('shipping_door_to_door_default_usd', $validated)) {
@@ -1479,10 +1479,12 @@ class ProductController extends ApiController
                 $productData['featured_sort_order'] = $nextPinned;
             }
 
-            $this->acquireProductIdTransactionLock($productData['product_id'] ?? null);
-            if (!empty($productData['product_id']) && $this->findProductIdConflict((string) $productData['product_id'])) {
+            if (($productData['status'] ?? 'draft') === 'published') {
+                $this->acquireProductIdTransactionLock($productData['product_id'] ?? null);
+            }
+            if (($productData['status'] ?? 'draft') === 'published' && !empty($productData['product_id']) && $this->findProductIdConflict((string) $productData['product_id'])) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
-                    'product_id' => ['This Product ID is already assigned to another product.'],
+                    'product_id' => ['This Product ID is already assigned to another published product.'],
                 ]);
             }
 
@@ -1735,6 +1737,11 @@ class ProductController extends ApiController
     } catch (\Illuminate\Database\QueryException $e) {
         $attempts++;
         $msg = $e->getMessage();
+        if (str_contains($msg, 'products_published_product_id_ci_unique')) {
+            return $this->error('This Product ID is already assigned to another published product.', 422, [
+                'product_id' => ['This Product ID is already assigned to another published product.'],
+            ]);
+        }
         if ($attempts < $maxAttempts && (str_contains($msg, 'products_slug_unique') || str_contains($msg, 'slug'))) {
             $productData['slug'] = $this->resolveUniqueSlug($productData['slug']);
             continue;
@@ -1742,11 +1749,6 @@ class ProductController extends ApiController
         if ($attempts < $maxAttempts && (str_contains($msg, 'products_sku_unique') || str_contains($msg, 'sku'))) {
             $productData['sku'] = $this->resolveUniqueSku($productData['sku']);
             continue;
-        }
-        if (str_contains($msg, 'products_active_product_id_ci_unique') || str_contains($msg, 'products_product_id_unique')) {
-            return $this->error('This Product ID is already assigned to another product.', 422, [
-                'product_id' => ['This Product ID is already assigned to another product.'],
-            ]);
         }
         throw $e;
     }
@@ -1802,9 +1804,7 @@ class ProductController extends ApiController
      */
     public function update(Request $request, string $id): JsonResponse
     {
-        $product = is_numeric($id)
-            ? Product::find((int) $id)
-            : Product::where('product_id', $id)->orWhere('slug', $id)->orWhere('sku', $id)->first();
+        $product = $this->findProductByIdentifier(Product::query(), $id);
 
         if (!$product) {
             return $this->notFound('Product not found');
@@ -1922,9 +1922,11 @@ class ProductController extends ApiController
                 'string',
                 'max:255',
                 'regex:/^[A-Za-z0-9\-\/]+$/',
-                Rule::unique('products', 'product_id')->ignore($product->id)->whereNull('deleted_at'),
             ],
             'name' => ['sometimes', 'string', 'max:255'],
+            'scheduled_deletion_date' => array_merge(['nullable', 'date_format:Y-m-d'],
+                $request->input('scheduled_deletion_date') !== $product->scheduled_deletion_date?->toDateString()
+                    ? ['after_or_equal:' . now(Product::DELETION_TIMEZONE)->toDateString()] : []),
             'slug' => ['sometimes', 'string', Rule::unique('products', 'slug')->ignore($product->id)->whereNull('deleted_at')],
             'sku' => ['sometimes', 'string', Rule::unique('products', 'sku')->ignore($product->id)->whereNull('deleted_at')],
             'brand_id' => ['nullable', 'exists:brands,id'],
@@ -2034,7 +2036,7 @@ class ProductController extends ApiController
         ], [
             'product_id.required' => 'Product ID is required.',
             'product_id.max' => 'Product ID must not exceed 255 characters.',
-            'product_id.unique' => 'This Product ID is already assigned to another product.',
+            'product_id.unique' => 'This Product ID is already assigned to another published product.',
             'product_id.regex' => 'Product ID may only contain letters, numbers, hyphens (-), and slashes (/).',
             'wholesale_price.required' => 'Standard unit price is required to publish.',
             'wholesale_price.min' => 'Standard unit price must be greater than $0.00 to publish.',
@@ -2045,12 +2047,11 @@ class ProductController extends ApiController
             'shipping_sea_cargo_default_usd.numeric' => 'Default Sea Cargo shipping price must be a valid USD amount.',
         ]);
 
-        if ($hasExplicitProductId && $productIdInput !== '') {
-            $unchangedExistingNorm = $product->product_id ? mb_strtolower(trim((string) $product->product_id)) : null;
-            $productIdConflict = $this->findProductIdConflict($productIdInput, (int) $product->id, $unchangedExistingNorm);
+        if ($isPublished && $productIdInput !== '') {
+            $productIdConflict = $this->findProductIdConflict($productIdInput, (int) $product->id);
             if ($productIdConflict) {
-                return $this->error('This Product ID is already assigned to another product.', 422, [
-                    'product_id' => ['This Product ID is already assigned to another product.'],
+                return $this->error('This Product ID is already assigned to another published product.', 422, [
+                    'product_id' => ['This Product ID is already assigned to another published product.'],
                 ]);
             }
         }
@@ -2074,6 +2075,12 @@ class ProductController extends ApiController
         $user = $request->user();
 
         // Status transition enforcement
+        if (array_key_exists('scheduled_deletion_date', $validated)
+            && $validated['scheduled_deletion_date'] !== $product->scheduled_deletion_date?->toDateString()
+            && !$this->authorization->can($user, 'product.delete')) {
+            return $this->forbidden("Forbidden: product.delete permission is required to change scheduled product deletion.");
+        }
+
         if (array_key_exists('status', $validated)) {
             $newStatus = $validated['status'];
             $oldStatus = $product->status;
@@ -2567,16 +2574,43 @@ class ProductController extends ApiController
                     $enforceMoqStockRuleOnUpdate,
                     $wasPinnedBeforeUpdate
                 ) {
-                    $this->acquireProductIdTransactionLock($productData['product_id'] ?? $product->product_id);
-                    if (array_key_exists('product_id', $productData) && $productData['product_id'] !== null && $productData['product_id'] !== '') {
-                        $unchangedNorm = $product->product_id ? mb_strtolower(trim((string) $product->product_id)) : null;
-                        if ($this->findProductIdConflict((string) $productData['product_id'], (int) $product->id, $unchangedNorm)) {
+                    $publishing = ($productData['status'] ?? $product->status) === 'published';
+                    $effectiveProductId = $productData['product_id'] ?? $product->product_id;
+                    if ($publishing) {
+                        $this->acquireProductIdTransactionLock($effectiveProductId, (int) $product->id);
+                    }
+                    if ($publishing && $effectiveProductId !== null && $effectiveProductId !== '') {
+                        if ($this->findProductIdConflict((string) $effectiveProductId, (int) $product->id)) {
                             throw \Illuminate\Validation\ValidationException::withMessages([
-                                'product_id' => ['This Product ID is already assigned to another product.'],
+                                'product_id' => ['This Product ID is already assigned to another published product.'],
                             ]);
                         }
                     }
 
+                    $lockedProduct = Product::whereKey($product->id)->lockForUpdate()->first();
+                    if (!$lockedProduct) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'product' => ['This product has moved to Trash. Reload the catalog before editing it.'],
+                        ]);
+                    }
+                    if ($lockedProduct->status !== $product->status || $lockedProduct->product_id !== $product->product_id) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'product' => ['This product changed while you were editing it. Reload before saving.'],
+                        ]);
+                    }
+                    if (array_key_exists('scheduled_deletion_date', $validated)
+                        && $validated['scheduled_deletion_date'] !== $lockedProduct->scheduled_deletion_date?->toDateString()) {
+                        if (!$this->authorization->can($user, 'product.delete')) {
+                            throw new \Illuminate\Auth\Access\AuthorizationException('The product.delete permission is required to change scheduled product deletion.');
+                        }
+                        if ($validated['scheduled_deletion_date'] !== null
+                            && $validated['scheduled_deletion_date'] < now(Product::DELETION_TIMEZONE)->toDateString()) {
+                            throw \Illuminate\Validation\ValidationException::withMessages([
+                                'scheduled_deletion_date' => ['The scheduled deletion date must be today or later in Asia/Dhaka.'],
+                            ]);
+                        }
+                    }
+                    $product->setRawAttributes($lockedProduct->getAttributes(), true);
                     $product->update($productData);
 
                     // Rule C: Drafts transitioning to published automatically occupy the first unpinned position
@@ -2891,15 +2925,15 @@ class ProductController extends ApiController
             } catch (\Illuminate\Database\QueryException $e) {
                 $attempts++;
                 $msg = $e->getMessage();
+                if (str_contains($msg, 'products_published_product_id_ci_unique')) {
+                    return $this->error('This Product ID is already assigned to another published product.', 422, [
+                        'product_id' => ['This Product ID is already assigned to another published product.'],
+                    ]);
+                }
                 if ($attempts < $maxAttempts && (str_contains($msg, 'products_slug_unique') || str_contains($msg, 'slug'))) {
                     $slugCandidate = $productData['slug'] ?? \Illuminate\Support\Str::slug($productData['name'] ?? $product->name);
                     $productData['slug'] = $this->resolveUniqueSlug($slugCandidate, $product->id);
                     continue;
-                }
-                if (str_contains($msg, 'products_active_product_id_ci_unique') || str_contains($msg, 'products_product_id_unique')) {
-                    return $this->error('This Product ID is already assigned to another product.', 422, [
-                        'product_id' => ['This Product ID is already assigned to another product.'],
-                    ]);
                 }
                 throw $e;
             }
@@ -2948,7 +2982,7 @@ class ProductController extends ApiController
             });
 
         if (!$isAdmin) {
-            $query->where('status', 'published')
+            $query->notExpired()->where('status', 'published')
                   ->where('is_hidden_from_storefront', false);
         }
 
@@ -3143,43 +3177,10 @@ class ProductController extends ApiController
         ], $statusCode);
     }
 
-    /**
-     * Move an active product to Trash via existing SoftDeletes lifecycle while preserving
-     * historical order/invoice/inventory integrity and retaining business product_id cleanly
-     * so trashed products cannot silently cause restore collisions.
-     */
+    /** All manual and scheduled deletion paths share the same retention and audit lifecycle. */
     private function trashSingleProduct(Product $product, ?\App\Models\User $user = null, array $auditExtra = []): void
     {
-        CatalogCacheService::invalidateProduct($product);
-        ActivityLogger::log('product.deleted', $product, array_merge([
-            'name' => $product->name,
-            'sku' => $product->sku,
-            'product_id' => $product->product_id,
-            'admin_id' => $user?->id,
-        ], $auditExtra));
-
-        // Release slug and SKU so active products can recreate SKUs/slugs cleanly,
-        // while keeping product_id locked on the trashed row to prevent restore collisions.
-        $uniqueSuffix = '-deleted-' . $product->id . '-' . time();
-        $needsSave = false;
-        if (!str_contains($product->slug, '-deleted-')) {
-            $product->slug = substr($product->slug, 0, 200) . $uniqueSuffix;
-            $needsSave = true;
-        }
-        if (!str_contains($product->sku, '-del-')) {
-            $product->sku = substr($product->sku, 0, 200) . '-del-' . $product->id . '-' . time();
-            $needsSave = true;
-        }
-        if ($needsSave) {
-            $product->saveQuietly();
-        }
-
-        // Clean up non-historical transient relationships (orders, invoices, images, inventory history stay intact)
-        HomepageFeaturedProduct::where('product_id', $product->id)->delete();
-        CartItem::where('product_id', $product->id)->delete();
-        WishlistItem::where('product_id', $product->id)->delete();
-
-        $product->delete();
+        app(ProductLifecycleService::class)->trash($product, $user, $auditExtra);
     }
 
     /**
@@ -3193,7 +3194,13 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to view deleted products.");
         }
 
-        $query = Product::onlyTrashed()
+        $query = Product::onlyTrashed()->where(function ($retention) {
+            $retention->where('trash_expires_at', '>', now())
+                ->orWhere(function ($fallback) {
+                    $fallback->whereNull('trash_expires_at')
+                        ->where('deleted_at', '>', now()->subDays(Product::TRASH_RETENTION_DAYS));
+                });
+        })
             ->with(['brand', 'categories', 'images', 'variants', 'shippingPackageProfiles', 'shippingCountryRates']);
 
         if ($request->filled('search')) {
@@ -3213,59 +3220,22 @@ class ProductController extends ApiController
         $trashedItems = collect($paginator->items());
         $cleanedSlugs = $trashedItems->map(fn ($p) => preg_replace('/-deleted-\d+-\d+$/', '', $p->slug))->filter()->unique()->values()->all();
         $cleanedSkus = $trashedItems->map(fn ($p) => preg_replace('/-del-\d+-\d+$/', '', $p->sku))->filter()->unique()->values()->all();
-        $cleanedNormPids = $trashedItems
-            ->map(fn ($p) => $p->product_id ? mb_strtolower(trim((string) preg_replace('/-del-\d+-\d+$/', '', $p->product_id))) : '')
-            ->filter(fn ($v) => $v !== '')
-            ->unique()
-            ->values();
-
         $activeSlugSet = !empty($cleanedSlugs)
-            ? Product::whereNull('deleted_at')->whereIn('slug', $cleanedSlugs)->pluck('slug')->flip()
+            ? Product::whereIn('slug', $cleanedSlugs)->pluck('slug')->flip()
             : collect();
         $activeSkuSet = !empty($cleanedSkus)
-            ? Product::whereNull('deleted_at')->whereIn('sku', $cleanedSkus)->pluck('sku')->flip()
+            ? Product::whereIn('sku', $cleanedSkus)->pluck('sku')->flip()
             : collect();
 
-        $pidConflictLookup = collect();
-        if ($cleanedNormPids->isNotEmpty()) {
-            $normSet = $cleanedNormPids->flip();
-            $allPidRows = Product::withTrashed()
-                ->whereNotNull('product_id')
-                ->whereRaw('TRIM(product_id) <> ?', [''])
-                ->get(['id', 'product_id', 'deleted_at']);
-            foreach ($allPidRows as $row) {
-                $rowPid = trim((string) $row->product_id);
-                $normRow = mb_strtolower($rowPid);
-                $baseNorm = $row->deleted_at !== null
-                    ? mb_strtolower(trim((string) preg_replace('/-del-\d+-\d+$/', '', $rowPid)))
-                    : $normRow;
-                if ($normSet->has($normRow)) {
-                    $list = $pidConflictLookup->get($normRow, collect());
-                    $list->push($row);
-                    $pidConflictLookup->put($normRow, $list);
-                }
-                if ($row->deleted_at !== null && $baseNorm !== $normRow && $normSet->has($baseNorm)) {
-                    $list = $pidConflictLookup->get($baseNorm, collect());
-                    $list->push($row);
-                    $pidConflictLookup->put($baseNorm, $list);
-                }
-            }
-        }
-
-        $items = $trashedItems->map(function ($product) use ($activeSlugSet, $activeSkuSet, $pidConflictLookup) {
+        $items = $trashedItems->map(function ($product) use ($activeSlugSet, $activeSkuSet) {
             $cleanedSlug = preg_replace('/-deleted-\d+-\d+$/', '', $product->slug);
             $cleanedSku = preg_replace('/-del-\d+-\d+$/', '', $product->sku);
             $cleanedProductId = $product->product_id ? preg_replace('/-del-\d+-\d+$/', '', $product->product_id) : null;
 
             $hasSlugConflict = $activeSlugSet->has($cleanedSlug);
             $hasSkuConflict = $activeSkuSet->has($cleanedSku);
-            $hasProductIdConflict = false;
-            if ($cleanedProductId !== null && trim($cleanedProductId) !== '') {
-                $normPid = mb_strtolower(trim($cleanedProductId));
-                $matchingRows = $pidConflictLookup->get($normPid, collect());
-                $hasProductIdConflict = $matchingRows->contains(fn ($r) => (int) $r->id !== (int) $product->id);
-            }
-            $hasConflict = $hasSlugConflict || $hasSkuConflict || $hasProductIdConflict;
+            // Manual ID conflicts can restore as Draft; only URL/SKU identity blocks restoration.
+            $hasConflict = $hasSlugConflict || $hasSkuConflict;
 
             $reasons = [];
             if ($hasSlugConflict) {
@@ -3273,9 +3243,6 @@ class ProductController extends ApiController
             }
             if ($hasSkuConflict) {
                 $reasons[] = 'SKU';
-            }
-            if ($hasProductIdConflict) {
-                $reasons[] = 'Product ID';
             }
 
             return [
@@ -3292,6 +3259,9 @@ class ProductController extends ApiController
                 'image_url' => $product->images->first()?->image_url ?? '/placeholder.jpg',
                 'status' => 'deleted',
                 'deleted_at' => $product->deleted_at?->toISOString(),
+                'trash_expires_at' => $product->trashRetentionDeadline()?->toISOString(),
+                'scheduled_deletion_date' => $product->scheduled_deletion_date?->toDateString(),
+                'scheduled_deletion_at' => $product->scheduled_deletion_at?->toISOString(),
                 'has_conflict' => $hasConflict,
                 'conflict_reason' => !empty($reasons)
                     ? ('Conflict with existing catalog product on: ' . implode(', ', $reasons))
@@ -3321,51 +3291,57 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to restore products.");
         }
 
-        $product = is_numeric($id)
-            ? Product::onlyTrashed()->find((int) $id)
-            : Product::onlyTrashed()->where('slug', $id)->orWhere('sku', $id)->first();
-
-        if (!$product) {
-            return $this->notFound('Deleted product not found or already restored.');
-        }
-
-        $restoredSlug = preg_replace('/-deleted-\d+-\d+$/', '', $product->slug);
-        $restoredSku = preg_replace('/-del-\d+-\d+$/', '', $product->sku);
-        $restoredProductId = $product->product_id ? trim((string) preg_replace('/-del-\d+-\d+$/', '', $product->product_id)) : null;
-
-        $slugConflict = Product::whereNull('deleted_at')->where('slug', $restoredSlug)->first();
-        if ($slugConflict) {
-            return $this->error("Cannot restore product. The slug '{$restoredSlug}' is currently in use by active product ID {$slugConflict->id} ('{$slugConflict->name}'). Please resolve the slug conflict first.", 409);
-        }
-
-        $skuConflict = Product::whereNull('deleted_at')->where('sku', $restoredSku)->first();
-        if ($skuConflict) {
-            return $this->error("Cannot restore product. The SKU '{$restoredSku}' is currently in use by active product ID {$skuConflict->id} ('{$skuConflict->name}'). Please resolve the SKU conflict first.", 409);
-        }
-
-        if ($restoredProductId) {
-            $idConflict = $this->findProductIdConflict($restoredProductId, (int) $product->id);
-            if ($idConflict) {
-                return $this->error("Cannot restore product. The product ID '{$restoredProductId}' is currently in use by product ID {$idConflict->id} ('{$idConflict->name}').", 409);
-            }
-        }
-
-        $demotedOnRestore = false;
         try {
-            DB::transaction(function () use ($product, $restoredSlug, $restoredSku, $restoredProductId, &$demotedOnRestore) {
-                if ($restoredProductId) {
-                    $this->acquireProductIdTransactionLock($restoredProductId);
+            return DB::transaction(function () use ($id, $user) {
+                $query = Product::onlyTrashed();
+                if (is_numeric($id)) {
+                    $query->whereKey((int) $id);
+                } else {
+                    $query->where(fn ($q) => $q->where('slug', $id)->orWhere('sku', $id));
                 }
+                $product = $query->lockForUpdate()->first();
+                if (!$product) {
+                    return $this->notFound('Deleted product not found or already restored.');
+                }
+                if ($product->trashRetentionDeadline()?->lessThanOrEqualTo(now())) {
+                    return $this->error('This product cannot be restored because its 60-day Trash retention period has ended.', 410);
+                }
+
+                $restoredSlug = preg_replace('/-deleted-\d+-\d+$/', '', $product->slug);
+                $restoredSku = preg_replace('/-del-\d+-\d+$/', '', $product->sku);
+                $restoredProductId = $product->product_id ? trim((string) preg_replace('/-del-\d+-\d+$/', '', $product->product_id)) : null;
+                if (Product::where('slug', $restoredSlug)->exists()) {
+                    return $this->error("Cannot restore product. The slug '{$restoredSlug}' is currently in use. Please resolve the slug conflict first.", 409);
+                }
+                if (Product::where('sku', $restoredSku)->exists()) {
+                    return $this->error("Cannot restore product. The SKU '{$restoredSku}' is currently in use. Please resolve the SKU conflict first.", 409);
+                }
+
+                $draftReasons = [];
+                $product->loadMissing(['shippingPackageProfiles', 'shippingCountryRates', 'variants.inventories', 'directInventories', 'pricingTiers']);
+                if ($product->status === 'published') {
+                    if (!$this->authorization->can($user, 'product.publish')) {
+                        $draftReasons[] = 'publication permission is required';
+                    }
+                    if (!app(ProductPackagingValidationService::class)->evaluatePublishReadiness($product)['valid']) {
+                        $draftReasons[] = 'publication readiness requirements are incomplete';
+                    }
+                    if ($restoredProductId && empty($draftReasons)) {
+                        $this->acquireProductIdTransactionLock($restoredProductId, (int) $product->id);
+                        if ($this->findProductIdConflict($restoredProductId, (int) $product->id)) {
+                            $draftReasons[] = 'another published product uses this Product ID';
+                        }
+                    }
+                    if (!empty($draftReasons)) {
+                        $product->status = 'draft';
+                    }
+                }
+
                 $product->slug = $restoredSlug;
                 $product->sku = $restoredSku;
-                if ($restoredProductId) {
-                    $product->product_id = $restoredProductId;
-                }
-                $product->loadMissing(['shippingPackageProfiles', 'shippingCountryRates', 'variants.inventories', 'directInventories', 'pricingTiers']);
-                if ($product->status === 'published' && !app(ProductPackagingValidationService::class)->evaluatePublishReadiness($product)['valid']) {
-                    $product->status = 'draft';
-                    $demotedOnRestore = true;
-                }
+                $product->product_id = $restoredProductId;
+                $product->scheduled_deletion_date = null;
+                $product->trash_expires_at = null;
                 $product->saveQuietly();
                 $product->restore();
 
@@ -3375,23 +3351,29 @@ class ProductController extends ApiController
                     'sku' => $product->sku,
                     'product_id' => $product->product_id,
                     'slug' => $product->slug,
-                    'demoted_to_draft_incomplete_packaging' => $demotedOnRestore,
+                    'restored_status' => $product->status,
+                    'draft_reasons' => $draftReasons,
+                    'deletion_schedule_cleared' => true,
                 ]);
+                Product::scheduleOfferSheetRegeneration((int) $product->id);
+                $message = empty($draftReasons)
+                    ? 'Product restored successfully. Its deletion schedule has been cleared.'
+                    : 'Product restored in draft status because ' . implode('; ', $draftReasons) . '. Its deletion schedule has been cleared.';
+                return $this->success(new ProductResource($product->fresh([
+                    'brand', 'categories', 'images', 'variants.inventories', 'directInventories',
+                    'pricingTiers', 'shippingPackageProfiles', 'shippingCountryRates',
+                ])), $message);
             });
-
-            Product::scheduleOfferSheetRegeneration((int) $product->id);
-
-            $restoreMessage = $demotedOnRestore
-                ? 'Product restored in draft status because publish readiness requirements (packaging, pricing/MOQ, or sufficient available stock) are not satisfied.'
-                : 'Product restored successfully';
-
-            return $this->success(new ProductResource($product->fresh(['brand', 'categories', 'images', 'variants.inventories', 'directInventories', 'pricingTiers', 'shippingPackageProfiles', 'shippingCountryRates'])), $restoreMessage);
-        } catch (\Exception $e) {
-            Log::error('Product restoration error: ' . $e->getMessage(), [
-                'product_id' => $product->id,
-                'trace' => $e->getTraceAsString(),
-            ]);
-            return $this->error('Failed to restore product due to a server error. Please try again.', 500);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if (str_contains($e->getMessage(), 'products_published_product_id_ci_unique')) {
+                return $this->error('This Product ID is already assigned to another published product.', 422, [
+                    'product_id' => ['This Product ID is already assigned to another published product.'],
+                ]);
+            }
+            if (str_contains($e->getMessage(), 'products_slug_unique') || str_contains($e->getMessage(), 'products_sku_unique')) {
+                return $this->error('Cannot restore product because its slug or SKU was claimed by another product. Please retry after resolving the conflict.', 409);
+            }
+            throw $e;
         }
     }
 
@@ -3478,9 +3460,7 @@ class ProductController extends ApiController
             return $this->forbidden("Forbidden: you do not have permission to mark products as sold out.");
         }
 
-        $product = is_numeric($id)
-            ? Product::find((int) $id)
-            : Product::where('slug', $id)->orWhere('sku', $id)->orWhere('product_id', $id)->first();
+        $product = $this->findProductByIdentifier(Product::query(), $id);
 
         if (!$product) {
             return $this->notFound('Product not found');
@@ -4370,76 +4350,66 @@ class ProductController extends ApiController
         return $trimmed !== '' ? $trimmed : null;
     }
 
-    /**
-     * Find an active or soft-deleted product holding the same case-insensitive Product ID
-     * (including legacy -del-<id>-<ts> suffixed trashed IDs so restoration cannot collide).
-     */
-    private function findProductIdConflict(
-        string $candidate,
-        ?int $ignoreId = null,
-        ?string $unchangedExistingNormalized = null
-    ): ?Product {
-        $trimmed = trim($candidate);
-        $norm = mb_strtolower($trimmed);
+    /** Legacy manual-ID routes must never pick arbitrarily among duplicate drafts. */
+    private function findProductByIdentifier(\Illuminate\Database\Eloquent\Builder $query, string $identifier, bool $includePreviousSlugs = false): ?Product
+    {
+        if (is_numeric($identifier)) {
+            return $query->whereKey((int) $identifier)->first();
+        }
+        foreach (['slug', 'sku'] as $column) {
+            $product = (clone $query)->where($column, $identifier)->first();
+            if ($product) {
+                return $product;
+            }
+        }
+        if ($includePreviousSlugs) {
+            $product = (clone $query)->where(function ($history) use ($identifier) {
+                $history->whereJsonContains('previous_slugs', $identifier)
+                    ->orWhere('previous_slugs', 'like', '%"' . $identifier . '"%');
+            })->first();
+            if ($product) {
+                return $product;
+            }
+        }
+        $matches = $query->whereRaw('LOWER(TRIM(product_id)) = ?', [mb_strtolower(trim($identifier))])->limit(2)->get();
+        if ($matches->count() > 1) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'product_id' => ['This Product ID identifies more than one product. Use the internal product ID, slug, or SKU.'],
+            ]);
+        }
+        return $matches->first();
+    }
+
+    /** Only a currently published product reserves a normalized manual Product ID. */
+    private function findProductIdConflict(string $candidate, ?int $ignoreId = null): ?Product
+    {
+        $norm = mb_strtolower(trim($candidate));
         if ($norm === '') {
             return null;
         }
-
-        $allowSameLegacyTrashed = $ignoreId !== null
-            && $unchangedExistingNormalized !== null
-            && $norm === $unchangedExistingNormalized;
-
-        $q = Product::withTrashed()
-            ->whereNotNull('product_id')
-            ->whereRaw('TRIM(product_id) <> ?', ['']);
-
-        if ($ignoreId !== null) {
-            $q->where('id', '!=', $ignoreId);
-        }
-
-        if ($allowSameLegacyTrashed) {
-            $q->whereNull('deleted_at');
-        }
-
-        $q->where(function ($sub) use ($norm) {
-            $sub->whereRaw('LOWER(TRIM(product_id)) = ?', [$norm])
-                ->orWhere(function ($trashedSub) use ($norm) {
-                    $trashedSub->whereNotNull('deleted_at')
-                        ->whereRaw('LOWER(TRIM(product_id)) LIKE ?', [$norm . '-del-%']);
-                });
-        });
-
-        $candidates = $q->get(['id', 'product_id', 'name', 'status', 'deleted_at']);
-        foreach ($candidates as $row) {
-            $rowPid = trim((string) $row->product_id);
-            if ($rowPid === '') {
-                continue;
-            }
-            if (mb_strtolower($rowPid) === $norm) {
-                return $row;
-            }
-            if ($row->deleted_at !== null) {
-                $cleaned = trim((string) preg_replace('/-del-\d+-\d+$/', '', $rowPid));
-                if ($cleaned !== '' && mb_strtolower($cleaned) === $norm) {
-                    return $row;
-                }
-            }
-        }
-
-        return null;
+        return Product::where('status', 'published')->notExpired()
+            ->whereRaw('LOWER(TRIM(product_id)) = ?', [$norm])
+            ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->first(['id', 'product_id', 'name', 'status', 'deleted_at']);
     }
 
-    /**
-     * Serialize concurrent inserts/updates/restores competing for the same normalized Product ID.
-     */
-    private function acquireProductIdTransactionLock(?string $productId): void
+    /** Serialize publication and release expired holders even when the scheduler is delayed. */
+    private function acquireProductIdTransactionLock(?string $productId, ?int $ignoreId = null): void
     {
         if ($productId === null || trim($productId) === '') {
             return;
         }
+        $norm = mb_strtolower(trim($productId));
         if (DB::connection()->getDriverName() === 'pgsql') {
-            $key = 'product_id:' . mb_strtolower(trim($productId));
-            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', [$key]);
+            DB::select('SELECT pg_advisory_xact_lock(hashtext(?))', ['product_id:' . $norm]);
+        }
+        $expired = Product::whereRaw('LOWER(TRIM(product_id)) = ?', [$norm])
+            ->whereNotNull('scheduled_deletion_date')
+            ->where('scheduled_deletion_date', '<', now(Product::DELETION_TIMEZONE)->toDateString())
+            ->when($ignoreId !== null, fn ($query) => $query->where('id', '!=', $ignoreId))
+            ->orderBy('id')->get();
+        foreach ($expired as $product) {
+            app(ProductLifecycleService::class)->trash($product, null, ['timed_deletion' => true], true);
         }
     }
 
@@ -4449,24 +4419,9 @@ class ProductController extends ApiController
      */
     public function checkUniqueness(Request $request): JsonResponse
     {
-        $ignoreId = null;
-        if ($request->filled('exclude_id')) {
-            $ex = $request->input('exclude_id');
-            if (is_numeric($ex)) {
-                $ignoreId = (int) $ex;
-            } else {
-                $p = Product::where('product_id', $ex)->orWhere('id', (int) $ex)->first();
-                if ($p) {
-                    $ignoreId = $p->id;
-                }
-            }
-        } elseif ($request->filled('productId') && ($request->has('slug') || $request->has('sku')) && !$request->has('product_id')) {
-            $pid = $request->input('productId');
-            $p = Product::where('product_id', $pid)->first();
-            if ($p) {
-                $ignoreId = $p->id;
-            }
-        }
+        $request->validate(['exclude_id' => ['nullable', 'integer', 'min:1']]);
+        // Manual Product IDs may repeat; only an unambiguous internal ID can exclude a row.
+        $ignoreId = $request->filled('exclude_id') ? (int) $request->input('exclude_id') : null;
 
         $response = [];
 
@@ -4491,18 +4446,14 @@ class ProductController extends ApiController
                         'message' => 'Product ID may only contain letters, numbers, hyphens (-), and slashes (/).',
                     ];
                 } else {
-                    $existingProd = $ignoreId ? Product::withTrashed()->find($ignoreId) : null;
-                    $unchangedNorm = ($existingProd && $existingProd->product_id)
-                        ? mb_strtolower(trim((string) $existingProd->product_id))
-                        : null;
-                    $conflict = $this->findProductIdConflict($normalizedPid, $ignoreId, $unchangedNorm);
+                    $conflict = $this->findProductIdConflict($normalizedPid, $ignoreId);
                     $response['product_id'] = [
                         'requested' => $rawPid,
                         'normalized' => $normalizedPid,
                         'is_available' => $conflict === null,
                         'valid_format' => true,
-                        'conflict_scope' => $conflict ? ($conflict->deleted_at !== null ? 'trashed' : 'active') : null,
-                        'message' => $conflict ? 'This Product ID is already assigned to another product.' : null,
+                        'conflict_scope' => $conflict ? 'published' : null,
+                        'message' => $conflict ? 'This Product ID is already assigned to another published product.' : null,
                     ];
                 }
             }
@@ -4551,16 +4502,17 @@ class ProductController extends ApiController
         $user = $request->user() ?: auth('sanctum')->user();
         $isAdmin = (bool) ($user && $user->isAdmin());
 
-        $query = Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles']);
-        $product = is_numeric($slugOrId)
-            ? $query->where('id', (int) $slugOrId)->first()
-            : $query->where('slug', $slugOrId)->orWhere('sku', $slugOrId)->orWhere('product_id', $slugOrId)->first();
+        $query = Product::notExpired()->with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles']);
+        if (!$isAdmin) {
+            $query->where('status', 'published');
+        }
+        $product = $this->findProductByIdentifier($query, $slugOrId);
 
         if (!$product) {
             return $this->notFound('Product not found');
         }
 
-        if (!$isAdmin && $product->status !== 'published') {
+        if (!$isAdmin && ($product->status !== 'published' || $product->isScheduledDeletionDue())) {
             return $this->notFound('Product not found');
         }
 
@@ -4673,7 +4625,7 @@ class ProductController extends ApiController
 
         $query = Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles']);
         if (!$isAdmin) {
-            $query->where('status', 'published');
+            $query->notExpired()->where('status', 'published');
         }
         if (!empty($productIds)) {
             $products = $query->whereIn('id', $productIds)->get()->keyBy('id');
@@ -4899,6 +4851,9 @@ class ProductController extends ApiController
 
         $user = $request->user();
         $packagingValidator = app(ProductPackagingValidationService::class);
+        if (!$this->authorization->can($user, 'product.publish')) {
+            return $this->forbidden("Forbidden: product.publish permission is required to publish products.");
+        }
         $publishedIds = [];
         $failed = [];
 
@@ -4929,6 +4884,16 @@ class ProductController extends ApiController
             }
 
             $missing = [];
+            if ($product->isScheduledDeletionDue()) {
+                $failed[] = [
+                    'id' => (string) $product->id,
+                    'sku' => $product->sku,
+                    'name' => $product->name,
+                    'missing_fields' => ['scheduled_deletion_date'],
+                    'message' => 'The scheduled deletion date has passed. Clear or reschedule it before publishing.',
+                ];
+                continue;
+            }
             if (empty(trim((string) $product->name)) || strlen(trim((string) $product->name)) < 3) {
                 $missing[] = 'name';
             }
@@ -4987,10 +4952,40 @@ class ProductController extends ApiController
                 continue;
             }
 
-            if ($product->status !== 'published') {
-                DB::transaction(function () use ($product, $user) {
+            $changedToPublished = false;
+            try {
+                DB::transaction(function () use ($product, $user, $packagingValidator, &$changedToPublished) {
+                    $this->acquireProductIdTransactionLock($product->product_id, (int) $product->id);
+                    $lockedProduct = Product::whereKey($product->id)->lockForUpdate()->first();
+                    if (!$lockedProduct) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'not_found' => ['This product has moved to Trash. Reload the catalog before publishing it.'],
+                        ]);
+                    }
+                    if ($lockedProduct->product_id !== $product->product_id) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'product_id' => ['This Product ID changed while publishing. Reload before retrying.'],
+                        ]);
+                    }
+                    if ($lockedProduct->isScheduledDeletionDue()) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'scheduled_deletion_date' => ['The scheduled deletion date has passed. Clear or reschedule it before publishing.'],
+                        ]);
+                    }
+                    $lockedProduct->load(['shippingPackageProfiles', 'shippingCountryRates', 'pricingTiers', 'variants.inventories', 'directInventories', 'packageAllocations']);
+                    $packagingValidator->ensureCanPublish($lockedProduct);
+                    $product->setRawAttributes($lockedProduct->getAttributes(), true);
+                    if ($product->product_id && $this->findProductIdConflict($product->product_id, (int) $product->id)) {
+                        throw \Illuminate\Validation\ValidationException::withMessages([
+                            'product_id' => ['This Product ID is already assigned to another published product.'],
+                        ]);
+                    }
+                    if ($product->status === 'published') {
+                        return;
+                    }
                     $product->status = 'published';
                     $product->save();
+                    $changedToPublished = true;
                     $this->catalogOrderingService->handleProductPublished($product);
                     CatalogCacheService::invalidateProduct($product);
                     ActivityLogger::log('product.bulk_published', $product, [
@@ -4999,6 +4994,26 @@ class ProductController extends ApiController
                         'admin_id' => $user?->id,
                     ]);
                 });
+            } catch (\Illuminate\Validation\ValidationException $e) {
+                $failed[] = [
+                    'id' => (string) $product->id, 'sku' => $product->sku, 'name' => $product->name,
+                    'missing_fields' => array_keys($e->errors()), 'errors' => $e->errors(),
+                    'message' => collect($e->errors())->flatten()->first() ?? 'This product could not be published.',
+                ];
+                continue;
+            } catch (\Illuminate\Database\QueryException $e) {
+                if (!str_contains($e->getMessage(), 'products_published_product_id_ci_unique')) {
+                    throw $e;
+                }
+                $failed[] = [
+                    'id' => (string) $product->id, 'sku' => $product->sku, 'name' => $product->name,
+                    'missing_fields' => ['product_id'],
+                    'errors' => ['product_id' => ['This Product ID is already assigned to another published product.']],
+                    'message' => 'This Product ID is already assigned to another published product.',
+                ];
+                continue;
+            }
+            if ($changedToPublished) {
                 Product::scheduleOfferSheetRegeneration((int) $product->id);
             }
 

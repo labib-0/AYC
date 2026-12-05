@@ -55,7 +55,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
    - **Storefront Featured Ordering Invariant**: The storefront Featured Products section must strictly follow the admin catalog sequence (`sort_order ASC`), without pinned items artificially displacing earlier manual catalog entries.
 
 2. **Commercial Export Documents**:
-   - **Product Offer Sheets**: Canonical 2–3-page product specification PDFs pre-generated, compressed ($\le 2.0$ MB target, 5.0 MB hard limit), and cached on disk. Order downloads merge these pre-generated PDFs using `PdfMergerService`.
+   - **Product Offer Sheets**: Exactly one A4 page per product, containing only the first eight product images at most, with the remaining space for specifications and pricing. Verify the actual rendered page count; never add continuation pages or silently clip commercial data. Canonical PDFs are pre-generated, compressed ($\le 2.0$ MB target, 5.0 MB hard limit), and cached on disk. Order downloads merge these single-page PDFs using `PdfMergerService`.
    - **Proforma Invoices (PI)**: Dynamic order-specific documents generated on-the-fly containing banking coordinates and order pricing.
    - **SHA-256 Byte Parity**: The exact PDF artifact downloaded by the browser must be identical to the PDF attached to transactional order emails.
 
@@ -89,3 +89,4 @@ Before completing any task, agents must run the relevant test suites:
 2. **Preserve Historical Records**: Never delete historical QA reports (`archive/qa/`, `archive/legacy-docs/`) or deployment audit logs. They are permanent verification evidence.
 3. **Zero Secrets in Documentation**: Never commit or document real passwords, API secret keys, database credentials, or private SSH keys.
 4. **Authoritative Master Index**: Maintain cross-links in [`docs/README.md`](docs/README.md) and index all canonical documentation files from it (keeping `docs/` strictly flat with machine contracts in [`contracts/`](contracts/)).
+

@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Carbon\CarbonImmutable;
 
 class Product extends Model
 {
@@ -38,6 +39,9 @@ class Product extends Model
     ];
 
     public const DEFAULT_PACKAGE_ASSORTMENT_MESSAGE = 'Each package includes a mixed assortment of all available colours and sizes. All listed colours and sizes will be included in the package. Quantity may vary by colour and size due to original surplus stock availability.';
+
+    public const DELETION_TIMEZONE = 'Asia/Dhaka';
+    public const TRASH_RETENTION_DAYS = 60;
 
 
     protected $fillable = [
@@ -70,6 +74,7 @@ class Product extends Model
         'bulk_pricing_enabled',
         'full_stock_price',
         'status',
+        'scheduled_deletion_date',
         'sort_order',
         'is_hidden_from_storefront',
         'package_assortment_visible',
@@ -106,6 +111,8 @@ class Product extends Model
         'msrp_price' => 'decimal:2',
         'cost_price' => 'decimal:2',
         'purchase_price_updated_at' => 'datetime',
+        'scheduled_deletion_date' => 'date:Y-m-d',
+        'trash_expires_at' => 'immutable_datetime',
         'moq' => 'integer',
         'stock' => 'integer',
         'sort_order' => 'integer',
@@ -219,7 +226,7 @@ class Product extends Model
 
     public function scopeStorefrontVisible($query)
     {
-        return $query->where('status', 'published')
+        return $query->notExpired()->where('status', 'published')
                      ->where('is_hidden_from_storefront', false)
                      ->where(function ($pq) {
                          $pq->where('wholesale_price', '>', 0)
@@ -236,7 +243,36 @@ class Product extends Model
 
     public function isStorefrontVisible(): bool
     {
-        return $this->status === 'published' && !$this->is_hidden_from_storefront && $this->hasValidCustomerPrice();
+        return !$this->trashed() && !$this->isScheduledDeletionDue()
+            && $this->status === 'published' && !$this->is_hidden_from_storefront && $this->hasValidCustomerPrice();
+    }
+
+    public function scopeNotExpired($query)
+    {
+        return $query->where(function ($q) {
+            $q->whereNull('products.scheduled_deletion_date')
+                ->orWhere('products.scheduled_deletion_date', '>=', now(self::DELETION_TIMEZONE)->toDateString());
+        });
+    }
+
+    /** The selected local day is inclusive; expiry is the following midnight. */
+    public function getScheduledDeletionAtAttribute(): ?CarbonImmutable
+    {
+        $date = $this->scheduled_deletion_date;
+        return $date
+            ? CarbonImmutable::parse($date->toDateString(), self::DELETION_TIMEZONE)->addDay()->startOfDay()->utc()
+            : null;
+    }
+
+    public function isScheduledDeletionDue(): bool
+    {
+        return $this->scheduled_deletion_at?->lessThanOrEqualTo(now()) ?? false;
+    }
+
+    public function trashRetentionDeadline(): ?CarbonImmutable
+    {
+        return $this->trash_expires_at
+            ?? ($this->deleted_at ? CarbonImmutable::instance($this->deleted_at)->addDays(self::TRASH_RETENTION_DAYS) : null);
     }
 
     public function setProductIdAttribute(?string $value): void
@@ -295,8 +331,9 @@ class Product extends Model
         static::deleting(function (Product $product) {
             // When soft-deleting, release the slug and SKU so they can be immediately reused
             if (!$product->isForceDeleting()) {
+                $product->trash_expires_at = now()->addDays(self::TRASH_RETENTION_DAYS);
                 $uniqueSuffix = '-deleted-' . $product->id . '-' . time();
-                $updates = [];
+                $updates = ['trash_expires_at' => $product->trash_expires_at];
                 if (!str_contains($product->slug, '-deleted-')) {
                     $product->slug = substr($product->slug, 0, 200) . $uniqueSuffix;
                     $updates['slug'] = $product->slug;
@@ -321,6 +358,11 @@ class Product extends Model
                     }
                 }
             }
+        });
+
+        static::restoring(function (Product $product) {
+            $product->scheduled_deletion_date = null;
+            $product->trash_expires_at = null;
         });
     }
 

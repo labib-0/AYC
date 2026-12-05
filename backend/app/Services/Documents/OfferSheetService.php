@@ -9,8 +9,18 @@ use App\Models\Quotation;
 
 class OfferSheetService
 {
+    public const MAX_PRODUCT_IMAGES = 8;
     public const DEFAULT_VALIDITY_DAYS = 7;
     public const VALIDITY_TEXT = '7 Days from date of issuance';
+
+    /**
+     * Cap after canonical ordering and URL deduplication. Later images are never
+     * downloaded or embedded in an offer sheet, even when the gallery is larger.
+     */
+    public static function getProductGallery(?Product $product, ?string $fallbackPrimaryUrl = null): array
+    {
+        return array_slice(DocumentHelper::getProductGallery($product, $fallbackPrimaryUrl), 0, self::MAX_PRODUCT_IMAGES);
+    }
 
     /**
      * Build Offer Sheet document representation from an Order
@@ -36,7 +46,7 @@ class OfferSheetService
             }
         }
         if (!empty($missingProductIds)) {
-            $fetched = Product::with(['images', 'brand', 'shippingPackageProfiles', 'pricingTiers'])->whereIn('id', array_unique($missingProductIds))->get()->keyBy(fn($p) => (string) $p->id);
+            $fetched = Product::withTrashed()->with(['images', 'brand', 'shippingPackageProfiles', 'pricingTiers'])->whereIn('id', array_unique($missingProductIds))->get()->keyBy(fn($p) => (string) $p->id);
             foreach ($fetched as $k => $v) {
                 $products[$k] = $v;
             }
@@ -46,7 +56,7 @@ class OfferSheetService
             $product = ($item->product_id && isset($products[(string) $item->product_id]))
                 ? $products[(string) $item->product_id]
                 : ($item->relationLoaded('product') ? $item->product : null);
-            $gallery = DocumentHelper::getProductGallery($product, $item->product_image_url ?? null);
+            $gallery = self::getProductGallery($product, $item->product_image_url ?? null);
             
             foreach ($gallery as $g) {
                 if (!in_array($g, $allGalleryImages)) {
@@ -91,6 +101,8 @@ class OfferSheetService
                 'material' => $material,
                 'size_description' => $sizeDesc,
                 'colour_description' => $colourDesc,
+                'package_assortment_message' => $product?->package_assortment_message,
+                'specifications' => $product?->specifications ?? [],
                 'cbm_moq' => $cbmMoq,
                 'gross_weight_moq' => $gwMoq,
                 'pricing_tiers' => $tiers,
@@ -261,7 +273,7 @@ class OfferSheetService
             }
         }
         if (!empty($missingProductIds)) {
-            $fetched = Product::with(['images', 'brand', 'shippingPackageProfiles', 'pricingTiers'])->whereIn('id', array_unique($missingProductIds))->get()->keyBy(fn($p) => (string) $p->id);
+            $fetched = Product::withTrashed()->with(['images', 'brand', 'shippingPackageProfiles', 'pricingTiers'])->whereIn('id', array_unique($missingProductIds))->get()->keyBy(fn($p) => (string) $p->id);
             foreach ($fetched as $k => $v) {
                 $products[$k] = $v;
             }
@@ -271,7 +283,7 @@ class OfferSheetService
             $product = ($item->product_id && isset($products[(string) $item->product_id]))
                 ? $products[(string) $item->product_id]
                 : ($item->relationLoaded('product') ? $item->product : null);
-            $gallery = DocumentHelper::getProductGallery($product, $item->product_image_url);
+            $gallery = self::getProductGallery($product, $item->product_image_url);
 
             foreach ($gallery as $g) {
                 if (!in_array($g, $allGalleryImages)) {
@@ -316,6 +328,8 @@ class OfferSheetService
                 'material' => $material,
                 'size_description' => $sizeDesc,
                 'colour_description' => $colourDesc,
+                'package_assortment_message' => $product?->package_assortment_message,
+                'specifications' => $product?->specifications ?? [],
                 'cbm_moq' => $cbmMoq,
                 'gross_weight_moq' => $gwMoq,
                 'pricing_tiers' => $tiers,
@@ -385,7 +399,7 @@ class OfferSheetService
         $cleanSku = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($product->sku ?: "PROD-{$product->id}"));
         $docNumber = "OS-{$cleanSku}";
 
-        $gallery = DocumentHelper::getProductGallery($product);
+        $gallery = self::getProductGallery($product);
 
         $brandModel = $product->brand;
         $rawBrand = $brandModel?->name ?? (is_string($product->brand) ? $product->brand : 'AYAAN CLOTHING');
@@ -428,6 +442,8 @@ class OfferSheetService
                 'material' => $material,
                 'size_description' => $sizeDesc,
                 'colour_description' => $colourDesc,
+                'package_assortment_message' => $product?->package_assortment_message,
+                'specifications' => $product?->specifications ?? [],
                 'cbm_moq' => $cbmMoq,
                 'gross_weight_moq' => $gwMoq,
                 'pricing_tiers' => $tiers,
@@ -777,3 +793,4 @@ class OfferSheetService
         }, $tiers);
     }
 }
+

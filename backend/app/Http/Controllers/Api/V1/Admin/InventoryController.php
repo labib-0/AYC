@@ -188,6 +188,15 @@ class InventoryController extends ApiController
             return $this->success($adjustments, 'Inventory adjustment history retrieved');
         }
 
+        // Purged inventory keeps its original audit identity in the immutable snapshot.
+        if (is_numeric($id)) {
+            $archived = AdminInventoryAdjustment::with('adminUser')->whereNull('inventory_id')
+                ->where('product_snapshot->inventory_id', (int) $id)->orderByDesc('created_at')->get();
+            if ($archived->isNotEmpty()) {
+                return $this->success($archived, 'Archived inventory adjustment history retrieved');
+            }
+        }
+
         // Fallback: check if the id corresponds to a product
         $product = is_numeric($id)
             ? \App\Models\Product::find((int) $id)
@@ -207,10 +216,17 @@ class InventoryController extends ApiController
     public function productHistory(Request $request, string $productId): JsonResponse
     {
         $product = is_numeric($productId)
-            ? \App\Models\Product::find((int) $productId)
-            : \App\Models\Product::where('product_id', $productId)->orWhere('slug', $productId)->first();
+            ? \App\Models\Product::withTrashed()->find((int) $productId)
+            : \App\Models\Product::withTrashed()->where('product_id', $productId)->orWhere('slug', $productId)->first();
 
         if (!$product) {
+            if (is_numeric($productId)) {
+                $archived = AdminInventoryAdjustment::with('adminUser')
+                    ->where('product_snapshot->product_id', (int) $productId)->orderByDesc('created_at')->get();
+                if ($archived->isNotEmpty()) {
+                    return $this->success($archived, 'Archived product stock movement history retrieved');
+                }
+            }
             return $this->notFound('Product not found');
         }
 

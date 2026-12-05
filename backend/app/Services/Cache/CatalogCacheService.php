@@ -9,6 +9,12 @@ use Illuminate\Support\Facades\Cache;
 
 class CatalogCacheService
 {
+    /** Date-only deletion deadlines must invalidate warm caches even when cron is late. */
+    private static function deletionDay(): string
+    {
+        return now(Product::DELETION_TIMEZONE)->format('Y-m-d');
+    }
+
     public const TTL_CATEGORIES = 3600; // 1 hour
     public const TTL_BRANDS = 3600;     // 1 hour
     public const TTL_FEATURED = 1800;   // 30 mins
@@ -17,12 +23,12 @@ class CatalogCacheService
 
     public static function categoriesKey(): string
     {
-        return 'catalog:categories:tree';
+        return 'catalog:categories:tree:' . self::deletionDay();
     }
 
     public static function brandsKey(): string
     {
-        return 'catalog:brands:all';
+        return 'catalog:brands:all:' . self::deletionDay();
     }
 
     public static function featuredVersionKey(): string
@@ -47,25 +53,25 @@ class CatalogCacheService
     public static function featuredKey(): string
     {
         $v = self::getFeaturedVersion();
-        return "catalog:products:featured:v{$v}";
+        return "catalog:products:featured:v{$v}:" . self::deletionDay();
     }
 
     public static function featuredPageKey(int $offset, int $limit, string $tab = 'all', array $filters = []): string
     {
         $v = self::getFeaturedVersion();
         $filterHash = !empty($filters) ? md5(json_encode($filters)) : 'none';
-        return "catalog:products:featured:v{$v}:p_{$offset}_{$limit}:{$tab}:{$filterHash}";
+        return "catalog:products:featured:v{$v}:p_{$offset}_{$limit}:{$tab}:{$filterHash}:" . self::deletionDay();
     }
 
     public static function hotSalesKey(): string
     {
-        return 'catalog:products:hot_sales';
+        return 'catalog:products:hot_sales:' . self::deletionDay();
     }
 
     public static function productKey(string|int $slugOrId, bool $isCustomer = false): string
     {
         $tier = $isCustomer ? 'b2b' : 'retail';
-        return "catalog:product:{$slugOrId}:{$tier}";
+        return "catalog:product:{$slugOrId}:{$tier}:" . self::deletionDay();
     }
 
     /**

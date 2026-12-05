@@ -14,6 +14,8 @@ import ProductBadge from "@/components/common/ProductBadge";
 import { generateProductImageAlt } from "@/lib/seo";
 import { getDefaultEligibleMoqUnitPrice, getLowestValidCustomerUnitPrice } from "@/lib/product-pricing";
 import ProductImageFrame from "./ProductImageFrame";
+import { useProductDeletionExpiry } from "@/lib/use-product-deletion-expiry";
+import { isProductDeletionExpired } from "@/lib/product-lifecycle";
 
 interface ProductCardProps {
   product: Product;
@@ -24,18 +26,21 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   const { openProductModal } = useProductModal();
   const { isInWishlist, toggleWishlist } = useWishlist();
   const { user } = useAuth();
+  const deletionExpired = useProductDeletionExpiry(product);
 
   const isWishlisted = isInWishlist(product.id);
 
   const handleQuickAdd = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isProductDeletionExpired(product)) return;
     openProductModal(product);
   };
 
   const handleWishlistToggle = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    if (isProductDeletionExpired(product)) return;
     toggleWishlist(product);
   };
 
@@ -61,6 +66,8 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
   const hasValidPrice = displayUnitPrice !== null && displayUnitPrice > 0;
 
   const estimatedDelivery = product.estimatedDeliveryDate || (product as any).estimated_delivery_date;
+
+  if (deletionExpired) return null;
 
   return (
     <div 
@@ -226,3 +233,4 @@ export default function ProductCard({ product, priority = false }: ProductCardPr
     </div>
   );
 }
+

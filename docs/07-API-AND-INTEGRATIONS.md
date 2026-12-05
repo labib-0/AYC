@@ -200,6 +200,14 @@ All routes below live inside the `prefix('admin')->middleware(['auth:sanctum', '
 
 ---
 
+### Product Publication and Deletion Contract
+
+`POST /products` and `PUT /products/{identifier}` accept nullable `scheduled_deletion_date` (`YYYY-MM-DD`). The date is inclusive in `Asia/Dhaka`; setting, changing, or cancelling it requires `product.delete`. Omission on update preserves the value; `null` disables it. Newly changed dates must be today or later in Bangladesh. Public responses expose the derived UTC `scheduled_deletion_at` for client-side expiry; the date setting and `trash_expires_at` are administrative fields.
+
+Draft save/autosave may reuse any manual `product_id`. Publication and updates to a published product enforce trimmed, case-insensitive uniqueness against other non-deleted published products under an advisory lock and database unique index. `GET /products/check-uniqueness` reports `product_id.is_available` and `conflict_scope: "published" | null` as publication feedback. Numeric product record IDs, unique SKU, and unique slug remain separate identifiers. Publication conflicts return field-level `422` errors; bulk publication reports individual failures.
+
+Ordinary single/bulk/timed deletion enters 60-day Trash. `GET /products/trashed` lists retained records and their deadline. Restore clears the old schedule; a product returns as a draft when publication permission, readiness, or its published-only ID check fails. Restore errors include `409` for SKU/slug collisions and `410` for expired retention. No new HTTP routes are needed. PDF endpoints return one page per product, using only the first eight gallery images.
+
 ## 4. External Integrations Inventory
 
 | Integration | Protocol / SDK | Owner File(s) & Config Keys | Data Flow & Fallback / Risk Posture | Status |

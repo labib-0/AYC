@@ -217,7 +217,7 @@ class AdminPosSaleService
     {
         $limit = min(max(1, $limit), 60);
 
-        $q = Product::where('status', 'published')
+        $q = Product::notExpired()->where('status', 'published')
             ->with([
                 'brand',
                 'images',
@@ -682,7 +682,7 @@ class AdminPosSaleService
 
                 foreach ($calc['lines'] as $line) {
                     $product = Product::where('id', $line['product_id'])->lockForUpdate()->first();
-                    if (!$product || $product->status !== 'published') {
+                    if (!$product || $product->status !== 'published' || $product->isScheduledDeletionDue()) {
                         throw ValidationException::withMessages([
                             'items' => "Product '{$line['product_name']}' is no longer available for purchase."
                         ]);

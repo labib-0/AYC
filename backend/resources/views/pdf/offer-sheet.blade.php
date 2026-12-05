@@ -10,10 +10,20 @@
     $exporter = $doc['exporter'] ?? [];
     $companyName = strtoupper($exporter['company_name'] ?? ($exporter['name'] ?? 'AYAAN CLOTHING'));
 
+    // Layout budgets are tried in order by DocumentPdfService after actual rendering.
+    $density = min(3, max(0, (int) ($doc['offer_sheet_density'] ?? 0)));
+    $tableFont = [9, 9, 8.5, 8][$density];
+    $galleryHeight = [44, 34, 26, 20][$density];
+    $cellPadding = [3.5, 2.5, 2, 1.5][$density];
+    $titleFont = [15, 14, 13, 12][$density];
+    $itemText = \App\Services\Documents\DocumentHelper::normalizeUnicode(json_encode($items, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+    $unicodeFont = preg_match('/[^\x00-\x7F\x{00A0}-\x{00FF}\x{2010}-\x{2027}]/u', $itemText) === 1;
+    $fontFamily = $unicodeFont ? 'DejaVu Sans' : 'Helvetica';
+
     $isMissingVal = function($val) {
         if ($val === null || $val === false) return true;
         $s = trim((string)$val);
-        return empty($s) || in_array(strtolower($s), ['—', '-', '–', 'not configured', 'n/a', 'see description', 'in description', 'none']);
+        return $s === '' || in_array(strtolower($s), ['—', '-', '–', 'not configured', 'n/a', 'see description', 'in description', 'none']);
     };
 @endphp
 <!DOCTYPE html>
@@ -23,267 +33,40 @@
     <meta charset="UTF-8">
     <title>OFFER SHEET - {{ $docNumber }}</title>
     <style>
-        @page {
-            size: a4 portrait;
-            margin: 9.88mm 9.88mm 12mm 9.88mm; /* ~28pt margins matching reference */
-        }
-        * {
-            box-sizing: border-box;
-        }
-        body, div, p, table, th, td {
-            margin: 0;
-            padding: 0;
-        }
-        body {
-            font-family: 'Helvetica Neue', Helvetica, Arial, sans-serif;
-            font-size: 9pt;
-            color: #172237;
-            line-height: 1.25;
-            background: #ffffff;
-        }
-        table {
-            width: 100%;
-            border-collapse: collapse;
-        }
-        /* Top-Left Heading: Orange, 22pt, Bold, Prominent */
-        .os-header-title {
-            font-size: 22pt;
-            font-weight: bold;
-            color: #ea580c;
-            letter-spacing: 0.5px;
-            line-height: 1.1;
-            text-align: left;
-            margin-bottom: 4px;
-        }
-        /* Product Title: 17pt, Bold, Dark Navy */
-        .product-title {
-            font-size: 17pt;
-            font-weight: bold;
-            color: #172237;
-            line-height: 1.15;
-            margin-bottom: 4px;
-            text-transform: uppercase;
-        }
-        /* Brand & SKU Row */
-        .product-meta-row {
-            font-size: 9.5pt;
-            margin-bottom: 8px;
-            line-height: 1.2;
-        }
-        .product-brand {
-            font-size: 10pt;
-            font-weight: bold;
-            color: #ea580c;
-            margin-right: 12px;
-            text-transform: uppercase;
-        }
-        .product-sku {
-            font-size: 9pt;
-            font-weight: bold;
-            color: #172237;
-        }
-        /* Metadata Strip: Light grey rounded panel */
-        .meta-strip {
-            background: #f4f6f9;
-            border: 1px solid #e2e8f0;
-            border-radius: 4px;
-            padding: 6px 12px;
-            margin-bottom: 12px;
-        }
-        .meta-label {
-            font-size: 7pt;
-            font-weight: bold;
-            color: #64748b;
-            text-transform: uppercase;
-            letter-spacing: 0.4px;
-            margin-bottom: 2px;
-        }
-        .meta-val {
-            font-size: 9pt;
-            font-weight: bold;
-            color: #172237;
-        }
-        .meta-val-orange {
-            color: #ea580c;
-        }
-        /* Section Headings */
-        .section-heading {
-            font-size: 11pt;
-            font-weight: bold;
-            color: #172237;
-            margin-top: 10px;
-            margin-bottom: 7px;
-            text-transform: uppercase;
-            letter-spacing: 0.3px;
-        }
-
-        /* 4:5 Portrait Gallery Cards (Storefront Parity: Width:Height = 4:5) */
-        .gallery-table {
-            width: 100%;
-            border-collapse: separate;
-            border-spacing: 2.5mm 2.5mm;
-            table-layout: fixed;
-            margin-bottom: 8px;
-            page-break-inside: auto;
-        }
-        .gallery-table tr {
-            page-break-inside: avoid;
-        }
-        /* Modest vertical spacing increase for 3-row layout on Page 1 to balance vertical space */
-        .gallery-table-p1-3rows {
-            border-spacing: 2.5mm 4.5mm;
-            margin-bottom: 4px;
-        }
-        /* Continuation gallery table (up to 4 rows per continuation page) */
-        .gallery-table-continuation {
-            border-spacing: 2.5mm 3.0mm;
-            margin-bottom: 6px;
-        }
-        .gallery-cell {
-            width: 25%;
-            height: 55.5mm;
-            max-height: 55.5mm;
-            text-align: center;
-            vertical-align: middle;
-            background: #f4f6f9;
-            border: 1px solid #e2e8f0;
-            border-radius: 4px;
-            padding: 1mm;
-            overflow: hidden;
-        }
-        .gallery-cell-empty {
-            width: 25%;
-            height: 55.5mm;
-            border: none;
-            background: transparent;
-        }
-        .gallery-img {
-            max-width: 100%;
-            max-height: 53.5mm;
-            width: auto;
-            height: auto;
-            display: inline-block;
-            vertical-align: middle;
-        }
-        .continuation-bar {
-            background: #f4f6f9;
-            border: 1px solid #e2e8f0;
-            border-radius: 4px;
-            padding: 5px 10px;
-            margin-bottom: 8px;
-        }
-        /* Specifications Table */
-        .spec-section {
-            margin-bottom: 8px;
-            page-break-inside: avoid;
-        }
-        .spec-table {
-            width: 100%;
-            border: 1px solid #e2e8f0;
-            border-collapse: collapse;
-            table-layout: fixed;
-        }
-        .spec-table tr {
-            page-break-inside: avoid;
-            height: 21pt;
-        }
-        .spec-table tr:nth-child(odd) {
-            background-color: #f8fafc;
-        }
-        .spec-table tr:nth-child(even) {
-            background-color: #ffffff;
-        }
-        .spec-label {
-            width: 32%;
-            padding: 3.5px 10px;
-            font-size: 9pt;
-            font-weight: bold;
-            color: #172237;
-            border-bottom: 1px solid #e2e8f0;
-            vertical-align: middle;
-        }
-        .spec-val {
-            width: 68%;
-            padding: 3.5px 10px;
-            font-size: 9pt;
-            color: #172237;
-            border-bottom: 1px solid #e2e8f0;
-            vertical-align: middle;
-        }
-
-        /* Compact Specs for 3-row gallery */
-        .spec-compact tr {
-            height: 18pt;
-        }
-        .spec-compact .spec-label {
-            padding: 2.5px 8px;
-            font-size: 8.5pt;
-        }
-        .spec-compact .spec-val {
-            padding: 2.5px 8px;
-            font-size: 8.5pt;
-        }
-
-        /* Pricing Table */
-        .pricing-section {
-            margin-top: 6px;
-            margin-bottom: 6px;
-            page-break-inside: avoid;
-        }
-        .pricing-table {
-            width: 100%;
-            border-collapse: collapse;
-            table-layout: fixed;
-        }
-        .pricing-table thead {
-            display: table-header-group;
-        }
-        .pricing-table thead th {
-            background-color: #0f172a;
-            color: #ffffff;
-            font-size: 8.5pt;
-            font-weight: bold;
-            padding: 5px 8px;
-            text-align: left;
-            letter-spacing: 0.4px;
-            vertical-align: middle;
-            border: none;
-        }
-        .pricing-table th.text-right {
-            text-align: right;
-        }
-        .pricing-table tr {
-            page-break-inside: avoid;
-        }
-        .pricing-table td {
-            font-size: 9pt;
-            padding: 5px 8px;
-            border-bottom: 1px solid #e2e8f0;
-            vertical-align: middle;
-            color: #172237;
-        }
-        .pricing-table td.tier-name {
-            font-weight: bold;
-        }
-        .pricing-table td.text-right {
-            text-align: right;
-        }
-
-        /* Compact Pricing for 3-row gallery */
-        .pricing-compact thead th {
-            padding: 4px 6px;
-            font-size: 8pt;
-        }
-        .pricing-compact td {
-            padding: 4px 6px;
-            font-size: 8.5pt;
-        }
-        .text-right { text-align: right; }
-        .font-mono { font-family: 'Courier New', Courier, monospace; }
-        .font-bold { font-weight: bold; }
-        .page-break {
-            page-break-before: always;
-        }
+        @page { size: a4 portrait; margin: 10mm 10mm 13mm; }
+        * { box-sizing: border-box; }
+        body, div, p, table, th, td { margin: 0; padding: 0; }
+        body { font-family: '{{ $fontFamily }}', sans-serif; font-size: {{ $tableFont }}pt; color: #172237; line-height: 1.2; background: #fff; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+        td, th, .product-title, .product-meta-row, .meta-val { word-wrap: break-word; }
+        .os-header-title { font-size: 19pt; font-weight: bold; color: #ea580c; line-height: 1.1; margin-bottom: 3pt; }
+        .product-title { font-size: {{ $titleFont }}pt; font-weight: bold; line-height: 1.15; margin-bottom: 4pt; }
+        .product-meta-row { font-size: {{ $tableFont }}pt; margin-bottom: 6pt; }
+        .product-brand { font-weight: bold; color: #ea580c; margin-right: 10pt; }
+        .product-sku { font-weight: bold; }
+        .meta-strip { background: #f4f6f9; border: 1px solid #e2e8f0; padding: 5pt 7pt; margin-bottom: 5pt; }
+        .meta-label { font-size: 7pt; font-weight: bold; color: #64748b; margin-bottom: 2pt; }
+        .meta-val { font-size: 8pt; font-weight: bold; padding-right: 5pt; }
+        .meta-val-orange { color: #c2410c; }
+        .section-heading { font-size: 9pt; font-weight: bold; margin: 6pt 0 4pt; }
+        .gallery-table { border-collapse: separate; border-spacing: 2mm 1.5mm; margin: 0 0 3pt; }
+        .gallery-table tr, .spec-table tr, .pricing-table tr { page-break-inside: avoid; }
+        .gallery-cell { width: 25%; height: {{ $galleryHeight }}mm; text-align: center; vertical-align: middle; background: #f4f6f9; border: 1px solid #e2e8f0; padding: 1mm; }
+        .gallery-cell-empty { width: 25%; background: transparent; border: 0; }
+        .gallery-img { max-width: 41mm; max-height: {{ $galleryHeight - 2 }}mm; width: auto; height: auto; vertical-align: middle; }
+        .image-unavailable { font-size: 8pt; color: #64748b; }
+        .spec-table { border: 1px solid #e2e8f0; }
+        .spec-table tr:nth-child(odd) { background: #f8fafc; }
+        .spec-label, .spec-val { padding: {{ $cellPadding }}pt 6pt; font-size: {{ $tableFont }}pt; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        .spec-label { width: 27%; font-weight: bold; }
+        .spec-val { width: 73%; }
+        .pricing-table thead { display: table-header-group; }
+        .pricing-table th { background: #0f172a; color: #fff; font-size: 8pt; font-weight: bold; padding: {{ $cellPadding + 1 }}pt 5pt; text-align: left; vertical-align: middle; }
+        .pricing-table td { padding: {{ $cellPadding + 1 }}pt 5pt; font-size: {{ $tableFont }}pt; border-bottom: 1px solid #e2e8f0; vertical-align: top; }
+        .pricing-table td.tier-name { font-weight: bold; }
+        .pricing-table th.text-right, .pricing-table td.text-right { text-align: right; }
+        .price-basis { font-size: 8pt; color: #64748b; margin-top: 5pt; }
+        .page-break { page-break-before: always; }
     </style>
 </head>
 <body>
@@ -299,8 +82,8 @@
                 return trim($val);
             };
 
-            $rawImages = $item['product_images'] ?? ($item['product_image_url'] ? [$item['product_image_url']] : []);
-            $images = $rawImages;
+            $rawImages = $item['product_images'] ?? (!empty($item['product_image_url']) ? [$item['product_image_url']] : []);
+            $images = array_slice(array_values($rawImages), 0, \App\Services\Documents\OfferSheetService::MAX_PRODUCT_IMAGES);
             $brandName = $normalize($item['brand'] ?? '');
             $sku = $normalize($item['sku'] ?? 'AYN-SKU');
             $productName = $normalize($item['product_name'] ?? 'Garment Product');
@@ -396,6 +179,15 @@
                 $validSpecs['Package Assortment'] = $normalize($stripPrefix($packageAssortment, ['Package\s*Assortment', 'Assortment']));
             }
 
+            // Keep genuinely configured extra specifications; never invent missing values.
+            foreach ((is_array($item['specifications'] ?? null) ? $item['specifications'] : []) as $key => $spec) {
+                $label = is_array($spec) ? ($spec['label'] ?? $spec['name'] ?? $key) : $key;
+                $value = is_array($spec) ? ($spec['value'] ?? '') : $spec;
+                if (is_string($label) && is_scalar($value) && !$isMissingVal($value) && !array_key_exists($label, $validSpecs)) {
+                    $validSpecs[$normalize($label)] = $normalize((string) $value);
+                }
+            }
+
             $tiers = $item['pricing_tiers'] ?? [
                 [
                     'tierName' => 'Standard',
@@ -405,41 +197,7 @@
                 ]
             ];
 
-            // Multi-page gallery pagination policy:
-            // Page 1: Maximum 3 rows (up to 12 images)
-            // Continuation pages: Maximum 4 rows (up to 16 images per page)
-            $p1Images = array_slice($images, 0, 12);
-            $p1Chunks = array_chunk($p1Images, 4);
-            $p1RowCount = count($p1Chunks);
-
-            $remainingImages = array_slice($images, 12);
-            $continuationPages = [];
-            if (!empty($remainingImages)) {
-                // Chunk into continuation pages of up to 16 images (4 rows of 4 each)
-                $continuationPageImages = array_chunk($remainingImages, 16);
-                foreach ($continuationPageImages as $cPageImgs) {
-                    $continuationPages[] = array_chunk($cPageImgs, 4);
-                }
-            }
-
-            // Determine whether Specifications & Pricing need a page break:
-            // 1. If no continuation gallery pages exist:
-            //    - If Page 1 has 3 rows (9-12 images), Specs & Pricing MUST break to Page 2.
-            //    - If Page 1 has 1-2 rows (1-8 images), Specs & Pricing fit on Page 1.
-            // 2. If continuation gallery pages exist:
-            //    - If the last continuation page has >= 3 rows (3 or 4 rows), Specs & Pricing break to next page.
-            //    - If the last continuation page has <= 2 rows (1 or 2 rows), Specs & Pricing fit on that same page!
-            $specsNeedPageBreak = false;
-            if (empty($continuationPages)) {
-                if ($p1RowCount >= 3) {
-                    $specsNeedPageBreak = true;
-                }
-            } else {
-                $lastContPage = end($continuationPages);
-                if (count($lastContPage) >= 3) {
-                    $specsNeedPageBreak = true;
-                }
-            }
+            $galleryRows = array_chunk($images, 4);
         @endphp
 
         @if($itemIdx > 0)
@@ -489,11 +247,11 @@
             </table>
         </div>
 
-        {{-- 5. Product Gallery: Page 1 (Up to 3 Rows with Storefront 4:5 Portrait Ratio) --}}
-        @if(count($p1Images) > 0)
+        {{-- First eight gallery images only. Specifications and pricing share this same page. --}}
+        @if(count($images) > 0)
             <div class="section-heading">PRODUCT GALLERY</div>
-            <table class="gallery-table {{ $p1RowCount >= 3 ? 'gallery-table-p1-3rows' : '' }}">
-                @foreach($p1Chunks as $row)
+            <table class="gallery-table">
+                @foreach($galleryRows as $row)
                     <tr>
                         @foreach($row as $rawImgUrl)
                             @php
@@ -502,6 +260,8 @@
                             <td class="gallery-cell">
                                 @if($imgSrc)
                                     <img src="{{ $imgSrc }}" class="gallery-img" alt="Product" />
+                                @else
+                                    <span class="image-unavailable">Image unavailable</span>
                                 @endif
                             </td>
                         @endforeach
@@ -511,36 +271,6 @@
                     </tr>
                 @endforeach
             </table>
-        @endif
-
-        {{-- 5b. Subsequent Continuation Gallery Pages (Max 4 Rows per Page) --}}
-        @foreach($continuationPages as $contPageIdx => $contRows)
-            <div class="page-break"></div>
-            <div class="section-heading" style="margin-top: 4px;">PRODUCT GALLERY</div>
-            <table class="gallery-table gallery-table-continuation">
-                @foreach($contRows as $row)
-                    <tr>
-                        @foreach($row as $rawImgUrl)
-                            @php
-                                $imgSrc = \App\Services\Documents\DocumentHelper::resolvePdfImageSource($rawImgUrl);
-                            @endphp
-                            <td class="gallery-cell">
-                                @if($imgSrc)
-                                    <img src="{{ $imgSrc }}" class="gallery-img" alt="Product" />
-                                @endif
-                            </td>
-                        @endforeach
-                        @for($k = count($row); $k < 4; $k++)
-                            <td class="gallery-cell-empty"></td>
-                        @endfor
-                    </tr>
-                @endforeach
-            </table>
-        @endforeach
-
-        {{-- Explicit clean page break when required by printable dimensions --}}
-        @if($specsNeedPageBreak)
-            <div class="page-break"></div>
         @endif
 
         {{-- 6. Specifications: Two-Column Table with Alternating Light-Grey Rows --}}
@@ -613,6 +343,7 @@
                 </tbody>
             </table>
         </div>
+        <div class="price-basis">Prices in USD. FOB Dhaka (Port / Airport); freight quoted separately.</div>
 
     @endforeach
 
@@ -620,8 +351,8 @@
     <script type="text/php">
     if (isset($pdf)) {
         $pdf->page_script(function ($PAGE_NUM, $PAGE_COUNT, $pdf, $fontMetrics) {
-            $text = "{{ $docNumber }}  |  {{ $issueDate }}  |  Page {$PAGE_NUM} of {$PAGE_COUNT}";
-            $font = $fontMetrics->getFont("Helvetica Neue, Helvetica, Arial", "normal");
+            $text = "{{ $docNumber }}  |  {{ $issueDate }}  |  Page {{ $doc['offer_sheet_page'] ?? 1 }} of {{ $doc['offer_sheet_pages'] ?? 1 }}";
+            $font = $fontMetrics->getFont("Helvetica", "normal");
             $pdf->text(28.0, 822.0, $text, $font, 7.0, [0.392, 0.443, 0.522]);
         });
     }
@@ -629,3 +360,4 @@
 
 </body>
 </html>
+

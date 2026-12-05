@@ -146,6 +146,7 @@ class SearchController extends ApiController
                 'name' => $p->name,
                 'slug' => $p->slug,
                 'sku' => $p->sku,
+                'scheduled_deletion_at' => $p->scheduled_deletion_at?->toISOString(),
                 'brand' => $p->brand ? $p->brand->name : 'Ayaan',
                 'brandLogo' => $p->brand?->logo_url,
                 'price' => $effectivePrice,

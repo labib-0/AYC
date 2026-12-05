@@ -49,6 +49,14 @@ Because live GitHub `ENABLE_PRODUCTION_DEPLOYMENT=false` awaits operator approva
 
 ---
 
+### Product Lifecycle Release Requirements
+
+Migration `2026_12_06_000001_product_publication_and_deletion_lifecycle` is forward-only: it replaces both previous Product ID constraints with published-only uniqueness, adds the deletion date and Trash deadline, and preserves inventory adjustment history across product purge. Existing Trash receives a fresh 60-day grace period. Roll back application releases using the established release pointer; do not reverse this migration after duplicate draft IDs or retained audit snapshots exist.
+
+Ensure the active scheduler executes `/var/www/ayaan/current/backend/artisan schedule:run` each minute. The new schedules are `products:expire` every minute and `products:purge-trash` daily at 02:10 Asia/Dhaka. Public expiry is enforced independently of scheduler timing, but Trash movement and permanent cleanup require the current scheduler. Verify `schedule:list` after deployment. The offer-sheet layout fingerprint invalidates older multi-page cached documents automatically; document downloads and emails must retain byte parity.
+
+Both workflows run focused lifecycle and single-page PDF tests, preserve PDF fixtures as CI artifacts, and retain the full frontend, backend, schema, OpenAPI, and browser gates.
+
 ## 3. Single-Pointer Full-Stack Deployment Pipeline (`scripts/deploy-production.sh`) — `Implemented`
 
 ```mermaid

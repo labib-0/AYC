@@ -13,6 +13,8 @@ import ProductGallery from "@/components/product/ProductGallery";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import { Product } from "@/types";
+import { useProductDeletionExpiry } from "@/lib/use-product-deletion-expiry";
+import { isProductDeletionExpired } from "@/lib/product-lifecycle";
 import {
   calculateApplicableUnitPrice,
   getApplicableTierLabel,
@@ -61,6 +63,7 @@ export default function ProductQuickAddModal() {
   const { user } = useAuth();
   const { selectedProduct: rawProduct, closeProductModal } = useProductModal();
   const product = rawProduct as ExtendedProduct | null;
+  const deletionExpired = useProductDeletionExpiry(product);
   const { addToCart, updateQuantity, setIsCartOpen, items: cartItems } = useCart();
   const { addToRfq } = useRfq();
 
@@ -474,7 +477,7 @@ export default function ProductQuickAddModal() {
   }, [quantityInput, isPreorder, remainingStock, minPieces, step]);
 
   const handleAddToCartOrUpdate = useCallback(async () => {
-    if (!product || isSubmitting) return;
+    if (!product || isSubmitting || isProductDeletionExpired(product)) return;
 
     if (!isPreorder && (remainingStock <= 0 || quantity <= 0 || totalQuantity > remainingStock)) {
       return;
@@ -567,7 +570,7 @@ export default function ProductQuickAddModal() {
   ]);
 
   const handleAddToRfq = useCallback(() => {
-    if (!product) return;
+    if (!product || isProductDeletionExpired(product)) return;
     if (isSoldOut) {
       setStockError("This product is sold out and cannot be quoted.");
       return;
@@ -602,7 +605,7 @@ export default function ProductQuickAddModal() {
     }, 800);
   }, [product, isSoldOut, packageCount, totalQuantity, moq, addToRfq, closeProductModal, user, router]);
 
-  if (!product) return null;
+  if (!product || deletionExpired) return null;
 
   const isVisible = !!product;
 
@@ -995,3 +998,4 @@ function InfoItem({ label, value }: { label: string; value: string }) {
     </div>
   );
 }
+

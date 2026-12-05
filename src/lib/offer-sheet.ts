@@ -5,6 +5,12 @@ import { calculateCartonCbm } from "@/lib/services/shipping-package";
 import type { ShippingPackageProfile } from "@/types";
 
 export const OFFER_SHEET_FIXED_VALIDITY_TEXT = "7 Days from date of issuance";
+export const OFFER_SHEET_MAX_PRODUCT_IMAGES = 8;
+
+/** First eight unique images, preserving the canonical primary/gallery order. */
+export function selectOfferSheetImages(images: string[]): string[] {
+  return deduplicateMediaUrls(images).slice(0, OFFER_SHEET_MAX_PRODUCT_IMAGES);
+}
 
 export interface OfferSheetPricingTier {
   tierName: "Standard" | "Bulk" | "Full Stock" | "Volume Tier" | string;
@@ -52,6 +58,52 @@ export interface OfferSheetProductItem {
   unit: string;
   rawProduct?: any;
 }
+
+
+/** The same complete specification rows feed the preview and local PDF export. */
+export function getOfferSheetSpecificationRows(product: OfferSheetProductItem): OfferSheetSpecification[] {
+  const raw = product.rawProduct || {};
+  const rows: OfferSheetSpecification[] = [];
+  const add = (label: string, value: unknown) => {
+    if (value == null || /^(?:\s*|—|-|–|n\/a|not configured|see description|in description)$/i.test(String(value).trim())) return;
+    if (!rows.some((row) => row.label.toLowerCase() === label.toLowerCase())) {
+      rows.push({ label: normalizeOfferSheetUnicode(label), value: normalizeOfferSheetUnicode(String(value)).replace(/\s+/g, " ") });
+    }
+  };
+
+  add("Item", product.name);
+  add("Brand", product.brand);
+  const stockSources = [raw.full_stock_quantity, raw.availableStock, raw.available_stock, raw.stock, (product as any).availableStock, (product as any).full_stock_quantity];
+  let fullStockQty: number | null = null;
+  for (const value of stockSources) {
+    if (value != null && value !== "" && Number.isFinite(Number(value)) && Number(value) >= 0) {
+      fullStockQty = Number(value);
+      break;
+    }
+  }
+  if (fullStockQty === null) {
+    const fullTier = product.pricingTiers?.find((tier) => tier.tierName === "Full Stock");
+    const match = fullTier?.quantityBasis.match(/^([\d,]+)/);
+    if (match) fullStockQty = Number(match[1].replace(/,/g, ""));
+  }
+  if (fullStockQty !== null && fullStockQty >= 0) add("Quantity", fullStockQty.toLocaleString("en-US") + " pcs");
+  add("Colours", product.specificationTiles?.colour);
+  add("Available Sizes", product.specificationTiles?.size);
+  add("Fabric / Composition", product.specificationTiles?.material);
+  add("Design Type", product.specificationTiles?.designType);
+  add("Package Assortment", raw.packageAssortmentMessage ?? raw.package_assortment_message);
+  if (Array.isArray(raw.specifications)) {
+    raw.specifications.forEach((spec: any) => {
+      if (spec && (spec.label || spec.name) && typeof spec.value !== "object") add(spec.label || spec.name, spec.value);
+    });
+  } else if (raw.specifications && typeof raw.specifications === "object") {
+    Object.entries(raw.specifications).forEach(([label, value]) => {
+      if (typeof value !== "object") add(label, value);
+    });
+  }
+  return rows;
+}
+
 
 export interface OfferSheetData {
   id: string;
@@ -967,8 +1019,12 @@ export function buildOfferSheetData(source: any): OfferSheetData {
           description: item.product_description || item.description || "",
           designType: item.designType || item.design_type,
           material: item.material,
-          sizeDescription: item.sizeDescription || item.size,
-          colourDescription: item.colourDescription || item.color,
+          sizeDescription: item.sizeDescription || item.size_description || item.size,
+          colourDescription: item.colourDescription || item.colour_description || item.color,
+          brand: item.brand,
+          full_stock_quantity: item.full_stock_quantity,
+          specifications: item.specifications,
+          packageAssortmentMessage: item.packageAssortmentMessage || item.package_assortment_message,
           packageBreakdown: item.package_breakdown,
         });
       }
@@ -1006,24 +1062,29 @@ export function buildOfferSheetData(source: any): OfferSheetData {
 
     const name = normalizeOfferSheetUnicode(cleanOfferSheetProductTitle(raw.name || raw.title || raw.product_name || "Garment Product"));
     const sku = normalizeOfferSheetUnicode(raw.sku || "AYN-PROD").toUpperCase();
-    const brand = normalizeOfferSheetUnicode(raw.brand || raw.brandName || "AYAAN CLOTHING");
+    const brand = normalizeOfferSheetUnicode(raw.brand?.name || raw.brand || raw.brandName || "AYAAN CLOTHING");
 
     // Build deduplicated image list: primary first, followed by gallery images
     const rawImagesList: string[] = [];
-    const primaryImg = raw.imageDataUrl || raw.imageUrl || raw.image || raw.product_image_url;
+    const primaryImg = raw.imageDataUrl || raw.imageUrl || raw.image || raw.primary_image_url || raw.product_image_url;
     if (primaryImg && typeof primaryImg === "string" && primaryImg.trim()) {
       rawImagesList.push(primaryImg.trim());
     }
     const secondaryImages = raw.galleryDataUrls || raw.images || raw.product_images;
     if (Array.isArray(secondaryImages)) {
-      secondaryImages.forEach((img: any) => {
+      const orderedImages = [...secondaryImages].sort((a: any, b: any) => {
+        if (typeof a === "string" || typeof b === "string") return 0;
+        return Number(Boolean(b?.is_primary)) - Number(Boolean(a?.is_primary))
+          || Number(a?.sort_order ?? 0) - Number(b?.sort_order ?? 0);
+      });
+      orderedImages.forEach((img: any) => {
         const u = typeof img === "string" ? img : (img?.url || img?.dataUrl || img?.src || img?.image_url);
         if (u && typeof u === "string" && u.trim()) {
           rawImagesList.push(u.trim());
         }
       });
     }
-    const images = deduplicateMediaUrls(rawImagesList);
+    const images = selectOfferSheetImages(rawImagesList);
 
     const specifications = extractProductSpecifications(raw);
     const pricingTiers = extractProductPricingTiers(raw);
@@ -1067,3 +1128,4 @@ export function buildOfferSheetData(source: any): OfferSheetData {
     products: productItems,
   };
 }
+

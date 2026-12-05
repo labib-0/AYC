@@ -64,8 +64,8 @@ console.log("▶ 2. ProductBasicInfoSection manual Product ID controls");
   assert(basicInfoSrc.includes('maxLength={255}'), "Supports max 255 char Product IDs");
   assert(basicInfoSrc.includes('placeholder="e.g. AYC-1140/24A"'), "Manual format placeholder present");
   assert(
-    basicInfoSrc.includes("This ID is manually assigned and must not already exist"),
-    "Manual uniqueness helper text displayed"
+    basicInfoSrc.includes("Drafts may share an ID") && basicInfoSrc.includes("another published product"),
+    "Manual Product ID helper explains draft reuse and published-only uniqueness"
   );
   assert(
     !basicInfoSrc.includes("generateProductId"),
@@ -93,8 +93,8 @@ console.log("▶ 3. ProductShippingSection Net Weight & multi-profile validation
   );
 }
 
-// 4. ProductForm hydrates all profiles + net_weight, maps 422s, adds Review package profile jump button, and blocks duplicate/blank IDs
-console.log("▶ 4. ProductForm multi-profile hydration, live uniqueness & banner scroll wiring");
+// 4. ProductForm hydrates all profiles + net_weight, maps 422s, and focuses field errors
+console.log("▶ 4. ProductForm multi-profile hydration, publication validation & banner scroll wiring");
 {
   const formSrc = readSrc("components/admin/products/form/ProductForm.tsx");
   assert(
@@ -133,7 +133,7 @@ console.log("▶ 5. Bulk Delete Selected UI & Trash restoration visibility");
 
   const modalSrc = readSrc("components/admin/products/BulkDeleteProductsModal.tsx");
   assert(modalSrc.includes("Move selected products to Trash?"), "Exact modal heading present");
-  assert(modalSrc.includes("You can restore them later from Trash."), "Recoverable Trash copy present");
+  assert(modalSrc.includes("You can restore them for 60 days before permanent deletion."), "Trash copy states the restoration and retention deadline");
   assert(modalSrc.includes("Cancel") && modalSrc.includes("Move to Trash"), "Modal buttons present");
 
   const productsPageSrc = readSrc("app/efg27/products/page.tsx");
@@ -149,3 +149,4 @@ console.log("▶ 5. Bulk Delete Selected UI & Trash restoration visibility");
 }
 
 console.log("\n=== ALL UNIT CHECKS PASSED! ===");
+

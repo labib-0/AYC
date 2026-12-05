@@ -17,7 +17,7 @@ test("brand and combined filters reach the authoritative API with stable paginat
     const result = await getFeaturedProducts({ tab: "all", offset: 21, limit: 2, brands: ["Zara", "Nike"], audiences: ["MEN"], designTypes: ["ORIGINAL"], categories: ["T-Shirts"] });
     assert.deepEqual(captured, { url: "/products/featured", options: { params: {
       offset: 21, limit: 2, mode: "default", tab: "all", brand: "Zara,Nike", audience: "MEN", design_type: "ORIGINAL", category: "T-Shirts",
-    } } });
+    }, cache: "no-store" } });
     assert.deepEqual(result.products.map(p => String(p.id)), ["42", "7"]);
     assert.equal(result.total, 40);
     assert.equal(result.hasMore, true);

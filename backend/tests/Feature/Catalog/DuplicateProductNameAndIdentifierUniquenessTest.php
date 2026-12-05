@@ -113,9 +113,9 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     }
 
     /**
-     * Test 2: Duplicate Product ID is rejected with 422 validation error.
+     * Test 2: Duplicate draft Product IDs do not reserve publication identifiers.
      */
-    public function test_duplicate_product_id_is_rejected(): void
+    public function test_duplicate_draft_product_id_is_allowed(): void
     {
         $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'product_id' => 'AYC-PID-UNIQUE',
@@ -135,8 +135,8 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
             'status' => 'draft',
         ]);
 
-        $resp->assertStatus(422);
-        $resp->assertJsonValidationErrors(['product_id']);
+        $resp->assertStatus(201)->assertJsonPath('data.status', 'draft');
+        $this->assertSame(2, Product::where('product_id', 'AYC-PID-UNIQUE')->count());
     }
 
     /**

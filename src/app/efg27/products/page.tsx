@@ -1679,8 +1679,8 @@ function AdminProductsContent() {
       <TrashedProductsModal
         open={isTrashModalOpen}
         onClose={() => setIsTrashModalOpen(false)}
-        onProductRestored={(prodName) => {
-          addToast("success", `Product "${prodName}" restored successfully.`);
+        onProductRestored={(prodName, restoredStatus) => {
+          addToast("success", `Product "${prodName}" restored ${restoredStatus === "published" ? "as published" : "as a draft for review"}. Automatic deletion is off.`);
           loadProducts();
           loadGlobalMetrics();
         }}
@@ -1911,3 +1911,4 @@ export default function AdminProductsPage() {
     </AdminPageGate>
   );
 }
+

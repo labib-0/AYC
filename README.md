@@ -129,7 +129,7 @@ The live VPS operates under an immutable release model where releases are deploy
    - Dedicated three-dot action menu **Sort** modal for precise numeric repositioning with automatic sequential shifting.
    - Pinned product hierarchy invariant strictly enforced: pinned items remain prioritized, while storefront featured products respect the exact relative sequence established in the administrative catalog.
 2. **Authoritative Export Trade Documentation**:
-   - **Canonical Product Offer Sheets**: 2–3-page product specification documents pre-generated, compressed ($\le 2.0$ MB target, 5.0 MB hard limit), and cached on disk. Multi-product order downloads are merged on-the-fly via a pure PHP PDF merger.
+   - **Canonical Product Offer Sheets**: Exactly one A4 page per product, using only the first eight images and reserving the remaining space for specifications and pricing. Documents are pre-generated, compressed ($\le 2.0$ MB target, 5.0 MB hard limit), and cached on disk. Multi-product order downloads merge the cached single-page PDFs via a pure PHP PDF merger.
    - **Order-Specific Proforma Invoices (PI)**: Dynamic export billing documents generated with international banking remittance coordinates, itemized tariffs, and consignee records.
    - **100% SHA-256 Byte Parity**: Exact identical PDF artifacts served for browser downloads and dispatched as transactional email attachments.
 3. **Identity & Checkout Verification Architecture**:

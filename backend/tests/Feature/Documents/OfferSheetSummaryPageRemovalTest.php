@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Documents\CommercialInvoiceService;
 use App\Services\Documents\CommercialPdfArtifactService;
 use App\Services\Documents\OfferSheetService;
+use App\Services\Documents\PdfMergerService;
 use App\Services\Documents\ProductOfferSheetService;
 use App\Services\Documents\ProformaInvoiceService;
 use Database\Seeders\RbacPermissionCatalogSeeder;
@@ -288,6 +289,7 @@ class OfferSheetSummaryPageRemovalTest extends TestCase
 
         $canonicalProductPdf = $this->productOfferSheetService->getOrGenerate($product, true);
         $canonicalProductPages = $this->extractTextPerPage($canonicalProductPdf['content']);
+        $this->assertCount(1, $canonicalProductPages, 'Each product Offer Sheet must contain exactly one page.');
 
         // Customer download path
         $custRes = $this->actingAs($this->customer, 'sanctum')
@@ -345,8 +347,9 @@ class OfferSheetSummaryPageRemovalTest extends TestCase
         $pagesA = $this->extractTextPerPage($artA['content']);
         $pagesB = $this->extractTextPerPage($artB['content']);
 
-        // Multi-page gallery on Product B ensures continuation pages exist
-        $this->assertGreaterThanOrEqual(2, count($pagesB), 'Product B with 14 images should span multiple presentation/spec pages.');
+        // Galleries longer than eight are capped, never continued on another page.
+        $this->assertCount(1, $pagesA);
+        $this->assertCount(1, $pagesB, 'Product B with 14 images must still occupy exactly one page.');
 
         $mergedOrderPdf = $this->productOfferSheetService->getOrGenerateForOrder($order);
         $mergedPages = $this->extractTextPerPage($mergedOrderPdf['content']);
@@ -372,14 +375,104 @@ class OfferSheetSummaryPageRemovalTest extends TestCase
         $this->assertStringContainsString('OFFER SHEET', $mergedPages[$productBStartIndex]);
         $this->assertStringContainsStringIgnoringCase('Studio Relaxed Cargo Trouser', $mergedPages[$productBStartIndex]);
         $this->assertStringContainsString('SKU-BETA-02', $mergedPages[$productBStartIndex]);
-        // Product B continuation/spec pages are also preserved
-        $this->assertStringContainsString('PRODUCT GALLERY', $mergedPages[$productBStartIndex + 1]);
-        $this->assertStringContainsString('SPECIFICATIONS', implode("\n", array_slice($mergedPages, $productBStartIndex)));
+        // Gallery, specifications, and all prices share Product B's single page.
+        $this->assertStringContainsString('PRODUCT GALLERY', $mergedPages[$productBStartIndex]);
+        $this->assertStringContainsString('SPECIFICATIONS', $mergedPages[$productBStartIndex]);
+        $this->assertStringContainsString('PRICING', $mergedPages[$productBStartIndex]);
 
         // Second call hits the v2 merged cache cleanly without regenerating a summary cover
         $cachedCall = $this->productOfferSheetService->getOrGenerateForOrder($order);
         $this->assertTrue($cachedCall['is_hit']);
         $this->assertSame($mergedOrderPdf['hash'], $cachedCall['hash']);
+    }
+
+    public function test_mixed_active_and_trashed_products_remain_in_historical_offer_pack(): void
+    {
+        $active = $this->createProductWithGallery('Active Cotton Shirt', 'ACTIVE-SHEET', 2);
+        $trashed = $this->createProductWithGallery('Retained Linen Shirt', 'TRASHED-SHEET', 8);
+        $order = $this->createOrderWithProducts([$active, $trashed]);
+        $trashed->delete();
+
+        $artifact = $this->productOfferSheetService->getOrGenerateForOrder($order->fresh(['items.product', 'user']));
+        $pages = $this->extractTextPerPage($artifact['content']);
+        $this->assertCount(2, $pages);
+        $this->assertStringContainsString('ACTIVE-SHEET', $pages[0]);
+        $this->assertStringContainsString('TRASHED-SHEET', $pages[1]);
+    }
+
+    public function test_mixed_linked_and_purged_product_snapshots_are_not_omitted(): void
+    {
+        $active = $this->createProductWithGallery('Active Cotton Shirt', 'ACTIVE-SHEET', 2);
+        $purged = $this->createProductWithGallery('Historical Linen Shirt', 'HISTORICAL-SHEET', 2);
+        $order = $this->createOrderWithProducts([$active, $purged]);
+        $order->items()->where('product_id', $purged->id)->update(['product_id' => null]);
+        $order = $order->fresh(['items.product', 'user']);
+
+        $artifact = $this->productOfferSheetService->getOrGenerateForOrder($order);
+        $pages = $this->extractTextPerPage($artifact['content']);
+        $this->assertCount(2, $pages);
+        $this->assertStringContainsString('ACTIVE-SHEET', $pages[0]);
+        $this->assertStringContainsString('HISTORICAL-SHEET', $pages[1]);
+        $this->assertStringContainsString('500.00', $pages[1]);
+        $cached = $this->productOfferSheetService->getOrGenerateForOrder($order);
+        $this->assertTrue($cached['is_hit']);
+        $this->assertSame($artifact['hash'], $cached['hash']);
+    }
+
+    public function test_new_layout_invalidates_legacy_order_and_quotation_caches_but_preserves_invoice_caches(): void
+    {
+        $legacyService = new class extends CommercialPdfArtifactService {
+            protected function layoutVersionFor(string $normalizedDocType): string
+            {
+                return self::LAYOUT_VERSION;
+            }
+        };
+        $currentService = app(CommercialPdfArtifactService::class);
+        $product = $this->createProductWithGallery('Cache Retained Cotton Shirt', 'CACHE-RETAINED', 12);
+        $order = $this->createOrderWithProducts([$product]);
+        $orderPayload = $this->offerSheetService->generateForOrder($order);
+        $legacyOrder = $legacyService->getOrGenerateForOrder($order, 'OFFER_SHEET', $orderPayload, false);
+        $legacyOrderFingerprint = $legacyService->computeOrderFingerprint($order, 'OFFER_SHEET', false);
+        $twoPages = app(PdfMergerService::class)->merge([$legacyOrder['content'], $legacyOrder['content']]);
+        Storage::disk('local')->put("documents_cache/order_{$order->id}/OFFER_SHEET_{$legacyOrderFingerprint}.pdf", $twoPages);
+
+        $freshOrder = $currentService->getOrGenerateForOrder($order, 'OFFER_SHEET', $orderPayload, false);
+        $this->assertFalse($freshOrder['is_hit'], 'An old layout cache must not survive a layout version change.');
+        $orderPages = $this->extractTextPerPage($freshOrder['content']);
+        $this->assertCount(1, $orderPages);
+        $this->assertStringContainsString('CACHE-RETAINED', $orderPages[0]);
+        $this->assertStringContainsString('500.00', $orderPages[0]);
+        $this->assertSame($freshOrder['hash'], $currentService->getOrGenerateForOrder($order, 'OFFER_SHEET', $orderPayload, false)['hash']);
+        $this->assertSame(
+            $legacyService->computeOrderFingerprint($order, 'PROFORMA_INVOICE', false),
+            $currentService->computeOrderFingerprint($order, 'PROFORMA_INVOICE', false),
+            'An offer-only layout update must leave invoice cache keys unchanged.'
+        );
+
+        $quotation = Quotation::create([
+            'user_id' => $this->customer->id, 'quotation_number' => 'QT-CACHE-' . uniqid(),
+            'buyer_name' => $this->customer->name, 'buyer_email' => $this->customer->email,
+            'company_name' => 'Historical Buyer', 'status' => 'sent', 'currency' => 'USD',
+            'subtotal' => 500.00, 'grand_total' => 500.00, 'valid_until' => now()->addDays(7),
+        ]);
+        QuotationItem::create([
+            'quotation_id' => $quotation->id, 'product_id' => $product->id, 'product_name' => $product->name,
+            'sku' => $product->sku, 'quantity' => 50, 'unit_price' => 10.00, 'line_total' => 500.00,
+        ]);
+        $quotePayload = $this->offerSheetService->generateForQuotation($quotation->fresh(['items.product']));
+        $quotePayload['docType'] = $quotePayload['doc_type'] = 'OFFER_SHEET';
+        $legacyQuote = $legacyService->getOrGenerateForQuotation($quotation, 'OFFER_SHEET', $quotePayload, false);
+        $legacyQuoteFingerprint = $legacyService->computeQuotationFingerprint($quotation, 'OFFER_SHEET', false);
+        Storage::disk('local')->put("documents_cache/quotation_{$quotation->id}/OFFER_SHEET_{$legacyQuoteFingerprint}.pdf",
+            app(PdfMergerService::class)->merge([$legacyQuote['content'], $legacyQuote['content']]));
+
+        $freshQuote = $currentService->getOrGenerateForQuotation($quotation, 'OFFER_SHEET', $quotePayload, false);
+        $this->assertFalse($freshQuote['is_hit']);
+        $quotePages = $this->extractTextPerPage($freshQuote['content']);
+        $this->assertCount(1, $quotePages);
+        $this->assertStringContainsString('CACHE-RETAINED', $quotePages[0]);
+        $this->assertStringContainsString('500.00', $quotePages[0]);
+        $this->assertSame($freshQuote['hash'], $currentService->getOrGenerateForQuotation($quotation, 'OFFER_SHEET', $quotePayload, false)['hash']);
     }
 
     public function test_offer_sheet_blade_and_quotation_offer_sheet_never_render_summary_page(): void
@@ -479,3 +572,4 @@ class OfferSheetSummaryPageRemovalTest extends TestCase
         $this->assertStringContainsString('240.00', $ciCombined);
     }
 }
+

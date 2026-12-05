@@ -100,7 +100,7 @@ class OrderCalculationService
                 'shippingCountryRates',
             ])->find($productId);
 
-            if (!$product || $product->status !== 'published') {
+            if (!$product || $product->status !== 'published' || $product->isScheduledDeletionDue()) {
                 $name = $product ? $product->name : "ID {$productId}";
                 throw new InvalidArgumentException("Product '{$name}' is currently unavailable.");
             }

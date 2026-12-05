@@ -44,4 +44,17 @@ Schedule::command('queue:prune-failed --hours=168')
     ->name('prune-failed-queue-jobs')
     ->withoutOverlapping();
 
+Schedule::command('products:expire')
+    ->everyMinute()
+    ->name('expire-scheduled-products')
+    ->withoutOverlapping(10)
+    ->onOneServer();
+
+Schedule::command('products:purge-trash')
+    ->dailyAt('02:10')
+    ->timezone(\App\Models\Product::DELETION_TIMEZONE)
+    ->name('purge-expired-product-trash')
+    ->withoutOverlapping(60)
+    ->onOneServer();
+
 

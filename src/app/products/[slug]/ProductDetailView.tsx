@@ -39,6 +39,8 @@ import PackageAssortmentMatrix, {
   PackageAssortmentMatrixData,
 } from "@/components/product/PackageAssortmentMatrix";
 import "./pdp-reference.css";
+import { useProductDeletionExpiry } from "@/lib/use-product-deletion-expiry";
+import { isProductDeletionExpired } from "@/lib/product-lifecycle";
 
 interface ProductDetailViewProps {
   initialProduct?: B2BProductInput | null;
@@ -96,6 +98,7 @@ export default function ProductDetailView({
   );
   const [loading, setLoading] = useState<boolean>(!initialProduct);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const deletionExpired = useProductDeletionExpiry(product);
 
   const { items: cartItems, addToCart, updateQuantity, updateItemShipping, setIsCartOpen } = useCart();
   const { isInWishlist, toggleWishlist, isProcessing: isWishlistProcessing } = useWishlist();
@@ -633,7 +636,7 @@ export default function ProductDetailView({
 
   // Analytics ViewContent dispatch for published products
   useEffect(() => {
-    if (!b2bProduct || b2bProduct.status === "draft") return;
+    if (!b2bProduct || b2bProduct.status === "draft" || deletionExpired) return;
     trackMetaViewContent({
       id: b2bProduct.id,
       name: b2bProduct.name,
@@ -641,7 +644,7 @@ export default function ProductDetailView({
       currency: "USD",
       category: b2bProduct.categoryName || undefined,
     });
-  }, [b2bProduct, standardUnitPrice]);
+  }, [b2bProduct, standardUnitPrice, deletionExpired]);
 
   // Cart matching check
   const sizesList = useMemo(
@@ -696,10 +699,10 @@ export default function ProductDetailView({
 
   // Add to cart / Update cart action
   const isPriceMissing = activeUnitPrice <= 0;
-  const isCartActionDisabled = submittingCart || isOutOfStock || isPriceMissing;
+  const isCartActionDisabled = submittingCart || isOutOfStock || isPriceMissing || deletionExpired;
 
   const handleAddToCart = async () => {
-    if (!b2bProduct || isCartActionDisabled) return;
+    if (!b2bProduct || isCartActionDisabled || isProductDeletionExpired(b2bProduct)) return;
 
     const effectiveStock = isPreorder
       ? Number.MAX_SAFE_INTEGER
@@ -861,7 +864,7 @@ export default function ProductDetailView({
     );
   }
 
-  if (!b2bProduct || loadError) {
+  if (!b2bProduct || loadError || deletionExpired) {
     return (
       <div className="pdp-ref">
         <main className="wrap mx-auto max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
@@ -1448,3 +1451,4 @@ export default function ProductDetailView({
     </div>
   );
 }
+

@@ -10,6 +10,7 @@ import { productDraftService } from "@/lib/services/product-draft.service";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { homepageService } from "./homepage.service";
 import { getBrandLogoUrl } from "@/lib/brand-logos";
+import { getScheduledDeletionAt, getScheduledDeletionDate } from "@/lib/product-lifecycle";
 
 export interface ProductQueryParams {
   page?: number;
@@ -499,6 +500,10 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     available_moqs: availableMoqs,
     warehouseBreakdown,
     status: status,
+    scheduledDeletionDate: getScheduledDeletionDate(p) ?? null,
+    scheduled_deletion_date: getScheduledDeletionDate(p) ?? null,
+    scheduledDeletionAt: getScheduledDeletionAt(p) ?? null,
+    scheduled_deletion_at: getScheduledDeletionAt(p) ?? null,
     sizeDescription: p.sizeDescription || p.size_description || undefined,
     size_description: p.size_description || p.sizeDescription || undefined,
     colourDescription: p.colourDescription || p.colour_description || undefined,
@@ -839,6 +844,8 @@ export function toStorefrontProduct(p: any): Product {
     isHiddenFromStorefront: Boolean(p.isHiddenFromStorefront ?? p.is_hidden_from_storefront),
     is_hidden_from_storefront: Boolean(p.isHiddenFromStorefront ?? p.is_hidden_from_storefront),
     status: p.status || "draft",
+    scheduledDeletionAt: getScheduledDeletionAt(p) ?? null,
+    scheduled_deletion_at: getScheduledDeletionAt(p) ?? null,
     isDraft: (p.status || "draft") === "draft",
     createdAt: p.createdAt || p.created_at || undefined,
     created_at: p.created_at || p.createdAt || undefined,
@@ -978,6 +985,7 @@ export class ProductService {
         const res = await apiClient.get<any>("/products", {
           params: params as Record<string, string | number | boolean | undefined>,
           signal,
+          cache: "no-store",
         } as any);
         const items = Array.isArray(res) ? res : res?.data;
         if (Array.isArray(items)) {
@@ -1026,6 +1034,7 @@ export class ProductService {
         const res = await apiClient.get<any>("/products", {
           params: params as Record<string, string | number | boolean | undefined>,
           signal: _signal,
+          cache: "no-store",
         } as any);
 
         const rawData = res?.data;
@@ -1147,19 +1156,16 @@ export class ProductService {
   async getProductBySlugOrId(slugOrId: string): Promise<B2BProductInput | null> {
     if (!isFrontendOnly()) {
       try {
-        const res = await apiClient.get<any>(`/products/${slugOrId}`);
+        const res = await apiClient.get<any>(`/products/${slugOrId}`, { cache: "no-store" });
         const item = res?.data || res;
         if (item && item.id) {
           return normalizeToB2BProduct(item);
         }
-        // If not found in backend response, fallback to mockStore
-        return mockStore.getProductByIdOrSlug(slugOrId);
+        return null;
       } catch (err: any) {
         if (err?.status === 404 || err?.statusCode === 404) {
-          return mockStore.getProductByIdOrSlug(slugOrId);
+          return null;
         }
-        const fallback = mockStore.getProductByIdOrSlug(slugOrId);
-        if (fallback) return fallback;
         throw err;
       }
     }
@@ -1184,6 +1190,7 @@ export class ProductService {
         const res = await apiClient.get<any>("/search/suggestions", {
           params: { q },
           signal: options?.signal,
+          cache: "no-store",
         });
         const data = res?.data || res;
         return {
@@ -1313,6 +1320,15 @@ export class ProductService {
    */
   public static toBackendPayload(input: Partial<B2BProductInput>): Record<string, any> {
     const payload: Record<string, any> = { ...input };
+
+    const scheduledDeletionDate = getScheduledDeletionDate(input);
+    if (scheduledDeletionDate !== undefined) {
+      payload.scheduled_deletion_date = scheduledDeletionDate;
+    }
+    delete payload.scheduledDeletionDate;
+    // The API computes the cutoff; an admin's browser must not supply a timezone conversion.
+    delete payload.scheduledDeletionAt;
+    delete payload.scheduled_deletion_at;
 
     if ((input as any).productId !== undefined) {
       payload.product_id = String((input as any).productId).trim();
@@ -1543,7 +1559,7 @@ export class ProductService {
       normalized: string;
       is_available: boolean;
       valid_format?: boolean;
-      conflict_scope?: "active" | "trashed" | null;
+      conflict_scope?: "published" | null;
       message?: string | null;
     };
   }> {
@@ -1663,6 +1679,7 @@ export class ProductService {
       image_url: string;
       status: string;
       deleted_at: string;
+      trash_expires_at?: string | null;
       has_conflict: boolean;
       conflict_reason?: string | null;
     }>;
@@ -1696,7 +1713,7 @@ export class ProductService {
    */
   async getHotSaleProducts(): Promise<B2BProductInput[]> {
     try {
-      const res = await apiClient.get<any>(`/homepage/hot-sale-products?_t=${Date.now()}`);
+      const res = await apiClient.get<any>(`/homepage/hot-sale-products?_t=${Date.now()}`, { cache: "no-store" });
       const items = res?.data || res;
       if (Array.isArray(items)) {
         return items.map(normalizeToB2BProduct);
@@ -2296,3 +2313,4 @@ export const reorderProducts = (orders: Array<{ id: string | number; sort_order:
   productService.reorderProducts(orders);
 export const moveProductToPosition = (id: string | number, targetPosition: number) =>
   productService.moveProductToPosition(id, targetPosition);
+

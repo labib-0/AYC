@@ -350,7 +350,7 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
         }
     }
 
-    public function test_product_id_uniqueness_checked_after_normalization(): void
+    public function test_duplicate_draft_product_ids_preserve_trim_normalization(): void
     {
         // First product saved as AY/1001
         $this->actingAs($this->admin, 'sanctum')
@@ -358,14 +358,14 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
                 'product_id' => 'AY/1001',
             ]))->assertStatus(201);
 
-        // Duplicate using same Product ID with outer whitespace fails after trim normalization
+        // A duplicate draft ID is allowed and still receives trim normalization.
         $duplicateResponse = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
                 'product_id' => '  AY/1001  ',
             ]));
 
-        $duplicateResponse->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
+        $duplicateResponse->assertStatus(201)->assertJsonPath('data.product_id', 'AY/1001');
+        $this->assertSame(2, Product::where('product_id', 'AY/1001')->count());
     }
 
     public function test_editing_existing_product_id_does_not_falsely_conflict_with_itself(): void

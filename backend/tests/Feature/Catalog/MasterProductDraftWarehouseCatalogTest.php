@@ -145,9 +145,9 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     }
 
     /**
-     * TEST 5: Duplicate Product ID fails Save Draft
+     * TEST 5: Duplicate Product ID is allowed when saving drafts
      */
-    public function test_04_duplicate_product_id_fails_uniqueness(): void
+    public function test_04_duplicate_product_id_is_allowed_for_drafts(): void
     {
         // First draft
         $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
@@ -161,8 +161,8 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
             'status' => 'draft',
         ]);
 
-        $res->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
+        $res->assertStatus(201)->assertJsonPath('data.status', 'draft');
+        $this->assertSame(2, Product::where('product_id', 'AY-UNIQUE-01')->count());
     }
 
     /**

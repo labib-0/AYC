@@ -92,7 +92,7 @@ export default function BulkDeleteProductsModal({
             <p className="text-xs text-muted-foreground leading-relaxed">
               You are about to move{" "}
               <span className="font-bold text-foreground tabular-nums">{totalCount}</span>{" "}
-              selected product{totalCount === 1 ? "" : "s"} to Trash. These products will no longer appear in the active catalog. You can restore them later from Trash.
+              selected product{totalCount === 1 ? "" : "s"} to Trash. These products will no longer appear in the storefront or active catalog. You can restore them for 60 days before permanent deletion.
             </p>
           </div>
         </div>
@@ -171,3 +171,4 @@ export default function BulkDeleteProductsModal({
     </div>
   );
 }
+

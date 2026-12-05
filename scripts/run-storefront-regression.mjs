@@ -57,6 +57,7 @@ const STOREFRONT_UNIT_SUITES = [
   "storefront-wishlist-restoration.test.ts",
   "production-api-failure-and-error-states.test.ts",
   "commercial-offer-sheet-pricing-cleanup.test.ts",
+  "offer-sheet-single-page.test.ts",
   "storefront-discovery-and-filters-refinement.test.ts",
   "storefront-product-card-and-wishlist-refinement.test.ts",
   "canonical-customer-order-lifecycle.test.ts",

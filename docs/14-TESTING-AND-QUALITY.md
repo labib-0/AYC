@@ -14,6 +14,16 @@
 
 ---
 
+### Product Lifecycle and Single-Page Offer Sheet Checks
+
+The workflows run `tests/admin-product-publication-and-deletion-lifecycle.test.ts`, `tests/offer-sheet-single-page.test.ts`, `backend/tests/Feature/Catalog/ProductPublicationAndDeletionLifecycleTest.php`, and `OfferSheetSinglePageTest` alongside the full existing gates. The browser PDF suite is also in the default storefront regression runner.
+
+The backend PDF test writes fixtures under `backend/tests/artifacts/product-changes/`; both workflows upload them as `product-offer-sheet-fixtures` before the full PHPUnit suite. Inspect actual renders for zero, one, eight, and more-than-eight source images, dense specifications/pricing, and a two-product merge. Every single-product fixture must have exactly one page and merged fixtures exactly one page per product. Validate commercial content and first-eight ordering as well as page count. Use `pdftoppm` or an independent PDF renderer for visual inspection; text extraction alone cannot establish layout quality.
+
+Lifecycle coverage includes duplicate draft IDs, atomic publication conflict handling, Bangladesh midnight boundaries, schedule cancellation, permission checks, delayed scheduler visibility, restoration, 60-day retention, and inventory audit preservation. These commands define required checks, not a claim of completion; the release report records actual results.
+
+---
+
 ## 2. Remediated Verification Baseline (`2026-12-04/05`, `remediation/full-platform-hardening-20261204`) — `[CONFIRMED]`
 
 *(Replaces the historical `2026-11-25` pre-remediation baseline of `7` ESLint errors, `21` npm / `9` composer advisories, and `115` PHPUnit failures/errors; original pre-remediation snapshot is preserved in [`tests/artifacts/remediation/INITIAL_BASELINE_AUDIT.md`](../tests/artifacts/remediation/INITIAL_BASELINE_AUDIT.md).)*

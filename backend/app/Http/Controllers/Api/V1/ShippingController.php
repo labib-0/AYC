@@ -270,7 +270,7 @@ class ShippingController extends Controller
                     ->first();
             }
 
-            if (! $product) {
+            if (! $product || $product->isScheduledDeletionDue()) {
                 return response()->json([
                     'success' => false,
                     'message' => "Product ID/slug '{$productId}' not found.",
@@ -491,7 +491,7 @@ class ShippingController extends Controller
             ? Product::with(['shippingCountryRates'])->find((int) $rawProductId)
             : Product::with(['shippingCountryRates'])->where('slug', $rawProductId)->orWhere('sku', $rawProductId)->first();
 
-        if (! $product) {
+        if (! $product || $product->isScheduledDeletionDue()) {
             return response()->json([
                 'success' => false,
                 'error_code' => 'PRODUCT_NOT_FOUND',

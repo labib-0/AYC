@@ -9459,6 +9459,8 @@ paths:
     get:
       summary: index in ProductController
       operationId: get_products
+      description: >-
+        Public catalog results exclude products whose inclusive Bangladesh deletion date has ended, even before the scheduled Trash worker runs.
       tags:
         - Product
       responses:
@@ -9479,6 +9481,8 @@ paths:
     post:
       summary: store in ProductController
       operationId: post_products
+      description: >-
+        Create a draft with a reusable manual Product ID, or publish after readiness, permissions, and published-only ID uniqueness checks. An optional date schedules end-of-day deletion in Bangladesh time and requires product.delete.
       tags:
         - Product
       security:
@@ -9489,6 +9493,19 @@ paths:
           application/json:
             schema:
               type: object
+              properties:
+                product_id:
+                  type: string
+                  maxLength: 255
+                  description: Manual catalog code. Duplicates are allowed in drafts; publishing or saving a published product requires a case-insensitive trimmed ID unique among other non-deleted, non-expired published products.
+                status:
+                  type: string
+                  enum: [draft, published, archived]
+                scheduled_deletion_date:
+                  type: [string, 'null']
+                  format: date
+                  description: Inclusive final day in Asia/Dhaka. Newly set dates must be today or later in that timezone. Null disables deletion; changing the value requires product.delete. Omission preserves an existing value on update.
+                  example: '2026-12-10'
       responses:
         '200':
           description: Successful operation
@@ -9508,7 +9525,7 @@ paths:
         '401':
           description: Unauthenticated
         '403':
-          description: 'Forbidden: requires permission product.create'
+          description: 'Forbidden: requires product.create, product.publish for publication, and product.delete to set the deletion timer'
         '422':
           description: Validation error
           content:
@@ -9519,6 +9536,8 @@ paths:
     post:
       summary: bulkPublish in ProductController
       operationId: post_products_bulk_publish
+      description: >-
+        Publish eligible products using the same atomic published-only manual Product ID uniqueness rule as single-product publication. Draft IDs do not reserve a code; per-product publication failures are reported in the bulk result.
       tags:
         - Product
       security:
@@ -9557,6 +9576,8 @@ paths:
     post:
       summary: bulkOfferSheet in ProductController
       operationId: post_products_bulk_offer_sheet
+      description: >-
+        Canonical offer sheets contain exactly one A4 page per product, with at most the first eight gallery images and the specifications and pricing tables on that page. Multi-product documents merge those single-page products.
       tags:
         - Product
       requestBody:
@@ -9592,8 +9613,20 @@ paths:
     get:
       summary: checkUniqueness in ProductController
       operationId: get_products_check_uniqueness
+      description: >-
+        Product ID availability compares case-insensitive trimmed values against other non-deleted, non-expired published products only. Drafts may save an unavailable Product ID; publication is the authoritative check. SKU and slug retain their independent uniqueness rules.
       tags:
         - Product
+      parameters:
+        - name: product_id
+          in: query
+          schema:
+            type: string
+        - name: exclude_id
+          in: query
+          description: Numeric internal product record ID to exclude while editing.
+          schema:
+            type: integer
       responses:
         '200':
           description: Successful operation
@@ -9608,6 +9641,23 @@ paths:
                     type: string
                   data:
                     type: object
+                    properties:
+                      product_id:
+                        type: object
+                        properties:
+                          is_available:
+                            type: boolean
+                          conflict_scope:
+                            type: [string, 'null']
+                            enum: [published, null]
+                          message:
+                            type: [string, 'null']
+        '422':
+          description: Invalid uniqueness-query input, including a nonnumeric exclude_id
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
       security: []
   /products/featured:
     get:
@@ -9786,6 +9836,8 @@ paths:
     get:
       summary: trashed in ProductController
       operationId: get_products_trashed
+      description: >-
+        List products still within their 60-day Trash retention period, including trash_expires_at. Expired retention cannot be restored while waiting for the daily purge.
       tags:
         - Product
       security:
@@ -9807,11 +9859,13 @@ paths:
         '401':
           description: Unauthenticated
         '403':
-          description: 'Forbidden: requires permission product.view'
+          description: 'Forbidden: requires permission product.delete or product.restore'
   /products/{identifier}:
     get:
       summary: show in ProductController
       operationId: get_products_slugOrId
+      description: >-
+        Expired scheduled products are unavailable on the public product page. Administrative lifecycle operations use the numeric record ID, which remains distinct from the reusable manual Product ID.
       tags:
         - Product
       parameters:
@@ -9845,6 +9899,8 @@ paths:
     put:
       summary: update in ProductController
       operationId: put_products_id
+      description: >-
+        Draft saves allow duplicate manual Product IDs. Saving a published product rechecks published-only uniqueness atomically. scheduled_deletion_date is an inclusive Bangladesh date; null cancels it, omission preserves it, and any change requires product.delete.
       tags:
         - Product
       security:
@@ -9862,6 +9918,19 @@ paths:
           application/json:
             schema:
               type: object
+              properties:
+                product_id:
+                  type: string
+                  maxLength: 255
+                  description: Manual catalog code. Duplicates are allowed in drafts; publishing or saving a published product requires a case-insensitive trimmed ID unique among other non-deleted, non-expired published products.
+                status:
+                  type: string
+                  enum: [draft, published, archived]
+                scheduled_deletion_date:
+                  type: [string, 'null']
+                  format: date
+                  description: Inclusive final day in Asia/Dhaka. Newly set dates must be today or later in that timezone. Null disables deletion; changing the value requires product.delete. Omission preserves an existing value on update.
+                  example: '2026-12-10'
       responses:
         '200':
           description: Successful operation
@@ -9879,7 +9948,7 @@ paths:
         '401':
           description: Unauthenticated
         '403':
-          description: 'Forbidden: requires permission product.edit'
+          description: 'Forbidden: requires product.edit or product.save_draft, product.publish for publication, and product.delete to change the deletion timer'
         '404':
           description: Resource not found
           content:
@@ -9895,6 +9964,8 @@ paths:
     delete:
       summary: destroy in ProductController
       operationId: delete_products_id
+      description: >-
+        Ordinary deletion moves the product to Trash with a 60-day retention deadline. The existing authorized permanent-delete option remains separate from ordinary deletion.
       tags:
         - Product
       security:
@@ -10284,6 +10355,8 @@ paths:
     post:
       summary: restore in ProductController
       operationId: post_products_id_restore
+      description: >-
+        Restore only within retention and clear the deletion timer and Trash deadline. A formerly published product is restored as a draft unless the actor may publish, readiness passes, and its manual Product ID remains available among published products. SKU or slug collisions return 409; expired retention returns 410.
       tags:
         - Product
       security:
@@ -10326,6 +10399,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Restore would conflict with an existing SKU or slug
+        '410':
+          description: The 60-day Trash retention period has expired
         '422':
           description: Validation error
           content:
@@ -10699,6 +10776,8 @@ paths:
     get:
       summary: offerSheet in ProductController
       operationId: get_products_slugOrId_offer_sheet_pdf
+      description: >-
+        Canonical offer sheets contain exactly one A4 page per product, with at most the first eight gallery images and the specifications and pricing tables on that page. Multi-product documents merge those single-page products.
       tags:
         - Product
       parameters:
@@ -13064,6 +13143,8 @@ paths:
     post:
       summary: bulkDestroy in ProductController
       operationId: post_products_bulk_delete
+      description: >-
+        Move selected products to Trash and set a 60-day retention deadline for each ordinary deletion.
       tags:
         - Product
       security:
@@ -13904,6 +13985,23 @@ components:
         product_id:
           type: string
           example: AYC-M-JKT-001
+          description: Admin-assigned catalog code, unique case-insensitively only among non-deleted, non-expired published products; drafts may repeat it.
+        scheduled_deletion_date:
+          type: [string, 'null']
+          format: date
+          description: Admin-only inclusive final day in Asia/Dhaka; null disables the timer.
+          example: '2026-12-10'
+        scheduled_deletion_at:
+          type: [string, 'null']
+          format: date-time
+          readOnly: true
+          description: Derived UTC cutoff at midnight starting the day after scheduled_deletion_date in Asia/Dhaka. Included in public responses for client expiry handling.
+          example: '2026-12-10T18:00:00Z'
+        trash_expires_at:
+          type: [string, 'null']
+          format: date-time
+          readOnly: true
+          description: Admin-only retention deadline, normally 60 days after deletion. Restoration clears it.
         name:
           type: string
           example: Men's Heavyweight Puffer Jacket

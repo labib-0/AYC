@@ -71,12 +71,13 @@ describe("1. Document Field Matrix & Dynamic Settings Binding", () => {
     assert.ok(content.includes("BeneficiaryBankDetails"), "PI must render BeneficiaryBankDetails");
   });
 
-  it("OfferSheetDocument consumes dynamic defaults and signatories and strictly omits banking", () => {
+  it("OfferSheetDocument uses the canonical product summary and omits appendices and banking", () => {
     const filePath = path.resolve(process.cwd(), "src/components/admin/documents/OfferSheetDocument.tsx");
     const content = fs.readFileSync(filePath, "utf-8");
 
-    assert.ok(content.includes("doc.document_defaults?.signatory_title"), "Offer Sheet must consume dynamic signatory title");
-    assert.ok(content.includes("doc.document_defaults?.signatory_division"), "Offer Sheet must consume dynamic signatory division");
+    assert.ok(content.includes("offerData.seller.name"), "Offer Sheet must consume the configured exporter name");
+    assert.ok(content.includes("getOfferSheetSpecificationRows"), "Offer Sheet preview and PDF must share complete specification rows");
+    assert.ok(!content.includes("<DocumentSignatory"), "The one-page product sheet must not append a separate signatory section");
     assert.ok(!content.includes("<BeneficiaryBankDetails"), "Offer Sheet must strictly omit bank wire details");
   });
 

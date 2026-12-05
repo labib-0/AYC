@@ -171,7 +171,7 @@ class AdminAssignedProductIdTest extends TestCase
         $response->assertStatus(422);
         $errors = $response->json('errors.product_id');
         $this->assertNotEmpty($errors);
-        $this->assertStringContainsString('This Product ID is already assigned to another product.', $errors[0]);
+        $this->assertStringContainsString('This Product ID is already assigned to another published product.', $errors[0]);
     }
 
     /**
@@ -196,7 +196,7 @@ class AdminAssignedProductIdTest extends TestCase
         $response->assertStatus(422);
         $errors = $response->json('errors.product_id');
         $this->assertNotEmpty($errors);
-        $this->assertStringContainsString('This Product ID is already assigned to another product.', $errors[0]);
+        $this->assertStringContainsString('This Product ID is already assigned to another published product.', $errors[0]);
     }
 
     /**

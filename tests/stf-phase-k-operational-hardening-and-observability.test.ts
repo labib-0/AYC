@@ -6,6 +6,7 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import CommercialInvoiceDocument from "../src/components/admin/documents/CommercialInvoiceDocument";
 import ProformaInvoiceDocument from "../src/components/admin/documents/ProformaInvoiceDocument";
+import OfferSheetDocument from "../src/components/admin/documents/OfferSheetDocument";
 import type { CommercialDocument } from "../src/types/b2b";
 
 const numericStringDocument = {
@@ -33,13 +34,18 @@ describe("Phase K: Operational Hardening, Observability & Recovery Assurance", (
     assert.ok(!explicitExpiry.includes("7 calendar days from date of issuance"));
   });
 
-  it("OfferSheetDocument uses Number() guards in financial summary block", () => {
-    const file = path.resolve(process.cwd(), "src/components/admin/documents/OfferSheetDocument.tsx");
-    const content = fs.readFileSync(file, "utf-8");
-    assert.ok(
-      content.includes("Number(doc.goods_value ?? doc.subtotal ?? 0).toFixed(2)"),
-      "OfferSheetDocument must defensively handle offer value calculation"
-    );
+  it("OfferSheetDocument renders numeric product prices without an order-summary appendix", () => {
+    const html = renderToStaticMarkup(React.createElement(OfferSheetDocument, { doc: {
+      ...numericStringDocument, docType: "OFFER_SHEET",
+      items: [{ product_id: "phase-k-offer", sku: "PHASE-K-OFFER", product_name: "Offer Fixture",
+        pricing_tiers: [{ tierName: "Standard", quantityBasis: "100 pcs", unitPrice: "1.25", totalPrice: "125.00" }],
+      }],
+    } as unknown as CommercialDocument }));
+    assert.ok(html.includes("1.25"));
+    assert.ok(html.includes("125.00"));
+    assert.ok(!html.includes("NaN"));
+    assert.ok(!html.includes("Indicative Value"));
+    assert.ok(!html.includes("112.75"), "An order payable must not appear in a reusable product offer sheet");
   });
 
   it("QuotationDocument uses Number() guards in financial summary block", () => {

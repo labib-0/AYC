@@ -140,6 +140,12 @@ export interface B2BProductInput {
     available_quantity: number;
   }>;
   status: "published" | "draft" | "unpublished";
+  /** Inclusive calendar date in Asia/Dhaka; null disables automatic deletion. */
+  scheduledDeletionDate?: string | null;
+  scheduled_deletion_date?: string | null;
+  /** Read-only UTC cutoff, derived by the backend from the selected date. */
+  scheduledDeletionAt?: string | null;
+  scheduled_deletion_at?: string | null;
   sizeDescription?: string;
   size_description?: string;
   colourDescription?: string;
@@ -800,4 +806,5 @@ export interface OrderDocumentGroup {
   };
   documents: OrderDocumentItem[];
 }
+
 

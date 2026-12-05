@@ -16,7 +16,7 @@ class ProductOfferSheetService
     public const TARGET_SIZE_BYTES = 2097152; // 2.0 MB target
     public const MAX_SIZE_BYTES = 5242880;    // 5.0 MB hard limit
 
-    public const LAYOUT_VERSION = 'v18.0_standard_moq_exact_quantity_display';
+    public const LAYOUT_VERSION = 'v19.0_single_page_first_eight_images';
 
     public function __construct(
         protected OfferSheetService $offerSheetService,
@@ -35,11 +35,9 @@ class ProductOfferSheetService
         $brandLogoUrl = $product->brand?->logo_url ?? '';
         $brandLogoChecksum = $this->resolveLocalImageChecksum($brandLogoUrl);
 
-        $images = $product->relationLoaded('images') ? $product->images : $product->images()->get();
-        $galleryFingerprint = $images->map(function ($img) {
-            $checksum = $this->resolveLocalImageChecksum($img->image_url);
-            return "{$img->id}_{$img->image_url}_{$img->is_primary}_{$img->sort_order}_{$checksum}";
-        })->join(',');
+        $galleryFingerprint = collect(OfferSheetService::getProductGallery($product))
+            ->map(fn (string $url) => $url . '_' . $this->resolveLocalImageChecksum($url))
+            ->join(',');
 
         $primaryChecksum = $this->resolveLocalImageChecksum($product->primary_image_url);
 
@@ -59,7 +57,7 @@ class ProductOfferSheetService
         $fsQty = (int) (OfferSheetService::resolveFullStockQuantity($product) ?? 0);
 
         $customPricingTiers = $product->relationLoaded('pricingTiers') ? $product->pricingTiers : $product->pricingTiers()->get();
-        $pricingTiersFingerprint = $customPricingTiers ? $customPricingTiers->map(fn($t) => "{$t->id}_{$t->min_quantity}_{$t->max_quantity}_{$t->unit_price}")->join(',') : '';
+        $pricingTiersFingerprint = $customPricingTiers ? $customPricingTiers->map(fn($t) => "{$t->id}_{$t->min_quantity}_{$t->max_quantity}_{$t->unit_price}_{$t->tier_name}")->join(',') : '';
 
         $packagingProfiles = $product->relationLoaded('shippingPackageProfiles')
             ? $product->shippingPackageProfiles
@@ -185,7 +183,7 @@ class ProductOfferSheetService
             if ($sheetRecord && $sheetRecord->fingerprint === $fingerprint) {
                 if ($storageDisk->exists($canonicalPath)) {
                     $content = $storageDisk->get($canonicalPath);
-                    if ($this->isPdfValid($content)) {
+                    if ($this->isPdfValid($content) && preg_match_all('/\/Type\s*\/Page\b/', $content) === 1) {
                         if (!$sheetRecord->isReady()) {
                             $sheetRecord->update([
                                 'status' => ProductOfferSheet::STATUS_READY,
@@ -229,7 +227,7 @@ class ProductOfferSheetService
                 if ($sheetRecord && $sheetRecord->fingerprint === $fingerprint) {
                     if ($storageDisk->exists($canonicalPath)) {
                         $content = $storageDisk->get($canonicalPath);
-                        if ($this->isPdfValid($content)) {
+                        if ($this->isPdfValid($content) && preg_match_all('/\/Type\s*\/Page\b/', $content) === 1) {
                             if (!$sheetRecord->isReady()) {
                                 $sheetRecord->update([
                                     'status' => ProductOfferSheet::STATUS_READY,
@@ -279,10 +277,18 @@ class ProductOfferSheetService
                 $docPayload = $this->offerSheetService->generateForProduct($product);
 
                 $renderStartTime = microtime(true);
-                $content = $this->pdfService->render($docPayload)->output(['compress' => 1]);
+                try {
+                    $content = $this->pdfService->render($docPayload)->output(['compress' => 1]);
+                } catch (\Throwable $exception) {
+                    // Keep the last good file and never overwrite a newer scheduled version.
+                    ProductOfferSheet::where('product_id', $product->id)
+                        ->where('fingerprint', $fingerprint)
+                        ->update(['status' => ProductOfferSheet::STATUS_FAILED, 'error_message' => $exception->getMessage()]);
+                    throw $exception;
+                }
                 $renderMs = round((microtime(true) - $renderStartTime) * 1000, 2);
 
-                $latestCommitted = Product::with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])->find($product->id);
+                $latestCommitted = Product::withTrashed()->with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])->find($product->id);
                 $latestFingerprint = $latestCommitted ? $this->computeFingerprint($latestCommitted) : $fingerprint;
             } while ($latestFingerprint !== $fingerprint && $renderAttempt < $maxRenderAttempts);
 
@@ -295,6 +301,13 @@ class ProductOfferSheetService
             // Validate PDF integrity
             if (!$this->isPdfValid($content)) {
                 $errorMsg = "Generated PDF failed integrity check (missing %PDF- or %%EOF).";
+                $this->markFailed($product, $fingerprint, $filename, $errorMsg);
+                throw new RuntimeException($errorMsg);
+            }
+
+            $pageCount = preg_match_all('/\/Type\s*\/Page\b/', $content);
+            if ($pageCount !== 1) {
+                $errorMsg = "Offer Sheet must contain exactly one page per product; received {$pageCount} pages.";
                 $this->markFailed($product, $fingerprint, $filename, $errorMsg);
                 throw new RuntimeException($errorMsg);
             }
@@ -329,7 +342,6 @@ class ProductOfferSheetService
             $this->pruneOldArtifacts($relativeDir, "OFFER_SHEET_", $canonicalPath);
 
             $hash = hash('sha256', $content);
-            $pageCount = preg_match_all('/\/Type\s*\/Page\b/', $content, $pm) ? count($pm[0]) : 1;
 
             // Mark ready in DB with complete version metadata
             ProductOfferSheet::updateOrCreate(
@@ -511,7 +523,7 @@ class ProductOfferSheetService
     public function getOrGenerateForOrder(Order $order): array
     {
         $productIds = $order->items->pluck('product_id')->filter()->unique()->values();
-        $products = Product::with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])
+        $products = Product::withTrashed()->with(['images', 'brand', 'pricingTiers', 'shippingPackageProfiles'])
             ->whereIn('id', $productIds)
             ->get()
             ->keyBy('id');
@@ -532,9 +544,14 @@ class ProductOfferSheetService
         $docSuffix = substr((string) $order->order_number, -6);
         $documentNumber = "ORD-{$year}-{$docSuffix}";
 
-        // Edge-case fallback for legacy/custom order items without linked Product records
-        if (empty($orderedProducts)) {
+        // Preserve every historical item, including mixed orders whose other products
+        // have already been purged. The snapshot renderer is cached for byte parity.
+        $hasMissingProduct = $order->items->contains(fn ($item) => !$item->product_id || !isset($products[$item->product_id]));
+        if (empty($orderedProducts) || $hasMissingProduct) {
             $orderDoc = $this->offerSheetService->generateForOrder($order, 'ORDER_SHEET');
+            $orderDoc['items'] = collect($orderDoc['items'])->unique(fn ($item) => !empty($item['product_id'])
+                ? 'product:' . $item['product_id']
+                : 'snapshot:' . ($item['sku'] ?: $item['id']))->values()->all();
             $artifactService = app(CommercialPdfArtifactService::class);
             $fallbackArtifact = $artifactService->getOrGenerateForOrder($order, 'OFFER_SHEET', $orderDoc, false);
             $fallbackArtifact['filename'] = $targetFilename;
@@ -718,3 +735,4 @@ class ProductOfferSheetService
         }
     }
 }
+

@@ -17,6 +17,7 @@ import { INITIAL_MOCK_QUOTATIONS } from "./mock-quotations";
 import { INITIAL_MOCK_INVENTORY, INITIAL_MOCK_WAREHOUSES } from "./mock-inventory";
 import { INITIAL_MOCK_COUPONS } from "./mock-coupons";
 import BUSINESS_PROFILE, { BusinessProfile } from "@/config/business-profile";
+import { isProductDeletionExpired } from "@/lib/product-lifecycle";
 
 export interface SystemPreferences {
   currency: string;
@@ -161,28 +162,31 @@ class MockStore {
   saveProduct(productInput: Partial<B2BProductInput>): B2BProductInput {
     const products = this.getProducts();
     const existingIndex = products.findIndex((p) => String(p.id) === String(productInput.id));
+    const existing = existingIndex >= 0 ? products[existingIndex] : null;
 
-    // 1. Enforce Product ID uniqueness (trimmed, case-insensitive, preserving exact internal format)
-    const rawPid = productInput.productId ?? (productInput as any).product_id;
+    // 1. Only published products reserve a manual ID. Drafts may share any ID.
+    const rawPid = productInput.productId ?? productInput.product_id ?? existing?.productId ?? existing?.product_id;
     const targetPid = rawPid !== undefined && rawPid !== null ? String(rawPid).trim() : "";
-    if (targetPid) {
+    const targetStatus = productInput.status ?? existing?.status ?? "draft";
+    if (targetPid && targetStatus === "published") {
       const conflict = products.find(
         (p, idx) =>
           idx !== existingIndex &&
+          p.status === "published" &&
+          !isProductDeletionExpired(p) &&
           String(p.productId || (p as any).product_id || "").trim().toLowerCase() === targetPid.toLowerCase()
       );
       if (conflict) {
-        const err: any = new Error("This Product ID is already assigned to another product.");
+        const err: any = new Error("This Product ID is already assigned to another published product.");
         err.status = 422;
         err.errors = {
-          product_id: ["This Product ID is already assigned to another product."],
-          productId: ["This Product ID is already assigned to another product."],
+          product_id: ["This Product ID is already assigned to another published product."],
+          productId: ["This Product ID is already assigned to another published product."],
         };
         throw err;
       }
     }
 
-    const existing = existingIndex >= 0 ? products[existingIndex] : null;
     const oldName = existing?.name?.trim() || "";
     const incomingName = productInput.name?.trim() || "";
     const isRenamed = existing !== null && incomingName !== "" && incomingName !== oldName;
@@ -1565,7 +1569,7 @@ class MockStore {
       normalized: string;
       is_available: boolean;
       valid_format?: boolean;
-      conflict_scope?: "active" | "trashed" | null;
+      conflict_scope?: "published" | null;
       message?: string | null;
     };
   } {
@@ -1574,7 +1578,7 @@ class MockStore {
     if (params.excludeId !== undefined) {
       const idStr = String(params.excludeId);
       existingIndex = products.findIndex(
-        (p) => String(p.id) === idStr || String(p.productId) === idStr
+        (p) => String(p.id) === idStr
       );
     }
 
@@ -1601,6 +1605,8 @@ class MockStore {
           const conflict = products.find(
             (p, idx) =>
               idx !== existingIndex &&
+              p.status === "published" &&
+              !isProductDeletionExpired(p) &&
               String(p.productId || (p as any).product_id || "").trim().toLowerCase() === normalized.toLowerCase()
           );
           result.product_id = {
@@ -1608,8 +1614,8 @@ class MockStore {
             normalized,
             is_available: !conflict,
             valid_format: true,
-            conflict_scope: conflict ? "active" : null,
-            message: conflict ? "This Product ID is already assigned to another product." : null,
+            conflict_scope: conflict ? "published" : null,
+            message: conflict ? "This Product ID is already assigned to another published product." : null,
           };
         }
       }
@@ -1652,3 +1658,4 @@ export const mockStore = new MockStore();
 if (typeof window !== "undefined") {
   (window as any).__mockStore = mockStore;
 }
+

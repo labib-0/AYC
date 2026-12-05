@@ -16,6 +16,8 @@ import {
   CONSOLIDATED_OFFER_SHEET_COMMERCIAL_TERMS,
   lookupProductRecord,
   buildOfferSheetData,
+  selectOfferSheetImages,
+  getOfferSheetSpecificationRows,
   OfferSheetData,
 } from "@/lib/offer-sheet";
 
@@ -386,13 +388,8 @@ export interface OfferSheetProductInput {
 }
 
 /**
-/**
- * Generates an authoritative vector A4 PDF Offer Sheet matching the preview exactly.
- * Invariant: Product-based ONLY. Never contains buyer/customer info or freight charges.
- * Free of fabricated specifications (no GSM, no fake certifications).
- * Includes complete Pricing Schedule (Standard, Bulk, Full Stock).
- * Modestly larger product image gallery.
- * Consolidated COMMERCIAL TERMS (no ISO99).
+ * Render one readable A4 page per product. Official downloads continue to use
+ * the canonical backend artifact; this renderer also serves local draft previews.
  */
 export function generateOfferSheetPDFDoc(
   offerData: OfferSheetData,
@@ -403,518 +400,168 @@ export function generateOfferSheetPDFDoc(
     logoDataUrl?: string | null;
   }
 ): jsPDF {
-  const doc =
-    options?.existingDoc ||
-    new jsPDF({
-      orientation: "portrait",
-      unit: "mm",
-      format: "a4",
-      compress: true,
-    });
+  const makePdf = () => new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+  const doc = options?.existingDoc || makePdf();
+  const margin = 10;
+  const contentWidth = 190;
+  const safeBottom = 280;
+  const layouts = [
+    { font: 9, galleryHeight: 44, padding: 1.4, title: 15 },
+    { font: 9, galleryHeight: 34, padding: 1.0, title: 14 },
+    { font: 8.5, galleryHeight: 26, padding: 0.8, title: 13 },
+    { font: 8, galleryHeight: 20, padding: 0.6, title: 12 },
+  ];
 
-  if (options?.existingDoc && (options?.pageIndex === undefined || options?.pageIndex > 1)) {
-    doc.addPage();
-  }
+  if (!offerData.products.length) throw new Error("An Offer Sheet requires at least one product.");
 
-  const pageWidth = 210;
-  const pageHeight = 297;
-  const margin = 14;
-  const contentWidth = pageWidth - margin * 2; // 182mm
-  const pageBottomSafeY = 268; // Safe boundary leaving >20mm clearance before footer (289mm)
-  let y = margin;
+  const normalized = (value: unknown) => normalizeOfferSheetUnicode(String(value ?? "")).replace(/\s+/g, " ").trim();
 
-  const printContinuationHeader = (subtitle?: string) => {
-    doc.setFillColor(248, 250, 252);
-    doc.setDrawColor(226, 232, 240);
-    doc.roundedRect(margin, y, contentWidth, 7, 1.5, 1.5, "FD");
-    doc.setTextColor(15, 23, 42);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(7.5);
-    const titleText = subtitle
-      ? `OFFER SHEET • ${subtitle} • Ref: ${offerData.docNumber}`
-      : `OFFER SHEET • Ref: ${offerData.docNumber} (Continued)`;
-    doc.text(titleText, margin + 4, y + 4.8);
-    y += 11;
-  };
-
-  // 1. Compact Header: No Company Information (Orange OFFER SHEET heading on top right)
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(18);
-  doc.setTextColor(234, 88, 12); // Brand Orange #ea580c
-  const headerTitle = "OFFER SHEET";
-  doc.text(headerTitle, pageWidth - margin, y + 6, { align: "right" });
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(7.2);
-  doc.setTextColor(100, 116, 139); // slate-500
-  doc.text("DIRECT MANUFACTURER OFFER", pageWidth - margin, y + 10.5, { align: "right" });
-
-  y += 14;
-
-  // 2. Metadata Card (Reference, Date, Validity) - Product-based, strictly NO customer/buyer data
-  const offerHeaderResult = drawDocumentInformationHeader(doc, {
-    startY: y,
-    margin,
-    contentWidth,
-    columns: 3,
-    fillColor: [248, 250, 252],
-    borderColor: [226, 232, 240],
-    fields: [
-      { label: "Offer Reference", value: offerData.docNumber },
-      { label: "Date of Issue", value: offerData.date },
-      {
-        label: "Validity",
-        value: offerData.validUntil || "7 Days from date of issuance",
-        highlight: true,
-        valueColor: [194, 65, 12],
-      },
-    ],
-  });
-
-  y = offerHeaderResult.finalY + 5;
-
-  const effectiveLogoDataUrl = options?.logoDataUrl || OFFICIAL_AYC_SITE_LOGO_DATA_URL;
-
-  // 3. Render Each Product in Offer Sheet
-  for (let pIdx = 0; pIdx < offerData.products.length; pIdx++) {
-    const product = offerData.products[pIdx];
-    const unitLabel = product.unit
-      ? product.unit.toLowerCase() === "pcs"
-        ? "pc"
-        : product.unit.toLowerCase()
-      : "pc";
-
-    // If subsequent product and not enough vertical space, start on a fresh page
-    if (pIdx > 0 && y + 90 > pageBottomSafeY) {
-      doc.addPage();
-      y = margin;
-      printContinuationHeader();
-    }
-
-    // 3. Product Title, Brand Identifier, and SKU (Distinct hierarchy, target 17pt)
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(17);
-    doc.setTextColor(15, 23, 42);
-    const cleanProdName = normalizeOfferSheetUnicode(product.name);
-    const splitTitle = doc.splitTextToSize(cleanProdName, contentWidth);
-
-    // Ensure product title block fits comfortably before page bottom
-    if (y + splitTitle.length * 7 + 25 > pageBottomSafeY) {
-      doc.addPage();
-      y = margin;
-      printContinuationHeader();
-    }
-
-    doc.text(splitTitle, margin, y + 5);
-    y += splitTitle.length * 7 + 2;
-
-    // Brand and SKU in a clean separate metadata row (no overlapping arrows, explicit gap)
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(8.5);
-    doc.setTextColor(234, 88, 12); // Brand Orange
-    const brandStr = normalizeOfferSheetUnicode(product.brand || "AYAAN CLOTHING").toUpperCase();
-    doc.text(brandStr, margin, y);
-    const brandWidth = doc.getTextWidth(brandStr);
-
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(8.5);
-    doc.setTextColor(148, 163, 184); // slate-400
-    doc.text("  •  ", margin + brandWidth, y);
-    const sepWidth = doc.getTextWidth("  •  ");
-
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(100, 116, 139); // slate-500
-    doc.text("SKU: ", margin + brandWidth + sepWidth, y);
-    const skuLabelWidth = doc.getTextWidth("SKU: ");
-
-    doc.setFont("helvetica", "bold");
-    doc.setTextColor(15, 23, 42); // slate-900
-    doc.text(normalizeOfferSheetUnicode(product.sku), margin + brandWidth + sepWidth + skuLabelWidth, y);
-    y += 7.5;
-
-    // 4. Product Gallery — Four Images Per Row, plain background, contain-style scaling
-    const galleryImages = product.images || [];
-
-    if (galleryImages.length === 0) {
-      if (y + 20 > pageBottomSafeY) {
-        doc.addPage();
-        y = margin;
-        printContinuationHeader();
-      }
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text("PRODUCT GALLERY", margin, y);
-      y += 4;
-
-      doc.setFillColor(248, 250, 252);
-      doc.setDrawColor(226, 232, 240);
-      doc.roundedRect(margin, y, contentWidth, 12, 1.5, 1.5, "FD");
-      doc.setFont("helvetica", "normal");
-      doc.setFontSize(7.5);
-      doc.setTextColor(100, 116, 139);
-      doc.text("No product images available.", margin + 4, y + 7.5);
-      y += 16;
-    } else {
-      // Exactly 4 columns per row with Storefront 4:5 portrait card ratio (Width:Height = 4:5 => Height = Width * 1.25)
-      const cols = 4;
-      const gapX = 2.5;
-      const tileW = (contentWidth - (cols - 1) * gapX) / cols;
-      const tileH = tileW * 1.25;
-
-      // Page 1 images: maximum 3 rows (up to 12 images)
-      const p1Images = galleryImages.slice(0, 12);
-      const remainingImages = galleryImages.slice(12);
-
-      const p1Chunks: string[][] = [];
-      for (let i = 0; i < p1Images.length; i += cols) {
-        p1Chunks.push(p1Images.slice(i, i + cols));
-      }
-      const p1RowCount = p1Chunks.length;
-      // Modestly increase vertical gap for 3-row layout on Page 1 to balance vertical space
-      const gapY_P1 = p1RowCount >= 3 ? 4.5 : 2.5;
-
-      // Ensure gallery heading + first row fit together
-      if (y + 10 + tileH > pageBottomSafeY) {
-        doc.addPage();
-        y = margin;
-        printContinuationHeader();
-      }
-
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text("PRODUCT GALLERY", margin, y);
-      y += 4.5;
-
-      // Draw Page 1 gallery rows
-      for (let rIdx = 0; rIdx < p1Chunks.length; rIdx++) {
-        const row = p1Chunks[rIdx];
-        for (let colIdx = 0; colIdx < row.length; colIdx++) {
-          const imgData = row[colIdx];
-          const tileX = margin + colIdx * (tileW + gapX);
-          const tileY = y;
-
-          // Draw card background and subtle border matching approved styling
-          doc.setFillColor(244, 246, 249);
-          doc.setDrawColor(226, 232, 240);
-          doc.setLineWidth(0.3);
-          doc.roundedRect(tileX, tileY, tileW, tileH, 1.2, 1.2, "FD");
-
-          const padding = 1.0;
-          const innerW = tileW - padding * 2;
-          const innerH = tileH - padding * 2;
-          const innerX = tileX + padding;
-          const innerY = tileY + padding;
-
-          try {
-            const props = (doc as any).getImageProperties(imgData);
-            const imgRatio = (props?.width || 1) / (props?.height || 1);
-            let drawW = innerW;
-            let drawH = drawW / imgRatio;
-            if (drawH > innerH) {
-              drawH = innerH;
-              drawW = drawH * imgRatio;
-            }
-            const drawX = innerX + (innerW - drawW) / 2;
-            const drawY = innerY + (innerH - drawH) / 2;
-            doc.addImage(imgData, "JPEG", drawX, drawY, drawW, drawH, undefined, "FAST");
-          } catch {
-            try {
-              doc.addImage(imgData, "JPEG", innerX, innerY, innerW, innerH, undefined, "FAST");
-            } catch {
-              // safe fallback
-            }
-          }
-
-          const logoInset = 1.2;
-          const logoSize = 4.2;
-          const logoX = tileX + tileW - logoInset - logoSize;
-          const logoY = tileY + logoInset;
-
-          if (effectiveLogoDataUrl) {
-            try {
-              doc.addImage(effectiveLogoDataUrl, "PNG", logoX, logoY, logoSize, logoSize, "AYC_LOGO", "FAST");
-            } catch {
-              try {
-                doc.addImage(effectiveLogoDataUrl, logoX, logoY, logoSize, logoSize, "AYC_LOGO", "FAST");
-              } catch {}
-            }
-          }
-        }
-
-        y += tileH + gapY_P1;
-      }
-
-      // Draw Continuation Pages (Max 4 rows / 16 images per page)
-      let contPages: string[][][] = [];
-      if (remainingImages.length > 0) {
-        const contImagesByPage: string[][] = [];
-        for (let i = 0; i < remainingImages.length; i += 16) {
-          contImagesByPage.push(remainingImages.slice(i, i + 16));
-        }
-        contPages = contImagesByPage.map((pImgs) => {
-          const rows: string[][] = [];
-          for (let j = 0; j < pImgs.length; j += cols) {
-            rows.push(pImgs.slice(j, j + cols));
-          }
-          return rows;
-        });
-
-        const gapY_Cont = 3.0;
-        for (let cpIdx = 0; cpIdx < contPages.length; cpIdx++) {
-          doc.addPage();
-          y = margin;
-          printContinuationHeader();
-          doc.setFont("helvetica", "bold");
-          doc.setFontSize(9.5);
-          doc.setTextColor(15, 23, 42);
-          doc.text("PRODUCT GALLERY", margin, y);
-          y += 4.5;
-
-          const cRows = contPages[cpIdx];
-          for (let rIdx = 0; rIdx < cRows.length; rIdx++) {
-            const row = cRows[rIdx];
-            for (let colIdx = 0; colIdx < row.length; colIdx++) {
-              const imgData = row[colIdx];
-              const tileX = margin + colIdx * (tileW + gapX);
-              const tileY = y;
-
-              doc.setFillColor(244, 246, 249);
-              doc.setDrawColor(226, 232, 240);
-              doc.setLineWidth(0.3);
-              doc.roundedRect(tileX, tileY, tileW, tileH, 1.2, 1.2, "FD");
-
-              const padding = 1.0;
-              const innerW = tileW - padding * 2;
-              const innerH = tileH - padding * 2;
-              const innerX = tileX + padding;
-              const innerY = tileY + padding;
-
-              try {
-                const props = (doc as any).getImageProperties(imgData);
-                const imgRatio = (props?.width || 1) / (props?.height || 1);
-                let drawW = innerW;
-                let drawH = drawW / imgRatio;
-                if (drawH > innerH) {
-                  drawH = innerH;
-                  drawW = drawH * imgRatio;
-                }
-                const drawX = innerX + (innerW - drawW) / 2;
-                const drawY = innerY + (innerH - drawH) / 2;
-                doc.addImage(imgData, "JPEG", drawX, drawY, drawW, drawH, undefined, "FAST");
-              } catch {
-                try {
-                  doc.addImage(imgData, "JPEG", innerX, innerY, innerW, innerH, undefined, "FAST");
-                } catch {}
-              }
-
-              const logoInset = 1.2;
-              const logoSize = 4.2;
-              const logoX = tileX + tileW - logoInset - logoSize;
-              const logoY = tileY + logoInset;
-
-              if (effectiveLogoDataUrl) {
-                try {
-                  doc.addImage(effectiveLogoDataUrl, "PNG", logoX, logoY, logoSize, logoSize, "AYC_LOGO", "FAST");
-                } catch {
-                  try {
-                    doc.addImage(effectiveLogoDataUrl, logoX, logoY, logoSize, logoSize, "AYC_LOGO", "FAST");
-                  } catch {}
-                }
-              }
-            }
-            y += tileH + gapY_Cont;
-          }
-        }
-      }
-
-      // Determine page break before Specifications:
-      let specsNeedPageBreak = false;
-      if (contPages.length === 0) {
-        if (p1RowCount >= 3) {
-          specsNeedPageBreak = true;
-        }
-      } else {
-        const lastPageRows = contPages[contPages.length - 1];
-        if (lastPageRows.length >= 3) {
-          specsNeedPageBreak = true;
-        }
-      }
-
-      if (specsNeedPageBreak) {
-        doc.addPage();
-        y = margin;
-        printContinuationHeader();
-      } else {
-        y += 3;
-      }
-    }
-
-    // 5. Product Specifications (Natural Flow)
-    if (y + 35 > pageBottomSafeY) {
-      doc.addPage();
-      y = margin;
-      printContinuationHeader();
-    }
-
-    const isMissingVal = (v: any): boolean => {
-      if (v === undefined || v === null) return true;
-      const s = String(v).trim();
-      return (
-        !s ||
-        s === "—" ||
-        s === "-" ||
-        s === "–" ||
-        s.toLowerCase() === "n/a" ||
-        s.toLowerCase() === "in description" ||
-        s.toLowerCase() === "not configured" ||
-        s.toLowerCase() === "see description"
-      );
+  const renderProduct = (
+    target: jsPDF,
+    product: OfferSheetData["products"][number],
+    layout: typeof layouts[number],
+    pageNumber: number,
+    pageTotal: number,
+  ): number => {
+    let y = margin;
+    const heading = (label: string) => {
+      target.setFont("helvetica", "bold");
+      target.setFontSize(9);
+      target.setTextColor(23, 34, 55);
+      target.text(label, margin, y + 3);
+      y += 6;
+    };
+    const writeWrapped = (text: string, size: number, bold: boolean, gap = 2) => {
+      target.setFont("helvetica", bold ? "bold" : "normal");
+      target.setFontSize(size);
+      const lines = target.splitTextToSize(text, contentWidth);
+      target.text(lines, margin, y + size * 0.3528);
+      y += lines.length * size * 0.3528 * 1.15 + gap;
     };
 
-    let fullStockQty: number | null = null;
-    const fsTier = product.pricingTiers?.find((t: any) => t.tierName === "Full Stock");
-    if (fsTier && fsTier.quantityBasis) {
-      const match = fsTier.quantityBasis.match(/^([0-9,]+)/);
-      if (match) fullStockQty = Number(match[1].replace(/,/g, ""));
-    }
-    const rawProd = (product as any).rawProduct;
-    if ((!fullStockQty || fullStockQty <= 0) && (product as any).availableStock && Number((product as any).availableStock) > 0) {
-      fullStockQty = Number((product as any).availableStock);
-    }
-    if ((!fullStockQty || fullStockQty <= 0) && rawProd?.availableStock && Number(rawProd.availableStock) > 0) {
-      fullStockQty = Number(rawProd.availableStock);
-    }
-    if ((!fullStockQty || fullStockQty <= 0) && (product as any).full_stock_quantity && Number((product as any).full_stock_quantity) > 0) {
-      fullStockQty = Number((product as any).full_stock_quantity);
-    }
+    target.setTextColor(234, 88, 12);
+    writeWrapped("OFFER SHEET", 19, true, 2);
+    target.setTextColor(23, 34, 55);
+    writeWrapped(normalized(product.name), layout.title, true);
+    writeWrapped([normalized(product.brand), "SKU: " + normalized(product.sku)].filter(Boolean).join("  |  "), layout.font, true);
 
-    const specRows: string[][] = [];
-    if (!isMissingVal(product.brand)) specRows.push(["Brand", String(product.brand).trim()]);
-    if (fullStockQty !== null && fullStockQty >= 0) {
-      specRows.push(["Quantity", `${fullStockQty.toLocaleString()} pcs`]);
-    }
-    if (!isMissingVal(product.specificationTiles?.colour)) specRows.push(["Colours", String(product.specificationTiles?.colour).trim()]);
-    if (!isMissingVal(product.specificationTiles?.size)) specRows.push(["Available Sizes", String(product.specificationTiles?.size).trim()]);
-    if (!isMissingVal(product.specificationTiles?.material)) specRows.push(["Fabric / Composition", String(product.specificationTiles?.material).trim()]);
-    if (!isMissingVal(product.specificationTiles?.designType)) specRows.push(["Design Type", String(product.specificationTiles?.designType).trim()]);
+    target.setFillColor(244, 246, 249);
+    target.rect(margin, y, contentWidth, 15, "F");
+    const fields = [
+      ["OFFER REFERENCE", normalized(offerData.docNumber)],
+      ["DATE OF ISSUE", normalized(offerData.date)],
+      ["VALIDITY", normalized(offerData.validUntil || "7 Days from date of issuance")],
+    ];
+    let metadataHeight = 15;
+    fields.forEach(([label, value], index) => {
+      const x = margin + index * contentWidth / 3 + 3;
+      target.setFont("helvetica", "bold");
+      target.setFontSize(7);
+      target.setTextColor(100, 116, 139);
+      target.text(label, x, y + 4);
+      target.setFontSize(8);
+      target.setTextColor(23, 34, 55);
+      const lines = target.splitTextToSize(value, contentWidth / 3 - 6);
+      target.text(lines, x, y + 8);
+      metadataHeight = Math.max(metadataHeight, 9 + lines.length * 3.3);
+    });
+    y += metadataHeight + 2;
 
-    if (specRows.length > 0) {
-      doc.setFont("helvetica", "bold");
-      doc.setFontSize(9.5);
-      doc.setTextColor(15, 23, 42);
-      doc.text("PRODUCT SPECIFICATIONS", margin, y);
-      y += 4;
-
-      applyAutoTable(doc, {
-        startY: y,
-        margin: { left: margin, right: margin },
-        body: specRows,
-        theme: "plain",
-        styles: {
-          fontSize: 7.8,
-          cellPadding: { top: 2, bottom: 2, left: 3, right: 3 },
-          lineColor: [226, 232, 240],
-          lineWidth: 0.25,
-        },
-        columnStyles: {
-          0: {
-            cellWidth: 46,
-            fontStyle: "bold",
-            textColor: [71, 85, 105],
-            fillColor: [248, 250, 252],
-          },
-          1: {
-            cellWidth: contentWidth - 46,
-            fontStyle: "normal",
-            textColor: [15, 23, 42],
-            fillColor: [255, 255, 255],
-          },
-        },
-      });
-
-      y = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 5 : y + 26;
-    }
-
-    // 6. Pricing Schedule Table
-    if (y + 20 > pageBottomSafeY) {
-      doc.addPage();
-      y = margin;
-      printContinuationHeader();
-    }
-
-    const pricingRows: string[][] = (product.pricingTiers || []).map((t: any) => [
-      t.tierName,
-      t.quantityBasis,
-      `${fmtUSD(t.unitPrice)} / ${unitLabel}`,
-      t.totalPrice !== null ? `${fmtUSD(t.totalPrice)} USD` : "—",
-    ]);
-
-    applyAutoTable(doc, {
-      startY: y,
-      margin: { left: margin, right: margin },
-      head: [["Pricing Tier", "Minimum Quantity / Basis", "Unit Price (USD)", "Total at Min Order (USD)"]],
-      body:
-        pricingRows.length > 0
-          ? pricingRows
-          : [["Standard", `Per ${product.unit || "PCS"} (Minimum Order)`, "$0.00", "—"]],
-      theme: "striped",
-      showHead: "everyPage",
-      pageBreak: "auto",
-      headStyles: {
-        fillColor: [30, 41, 59],
-        textColor: [255, 255, 255],
-        fontStyle: "bold",
-        fontSize: 8.5,
-        cellPadding: 2.2,
-      },
-      bodyStyles: {
-        fontSize: 8.8,
-        cellPadding: 2.2,
-        textColor: [30, 41, 59],
-      },
-      columnStyles: {
-        0: { cellWidth: 36, fontStyle: "bold" },
-        1: { cellWidth: 56 },
-        2: { cellWidth: 45, fontStyle: "bold", textColor: [15, 23, 42], halign: "right" },
-        3: { cellWidth: 45, fontStyle: "bold", textColor: [194, 65, 12], halign: "right" },
-      },
-      didParseCell: (data: any) => {
-        if (data.column.index === 2 || data.column.index === 3) {
-          data.cell.styles.halign = "right";
+    const images = selectOfferSheetImages(product.images || []);
+    if (images.length) {
+      heading("PRODUCT GALLERY");
+      const gap = 2;
+      const tileWidth = (contentWidth - gap * 3) / 4;
+      images.forEach((image, index) => {
+        const x = margin + index % 4 * (tileWidth + gap);
+        const top = y + Math.floor(index / 4) * (layout.galleryHeight + gap);
+        target.setFillColor(244, 246, 249);
+        target.setDrawColor(226, 232, 240);
+        target.rect(x, top, tileWidth, layout.galleryHeight, "FD");
+        try {
+          const props = target.getImageProperties(image);
+          const ratio = props.width / props.height;
+          const height = Math.min(layout.galleryHeight - 2, (tileWidth - 2) / ratio);
+          const width = height * ratio;
+          target.addImage(image, props.fileType, x + (tileWidth - width) / 2, top + (layout.galleryHeight - height) / 2, width, height, undefined, "FAST");
+        } catch {
+          target.setFont("helvetica", "normal");
+          target.setFontSize(8);
+          target.setTextColor(100, 116, 139);
+          target.text("Image unavailable", x + tileWidth / 2, top + layout.galleryHeight / 2, { align: "center" });
         }
+      });
+      y += Math.ceil(images.length / 4) * (layout.galleryHeight + gap) + 1;
+    }
+
+    const specs = getOfferSheetSpecificationRows(product).map(({ label, value }) => [label, value]);
+
+    heading("PRODUCT SPECIFICATIONS");
+    applyAutoTable(target, {
+      startY: y,
+      margin: { top: margin, bottom: 17, left: margin, right: margin },
+      body: specs,
+      theme: "plain",
+      styles: { font: "helvetica", fontSize: layout.font, cellPadding: layout.padding, lineColor: [226, 232, 240], lineWidth: 0.15, overflow: "linebreak" },
+      columnStyles: {
+        0: { cellWidth: 51, fontStyle: "bold", textColor: [23, 34, 55], fillColor: [248, 250, 252] },
+        1: { cellWidth: 139, textColor: [23, 34, 55] },
       },
     });
+    y = (target as any).lastAutoTable.finalY + 2;
 
-    y = (doc as any).lastAutoTable?.finalY ? (doc as any).lastAutoTable.finalY + 6 : y + 26;
-  }
+    heading("PRICING");
+    const unit = product.unit?.toLowerCase() === "pcs" ? "pc" : product.unit?.toLowerCase() || "pc";
+    const pricingRows = (product.pricingTiers || []).map((tier) => [
+      normalized(tier.tierName), normalized(tier.quantityBasis), fmtUSD(tier.unitPrice) + " / " + unit,
+      tier.totalPrice !== null ? fmtUSD(tier.totalPrice) + " USD" : "—",
+    ]);
+    applyAutoTable(target, {
+      startY: y,
+      margin: { top: margin, bottom: 17, left: margin, right: margin },
+      head: [["Pricing Tier", "Minimum Quantity / Basis", "Unit Price (USD)", "Total at Min Order (USD)"]],
+      body: pricingRows.length ? pricingRows : [["On request", "Contact export team", "—", "—"]],
+      theme: "striped",
+      styles: { font: "helvetica", fontSize: layout.font, cellPadding: layout.padding + 0.3, overflow: "linebreak" },
+      headStyles: { fontSize: 8, fillColor: [15, 23, 42], textColor: [255, 255, 255] },
+      bodyStyles: { textColor: [23, 34, 55] },
+      columnStyles: {
+        0: { cellWidth: 40, fontStyle: "bold" },
+        1: { cellWidth: 66 },
+        2: { cellWidth: 38, halign: "right" },
+        3: { cellWidth: 46, halign: "right", fontStyle: "bold" },
+      },
+    });
+    y = (target as any).lastAutoTable.finalY + 5;
+    target.setFont("helvetica", "normal");
+    target.setFontSize(8);
+    target.setTextColor(100, 116, 139);
+    target.text("Prices in USD. FOB Dhaka (Port / Airport); freight quoted separately.", margin, y);
+    const contentEnd = y;
+    target.setFontSize(7);
+    target.text(normalized(offerData.docNumber) + "  |  " + normalized(offerData.date) + "  |  Page " + pageNumber + " of " + pageTotal, margin, 289);
+    return contentEnd;
+  };
 
-  // Dynamic Footer and Subtle Border Outline on all pages
-  const pageCount = (doc as any).internal.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
+  // Preflight every product independently before changing an existing combined PDF.
+  const chosenLayouts = offerData.products.map((product) => {
+    for (const layout of layouts) {
+      const trial = makePdf();
+      const end = renderProduct(trial, product, layout, 1, 1);
+      if (trial.getNumberOfPages() === 1 && end <= safeBottom) return layout;
+    }
+    throw new Error("Offer Sheet for " + product.sku + " cannot fit on one readable page. Shorten its specifications or pricing tier labels and regenerate.");
+  });
 
-    // Border stroke removed per commercial audit, retaining exact 7mm geometry
-    // Clean, unbranded footer
-    doc.setFont("helvetica", "normal");
-    doc.setFontSize(6.8);
-    doc.setTextColor(148, 163, 184);
-    const pgIndex =
-      options?.pageIndex !== undefined && options?.totalPages !== undefined
-        ? options.pageIndex + (i - 1)
-        : i;
-    const pgTotal =
-      options?.totalPages !== undefined ? options.totalPages : pageCount;
-    doc.text(
-      `Offer Sheet Reference: ${offerData.docNumber} • Generated on ${new Date().toISOString().slice(0, 10)} • Page ${pgIndex} of ${pgTotal}`,
-      margin,
-      297 - 8
-    );
-  }
-
+  const previousPages = options?.existingDoc ? doc.getNumberOfPages() : 0;
+  offerData.products.forEach((product, index) => {
+    if (index > 0 || previousPages > 0) doc.addPage();
+    const page = previousPages + index + 1;
+    renderProduct(doc, product, chosenLayouts[index], page, options?.totalPages || previousPages + offerData.products.length);
+  });
   return doc;
 }
+
 
 /**
  * Generates an official vector A4 PDF Offer Sheet for a single product.
@@ -955,19 +602,6 @@ export function generateProductOfferSheetDoc(
       signatory_division: exp?.signatory_division || signatoryDivision,
     },
   });
-
-  // If specific galleryDataUrls or imageDataUrl/imageUrl were provided on product, assign to product 0
-  if (offerData.products.length > 0) {
-    const rawList: string[] = [];
-    if (product.imageDataUrl) rawList.push(product.imageDataUrl);
-    if (product.imageUrl) rawList.push(product.imageUrl);
-    if (product.image) rawList.push(product.image);
-    if (product.galleryDataUrls) rawList.push(...product.galleryDataUrls);
-    if (product.images) rawList.push(...product.images);
-    if (rawList.length > 0) {
-      offerData.products[0].images = deduplicateMediaUrls(rawList);
-    }
-  }
 
   return generateOfferSheetPDFDoc(offerData, {
     existingDoc,
@@ -1142,10 +776,10 @@ export async function downloadProductOfferSheetPDF(
 
   let galleryDataUrls: string[] = [];
   if (product.galleryDataUrls && product.galleryDataUrls.length > 0) {
-    galleryDataUrls = deduplicateMediaUrls(product.galleryDataUrls);
+    galleryDataUrls = selectOfferSheetImages(product.galleryDataUrls);
   } else if (imageSources.length > 0) {
     const loaded = await Promise.all(
-      imageSources.map((s) => loadImageAsDataUrl(s))
+      selectOfferSheetImages(imageSources).map((s) => loadImageAsDataUrl(s))
     );
     galleryDataUrls = loaded.filter((u): u is string => Boolean(u));
   }
@@ -1202,7 +836,7 @@ export async function downloadCombinedProductOfferSheetsPDF(
   if (!order.items || order.items.length === 0) return;
 
   const orderKey = String(order.id || order.order_number || "order");
-  const fingerprint = `${orderKey}_${order.updated_at || order.created_at || ""}_${order.total_amount || ""}_${order.items.length}_${order.items.map((it) => `${it.sku || it.product_name}-${it.quantity}`).join("_")}`;
+  const fingerprint = `single-page-v19_${orderKey}_${order.updated_at || order.created_at || ""}_${order.total_amount || ""}_${order.items.length}_${order.items.map((it) => `${it.sku || it.product_name}-${it.quantity}`).join("_")}`;
 
   const cached = combinedOfferSheetsCache.get(orderKey);
   if (cached && cached.fingerprint === fingerprint) {
@@ -1325,7 +959,7 @@ export async function downloadCombinedProductOfferSheetsPDF(
     }
 
     const loadedUrls = await Promise.all(
-      imageSources.map((s) => loadImageAsDataUrl(s))
+      selectOfferSheetImages(imageSources).map((s) => loadImageAsDataUrl(s))
     );
     const galleryDataUrls = loadedUrls.filter((u): u is string => Boolean(u));
     const mainDataUrl = galleryDataUrls[0] || (imageSource ? await loadImageAsDataUrl(imageSource) : null);
@@ -2619,3 +2253,4 @@ export async function downloadCommercialDocumentPDF(
     res.doc.save(res.filename);
   }
 }
+

@@ -112,14 +112,15 @@ ALTER SEQUENCE public.addresses_id_seq OWNED BY public.addresses.id;
 
 CREATE TABLE public.admin_inventory_adjustments (
     id bigint NOT NULL,
-    inventory_id bigint NOT NULL,
+    inventory_id bigint,
     admin_user_id bigint NOT NULL,
     previous_quantity integer NOT NULL,
     adjustment_amount integer NOT NULL,
     resulting_quantity integer NOT NULL,
     reason character varying(255),
     created_at timestamp(0) without time zone,
-    updated_at timestamp(0) without time zone
+    updated_at timestamp(0) without time zone,
+    product_snapshot json
 );
 
 
@@ -1944,6 +1945,8 @@ CREATE TABLE public.products (
     shipping_door_to_door_default_usd numeric(18,8),
     shipping_fob_default_usd numeric(18,8),
     shipping_sea_cargo_default_usd numeric(18,8),
+    scheduled_deletion_date date,
+    trash_expires_at timestamp(0) with time zone,
     CONSTRAINT chk_products_positive_sea_cargo_default CHECK (((shipping_sea_cargo_default_usd IS NULL) OR (shipping_sea_cargo_default_usd > (0)::numeric)))
 );
 
@@ -3524,14 +3527,6 @@ ALTER TABLE ONLY public.products
 
 
 --
--- Name: products products_product_id_unique; Type: CONSTRAINT; Schema: public; Owner: -
---
-
-ALTER TABLE ONLY public.products
-    ADD CONSTRAINT products_product_id_unique UNIQUE (product_id);
-
-
---
 -- Name: products products_sku_unique; Type: CONSTRAINT; Schema: public; Owner: -
 --
 
@@ -4712,10 +4707,24 @@ CREATE INDEX product_variants_product_id_is_active_index ON public.product_varia
 
 
 --
--- Name: products_active_product_id_ci_unique; Type: INDEX; Schema: public; Owner: -
+-- Name: products_published_product_id_ci_unique; Type: INDEX; Schema: public; Owner: -
 --
 
-CREATE UNIQUE INDEX products_active_product_id_ci_unique ON public.products USING btree (lower(btrim((product_id)::text))) WHERE ((deleted_at IS NULL) AND (product_id IS NOT NULL) AND (btrim((product_id)::text) <> ''::text));
+CREATE UNIQUE INDEX products_published_product_id_ci_unique ON public.products USING btree (lower(btrim((product_id)::text))) WHERE ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (product_id IS NOT NULL) AND (btrim((product_id)::text) <> ''::text));
+
+
+--
+-- Name: products_scheduled_deletion_date_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX products_scheduled_deletion_date_idx ON public.products USING btree (scheduled_deletion_date, id) WHERE ((deleted_at IS NULL) AND (scheduled_deletion_date IS NOT NULL));
+
+
+--
+-- Name: products_trash_expires_at_idx; Type: INDEX; Schema: public; Owner: -
+--
+
+CREATE INDEX products_trash_expires_at_idx ON public.products USING btree (trash_expires_at, id) WHERE (deleted_at IS NOT NULL);
 
 
 --
@@ -5111,7 +5120,7 @@ ALTER TABLE ONLY public.admin_inventory_adjustments
 --
 
 ALTER TABLE ONLY public.admin_inventory_adjustments
-    ADD CONSTRAINT admin_inventory_adjustments_inventory_id_foreign FOREIGN KEY (inventory_id) REFERENCES public.inventories(id) ON DELETE CASCADE;
+    ADD CONSTRAINT admin_inventory_adjustments_inventory_id_foreign FOREIGN KEY (inventory_id) REFERENCES public.inventories(id) ON DELETE SET NULL;
 
 
 --

@@ -2,6 +2,7 @@ import { apiClient } from "@/services/api-client";
 import { DEFAULT_TOP_BANNER, TopBannerConfig } from "@/config/banner";
 import { mockStore } from "@/lib/mock-data/mock-store";
 import { GoogleTagsPayload, GoogleTagsResponse } from "@/types/settings";
+import { getDhakaCalendarDate, isProductDeletionExpired } from "@/lib/product-lifecycle";
 
 export interface HomepageBannerModel {
   id: number;
@@ -187,7 +188,8 @@ export interface PaginatedCategorySearchResults {
 
 export class HomepageService {
   private storefrontDataPromise: Promise<StorefrontHomepageData> | null = null;
-  private cachedStorefrontData: { data: StorefrontHomepageData; timestamp: number } | null = null;
+  private storefrontPromiseDate: string | null = null;
+  private cachedStorefrontData: { data: StorefrontHomepageData; timestamp: number; calendarDate: string } | null = null;
   private readonly CACHE_TTL_MS = 60000; // 60 seconds
 
   constructor() {
@@ -204,6 +206,7 @@ export class HomepageService {
   invalidateStorefrontCache(): void {
     this.cachedStorefrontData = null;
     this.storefrontDataPromise = null;
+    this.storefrontPromiseDate = null;
   }
 
   /**
@@ -213,23 +216,21 @@ export class HomepageService {
    */
   async getStorefrontHomepageData(forceRefresh = false): Promise<StorefrontHomepageData> {
     const now = Date.now();
-    if (!forceRefresh && this.cachedStorefrontData && (now - this.cachedStorefrontData.timestamp) < this.CACHE_TTL_MS) {
+    const calendarDate = getDhakaCalendarDate(new Date(now));
+    if (!forceRefresh && this.cachedStorefrontData && this.cachedStorefrontData.calendarDate === calendarDate && (now - this.cachedStorefrontData.timestamp) < this.CACHE_TTL_MS) {
       return this.cachedStorefrontData.data;
     }
 
-    if (!forceRefresh && this.storefrontDataPromise) {
+    if (!forceRefresh && this.storefrontDataPromise && this.storefrontPromiseDate === calendarDate) {
       return this.storefrontDataPromise;
     }
 
+    this.storefrontPromiseDate = calendarDate;
     this.storefrontDataPromise = (async () => {
       try {
-        const fetchOptions: any =
-          typeof window === "undefined"
-            ? forceRefresh
-              ? { cache: "no-store" }
-              : { next: { revalidate: 60 } }
-            : undefined;
-        const res = await apiClient.get<any>("/homepage", fetchOptions);
+        // The short memory cache is scoped to the Dhaka calendar day. HTTP/Next
+        // caches must not return a previous day's catalog after deletion cutoff.
+        const res = await apiClient.get<any>("/homepage", { cache: "no-store" });
         const data = res?.data || res;
         if (data && typeof data === "object") {
           const result: StorefrontHomepageData = {
@@ -237,17 +238,22 @@ export class HomepageService {
             ticker_items: Array.isArray(data.ticker_items) ? data.ticker_items : [],
             featured_brands: Array.isArray(data.featured_brands) ? data.featured_brands : [],
             hot_sale_categories: Array.isArray(data.hot_sale_categories) ? data.hot_sale_categories : [],
-            featured_products: Array.isArray(data.featured_products) ? data.featured_products : [],
+            featured_products: Array.isArray(data.featured_products)
+              ? data.featured_products.filter((entry: HomepageFeaturedProductModel) => !isProductDeletionExpired(entry.product))
+              : [],
             hot_sale_visible: data.hot_sale_visible !== undefined ? Boolean(data.hot_sale_visible) : true,
             google_search_console_verification: data.google_search_console_verification || null,
           };
-          this.cachedStorefrontData = { data: result, timestamp: Date.now() };
+          this.cachedStorefrontData = { data: result, timestamp: Date.now(), calendarDate };
           return result;
         }
       } catch (err) {
         console.warn("HomepageService.getStorefrontHomepageData failed:", err);
       } finally {
-        this.storefrontDataPromise = null;
+        if (this.storefrontPromiseDate === calendarDate) {
+          this.storefrontDataPromise = null;
+          this.storefrontPromiseDate = null;
+        }
       }
 
       return {
@@ -770,3 +776,4 @@ export class HomepageService {
 }
 
 export const homepageService = new HomepageService();
+

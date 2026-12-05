@@ -9,7 +9,7 @@
 1. **B2B Ready-Stock Wholesale E-Commerce:** Multi-tier quantity pricing (`Standard`, `Bulk`, `Full Stock`), package-assorted pack purchasing, single-pool stock tracking, manual `Serial No.` merchandising order (`sort_order` + `is_pinned`), and approved B2B Net-30/Net-60 payment terms `[CONFIRMED]`.
 2. **Custom Manufacturing RFQ & Quotation Pipeline:** Structured buyer inquiries with private design/tech-pack file attachments, threaded negotiations, and versioned commercial quotations `[CONFIRMED]`.
 3. **Showroom Point-of-Sale (POS):** Counter checkout supporting identifiable buyer lookup/registration, custom integer quantities (`>= MOQ` without modulo restrictions on piece SKUs), manual discounts, and instant single-pool stock deduction `[CONFIRMED]`.
-4. **Automated Export Documentation:** SHA-256 cached product Offer Sheets (2–3-page pre-compressed Dompdf packs merged in pure PHP), 7-day Proforma Invoices (PI) with Pubali Bank wire coordinates, Dual-Ledger Commercial Invoices (CI), and Sales Invoices with exact byte parity between downloads and transactional emails `[CONFIRMED]`.
+4. **Automated Export Documentation:** SHA-256 cached product Offer Sheets (one A4 page per product, first eight images at most, specifications and pricing on the same page, Dompdf packs merged in pure PHP), 7-day Proforma Invoices (PI) with Pubali Bank wire coordinates, Dual-Ledger Commercial Invoices (CI), and Sales Invoices with exact byte parity between downloads and transactional emails `[CONFIRMED]`.
 
 ---
 
@@ -59,7 +59,7 @@
 - **Package Assortment (`package_allocations`):** Pre-packed size/color breakdowns enforcing complete carton multiples on both storefront and POS `[CONFIRMED]`.
 - **Single-Pool Inventory:** Architecture holding unified available stock in `inventories` without multi-warehouse selection `[CONFIRMED]`.
 - **Serial No. & Pinned Hierarchy (`Rules A–D`):** Explicit `1..N` display rank backed by `sort_order`; `is_pinned = true` items always hold positions `1..P`, followed sequentially by unpinned SKUs `(P+1)..N` `[CONFIRMED]`.
-- **Offer Sheet:** Pre-generated 2–3-page product specification PDF cached on disk by content fingerprint (`ProductOfferSheetService`), merged in pure PHP for orders (`PdfMergerService`) `[CONFIRMED]`.
+- **Offer Sheet:** Pre-generated single-page product specification PDF with up to the first eight images, cached on disk by content fingerprint (`ProductOfferSheetService`), merged in pure PHP for orders (`PdfMergerService`) `[CONFIRMED]`.
 - **Proforma Invoice (PI):** Order quote PDF issued with a non-overridable **7-calendar-day** export validity window (`ProformaInvoiceService::DEFAULT_VALIDITY_DAYS = 7`) `[CONFIRMED]`.
 - **Commercial Invoice (CI) & Dual-Ledger Settlement:** Payment-gated export customs invoice whose `total` includes confirmed shipping fee (`amount_paid = actual_verified_paid + shipping_fee`) while buyer collectible balance excludes shipping `[CONFIRMED]`.
 - **Net Terms (`net_30`, `net_60`, `terms`):** Credit terms restricted to customers with `b2b_approval_status = 'approved'` `[CONFIRMED]`.

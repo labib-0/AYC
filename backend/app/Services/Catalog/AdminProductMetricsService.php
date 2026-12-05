@@ -34,10 +34,10 @@ class AdminProductMetricsService
      */
     public function getMetrics(): array
     {
-        $totalProducts = Product::count();
+        $totalProducts = Product::notExpired()->count();
         $publishedProducts = Product::storefrontVisible()->count();
-        $draftProducts = Product::where('status', 'draft')->count();
-        $archivedProducts = Product::where('status', 'archived')->count();
+        $draftProducts = Product::notExpired()->where('status', 'draft')->count();
+        $archivedProducts = Product::notExpired()->where('status', 'archived')->count();
 
         $lowStockQuery = "
             SELECT COUNT(*) as cnt FROM (
@@ -60,17 +60,18 @@ class AdminProductMetricsService
                        END as available_stock
                 FROM products
                 WHERE products.deleted_at IS NULL
+                  AND (products.scheduled_deletion_date IS NULL OR products.scheduled_deletion_date >= ?)
             ) sub
             WHERE sub.available_stock < sub.effective_moq
         ";
-        $row = DB::selectOne($lowStockQuery);
+        $row = DB::selectOne($lowStockQuery, [now(Product::DELETION_TIMEZONE)->toDateString()]);
         $lowStockProducts = (int) ($row->cnt ?? 0);
 
-        $pricePendingProducts = Product::whereNull('purchase_price_updated_at')->count();
+        $pricePendingProducts = Product::notExpired()->whereNull('purchase_price_updated_at')->count();
 
-        $shippingFeePendingProducts = Product::shippingFeePending()->count();
+        $shippingFeePendingProducts = Product::notExpired()->shippingFeePending()->count();
 
-        $featuredProducts = Product::where('is_featured', true)
+        $featuredProducts = Product::notExpired()->where('is_featured', true)
             ->where(function ($q) {
                 $q->whereNull('featured_until')->orWhere('featured_until', '>', now());
             })

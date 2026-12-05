@@ -14,6 +14,7 @@ import {
 import { B2BProductInput } from "@/types/b2b";
 import { Product } from "@/types";
 import { homepageService } from "@/services/homepage.service";
+import { isProductDeletionExpired } from "@/lib/product-lifecycle";
 
 export { normalizeToB2BProduct, toStorefrontProduct, generateProductSku, toggleProductStorefrontVisibility, reorderProducts, moveProductToPosition };
 export type { ProductQueryParams, SearchSuggestionsResult, PaginatedProductsResult };
@@ -61,6 +62,20 @@ export async function checkIdentifierUniqueness(params: {
   productId?: string;
 }) {
   return productService.checkIdentifierUniqueness(params);
+}
+
+/** Drafts may share manual IDs. Only publishing reserves a manual Product ID. */
+export async function checkProductIdentifiersForSave(
+  targetStatus: "draft" | "published",
+  params: Parameters<typeof checkIdentifierUniqueness>[0],
+): Promise<Awaited<ReturnType<typeof checkIdentifierUniqueness>>> {
+  const { productId, ...otherIdentifiers } = params;
+  const publishProductId = targetStatus === "published" ? productId?.trim() : undefined;
+  if (!publishProductId && !params.slug && !params.sku) return {};
+  return checkIdentifierUniqueness({
+    ...otherIdentifiers,
+    ...(publishProductId ? { productId: publishProductId } : {}),
+  });
 }
 
 export async function updateProduct(id: string, updates: Partial<B2BProductInput>): Promise<B2BProductInput | null> {
@@ -159,7 +174,7 @@ export async function getFeaturedProducts(
     if (options.audiences && options.audiences.length > 0) params.audience = options.audiences.join(",");
     if (options.categories && options.categories.length > 0) params.category = options.categories.join(",");
 
-    const res = await apiClient.get<any>("/products/featured", { params });
+    const res = await apiClient.get<any>("/products/featured", { params, cache: "no-store" });
     const payload = res?.data !== undefined && res?.success !== undefined ? res : res?.data || res;
     const items = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload) ? payload : [];
     const meta = payload?.meta || {};
@@ -167,7 +182,7 @@ export async function getFeaturedProducts(
     // Mark the API call as successful regardless of item count
     primaryApiSucceeded = true;
 
-    const products = items.map(toStorefrontProduct);
+    const products = items.map(toStorefrontProduct).filter((item: Product) => !isProductDeletionExpired(item));
     const total = typeof meta.total === "number" ? meta.total : products.length;
     const hasMore = meta.has_more !== undefined ? Boolean(meta.has_more) : offset + products.length < total;
     // Return the authoritative result — including empty sets
@@ -183,7 +198,7 @@ export async function getFeaturedProducts(
     // Convert all featured products (curated + remaining) to storefront format, preserving server order.
       // The server already returns products in sort_order ASC (admin manual sequence) for default mode.
       let list: Product[] = homepageData.featured_products
-        .filter((fp) => fp.product && (fp.product.status === "published" || !fp.product.status))
+        .filter((fp) => fp.product && (fp.product.status === "published" || !fp.product.status) && !isProductDeletionExpired(fp.product))
         .map((fp) => toStorefrontProduct(fp.product));
 
       // Apply mode / tab filter:
@@ -270,9 +285,10 @@ export async function getFeaturedProducts(
   try {
     const rawItems = await apiClient.get<any>("/products", {
       params: queryParams as Record<string, string | number | boolean | undefined>,
+      cache: "no-store",
     });
     const backendItems = Array.isArray(rawItems) ? rawItems : (Array.isArray(rawItems?.data) ? rawItems.data : []);
-    const allFiltered: B2BProductInput[] = backendItems.map(normalizeToB2BProduct);
+    const allFiltered: B2BProductInput[] = backendItems.filter((item: B2BProductInput) => !isProductDeletionExpired(item)).map(normalizeToB2BProduct);
     let orderedProducts = allFiltered;
 
     if (!isBestDeals && !isNew) {
@@ -410,6 +426,7 @@ export async function getBrandProducts(
 
     const res = await apiClient.get<B2BProductInput[] | { data?: B2BProductInput[] }>("/products", {
       params: queryParams,
+      cache: "no-store",
     });
     const rawItems = Array.isArray(res) ? res : res?.data;
     if (!Array.isArray(rawItems)) return [];
@@ -425,6 +442,7 @@ export async function getBrandProducts(
         String(p.id) !== String(product.id) &&
         p.slug !== product.slug &&
         (p.status === "published" || !p.status) &&
+        !isProductDeletionExpired(p) &&
         !p.isHiddenFromStorefront &&
         !(p as { is_hidden_from_storefront?: boolean }).is_hidden_from_storefront;
 
@@ -468,3 +486,4 @@ export async function getBrandProducts(
     return [];
   }
 }
+

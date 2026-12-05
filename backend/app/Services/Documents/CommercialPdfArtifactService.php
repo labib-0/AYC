@@ -13,6 +13,14 @@ class CommercialPdfArtifactService
 {
     public const LAYOUT_VERSION = 'v15.0_per_piece_product_shipping_pricing';
 
+    /** Keep unrelated invoice caches stable when only the offer layout changes. */
+    protected function layoutVersionFor(string $normalizedDocType): string
+    {
+        return self::LAYOUT_VERSION . (in_array($normalizedDocType, ['OFFER_SHEET', 'ORDER_SHEET'], true)
+            ? '_' . ProductOfferSheetService::LAYOUT_VERSION
+            : '');
+    }
+
     /**
      * Retrieve a cached commercial PDF artifact or render and persist it atomically.
      * Guarantees 100% identical byte parity for View and Download.
@@ -383,7 +391,9 @@ class CommercialPdfArtifactService
             ? "{$normalizedDocType}:no_summary_v2"
             : $normalizedDocType;
 
-        return hash('sha256', "order_" . self::LAYOUT_VERSION . "_{$order->id}_{$typeKey}_{$rolePart}_{$orderCore}_{$itemsPart}_{$exporterFingerprint}");
+        $layoutVersion = $this->layoutVersionFor($normalizedDocType);
+
+        return hash('sha256', "order_" . $layoutVersion . "_{$order->id}_{$typeKey}_{$rolePart}_{$orderCore}_{$itemsPart}_{$exporterFingerprint}");
     }
 
     /**
@@ -500,7 +510,9 @@ class CommercialPdfArtifactService
             (float) ($quotation->tax_rate ?? ($quotation->tax_amount > 0 ? 5.00 : 0.00)),
         ]);
 
-        return hash('sha256', "quotation_" . self::LAYOUT_VERSION . "_{$quotation->id}_{$normalizedDocType}_{$rolePart}_{$quoteCore}_{$itemsPart}_{$exporterFingerprint}");
+        $layoutVersion = $this->layoutVersionFor($normalizedDocType);
+
+        return hash('sha256', "quotation_" . $layoutVersion . "_{$quotation->id}_{$normalizedDocType}_{$rolePart}_{$quoteCore}_{$itemsPart}_{$exporterFingerprint}");
     }
 
     /**
@@ -585,3 +597,4 @@ class CommercialPdfArtifactService
         }
     }
 }
+

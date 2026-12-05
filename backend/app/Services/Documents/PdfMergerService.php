@@ -120,7 +120,14 @@ class PdfMergerService
                 $dict = $parts['dict'];
                 $stream = $parts['stream'];
 
-                // If this is the sub-document's pages root, connect it to master parent: /Parent 2 0 R
+                // Rewrite object references strictly within the dictionary: X 0 R -> newX 0 R
+                $dict = preg_replace_callback('/([0-9]+)\s+0\s+R\b/', function ($rm) use ($idMap) {
+                    $refId = (int) $rm[1];
+                    return isset($idMap[$refId]) ? ($idMap[$refId] . ' 0 R') : $rm[0];
+                }, $dict);
+
+                // Attach the master parent after remapping source references. Object 2
+                // belongs to the merged document and must never pass through idMap.
                 if ($oldId === $pagesRootId) {
                     if (str_contains($dict, '/Parent')) {
                         $dict = preg_replace('/\/Parent\s+[0-9]+\s+0\s+R/', '/Parent 2 0 R', $dict);
@@ -128,12 +135,6 @@ class PdfMergerService
                         $dict = preg_replace('/<<\s*/', '<< /Parent 2 0 R ', $dict, 1);
                     }
                 }
-
-                // Rewrite object references strictly within the dictionary: X 0 R -> newX 0 R
-                $dict = preg_replace_callback('/([0-9]+)\s+0\s+R\b/', function ($rm) use ($idMap) {
-                    $refId = (int) $rm[1];
-                    return isset($idMap[$refId]) ? ($idMap[$refId] . ' 0 R') : $rm[0];
-                }, $dict);
 
                 $allObjects[$newId] = trim($dict) . ($stream !== '' ? "\n" . $stream : '');
             }
@@ -176,3 +177,4 @@ class PdfMergerService
         return $out;
     }
 }
+

@@ -48,7 +48,6 @@ interface ProductBasicInfoSectionProps {
   canCreateBrand?: boolean;
   slugNotice?: string | null;
   skuNotice?: string | null;
-  productIdStatus?: "idle" | "checking" | "available" | "duplicate" | "invalid";
   onProductIdChange: (val: string) => void;
   onProductIdBlur?: () => void;
   onNameChange: (val: string) => void;
@@ -115,7 +114,6 @@ export default function ProductBasicInfoSection({
   canCreateBrand,
   slugNotice,
   skuNotice,
-  productIdStatus = "idle",
   onProductIdChange,
   onProductIdBlur,
   onNameChange,
@@ -206,17 +204,6 @@ export default function ProductBasicInfoSection({
             >
               PRODUCT ID <span className="text-red-500">*</span>
             </label>
-            {productIdStatus === "checking" && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground bg-secondary px-2 py-0.5 rounded border border-border">
-                Checking availability...
-              </span>
-            )}
-            {productIdStatus === "available" && !(errors.productId || errors.product_id) && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-200 dark:border-emerald-800">
-                <Check size={11} className="text-emerald-500 shrink-0" />
-                Unique ID available
-              </span>
-            )}
           </div>
           <input
             id="product-id-input"
@@ -226,11 +213,11 @@ export default function ProductBasicInfoSection({
             onChange={(e) => onProductIdChange(e.target.value)}
             onBlur={() => onProductIdBlur?.()}
             placeholder="e.g. AYC-1140/24A"
-            aria-invalid={Boolean(errors.productId || errors.product_id || productIdStatus === "duplicate" || productIdStatus === "invalid")}
-            className={`font-mono ${inputClass(Boolean(errors.productId || errors.product_id || productIdStatus === "duplicate" || productIdStatus === "invalid"))}`}
+            aria-invalid={Boolean(errors.productId || errors.product_id)}
+            className={`font-mono ${inputClass(Boolean(errors.productId || errors.product_id))}`}
           />
           <p className="text-[11px] text-muted-foreground mt-1">
-            Enter a unique AYC product identifier. This ID is manually assigned and must not already exist.
+            Enter a manual AYC product identifier. Drafts may share an ID. Publishing requires an ID that is not used by another published product.
           </p>
           {(errors.productId || errors.product_id) && (
             <p
@@ -502,3 +489,4 @@ export default function ProductBasicInfoSection({
     </div>
   );
 }
+

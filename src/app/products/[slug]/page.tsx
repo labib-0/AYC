@@ -10,6 +10,9 @@ import {
   getAuthoritativeGlobalSeo,
 } from "@/lib/seo";
 import { siteSettingsService } from "@/services/site-settings.service";
+import { isProductDeletionExpired } from "@/lib/product-lifecycle";
+
+export const dynamic = "force-dynamic";
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
@@ -39,6 +42,7 @@ export async function generateMetadata({
     if (
       !product ||
       product.status === "draft" ||
+      isProductDeletionExpired(product) ||
       product.isHiddenFromStorefront ||
       (product as any).is_hidden_from_storefront
     ) {
@@ -59,6 +63,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     if (
       fetched &&
       fetched.status !== "draft" &&
+      !isProductDeletionExpired(fetched) &&
       !fetched.isHiddenFromStorefront &&
       !(fetched as any).is_hidden_from_storefront
     ) {
@@ -113,3 +118,4 @@ export default async function ProductPage({ params }: ProductPageProps) {
     </>
   );
 }
+

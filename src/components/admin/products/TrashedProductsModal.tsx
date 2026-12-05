@@ -17,6 +17,8 @@ import {
 import { productService } from "@/services/product.service";
 import { useAdminAuth } from "@/lib/AdminAuthContext";
 import { ADMIN_PERMISSIONS } from "@/lib/permissions";
+import { formatProductLifecycleTimestamp, isProductTrashExpired } from "@/lib/product-lifecycle";
+import type { B2BProductInput } from "@/types/b2b";
 
 interface TrashedProductItem {
   id: string;
@@ -32,6 +34,7 @@ interface TrashedProductItem {
   image_url: string;
   status: string;
   deleted_at: string;
+  trash_expires_at?: string | null;
   has_conflict: boolean;
   conflict_reason?: string | null;
 }
@@ -39,7 +42,7 @@ interface TrashedProductItem {
 interface TrashedProductsModalProps {
   open: boolean;
   onClose: () => void;
-  onProductRestored: (productName: string) => void;
+  onProductRestored: (productName: string, status: B2BProductInput["status"]) => void;
   onError: (message: string) => void;
 }
 
@@ -106,14 +109,18 @@ export default function TrashedProductsModal({
 
   const handleConfirmRestore = async () => {
     if (!confirmTarget) return;
+    if (isProductTrashExpired(confirmTarget.trash_expires_at)) {
+      setRestoreError("The 60-day restoration period has ended for this product.");
+      return;
+    }
     setRestoring(true);
     setRestoreError(null);
 
     try {
-      await productService.restoreProduct(confirmTarget.id);
+      const restored = await productService.restoreProduct(confirmTarget.id);
       const restoredName = confirmTarget.name;
       setConfirmTarget(null);
-      onProductRestored(restoredName);
+      onProductRestored(restoredName, restored.status);
       // Reload trashed list
       loadTrashedProducts();
     } catch (err: any) {
@@ -147,8 +154,8 @@ export default function TrashedProductsModal({
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-muted-foreground line-clamp-1 sm:line-clamp-none">
-                View soft-deleted products and safely restore them to the active catalog without data loss.
+              <p className="text-[11px] text-muted-foreground">
+                Deleted products remain in Trash for 60 days before permanent deletion. All dates use Asia/Dhaka.
               </p>
             </div>
           </div>
@@ -238,7 +245,7 @@ export default function TrashedProductsModal({
                       <th className="py-3 px-3">Original SKU</th>
                       <th className="py-3 px-3">Category</th>
                       <th className="py-3 px-3">Brand</th>
-                      <th className="py-3 px-3">Deleted Date</th>
+                      <th className="py-3 px-3">Trash dates</th>
                       <th className="py-3 px-4 text-right sticky right-0 bg-secondary/90 backdrop-blur-xs shadow-[-6px_0_8px_-4px_rgba(0,0,0,0.06)]">
                         Action
                       </th>
@@ -246,15 +253,8 @@ export default function TrashedProductsModal({
                   </thead>
                   <tbody className="divide-y divide-border">
                     {products.map((p) => {
-                      const formattedDate = p.deleted_at
-                        ? new Date(p.deleted_at).toLocaleString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                            hour: "numeric",
-                            minute: "2-digit",
-                          })
-                        : "—";
+                      const formattedDate = formatProductLifecycleTimestamp(p.deleted_at);
+                      const retentionExpired = isProductTrashExpired(p.trash_expires_at);
 
                       return (
                         <tr key={p.id} className="hover:bg-secondary/20 transition-colors group">
@@ -312,8 +312,9 @@ export default function TrashedProductsModal({
                           </td>
 
                           {/* 5. Deleted Date */}
-                          <td className="py-3 px-3 text-muted-foreground text-[11px] whitespace-nowrap" title={p.deleted_at || ""}>
-                            {formattedDate}
+                          <td className="py-3 px-3 text-muted-foreground text-[11px]" title="Asia/Dhaka">
+                            <span className="block">Deleted: {formattedDate}</span>
+                            <span className="block mt-1 text-foreground/80">Permanent deletion: {formatProductLifecycleTimestamp(p.trash_expires_at)}</span>
                           </td>
 
                           {/* 6. Action (Sticky Right: 100% accessible without horizontal scrolling) */}
@@ -322,9 +323,9 @@ export default function TrashedProductsModal({
                               <button
                                 type="button"
                                 onClick={() => setConfirmTarget(p)}
-                                disabled={restoring}
+                                disabled={restoring || retentionExpired}
                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold text-xs uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-xs whitespace-nowrap disabled:opacity-50"
-                                title={`Restore "${p.name}" to catalog`}
+                                title={retentionExpired ? "The 60-day restoration period has ended" : `Restore "${p.name}" to catalog`}
                                 id={`btn-restore-product-${p.id}`}
                               >
                                 <RotateCcw size={12} />
@@ -346,15 +347,8 @@ export default function TrashedProductsModal({
               {/* MOBILE RESPONSIVE CARD VIEW (Visible below md) */}
               <div className="md:hidden space-y-3" data-testid="trashed-products-mobile-cards">
                 {products.map((p) => {
-                  const formattedDate = p.deleted_at
-                    ? new Date(p.deleted_at).toLocaleString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        hour: "numeric",
-                        minute: "2-digit",
-                      })
-                    : "—";
+                  const formattedDate = formatProductLifecycleTimestamp(p.deleted_at);
+                  const retentionExpired = isProductTrashExpired(p.trash_expires_at);
 
                   return (
                     <div
@@ -411,14 +405,18 @@ export default function TrashedProductsModal({
                       <div className="flex items-center justify-between pt-2 border-t border-border/60 gap-2">
                         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
                           <Calendar size={12} className="shrink-0" />
-                          <span>{formattedDate}</span>
+                          <span>
+                            <span className="block">Deleted: {formattedDate}</span>
+                            <span className="block mt-1">Permanent deletion: {formatProductLifecycleTimestamp(p.trash_expires_at)}</span>
+                          </span>
                         </div>
 
                         {canRestore ? (
                           <button
                             type="button"
                             onClick={() => setConfirmTarget(p)}
-                            disabled={restoring}
+                            disabled={restoring || retentionExpired}
+                            title={retentionExpired ? "The 60-day restoration period has ended" : "Restore product"}
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-primary text-primary-foreground font-bold text-xs uppercase tracking-wider hover:opacity-90 active:scale-95 transition-all cursor-pointer shadow-xs disabled:opacity-50"
                             id={`btn-mobile-restore-product-${p.id}`}
                           >
@@ -485,11 +483,14 @@ export default function TrashedProductsModal({
               <p className="text-xs text-muted-foreground leading-relaxed">
                 Are you sure you want to restore <strong>&ldquo;{confirmTarget.name}&rdquo;</strong> (SKU: <code className="font-mono font-semibold">{confirmTarget.original_sku}</code>)?
               </p>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Restoration cancels automatic deletion. Products that cannot be published are restored as drafts for review.
+              </p>
               {confirmTarget.has_conflict && (
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-semibold flex items-start gap-2">
                   <AlertTriangle size={16} className="shrink-0 mt-0.5" />
                   <span>
-                    Warning: {confirmTarget.conflict_reason}. If the conflict cannot be resolved automatically, the restoration will be rejected safely.
+                    Warning: {confirmTarget.conflict_reason}. A published Product ID conflict restores the product as a draft. Unresolved SKU or slug conflicts prevent restoration.
                   </span>
                 </div>
               )}
@@ -505,7 +506,7 @@ export default function TrashedProductsModal({
                 <button
                   type="button"
                   onClick={handleConfirmRestore}
-                  disabled={restoring}
+                  disabled={restoring || isProductTrashExpired(confirmTarget.trash_expires_at)}
                   className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold uppercase tracking-wider hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
                 >
                   {restoring ? <RotateCcw size={13} className="animate-spin" /> : <CheckCircle2 size={13} />}
@@ -519,3 +520,4 @@ export default function TrashedProductsModal({
     </div>
   );
 }
+

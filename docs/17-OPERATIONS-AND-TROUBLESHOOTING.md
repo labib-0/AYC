@@ -41,6 +41,20 @@
 
 ---
 
+### Product Expiry and Trash Cleanup
+
+The product lifecycle adds two schedules to `backend/routes/console.php`: `products:expire` **every minute**, and `products:purge-trash` **daily at 02:10 Asia/Dhaka**, both with overlap and single-server locks. Inspect the deployed definition with:
+
+```bash
+php /var/www/ayaan/current/backend/artisan schedule:list
+```
+
+An inclusive deletion date expires at the beginning of the next Bangladesh day. Storefront queries and purchase checks reject it immediately, and date-aware caches cannot carry it past the cutoff. The expiry worker then soft-deletes it and assigns a 60-day Trash deadline. Existing Trash gets 60 days from migration deployment; expired retention is not restorable while awaiting the daily purge. Restoring clears the old timer and deadline. The purge preserves inventory adjustment snapshots and order/quotation history; it does not blindly unlink historically referenced media.
+
+If products stop displaying but remain pending cleanup, verify that cron uses `/var/www/ayaan/current/backend`, Redis/cache locks are available, and the active release includes the commands. Running `php /var/www/ayaan/current/backend/artisan products:expire` performs due soft-deletions; running `products:purge-trash` permanently removes only retention-expired Trash. Use those mutating commands only as an intentional maintenance action and retain the normal backup policy. Do not run destructive reset, rollback, or fresh-migration commands on production.
+
+---
+
 ## 4. Backup & Disaster Recovery Reality — **`Partial` (`SEC-03` Blind Spots & Dry-Run Retention)**
 
 Full Restic / Backblaze B2 configuration, `/etc/restic/` zero-secret templates, live vs repo script diffs, and clean-room restore procedures live in [`24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md`](24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md).

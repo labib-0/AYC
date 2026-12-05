@@ -8,7 +8,7 @@ import { B2BProductInput, B2BProductVariant, SupplierModel } from "@/types/b2b";
 import { ShippingPackageProfile, PackageAllocation } from "@/types";
 import { brandService } from "@/services/brand.service";
 import { categoryService } from "@/services/category.service";
-import { generateProductSku, createProduct, updateProduct, checkIdentifierUniqueness } from "@/lib/services/products";
+import { generateProductSku, createProduct, updateProduct, checkIdentifierUniqueness, checkProductIdentifiersForSave } from "@/lib/services/products";
 import { validateShippingPackageProfiles } from "@/lib/services/shipping-package";
 import { productDraftService } from "@/lib/services/product-draft.service";
 import AdminAuthModal from "@/components/admin/auth/AdminAuthModal";
@@ -22,6 +22,7 @@ import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { generateDeterministicProductSeo } from "@/lib/seo";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 import { adminInventoryService, type Warehouse } from "@/services/admin/inventory.service";
+import { getScheduledDeletionDate, validateManualProductId, validateProductDeletionDate } from "@/lib/product-lifecycle";
 
 import ProductBasicInfoSection from "./ProductBasicInfoSection";
 import ProductBasicSpecificationsSection from "./ProductBasicSpecificationsSection";
@@ -31,6 +32,7 @@ import ProductPackageBreakdownSection, { DEFAULT_PACKAGE_ASSORTMENT_MESSAGE } fr
 import ProductShippingSection from "./ProductShippingSection";
 import ProductShippingPricingSection from "./ProductShippingPricingSection";
 import ProductSeoSection from "./ProductSeoSection";
+import ProductDeletionScheduleSection from "./ProductDeletionScheduleSection";
 import { ProductShippingCountryRate } from "@/types";
 import {
   parseExplicitShippingRate,
@@ -122,6 +124,7 @@ export default function ProductForm({
   const canCreateCategory = isSuperAdmin || can("category.create");
   const canCreateBrand = isSuperAdmin || can("brand.create");
   const canAdjustInventory = isSuperAdmin || can("inventory.adjust");
+  const canScheduleDeletion = isSuperAdmin || can("product.delete");
 
   // Navigation back link context
   const isUnderAdminPath = isAdminRoutePath(pathname);
@@ -135,8 +138,6 @@ export default function ProductForm({
   const [productId, setProductId] = useState(
     isEdit && !isDuplicate ? (initialData?.productId || (initialData as any)?.product_id || "") : ""
   );
-  const [productIdStatus, setProductIdStatus] = useState<"idle" | "checking" | "available" | "duplicate" | "invalid">("idle");
-  const latestPidCheckRef = useRef(0);
   const productIdTouchedRef = useRef(false);
   const [name, setName] = useState(initialData?.name || "");
   const [slug, setSlug] = useState(initialData?.slug || "");
@@ -149,6 +150,12 @@ export default function ProductForm({
   const [suggestedSku, setSuggestedSku] = useState<string | null>(null);
   const [isHiddenFromStorefront, setIsHiddenFromStorefront] = useState<boolean>(
     Boolean(initialData?.isHiddenFromStorefront || (initialData as any)?.is_hidden_from_storefront)
+  );
+  const [autoDeleteEnabled, setAutoDeleteEnabled] = useState(
+    () => !isDuplicate && getScheduledDeletionDate(initialData) != null
+  );
+  const [scheduledDeletionDate, setScheduledDeletionDate] = useState(
+    () => isDuplicate ? "" : (getScheduledDeletionDate(initialData) ?? "")
   );
   const [brand, setBrand] = useState(initialData?.brand || "");
   const [brandId, setBrandId] = useState<string | number | undefined>(initialData?.brand_id);
@@ -922,6 +929,7 @@ export default function ProductForm({
       sku: sku.trim(),
       isHiddenFromStorefront,
       is_hidden_from_storefront: isHiddenFromStorefront,
+      scheduled_deletion_date: autoDeleteEnabled ? scheduledDeletionDate : null,
       brand,
       brand_id: brandId ? String(brandId) : undefined,
       brandLogo,
@@ -981,7 +989,7 @@ export default function ProductForm({
       status: "draft",
     };
   }, [
-    productId, name, slug, sku, isHiddenFromStorefront, brand, brandId, brandLogo, supplierName, supplierId, selectedSupplier, categoryId, categoryName,
+    productId, name, slug, sku, isHiddenFromStorefront, autoDeleteEnabled, scheduledDeletionDate, brand, brandId, brandLogo, supplierName, supplierId, selectedSupplier, categoryId, categoryName,
     audience, designType, material, sizeDescription, colourDescription,
     packageAssortmentVisible, packageAssortmentMessage, description, seoTitle, seoDescription,
     keywords, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold, bulkPrice,
@@ -1002,6 +1010,13 @@ export default function ProductForm({
     if (isEdit) {
       setAutosaveStatus("saved");
       return true;
+    }
+
+    // Keep an enabled-but-incomplete timer locally without sending an invalid date
+    // or accidentally clearing a previously saved timer in a background request.
+    if (validateProductDeletionDate(autoDeleteEnabled, scheduledDeletionDate, getScheduledDeletionDate(initialData))) {
+      setAutosaveStatus("unsaved");
+      return false;
     }
 
     // 2. Meaningful changes check
@@ -1103,7 +1118,7 @@ export default function ProductForm({
     getCurrentDraftData, draftKey, isEdit, brands, brand, brandId, categories, categoryId,
     categoryName, initialData, name, wholesalePrice, fullStockPrice,
     moq, colors, sizes, stock, images, packageAllocations, shippingProfiles,
-    isPreorder, estimatedDeliveryDate
+    isPreorder, estimatedDeliveryDate, autoDeleteEnabled, scheduledDeletionDate
   ]);
 
   useEffect(() => {
@@ -1133,6 +1148,11 @@ export default function ProductForm({
       }
       if (d.isHiddenFromStorefront !== undefined || (d as any).is_hidden_from_storefront !== undefined) {
         setIsHiddenFromStorefront(Boolean(d.isHiddenFromStorefront || (d as any).is_hidden_from_storefront));
+      }
+      const savedDeletionDate = getScheduledDeletionDate(d);
+      if (savedDeletionDate !== undefined && !isDuplicate) {
+        setAutoDeleteEnabled(savedDeletionDate !== null);
+        setScheduledDeletionDate(savedDeletionDate ?? "");
       }
       if (d.brand) setBrand(d.brand);
       if (d.brand_id) setBrandId(d.brand_id);
@@ -1239,7 +1259,7 @@ export default function ProductForm({
     material, description, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold,
     bulkPrice, fullStockPrice, costPrice, stock, customMoq,
     colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingSeaCargoDefaultUsd, shippingCountryRates, isNew, isHot,
-    isFeatured, isPreorder, isSoldOut, estimatedDeliveryDate
+    isFeatured, isPreorder, isSoldOut, estimatedDeliveryDate, autoDeleteEnabled, scheduledDeletionDate
   ]);
 
   // Debounced auto-save of current draft
@@ -1538,137 +1558,21 @@ export default function ProductForm({
     }, 40);
   }, []);
 
-  const checkProductIdLive = useCallback(
-    async (rawVal: string) => {
-      const trimmed = rawVal.trim();
-      if (!trimmed) {
-        setProductIdStatus("idle");
-        return;
-      }
-      if (trimmed.length > 255) {
-        setProductIdStatus("invalid");
-        setErrors((prev) => ({
-          ...prev,
-          productId: "Product ID must not exceed 255 characters.",
-          product_id: "Product ID must not exceed 255 characters.",
-        }));
-        return;
-      }
-      if (!/^[A-Za-z0-9\-\/]+$/.test(trimmed)) {
-        setProductIdStatus("invalid");
-        setErrors((prev) => ({
-          ...prev,
-          productId: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
-          product_id: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
-        }));
-        return;
-      }
-
-      const checkToken = ++latestPidCheckRef.current;
-      setProductIdStatus("checking");
-
-      try {
-        const res = await checkIdentifierUniqueness({
-          productId: trimmed,
-          excludeId: isEdit && !isDuplicate ? (initialData?.id ?? undefined) : undefined,
-        });
-        if (latestPidCheckRef.current !== checkToken) return;
-
-        const pidInfo = (res as any)?.product_id;
-        if (!pidInfo) {
-          setProductIdStatus("idle");
-          return;
-        }
-
-        if (!pidInfo.is_available) {
-          const msg =
-            pidInfo.message ||
-            "This Product ID is already assigned to another product.";
-          setProductIdStatus(pidInfo.valid_format === false ? "invalid" : "duplicate");
-          setErrors((prev) => ({
-            ...prev,
-            productId: msg,
-            product_id: msg,
-          }));
-        } else {
-          setProductIdStatus("available");
-          setErrors((prev) => {
-            if (!prev.productId && !prev.product_id) return prev;
-            const next = { ...prev };
-            delete next.productId;
-            delete next.product_id;
-            return next;
-          });
-        }
-      } catch {
-        if (latestPidCheckRef.current === checkToken) {
-          setProductIdStatus("idle");
-        }
-      }
-    },
-    [isEdit, isDuplicate, initialData?.id]
-  );
-
   const handleProductIdChange = (val: string) => {
     productIdTouchedRef.current = true;
     setProductId(val);
-    const trimmed = val.trim();
-    if (!trimmed) {
-      setProductIdStatus("idle");
-      setErrors((prev) => {
-        if (!prev.productId && !prev.product_id) return prev;
-        const next = { ...prev };
-        delete next.productId;
-        delete next.product_id;
-        return next;
-      });
-      return;
-    }
-    if (trimmed.length > 255) {
-      setProductIdStatus("invalid");
-      setErrors((prev) => ({
-        ...prev,
-        productId: "Product ID must not exceed 255 characters.",
-        product_id: "Product ID must not exceed 255 characters.",
-      }));
-      return;
-    }
-    if (!/^[A-Za-z0-9\-\/]+$/.test(trimmed)) {
-      setProductIdStatus("invalid");
-      setErrors((prev) => ({
-        ...prev,
-        productId: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
-        product_id: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
-      }));
-      return;
-    }
-    setProductIdStatus("idle");
+    const formatError = validateManualProductId(val, false);
     setErrors((prev) => {
-      if (!prev.productId && !prev.product_id) return prev;
       const next = { ...prev };
       delete next.productId;
       delete next.product_id;
+      if (formatError) {
+        next.productId = formatError;
+        next.product_id = formatError;
+      }
       return next;
     });
   };
-
-  const handleProductIdBlur = () => {
-    if (productId.trim()) {
-      checkProductIdLive(productId);
-    }
-  };
-
-  useEffect(() => {
-    if (!productIdTouchedRef.current) return;
-    const trimmed = productId.trim();
-    if (!trimmed || trimmed.length > 255 || !/^[A-Za-z0-9\-\/]+$/.test(trimmed)) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      checkProductIdLive(trimmed);
-    }, 320);
-    return () => clearTimeout(timer);
-  }, [productId, checkProductIdLive]);
 
   const evaluatePackagingProfiles = (
     profilesToCheck: ShippingPackageProfile[],
@@ -1814,24 +1718,21 @@ export default function ProductForm({
     return { pkgErrs, firstProfileNum, firstFocusId, summaryMessage };
   };
 
-  // Draft validation — permissive: requires unique manual Product ID and validates weights
-  const validateDraft = (): boolean => {
+  const getProductLifecycleErrors = (): Record<string, string> => {
     const errs: Record<string, string> = {};
-
-    const normalizedPid = productId.trim();
-    if (!normalizedPid) {
-      errs.productId = "Product ID is required.";
-      errs.product_id = "Product ID is required.";
-    } else if (normalizedPid.length > 255) {
-      errs.productId = "Product ID must not exceed 255 characters.";
-      errs.product_id = "Product ID must not exceed 255 characters.";
-    } else if (!/^[A-Za-z0-9\-\/]+$/.test(normalizedPid)) {
-      errs.productId = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
-      errs.product_id = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
-    } else if (productIdStatus === "duplicate") {
-      errs.productId = "This Product ID is already assigned to another product.";
-      errs.product_id = "This Product ID is already assigned to another product.";
+    const idError = validateManualProductId(productId);
+    if (idError) {
+      errs.productId = idError;
+      errs.product_id = idError;
     }
+    const dateError = validateProductDeletionDate(autoDeleteEnabled, scheduledDeletionDate, getScheduledDeletionDate(initialData));
+    if (dateError) errs.scheduled_deletion_date = dateError;
+    return errs;
+  };
+
+  // Drafts validate manual ID format and package data without reserving the ID.
+  const validateDraft = (): boolean => {
+    const errs = getProductLifecycleErrors();
 
     // Package breakdown is strictly optional. Only validate if rows exist
     if (packageAllocations.length > 0) {
@@ -1859,6 +1760,9 @@ export default function ProductForm({
       if (errs.productId) {
         setGeneralError(errs.productId);
         scrollToElementAndFocus("section-basic-information", "product-id-input");
+      } else if (errs.scheduled_deletion_date) {
+        setGeneralError(errs.scheduled_deletion_date);
+        scrollToElementAndFocus("section-product-deletion", "product-deletion-date");
       } else if (firstProfileNum !== null && summaryMessage) {
         setGeneralError(summaryMessage);
         scrollToElementAndFocus(`packaging-profile-${firstProfileNum}`, firstFocusId);
@@ -1873,22 +1777,7 @@ export default function ProductForm({
 
   // Publish validation — strict, enforces all required fields for a live product
   const validatePublish = (): boolean => {
-    const errs: Record<string, string> = {};
-
-    const normalizedPid = productId.trim();
-    if (!normalizedPid) {
-      errs.productId = "Product ID is required.";
-      errs.product_id = "Product ID is required.";
-    } else if (normalizedPid.length > 255) {
-      errs.productId = "Product ID must not exceed 255 characters.";
-      errs.product_id = "Product ID must not exceed 255 characters.";
-    } else if (!/^[A-Za-z0-9\-\/]+$/.test(normalizedPid)) {
-      errs.productId = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
-      errs.product_id = "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
-    } else if (productIdStatus === "duplicate") {
-      errs.productId = "This Product ID is already assigned to another product.";
-      errs.product_id = "This Product ID is already assigned to another product.";
-    }
+    const errs = getProductLifecycleErrors();
 
     if (!name.trim()) errs.name = "Product name is required.";
     else if (name.trim().length < 3) errs.name = "Product name must be at least 3 characters.";
@@ -1971,6 +1860,9 @@ export default function ProductForm({
       if (errs.productId && Object.keys(errs).every((k) => k === "productId" || k === "product_id")) {
         setGeneralError(errs.productId);
         scrollToElementAndFocus("section-basic-information", "product-id-input");
+      } else if (errs.scheduled_deletion_date) {
+        setGeneralError(errs.scheduled_deletion_date);
+        scrollToElementAndFocus("section-product-deletion", "product-deletion-date");
       } else if (firstProfileNum !== null && summaryMessage && !errs.productId && !errs.name && !belowMoqValidationMsg) {
         setGeneralError(summaryMessage);
         scrollToElementAndFocus(`packaging-profile-${firstProfileNum}`, firstFocusId);
@@ -2075,19 +1967,18 @@ export default function ProductForm({
       let resolvedSubmitSlug = isRenamed ? (autoSlugCandidate || slug.trim()) : (slug.trim() || fallbackSlug);
       let resolvedSubmitSku = sku.trim() || (!isEdit && !skuManuallyEdited && name.trim() ? generatedSku : (isEdit ? (initialData?.sku || "") : ""));
 
-      if (normalizedPid || ((!isEdit || isRenamed) && (resolvedSubmitSlug || resolvedSubmitSku))) {
+      if ((!isDraftTarget && normalizedPid) || ((!isEdit || isRenamed) && (resolvedSubmitSlug || resolvedSubmitSku))) {
         try {
-          const preCheck = await checkIdentifierUniqueness({
+          const preCheck = await checkProductIdentifiersForSave(targetStatus, {
             productId: normalizedPid || undefined,
             slug: (!isEdit || isRenamed) ? (resolvedSubmitSlug || undefined) : undefined,
             sku: isEdit ? undefined : (resolvedSubmitSku || undefined),
-            excludeId: isEdit && !isDuplicate ? (initialData?.id ?? undefined) : undefined,
+            excludeId: persistedDraftIdRef.current || (isEdit && !isDuplicate ? (initialData?.id ?? undefined) : undefined),
           });
-          if ((preCheck as any)?.product_id && !(preCheck as any).product_id.is_available) {
+          if (!isDraftTarget && preCheck?.product_id && !preCheck.product_id.is_available) {
             const dupMsg =
-              (preCheck as any).product_id.message ||
-              "This Product ID is already assigned to another product.";
-            setProductIdStatus((preCheck as any).product_id.valid_format === false ? "invalid" : "duplicate");
+              preCheck.product_id.message ||
+              "This Product ID is already used by another published product. Save as Draft or choose a different ID before publishing.";
             setErrors((prev) => ({
               ...prev,
               productId: dupMsg,
@@ -2136,6 +2027,7 @@ export default function ProductForm({
         sku: resolvedSubmitSku || (isEdit ? (initialData?.sku || undefined) : (name.trim() ? generatedSku : (undefined as any))),
         isHiddenFromStorefront: isHiddenFromStorefront,
         is_hidden_from_storefront: isHiddenFromStorefront,
+        scheduled_deletion_date: autoDeleteEnabled ? scheduledDeletionDate : null,
         supplierName: supplierName.trim() || null,
         supplier_name: supplierName.trim() || null,
         supplierId: supplierId || undefined,
@@ -2347,6 +2239,11 @@ export default function ProductForm({
         persistedDraftIdRef.current = String((res as any).id);
         setPersistedDraftId(String((res as any).id));
       }
+      const savedDeletionDate = getScheduledDeletionDate(res);
+      if (savedDeletionDate !== undefined) {
+        setAutoDeleteEnabled(savedDeletionDate !== null);
+        setScheduledDeletionDate(savedDeletionDate ?? "");
+      }
 
       // Rehydrate local images and supplier from server response
       if (res.images && Array.isArray(res.images)) {
@@ -2476,8 +2373,9 @@ export default function ProductForm({
         }
         setFailingPackagingProfileNumber(detectedProfileNum);
         if (hasPidErr) {
-          setProductIdStatus("duplicate");
           scrollToElementAndFocus("section-basic-information", "product-id-input");
+        } else if (err.errors?.scheduled_deletion_date) {
+          scrollToElementAndFocus("section-product-deletion", "product-deletion-date");
         } else if (detectedProfileNum !== null) {
           scrollToElementAndFocus(`packaging-profile-${detectedProfileNum}`, detectedFocusId);
         }
@@ -2877,11 +2775,9 @@ export default function ProductForm({
             canCreateBrand={canCreateBrand}
             slugNotice={slugNotice}
             skuNotice={skuNotice}
-            productIdStatus={productIdStatus}
             suggestedSlug={suggestedSlug}
             suggestedSku={suggestedSku}
             onProductIdChange={handleProductIdChange}
-            onProductIdBlur={handleProductIdBlur}
             onNameChange={handleNameChange}
             onNameBlur={handleNameBlur}
             onSlugChange={handleSlugChange}
@@ -3240,6 +3136,30 @@ export default function ProductForm({
             error={errors.images}
           />
 
+          <ProductDeletionScheduleSection
+            enabled={autoDeleteEnabled}
+            date={scheduledDeletionDate}
+            error={errors.scheduled_deletion_date}
+            canEdit={canScheduleDeletion}
+            disabled={isSubmitting}
+            onEnabledChange={(enabled) => {
+              setAutoDeleteEnabled(enabled);
+              setErrors((previous) => {
+                const next = { ...previous };
+                delete next.scheduled_deletion_date;
+                return next;
+              });
+            }}
+            onDateChange={(date) => {
+              setScheduledDeletionDate(date);
+              setErrors((previous) => {
+                const next = { ...previous };
+                delete next.scheduled_deletion_date;
+                return next;
+              });
+            }}
+          />
+
           {/* Section 7: SEO */}
           <ProductSeoSection
             seoTitle={seoTitle}
@@ -3274,3 +3194,4 @@ export default function ProductForm({
     </div>
   );
 }
+
