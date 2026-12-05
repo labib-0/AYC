@@ -317,10 +317,16 @@ assert(detailContent.includes("standardPrice"), "ProductDetailView must retain s
 assert(detailContent.includes("hasBulkTier"), "ProductDetailView must retain hasBulkTier");
 assert(detailContent.includes("bulkPrice"), "ProductDetailView must retain bulkPrice");
 assert(detailContent.includes("fullStockPrice"), "ProductDetailView must retain fullStockPrice");
-assert(detailContent.includes("isFullStockEligible"), "ProductDetailView must retain isFullStockEligible");
+assert(
+  detailContent.includes("resolveStorefrontPricingTiers(b2bProduct)") &&
+    detailContent.includes("hasFullStockTier") &&
+    detailContent.includes("tiers?.fullStockVisible"),
+  "ProductDetailView must derive full-stock eligibility from the shared authoritative pricing resolver"
+);
 
 console.log("✓ ProductDetailView full pricing breakdown (Standard, Bulk, Full Stock) is verified intact.");
 
 console.log("\n==================================================");
 console.log("ALL LOWEST CUSTOMER UNIT PRICE TESTS PASSED!");
 console.log("==================================================");
+

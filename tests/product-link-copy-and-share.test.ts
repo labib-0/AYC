@@ -17,36 +17,28 @@ import { canonicalUrl, getCanonicalBaseUrl } from "../src/lib/seo/config";
 import { copyTextToClipboard } from "../src/lib/clipboard";
 import { B2BProductInput } from "../src/types/b2b";
 import assert from "assert";
+import { afterEach, it } from "node:test";
 
 console.log("==========================================================");
 console.log("  AYC PRODUCT LINK COPYING & SHARING VERIFICATION SUITE   ");
 console.log("==========================================================\n");
 
-let passed = 0;
-let failed = 0;
+const browserGlobalNames = ["navigator", "document"] as const;
+const originalBrowserGlobals = new Map(
+  browserGlobalNames.map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)])
+);
 
-function it(title: string, fn: () => void | Promise<void>) {
-  try {
-    const res = fn();
-    if (res && typeof (res as any).then === "function") {
-      (res as Promise<void>)
-        .then(() => {
-          console.log(`✔ [PASS] ${title}`);
-          passed++;
-        })
-        .catch((err) => {
-          console.error(`✖ [FAIL] ${title}: ${err.message}`);
-          failed++;
-        });
-    } else {
-      console.log(`✔ [PASS] ${title}`);
-      passed++;
-    }
-  } catch (err: any) {
-    console.error(`✖ [FAIL] ${title}: ${err.message}`);
-    failed++;
-  }
+function mockBrowserGlobal(name: typeof browserGlobalNames[number], value: unknown) {
+  Object.defineProperty(globalThis, name, { configurable: true, writable: true, value });
 }
+
+afterEach(() => {
+  for (const name of browserGlobalNames) {
+    const descriptor = originalBrowserGlobals.get(name);
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else Reflect.deleteProperty(globalThis, name);
+  }
+});
 
 const mockProduct: B2BProductInput = {
   id: "prod-dress-01",
@@ -102,13 +94,12 @@ it("3. Native Web Share API payload contains { url } ONLY (no title, no text, no
   let capturedSharePayload: any = null;
 
   // Mock navigator.share
-  const originalNavigator = global.navigator;
-  (global as any).navigator = {
+  mockBrowserGlobal("navigator", {
     share: async (payload: any) => {
       capturedSharePayload = payload;
       return Promise.resolve();
     },
-  };
+  });
 
   const canonicalProductUrl = getCanonicalProductUrl(mockProduct);
 
@@ -118,9 +109,6 @@ it("3. Native Web Share API payload contains { url } ONLY (no title, no text, no
       url: canonicalProductUrl,
     });
   }
-
-  // Restore navigator
-  (global as any).navigator = originalNavigator;
 
   assert(capturedSharePayload !== null, "navigator.share was not called");
   assert.strictEqual(
@@ -152,20 +140,17 @@ it("4. Clipboard content equals the expected canonical URL and contains NO title
   let clipboardWrittenText = "";
 
   // Mock navigator.clipboard
-  const originalNavigator = global.navigator;
-  (global as any).navigator = {
+  mockBrowserGlobal("navigator", {
     clipboard: {
       writeText: async (text: string) => {
         clipboardWrittenText = text;
         return Promise.resolve();
       },
     },
-  };
+  });
 
   const canonicalProductUrl = getCanonicalProductUrl(mockProduct);
   const success = await copyTextToClipboard(canonicalProductUrl);
-
-  (global as any).navigator = originalNavigator;
 
   assert.strictEqual(success, true, "copyTextToClipboard must succeed");
   assert.strictEqual(
@@ -192,10 +177,7 @@ it("5. Fallback textarea execCommand copies exact canonical URL when navigator.c
   let textareaAppendedValue = "";
 
   // Mock environment without navigator.clipboard
-  const originalNavigator = global.navigator;
-  const originalDocument = global.document;
-
-  (global as any).navigator = {}; // no clipboard
+  mockBrowserGlobal("navigator", {});
 
   const mockTextarea: any = {
     value: "",
@@ -207,7 +189,7 @@ it("5. Fallback textarea execCommand copies exact canonical URL when navigator.c
     },
   };
 
-  (global as any).document = {
+  mockBrowserGlobal("document", {
     body: {
       appendChild: (el: any) => {
         mockTextarea.value = el.value;
@@ -219,13 +201,10 @@ it("5. Fallback textarea execCommand copies exact canonical URL when navigator.c
       execCommandArg = command;
       return true;
     },
-  };
+  });
 
   const canonicalProductUrl = getCanonicalProductUrl(mockProduct);
   const success = await copyTextToClipboard(canonicalProductUrl);
-
-  (global as any).navigator = originalNavigator;
-  (global as any).document = originalDocument;
 
   assert.strictEqual(success, true, "execCommand fallback must succeed");
   assert.strictEqual(execCommandArg, "copy", "execCommand must execute 'copy'");
@@ -240,17 +219,14 @@ it("5. Fallback textarea execCommand copies exact canonical URL when navigator.c
 // Test 6: Clipboard Failure Handling
 // -----------------------------------------------------------------------------
 it("6. Handles clipboard failure gracefully without throwing or reporting false success", async () => {
-  const originalNavigator = global.navigator;
-  const originalDocument = global.document;
-
   // Mock clipboard throwing permission error
-  (global as any).navigator = {
+  mockBrowserGlobal("navigator", {
     clipboard: {
       writeText: async () => Promise.reject(new Error("Permission denied")),
     },
-  };
+  });
   // Mock document.execCommand returning false
-  (global as any).document = {
+  mockBrowserGlobal("document", {
     body: {
       appendChild: () => {},
       removeChild: () => {},
@@ -262,12 +238,9 @@ it("6. Handles clipboard failure gracefully without throwing or reporting false 
       select: () => {},
     }),
     execCommand: () => false,
-  };
+  });
 
   const success = await copyTextToClipboard("https://example.com/item");
-
-  (global as any).navigator = originalNavigator;
-  (global as any).document = originalDocument;
 
   assert.strictEqual(success, false, "Must return false when all copy mechanisms fail");
 });
@@ -278,8 +251,7 @@ it("6. Handles clipboard failure gracefully without throwing or reporting false 
 it("7. User Abort on Web Share API (closing share sheet) does NOT trigger duplicate clipboard copy", async () => {
   let clipboardCalled = false;
 
-  const originalNavigator = global.navigator;
-  (global as any).navigator = {
+  mockBrowserGlobal("navigator", {
     share: async () => {
       const abortErr = new Error("Share cancelled by user");
       abortErr.name = "AbortError";
@@ -291,7 +263,7 @@ it("7. User Abort on Web Share API (closing share sheet) does NOT trigger duplic
         return Promise.resolve();
       },
     },
-  };
+  });
 
   const canonicalProductUrl = getCanonicalProductUrl(mockProduct);
 
@@ -309,8 +281,6 @@ it("7. User Abort on Web Share API (closing share sheet) does NOT trigger duplic
       shareStatus = "copied";
     }
   }
-
-  (global as any).navigator = originalNavigator;
 
   assert.strictEqual(clipboardCalled, false, "Clipboard must NOT be called when user aborts share dialog");
   assert.strictEqual(shareStatus, "idle", "Status must remain idle on user cancellation");
@@ -334,15 +304,3 @@ it("8. Preserves Open Graph and canonical metadata consistency", () => {
   );
 });
 
-// -----------------------------------------------------------------------------
-// Summary
-// -----------------------------------------------------------------------------
-setTimeout(() => {
-  console.log("\n==========================================================");
-  console.log(`Results: ${passed} passed, ${failed} failed`);
-  console.log("==========================================================");
-
-  if (failed > 0) {
-    process.exit(1);
-  }
-}, 50);

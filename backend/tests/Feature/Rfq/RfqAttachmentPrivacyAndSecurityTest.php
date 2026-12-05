@@ -442,6 +442,50 @@ class RfqAttachmentPrivacyAndSecurityTest extends TestCase
         $response->assertHeader('Content-Type', 'image/png');
     }
 
+    public function test_globally_expired_tokens_cannot_use_query_or_bearer_attachment_fallback(): void
+    {
+        config(['sanctum.expiration' => 10080]);
+        $storagePath = "rfq-attachments/{$this->customerA->id}/expired-token.png";
+        Storage::disk('local')->put($storagePath, UploadedFile::fake()->image('expired-token.png')->get());
+        $attachment = QuoteItemAttachment::create([
+            'user_id' => $this->customerA->id,
+            'storage_path' => $storagePath,
+            'filename' => 'expired-token.png',
+            'url' => '/api/v1/rfq/attachments/pending',
+            'mime_type' => 'image/png',
+        ]);
+        $token = $this->customerA->createToken('expired-rfq-download');
+        $token->accessToken->forceFill(['created_at' => now()->subDays(8), 'expires_at' => null])->save();
+
+        $this->getJson("/api/v1/rfq/attachments/{$attachment->id}?token=" . urlencode($token->plainTextToken))
+            ->assertUnauthorized();
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token->plainTextToken)
+            ->getJson("/api/v1/rfq/attachments/{$attachment->id}/download")
+            ->assertUnauthorized();
+    }
+
+    public function test_valid_query_token_keeps_legacy_public_attachment_delivery_working(): void
+    {
+        config(['sanctum.expiration' => 10080]);
+        $storagePath = "rfq/reference-images/{$this->customerA->id}/legacy-token.png";
+        Storage::disk('public')->put($storagePath, UploadedFile::fake()->image('legacy-token.png')->get());
+        $attachment = QuoteItemAttachment::create([
+            'user_id' => $this->customerA->id,
+            'storage_path' => $storagePath,
+            'filename' => 'legacy-token.png',
+            'url' => '/api/v1/rfq/attachments/pending',
+            'mime_type' => 'image/png',
+        ]);
+        $token = $this->customerA->createToken('valid-rfq-download');
+        $token->accessToken->forceFill(['created_at' => now()->subDays(6), 'expires_at' => null])->save();
+
+        $this->get("/api/v1/rfq/attachments/{$attachment->id}?token=" . urlencode($token->plainTextToken))
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+    }
+
     /**
      * Requirement: iPhone/camera JPEG uploads with EXIF orientation > 1 are normalized upright on upload.
      */

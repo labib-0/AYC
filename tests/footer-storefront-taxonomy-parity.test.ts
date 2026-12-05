@@ -213,8 +213,8 @@ async function runTests() {
   );
 
   assert(
-    footerCode.includes("All Categories") && footerCode.includes('href="/search"'),
-    "Footer preserves standalone 'All Categories' navigation link at bottom of category column"
+    /<Link\s+href="\/search"[^>]*>\s*All Products\s*<\/Link>/.test(footerCode),
+    "Footer preserves the standalone All Products link to the complete catalog"
   );
 
   assert(
@@ -334,3 +334,4 @@ runTests().catch((err) => {
   console.error("Test runner failed:", err);
   process.exit(1);
 });
+

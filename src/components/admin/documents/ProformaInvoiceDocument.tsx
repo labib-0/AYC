@@ -35,7 +35,7 @@ export default function ProformaInvoiceDocument({ doc }: ProformaInvoiceDocument
         docNumber={doc.docNumber}
         date={doc.date}
         orderNumber={doc.orderNumber}
-        validUntil={doc.validUntil || "30 Days from date of issuance"}
+        validUntil={doc.validUntil || "7 calendar days from date of issuance"}
         shippingArrangement={
           snapshot?.carrier
             ? `${snapshot.carrier} (${Number(doc.shipping || 0) > 0 ? `$${Number(doc.shipping).toFixed(2)} USD` : "Freight Confirmed Separately"})`
@@ -229,3 +229,4 @@ export default function ProformaInvoiceDocument({ doc }: ProformaInvoiceDocument
     </div>
   );
 }
+

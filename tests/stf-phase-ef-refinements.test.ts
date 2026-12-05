@@ -72,7 +72,8 @@ console.log("Testing STF-014: Product Detail Waterfall Elimination...");
 const pdpView = path.resolve(__dirname, "../src/app/products/[slug]/ProductDetailView.tsx");
 const pdpContent = fs.readFileSync(pdpView, "utf-8");
 assert(pdpContent.includes("setLoading(false);"), "Must set loading false eagerly");
-assert(pdpContent.includes("getBrandProducts(p, 4)"), "Must fetch brand products");
+assert(pdpContent.includes("getBrandProducts(b2bProduct, 8)"), "Must fetch the normalized product's brand carousel independently");
+assert(pdpContent.includes("initialBrandProducts") && pdpContent.includes("fetchedBrandForIdRef"), "Must reuse server-provided brand products rather than refetching during hydration");
 assert(/setLoading\(false\);[\s\S]*getBrandProducts/.test(pdpContent), "Must unblock main view before brand products");
 console.log("✓ STF-014 Product Detail Waterfall tests passed");
 
@@ -103,3 +104,4 @@ assert(canonicalUrl("/products/polo-shirt") === "https://ayaanclothing.com/produ
 console.log("✓ STF-017 SEO Canonical Normalization tests passed");
 
 console.log("\nALL PHASE E/F AUTOMATED REFINEMENT TESTS PASSED SUCCESSFULLY! (7/7 suites)\n");
+

@@ -6,6 +6,10 @@
 
 Status Legend: `OPEN` | `IN_PROGRESS` | `FIXED_LOCAL` | `REQUIRES_OPERATOR_AUTH` | `CLOSED`
 
+## Latest release review — 2026-12-06
+
+See [RELEASE_REVIEW_2026-12-06.md](RELEASE_REVIEW_2026-12-06.md) for the current evidence and additional deployment, financial-document, test-isolation, authentication, and storefront corrections. GitHub Actions run [47419032293](https://github.com/ayaanclproject26-max/ayaan/actions/runs/47419032293) passed all three jobs at `05cb65aceff3317ea1b93cd5ebc49521db89b3ec`, superseding the earlier independent batch's pending-CI note below. The additional candidate changes require their own full CI before promotion. Historical phase counts and live-host status in this tracker are retained as historical records, not a current production signoff. The [Antigravity recovery prompt](ANTIGRAVITY_RELEASE_RECOVERY_PROMPT.md) covers synchronization and manual SSH deployment if Actions cannot complete rollout.
+
 ---
 
 ## Phase 1 — Backup & Disaster Recovery (`P0` / `SEC-03`)

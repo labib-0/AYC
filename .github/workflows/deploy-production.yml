@@ -42,10 +42,11 @@ on:
         type: string
         default: ''
 
-# Concurrency: Cancel superseded validation runs for the same branch or PR
+# Superseded PR checks may be cancelled, but a main run can already be
+# activating production. Let it finish before the next main run starts.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
@@ -177,7 +178,13 @@ jobs:
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
-          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs
+          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs tests/storefront-regression-runner.test.mjs
+
+      - name: Current Storefront Unit and Contract Regression
+        env:
+          API_BASE_URL: http://127.0.0.1:8000/api/v1
+          REQUIRE_SERVERS: 'false'
+        run: npm test
 
       - name: Financial Precision & Wholesale Arithmetic Tests
         run: |

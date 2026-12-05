@@ -2,36 +2,35 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import CommercialInvoiceDocument from "../src/components/admin/documents/CommercialInvoiceDocument";
+import ProformaInvoiceDocument from "../src/components/admin/documents/ProformaInvoiceDocument";
+import type { CommercialDocument } from "../src/types/b2b";
+
+const numericStringDocument = {
+  docNumber: "TEST-001", date: "2026-12-06", items: [], currency: "USD",
+  goods_value: "100.50", discount: "0", shipping: "12.25", grandTotal: "112.75",
+} as unknown as CommercialDocument;
 
 describe("Phase K: Operational Hardening, Observability & Recovery Assurance", () => {
-  it("CommercialInvoiceDocument uses Number() guards in financial summary block", () => {
-    const file = path.resolve(process.cwd(), "src/components/admin/documents/CommercialInvoiceDocument.tsx");
-    const content = fs.readFileSync(file, "utf-8");
-    assert.ok(
-      content.includes("Number(doc.goods_value ?? doc.subtotal ?? 0).toFixed(2)"),
-      "CommercialInvoiceDocument must defensively handle subtotal/goods_value"
-    );
-    assert.ok(
-      content.includes("Number(doc.shipping || 0) === 0 ? \"FREE\" : `$${Number(doc.shipping).toFixed(2)}`"),
-      "CommercialInvoiceDocument must defensively handle shipping cost"
-    );
-    assert.ok(
-      content.includes("Number(doc.total_payable ?? doc.grandTotal ?? 0).toFixed(2)"),
-      "CommercialInvoiceDocument must defensively handle total_payable/grandTotal"
-    );
+  it("CommercialInvoiceDocument renders numeric API strings and authoritative totals", () => {
+    const html = renderToStaticMarkup(React.createElement(CommercialInvoiceDocument, { doc: numericStringDocument }));
+    for (const amount of ["100.50", "12.25", "112.75"]) assert.ok(html.includes(amount));
+    assert.ok(!html.includes("NaN"));
   });
 
-  it("ProformaInvoiceDocument uses Number() guards in financial summary block", () => {
-    const file = path.resolve(process.cwd(), "src/components/admin/documents/ProformaInvoiceDocument.tsx");
-    const content = fs.readFileSync(file, "utf-8");
-    assert.ok(
-      content.includes("Number(doc.goods_value ?? doc.subtotal ?? 0).toFixed(2)"),
-      "ProformaInvoiceDocument must defensively handle subtotal/goods_value"
-    );
-    assert.ok(
-      content.includes("Number(doc.shipping || 0) > 0 ? (\n                `$${Number(doc.shipping).toFixed(2)}`"),
-      "ProformaInvoiceDocument must defensively handle shipping cost"
-    );
+  it("ProformaInvoiceDocument renders numeric API strings with seven-day fallback validity", () => {
+    const html = renderToStaticMarkup(React.createElement(ProformaInvoiceDocument, { doc: numericStringDocument }));
+    for (const amount of ["100.50", "12.25", "112.75"]) assert.ok(html.includes(amount));
+    assert.ok(!html.includes("NaN"));
+    assert.ok(html.includes("7 calendar days from date of issuance"));
+    assert.ok(!html.includes("30 Days"));
+    const explicitExpiry = renderToStaticMarkup(React.createElement(ProformaInvoiceDocument, {
+      doc: { ...numericStringDocument, validUntil: "2026-12-13" },
+    }));
+    assert.ok(explicitExpiry.includes("2026-12-13"));
+    assert.ok(!explicitExpiry.includes("7 calendar days from date of issuance"));
   });
 
   it("OfferSheetDocument uses Number() guards in financial summary block", () => {
@@ -95,3 +94,4 @@ describe("Phase K: Operational Hardening, Observability & Recovery Assurance", (
     assert.equal(parseSafeNumber("invalid"), 0);
   });
 });
+

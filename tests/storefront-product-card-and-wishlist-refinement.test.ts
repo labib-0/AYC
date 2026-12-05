@@ -111,7 +111,7 @@ test("7. Available product Quick Add is interactive and opens modal", () => {
 
 test("8. MOQ remains enforced and clearly presented", () => {
   assert(productCardSrc.includes("const effectiveMoq = Math.max(1, product.moq || 10)"), "Must safely compute effective MOQ with minimum 1");
-  assert(productCardSrc.includes("MOQ {effectiveMoq} pcs"), "Must clearly display MOQ in pcs");
+  assert(/MOQ:\s*\$\{effectiveMoq\}\s*PCS/.test(productCardSrc), "Must clearly display the effective MOQ in pieces");
 });
 
 test("9. Full Stock and Bulk pricing calculations respect exact inventory", () => {
@@ -226,3 +226,4 @@ console.log("===================================================================
 if (failed > 0) {
   process.exit(1);
 }
+

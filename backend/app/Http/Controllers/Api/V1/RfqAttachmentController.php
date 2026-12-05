@@ -50,7 +50,11 @@ class RfqAttachmentController extends Controller
         $rawToken = $request->bearerToken() ?: $request->query('token');
         if (!empty($rawToken) && is_string($rawToken)) {
             $accessToken = PersonalAccessToken::findToken($rawToken);
-            if ($accessToken && (!$accessToken->expires_at || $accessToken->expires_at->isFuture())) {
+            $expiration = (int) config('sanctum.expiration', 0);
+            $withinGlobalLifetime = $accessToken && (!$expiration || (
+                $accessToken->created_at && $accessToken->created_at->gt(now()->subMinutes($expiration))
+            ));
+            if ($withinGlobalLifetime && (!$accessToken->expires_at || $accessToken->expires_at->isFuture())) {
                 $tokenable = $accessToken->tokenable;
                 if ($tokenable instanceof User) {
                     return $tokenable;

@@ -387,15 +387,21 @@ assert(
 );
 
 // Verify Purchase conversion placement
-const setConfirmedIndex = checkoutModalSource.indexOf("setConfirmedOrder(newOrder);");
-const trackPurchaseIndex = checkoutModalSource.indexOf("trackPurchaseConversion({", setConfirmedIndex);
-const catchCheckoutIndex = checkoutModalSource.indexOf("} catch (err: any) {", setConfirmedIndex);
+const createOrderIndex = checkoutModalSource.indexOf("const newOrder = await createOrder({");
+const orderCreatedIndex = checkoutModalSource.indexOf("\n      });", createOrderIndex);
+const trackPurchaseIndex = checkoutModalSource.indexOf("trackPurchaseConversion({", orderCreatedIndex);
+const catchCheckoutIndex = checkoutModalSource.indexOf("} catch (err: any) {", orderCreatedIndex);
+const redirectIndex = checkoutModalSource.indexOf('router.push(`/dashboard/orders/${targetOrderId}`)', orderCreatedIndex);
 
-assert(setConfirmedIndex !== -1, "setConfirmedOrder(newOrder) exists in CheckoutModal");
+assert(createOrderIndex !== -1 && orderCreatedIndex > createOrderIndex, "CheckoutModal awaits successful order creation");
 assert(trackPurchaseIndex !== -1, "trackPurchaseConversion exists in CheckoutModal");
 assert(
-  trackPurchaseIndex > setConfirmedIndex && trackPurchaseIndex < catchCheckoutIndex,
-  "trackPurchaseConversion is invoked after setConfirmedOrder and within the successful try block"
+  trackPurchaseIndex > orderCreatedIndex && trackPurchaseIndex < catchCheckoutIndex,
+  "trackPurchaseConversion is invoked after order creation and within the successful try block"
+);
+assert(
+  redirectIndex > trackPurchaseIndex && redirectIndex < catchCheckoutIndex,
+  "Successful checkout records conversion before navigating to the canonical order details page"
 );
 assert(
   checkoutModalSource.includes("transaction_id: orderNum") &&
@@ -439,3 +445,4 @@ assert(mockGtagCalls[0][2].value === 350.0, "Total value preserved");
 console.log("\n======================================================================");
 console.log("🎉 ALL 12 GOOGLE ADS CONVERSION VERIFICATION TEST SUITES PASSED!");
 console.log("======================================================================\n");
+

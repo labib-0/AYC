@@ -151,7 +151,13 @@ jobs:
       - name: Deployment Safety & Architecture Guard Tests
         run: |
           echo "▶ Running deployment pipeline safety test suite..."
-          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs
+          node --test tests/deploy-production-script.test.mjs tests/release-gate-client-ip.test.mjs tests/storefront-regression-runner.test.mjs
+
+      - name: Current Storefront Unit and Contract Regression
+        env:
+          API_BASE_URL: http://127.0.0.1:8000/api/v1
+          REQUIRE_SERVERS: 'false'
+        run: npm test
 
       - name: Financial Precision & Wholesale Arithmetic Tests
         run: |
@@ -967,4 +973,3 @@ jobs:
           cat /tmp/nextjs.log || true
           echo "=== Admin Proxy Log ==="
           cat /tmp/admin-proxy.log || true
-

@@ -308,7 +308,8 @@ describe('Single-Pointer Full-Stack Deployment Safety Test Suite', () => {
     const combined = res.stdout + res.stderr;
     assert.match(combined, /RELEASE GATE FAILED/);
     assert.match(combined, /TRIGGERING SINGLE-POINTER FULL-STACK ROLLBACK/);
-    assert.match(combined, /Single-pointer full-stack rollback completed to: release_20261028_000000_known_good/);
+    assert.match(combined, /ROLLBACK ADOPTION FAILED: Restored release failed runtime verification/);
+    assert.doesNotMatch(combined, /Single-pointer full-stack rollback complete\./);
 
     // Verify 'current' symlink was restored to the previous known good release
     const restoredTarget = fs.readlinkSync(path.join(fixture, 'current'));
@@ -2493,6 +2494,158 @@ echo "php /var/www/ayaan/current/backend/artisan queue:work redis"
     assert.ok(scriptContent.includes('mkdir -p "${NEW_REL_DIR}/public/storage"'), 'Deploy script must create candidate public/storage mount');
     assert.ok(scriptContent.includes('for pub_dir in products brands categories banners branding; do'), 'Deploy script must selectively symlink public media subfolders');
     assert.ok(scriptContent.includes('ln -sfn "${SHARED_DIR}/storage/app/public/${pub_dir}" "${NEW_REL_DIR}/public/storage/${pub_dir}"'), 'Deploy script must symlink each public media subfolder into public/storage');
+  });
+
+  for (const failingStep of ['pm2', 'worker']) {
+    it(`78. A ${failingStep} failure after pointer activation restores the previous release`, () => {
+      const fixture = setupSharedReleaseFixture(`activation-${failingStep}-failure`);
+      const previousRelease = fs.readlinkSync(path.join(fixture, 'current'));
+      const candidate = path.join(fixture, 'releases', 'release_candidate');
+      fs.mkdirSync(candidate, { recursive: true });
+      fs.writeFileSync(path.join(fixture, 'shared', 'storage', 'app', 'public', 'preserved.txt'), 'PERSISTENT_DATA');
+
+      const result = spawnSync('bash', ['-c', `
+        source "$1"
+        parse_arguments --execute --repo-dir "$2" --skip-git
+        NEW_REL_ID=release_candidate
+        NEW_REL_DIR="$2/releases/$NEW_REL_ID"
+        pm2() { return 0; }
+        sleep() { return 0; }
+        systemctl() { return 1; }
+        FAILURE_STEP="$3"
+        run_as_app_user() {
+          if [[ "$FAILURE_STEP" == pm2 && "$(readlink "$CURRENT_LINK")" == "$NEW_REL_DIR" ]]; then return 42; fi
+          return 0
+        }
+        handover_queue_workers() {
+          if [[ "$FAILURE_STEP" == worker && "$(readlink "$CURRENT_LINK")" == "$NEW_REL_DIR" ]]; then return 43; fi
+          return 0
+        }
+        activate_single_pointer_release
+      `, 'activation-regression', SCRIPT_PATH, fixture, failingStep], { encoding: 'utf-8' });
+
+      assert.equal(result.status, failingStep === 'pm2' ? 42 : 43, 'Rollback must preserve the original deployment failure');
+      assert.equal(fs.readlinkSync(path.join(fixture, 'current')), previousRelease, result.stdout + result.stderr);
+      assert.equal(fs.readFileSync(path.join(fixture, 'releases', 'CURRENT_RELEASE'), 'utf-8').trim(), path.basename(previousRelease));
+      assert.equal(fs.readFileSync(path.join(fixture, 'shared', 'storage', 'app', 'public', 'preserved.txt'), 'utf-8'), 'PERSISTENT_DATA');
+      assert.ok(fs.existsSync(candidate), 'An activated candidate is retained for diagnosis');
+    });
+  }
+
+  for (const stage of ['build_candidate_release', 'activate_single_pointer_release']) {
+    it(`79. Unreadable migration status aborts ${stage} before switching the active release`, () => {
+      const fixture = setupSharedReleaseFixture(`migration-status-${stage}`);
+      const previousRelease = fs.readlinkSync(path.join(fixture, 'current'));
+      const candidate = path.join(fixture, 'releases', 'release_candidate');
+      fs.mkdirSync(path.join(candidate, 'backend'), { recursive: true });
+      fs.writeFileSync(path.join(candidate, 'backend', 'artisan'), '<?php');
+      fs.writeFileSync(path.join(previousRelease, 'backend', 'artisan'), '<?php');
+
+      const result = spawnSync('bash', ['-c', `
+        source "$1"
+        parse_arguments --execute --repo-dir "$2" --skip-git
+        NEW_REL_ID=release_candidate
+        NEW_REL_DIR="$2/releases/$NEW_REL_ID"
+        CURRENT_GIT_COMMIT=1111111111111111111111111111111111111111
+        php() { echo 'Database unavailable' >&2; return 2; }
+        run_as_app_user() { return 0; }
+        handover_queue_workers() { return 0; }
+        sleep() { return 0; }
+        systemctl() { return 1; }
+        "$3"
+      `, 'migration-regression', SCRIPT_PATH, fixture, stage], { encoding: 'utf-8' });
+
+      assert.notEqual(result.status, 0, 'Migration status errors must block deployment');
+      assert.equal(fs.readlinkSync(path.join(fixture, 'current')), previousRelease, result.stdout + result.stderr);
+      assert.doesNotMatch(result.stdout, /Database schema is up to date/);
+    });
+  }
+
+  it('80. Rollback attempts worker and PHP recovery after a persistent PM2 failure', () => {
+    const fixture = setupSharedReleaseFixture('rollback-pm2-recovery');
+    const previousRelease = fs.readlinkSync(path.join(fixture, 'current'));
+    fs.mkdirSync(path.join(fixture, 'releases', 'release_candidate'), { recursive: true });
+
+    const result = spawnSync('bash', ['-c', `
+      source "$1"
+      parse_arguments --execute --repo-dir "$2" --skip-git
+      NEW_REL_ID=release_candidate
+      NEW_REL_DIR="$2/releases/$NEW_REL_ID"
+      RECOVERY_LOG="$2/recovery.log"
+      pm2() { return 0; }
+      nginx() { return 0; }
+      sleep() { return 0; }
+      systemctl() { return 0; }
+      run_as_app_user() { echo "$1" >> "$RECOVERY_LOG"; return 42; }
+      handover_queue_workers() { echo worker >> "$RECOVERY_LOG"; return 0; }
+      run_as_root() { echo "$1" >> "$RECOVERY_LOG"; return 0; }
+      activate_single_pointer_release
+    `, 'rollback-regression', SCRIPT_PATH, fixture], { encoding: 'utf-8' });
+
+    assert.equal(result.status, 42);
+    assert.equal(fs.readlinkSync(path.join(fixture, 'current')), previousRelease);
+    assert.equal(fs.readFileSync(path.join(fixture, 'releases', 'CURRENT_RELEASE'), 'utf-8').trim(), path.basename(previousRelease));
+    const recovery = fs.readFileSync(path.join(fixture, 'recovery.log'), 'utf-8');
+    assert.match(recovery, /pm2 reload ayaan-admin/);
+    assert.match(recovery, /worker/);
+    assert.match(recovery, /systemctl reload php8\.4-fpm/);
+    assert.match(recovery, /nginx -t/);
+    assert.match(result.stderr, /runtime recovery is incomplete/);
+    assert.doesNotMatch(result.stdout, /Single-pointer full-stack rollback complete\./);
+  });
+
+  it('81. Automatic rollback cannot claim success when the mandatory release gate is missing', () => {
+    const fixture = setupSharedReleaseFixture('rollback-missing-gate');
+    const previousRelease = fs.readlinkSync(path.join(fixture, 'current'));
+    const isolatedScript = path.join(fixture, 'scripts', 'deploy-production.sh');
+    fs.copyFileSync(SCRIPT_PATH, isolatedScript);
+    fs.rmSync(path.join(fixture, 'scripts', 'verify-deployment-release-gate.mjs'));
+    fs.mkdirSync(path.join(fixture, 'releases', 'release_candidate'), { recursive: true });
+
+    const result = spawnSync('bash', ['-c', `
+      source "$1"
+      parse_arguments --execute --repo-dir "$2" --skip-git
+      NEW_REL_ID=release_candidate
+      NEW_REL_DIR="$2/releases/$NEW_REL_ID"
+      pm2() { return 0; }
+      sleep() { return 0; }
+      systemctl() { return 1; }
+      run_as_app_user() {
+        if [[ "$(readlink "$CURRENT_LINK")" == "$NEW_REL_DIR" ]]; then return 42; fi
+        return 0
+      }
+      handover_queue_workers() { return 0; }
+      activate_single_pointer_release
+    `, 'missing-gate-regression', isolatedScript, fixture], { encoding: 'utf-8' });
+
+    assert.equal(result.status, 42);
+    assert.equal(fs.readlinkSync(path.join(fixture, 'current')), previousRelease);
+    assert.match(result.stderr, /ROLLBACK ADOPTION FAILED: Mandatory release gate script missing/);
+    assert.match(result.stderr, /CRITICAL: Automatic rollback could not verify recovery/);
+    assert.doesNotMatch(result.stdout, /Single-pointer full-stack rollback complete\./);
+  });
+
+  it('82. A post-verification cleanup error does not roll back a healthy active release', () => {
+    const fixture = setupSharedReleaseFixture('verified-cleanup-error');
+    const previousRelease = fs.readlinkSync(path.join(fixture, 'current'));
+    const candidate = path.join(fixture, 'releases', 'release_verified');
+    fs.mkdirSync(candidate, { recursive: true });
+    fs.unlinkSync(path.join(fixture, 'current'));
+    fs.symlinkSync(candidate, path.join(fixture, 'current'));
+    fs.writeFileSync(path.join(fixture, 'releases', 'PREVIOUS_RELEASE'), path.basename(previousRelease));
+
+    const result = spawnSync('bash', ['-c', `
+      source "$1"
+      parse_arguments --execute --repo-dir "$2" --skip-git
+      NEW_REL_DIR="$2/releases/release_verified"
+      ACTIVATION_COMPLETED=true
+      DEPLOYMENT_VERIFIED=true
+      exit 44
+    `, 'verified-regression', SCRIPT_PATH, fixture], { encoding: 'utf-8' });
+
+    assert.equal(result.status, 44);
+    assert.equal(fs.readlinkSync(path.join(fixture, 'current')), candidate);
+    assert.ok(fs.existsSync(candidate));
   });
 
   it('77. Two-branch workflow gating excludes development from deploy-production and pins all third-party actions to 40-char SHAs', () => {

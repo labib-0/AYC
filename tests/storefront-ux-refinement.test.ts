@@ -42,7 +42,8 @@ g.dispatchEvent = () => true;
 g.addEventListener = () => {};
 g.removeEventListener = () => {};
 
-import { getInitialBrandProducts } from "../src/lib/services/products";
+import { getInitialBrandProducts, getFeaturedProducts } from "../src/lib/services/products";
+import { apiClient } from "../src/services/api-client";
 
 let passedCount = 0;
 let failedCount = 0;
@@ -65,7 +66,7 @@ async function runTests() {
   // ── 1. Brand Collection + Brand Filter Intersection ───────────────────────
   console.log("▶ Test Group 1: Brand Collection & Filter Intersection");
   const sampleProducts = getInitialBrandProducts(["Ayaan"]);
-  assert(sampleProducts.length > 0, "B1", "Brand filtering returns matching products for valid brand");
+  assert(sampleProducts.length === 0, "B1", "Initial brand state never fabricates catalog inventory before the API responds");
 
   // Case-insensitivity test: "ayaan", "AYAAN", "Ayaan" should all match
   const lowerProducts = getInitialBrandProducts(["ayaan"]);
@@ -73,8 +74,26 @@ async function runTests() {
   assert(
     lowerProducts.length === sampleProducts.length && upperProducts.length === sampleProducts.length,
     "B2",
-    "Brand filtering is strictly case-insensitive across uppercase/lowercase inputs"
+    "Initial brand state remains empty for every capitalization instead of serving demo inventory"
   );
+
+  const originalGet = apiClient.get;
+  const requests: Array<{ endpoint: string; brand?: unknown }> = [];
+  apiClient.get = (async (endpoint: string, options?: { params?: Record<string, unknown> }) => {
+    requests.push({ endpoint, brand: options?.params?.brand });
+    return {
+      success: true,
+      data: [{ id: 801, name: "Authoritative Ayaan Tee", slug: "authoritative-ayaan-tee", brand: "Ayaan", moq: 10, stock: 100, wholesale_price: 5 }],
+      meta: { total: 1, has_more: false },
+    };
+  }) as typeof apiClient.get;
+  try {
+    const result = await getFeaturedProducts({ brands: ["Ayaan"], limit: 21 });
+    assert(requests.length === 1 && requests[0].endpoint === "/products/featured" && requests[0].brand === "Ayaan", "B2-API", "Brand selection is forwarded to the authoritative featured-products endpoint");
+    assert(result.products.length === 1 && String(result.products[0].id) === "801" && result.total === 1 && !result.hasMore, "B2-DATA", "Brand products and pagination metadata come from the API response");
+  } finally {
+    apiClient.get = originalGet;
+  }
 
   // ShopByBrand source inspection: preserves collection brand and does not zero out
   const shopByBrandSource = fs.readFileSync(
@@ -285,3 +304,4 @@ runTests().catch((err) => {
   console.error("Test execution failed:", err);
   process.exit(1);
 });
+

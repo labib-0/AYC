@@ -763,6 +763,7 @@ class AdminPosSaleService
                     'currency' => 'USD',
                     'subtotal' => $calc['subtotal'],
                     'shipping_cost' => $calc['shipping_cost'],
+                    'tax_rate' => $calc['tax_rate'],
                     'tax_amount' => $calc['tax_amount'],
                     'other_charges' => $calc['other_charges'],
                     'discount_amount' => $calc['discount_amount'],

@@ -707,6 +707,39 @@ class PaymentReceiptVerificationWorkflowTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff');
     }
 
+    public function test_legacy_public_receipts_are_resigned_and_delivered_with_access_checks(): void
+    {
+        Storage::fake('public');
+
+        foreach ([
+            'order-receipts/legacy_receipt.png' => UploadedFile::fake()->image('legacy_receipt.png')->get(),
+            'receipts/legacy_payment.pdf' => "%PDF-1.4\n%%EOF\n",
+        ] as $path => $contents) {
+            Storage::disk('public')->put($path, $contents);
+            $legacyUrl = 'https://ayaanclothing.com/storage/' . $path;
+            $this->order->update([
+                'payment_proof_url' => $legacyUrl,
+                'payment_details' => ['receipt_url' => $legacyUrl],
+            ]);
+
+            $details = $this->actingAs($this->customer, 'sanctum')
+                ->getJson("/api/v1/orders/{$this->order->id}")
+                ->assertOk();
+            $signedUrl = $details->json('data.payment_proof_url');
+            $this->assertStringContainsString('/payment-proof/file?', $signedUrl);
+            $this->assertStringContainsString('signature=', $signedUrl);
+
+            $this->actingAs($this->otherCustomer, 'sanctum')
+                ->getJson("/api/v1/orders/{$this->order->id}/payment-proof/file?path=" . urlencode($path))
+                ->assertForbidden();
+
+            auth('sanctum')->forgetUser();
+            $this->app['auth']->forgetGuards();
+            $this->get($signedUrl)->assertOk()->assertHeader('X-Content-Type-Options', 'nosniff');
+            Storage::disk('public')->assertExists($path);
+        }
+    }
+
     public function test_malicious_svg_receipt_payload_is_rejected(): void
     {
         $svgPayload = UploadedFile::fake()->createWithContent(

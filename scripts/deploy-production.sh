@@ -178,6 +178,25 @@ cleanup_on_error() {
   local exit_code=$?
   if [[ ${exit_code} -ne 0 ]]; then
     log_error "Deployment pipeline terminated unexpectedly with exit code ${exit_code}."
+    # Activation can fail before the release gate (for example during a daemon
+    # reload). Recover only while this unverified candidate is still active;
+    # the release gate may already have restored the previous pointer.
+    if [[ "${ACTIVATION_COMPLETED:-false}" == "true" && "${DEPLOYMENT_VERIFIED:-false}" != "true" && "${ROLLBACK}" != "true" && -n "${NEW_REL_DIR:-}" && "$(readlink "${CURRENT_LINK}" 2>/dev/null || true)" == "${NEW_REL_DIR}" ]]; then
+      log_warn "Activation failed before release verification. Restoring the previous release."
+      # Do not invoke recovery in an if/|| expression: Bash would disable
+      # errexit inside the rollback function and could hide recovery failures.
+      set +e
+      (
+        trap - EXIT
+        set -e
+        execute_rollback
+      )
+      local rollback_status=$?
+      set -e
+      if [[ ${rollback_status} -ne 0 ]]; then
+        log_error "CRITICAL: Automatic rollback could not verify recovery. Inspect the active pointer and runtime before retrying."
+      fi
+    fi
     if [[ -n "${NEW_REL_DIR:-}" && -d "${NEW_REL_DIR}" && "${ACTIVATION_COMPLETED:-false}" != "true" ]]; then
       log_warn "Cleaning up unactivated candidate release directory: ${NEW_REL_DIR}"
       rm -rf "${NEW_REL_DIR}"
@@ -533,6 +552,26 @@ handover_queue_workers() {
 }
 
 # ── Standalone Single-Pointer Rollback Handler ────────────────────────────────
+# Attempt every daemon recovery even if an earlier one fails. Each step keeps
+# errexit semantics and cannot trigger the deployment EXIT trap recursively.
+run_rollback_step() {
+  local step_name="$1"
+  shift
+  set +e
+  (
+    trap - EXIT
+    set -e
+    "$@"
+  )
+  local step_status=$?
+  set -e
+  if [[ ${step_status} -ne 0 ]]; then
+    ROLLBACK_RECOVERY_FAILED=true
+    log_error "Rollback recovery failed: ${step_name} (exit ${step_status})."
+  fi
+  return 0
+}
+
 execute_rollback() {
   log_step "Executing Standalone Single-Pointer Rollback..."
 
@@ -581,23 +620,49 @@ execute_rollback() {
     chown -h ayaan:ayaan "${CURRENT_LINK}" 2>/dev/null || true
   fi
 
+  # Keep the ledger aligned with the restored pointer even when a daemon or
+  # health check fails later. A pointer change alone is not verified recovery.
+  ROLLBACK_RECOVERY_FAILED=false
+  if ! echo "${prev_release}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
+    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      if ! echo "${prev_release}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null; then
+        ROLLBACK_RECOVERY_FAILED=true
+      fi
+    else
+      ROLLBACK_RECOVERY_FAILED=true
+    fi
+    if [[ "${ROLLBACK_RECOVERY_FAILED}" == "true" ]]; then
+      log_error "Rollback pointer restored, but CURRENT_RELEASE could not be updated."
+    fi
+  fi
+
+  # Worker recovery runs in isolation, so capture the previous PID here for
+  # the final gate instead of relying on an export inside its subshell.
+  if command -v supervisorctl &>/dev/null; then
+    local rollback_prior_worker_pid
+    rollback_prior_worker_pid=$(sudo -n supervisorctl pid ayaan-worker 2>/dev/null || supervisorctl pid ayaan-worker 2>/dev/null || true)
+    if [[ "${rollback_prior_worker_pid}" =~ ^[0-9]+$ && "${rollback_prior_worker_pid}" -gt 1 ]]; then
+      export DEPLOY_PRIOR_WORKER_PID="${rollback_prior_worker_pid}"
+    fi
+  fi
+
   # 4. Reload supervised daemons
   if command -v pm2 &>/dev/null; then
     log_info "Reloading PM2 Next.js daemons on reverted release (--update-env)..."
-    run_as_app_user "pm2 reload ayaan-customer --update-env"
-    run_as_app_user "pm2 reload ayaan-admin --update-env"
+    run_rollback_step "customer PM2" run_as_app_user "pm2 reload ayaan-customer --update-env || pm2 restart ayaan-customer --update-env"
+    run_rollback_step "admin PM2" run_as_app_user "pm2 reload ayaan-admin --update-env || pm2 restart ayaan-admin --update-env"
   fi
 
-  handover_queue_workers
+  run_rollback_step "queue worker handover" handover_queue_workers
 
   if command -v systemctl &>/dev/null && systemctl is-active php8.4-fpm &>/dev/null; then
     log_info "Reloading PHP-FPM 8.4 opcode cache..."
-    run_as_root "systemctl reload php8.4-fpm || true"
+    run_rollback_step "PHP-FPM" run_as_root "systemctl reload php8.4-fpm"
   fi
 
   if command -v nginx &>/dev/null && command -v systemctl &>/dev/null && systemctl is-active nginx &>/dev/null; then
     log_info "Reloading Nginx reverse proxy..."
-    run_as_root "nginx -t && (systemctl reload nginx || systemctl restart nginx || true)"
+    run_rollback_step "Nginx" run_as_root "nginx -t && (systemctl reload nginx || systemctl restart nginx)"
   fi
 
   # 5. Run post-rollback runtime adoption & health checks
@@ -606,7 +671,10 @@ execute_rollback() {
   [[ ! -f "${gate_script}" ]] && gate_script="${CURRENT_LINK}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="$(dirname "${BASH_SOURCE[0]}")/verify-deployment-release-gate.mjs"
-  if [[ -f "${gate_script}" ]]; then
+  if [[ ! -f "${gate_script}" ]]; then
+    log_error "ROLLBACK ADOPTION FAILED: Mandatory release gate script missing: ${gate_script}"
+    ROLLBACK_RECOVERY_FAILED=true
+  else
     local rollback_build_id=""
     local rollback_commit=""
     if [[ -f "${prev_target}/.next/BUILD_ID" ]]; then
@@ -625,18 +693,15 @@ execute_rollback() {
          VERIFY_PM2_CWD="true" \
          node "${gate_script}"; then
       log_error "ROLLBACK ADOPTION FAILED: Restored release failed runtime verification!"
-      exit 1
+      ROLLBACK_RECOVERY_FAILED=true
+    else
+      log_success "Restored rollback release (${prev_release}) verified 100% adopted by all runtime daemons."
     fi
-    log_success "Restored rollback release (${prev_release}) verified 100% adopted by all runtime daemons."
   fi
 
-  if ! echo "${prev_release}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
-    if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-      echo "${prev_release}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null
-      sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
-    else
-      echo "${prev_release}" > "${RELEASES_DIR}/CURRENT_RELEASE"
-    fi
+  if [[ "${ROLLBACK_RECOVERY_FAILED}" == "true" ]]; then
+    log_error "Rollback pointer restored, but runtime recovery is incomplete. Operator attention is required."
+    exit 1
   fi
   log_success "Single-pointer full-stack rollback complete. System restored to: ${prev_release}."
   log_warn "Note: Database migrations were NOT rolled back. Automated database rollback is intentionally prohibited."
@@ -708,6 +773,20 @@ verify_git_source() {
   log_success "Source verified: target commit ${CURRENT_GIT_COMMIT:0:7} on branch '${TARGET_BRANCH}'."
 }
 
+# Read migration status without treating a failed database/CLI command as an
+# empty list. The caller must abort before building or activating a release.
+read_migration_status() {
+  local artisan_path="$1"
+  if command -v php &>/dev/null; then
+    php "${artisan_path}" migrate:status --pending
+  elif [[ -x "${artisan_path}" ]]; then
+    "${artisan_path}" migrate:status --pending
+  else
+    log_error "Cannot read migration status: PHP runtime is unavailable."
+    return 1
+  fi
+}
+
 # ── Isolated Single-Pointer Candidate Release Build ───────────────────────────
 build_candidate_release() {
   log_step "Step 2/6: Building Candidate Release in Isolated Directory..."
@@ -730,10 +809,9 @@ build_candidate_release() {
   [[ ! -f "${check_artisan}" ]] && check_artisan="${APP_DIR}/backend/artisan"
 
   if [[ -f "${check_artisan}" ]]; then
-    if command -v php &>/dev/null; then
-      pending_output=$(php "${check_artisan}" migrate:status --pending 2>&1 || true)
-    elif [[ -x "${check_artisan}" ]]; then
-      pending_output=$("${check_artisan}" migrate:status --pending 2>&1 || true)
+    if ! pending_output=$(read_migration_status "${check_artisan}" 2>&1); then
+      log_error "Cannot read active release migration status. Deployment aborted before candidate build."
+      exit 1
     fi
     if echo "${pending_output}" | grep -iE 'Pending' | grep -vq 'No pending migrations'; then
       has_pending=true
@@ -1110,10 +1188,9 @@ activate_single_pointer_release() {
   local cand_artisan="${NEW_REL_DIR}/backend/artisan"
   if [[ -f "${cand_artisan}" ]]; then
     local cand_pending=""
-    if command -v php &>/dev/null; then
-      cand_pending=$(php "${cand_artisan}" migrate:status --pending 2>&1 || true)
-    elif [[ -x "${cand_artisan}" ]]; then
-      cand_pending=$("${cand_artisan}" migrate:status --pending 2>&1 || true)
+    if ! cand_pending=$(read_migration_status "${cand_artisan}" 2>&1); then
+      log_error "Cannot read candidate release migration status. Deployment aborted before activation."
+      exit 1
     fi
     if echo "${cand_pending}" | grep -iE 'Pending' | grep -vq 'No pending migrations'; then
       if [[ "${RUN_MIGRATIONS}" != "true" ]]; then
@@ -1210,73 +1287,13 @@ verify_deployment_gate() {
     log_error "RELEASE GATE FAILED: Post-switch verification encountered errors!"
     log_warn "TRIGGERING SINGLE-POINTER FULL-STACK ROLLBACK..."
 
-    # Revert 'current' symlink to PREVIOUS_RELEASE
-    if [[ -f "${RELEASES_DIR}/PREVIOUS_RELEASE" ]]; then
-      local prev_rel
-      prev_rel=$(cat "${RELEASES_DIR}/PREVIOUS_RELEASE")
-      local prev_target="${RELEASES_DIR}/${prev_rel}"
-
-      if [[ -d "${prev_target}" ]]; then
-        log_info "Reverting '${CURRENT_LINK}' symlink to: ${prev_target}..."
-        atomic_symlink_swap "${prev_target}" "${CURRENT_LINK}"
-        if [[ $(id -u) -eq 0 ]]; then
-          chown -h ayaan:ayaan "${CURRENT_LINK}" 2>/dev/null || true
-        fi
-        if ! echo "${prev_rel}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
-          if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-            echo "${prev_rel}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null
-            sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
-          else
-            echo "${prev_rel}" > "${RELEASES_DIR}/CURRENT_RELEASE"
-          fi
-        fi
-
-        # Reload daemons on reverted pointer
-        if command -v pm2 &>/dev/null; then
-          run_as_app_user "pm2 reload ayaan-customer --update-env"
-          run_as_app_user "pm2 reload ayaan-admin --update-env"
-        fi
-        handover_queue_workers
-        if command -v systemctl &>/dev/null && systemctl is-active php8.4-fpm &>/dev/null; then
-          run_as_root "systemctl reload php8.4-fpm || true"
-        fi
-        if command -v nginx &>/dev/null && command -v systemctl &>/dev/null && systemctl is-active nginx &>/dev/null; then
-          run_as_root "nginx -t && (systemctl reload nginx || systemctl restart nginx || true)"
-        fi
-
-        log_success "Single-pointer full-stack rollback completed to: ${prev_rel}"
-
-        if [[ "${DEPLOY_VERIFY_ROLLBACK_ADOPTION:-false}" == "true" ]]; then
-          local rollback_build_id=""
-          local rollback_commit=""
-          if [[ -f "${prev_target}/.next/BUILD_ID" ]]; then
-            rollback_build_id=$(cat "${prev_target}/.next/BUILD_ID" 2>/dev/null | tr -d '\r\n')
-          fi
-          if [[ -f "${prev_target}/RELEASE_METADATA.json" ]]; then
-            rollback_commit=$(grep '"commit_sha"' "${prev_target}/RELEASE_METADATA.json" 2>/dev/null | cut -d'"' -f4 || true)
-          fi
-
-          log_info "Verifying runtime adoption of restored rollback release (${prev_rel})..."
-          if ! DEPLOY_EXPECTED_BUILD_ID="${rollback_build_id}" \
-               DEPLOY_EXPECTED_RELEASE_ID="${prev_rel}" \
-               DEPLOY_EXPECTED_COMMIT="${rollback_commit}" \
-               DEPLOY_CURRENT_PATH="${CURRENT_LINK}" \
-               DEPLOY_EXPECTED_CWD="${CURRENT_LINK}" \
-               VERIFY_PM2_CWD="true" \
-               node "${gate_script}"; then
-            log_error "CRITICAL: Rollback release runtime adoption failed! Previous release did not pass release gate!"
-            exit 1
-          fi
-          log_success "Single-pointer full-stack rollback verified 100% adopted: ${prev_rel}"
-        fi
-      fi
-    fi
-
-    log_warn "Note: Database migrations were NOT rolled back. Automated database rollback is intentionally prohibited."
+    # The EXIT handler runs the same verified rollback path used by activation
+    # failures and manual recovery, preserving this deployment's failing status.
     exit 1
   fi
 
   log_success "Mandatory release gate passed 100% OK."
+  DEPLOYMENT_VERIFIED=true
 }
 
 # ── Release Retention & Pruning ───────────────────────────────────────────────
@@ -1363,7 +1380,7 @@ main() {
   else
     echo "🎉 [DEPLOYMENT SUCCESSFUL] Release active: ${NEW_REL_ID}"
     echo "   Pointer: ${CURRENT_LINK} -> ${NEW_REL_DIR}"
-    echo "   Git Commit: $(git rev-parse HEAD 2>/dev/null || echo "${CURRENT_GIT_COMMIT}")"
+    echo "   Git Commit: ${CURRENT_GIT_COMMIT}"
     echo "   Production URL: https://ayaanclothing.com"
   fi
   echo "=========================================================="

@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { inflateSync } from "node:zlib";
 import {
   WHATSAPP_BUSINESS_DISPLAY,
   WHATSAPP_BUSINESS_NUMBER,
@@ -18,6 +19,34 @@ import {
 console.log("\n==================================================");
 console.log("PHASE 4 AUDIT SUITE: FINAL DOCUMENT INFORMATION COVERAGE");
 console.log("==================================================\n");
+
+function decodePdfContentStreams(output: string, pageCount: number): string {
+  assert.ok(output.startsWith("%PDF-"), "Output must begin with a PDF header");
+  assert.ok(output.trimEnd().endsWith("%%EOF"), "PDF must contain a complete EOF marker");
+  assert.ok(pageCount > 0, "PDF must contain at least one page");
+  assert.equal((output.match(/\/Type\s*\/Page\b/g) || []).length, pageCount, "Serialized page objects must match the generated page count");
+
+  const streams: string[] = [];
+  const streamPattern = /<<((?:(?!endobj)[\s\S])*?)>>\s*stream\r?\n/g;
+  let match: RegExpExecArray | null;
+  while ((match = streamPattern.exec(output)) !== null) {
+    const dictionary = match[1];
+    const lengthMatch = dictionary.match(/\/Length\s+(\d+)\b/);
+    assert.ok(lengthMatch, "Generated streams must declare their byte length");
+    const streamStart = streamPattern.lastIndex;
+    const streamEnd = streamStart + Number(lengthMatch[1]);
+    assert.ok(streamEnd <= output.length, "Stream byte length must fit inside the PDF");
+    const bytes = Buffer.from(output.slice(streamStart, streamEnd), "latin1");
+    if (/\/FlateDecode\b/.test(dictionary)) {
+      streams.push(inflateSync(bytes).toString("latin1"));
+    } else if (!/\/Filter\b/.test(dictionary)) {
+      streams.push(bytes.toString("latin1"));
+    }
+    streamPattern.lastIndex = streamEnd;
+  }
+  assert.ok(streams.some(stream => /\bBT\b/.test(stream) && /\bTj\b/.test(stream)), "PDF must contain actual text drawing operators");
+  return streams.join("\n");
+}
 
 describe("1. Document Field Matrix & Dynamic Settings Binding", () => {
   it("CommercialInvoiceDocument consumes dynamic defaults, bank details, and signatories", () => {
@@ -107,7 +136,7 @@ describe("2. Authoritative Single WhatsApp Consistency", () => {
 });
 
 describe("3. PDF Generation & Buffer Output Verification", () => {
-  it("Generates valid jsPDF instance for Offer Sheet with custom exporter", () => {
+  it("Generates a complete compressed Offer Sheet with actual product and commercial content", () => {
     const product = {
       name: "Commercial Polo 2026",
       title: "Commercial Polo 2026",
@@ -131,8 +160,11 @@ describe("3. PDF Generation & Buffer Output Verification", () => {
     const doc = generateProductOfferSheetDoc(product, buyerInfo, 100);
     assert.ok(doc, "jsPDF instance must be returned");
     const output = doc.output();
-    assert.ok(output.startsWith("%PDF-"), "Output must begin with %PDF- header");
-    assert.ok(output.includes("Ayaan Verified Exporter Ltd") || output.length > 5000, "PDF contains valid content");
+    const content = decodePdfContentStreams(output, doc.getNumberOfPages());
+    assert.ok(content.includes("OFFER SHEET"), "Decoded PDF must identify the document");
+    assert.ok(content.includes("Commercial Polo 2026"), "Decoded PDF must contain the actual product title");
+    assert.ok(content.includes("Pricing Tier") && content.includes("Unit Price"), "Decoded PDF must contain the commercial pricing table");
+    assert.ok(!content.includes("Nordic Buyer") && !content.includes("Nordic Import AB"), "Reusable product offer sheets must not disclose buyer identity");
   });
 
   it("Generates valid jsPDF instance for Proforma Invoice with custom exporter", () => {
@@ -164,7 +196,9 @@ describe("3. PDF Generation & Buffer Output Verification", () => {
     const doc = generateProformaInvoiceDoc(mockOrder as unknown as import("../src/services/order.service").OrderRecord, options);
     assert.ok(doc, "jsPDF instance must be returned");
     const output = doc.output();
-    assert.ok(output.startsWith("%PDF-"), "Output must begin with %PDF- header");
+    const content = decodePdfContentStreams(output, doc.getNumberOfPages());
+    assert.ok(content.includes("Ayaan Verified Exporter Ltd"), "PI must contain the supplied exporter");
+    assert.ok(content.includes("ORD-2026-991122") && content.includes("Polo Shirt"), "PI must contain the actual order and product");
   });
 
   it("Generates valid jsPDF instance for Commercial Invoice with custom exporter", () => {
@@ -202,6 +236,9 @@ describe("3. PDF Generation & Buffer Output Verification", () => {
     const doc = generateCommercialInvoiceDoc(mockOrder as unknown as import("../src/services/order.service").OrderRecord, commercialDoc as unknown as import("../src/types/b2b").CommercialDocument);
     assert.ok(doc, "jsPDF instance must be returned");
     const output = doc.output();
-    assert.ok(output.startsWith("%PDF-"), "Output must begin with %PDF- header");
+    const content = decodePdfContentStreams(output, doc.getNumberOfPages());
+    assert.ok(content.includes("Ayaan Verified Exporter Ltd"), "CI must contain the supplied exporter");
+    assert.ok(content.includes("INV-2026-991122") && content.includes("Polo Shirt"), "CI must contain the actual invoice and product");
   });
 });
+

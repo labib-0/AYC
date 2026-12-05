@@ -480,6 +480,62 @@ class EmailVerificationTest extends TestCase
         Notification::assertSentToTimes($user, CustomerVerifyEmailNotification::class, 1);
     }
 
+    public function test_overlapping_resends_from_different_ips_dispatch_only_one_challenge(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create([
+            'email' => 'overlapping-resend@example.com',
+            'email_verified_at' => null,
+            'role' => User::ROLE_CUSTOMER,
+        ]);
+        $realService = app(EmailVerificationService::class);
+        $service = Mockery::mock(EmailVerificationService::class)->makePartial();
+        $dispatches = 0;
+        $overlappingResponse = null;
+
+        $service->shouldReceive('sendVerificationNotification')->andReturnUsing(
+            function (User $recipient, ?string $bindingSecret = null) use ($user, $realService, &$dispatches, &$overlappingResponse) {
+                $dispatches++;
+                if ($dispatches === 1) {
+                    // Interleave the second request before the first challenge
+                    // exists, reproducing the database check-then-send race.
+                    $this->assertSame(0, EmailVerificationToken::where('user_id', $user->id)->count());
+                    $overlappingResponse = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.12'])
+                        ->postJson('/api/v1/auth/email/verify/resend', ['email' => strtoupper($user->email)]);
+                }
+
+                return $realService->sendVerificationNotification($recipient, $bindingSecret);
+            }
+        );
+        $this->app->instance(EmailVerificationService::class, $service);
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.11'])
+            ->postJson('/api/v1/auth/email/verification-notification', ['email' => $user->email])
+            ->assertOk();
+
+        $this->assertNotNull($overlappingResponse);
+        $overlappingResponse->assertStatus(429)->assertJsonPath('error_code', 'VERIFICATION_RESEND_COOLDOWN');
+        $this->assertSame(1, $dispatches);
+        $this->assertSame(1, EmailVerificationToken::where('user_id', $user->id)->count());
+        Notification::assertSentToTimes($user, CustomerVerifyEmailNotification::class, 1);
+    }
+
+    public function test_resend_is_available_again_after_the_account_cooldown_expires(): void
+    {
+        Notification::fake();
+        $user = User::factory()->create([
+            'email_verified_at' => null,
+            'role' => User::ROLE_CUSTOMER,
+        ]);
+
+        $this->postJson('/api/v1/auth/email/verification-notification', ['email' => $user->email])->assertOk();
+        $this->travel(61)->seconds();
+        $this->postJson('/api/v1/auth/email/verification-notification', ['email' => $user->email])->assertOk();
+
+        Notification::assertSentToTimes($user, CustomerVerifyEmailNotification::class, 2);
+        $this->assertSame(1, EmailVerificationToken::where('user_id', $user->id)->whereNull('used_at')->count());
+    }
+
     public function test_resend_to_already_verified_account_does_not_dispatch_notification(): void
     {
         Notification::fake();

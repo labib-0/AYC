@@ -2,8 +2,8 @@
  * Automated Verification Suite: Customer Signup, Email Verification Lifecycle & Checkout UX
  *
  * Verifies all 9 frontend requirements:
- * 1. Successful registration routes directly to the dedicated email-verification-pending page.
- * 2. Signup and pending states clearly instruct the user to verify their email address.
+ * 1. Successful registration preserves the intended customer destination.
+ * 2. Dedicated verification-pending states remain available without forcing a checkout policy change.
  * 3. The checkout modal contains NO resend-verification email action.
  * 4. The checkout verification action strictly checks status or navigates to the verification screen without sending email.
  * 5. Checkout mount, re-render, focus changes, or refresh do not generate resend requests.
@@ -64,33 +64,42 @@ assert(
 );
 
 // --------------------------------------------------------------------------
-// TEST 2: Source Code Inspection - Signup Page Redirects to Dedicated Pending Page
+// TEST 2: Source Code Inspection - Signup Preserves the Customer Destination
 // --------------------------------------------------------------------------
-console.log("\n[2] Verifying Signup page routes immediately to verification-pending screen:");
+console.log("\n[2] Verifying Signup preserves the intended destination and verification entry point:");
 const signupPagePath = resolve(projectRoot, "src/app/signup/page.tsx");
 assert(existsSync(signupPagePath), "signup/page.tsx exists");
 const signupPageSrc = readFileSync(signupPagePath, "utf-8");
 
 assert(
-  signupPageSrc.includes("/auth/verify-email?email=") && signupPageSrc.includes("pending=1"),
-  "Signup page immediately redirects to /auth/verify-email?email=...&pending=1 upon requires_verification"
+  signupPageSrc.includes("router.push(getRedirectUrl(res.user))") &&
+    signupPageSrc.includes('params.get("returnUrl")') &&
+    signupPageSrc.includes('sessionStorage.getItem("ayaan_intended_destination")') &&
+    signupPageSrc.includes('sanitizeRedirectUrl(rawTarget, "/dashboard", false)'),
+  "Successful signup resumes the sanitized customer destination instead of forcing a verification redirect"
 );
 assert(
-  signupPageSrc.includes("Verify Your Email Address"),
-  "Signup page fallback heading clearly explains verification is required"
+  signupPageSrc.includes("Verify Your Email Address") && signupPageSrc.includes("/auth/verify-email?email=") && signupPageSrc.includes("pending=1"),
+  "The existing pending state retains the dedicated verification page link"
 );
 
 // --------------------------------------------------------------------------
-// TEST 3: Source Code Inspection - AuthModal Redirects to Dedicated Pending Page
+// TEST 3: Source Code Inspection - AuthModal Resumes the Current Customer Flow
 // --------------------------------------------------------------------------
-console.log("\n[3] Verifying AuthModal routes immediately to verification-pending screen:");
+console.log("\n[3] Verifying AuthModal resumes the customer flow without clearing checkout drafts:");
 const authModalPath = resolve(projectRoot, "src/components/auth/AuthModal.tsx");
 assert(existsSync(authModalPath), "AuthModal.tsx exists");
 const authModalSrc = readFileSync(authModalPath, "utf-8");
 
 assert(
-  authModalSrc.includes("/auth/verify-email?email=") && authModalSrc.includes("pending=1"),
-  "AuthModal routes to /auth/verify-email?email=...&pending=1 upon requires_verification"
+  authModalSrc.includes('pathname && pathname !== "/login" && pathname !== "/signup" ? pathname : "/dashboard"') &&
+    authModalSrc.includes("router.push(returnTarget)"),
+  "Successful modal signup resumes the current customer page or dashboard"
+);
+assert(
+  !authModalSrc.includes("clearCheckoutDraft") && !authModalSrc.includes("clearCart(") &&
+    !signupPageSrc.includes("clearCheckoutDraft") && !signupPageSrc.includes("clearCart("),
+  "Signup preserves checkout drafts and cart contents for the returning customer"
 );
 
 // --------------------------------------------------------------------------
@@ -150,8 +159,9 @@ assert(
 const appServiceProviderPath = resolve(projectRoot, "backend/app/Providers/AppServiceProvider.php");
 const appServiceProviderSrc = readFileSync(appServiceProviderPath, "utf-8");
 assert(
-  appServiceProviderSrc.includes("Limit::perMinute(1)->by($key)"),
-  "RateLimiter for verification-resend is restricted to 1 per minute"
+  /RateLimiter::for\('verification-resend'[\s\S]*?Limit::perMinute\(10\)->by\(\$request->ip\(\)\)/.test(appServiceProviderSrc) &&
+    backendControllerSrc.includes("now()->subSeconds(60)"),
+  "Verification resend combines the IP abuse limit with the controller's 60-second per-account cooldown"
 );
 
 // --------------------------------------------------------------------------
@@ -181,3 +191,4 @@ assert(
 console.log("\n======================================================================");
 console.log("ALL 7 VERIFICATION SUITE CHECKS PASSED SUCCESSFULLY!");
 console.log("======================================================================");
+

@@ -31,8 +31,8 @@ describe("Commercial Offer Sheet Pricing Cleanup Regression Suite", () => {
 
     // Must contain exact required 4-column table head per Offer Sheet Refinement
     assert.ok(
-      content.includes('head: [["Pricing Tier", "Minimum Quantity / Basis", "Unit Price (USD)", "Total Price (USD)"]]'),
-      "pdf-generator.ts must have exact 4-column pricing table head: Pricing Tier | Minimum Quantity / Basis | Unit Price (USD) | Total Price (USD)"
+      content.includes('head: [["Pricing Tier", "Minimum Quantity / Basis", "Unit Price (USD)", "Total at Min Order (USD)"]]'),
+      "Offer Sheet must retain four pricing columns and explicitly identify totals at each tier's minimum order quantity"
     );
   });
 
@@ -125,3 +125,4 @@ describe("Commercial Offer Sheet Pricing Cleanup Regression Suite", () => {
     }
   });
 });
+

@@ -10,8 +10,11 @@ use App\Models\Permission;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\Role;
+use App\Models\SystemSetting;
 use App\Models\User;
 use App\Models\Warehouse;
+use App\Services\Documents\CommercialInvoiceService;
+use App\Services\Documents\ProformaInvoiceService;
 use App\Services\Rbac\AdminAuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -750,6 +753,80 @@ class AdminPosSaleWorkflowTest extends TestCase
         $order = Order::find($orderData['id']);
         $this->assertEquals('Counter register drawer #2 - morning shift', $order->payment_details['payment_note'] ?? null);
         $this->assertStringContainsString('morning shift', $order->notes);
+    }
+
+    public function test_pos_manual_tax_rate_is_frozen_from_discounted_merchandise_and_preserved_in_documents(): void
+    {
+        Sanctum::actingAs($this->superAdmin);
+
+        $payload = [
+            'customer_id' => $this->customer->id,
+            'items' => [
+                ['product_id' => $this->variantlessProduct->id, 'quantity' => 4],
+            ],
+            'manual_discount' => [
+                'type' => 'fixed',
+                'value' => 20.00,
+                'reason' => 'Counter discount',
+            ],
+            'shipping_cost' => 15.00,
+            'tax_amount' => 4.00,
+            'payment_method' => 'pos_cash',
+            'tendered_amount' => 100.00,
+        ];
+
+        $preview = $this->postJson('/api/v1/admin/pos/calculate', $payload);
+        $preview->assertOk();
+        $this->assertEquals(4.00, (float) $preview->json('data.tax_amount'));
+        $this->assertEquals(99.00, (float) $preview->json('data.total_amount'));
+
+        $sale = $this->postJson('/api/v1/admin/pos/orders', $payload);
+        $sale->assertCreated();
+        $order = Order::findOrFail($sale->json('data.id'));
+
+        $this->assertEquals(100.00, (float) $order->subtotal);
+        $this->assertEquals(20.00, (float) $order->discount_amount);
+        $this->assertEquals(15.00, (float) $order->shipping_cost);
+        $this->assertNotNull($order->tax_rate);
+        $this->assertEquals(5.00, (float) $order->tax_rate);
+        $this->assertEquals(4.00, (float) $order->tax_amount);
+        $this->assertEquals(99.00, (float) $order->total_amount);
+
+        SystemSetting::set('tax_is_enabled', true, 'boolean', 'financial');
+        SystemSetting::set('tax_rate_percent', '15.00', 'float', 'financial');
+
+        foreach ([ProformaInvoiceService::class, CommercialInvoiceService::class] as $service) {
+            $document = app($service)->generateForOrder($order->fresh());
+            $this->assertEquals(5.00, (float) $document['tax_rate']);
+            $this->assertEquals(4.00, (float) $document['tax_amount']);
+        }
+
+        $order->refresh();
+        $this->assertEquals(5.00, (float) $order->document_snapshot['tax']['rate_percent']);
+        $this->assertEquals(80.00, (float) $order->document_snapshot['tax']['net_merchandise_value']);
+    }
+
+    public function test_pos_without_manual_tax_freezes_zero_rate_even_when_storefront_tax_is_enabled(): void
+    {
+        SystemSetting::set('tax_is_enabled', true, 'boolean', 'financial');
+        SystemSetting::set('tax_rate_percent', '15.00', 'float', 'financial');
+        Sanctum::actingAs($this->posAdmin);
+
+        $response = $this->postJson('/api/v1/admin/pos/orders', [
+            'customer_id' => $this->customer->id,
+            'items' => [
+                ['product_id' => $this->variantlessProduct->id, 'quantity' => 1],
+            ],
+            'payment_method' => 'pos_cash',
+            'tendered_amount' => 25.00,
+        ]);
+
+        $response->assertCreated();
+        $order = Order::findOrFail($response->json('data.id'));
+        $this->assertNotNull($order->tax_rate);
+        $this->assertEquals(0.00, (float) $order->tax_rate);
+        $this->assertEquals(0.00, (float) $order->tax_amount);
+        $this->assertEquals(25.00, (float) $order->total_amount);
     }
 }
 

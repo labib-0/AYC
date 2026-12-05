@@ -49,6 +49,7 @@ g.addEventListener = () => {};
 g.removeEventListener = () => {};
 
 import { getInitialBrandProducts, getFeaturedProducts } from "../src/lib/services/products";
+import { apiClient } from "../src/services/api-client";
 
 let passed = 0;
 let failed = 0;
@@ -120,10 +121,31 @@ async function runSuite() {
   );
   const brandProducts = getInitialBrandProducts(["Ayaan"]);
   assert(
-    brandProducts.length > 0,
+    brandProducts.length === 0,
     "BRD-3",
-    "Brand filtering returns matching items for active brand collection"
+    "Initial brand selection never fills the live catalog with demo products"
   );
+
+  const originalGet = apiClient.get;
+  const requests: Array<{ endpoint: string; params?: Record<string, unknown> }> = [];
+  apiClient.get = (async (endpoint: string, options?: { params?: Record<string, unknown> }) => {
+    requests.push({ endpoint, params: options?.params });
+    return {
+      success: true,
+      data: [
+        { id: 802, name: "Second Product First", slug: "second-product-first", brand: "DKNY", moq: 10, stock: 200, wholesale_price: 6 },
+        { id: 801, name: "First Product Second", slug: "first-product-second", brand: "Ayaan", moq: 10, stock: 100, wholesale_price: 5 },
+      ],
+      meta: { total: 6, has_more: true },
+    };
+  }) as typeof apiClient.get;
+  try {
+    const result = await getFeaturedProducts({ brands: ["DKNY", "Ayaan"], offset: 2, limit: 2 });
+    assert(requests.length === 1 && requests[0].endpoint === "/products/featured" && requests[0].params?.brand === "DKNY,Ayaan" && requests[0].params?.offset === 2 && requests[0].params?.limit === 2, "BRD-4", "Combined brand filters and page boundaries are forwarded to the backend");
+    assert(result.products.map(product => String(product.id)).join(",") === "802,801" && result.total === 6 && result.hasMore, "BRD-5", "Frontend preserves backend order and pagination instead of filtering static demo inventory");
+  } finally {
+    apiClient.get = originalGet;
+  }
 
   // ── 4. Active filter state ────────────────────────────────────────────────
   console.log("\n▶ [GROUP 4]: Active Filter Visual State");
@@ -245,12 +267,27 @@ async function runSuite() {
 
   // ── 11. Featured Products ordering ────────────────────────────────────────
   console.log("\n▶ [GROUP 11]: Featured Products Business Ordering Rule");
-  const featuredRes = await getFeaturedProducts({ limit: 10, offset: 0 });
-  assert(
-    featuredRes.products.length > 0,
-    "ORD-1",
-    "FeaturedProducts resolves active published products"
-  );
+  apiClient.get = (async (endpoint: string, options?: { params?: Record<string, unknown> }) => {
+    assert(endpoint === "/products/featured" && options?.params?.mode === "default", "ORD-API", "Default discovery requests authoritative catalog order from the featured endpoint");
+    return {
+      success: true,
+      data: [
+        { id: 902, name: "First Catalog Entry", slug: "first-catalog-entry", moq: 10, stock: 100, wholesale_price: 9 },
+        { id: 901, name: "Second Catalog Entry", slug: "second-catalog-entry", moq: 10, stock: 100, wholesale_price: 3 },
+      ],
+      meta: { total: 2, has_more: false },
+    };
+  }) as typeof apiClient.get;
+  try {
+    const featuredRes = await getFeaturedProducts({ limit: 10, offset: 0 });
+    assert(
+      featuredRes.products.map(product => String(product.id)).join(",") === "902,901",
+      "ORD-1",
+      "FeaturedProducts preserves the API catalog order without re-ranking by price or ID"
+    );
+  } finally {
+    apiClient.get = originalGet;
+  }
   assert(
     !featuredProductsCode.includes("sort_by: \"price_low\"") &&
     !featuredProductsCode.includes("sort_by: \"discount\""),
@@ -325,3 +362,4 @@ runSuite().catch((err) => {
   console.error("Test execution failed:", err);
   process.exit(1);
 });
+

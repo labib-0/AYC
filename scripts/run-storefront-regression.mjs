@@ -2,7 +2,7 @@
  * Ayaan Clothing Storefront Regression Test Runner (Phase I)
  * 
  * Enforces strict boundary separation:
- * 1. Storefront Unit (30/30): Offline component, pricing, cart, auth, SEO, and regression logic (PASS / FAIL)
+ * 1. Storefront Unit: Current component, pricing, cart, auth, SEO, and regression logic (PASS / FAIL)
  * 2. Storefront Contract: Mocked / fixture-based API schema and contract adherence (PASS / FAIL)
  * 3. Storefront Integration: Live Laravel/PostgreSQL/Redis verification (PASS / FAIL / BLOCKED)
  * 4. Admin Tests: Admin-only portal functionality (SEPARATE - isolated from Storefront score)
@@ -11,7 +11,8 @@
 
 import fs from "fs";
 import path from "path";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
+import { pathToFileURL } from "node:url";
 
 const ROOT_DIR = process.cwd();
 const TESTS_DIR = path.join(ROOT_DIR, "tests");
@@ -25,15 +26,13 @@ const STOREFRONT_UNIT_SUITES = [
   "product-seo-opengraph-and-share.test.ts",
   "google-search-console-and-technical-seo.test.ts",
   "stf-phase-ef-refinements.test.ts",
-  "shop-by-brand-and-banner.test.ts",
   "product-seo-keywords-hydration.test.ts",
-  "size-colour-specifications-and-package-assortment.test.ts",
-  "simplify-product-detail-price-header.test.ts",
   "sales-profit-analytics.test.ts",
-  "product-detail-refinement.test.ts",
-  "product-detail-simplified-commerce-and-logistics.test.ts",
-  "product-detail-ui-hierarchy.test.ts",
-  "product-gallery-4-5-size-and-overlays.test.ts",
+  "pdp-current-commerce-contract.test.ts",
+  "pdp-description-and-brand-carousel.test.ts",
+  "product-pricing-engine-and-tier-consistency.test.ts",
+  "lowest-customer-unit-price.test.ts",
+  "storefront-featured-api-contract.test.ts",
   "product-grid-density-refinement.test.ts",
   "phase5-multi-currency-banking.test.ts",
   "phase4-final-audit-consistency.test.ts",
@@ -42,14 +41,11 @@ const STOREFRONT_UNIT_SUITES = [
   "customer-dashboard-simplification.test.ts",
   "customer-dashboard-payment-pending-tile.test.ts",
   "customer-order-details-payment-receipt-upload.test.ts",
-  "dynamic-product-specification-boxes.test.ts",
   "standard-pricing-and-full-stock-basis.test.ts",
   "single-active-explorer.test.ts",
-  "header-full-stock-replacement.test.ts",
   "geo-block-403-page.test.ts",
   "all-categories-compact.test.ts",
   "audience-section-compact.test.ts",
-  "compact-inventory-ui.test.ts",
   "brand-logo-scale-and-density.test.ts",
   "whatsapp-authoritative-settings.test.ts",
   "strict-landing-page-pagination.test.ts",
@@ -62,7 +58,6 @@ const STOREFRONT_UNIT_SUITES = [
   "production-api-failure-and-error-states.test.ts",
   "commercial-offer-sheet-pricing-cleanup.test.ts",
   "storefront-discovery-and-filters-refinement.test.ts",
-  "storefront-pdp-and-pricing-refinement.test.ts",
   "storefront-product-card-and-wishlist-refinement.test.ts",
   "canonical-customer-order-lifecycle.test.ts",
   "order-flow-final-regression.test.ts",
@@ -79,6 +74,22 @@ const STOREFRONT_UNIT_SUITES = [
   "customer-signup-email-verification-lifecycle.test.ts",
   "dynamic-search-dropdown-and-discovery.test.ts"
 ];
+
+// Historical files remain unchanged. Their former markup/demo-data assumptions
+// are replaced by executable current contracts, not treated as passing tests.
+const SUPERSEDED_STOREFRONT_SUITES = {
+  "shop-by-brand-and-banner.test.ts": "storefront-featured-api-contract.test.ts; strict-landing-page-pagination.test.ts",
+  "size-colour-specifications-and-package-assortment.test.ts": "pdp-description-and-brand-carousel.test.ts; pdp-current-commerce-contract.test.ts",
+  "simplify-product-detail-price-header.test.ts": "pdp-current-commerce-contract.test.ts; product-pricing-engine-and-tier-consistency.test.ts",
+  "product-detail-refinement.test.ts": "pdp-current-commerce-contract.test.ts; lowest-customer-unit-price.test.ts",
+  "product-detail-simplified-commerce-and-logistics.test.ts": "pdp-current-commerce-contract.test.ts",
+  "product-detail-ui-hierarchy.test.ts": "pdp-current-commerce-contract.test.ts; pdp-description-and-brand-carousel.test.ts",
+  "product-gallery-4-5-size-and-overlays.test.ts": "pdp-current-commerce-contract.test.ts; stf-phase-ef-refinements.test.ts",
+  "dynamic-product-specification-boxes.test.ts": "pdp-description-and-brand-carousel.test.ts",
+  "header-full-stock-replacement.test.ts": "pdp-current-commerce-contract.test.ts; pdp-description-and-brand-carousel.test.ts",
+  "compact-inventory-ui.test.ts": "pdp-current-commerce-contract.test.ts (single-pool stock form contract)",
+  "storefront-pdp-and-pricing-refinement.test.ts": "pdp-current-commerce-contract.test.ts; product-pricing-engine-and-tier-consistency.test.ts",
+};
 
 // 2. Storefront Contract Suites (Mocked / Typed Fixtures)
 const STOREFRONT_CONTRACT_SUITES = [
@@ -113,29 +124,40 @@ async function checkBackendOnline(url = TARGET_API_BASE) {
   }
 }
 
-function runTestFile(relPath) {
+export function runTestFile(relPath, execute = execFileSync) {
   const fullPath = path.join(TESTS_DIR, relPath);
   if (!fs.existsSync(fullPath)) {
     return { passed: false, error: `File not found: ${relPath}` };
   }
 
   try {
-    const stdout = execSync(`npx tsx "${fullPath}"`, {
+    const stdout = execute(process.execPath, ["--import", "tsx", fullPath], {
       encoding: "utf-8",
       stdio: ["pipe", "pipe", "pipe"],
-      timeout: 30000
+      timeout: 30000,
+      env: { ...process.env, API_BASE_URL: TARGET_API_BASE }
     });
     // Check if test output explicitly printed failures
     if (stdout.includes("❌ [FAIL]") || stdout.includes("✗ FAILED") || /FAIL:\s*[1-9]/.test(stdout)) {
       return { passed: false, error: stdout.slice(0, 500) };
     }
     const isBlocked = stdout.includes("STATUS: BLOCKED");
-    return { passed: true, blocked: isBlocked, output: stdout };
+    return { passed: !isBlocked, blocked: isBlocked, output: stdout };
   } catch (err) {
     const combined = ((err.stdout || "") + "\n" + (err.stderr || "")).trim();
-    const isBlocked = combined.includes("STATUS: BLOCKED");
-    return { passed: isBlocked, blocked: isBlocked, error: combined || err.message };
+    return { passed: false, blocked: false, error: combined || err.message };
   }
+}
+
+export function getIntegrationStatus(results) {
+  if (results.some(result => !result.passed && !result.blocked)) return "FAIL";
+  if (results.length === 0 || results.some(result => result.blocked)) return "BLOCKED";
+  return "PASS";
+}
+
+export function shouldFailRegressionGate(unitStatus, contractStatus, integrationStatus, requireIntegration = process.env.REQUIRE_SERVERS === "true") {
+  return unitStatus === "FAIL" || contractStatus === "FAIL" || integrationStatus === "FAIL" ||
+    (requireIntegration && integrationStatus !== "PASS");
 }
 
 async function main() {
@@ -156,7 +178,7 @@ async function main() {
     } else {
       console.log(`  ✖ [FAIL] ${suite}`);
       totalUnitFailed++;
-      unitFailures.push({ suite, error: res.error });
+      unitFailures.push({ suite, error: res.error || (res.blocked ? "Suite was blocked and did not run." : res.output) });
     }
   }
   const unitStatus = totalUnitFailed === 0 ? "PASS" : "FAIL";
@@ -193,23 +215,19 @@ async function main() {
     }
   } else {
     console.log(`  ℹ Target API: ${TARGET_API_BASE} (DB: ok, Redis: ok)`);
-    let intPassed = 0;
-    let intFailed = 0;
+    const integrationResults = [];
     for (const suite of STOREFRONT_LIVE_INTEGRATION_SUITES) {
       const res = runTestFile(suite);
-      if (res.passed) {
-        if (res.blocked) {
-          console.log(`  - [BLOCKED] ${suite}`);
-        } else {
-          console.log(`  ✔ [PASS] ${suite}`);
-          intPassed++;
-        }
+      integrationResults.push(res);
+      if (res.blocked) {
+        console.log(`  - [BLOCKED] ${suite}`);
+      } else if (res.passed) {
+        console.log(`  ✔ [PASS] ${suite}`);
       } else {
         console.log(`  ✖ [FAIL] ${suite}`);
-        intFailed++;
       }
     }
-    integrationStatus = intFailed === 0 ? "PASS" : "FAIL";
+    integrationStatus = getIntegrationStatus(integrationResults);
   }
   console.log(`Storefront Integration: ${integrationStatus}\n`);
 
@@ -226,6 +244,10 @@ async function main() {
          !adminTests.includes(f)
   );
   console.log(`  ℹ Found ${historicalTests.length} Historical/Milestone audit suites preserved in ./tests.`);
+  console.log(`  ℹ ${Object.keys(SUPERSEDED_STOREFRONT_SUITES).length} superseded storefront suites have explicit replacement coverage:`);
+  for (const [suite, replacement] of Object.entries(SUPERSEDED_STOREFRONT_SUITES)) {
+    console.log(`  - [SUPERSEDED] ${suite} -> ${replacement}`);
+  }
   console.log("  ℹ Status: HISTORICAL PRESERVED (Documented baseline; not executed in standard release gate)\n");
 
   console.log("==========================================================");
@@ -238,7 +260,7 @@ async function main() {
   console.log(`  Historical / Legacy:    PRESERVED (${historicalTests.length} catalogued)`);
   console.log("==========================================================\n");
 
-  if (unitStatus === "FAIL" || contractStatus === "FAIL" || integrationStatus === "FAIL") {
+  if (shouldFailRegressionGate(unitStatus, contractStatus, integrationStatus)) {
     if (unitFailures.length > 0) {
       console.error("FAILURES DETECTED:");
       for (const f of unitFailures) {
@@ -251,7 +273,10 @@ async function main() {
   process.exit(0);
 }
 
-main().catch(err => {
-  console.error("Fatal runner error:", err);
-  process.exit(1);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  main().catch(err => {
+    console.error("Fatal runner error:", err);
+    process.exit(1);
+  });
+}
+

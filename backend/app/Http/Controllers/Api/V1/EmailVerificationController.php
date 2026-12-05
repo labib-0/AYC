@@ -9,6 +9,7 @@ use App\Services\Auth\EmailVerificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 
 class EmailVerificationController extends ApiController
 {
@@ -172,12 +173,16 @@ class EmailVerificationController extends ApiController
 
             if ($recentToken) {
                 $secondsRemaining = max(1, 60 - (int) $recentToken->created_at->diffInSeconds(now()));
-                return response()->json([
-                    'success' => false,
-                    'error_code' => 'VERIFICATION_RESEND_COOLDOWN',
-                    'message' => "Please wait {$secondsRemaining} seconds before requesting another verification email.",
-                    'seconds_remaining' => $secondsRemaining,
-                ], 429);
+                return $this->resendCooldownResponse($secondsRemaining);
+            }
+
+            // Reserve the account's dispatch window atomically before creating a
+            // challenge. Concurrent requests may both read an empty token table.
+            $cooldownKey = 'email-verification:resend:' . $user->id;
+            $reservedAt = now()->getTimestamp();
+            if (!Cache::add($cooldownKey, $reservedAt, 60)) {
+                $previousReservation = (int) Cache::get($cooldownKey, $reservedAt);
+                return $this->resendCooldownResponse(max(1, 60 - max(0, $reservedAt - $previousReservation)));
             }
 
             if ($this->verificationService->isEnabled()) {
@@ -198,6 +203,16 @@ class EmailVerificationController extends ApiController
         }
 
         return $response;
+    }
+
+    private function resendCooldownResponse(int $secondsRemaining): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'VERIFICATION_RESEND_COOLDOWN',
+            'message' => "Please wait {$secondsRemaining} seconds before requesting another verification email.",
+            'seconds_remaining' => $secondsRemaining,
+        ], 429);
     }
 
     /**
