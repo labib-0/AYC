@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { B2BProductInput } from "@/types/b2b";
 import { apiClient } from "@/services/api-client";
+import { useBlobIframeCspGuard } from "@/lib/use-blob-iframe-csp-guard";
 import {
   FileText,
   Download,
@@ -36,15 +37,47 @@ export default function ProductOfferSheetModal({
   const [isCacheHit, setIsCacheHit] = useState<boolean>(false);
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [isStale, setIsStale] = useState<boolean>(false);
+  const [previewState, setPreviewState] = useState<"idle" | "rendering" | "ready" | "blocked">("idle");
+  const [customPreviewError, setCustomPreviewError] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
   const fetchOfferSheetRef = useRef<((force?: boolean) => Promise<void>) | null>(null);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const requestSeqRef = useRef<number>(0);
+  const pdfUrlRef = useRef<string | null>(null);
+  const {
+    blockedDirective,
+    isBlocked: isCspBlocked,
+    blockedRef: previewBlockedRef,
+    resetBlock: resetPreviewBlock,
+    markBlocked: markPreviewBlocked,
+  } = useBlobIframeCspGuard(Boolean(isOpen && pdfUrl));
 
-  // Clear timers on unmount or close
+  const previewError =
+    customPreviewError ||
+    (isCspBlocked
+      ? `Browser security policy (${blockedDirective}) blocked inline embedding of this PDF.`
+      : null);
+
+  const revokePdfUrl = useCallback(() => {
+    if (pdfUrlRef.current) {
+      URL.revokeObjectURL(pdfUrlRef.current);
+      pdfUrlRef.current = null;
+    }
+    setPdfUrl(null);
+  }, []);
+
+  // Clear timers, requests, and object URLs on unmount
   useEffect(() => {
     return () => {
+      requestSeqRef.current += 1;
+      abortControllerRef.current?.abort();
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current);
+      }
+      if (pdfUrlRef.current) {
+        URL.revokeObjectURL(pdfUrlRef.current);
+        pdfUrlRef.current = null;
       }
     };
   }, []);
@@ -63,7 +96,11 @@ export default function ProductOfferSheetModal({
 
   // Fetch Offer Sheet PDF binary directly
   const fetchPdfBinary = useCallback(
-    async (forceRegenerate: boolean = false) => {
+    async (
+      forceRegenerate: boolean = false,
+      requestId: number = requestSeqRef.current,
+      signal?: AbortSignal
+    ) => {
       if (!product?.id) return;
 
       setIsCacheHit(false);
@@ -78,7 +115,9 @@ export default function ProductOfferSheetModal({
 
       const forceParam = forceRegenerate ? "&force=1" : "";
       const endpoint = `${baseUrl}/products/${product.id}/offer-sheet?format=pdf${forceParam}`;
-      const res = await fetch(endpoint, { headers });
+      const res = await fetch(endpoint, { headers, signal });
+
+      if (signal?.aborted || requestSeqRef.current !== requestId) return;
 
       if (!res.ok) {
         const errData = await res.json().catch(() => null);
@@ -95,10 +134,23 @@ export default function ProductOfferSheetModal({
         );
       }
 
-      const blob = await res.blob();
-      if (blob.size === 0) {
+      const rawBlob = await res.blob();
+      if (signal?.aborted || requestSeqRef.current !== requestId) return;
+
+      if (rawBlob.size === 0) {
         throw new Error("Received empty PDF document from server.");
       }
+
+      const pdfSignature = await rawBlob.slice(0, 5).text();
+      if (signal?.aborted || requestSeqRef.current !== requestId) return;
+      if (pdfSignature !== "%PDF-") {
+        throw new Error("Received malformed PDF data from document service.");
+      }
+
+      const blob =
+        rawBlob.type === "application/pdf"
+          ? rawBlob
+          : new Blob([rawBlob], { type: "application/pdf" });
 
       const cacheHeader = res.headers.get("x-pdf-cache") || "";
       setIsCacheHit(cacheHeader === "HIT");
@@ -115,18 +167,25 @@ export default function ProductOfferSheetModal({
         resolvedFilename = `Offer-Sheet-${cleanSku}.pdf`;
       }
 
-      if (pdfUrl) {
-        URL.revokeObjectURL(pdfUrl);
-      }
+      revokePdfUrl();
 
       const objectUrl = URL.createObjectURL(blob);
+      if (signal?.aborted || requestSeqRef.current !== requestId) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
+
+      resetPreviewBlock();
+      pdfUrlRef.current = objectUrl;
+      setCustomPreviewError(null);
+      setPreviewState("rendering");
       setPdfBlob(blob);
       setPdfUrl(objectUrl);
       setFilename(resolvedFilename);
       setLoading(false);
       setIsProcessing(false);
     },
-    [product, pdfUrl]
+    [product, revokePdfUrl]
   );
 
   // Coordinated fetch checking status first to handle processing and error states gracefully
@@ -134,10 +193,18 @@ export default function ProductOfferSheetModal({
     async (forceRegenerate: boolean = false) => {
       if (!product?.id) return;
 
+      const requestId = ++requestSeqRef.current;
+      abortControllerRef.current?.abort();
+      const controller = new AbortController();
+      abortControllerRef.current = controller;
+
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current);
       }
 
+      resetPreviewBlock();
+      setCustomPreviewError(null);
+      setPreviewState("idle");
       setLoading(true);
       setError(null);
       setIsProcessing(false);
@@ -156,14 +223,21 @@ export default function ProductOfferSheetModal({
 
         // If forced, immediately proceed to PDF generation
         if (forceRegenerate) {
-          await fetchPdfBinary(true);
+          await fetchPdfBinary(true, requestId, controller.signal);
           return;
         }
 
         // Fast status check
-        const statusRes = await fetch(`${baseUrl}/products/${product.id}/offer-sheet?status_only=1`, { headers });
+        const statusRes = await fetch(
+          `${baseUrl}/products/${product.id}/offer-sheet?status_only=1`,
+          { headers, signal: controller.signal }
+        );
+        if (controller.signal.aborted || requestSeqRef.current !== requestId) return;
+
         if (statusRes.ok) {
           const statusJson = await statusRes.json();
+          if (controller.signal.aborted || requestSeqRef.current !== requestId) return;
+
           const info = statusJson?.data;
           setGeneratedAt(info?.generated_at || null);
           setIsStale(Boolean(info?.is_stale));
@@ -173,7 +247,9 @@ export default function ProductOfferSheetModal({
             setStatusMessage("Generating latest Offer Sheet in background...");
             // Poll after 1.5 seconds
             pollTimerRef.current = setTimeout(() => {
-              fetchOfferSheetRef.current?.(false);
+              if (requestSeqRef.current === requestId) {
+                fetchOfferSheetRef.current?.(false);
+              }
             }, 1500);
             return;
           }
@@ -187,8 +263,11 @@ export default function ProductOfferSheetModal({
 
         // Not processing; fetch and render PDF directly
         setStatusMessage("Retrieving Offer Sheet...");
-        await fetchPdfBinary(false);
+        await fetchPdfBinary(false, requestId, controller.signal);
       } catch (err: any) {
+        if (err?.name === "AbortError" || controller.signal.aborted || requestSeqRef.current !== requestId) {
+          return;
+        }
         console.error("[AYC] Offer Sheet fetch error:", err);
         setIsCacheHit(false);
         setError(err?.message || "Failed to load product Offer Sheet.");
@@ -205,27 +284,79 @@ export default function ProductOfferSheetModal({
 
   useEffect(() => {
     setIsCacheHit(false);
+    resetPreviewBlock();
+    setCustomPreviewError(null);
+    setPreviewState("idle");
     if (!isOpen || !product?.id) {
+      requestSeqRef.current += 1;
+      abortControllerRef.current?.abort();
       setPdfBlob(null);
-      if (pdfUrl) {
-        URL.revokeObjectURL(pdfUrl);
-        setPdfUrl(null);
-      }
+      setGeneratedAt(null);
+      setIsStale(false);
+      setError(null);
+      revokePdfUrl();
       return;
     }
 
+    setPdfBlob(null);
+    revokePdfUrl();
     fetchOfferSheet(false);
 
     return () => {
+      requestSeqRef.current += 1;
+      abortControllerRef.current?.abort();
       if (pollTimerRef.current) {
         clearTimeout(pollTimerRef.current);
       }
-      if (pdfUrl) {
-        URL.revokeObjectURL(pdfUrl);
-      }
+      revokePdfUrl();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- Avoid infinite re-fetch loop on internal pdfUrl/callback state mutation
   }, [isOpen, product?.id]);
+
+  const handleIframeLoad = useCallback(() => {
+    const requestId = requestSeqRef.current;
+    setTimeout(() => {
+      if (requestSeqRef.current !== requestId || previewBlockedRef.current) return;
+      const iframe = iframeRef.current;
+      if (!iframe || !iframe.isConnected) return;
+
+      const rect = iframe.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        markPreviewBlocked("iframe-geometry");
+        setPreviewState("blocked");
+        setCustomPreviewError("PDF preview frame rendered with zero dimensions.");
+        return;
+      }
+
+      try {
+        const doc = iframe.contentDocument;
+        if (doc && doc.contentType && doc.contentType.includes("text/html")) {
+          const hasPdfPlugin = Boolean(
+            doc.querySelector('embed[type*="pdf"], object[type*="pdf"]')
+          );
+          const bodyText = doc.body?.innerText || "";
+          if (!hasPdfPlugin && /blocked|refused|contact the site owner/i.test(bodyText)) {
+            markPreviewBlocked("iframe-content");
+            setPreviewState("blocked");
+            setCustomPreviewError("Browser refused inline display of this PDF frame.");
+            return;
+          }
+        }
+      } catch {
+        // Cross-process PDF viewer restricts contentDocument access when loaded cleanly.
+      }
+
+      if (!previewBlockedRef.current) {
+        setPreviewState("ready");
+      }
+    }, 80);
+  }, [markPreviewBlocked, previewBlockedRef]);
+
+  const handleIframeError = useCallback(() => {
+    markPreviewBlocked("iframe-error");
+    setPreviewState("blocked");
+    setCustomPreviewError("Embedded PDF preview failed to load in this browser frame.");
+  }, [markPreviewBlocked]);
 
   if (!isOpen || !product) return null;
 
@@ -242,16 +373,17 @@ export default function ProductOfferSheetModal({
   };
 
   const handleOpenNewTab = () => {
-    if (pdfUrl) {
-      window.open(pdfUrl, "_blank");
+    const activeBlobUrl = pdfUrlRef.current || pdfUrl;
+    if (activeBlobUrl) {
+      window.open(activeBlobUrl, "_blank");
     } else {
       const baseUrl = apiClient.getBaseUrl();
-      window.open(`${baseUrl}/products/${product.id}/offer-sheet`, "_blank");
+      window.open(`${baseUrl}/products/${product.id}/offer-sheet`, "_blank", "noopener,noreferrer");
     }
   };
 
   const handlePrint = () => {
-    if (iframeRef.current?.contentWindow) {
+    if (!previewError && iframeRef.current?.contentWindow) {
       try {
         iframeRef.current.contentWindow.focus();
         iframeRef.current.contentWindow.print();
@@ -270,7 +402,7 @@ export default function ProductOfferSheetModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-6 animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-labelledby="offer-sheet-modal-title"
@@ -279,18 +411,18 @@ export default function ProductOfferSheetModal({
       <div className="absolute inset-0" onClick={onClose} aria-hidden="true" />
 
       {/* Modal Card */}
-      <div className="relative w-full max-w-5xl h-[92vh] max-h-[900px] bg-card border border-border/80 rounded-3xl shadow-2xl flex flex-col overflow-hidden z-10 animate-in zoom-in-95 duration-200">
+      <div className="relative w-full max-w-5xl h-[92vh] max-h-[900px] bg-card border border-border/80 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden z-10 animate-in zoom-in-95 duration-200">
         {/* Top Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-border/70 bg-secondary/30 shrink-0">
-          <div className="flex items-center gap-3 min-w-0 pr-4">
+        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 px-4 sm:px-5 py-3 border-b border-border/70 bg-secondary/30 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1 pr-10 sm:pr-4">
             <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <FileText size={18} />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 flex-wrap">
                 <h3
                   id="offer-sheet-modal-title"
-                  className="text-sm sm:text-base font-bold font-sans text-foreground truncate max-w-md sm:max-w-lg"
+                  className="text-sm sm:text-base font-bold font-sans text-foreground truncate max-w-full sm:max-w-lg"
                 >
                   Offer Sheet
                 </h3>
@@ -308,18 +440,18 @@ export default function ProductOfferSheetModal({
                     Draft
                   </span>
                 )}
-                {isCacheHit && !loading && !error && pdfBlob && (
-                  <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                {isCacheHit && !loading && !error && pdfBlob && !previewError && previewState === "ready" && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
                     <CheckCircle2 size={10} /> Fast Persisted View
                   </span>
                 )}
-                {isStale && !loading && (
-                  <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                {isStale && !loading && !previewError && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
                     Reconciled Latest
                   </span>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground truncate max-w-md sm:max-w-lg mt-0.5">
+              <p className="text-xs text-muted-foreground truncate max-w-full sm:max-w-lg mt-0.5">
                 {product.name}
                 {brandName ? ` • ${brandName}` : ""}
                 {generatedAt ? ` • Generated ${new Date(generatedAt).toLocaleString()}` : ""}
@@ -328,13 +460,13 @@ export default function ProductOfferSheetModal({
           </div>
 
           {/* Action buttons */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0">
             {pdfBlob && !loading && (
               <>
                 <button
                   type="button"
                   onClick={() => fetchOfferSheet(true)}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/70 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-border/70 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer shadow-2xs"
                   title="Regenerate latest Offer Sheet from saved product data"
                 >
                   <RefreshCw size={13} />
@@ -343,7 +475,7 @@ export default function ProductOfferSheetModal({
                 <button
                   type="button"
                   onClick={handlePrint}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/70 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-border/70 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer shadow-2xs"
                   title="Print Offer Sheet"
                 >
                   <Printer size={13} />
@@ -352,7 +484,7 @@ export default function ProductOfferSheetModal({
                 <button
                   type="button"
                   onClick={handleOpenNewTab}
-                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border/70 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer shadow-2xs"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border border-border/70 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer shadow-2xs"
                   title="Open in new window"
                 >
                   <ExternalLink size={13} />
@@ -361,7 +493,7 @@ export default function ProductOfferSheetModal({
                 <button
                   type="button"
                   onClick={handleDownload}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer shadow-xs"
+                  className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-xl bg-primary text-primary-foreground text-xs font-bold transition-all hover:opacity-90 active:scale-[0.98] cursor-pointer shadow-xs"
                   title="Download Offer Sheet PDF"
                 >
                   <Download size={13} />
@@ -373,7 +505,7 @@ export default function ProductOfferSheetModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-xl hover:bg-secondary/80 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer ml-1"
+              className="absolute top-3 right-3 sm:static w-8 h-8 rounded-xl hover:bg-secondary/80 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer sm:ml-1"
               aria-label="Close modal"
             >
               <X size={16} />
@@ -410,7 +542,7 @@ export default function ProductOfferSheetModal({
               <p className="text-xs text-muted-foreground mt-1 mb-4">
                 {error}
               </p>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center flex-wrap justify-center gap-2">
                 <button
                   type="button"
                   onClick={() => fetchOfferSheet(true)}
@@ -429,11 +561,58 @@ export default function ProductOfferSheetModal({
                 </button>
               </div>
             </div>
+          ) : previewError ? (
+            <div
+              role="alert"
+              className="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto"
+            >
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center mb-3">
+                <AlertCircle size={24} />
+              </div>
+              <h4 className="text-sm font-bold text-foreground">
+                Inline PDF Preview Blocked
+              </h4>
+              <p className="text-xs text-muted-foreground mt-1 mb-4">
+                {previewError} The verified Offer Sheet PDF is ready for download or opening in a dedicated tab.
+              </p>
+              <div className="flex items-center flex-wrap justify-center gap-2">
+                {pdfBlob && (
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-semibold hover:opacity-90 transition-all cursor-pointer"
+                  >
+                    <Download size={13} />
+                    Download PDF
+                  </button>
+                )}
+                {pdfBlob && (
+                  <button
+                    type="button"
+                    onClick={handleOpenNewTab}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border/80 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer"
+                  >
+                    <ExternalLink size={13} />
+                    Open in New Tab
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => fetchOfferSheet(false)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-border/80 hover:bg-secondary text-foreground text-xs font-semibold transition-all cursor-pointer"
+                >
+                  <RefreshCw size={13} />
+                  Retry Preview
+                </button>
+              </div>
+            </div>
           ) : (
             pdfUrl && (
               <iframe
                 ref={iframeRef}
                 src={`${pdfUrl}#view=FitH`}
+                onLoad={handleIframeLoad}
+                onError={handleIframeError}
                 className="w-full h-full border-0 bg-white"
                 title={`Offer Sheet for ${product.name}`}
               />

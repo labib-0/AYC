@@ -42,6 +42,7 @@ import OfferSheetDocument from "@/components/admin/documents/OfferSheetDocument"
 import PackingListDocument from "@/components/admin/documents/PackingListDocument";
 import QuotationDocument from "@/components/admin/documents/QuotationDocument";
 import { getOrderStatusPresentation } from "@/lib/order-status";
+import { useBlobIframeCspGuard } from "@/lib/use-blob-iframe-csp-guard";
 
 // ─── Document Preview Modal ───────────────────────────────────────────────────
 
@@ -68,10 +69,14 @@ function DocumentPreviewModal({
     filename: string;
   } | null>(null);
   const [generatingPdf, setGeneratingPdf] = useState(false);
+  const { isBlocked: previewBlocked, resetBlock: resetPreviewBlock } = useBlobIframeCspGuard(
+    Boolean(doc && pdfArtifact?.url)
+  );
 
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
+    resetPreviewBlock();
 
     if (doc) {
       setGeneratingPdf(true);
@@ -137,7 +142,7 @@ function DocumentPreviewModal({
       );
     }
 
-    if (pdfArtifact?.url) {
+    if (pdfArtifact?.url && !previewBlocked) {
       return (
         <div className="w-full h-full min-h-[72vh] rounded-2xl overflow-hidden bg-slate-900 border border-slate-200 dark:border-white/10">
           <iframe

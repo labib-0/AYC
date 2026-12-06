@@ -8,6 +8,7 @@ import {
 } from "@/lib/pdf-generator";
 import { Loader2 } from "lucide-react";
 import { orderServiceClient, triggerBlobDownload } from "@/services/order.service";
+import { useBlobIframeCspGuard } from "@/lib/use-blob-iframe-csp-guard";
 import DocumentToolbar from "./DocumentToolbar";
 import PackingListDocument from "./PackingListDocument";
 import CommercialInvoiceDocument from "./CommercialInvoiceDocument";
@@ -28,10 +29,14 @@ export default function DocumentViewer({ doc }: DocumentViewerProps) {
   } | null>(null);
   const [pdfLoading, setPdfLoading] = useState(true);
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const { isBlocked: previewBlocked, resetBlock: resetPreviewBlock } = useBlobIframeCspGuard(
+    Boolean(pdfArtifact?.url)
+  );
 
   useEffect(() => {
     let active = true;
     let objectUrl: string | null = null;
+    resetPreviewBlock();
     setPdfLoading(true);
 
     const orderId =
@@ -163,7 +168,7 @@ export default function DocumentViewer({ doc }: DocumentViewerProps) {
               Generating authoritative commercial PDF document...
             </p>
           </div>
-        ) : pdfArtifact?.url ? (
+        ) : pdfArtifact?.url && !previewBlocked ? (
           <div className="bg-card text-foreground border border-border/80 rounded-3xl shadow-xl overflow-hidden print:shadow-none print:border-0">
             <iframe
               ref={iframeRef}

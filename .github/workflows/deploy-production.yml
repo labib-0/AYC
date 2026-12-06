@@ -253,6 +253,14 @@ jobs:
           npm run build
           echo "✔ Frontend production build compiled successfully."
 
+      - name: Offer Sheet CSP & Modal Browser Regression Tests
+        env:
+          REQUIRE_BROWSER_TESTS: 'true'
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          echo "▶ Running Offer Sheet CSP & modal browser regression tests..."
+          node --import tsx --test tests/offer-sheet-csp-and-modal-regression.test.ts
+
   # ── Job 2: Backend Validation & Test Suite (PHP 8.4 & PostgreSQL 16) ─────────
   validate-backend:
     name: Backend Validation & Test Suite (PHP 8.4 & PostgreSQL 16)
@@ -1054,6 +1062,20 @@ jobs:
           PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
         run: |
           npm run test:e2e:admin-preview
+
+      - name: Execute Real Application Offer Sheet & Product Lifecycle E2E Suite
+        env:
+          REQUIRE_SERVERS: 'true'
+          AYC_STOREFRONT_PORT: '3000'
+          AYC_BACKEND_PORT: '8000'
+          AYC_ADMIN_PORT: '3001'
+          TEST_ADMIN_EMAIL: admin.e2e@ayaan-test.local
+          TEST_ADMIN_PASSWORD: ${{ env.TEST_ADMIN_PASSWORD }}
+          TEST_CUSTOMER_EMAIL: customer.e2e@ayaan-test.local
+          TEST_CUSTOMER_PASSWORD: ${{ env.TEST_CUSTOMER_PASSWORD }}
+          PUPPETEER_EXECUTABLE_PATH: /usr/bin/google-chrome
+        run: |
+          node --import tsx tests/product-offer-sheet-and-lifecycle-real-e2e.test.ts
 
       - name: Output Daemon Logs on Failure
         if: failure()

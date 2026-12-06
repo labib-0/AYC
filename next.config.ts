@@ -15,36 +15,57 @@ const nextConfig: NextConfig = {
       ? "script-src 'self' 'unsafe-inline' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com"
       : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com";
 
+    const buildSecurityHeaders = (allowBlobFrames: boolean) => [
+      { key: "X-Content-Type-Options", value: "nosniff" },
+      { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+      {
+        key: "Permissions-Policy",
+        value: "camera=(), microphone=(), geolocation=()",
+      },
+      { key: "X-DNS-Prefetch-Control", value: "on" },
+      {
+        key: "Content-Security-Policy",
+        value: [
+          "default-src 'self'",
+          "base-uri 'self'",
+          "object-src 'none'",
+          "frame-ancestors 'self'",
+          "form-action 'self' https://accounts.google.com",
+          "img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
+          "media-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
+          scriptSrc,
+          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
+          "font-src 'self' data: https://fonts.gstatic.com",
+          "connect-src 'self' https: http://127.0.0.1:* http://localhost:*",
+          allowBlobFrames
+            ? "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com"
+            : "frame-src 'self' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com",
+        ].join("; "),
+      },
+    ];
+
+    const strictHeaders = buildSecurityHeaders(false);
+    // Scoped frame-src blob: allowance strictly for authenticated admin and customer document preview routes; keep object-src 'none'.
+    const documentPreviewHeaders = buildSecurityHeaders(true);
+
     return [
       {
         source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "SAMEORIGIN" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          {
-            key: "Permissions-Policy",
-            value: "camera=(), microphone=(), geolocation=()",
-          },
-          { key: "X-DNS-Prefetch-Control", value: "on" },
-          {
-            key: "Content-Security-Policy",
-            value: [
-              "default-src 'self'",
-              "base-uri 'self'",
-              "object-src 'none'",
-              "frame-ancestors 'self'",
-              "form-action 'self' https://accounts.google.com",
-              "img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
-              "media-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
-              scriptSrc,
-              "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
-              "font-src 'self' data: https://fonts.gstatic.com",
-              "connect-src 'self' https: http://127.0.0.1:* http://localhost:*",
-              "frame-src 'self' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com",
-            ].join("; "),
-          },
-        ],
+        headers: strictHeaders,
+      },
+      {
+        source: `${ADMIN_BASE_PATH}/:path*`,
+        headers: documentPreviewHeaders,
+      },
+      {
+        source: "/dashboard/:path*",
+        headers: documentPreviewHeaders,
+      },
+      {
+        source: "/:path*",
+        has: [{ type: "header", key: "x-admin-app", value: "true" }],
+        headers: documentPreviewHeaders,
       },
     ];
   },
