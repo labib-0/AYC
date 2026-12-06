@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { B2BProductInput } from "@/types/b2b";
 import { apiClient } from "@/services/api-client";
-import { useBlobIframeCspGuard } from "@/lib/use-blob-iframe-csp-guard";
 import {
   FileText,
   Download,
@@ -38,26 +37,14 @@ export default function ProductOfferSheetModal({
   const [generatedAt, setGeneratedAt] = useState<string | null>(null);
   const [isStale, setIsStale] = useState<boolean>(false);
   const [previewState, setPreviewState] = useState<"idle" | "rendering" | "ready" | "blocked">("idle");
-  const [customPreviewError, setCustomPreviewError] = useState<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const pollTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const fetchOfferSheetRef = useRef<((force?: boolean) => Promise<void>) | null>(null);
+  const fetchOfferSheetRef = useRef<((force?: boolean, pollAttempt?: number) => Promise<void>) | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const requestSeqRef = useRef<number>(0);
   const pdfUrlRef = useRef<string | null>(null);
-  const {
-    blockedDirective,
-    isBlocked: isCspBlocked,
-    blockedRef: previewBlockedRef,
-    resetBlock: resetPreviewBlock,
-    markBlocked: markPreviewBlocked,
-  } = useBlobIframeCspGuard(Boolean(isOpen && pdfUrl));
-
-  const previewError =
-    customPreviewError ||
-    (isCspBlocked
-      ? `Browser security policy (${blockedDirective}) blocked inline embedding of this PDF.`
-      : null);
+  const previewBlockedRef = useRef<boolean>(false);
 
   const revokePdfUrl = useCallback(() => {
     if (pdfUrlRef.current) {
@@ -93,6 +80,30 @@ export default function ProductOfferSheetModal({
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
+
+  // Monitor CSP frame-src/object-src blocks against blob: iframe previews
+  useEffect(() => {
+    if (!isOpen || !pdfUrl) return;
+    const handleCspViolation = (e: SecurityPolicyViolationEvent) => {
+      const directive = e.effectiveDirective || e.violatedDirective || "";
+      const blockedUri = e.blockedURI || "";
+      const targetsFrameOrObject =
+        directive.startsWith("frame-src") || directive.startsWith("object-src");
+      const targetsBlob =
+        blockedUri === "blob" ||
+        blockedUri.startsWith("blob:") ||
+        blockedUri === "";
+      if (targetsFrameOrObject && targetsBlob) {
+        previewBlockedRef.current = true;
+        setPreviewState("blocked");
+        setPreviewError(
+          `Browser security policy (${directive}) blocked inline embedding of this PDF.`
+        );
+      }
+    };
+    window.addEventListener("securitypolicyviolation", handleCspViolation, true);
+    return () => window.removeEventListener("securitypolicyviolation", handleCspViolation, true);
+  }, [isOpen, pdfUrl]);
 
   // Fetch Offer Sheet PDF binary directly
   const fetchPdfBinary = useCallback(
@@ -175,9 +186,9 @@ export default function ProductOfferSheetModal({
         return;
       }
 
-      resetPreviewBlock();
+      previewBlockedRef.current = false;
       pdfUrlRef.current = objectUrl;
-      setCustomPreviewError(null);
+      setPreviewError(null);
       setPreviewState("rendering");
       setPdfBlob(blob);
       setPdfUrl(objectUrl);
@@ -190,8 +201,10 @@ export default function ProductOfferSheetModal({
 
   // Coordinated fetch checking status first to handle processing and error states gracefully
   const fetchOfferSheet = useCallback(
-    async (forceRegenerate: boolean = false) => {
+    async (forceRegenerate: boolean = false, pollAttempt: number = 0) => {
       if (!product?.id) return;
+
+      const MAX_PROCESSING_POLLS = 2;
 
       const requestId = ++requestSeqRef.current;
       abortControllerRef.current?.abort();
@@ -202,8 +215,8 @@ export default function ProductOfferSheetModal({
         clearTimeout(pollTimerRef.current);
       }
 
-      resetPreviewBlock();
-      setCustomPreviewError(null);
+      previewBlockedRef.current = false;
+      setPreviewError(null);
       setPreviewState("idle");
       setLoading(true);
       setError(null);
@@ -242,15 +255,22 @@ export default function ProductOfferSheetModal({
           setGeneratedAt(info?.generated_at || null);
           setIsStale(Boolean(info?.is_stale));
 
-          if (info?.is_processing) {
+          if (info?.is_processing && pollAttempt < MAX_PROCESSING_POLLS) {
             setIsProcessing(true);
             setStatusMessage("Generating latest Offer Sheet in background...");
-            // Poll after 1.5 seconds
+            // Poll briefly before falling back to direct on-demand PDF generation
             pollTimerRef.current = setTimeout(() => {
               if (requestSeqRef.current === requestId) {
-                fetchOfferSheetRef.current?.(false);
+                fetchOfferSheetRef.current?.(false, pollAttempt + 1);
               }
             }, 1500);
+            return;
+          }
+
+          if (info?.is_processing) {
+            setIsProcessing(true);
+            setStatusMessage("Finalizing Offer Sheet directly...");
+            await fetchPdfBinary(false, requestId, controller.signal);
             return;
           }
 
@@ -284,8 +304,7 @@ export default function ProductOfferSheetModal({
 
   useEffect(() => {
     setIsCacheHit(false);
-    resetPreviewBlock();
-    setCustomPreviewError(null);
+    setPreviewError(null);
     setPreviewState("idle");
     if (!isOpen || !product?.id) {
       requestSeqRef.current += 1;
@@ -322,9 +341,8 @@ export default function ProductOfferSheetModal({
 
       const rect = iframe.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) {
-        markPreviewBlocked("iframe-geometry");
         setPreviewState("blocked");
-        setCustomPreviewError("PDF preview frame rendered with zero dimensions.");
+        setPreviewError("PDF preview frame rendered with zero dimensions.");
         return;
       }
 
@@ -336,9 +354,9 @@ export default function ProductOfferSheetModal({
           );
           const bodyText = doc.body?.innerText || "";
           if (!hasPdfPlugin && /blocked|refused|contact the site owner/i.test(bodyText)) {
-            markPreviewBlocked("iframe-content");
+            previewBlockedRef.current = true;
             setPreviewState("blocked");
-            setCustomPreviewError("Browser refused inline display of this PDF frame.");
+            setPreviewError("Browser refused inline display of this PDF frame.");
             return;
           }
         }
@@ -350,13 +368,13 @@ export default function ProductOfferSheetModal({
         setPreviewState("ready");
       }
     }, 80);
-  }, [markPreviewBlocked, previewBlockedRef]);
+  }, []);
 
   const handleIframeError = useCallback(() => {
-    markPreviewBlocked("iframe-error");
+    previewBlockedRef.current = true;
     setPreviewState("blocked");
-    setCustomPreviewError("Embedded PDF preview failed to load in this browser frame.");
-  }, [markPreviewBlocked]);
+    setPreviewError("Embedded PDF preview failed to load in this browser frame.");
+  }, []);
 
   if (!isOpen || !product) return null;
 
@@ -413,8 +431,8 @@ export default function ProductOfferSheetModal({
       {/* Modal Card */}
       <div className="relative w-full max-w-5xl h-[92vh] max-h-[900px] bg-card border border-border/80 rounded-2xl sm:rounded-3xl shadow-2xl flex flex-col overflow-hidden z-10 animate-in zoom-in-95 duration-200">
         {/* Top Header */}
-        <div className="relative flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 px-4 sm:px-5 py-3 border-b border-border/70 bg-secondary/30 shrink-0">
-          <div className="flex items-center gap-3 min-w-0 flex-1 pr-10 sm:pr-4">
+        <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2.5 px-4 sm:px-5 py-3 border-b border-border/70 bg-secondary/30 shrink-0">
+          <div className="flex items-center gap-3 min-w-0 flex-1 order-1">
             <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
               <FileText size={18} />
             </div>
@@ -459,8 +477,17 @@ export default function ProductOfferSheetModal({
             </div>
           </div>
 
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-8 h-8 rounded-xl hover:bg-secondary/80 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer shrink-0 order-2 sm:order-3 self-start sm:self-center"
+            aria-label="Close modal"
+          >
+            <X size={16} />
+          </button>
+
           {/* Action buttons */}
-          <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center flex-wrap gap-1.5 sm:gap-2 shrink-0 w-full sm:w-auto order-3 sm:order-2">
             {pdfBlob && !loading && (
               <>
                 <button
@@ -501,15 +528,6 @@ export default function ProductOfferSheetModal({
                 </button>
               </>
             )}
-
-            <button
-              type="button"
-              onClick={onClose}
-              className="absolute top-3 right-3 sm:static w-8 h-8 rounded-xl hover:bg-secondary/80 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors cursor-pointer sm:ml-1"
-              aria-label="Close modal"
-            >
-              <X size={16} />
-            </button>
           </div>
         </div>
 

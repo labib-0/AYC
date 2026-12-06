@@ -248,6 +248,8 @@ test("compiled Next.js enforces scoped CSP and renders ProductOfferSheetModal in
   });
 
   let slowDelayMs = 20;
+  let forceProcessingFor99102 = false;
+  let statusCallsFor99102 = 0;
   await page.setRequestInterception(true);
   page.on("request", async (req) => {
     const url = req.url();
@@ -281,6 +283,24 @@ test("compiled Next.js enforces scoped CSP and renders ProductOfferSheetModal in
       const buf = id === 99101 ? pdfSlow : pdfFast;
       if (id === 99101 && slowDelayMs > 0) {
         await new Promise((r) => setTimeout(r, slowDelayMs));
+      }
+      if (id === 99102 && forceProcessingFor99102) {
+        statusCallsFor99102 += 1;
+        return respondJson({
+          success: true,
+          data: {
+            product_id: id,
+            sku: "QA-FAST-99102",
+            status: "processing",
+            is_stale: true,
+            is_processing: true,
+            has_artifact: false,
+            filename: `Offer-Sheet-${id}.pdf`,
+            filesize_bytes: 0,
+            checksum_sha256: null,
+            generated_at: null,
+          },
+        });
       }
       return respondJson({
         success: true,
@@ -389,6 +409,10 @@ test("compiled Next.js enforces scoped CSP and renders ProductOfferSheetModal in
     assert.ok(box.found && (box.width || 0) > 0 && (box.height || 0) > 0, `Button missing on narrow viewport: ${JSON.stringify(box)}`);
     assert.ok((box.left || 0) >= 0 && (box.right || 999) <= 390, `Button clipped on 390px viewport: ${JSON.stringify(box)}`);
   }
+  const closeCountMobile = await page.evaluate(
+    () => document.querySelectorAll('button[aria-label="Close modal"]').length
+  );
+  assert.equal(closeCountMobile, 1, "Modal must render a single Close button across mobile and desktop viewports");
 
   // Test simulated CSP violation fallback UI (must hide Fast Persisted View and render fallback alert)
   await page.evaluate(() => {
@@ -429,4 +453,22 @@ test("compiled Next.js enforces scoped CSP and renders ProductOfferSheetModal in
   );
   assert.ok(finalDialogText.includes("CSP QA Fast Tee"), `Expected fast product to remain active, got: ${finalDialogText}`);
   assert.ok(!finalDialogText.includes("CSP QA Slow Trouser"), "Stale slow response overwrote newly selected product");
+
+  // Stalled background queue fallback test: bounded status_only polling falls back to direct ?format=pdf fetch
+  await page.click('button[aria-label="Close modal"]');
+  forceProcessingFor99102 = true;
+  statusCallsFor99102 = 0;
+  await page.click("#btn-product-actions-99102");
+  await page.waitForSelector("#btn-offer-sheet-99102");
+  await page.click("#btn-offer-sheet-99102");
+  await page.waitForSelector('[aria-labelledby="offer-sheet-modal-title"] iframe', { timeout: 10000 });
+  const fallbackFrames = (await cdp.send("Page.getFrameTree")).frameTree.childFrames || [];
+  assert.ok(
+    fallbackFrames.some((c) => c.frame.url.startsWith("blob:") && c.frame.mimeType === "application/pdf"),
+    "Expected direct ?format=pdf fallback to render real PDF frame when background processing stalls"
+  );
+  assert.ok(
+    statusCallsFor99102 === 3,
+    `Expected exactly 3 status_only checks (initial + 2 bounded polls) before direct fallback, got ${statusCallsFor99102}`
+  );
 });
