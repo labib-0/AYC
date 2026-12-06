@@ -53,6 +53,7 @@ All canonical documentation files live **flat in `docs/` (`0` subdirectories, `0
 | [22-RBAC-ROLE-PERMISSION-MATRIX.md](22-RBAC-ROLE-PERMISSION-MATRIX.md) | Both | Current | Companion exhaustive `158` permissions × `17` roles (`19` modules) RBAC matrix, exact `Permission::catalog()` descriptions, dependencies & `159`/`160`-row drift ledger |
 | [23-UI-UX-DESIGN-SYSTEM.md](23-UI-UX-DESIGN-SYSTEM.md) | Both | Current | OKLCH/HEX & `.pdp-ref` design tokens, typography (`Manrope`/`Inter`/`Alro`), `3:4`/`4:5` grids, Courier/Sea Cargo/FOB UI, iOS Safari/`WKWebView` `100dvh` portal lightbox, `#address-sheet-overlay` & `/efg27` table/pagination specs |
 | [24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md](24-OFFSITE-BACKUP-AND-DISASTER-RECOVERY.md) | Both | Current | Dual-tier backup architecture (`02:00 UTC` local + `02:30 UTC` Restic `0.16.4` -> Backblaze B2 S3 `ayc-production-backups`), zero-secret `/etc/restic/` templates, live vs `scripts/backup/*` parity, `SEC-03` gaps & clean-room B2 DR runbook |
+| [25-BACKUP-VERIFICATION-AND-HOST-ROLLOUT.md](25-BACKUP-VERIFICATION-AND-HOST-ROLLOUT.md) | Both | Current implementation; host acceptance pending | v2.1 complete-generation and exact-snapshot verification, conservative retention, real PostgreSQL/Restic CI checks, and Antigravity host installation/restore instructions |
 
 ---
 

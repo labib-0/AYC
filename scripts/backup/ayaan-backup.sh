@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Ayaan Clothing Production Local Backup System (v2.0.0)
+# Ayaan Clothing Production Local Backup System (v2.1.0)
 # - Shared-release aware (/var/www/ayaan/current & /var/www/ayaan/shared)
 # - Backs up PostgreSQL dump+globals, BOTH storage/app/public & storage/app/private,
 #   optional Redis RDB snapshot, and active runtime configurations/env files
@@ -20,7 +20,7 @@ DB_NAME="${DB_NAME:-ayaan_production}"
 PGHOST="${PGHOST:-}"
 PGPORT="${PGPORT:-}"
 PGUSER="${PGUSER:-postgres}"
-SCRIPT_VERSION="2.0.0"
+SCRIPT_VERSION="2.1.0"
 KEEP_GENERATIONS="${KEEP_GENERATIONS:-7}"
 DRY_RUN_RETENTION="${DRY_RUN_RETENTION:-0}"
 MIN_DISK_FREE_MB="${MIN_DISK_FREE_MB:-2000}"
@@ -59,11 +59,14 @@ sha256_file() {
 }
 
 run_pg_cmd() {
-    local cmd="$1"
     if [ "$(id -u)" -eq 0 ] && id -u postgres >/dev/null 2>&1 && [ -z "$PGHOST" ]; then
-        su - postgres -c "$cmd"
+        if ! command -v runuser >/dev/null 2>&1; then
+            log_error "runuser is required for local PostgreSQL backups as root."
+            return 1
+        fi
+        runuser -u postgres -- "$@"
     else
-        eval "$cmd"
+        "$@"
     fi
 }
 
@@ -73,12 +76,21 @@ PG_CONN_FLAGS=()
 [ -n "$PGUSER" ] && PG_CONN_FLAGS+=(-U "$PGUSER")
 
 STAGE_DIR=""
+MANIFEST_TEMP=""
 cleanup_stage() {
+    local exit_code=$?
+    set +e
     if [ -n "$STAGE_DIR" ] && [ -d "$STAGE_DIR" ]; then
         rm -rf "$STAGE_DIR"
     fi
+    if [ -n "$MANIFEST_TEMP" ]; then
+        rm -f "$MANIFEST_TEMP"
+    fi
+    return "$exit_code"
 }
-trap cleanup_stage EXIT INT TERM
+trap cleanup_stage EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # 1. Concurrency Lock (flock on Linux; atomic mkdir fallback on macOS dev hosts)
 if command -v flock >/dev/null 2>&1; then
@@ -94,8 +106,23 @@ log "=================================================="
 log "Starting Ayaan Clothing Production Backup (v${SCRIPT_VERSION})"
 log "Timestamp (UTC): ${TIMESTAMP}"
 
-# 2. Pre-flight Disk Space & Dependency Checks
+# 2. Pre-flight Disk Space, Sources & Dependency Checks
+if ! [[ "$DB_NAME" =~ ^[A-Za-z_][A-Za-z0-9_]{0,62}$ ]]; then
+    log_error "DB_NAME must be a PostgreSQL database identifier."
+    exit 1
+fi
+if [[ "$BACKUP_ROOT" != /* ]]; then
+    log_error "BACKUP_ROOT must be an absolute path."
+    exit 1
+fi
+for backup_dir in "$BACKUP_ROOT" "$BACKUP_ROOT/database" "$BACKUP_ROOT/media" "$BACKUP_ROOT/config" "$BACKUP_ROOT/manifests" "$BACKUP_ROOT/logs"; do
+    if [ -L "$backup_dir" ] || { [ -e "$backup_dir" ] && [ ! -d "$backup_dir" ]; }; then
+        log_error "Backup directories must be real directories, not symlinks or files."
+        exit 1
+    fi
+done
 mkdir -p "${BACKUP_ROOT}/database" "${BACKUP_ROOT}/media" "${BACKUP_ROOT}/config" "${BACKUP_ROOT}/manifests" "${BACKUP_ROOT}/logs"
+BACKUP_ROOT="$(cd "$BACKUP_ROOT" && pwd -P)"
 chmod 700 "${BACKUP_ROOT}" "${BACKUP_ROOT}/database" "${BACKUP_ROOT}/media" "${BACKUP_ROOT}/config" "${BACKUP_ROOT}/manifests" "${BACKUP_ROOT}/logs"
 
 AVAIL_DISK_MB=$(df -m "$BACKUP_ROOT" | awk 'NR==2 {print $4}')
@@ -105,7 +132,7 @@ if [ "${AVAIL_DISK_MB:-0}" -lt "$MIN_DISK_FREE_MB" ]; then
 fi
 log "Disk space check passed (${AVAIL_DISK_MB}MB available)."
 
-for cmd in psql pg_dump pg_dumpall pg_restore tar gzip; do
+for cmd in psql pg_dump pg_dumpall pg_restore tar gzip python3; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
         log_error "Required command '$cmd' is missing. Aborting."
         exit 1
@@ -117,33 +144,45 @@ if ! command -v sha256sum >/dev/null 2>&1 && ! command -v shasum >/dev/null 2>&1
     exit 1
 fi
 
-# Resolve Release SHA / ID from RELEASE_METADATA.json (shared-release layout)
-GIT_SHA="unknown"
-RELEASE_ID="unknown"
-META_FILE="${CURRENT_ROOT}/RELEASE_METADATA.json"
-if [ -f "$META_FILE" ] && command -v python3 >/dev/null 2>&1; then
-    GIT_SHA=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("commit_sha") or "unknown")' "$META_FILE" 2>/dev/null || echo "unknown")
-    RELEASE_ID=$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("release_id") or "unknown")' "$META_FILE" 2>/dev/null || echo "unknown")
-elif [ -d "${APP_ROOT}/.git" ]; then
-    GIT_SHA=$(git -C "$APP_ROOT" rev-parse HEAD 2>/dev/null || echo "unknown")
+# Validate and freeze the active environment/metadata before creating a dump.
+# The helper never emits environment values and never falls back to legacy paths.
+VERIFIER="$(cd "$(dirname "$0")" && pwd)/verify-backup-generation.py"
+if [ ! -f "$VERIFIER" ]; then
+    log_error "Required backup generation verifier is missing."
+    exit 1
 fi
+SOURCE_FLAGS=(--app-root "$APP_ROOT" --shared-root "$SHARED_ROOT" --current-root "$CURRENT_ROOT" --storage-app-dir "$STORAGE_APP_DIR")
+STAGE_DIR="$(mktemp -d /tmp/ayaan_backup_stage.XXXXXX)"
+chmod 700 "$STAGE_DIR"
+SOURCE_PLAN=$(python3 "$VERIFIER" stage-config "${SOURCE_FLAGS[@]}" --destination "$STAGE_DIR")
+GIT_SHA=$(printf '%s' "$SOURCE_PLAN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit_sha"])')
+RELEASE_ID=$(printf '%s' "$SOURCE_PLAN" | python3 -c 'import json,sys; print(json.load(sys.stdin)["release_id"])')
 
-PG_VERSION=$(run_pg_cmd "psql ${PG_CONN_FLAGS[*]:-} -d ${DB_NAME} -t -A -c 'SHOW server_version;'" 2>/dev/null | tr -d '[:space:]' || echo "unknown")
+DB_DUMP_FILE="${BACKUP_ROOT}/database/ayaan_production_${TIMESTAMP}.dump"
+GLOBALS_FILE="${BACKUP_ROOT}/database/ayaan_globals_${TIMESTAMP}.sql"
+MEDIA_FILE="${BACKUP_ROOT}/media/ayaan_media_${TIMESTAMP}.tar.gz"
+CONFIG_FILE="${BACKUP_ROOT}/config/ayaan_config_${TIMESTAMP}.tar.gz"
+MANIFEST_FILE="${BACKUP_ROOT}/manifests/backup_${TIMESTAMP}.manifest"
+for artifact in "$DB_DUMP_FILE" "$GLOBALS_FILE" "$MEDIA_FILE" "$CONFIG_FILE" "$MANIFEST_FILE"; do
+    if [ -e "$artifact" ] || [ -L "$artifact" ]; then
+        log_error "This generation already has an artifact; refusing to overwrite an existing backup."
+        exit 1
+    fi
+done
+
+PG_VERSION=$(run_pg_cmd psql "${PG_CONN_FLAGS[@]}" -d "$DB_NAME" -t -A -c 'SHOW server_version;' 2>/dev/null | tr -d '[:space:]' || echo "unknown")
 HOST_NAME=$(hostname)
 log "Metadata: Host=${HOST_NAME}, Release=${RELEASE_ID}, CommitSHA=${GIT_SHA}, PostgreSQL=${PG_VERSION}"
 
 # 3. Database Backup (PostgreSQL Custom Format + Globals)
 log "Starting PostgreSQL database backup (${DB_NAME})..."
-DB_DUMP_FILE="${BACKUP_ROOT}/database/ayaan_production_${TIMESTAMP}.dump"
-GLOBALS_FILE="${BACKUP_ROOT}/database/ayaan_globals_${TIMESTAMP}.sql"
-
-if ! run_pg_cmd "pg_dump ${PG_CONN_FLAGS[*]:-} -Fc -d '${DB_NAME}'" > "${DB_DUMP_FILE}"; then
+if ! run_pg_cmd pg_dump "${PG_CONN_FLAGS[@]}" -Fc -d "$DB_NAME" > "${DB_DUMP_FILE}"; then
     log_error "Database dump failed for ${DB_NAME}. Aborting."
     rm -f "${DB_DUMP_FILE}"
     exit 1
 fi
 
-if ! run_pg_cmd "pg_dumpall ${PG_CONN_FLAGS[*]:-} --globals-only" > "${GLOBALS_FILE}"; then
+if ! run_pg_cmd pg_dumpall "${PG_CONN_FLAGS[@]}" --globals-only > "${GLOBALS_FILE}"; then
     log_error "PostgreSQL globals dump failed. Aborting."
     rm -f "${GLOBALS_FILE}"
     exit 1
@@ -171,19 +210,12 @@ log "PostgreSQL backup verified: size=${DB_DUMP_SIZE}B, sha256=${DB_DUMP_SHA256}
 log "Starting persistent shared storage backup from ${STORAGE_APP_DIR}..."
 PUBLIC_STORAGE_DIR="${STORAGE_APP_DIR}/public"
 PRIVATE_STORAGE_DIR="${STORAGE_APP_DIR}/private"
-MEDIA_FILE="${BACKUP_ROOT}/media/ayaan_media_${TIMESTAMP}.tar.gz"
-
-if [ ! -d "$PUBLIC_STORAGE_DIR" ]; then
-    log_error "Public storage directory does not exist: ${PUBLIC_STORAGE_DIR}. Refusing stale fallback."
+if [ ! -d "$PUBLIC_STORAGE_DIR" ] || [ ! -d "$PRIVATE_STORAGE_DIR" ]; then
+    log_error "Public or private shared storage disappeared. Refusing incomplete coverage."
     exit 1
 fi
 
-TAR_TARGETS=("public")
-if [ -d "$PRIVATE_STORAGE_DIR" ]; then
-    TAR_TARGETS+=("private")
-else
-    log "WARNING: Private storage directory not found at ${PRIVATE_STORAGE_DIR}; archiving public storage only."
-fi
+TAR_TARGETS=("public" "private")
 
 if ! tar -czf "${MEDIA_FILE}" -C "${STORAGE_APP_DIR}" "${TAR_TARGETS[@]}"; then
     log_error "Failed to create storage archive."
@@ -200,19 +232,12 @@ fi
 MEDIA_FILE_SIZE=$(file_size_bytes "${MEDIA_FILE}")
 MEDIA_FILE_SHA256=$(sha256_file "${MEDIA_FILE}")
 PUBLIC_FILE_COUNT=$(find "${PUBLIC_STORAGE_DIR}" -type f | wc -l | tr -d '[:space:]')
-PRIVATE_FILE_COUNT=0
-if [ -d "$PRIVATE_STORAGE_DIR" ]; then
-    PRIVATE_FILE_COUNT=$(find "${PRIVATE_STORAGE_DIR}" -type f | wc -l | tr -d '[:space:]')
-fi
+PRIVATE_FILE_COUNT=$(find "${PRIVATE_STORAGE_DIR}" -type f | wc -l | tr -d '[:space:]')
 MEDIA_FILE_COUNT=$((PUBLIC_FILE_COUNT + PRIVATE_FILE_COUNT))
 log "Storage archive verified: size=${MEDIA_FILE_SIZE}B, total_files=${MEDIA_FILE_COUNT} (public=${PUBLIC_FILE_COUNT}, private=${PRIVATE_FILE_COUNT}), sha256=${MEDIA_FILE_SHA256}"
 
 # 5. Configuration, Environment & Operational State Backup
 log "Starting shared configuration and runtime metadata backup..."
-CONFIG_FILE="${BACKUP_ROOT}/config/ayaan_config_${TIMESTAMP}.tar.gz"
-STAGE_DIR="$(mktemp -d /tmp/ayaan_backup_stage.XXXXXX)"
-chmod 700 "${STAGE_DIR}"
-
 mkdir -p "${STAGE_DIR}/nginx" "${STAGE_DIR}/supervisor" "${STAGE_DIR}/systemd" "${STAGE_DIR}/php" "${STAGE_DIR}/pm2" "${STAGE_DIR}/env" "${STAGE_DIR}/release" "${STAGE_DIR}/scripts" "${STAGE_DIR}/system"
 
 cp -r /etc/nginx/sites-available "${STAGE_DIR}/nginx/" 2>/dev/null || true
@@ -222,25 +247,10 @@ cp -r /etc/supervisor/conf.d "${STAGE_DIR}/supervisor/" 2>/dev/null || true
 cp -r /etc/php/8.4/fpm "${STAGE_DIR}/php/" 2>/dev/null || true
 cp -f /etc/systemd/system/ayaan-*.service /etc/systemd/system/ayaan-*.timer "${STAGE_DIR}/systemd/" 2>/dev/null || true
 cp -f /usr/local/bin/ayaan-*.sh "${STAGE_DIR}/scripts/" 2>/dev/null || true
+cp "$VERIFIER" "${STAGE_DIR}/scripts/verify-backup-generation.py"
 
 if [ -f /home/ayaan/.pm2/dump.pm2 ]; then
     cp /home/ayaan/.pm2/dump.pm2 "${STAGE_DIR}/pm2/"
-fi
-
-# Capture active shared env files (never stale /var/www/ayaan/backend/.env)
-for envfile in \
-    "${SHARED_ROOT}/backend.env" \
-    "${SHARED_ROOT}/.env.production" \
-    "${SHARED_ROOT}/.env.local" \
-    "${APP_ROOT}/.env.production" \
-    "${APP_ROOT}/.env.local"; do
-    if [ -f "$envfile" ]; then
-        cp "$envfile" "${STAGE_DIR}/env/$(basename "$envfile").$(basename "$(dirname "$envfile")")"
-    fi
-done
-
-if [ -f "$META_FILE" ]; then
-    cp "$META_FILE" "${STAGE_DIR}/release/RELEASE_METADATA.json"
 fi
 
 # Capture Redis snapshot point-in-time if available (best effort)
@@ -263,6 +273,7 @@ dpkg -l > "${STAGE_DIR}/system/installed_packages.txt" 2>/dev/null || true
     echo "PostgreSQL: ${PG_VERSION}"
 } > "${STAGE_DIR}/system/system_info.txt"
 
+python3 "$VERIFIER" config --directory "$STAGE_DIR" >/dev/null
 tar -czf "${CONFIG_FILE}" -C "${STAGE_DIR}" .
 rm -rf "${STAGE_DIR}"
 STAGE_DIR=""
@@ -277,13 +288,18 @@ CONFIG_FILE_SIZE=$(file_size_bytes "${CONFIG_FILE}")
 CONFIG_FILE_SHA256=$(sha256_file "${CONFIG_FILE}")
 log "Configuration backup verified: size=${CONFIG_FILE_SIZE}B, sha256=${CONFIG_FILE_SHA256}"
 
-# 6. Generate Manifest
-MANIFEST_FILE="${BACKUP_ROOT}/manifests/backup_${TIMESTAMP}.manifest"
+# 6. Publish SUCCESS only after verifying one complete, matching generation.
+CURRENT_SOURCE_PLAN=$(python3 "$VERIFIER" sources "${SOURCE_FLAGS[@]}")
+if [ "$CURRENT_SOURCE_PLAN" != "$SOURCE_PLAN" ]; then
+    log_error "Active source contract changed during backup; refusing to publish success."
+    exit 1
+fi
 END_TIME=$(date +%s)
 DURATION=$((END_TIME - START_TIME))
+MANIFEST_TEMP=$(mktemp "${BACKUP_ROOT}/manifests/.backup_${TIMESTAMP}.manifest.XXXXXX")
 
-cat << MANIFEST_EOF > "${MANIFEST_FILE}"
-MANIFEST_VERSION=2.0
+cat << MANIFEST_EOF > "${MANIFEST_TEMP}"
+MANIFEST_VERSION=2.1
 BACKUP_TIMESTAMP=${TIMESTAMP}
 BACKUP_DATE_UTC=$(date -u +"%Y-%m-%d %H:%M:%S UTC")
 BACKUP_DURATION_SECONDS=${DURATION}
@@ -310,7 +326,10 @@ CONFIG_BACKUP_SHA256=${CONFIG_FILE_SHA256}
 BACKUP_STATUS=SUCCESS
 MANIFEST_EOF
 
-chmod 600 "${MANIFEST_FILE}"
+chmod 600 "${MANIFEST_TEMP}"
+python3 "$VERIFIER" generation --backup-root "$BACKUP_ROOT" --manifest "$MANIFEST_TEMP" >/dev/null
+mv "$MANIFEST_TEMP" "$MANIFEST_FILE"
+MANIFEST_TEMP=""
 log "Manifest generated at: ${MANIFEST_FILE}"
 
 # 7. Real Generation-Aware Retention Enforcement (DRY_RUN_RETENTION defaults to 0)

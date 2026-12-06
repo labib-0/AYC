@@ -1,0 +1,79 @@
+name: Backup and Recovery Safety
+
+on:
+  push:
+    branches: [main, development]
+    paths:
+      - 'scripts/backup/**'
+      - 'tests/backup-*'
+      - '.github/workflows/backup-safety.yml'
+  pull_request:
+    paths:
+      - 'scripts/backup/**'
+      - 'tests/backup-*'
+      - '.github/workflows/backup-safety.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-safety-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backup-safety:
+    name: Backup regressions and real PostgreSQL/Restic restores
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: ayaan_backup_ci
+          POSTGRES_USER: ayaan_test_user
+          POSTGRES_PASSWORD: ayaan_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: ayaan_test_user
+      PGPASSWORD: ayaan_test_password
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - name: Checkout reviewed source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install PostgreSQL 16 and Restic clients
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y postgresql-client-16 restic
+          python3 --version
+          pg_restore --version
+          restic version
+          command -v restic
+
+      - name: Validate backup script syntax
+        run: |
+          for script in scripts/backup/*.sh tests/backup-*.sh; do
+            bash -n "$script"
+          done
+          python3 -m py_compile scripts/backup/verify-backup-generation.py scripts/backup/verify-restic-snapshot.py
+
+      - name: Run regression tests and actual isolated Restic round trip
+        run: |
+          for suite in tests/backup-*.test.py; do
+            python3 "$suite" -v
+          done
+          bash scripts/backup/test-retention-policy.sh
+
+      - name: Create and restore a real isolated PostgreSQL 16 generation
+        run: bash tests/backup-postgresql-integration.sh

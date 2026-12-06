@@ -2,6 +2,8 @@
 
 # 24 — Offsite Backup, Local Snapshots & Disaster Recovery
 
+> **December 6, 2026 implementation update:** The v2.1 scripts add strict active-source, complete-generation and exact-snapshot verification. Use [25 — Backup Verification and Host Rollout](25-BACKUP-VERIFICATION-AND-HOST-ROLLOUT.md) for current installation, retention and restore acceptance. The host/version/count assertions below are the dated December 3–5 audit record, not evidence that the new scripts are installed. The historical `verify-comprehensive-media-manifest.py` remains tied to an old snapshot and is not a current acceptance tool. The v2.1 scripts never automatically unlock Restic and require an explicit full snapshot ID for independent verification.
+
 This document specifies the **AYAAN CLOTHING (AYC)** backup topology across local Hostinger VPS snapshots (`/var/backups/ayaan`), encrypted deduplicated offsite backups on **Backblaze B2** via **Restic `0.16.4`**, automated verification harnesses, remediated repository scripts under [`scripts/backup/`](../scripts/backup) (`v2`), and the exact clean-room bare-metal recovery workflow (`[CONFIRMED]`).
 
 > **Zero-Secrets Rule:** Real B2 application keys, Key IDs, and Restic repository encryption passphrases live exclusively on `srv2010990` inside `root:root` mode `600` files under `/etc/restic/` and are never recorded in documentation or Git (`[CONFIRMED]`).

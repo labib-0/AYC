@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Ayaan Clothing - Daily Production Off-Site Backup Script (v2.0.0)
+# Ayaan Clothing - Daily Production Off-Site Backup Script (v2.1.0)
 # Architecture: Backblaze B2 (S3 API) + Restic Native Deduplication & AES-256 Encryption
 # Schedule: Triggered daily at 02:30 UTC via ayaan-offsite-backup.timer
 # Safety: Strictly non-destructive. Never prunes, deletes, or reinitializes repository.
@@ -20,6 +20,16 @@ STORAGE_APP_DIR="${STORAGE_APP_DIR:-${SHARED_ROOT}/storage/app}"
 PUBLIC_MEDIA_ROOT="${STORAGE_APP_DIR}/public"
 PRIVATE_STORAGE_ROOT="${STORAGE_APP_DIR}/private"
 DB_NAME="${DB_NAME:-ayaan_production}"
+SYSTEM_ROOT="${SYSTEM_ROOT:-/}"
+SYSTEM_ROOT="${SYSTEM_ROOT%/}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+GENERATION_HELPER="${SCRIPT_DIR}/verify-backup-generation.py"
+SNAPSHOT_HELPER="${SCRIPT_DIR}/verify-restic-snapshot.py"
+
+if [[ ! "$DB_NAME" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+    echo "Invalid database name" >&2
+    exit 1
+fi
 
 touch "${LOG_FILE}"
 chmod 600 "${LOG_FILE}"
@@ -46,32 +56,64 @@ fi
 START_TIME=$(date +%s)
 TS_NOW=$(date -u +"%Y%m%d_%H%M%S")
 log "============================================================"
-log "Starting AYC Daily Production Off-Site Backup (v2.0.0)"
+log "Starting AYC Daily Production Off-Site Backup (v2.1.0)"
 log "Timestamp: ${TS_NOW} (Host: $(hostname))"
 log "============================================================"
 
 STAGE_DIR=""
 EXCLUDE_FILE=""
+BACKUP_COMPLETE=false
 
 cleanup() {
     local exit_code=$?
+    trap - EXIT INT TERM
     set +e
     log "Executing central cleanup handler (exit code: ${exit_code})..."
     if [ -n "${STAGE_DIR}" ] && [ -d "${STAGE_DIR}" ]; then
-        rm -rf "${STAGE_DIR}"
+        if ! rm -rf -- "${STAGE_DIR}"; then
+            log_error "Could not remove private plaintext staging directory: ${STAGE_DIR}"
+            [ "${exit_code}" -ne 0 ] || exit_code=1
+        fi
     fi
     if [ -n "${EXCLUDE_FILE}" ] && [ -f "${EXCLUDE_FILE}" ]; then
-        rm -f "${EXCLUDE_FILE}"
+        if ! rm -f -- "${EXCLUDE_FILE}"; then
+            log_error "Could not remove temporary exclusion file: ${EXCLUDE_FILE}"
+            [ "${exit_code}" -ne 0 ] || exit_code=1
+        fi
     fi
     if [ "${exit_code}" -ne 0 ]; then
         log_error "Daily off-site backup FAILED with exit code ${exit_code}."
     else
         log "Cleanup completed cleanly."
+        if [ "${BACKUP_COMPLETE}" = "true" ]; then
+            local end_time
+            end_time=$(date +%s)
+            log "AYC Daily Production Off-Site Backup COMPLETED in $((end_time - START_TIME))s"
+        fi
     fi
+    exit "${exit_code}"
 }
-trap cleanup EXIT INT TERM
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-if [ ! -f "${ENV_FILE}" ] || [ ! -f "${PASS_FILE}" ]; then
+for command_name in python3 restic flock pg_dump pg_dumpall pg_restore su; do
+    command -v "$command_name" >/dev/null || { log_error "Missing dependency: ${command_name}"; exit 1; }
+done
+[ -f "$GENERATION_HELPER" ] && [ -f "$SNAPSHOT_HELPER" ] || {
+    log_error "Required backup verification helpers are missing. Aborting."
+    exit 1
+}
+
+STAGE_DIR=$(mktemp -d /tmp/ayc_offsite_stage.XXXXXXXXXX)
+chmod 700 "${STAGE_DIR}"
+mkdir -p "${STAGE_DIR}/database" "${STAGE_DIR}/config" "${STAGE_DIR}/manifest"
+python3 "$GENERATION_HELPER" sources \
+    --app-root "$APP_ROOT" --shared-root "$SHARED_ROOT" \
+    --current-root "$CURRENT_ROOT" --storage-app-dir "$STORAGE_APP_DIR" \
+    > "${STAGE_DIR}/source-plan.json"
+
+if [ ! -f "${ENV_FILE}" ] || [ ! -f "${PASS_FILE}" ] || [ -L "${ENV_FILE}" ] || [ -L "${PASS_FILE}" ]; then
     log_error "Missing Restic credential files (${ENV_FILE} / ${PASS_FILE}). Aborting."
     exit 1
 fi
@@ -79,7 +121,8 @@ fi
 ENV_PERMS=$(stat -c '%a' "${ENV_FILE}")
 PASS_PERMS=$(stat -c '%a' "${PASS_FILE}")
 if [ "${ENV_PERMS}" != "600" ] || [ "${PASS_PERMS}" != "600" ]; then
-    chmod 600 "${ENV_FILE}" "${PASS_FILE}"
+    log_error "Restic credential files must already have mode 600. Aborting."
+    exit 1
 fi
 
 set +x
@@ -87,23 +130,19 @@ set -a
 # shellcheck disable=SC1090
 source "${ENV_FILE}"
 set +a
+export RESTIC_PASSWORD_FILE="${PASS_FILE}"
 
-log "Checking connection to Backblaze B2 repository at ${RESTIC_REPOSITORY}..."
+log "Checking connection to the configured Backblaze B2 repository..."
 set +e
 REPO_CHECK_OUTPUT=$(restic snapshots --latest 1 2>&1)
 REPO_STATUS=$?
 set -e
 
 if [ "${REPO_STATUS}" -ne 0 ]; then
-    log_error "Repository check failed (exit ${REPO_STATUS}): ${REPO_CHECK_OUTPUT}"
+    log_error "Repository check failed (exit ${REPO_STATUS})."
     log_error "Strict Safety Rule: Never auto-reinitialize repository. Aborting."
     exit 1
 fi
-restic unlock 2>/dev/null || true
-
-STAGE_DIR=$(mktemp -d /tmp/ayc_offsite_stage.XXXXXXXXXX)
-chmod 700 "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}/database" "${STAGE_DIR}/config" "${STAGE_DIR}/manifest"
 
 log "Staging active shared configurations and release metadata..."
 CONF_STAGE="${STAGE_DIR}/config"
@@ -111,16 +150,15 @@ mkdir -p "${CONF_STAGE}/nginx" "${CONF_STAGE}/supervisor" "${CONF_STAGE}/systemd
 
 # Mandatory Active Configuration Checklist (Single-Pointer Shared-Release Topology)
 MANDATORY_FILES=(
-    "${SHARED_ROOT}/backend.env"
-    "/etc/nginx/sites-available/ayaan-customer.conf"
-    "/etc/nginx/conf.d/security-limits.conf"
-    "/etc/supervisor/conf.d/ayaan-worker.conf"
-    "/etc/systemd/system/ayaan-backup.service"
-    "/etc/systemd/system/ayaan-backup.timer"
-    "/etc/systemd/system/ayaan-offsite-backup.service"
-    "/etc/systemd/system/ayaan-offsite-backup.timer"
-    "/usr/local/bin/ayaan-backup.sh"
-    "/usr/local/bin/ayaan-offsite-backup.sh"
+    "${SYSTEM_ROOT}/etc/nginx/sites-available/ayaan-customer.conf"
+    "${SYSTEM_ROOT}/etc/nginx/conf.d/security-limits.conf"
+    "${SYSTEM_ROOT}/etc/supervisor/conf.d/ayaan-worker.conf"
+    "${SYSTEM_ROOT}/etc/systemd/system/ayaan-backup.service"
+    "${SYSTEM_ROOT}/etc/systemd/system/ayaan-backup.timer"
+    "${SYSTEM_ROOT}/etc/systemd/system/ayaan-offsite-backup.service"
+    "${SYSTEM_ROOT}/etc/systemd/system/ayaan-offsite-backup.timer"
+    "${SYSTEM_ROOT}/usr/local/bin/ayaan-backup.sh"
+    "${SYSTEM_ROOT}/usr/local/bin/ayaan-offsite-backup.sh"
 )
 
 for mf in "${MANDATORY_FILES[@]}"; do
@@ -130,22 +168,25 @@ for mf in "${MANDATORY_FILES[@]}"; do
     fi
 done
 
-cp "${SHARED_ROOT}/backend.env" "${CONF_STAGE}/env/backend.env"
-cp -f "${SHARED_ROOT}/.env.production" "${CONF_STAGE}/env/storefront.env.production" 2>/dev/null || true
-cp -f "${SHARED_ROOT}/.env.local" "${CONF_STAGE}/env/storefront.env.local" 2>/dev/null || true
-cp -f "${APP_ROOT}/.env.production" "${CONF_STAGE}/env/root.env.production" 2>/dev/null || true
-cp -f "${APP_ROOT}/.env.local" "${CONF_STAGE}/env/root.env.local" 2>/dev/null || true
-cp -f "${CURRENT_ROOT}/RELEASE_METADATA.json" "${CONF_STAGE}/release/RELEASE_METADATA.json" 2>/dev/null || true
+python3 "$GENERATION_HELPER" stage-config \
+    --app-root "$APP_ROOT" --shared-root "$SHARED_ROOT" \
+    --current-root "$CURRENT_ROOT" --storage-app-dir "$STORAGE_APP_DIR" \
+    --destination "$CONF_STAGE" > "${STAGE_DIR}/staged-source-plan.json"
+if ! cmp -s "${STAGE_DIR}/source-plan.json" "${STAGE_DIR}/staged-source-plan.json"; then
+    log_error "Active release sources changed during backup preflight. Retry after deployment completes."
+    exit 1
+fi
 
-cp -f /etc/nginx/sites-available/ayaan-*.conf "${CONF_STAGE}/nginx/" 2>/dev/null || true
-cp -f /etc/nginx/conf.d/*.conf "${CONF_STAGE}/nginx/" 2>/dev/null || true
-cp -f /etc/supervisor/conf.d/*.conf "${CONF_STAGE}/supervisor/" 2>/dev/null || true
-cp -r /etc/php/8.4/fpm "${CONF_STAGE}/php/" 2>/dev/null || true
-cp -f /etc/systemd/system/ayaan-*.service /etc/systemd/system/ayaan-*.timer "${CONF_STAGE}/systemd/" 2>/dev/null || true
-cp -f /usr/local/bin/ayaan-*.sh "${CONF_STAGE}/scripts/" 2>/dev/null || true
+cp -f "${SYSTEM_ROOT}"/etc/nginx/sites-available/ayaan-*.conf "${CONF_STAGE}/nginx/"
+cp -f "${SYSTEM_ROOT}"/etc/nginx/conf.d/*.conf "${CONF_STAGE}/nginx/"
+cp -f "${SYSTEM_ROOT}"/etc/supervisor/conf.d/*.conf "${CONF_STAGE}/supervisor/"
+cp -r "${SYSTEM_ROOT}/etc/php/8.4/fpm" "${CONF_STAGE}/php/" 2>/dev/null || true
+cp -f "${SYSTEM_ROOT}"/etc/systemd/system/ayaan-*.service "${SYSTEM_ROOT}"/etc/systemd/system/ayaan-*.timer "${CONF_STAGE}/systemd/"
+cp -f "${SYSTEM_ROOT}"/usr/local/bin/ayaan-*.sh "${CONF_STAGE}/scripts/"
+cp -f "$GENERATION_HELPER" "$SNAPSHOT_HELPER" "${CONF_STAGE}/scripts/"
 
-if [ -f /home/ayaan/.pm2/dump.pm2 ]; then
-    cp /home/ayaan/.pm2/dump.pm2 "${CONF_STAGE}/pm2/dump.pm2"
+if [ -f "${SYSTEM_ROOT}/home/ayaan/.pm2/dump.pm2" ]; then
+    cp "${SYSTEM_ROOT}/home/ayaan/.pm2/dump.pm2" "${CONF_STAGE}/pm2/dump.pm2"
 fi
 
 if command -v redis-cli >/dev/null 2>&1 && redis-cli ping >/dev/null 2>&1; then
@@ -159,15 +200,8 @@ fi
 ufw status verbose > "${CONF_STAGE}/system/ufw_status.txt" 2>/dev/null || true
 crontab -u ayaan -l > "${CONF_STAGE}/system/ayaan_crontab.txt" 2>/dev/null || true
 dpkg -l > "${CONF_STAGE}/system/installed_packages.txt" 2>/dev/null || true
-python3 -c '
-import json, os, sys
-meta = sys.argv[1]
-if os.path.isfile(meta):
-    d = json.load(open(meta))
-    print(d.get("commit_sha", "unknown"))
-else:
-    print("unknown")
-' "${CURRENT_ROOT}/RELEASE_METADATA.json" > "${CONF_STAGE}/system/git_commit_sha.txt"
+python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["commit_sha"])' \
+    "${CONF_STAGE}/release/RELEASE_METADATA.json" > "${CONF_STAGE}/system/git_commit_sha.txt"
 
 log "Generating fresh PostgreSQL custom-format dump of '${DB_NAME}'..."
 DB_DUMP_FILE="${STAGE_DIR}/database/ayaan_production_${TS_NOW}.dump"
@@ -182,21 +216,11 @@ if [ ! -s "${DB_DUMP_FILE}" ] || [ ! -s "${GLOBALS_FILE}" ] || ! pg_restore -l "
     exit 1
 fi
 
-if [ ! -d "${PUBLIC_MEDIA_ROOT}" ]; then
-    log_error "Shared public media root missing: ${PUBLIC_MEDIA_ROOT}. Aborting."
-    exit 1
-fi
-
-STORAGE_PATHS=("${PUBLIC_MEDIA_ROOT}")
-[ -d "${PRIVATE_STORAGE_ROOT}" ] && STORAGE_PATHS+=("${PRIVATE_STORAGE_ROOT}")
-
-MANIFEST_PRE="${STAGE_DIR}/manifest/source_manifest_${TS_NOW}.txt"
-MANIFEST_CHECKSUMS="${STAGE_DIR}/manifest/source_checksums_${TS_NOW}.txt"
-log "Computing SHA-256 manifests for shared public & private storage..."
-(cd "${STORAGE_APP_DIR}" && find public $( [ -d private ] && echo private ) -type f | sort) > "${MANIFEST_PRE}"
-(cd "${STORAGE_APP_DIR}" && find public $( [ -d private ] && echo private ) -type f -exec sha256sum {} + | sort -k 2) > "${MANIFEST_CHECKSUMS}"
-MEDIA_COUNT_PRE=$(wc -l < "${MANIFEST_PRE}")
-log "Recorded ${MEDIA_COUNT_PRE} storage objects in pre-backup manifest."
+STORAGE_PATHS=("${PUBLIC_MEDIA_ROOT}" "${PRIVATE_STORAGE_ROOT}")
+log "Computing complete SHA-256 coverage for storage, database and configuration..."
+python3 "$SNAPSHOT_HELPER" capture --stage-dir "$STAGE_DIR" --storage-app-dir "$STORAGE_APP_DIR" \
+    > "${STAGE_DIR}/capture-result.json"
+COVERAGE_FILE="${STAGE_DIR}/manifest/coverage.json"
 
 EXCLUDE_FILE=$(mktemp /tmp/ayc_restic_excludes.XXXXXXXXXX)
 chmod 600 "${EXCLUDE_FILE}"
@@ -226,7 +250,7 @@ restic backup \
     "${STORAGE_PATHS[@]}" \
     "${STAGE_DIR}/database" \
     "${STAGE_DIR}/config" \
-    "${STAGE_DIR}/manifest" > "${SNAPSHOT_RAW_LOG}" 2>&1
+    "${STAGE_DIR}/manifest" > "${SNAPSHOT_RAW_LOG}" 2> "${STAGE_DIR}/restic-backup.stderr"
 RESTIC_EXIT=$?
 set -e
 
@@ -234,32 +258,26 @@ rm -f "${EXCLUDE_FILE}"
 EXCLUDE_FILE=""
 
 if [ "${RESTIC_EXIT}" -ne 0 ]; then
-    log_error "Restic backup failed (exit ${RESTIC_EXIT}): $(cat "${SNAPSHOT_RAW_LOG}")"
+    log_error "Restic backup failed (exit ${RESTIC_EXIT}); no success record will be emitted."
     exit 1
 fi
 
-SNAPSHOT_ID=$(grep '"message_type":"summary"' "${SNAPSHOT_RAW_LOG}" | grep -o '"snapshot_id":"[^"]*"' | cut -d'"' -f4 || true)
-if [ -z "${SNAPSHOT_ID}" ]; then
-    log_error "Failed to extract snapshot ID from Restic output."
+SNAPSHOT_ID=$(python3 "$SNAPSHOT_HELPER" summary --file "${SNAPSHOT_RAW_LOG}")
+if ! restic ls --json "${SNAPSHOT_ID}" > "${STAGE_DIR}/snapshot-index.jsonl" 2> "${STAGE_DIR}/restic-ls.stderr"; then
+    log_error "Snapshot index retrieval failed for ${SNAPSHOT_ID}."
     exit 1
 fi
-
-restic snapshots "${SNAPSHOT_ID}" >/dev/null 2>&1
-FOUND_DB=$(restic ls "${SNAPSHOT_ID}" | grep -c "${STAGE_DIR}/database" || echo "0")
-FOUND_CONF=$(restic ls "${SNAPSHOT_ID}" | grep -c "${STAGE_DIR}/config" || echo "0")
-if [ "${FOUND_DB}" -lt 2 ] || [ "${FOUND_CONF}" -lt 5 ]; then
-    log_error "Snapshot verification failed (db=${FOUND_DB}, conf=${FOUND_CONF})."
-    exit 1
-fi
-
-log "Snapshot ${SNAPSHOT_ID} verified cleanly in Backblaze B2 (db=${FOUND_DB}, conf=${FOUND_CONF}, media=${MEDIA_COUNT_PRE})."
+python3 "$SNAPSHOT_HELPER" snapshot --listing "${STAGE_DIR}/snapshot-index.jsonl" \
+    --snapshot "$SNAPSHOT_ID" --coverage "$COVERAGE_FILE"
+log "Snapshot ${SNAPSHOT_ID} coverage verified (database, globals, public/private storage and active configuration)."
+log "Restore acceptance requires TARGET_SNAPSHOT=${SNAPSHOT_ID} ayaan-independent-verify.sh."
 
 set +e
 REPO_RAW_STATS=$(restic stats --mode raw-data --json 2>/dev/null)
 STATS_STATUS=$?
 set -e
 if [ "${STATS_STATUS}" -eq 0 ] && [ -n "${REPO_RAW_STATS}" ]; then
-    REPO_RAW_BYTES=$(echo "${REPO_RAW_STATS}" | grep -o '"total_size":[0-9]*' | cut -d':' -f2 || echo "0")
+    REPO_RAW_BYTES=$(printf '%s' "$REPO_RAW_STATS" | python3 -c 'import json,sys; n=json.load(sys.stdin)["total_size"]; assert type(n) is int and n >= 0; print(n)' 2>/dev/null || echo "0")
     FREE_TIER_BYTES=10737418240
     WARN_THRESHOLD_BYTES=7516192768
     PERCENT_USED=$(awk "BEGIN {printf \"%.2f\", (${REPO_RAW_BYTES}/${FREE_TIER_BYTES})*100}")
@@ -269,5 +287,4 @@ if [ "${STATS_STATUS}" -eq 0 ] && [ -n "${REPO_RAW_STATS}" ]; then
     fi
 fi
 
-END_TIME=$(date +%s)
-log "AYC Daily Production Off-Site Backup COMPLETED in $((END_TIME - START_TIME))s"
+BACKUP_COMPLETE=true

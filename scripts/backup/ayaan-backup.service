@@ -6,8 +6,8 @@ After=network.target postgresql.service
 Type=oneshot
 User=root
 ExecStart=/usr/local/bin/ayaan-backup.sh
-StandardOutput=append:/var/log/ayaan-backup.log
-StandardError=append:/var/log/ayaan-backup.log
+StandardOutput=journal
+StandardError=journal
 
 [Install]
 WantedBy=multi-user.target
