@@ -2648,6 +2648,98 @@ echo "php /var/www/ayaan/current/backend/artisan queue:work redis"
     assert.ok(fs.existsSync(candidate));
   });
 
+  for (const mode of ['verification', 'automatic rollback']) {
+    for (const gatePresent of [true, false]) {
+      it(`83. Sibling release gate ${mode} ${gatePresent ? 'survives a working-directory change' : 'fails closed when missing'}`, () => {
+        const fixture = setupSharedReleaseFixture(`sibling gate ${mode} ${gatePresent}`);
+        const previousRelease = fs.readlinkSync(path.join(fixture, 'current'));
+        const candidate = path.join(fixture, 'releases', 'release_candidate');
+        const sourceDir = path.join(fixture, 'deployment tools');
+        const unrelatedDir = path.join(fixture, 'unrelated working directory');
+        const gateScript = path.join(sourceDir, 'verify-deployment-release-gate.mjs');
+        const gateRecord = path.join(fixture, 'gate-call.json');
+        const previousCommit = '2'.repeat(40);
+        const candidateCommit = '1'.repeat(40);
+        fs.mkdirSync(path.join(candidate, '.next'), { recursive: true });
+        fs.mkdirSync(sourceDir);
+        fs.mkdirSync(unrelatedDir);
+        fs.writeFileSync(path.join(candidate, '.next', 'BUILD_ID'), 'candidate_build_id\n');
+        fs.writeFileSync(path.join(previousRelease, 'RELEASE_METADATA.json'), JSON.stringify({ commit_sha: previousCommit }, null, 2));
+        fs.copyFileSync(SCRIPT_PATH, path.join(sourceDir, 'deploy-production.sh'));
+        // All earlier lookup candidates are absent, so only the script's sibling can verify the release.
+        fs.rmSync(path.join(fixture, 'scripts', 'verify-deployment-release-gate.mjs'));
+        if (gatePresent) {
+          fs.writeFileSync(gateScript, `
+            import fs from 'node:fs';
+            fs.writeFileSync(process.env.GATE_CALL_RECORD, JSON.stringify({
+              gate: fs.realpathSync(process.argv[1]),
+              cwd: process.cwd(),
+              release: process.env.DEPLOY_EXPECTED_RELEASE_ID,
+              build: process.env.DEPLOY_EXPECTED_BUILD_ID,
+              commit: process.env.DEPLOY_EXPECTED_COMMIT,
+              current: fs.realpathSync(process.env.DEPLOY_CURRENT_PATH),
+              verifyPm2Cwd: process.env.VERIFY_PM2_CWD,
+            }));
+          `);
+        }
+
+        const result = spawnSync('bash', ['-c', `
+          source "./deployment tools/deploy-production.sh"
+          parse_arguments --execute --repo-dir "$1" --skip-git
+          NEW_REL_ID=release_candidate
+          NEW_REL_DIR="$1/releases/$NEW_REL_ID"
+          CURRENT_GIT_COMMIT="$2"
+          FALLBACK_TEST_MODE="$3"
+          export GATE_CALL_RECORD="$1/gate-call.json"
+          cd "$1/unrelated working directory"
+          pm2() { return 0; }
+          sleep() { return 0; }
+          systemctl() { return 1; }
+          supervisorctl() { return 0; }
+          sudo() { return 1; }
+          run_as_root() { return 0; }
+          run_as_app_user() {
+            if [[ "$FALLBACK_TEST_MODE" == "automatic rollback" && "$(readlink "$CURRENT_LINK")" == "$NEW_REL_DIR" ]]; then return 42; fi
+            return 0
+          }
+          handover_queue_workers() { return 0; }
+          activate_single_pointer_release
+          verify_deployment_gate
+        `, 'sibling-gate-regression', fixture, candidateCommit, mode], {
+          cwd: fixture,
+          encoding: 'utf-8',
+        });
+
+        const output = result.stdout + result.stderr;
+        const restored = mode === 'automatic rollback' || !gatePresent;
+        const expectedRelease = restored ? previousRelease : candidate;
+        assert.equal(result.status, mode === 'automatic rollback' ? 42 : gatePresent ? 0 : 1, output);
+        assert.equal(fs.readlinkSync(path.join(fixture, 'current')), expectedRelease, output);
+        assert.equal(fs.readFileSync(path.join(fixture, 'releases', 'CURRENT_RELEASE'), 'utf-8').trim(), path.basename(expectedRelease));
+        assert.doesNotMatch(output, /BASH_SOURCE.*unbound variable/);
+        if (gatePresent) {
+          assert.ok(fs.existsSync(gateRecord), output);
+          assert.deepEqual(JSON.parse(fs.readFileSync(gateRecord, 'utf-8')), {
+            gate: fs.realpathSync(gateScript),
+            cwd: fs.realpathSync(unrelatedDir),
+            release: path.basename(expectedRelease),
+            build: restored ? 'initial_build_id' : 'candidate_build_id',
+            commit: restored ? previousCommit : candidateCommit,
+            current: fs.realpathSync(expectedRelease),
+            verifyPm2Cwd: 'true',
+          });
+          assert.match(output, restored ? /Single-pointer full-stack rollback complete\./ : /Mandatory release gate passed 100% OK\./);
+          assert.doesNotMatch(output, /CRITICAL: Automatic rollback could not verify recovery/);
+        } else {
+          assert.equal(fs.existsSync(gateRecord), false);
+          assert.match(output, /Mandatory release gate script missing/);
+          assert.match(output, /CRITICAL: Automatic rollback could not verify recovery/);
+          assert.doesNotMatch(output, /Single-pointer full-stack rollback complete\.|Mandatory release gate passed 100% OK\./);
+        }
+      });
+    }
+  }
+
   it('77. Two-branch workflow gating excludes development from deploy-production and pins all third-party actions to 40-char SHAs', () => {
     const verifyWorkflow = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'verify-ci.yml'), 'utf-8');
     const deployWorkflow = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'deploy-production.yml'), 'utf-8');

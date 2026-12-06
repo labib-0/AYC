@@ -670,7 +670,7 @@ execute_rollback() {
   local gate_script="${prev_target}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${CURRENT_LINK}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
-  [[ ! -f "${gate_script}" ]] && gate_script="$(dirname "${BASH_SOURCE[0]}")/verify-deployment-release-gate.mjs"
+  [[ ! -f "${gate_script}" ]] && gate_script="${SCRIPT_SOURCE_PATH%/*}/verify-deployment-release-gate.mjs"
   if [[ ! -f "${gate_script}" ]]; then
     log_error "ROLLBACK ADOPTION FAILED: Mandatory release gate script missing: ${gate_script}"
     ROLLBACK_RECOVERY_FAILED=true
@@ -1278,7 +1278,7 @@ verify_deployment_gate() {
   local gate_script="${NEW_REL_DIR:-}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${CURRENT_LINK}/scripts/verify-deployment-release-gate.mjs"
   [[ ! -f "${gate_script}" ]] && gate_script="${APP_DIR}/scripts/verify-deployment-release-gate.mjs"
-  [[ ! -f "${gate_script}" ]] && gate_script="$(dirname "${BASH_SOURCE[0]}")/verify-deployment-release-gate.mjs"
+  [[ ! -f "${gate_script}" ]] && gate_script="${SCRIPT_SOURCE_PATH%/*}/verify-deployment-release-gate.mjs"
 
   if [[ ! -f "${gate_script}" ]]; then
     log_error "Mandatory release gate script missing: ${gate_script}"
