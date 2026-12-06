@@ -52,6 +52,8 @@ These are backups of a live application. Staging captures configuration at that 
 
 ## 3. Repository validation
 
+See the dated [local execution report](../tests/artifacts/remediation/BACKUP_COMPLETENESS_VERIFICATION_2026-12-06.md) for actual suite counts, PostgreSQL/Restic versions, cleanup evidence and limitations.
+
 The separate [Backup and Recovery Safety workflow](../.github/workflows/backup-safety.yml) runs on relevant `main`/`development` changes and pull requests. It uses an isolated PostgreSQL 16 service and a disposable local encrypted Restic repository, with no production credentials or SSH access.
 
 Run the focused checks locally:
