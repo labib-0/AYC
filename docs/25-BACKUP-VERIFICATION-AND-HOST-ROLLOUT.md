@@ -56,6 +56,8 @@ See the dated [local execution report](../tests/artifacts/remediation/BACKUP_COM
 
 The separate [Backup and Recovery Safety workflow](../.github/workflows/backup-safety.yml) runs on relevant `main`/`development` changes and pull requests. It uses an isolated PostgreSQL 16 service and a disposable local encrypted Restic repository, with no production credentials or SSH access.
 
+The full application verification workflow preserves an active `development` run and queues the latest pending run when collaborators push subsequent work. The separate backup workflow uses its own concurrency group, so it can validate this operations change immediately. Main and pull-request cancellation behavior and all validation/deployment gates remain in place.
+
 Run the focused checks locally:
 
 ```bash

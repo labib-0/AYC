@@ -8,7 +8,7 @@ Reviewed application baseline: `ed406dc8eebb473697f5f02d23a7698b153400dc`.
 - Backup implementation: `4ff91ca0b3b9cb7e412a0925f72204356be1a9e0`.
 - Authenticated repository identity: `labib-0`, repository `ayaanclproject26-max/ayaan`.
 
-These changes preserve Antigravity's PDF/CSP implementation and its application CI workflows. The backup checks have their own [workflow](../../../.github/workflows/backup-safety.yml). This report records local execution; consult the exact published commit's Actions runs for remote CI results.
+These changes preserve Antigravity's PDF/CSP implementation and all application CI checks. One concurrency expression now queues new `development` validation while an active run completes; main and pull-request cancellation behavior is preserved. The backup checks have their own [workflow](../../../.github/workflows/backup-safety.yml). This report records local execution; consult the exact published commit's Actions runs for remote CI results.
 
 ## Results
 

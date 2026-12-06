@@ -20,7 +20,9 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Let active development verification finish while collaborators queue new work.
+  # GitHub keeps the latest pending run; main and pull requests retain cancellation.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/development' }}
 
 permissions:
   contents: read
