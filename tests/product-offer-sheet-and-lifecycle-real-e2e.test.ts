@@ -329,6 +329,21 @@ async function clickByText(page: Page, selector: string, textNeedle: string, exa
   }
 }
 
+async function dismissToasts(page: Page) {
+  await page.evaluate(() => {
+    try {
+      sessionStorage.removeItem("ayaan_auth_flash_toast");
+    } catch {
+      // ignore
+    }
+    const btns = document.querySelectorAll(
+      'button[aria-label="Dismiss notification"], button[aria-label="Dismiss"]'
+    );
+    btns.forEach((btn) => (btn as HTMLElement).click());
+  });
+  await new Promise((r) => setTimeout(r, 300));
+}
+
 async function run() {
   console.log("================================================================================");
   console.log("  REAL APPLICATION E2E: OFFER SHEET CSP, PRODUCT ID, DELETION TIMER & TRASH");
@@ -591,8 +606,10 @@ async function run() {
     }
 
     // ── 6. Product ID UI Rules: Publish A, conflict on B preserves Draft, Save Draft OK ─
+    console.log("  • Step 6a: Publishing Draft Alpha via UI...");
     await page.goto(`${baseUrl}/efg27/products/${draftAlpha.id}/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#publish-product-btn", { timeout: 15000 });
+    await dismissToasts(page);
     const publishAlphaRespPromise = page.waitForResponse(
       (res: HTTPResponse) => res.url().includes(`/api/v1/products/${draftAlpha.id}`) && res.request().method() === "PUT",
       { timeout: 15000 }
@@ -603,8 +620,10 @@ async function run() {
     const alphaCheck = await apiJson(baseUrl, `/api/v1/products/${draftAlpha.id}`, { token: adminToken });
     assert.equal(alphaCheck.json?.data?.status, "published", "Draft Alpha should transition to published");
 
+    console.log("  • Step 6b: Verifying Draft Beta duplicate ID conflict on Publish...");
     await page.goto(`${baseUrl}/efg27/products/${draftBeta.id}/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#product-id-input", { timeout: 15000 });
+    await dismissToasts(page);
     const retainedBetaName = `E2E BETA RETAINED ${suffix}`;
     const renamedInUi = await page.evaluate((nextName) => {
       const inputs = Array.from(document.querySelectorAll('#section-basic-information input[type="text"]'));
@@ -643,7 +662,16 @@ async function run() {
     });
     assert.equal(directConflict.status, 422, "Direct API publish with duplicate published ID must return 422");
 
-    // Resaving Beta as draft from UI must succeed while preserving its edited name and shared product_id
+    // Dismiss top-right error toast before clicking top-right Save Draft button
+    console.log("  • Step 6c: Resaving conflicted Draft Beta from UI...");
+    await dismissToasts(page);
+    await page.waitForFunction(
+      () => {
+        const btn = document.getElementById("save-draft-btn") as HTMLButtonElement | null;
+        return Boolean(btn && !btn.disabled);
+      },
+      { timeout: 10000 }
+    );
     const saveDraftRespPromise = page.waitForResponse(
       (res: HTTPResponse) => res.url().includes(`/api/v1/products/${draftBeta.id}`) && res.request().method() === "PUT",
       { timeout: 15000 }
@@ -683,9 +711,11 @@ async function run() {
     console.log("  ✔ Bulk Publish published 1 item and reported 1 shared-ID conflict");
 
     // ── 8. Date-Only Asia/Dhaka Deletion Timer via UI (incl. TZ override) ───────
+    console.log("  • Step 8: Verifying date-only Asia/Dhaka deletion timer via UI...");
     const futureDate = getDhakaDateOffset(3);
     await page.goto(`${baseUrl}/efg27/products/${draftBeta.id}/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#product-deletion-toggle", { timeout: 15000 });
+    await dismissToasts(page);
     await cdp.send("Emulation.setTimezoneOverride", { timezoneId: "America/New_York" });
 
     await page.click("#product-deletion-toggle");
@@ -702,6 +732,7 @@ async function run() {
       (res: HTTPResponse) => res.url().includes(`/api/v1/products/${draftBeta.id}`) && res.request().method() === "PUT",
       { timeout: 15000 }
     );
+    await dismissToasts(page);
     await page.click("#save-draft-btn");
     const timerSaveResp = await timerSavePromise;
     assert.equal(timerSaveResp.status(), 200);
@@ -716,6 +747,7 @@ async function run() {
     // Clear timer via toggle OFF and verify null persistence
     await page.goto(`${baseUrl}/efg27/products/${draftBeta.id}/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#product-deletion-toggle[aria-checked='true']", { timeout: 15000 });
+    await dismissToasts(page);
     await page.click("#product-deletion-toggle");
     const timerClearPromise = page.waitForResponse(
       (res: HTTPResponse) => res.url().includes(`/api/v1/products/${draftBeta.id}`) && res.request().method() === "PUT",
@@ -731,10 +763,12 @@ async function run() {
     console.log("  ✔ Date-only Asia/Dhaka deletion timer persisted and cleared under America/New_York TZ override");
 
     // ── 9. Single Delete -> Trash Modal -> Conflict Restore as Draft ────────────
+    console.log("  • Step 9: Deleting Draft Beta into Trash and testing conflict restore...");
     await page.goto(`${baseUrl}/efg27/products?search=${encodeURIComponent(draftBeta.sku)}`, {
       waitUntil: "networkidle2",
     });
     await page.waitForSelector(`#btn-product-actions-${draftBeta.id}`, { timeout: 15000 });
+    await dismissToasts(page);
     await page.click(`#btn-product-actions-${draftBeta.id}`);
     await clickByText(page, `#menu-product-actions-${draftBeta.id} button`, "Delete", true);
     await clickByText(page, "button", "Move to Trash", true);
@@ -745,6 +779,7 @@ async function run() {
     );
 
     // Open Trash modal & search for soft-deleted Draft Beta
+    await dismissToasts(page);
     await page.click("#btn-view-trashed-products");
     await page.waitForSelector("#input-search-trashed-products", { timeout: 10000 });
     await page.type("#input-search-trashed-products", draftBeta.sku);
