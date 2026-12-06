@@ -606,28 +606,44 @@ async function run() {
     await page.goto(`${baseUrl}/efg27/products/${draftBeta.id}/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#product-id-input", { timeout: 15000 });
     const retainedBetaName = `E2E BETA RETAINED ${suffix}`;
-    await page.evaluate((nextName) => {
+    const renamedInUi = await page.evaluate((nextName) => {
       const inputs = Array.from(document.querySelectorAll('#section-basic-information input[type="text"]'));
       const nameInput = inputs.find(
         (el) => el.id !== "product-id-input" && (el as HTMLInputElement).placeholder.includes("Hoodie")
       ) as HTMLInputElement | undefined;
-      if (nameInput) {
-        const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
-        setter?.call(nameInput, nextName);
-        nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-      }
+      if (!nameInput) return false;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+      setter?.call(nameInput, nextName);
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
     }, retainedBetaName);
+    assert.ok(renamedInUi, "Could not locate Product Name input in Basic Information section");
 
-    const publishBetaRespPromise = page.waitForResponse(
-      (res: HTTPResponse) => res.url().includes(`/api/v1/products/${draftBeta.id}`) && res.request().method() === "PUT",
+    const conflictCheckPromise = page.waitForResponse(
+      (res: HTTPResponse) =>
+        (res.url().includes("/api/v1/products/check-uniqueness") && res.request().method() === "GET") ||
+        (res.url().includes(`/api/v1/products/${draftBeta.id}`) && res.request().method() === "PUT"),
       { timeout: 15000 }
     );
     await page.click("#publish-product-btn");
-    const publishBetaResp = await publishBetaRespPromise;
-    assert.equal(publishBetaResp.status(), 422, "Publishing Beta with duplicate published ID must return HTTP 422");
+    const conflictCheckResp = await conflictCheckPromise;
+    if (conflictCheckResp.url().includes("check-uniqueness")) {
+      const checkJson = await conflictCheckResp.json();
+      assert.equal(checkJson?.data?.product_id?.is_available, false, "Duplicate published ID must be reported unavailable");
+    } else {
+      assert.equal(conflictCheckResp.status(), 422, "Publishing Beta with duplicate published ID must return HTTP 422");
+    }
     await page.waitForSelector("#product-id-error, #product-form-error-banner", { timeout: 5000 });
 
-    // Resaving Beta as draft must succeed while preserving its edited name and shared product_id
+    // Confirm atomic server-side 422 enforcement directly as well without overwriting draft fields
+    const directConflict = await apiJson(baseUrl, `/api/v1/products/${draftBeta.id}`, {
+      method: "PUT",
+      token: adminToken,
+      body: { status: "published", product_id: sharedManualId },
+    });
+    assert.equal(directConflict.status, 422, "Direct API publish with duplicate published ID must return 422");
+
+    // Resaving Beta as draft from UI must succeed while preserving its edited name and shared product_id
     const saveDraftRespPromise = page.waitForResponse(
       (res: HTTPResponse) => res.url().includes(`/api/v1/products/${draftBeta.id}`) && res.request().method() === "PUT",
       { timeout: 15000 }
@@ -639,6 +655,7 @@ async function run() {
     const betaCheck = await apiJson(baseUrl, `/api/v1/products/${draftBeta.id}`, { token: adminToken });
     assert.equal(betaCheck.json?.data?.status, "draft");
     assert.equal(betaCheck.json?.data?.product_id, sharedManualId);
+    assert.equal(betaCheck.json?.data?.name, retainedBetaName, "Draft name must remain preserved after conflict + draft save");
     console.log("  ✔ Duplicate Product ID conflict rejected on publish & preserved Draft cleanly");
 
     // ── 7. Bulk Publish two Drafts sharing a Product ID via Admin Table UI ───────
