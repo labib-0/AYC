@@ -778,12 +778,39 @@ async function run() {
       draftBeta.id
     );
 
-    // Open Trash modal & search for soft-deleted Draft Beta
+    // Open Trash modal & search for soft-deleted Draft Beta (paste atomically + settle debounce)
     await dismissToasts(page);
+    const initialTrashRespPromise = page.waitForResponse(
+      (res: HTTPResponse) => res.url().includes("/api/v1/products/trashed") && res.request().method() === "GET",
+      { timeout: 15000 }
+    );
     await page.click("#btn-view-trashed-products");
+    await initialTrashRespPromise;
     await page.waitForSelector("#input-search-trashed-products", { timeout: 10000 });
-    await page.type("#input-search-trashed-products", draftBeta.sku);
-    await page.waitForSelector(`#btn-restore-product-${draftBeta.id}`, { timeout: 15000 });
+
+    const filteredTrashRespPromise = page.waitForResponse(
+      (res: HTTPResponse) =>
+        res.url().includes("/api/v1/products/trashed") &&
+        res.url().includes(encodeURIComponent(draftBeta.sku)) &&
+        res.request().method() === "GET",
+      { timeout: 15000 }
+    );
+    await page.evaluate((skuVal) => {
+      const input = document.getElementById("input-search-trashed-products") as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
+      setter?.call(input, skuVal);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    }, draftBeta.sku);
+    await filteredTrashRespPromise;
+    await new Promise((r) => setTimeout(r, 450));
+    await page.waitForFunction(
+      (id) => {
+        const btn = document.querySelector(`#btn-restore-product-${id}`);
+        return Boolean(btn && btn.isConnected && !btn.closest("table")?.closest("div")?.parentElement?.querySelector(".animate-spin"));
+      },
+      { timeout: 15000 },
+      draftBeta.id
+    );
 
     const trashRowText = await page.evaluate(
       (id) => document.querySelector(`#btn-restore-product-${id}`)?.closest("tr")?.textContent || "",
