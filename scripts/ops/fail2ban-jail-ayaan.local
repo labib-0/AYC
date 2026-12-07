@@ -7,7 +7,7 @@
 bantime = 1h
 findtime = 10m
 maxretry = 5
-ignoreip = 127.0.0.1/8 ::1
+ignoreip = 127.0.0.1/8 ::1 200.97.169.230 2a02:4780:63:21bf::1
 
 [sshd]
 enabled = true

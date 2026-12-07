@@ -73,7 +73,7 @@ jobs:
           echo "✔ verify-deployment-release-gate.mjs syntax verified."
 
           echo "▶ Validating ops & backup shell scripts..."
-          bash -n scripts/ops/ufw-cloudflare-hardening.sh
+          for oscript in scripts/ops/*.sh; do bash -n "$oscript"; done
           for bscript in scripts/backup/*.sh; do bash -n "$bscript"; done
           echo "✔ Ops & backup scripts syntax verified."
 

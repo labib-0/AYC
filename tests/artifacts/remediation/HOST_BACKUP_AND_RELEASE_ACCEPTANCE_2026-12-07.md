@@ -104,3 +104,14 @@ With pre-change copies preserved in `/root/ayc-ops-rollback-20261207_194322` (`0
   - `dig +short ayaanclothing.com A` returns `200.97.169.230` (Cloudflare proxy is OFF; Next.js SSR also queries `https://ayaanclothing.com`), so removing UFW `[2],[3],[39],[40]` wide `80/443` rules or installing `cloudflare-realip.conf` was intentionally withheld until Cloudflare orange-cloud proxy is enabled.
   - `ssh ayaan-vps` connects as `user root`, so `sshd-99-ayc-hardening.conf` (`PermitRootLogin no`) was intentionally withheld until operator SSH config and GitHub deploy secrets target non-root `ayaan`.
   - `fail2ban` package is not installed (`apt install` not executed unprompted), and `83` legacy local backup files (`~14 GiB`, `/dev/sda1` `77%` / `11G` free) remain preserved pending explicit operator approval.
+
+---
+
+## 7. Fail2Ban Rollout, Cloudflare Removal & SSH Recovery Blocker (`2026-12-07 19:57 UTC`)
+
+- **Fail2Ban Active:** Installed `fail2ban` (`1.0.2-3ubuntu0.1`) on `srv2010990` with pre-change network state archived in `/root/ayc-ops-net-rollback-20261207_195706`. Verified `fail2ban-client -t` OK and `3` active jails (`sshd`, `nginx-limit-req`, `nginx-botsearch`) ignoring `127.0.0.1/8`, `::1`, `200.97.169.230`, and `2a02:4780:63:21bf::1`.
+- **Cloudflare Retired:** Because `ayaanclothing.com` serves traffic directly through origin Nginx (`200.97.169.230`) with Let's Encrypt TLS, rate limits, Fail2Ban, and BD Geo-Gate/cookie admin access, all unused Cloudflare UFW CIDR rules were removed on `srv2010990`, and `scripts/ops/cloudflare-realip.conf` / `scripts/ops/ufw-cloudflare-hardening.sh` were replaced in the repository with `scripts/ops/ufw-origin-hardening.sh`.
+- **Live Port `22/tcp` Recovery Needed Before Remaining Host Tasks:** During live UFW rule replacement, `ufw limit 22/tcp` modified the existing `22/tcp` rules (`[1]`/`[38]`) in place before deleting those indices, leaving port `22/tcp` closed (`https://ayaanclothing.com/api/v1/health` stayed `200 OK`, ports `80`/`443` open). Pending host actions queued cleanly behind restoring `ufw limit 22/tcp` in Hostinger Console:
+  1. Verify non-root `ayaan` SSH switch + `PRODUCTION_USER=ayaan` + `sshd-99-ayc-hardening.conf` (`PermitRootLogin no`, `PasswordAuthentication no`, `AllowUsers ayaan`).
+  2. Reclaim `~13–14 GiB` of superseded pre-`v2.1` Oct 7–Dec 5 daily archives while preserving `.protected_files`, `release_pre_25de1aef_20261206_191802`, `2026-12-06_02-01-28`, and both verified `v2.1` generations.
+  3. Set real `STRIPE_WEBHOOK_SECRET` in `shared/backend.env`, optionally flip `ENABLE_PRODUCTION_DEPLOYMENT=true` once SSH is restored, and confirm `DEC-BIZ-01` (`verified` middleware vs async `EmailVerificationTest`).

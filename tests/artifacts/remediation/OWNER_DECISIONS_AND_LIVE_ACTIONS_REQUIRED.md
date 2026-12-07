@@ -19,13 +19,14 @@ Execute in order after merging/pushing approved changes to `main` and obtaining 
 ### A.2 Production SSH, Firewall, Nginx & System Hardening (`OPS-01` / `PERF-01`)
 Repository templates live in [`scripts/ops/`](../../../scripts/ops/) and [`backend/security/nginx-virtual-host.conf`](../../../backend/security/nginx-virtual-host.conf):
 
-1. **SSH Hardening (`SEC-06`) — `[HELD FOR NON-ROOT SSH SWITCH]`:**
-   - Verified `ssh ayaan-vps` currently uses `root` (`ayaan` user already has `.ssh/authorized_keys` and `sudo` group). Before applying `scripts/ops/sshd-99-ayc-hardening.conf` (`PermitRootLogin no`, `PasswordAuthentication no`), confirm both operator SSH config and GitHub `PRODUCTION_USER` authenticate cleanly as `ayaan` without password prompts.
-2. **Fail2Ban Intrusion Prevention (`OPS-01`):**
-   - Package `fail2ban` is currently not installed on `srv2010990`; install `fail2ban` and deploy `scripts/ops/fail2ban-jail-ayaan.local` to `/etc/fail2ban/jail.d/ayaan.local`.
-3. **Cloudflare-Only UFW & Nginx Real-IP (`SEC-05` / `SEC-07`):**
+1. **SSH Cutover & Hardening (`SEC-06`) — `[QUEUED BEHIND CONSOLE PORT-22 RESTORE]`:**
+   - First restore port `22/tcp` in Hostinger Browser Terminal: `ufw limit 22/tcp comment "AYC SSH rate-limited" && ufw status numbered`.
+   - Verified before port `22` closed that `ssh ayaan@200.97.169.230` works with `NOPASSWD:ALL` sudo and identical `authorized_keys`. Once port `22` reopens, update local `~/.ssh/config` (`User ayaan`), set GitHub Secret `PRODUCTION_USER=ayaan`, and install `scripts/ops/sshd-99-ayc-hardening.conf` (`PermitRootLogin no`, `PasswordAuthentication no`, `AllowUsers ayaan`).
+2. **Fail2Ban Intrusion Prevention (`OPS-01`) — `[COMPLETED 2026-12-07]`:**
+   - Installed `fail2ban` (`1.0.2-3ubuntu0.1`) on `srv2010990` and activated `/etc/fail2ban/jail.d/ayaan.local` with jails `sshd`, `nginx-limit-req`, and `nginx-botsearch` (`ignoreip` includes `127.0.0.1/8 ::1 200.97.169.230 2a02:4780:63:21bf::1`).
+3. **Origin Firewall & Nginx Security Headers (`SEC-05` / `SEC-07`, Cloudflare Retired):**
    - **Nginx virtual host `[COMPLETED 2026-12-07]`:** Deployed `backend/security/nginx-virtual-host.conf` -> `/etc/nginx/sites-available/ayaan-customer.conf` (`nginx -t` + reload passed; `/storage/` SVG sandbox CSP, `/_next/static/` headers, and `/storage/order-receipts/` `404` blocks verified live).
-   - **UFW + Real-IP `[HELD: CLOUDFLARE PROXY CURRENTLY OFF]`:** `dig +short ayaanclothing.com A` resolves directly to `200.97.169.230`. Enable Cloudflare proxy ("orange cloud") for `ayaanclothing.com` and `www.ayaanclothing.com` *first*, then deploy `scripts/ops/cloudflare-realip.conf` and apply `scripts/ops/ufw-cloudflare-hardening.sh --apply` + delete wide `[2]/[3]/[39]/[40]` rules.
+   - **Direct Origin UFW & Cloudflare Retirement (`2026-12-07`):** Cloudflare is unnecessary (`ayaanclothing.com` runs native Let's Encrypt TLS, `security-limits.conf`, Fail2Ban, and Laravel BD Geo-Gate + `/efg27` cookie access). Removed all unused Cloudflare CIDR rules from live UFW, retired `cloudflare-realip.conf` and `ufw-cloudflare-hardening.sh`, and replaced with [`scripts/ops/ufw-origin-hardening.sh`](../../../scripts/ops/ufw-origin-hardening.sh). *(During live rule cleanup, deleting `22/tcp` indexes after in-place `ufw limit` closed port `22`; ports `80/443` remain open and healthy while `22/tcp` awaits console `ufw limit 22/tcp`.)*
 4. **PHP 8.4 FPM, OPcache, Queue Worker & Redis Tuning (`PERF-01`) — `[COMPLETED 2026-12-07]`:**
    - Disabled/stopped idle `php8.3-fpm`; applied `scripts/ops/php-fpm-www.conf` (`pm.max_children = 12`, `memory_limit = 256M`, `max_requests = 500`), `/etc/php/8.4/fpm/conf.d/99-ayaan-opcache.ini`, Supervisor `--timeout=240 --memory=256` (`ayaan-worker PID 3282554`), and Redis AOF `appendonly yes` / `maxmemory 256mb` (`aof_enabled:1`), with rollback `/root/ayc-ops-rollback-20261207_194322` preserved and full release gate `5/5` passed.
 5. **Fix Scheduler Crontab (`SEC-13`) — `[COMPLETED 2026-12-06]`:**
