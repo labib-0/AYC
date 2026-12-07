@@ -85,3 +85,22 @@ Read-only inspection on `srv2010990` (`2026-12-07`) confirmed these open operati
 3. **Supervisor Worker Timeout & Memory Cap:** `/etc/supervisor/conf.d/ayaan-worker.conf` omits `--timeout=240 --memory=256` (`scripts/ops/supervisor-ayaan-worker.conf`).
 4. **Nginx Static/Media Header Inheritance & Cloudflare Real-IP:** Live `/storage/`, `/efg27/storage/`, and `/_next/static/` in `/etc/nginx/sites-available/ayaan-customer.conf` contain `add_header Cache-Control ...` without repeating parent security headers or SVG CSP sandbox (`backend/security/nginx-virtual-host.conf`), and `/etc/nginx/conf.d/cloudflare-realip.conf` is absent.
 5. **Redis AOF Persistence, UFW Rule Order, Fail2Ban, SSHD & Webhook Secret:** `appendonly no` in `/etc/redis/redis.conf`; UFW wide `80/443 ALLOW Anywhere` rules `[2]`, `[3]`, `[39]`, `[40]` sit above Cloudflare ranges `[8]..[58]`; `fail2ban` is `inactive`; `sshd` lacks `99-ayc-hardening.conf`; and `STRIPE_WEBHOOK_SECRET` / `PAYMENT_WEBHOOK_SECRET` is unset in `shared/backend.env`.
+
+---
+
+## 6. Follow-Up Safe Host Runtime & Nginx Hardening Rollout (`2026-12-07 19:43 UTC`)
+
+With pre-change copies preserved in `/root/ayc-ops-rollback-20261207_194322` (`0700 root:root`), the safe non-lockout runtime/header items above were applied cleanly on `srv2010990` and verified live:
+
+- **PHP 8.4 FPM & OPcache:** Applied `scripts/ops/php-fpm-www.conf` (`pm.max_children = 12`, `memory_limit = 256M`, `max_requests = 500`) and `/etc/php/8.4/fpm/conf.d/99-ayaan-opcache.ini` (`192M`, `validate_timestamps = 0`), passed `php-fpm8.4 -t`, reloaded `php8.4-fpm`, and stopped/disabled idle `php8.3-fpm` (`inactive`). *(Host Monarx PHP extension disables JIT automatically while OPcache remains active.)*
+- **Supervisor Queue Worker:** Updated `/etc/supervisor/conf.d/ayaan-worker.conf` (`--timeout=240 --max-time=3600 --memory=256 --queue=default`, `directory=/var/www/ayaan/current/backend`, `stopwaitsecs=300`, keeping `process_name=%(program_name)s` matching `deploy-production.sh`), verified `ayaan-worker RUNNING pid 3282554`.
+- **Redis Durability:** Enabled live `appendonly yes`, `appendfsync everysec`, `no-appendfsync-on-rewrite yes`, `maxmemory 256mb`, `maxmemory-policy noeviction` via `redis-cli CONFIG SET` + `CONFIG REWRITE` (`aof_enabled:1`, zero downtime/key loss).
+- **Nginx Security Headers & Receipt Privacy:** Installed `backend/security/nginx-virtual-host.conf` -> `/etc/nginx/sites-available/ayaan-customer.conf`, passed `nginx -t`, reloaded `nginx`, and verified live HTTPS responses:
+  - `/storage/brands/QPBUglJOu3d2E4mrzlJHPl8U.svg` and `/efg27/storage/brands/QPBUglJOu3d2E4mrzlJHPl8U.svg`: `200 OK` with `X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Strict-Transport-Security`, and `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`.
+  - `/storage/...webp` and `/_next/static/*.js`: `200 OK` repeating all parent security headers.
+  - `/storage/order-receipts/nonexistent.pdf`: `404 Not Found`.
+- **Full Release Gate Re-Check (`2026-12-07 19:43 UTC`):** `node /var/www/ayaan/current/scripts/verify-deployment-release-gate.mjs` **PASSED all 5 gates** (`44/44` chunks `200 OK`, Supervisor `PID 3282554`, `/api/v1/health` `200 OK`).
+- **Safety Holds Preserved:**
+  - `dig +short ayaanclothing.com A` returns `200.97.169.230` (Cloudflare proxy is OFF; Next.js SSR also queries `https://ayaanclothing.com`), so removing UFW `[2],[3],[39],[40]` wide `80/443` rules or installing `cloudflare-realip.conf` was intentionally withheld until Cloudflare orange-cloud proxy is enabled.
+  - `ssh ayaan-vps` connects as `user root`, so `sshd-99-ayc-hardening.conf` (`PermitRootLogin no`) was intentionally withheld until operator SSH config and GitHub deploy secrets target non-root `ayaan`.
+  - `fail2ban` package is not installed (`apt install` not executed unprompted), and `83` legacy local backup files (`~14 GiB`, `/dev/sda1` `77%` / `11G` free) remain preserved pending explicit operator approval.

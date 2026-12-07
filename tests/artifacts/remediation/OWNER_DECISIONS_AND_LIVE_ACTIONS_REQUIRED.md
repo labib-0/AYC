@@ -19,18 +19,15 @@ Execute in order after merging/pushing approved changes to `main` and obtaining 
 ### A.2 Production SSH, Firewall, Nginx & System Hardening (`OPS-01` / `PERF-01`)
 Repository templates live in [`scripts/ops/`](../../../scripts/ops/) and [`backend/security/nginx-virtual-host.conf`](../../../backend/security/nginx-virtual-host.conf):
 
-1. **SSH Hardening (`SEC-06`):**
-   - First confirm non-root deploy user + SSH public keys authenticate cleanly in a **new** SSH session without password prompts.
-   - Install `scripts/ops/sshd-99-ayc-hardening.conf` to `/etc/ssh/sshd_config.d/99-ayc-hardening.conf` (`PermitRootLogin no`, `PasswordAuthentication no`, `X11Forwarding no`), validate `sshd -t`, and reload `sshd` while keeping a backup root console/session open.
+1. **SSH Hardening (`SEC-06`) — `[HELD FOR NON-ROOT SSH SWITCH]`:**
+   - Verified `ssh ayaan-vps` currently uses `root` (`ayaan` user already has `.ssh/authorized_keys` and `sudo` group). Before applying `scripts/ops/sshd-99-ayc-hardening.conf` (`PermitRootLogin no`, `PasswordAuthentication no`), confirm both operator SSH config and GitHub `PRODUCTION_USER` authenticate cleanly as `ayaan` without password prompts.
 2. **Fail2Ban Intrusion Prevention (`OPS-01`):**
-   - Install `fail2ban` if absent and deploy `scripts/ops/fail2ban-jail-ayaan.local` to `/etc/fail2ban/jail.d/ayaan.local`.
-3. **Cloudflare-Only UFW & Nginx Real-IP (`SEC-05`):**
-   - Confirm Cloudflare proxy ("orange cloud") is enabled for `ayaanclothing.com` and `www.ayaanclothing.com`.
-   - Dry-run `bash scripts/ops/ufw-cloudflare-hardening.sh`, verify exact rule indices (`ALLOW Anywhere` on `80/443` above Cloudflare ranges), then apply `--execute` so only Cloudflare IPv4/IPv6 CIDR blocks reach origin ports `80/443`.
-   - Install `scripts/ops/cloudflare-realip.conf` into Nginx `/etc/nginx/conf.d/` and deploy the updated `backend/security/nginx-virtual-host.conf` (preserving `/_next/static/` & `.svg` security header inheritance + CSP sandbox), run `nginx -t`, and reload Nginx. Configure `TRUSTED_PROXIES=127.0.0.1,::1` in `shared/backend.env` as appropriate.
-4. **PHP 8.4 FPM, OPcache, Queue Worker & Redis Tuning (`PERF-01`):**
-   - Stop and disable idle legacy runtime: `systemctl disable --now php8.3-fpm`.
-   - Review and apply `scripts/ops/php-fpm-www.conf` (`pm.max_children = 12`, `memory_limit = 256M`, `max_requests = 500` to fit within `3.8 GiB` `0`-swap RAM), `scripts/ops/php-opcache-ayaan.ini` (`192M`, `validate_timestamps = 0` safe for atomic release symlinks), `scripts/ops/supervisor-ayaan-worker.conf` (`--timeout=240 --memory=256`), and `scripts/ops/redis-durability.conf` (`appendonly yes`).
+   - Package `fail2ban` is currently not installed on `srv2010990`; install `fail2ban` and deploy `scripts/ops/fail2ban-jail-ayaan.local` to `/etc/fail2ban/jail.d/ayaan.local`.
+3. **Cloudflare-Only UFW & Nginx Real-IP (`SEC-05` / `SEC-07`):**
+   - **Nginx virtual host `[COMPLETED 2026-12-07]`:** Deployed `backend/security/nginx-virtual-host.conf` -> `/etc/nginx/sites-available/ayaan-customer.conf` (`nginx -t` + reload passed; `/storage/` SVG sandbox CSP, `/_next/static/` headers, and `/storage/order-receipts/` `404` blocks verified live).
+   - **UFW + Real-IP `[HELD: CLOUDFLARE PROXY CURRENTLY OFF]`:** `dig +short ayaanclothing.com A` resolves directly to `200.97.169.230`. Enable Cloudflare proxy ("orange cloud") for `ayaanclothing.com` and `www.ayaanclothing.com` *first*, then deploy `scripts/ops/cloudflare-realip.conf` and apply `scripts/ops/ufw-cloudflare-hardening.sh --apply` + delete wide `[2]/[3]/[39]/[40]` rules.
+4. **PHP 8.4 FPM, OPcache, Queue Worker & Redis Tuning (`PERF-01`) — `[COMPLETED 2026-12-07]`:**
+   - Disabled/stopped idle `php8.3-fpm`; applied `scripts/ops/php-fpm-www.conf` (`pm.max_children = 12`, `memory_limit = 256M`, `max_requests = 500`), `/etc/php/8.4/fpm/conf.d/99-ayaan-opcache.ini`, Supervisor `--timeout=240 --memory=256` (`ayaan-worker PID 3282554`), and Redis AOF `appendonly yes` / `maxmemory 256mb` (`aof_enabled:1`), with rollback `/root/ayc-ops-rollback-20261207_194322` preserved and full release gate `5/5` passed.
 5. **Fix Scheduler Crontab (`SEC-13`) — `[COMPLETED 2026-12-06]`:**
    - Reconciled cleanly via `scripts/ops/reconcile-scheduler.mjs` during `scripts/deploy-production.sh`; live `ayaan` crontab executes `* * * * * cd /var/www/ayaan/current/backend && /usr/bin/php8.4 artisan schedule:run >> /dev/null 2>&1`.
 6. **Disk Headroom & Legacy Pre-v2.1 Backup Pruning (`SEC-03` / `CAPACITY`):**
