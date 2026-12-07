@@ -13,6 +13,8 @@
 
 Because live GitHub `ENABLE_PRODUCTION_DEPLOYMENT=false` awaits operator approval before automated deployments run from `main`, recent VPS releases (`release_20261201_074015_0478e6e`) were deployed manually over SSH using checksum-verified `scripts/deploy-production.sh` from clean `origin/main` (`[CONFIRMED]`).
 
+> **Post-Cutover Update (`2026-12-06` / `2026-12-07`):** Authorized manual SSH rollout via checksum-verified `scripts/deploy-production.sh` promoted `main` (`25de1aef8037795b96ba81aae5daabe8db92f94a`) to **`/var/www/ayaan/current -> releases/release_20261206_192056_25de1ae`** (`reconcile-scheduler.mjs` updated `ayaan` crontab to `current/backend`), and installed & verified the `v2.1` backup/restore stack. See [25-BACKUP-VERIFICATION-AND-HOST-ROLLOUT.md](25-BACKUP-VERIFICATION-AND-HOST-ROLLOUT.md#6-recorded-host-acceptance-2026-12-06--2026-12-07) and [HOST_BACKUP_AND_RELEASE_ACCEPTANCE_2026-12-07.md](../tests/artifacts/remediation/HOST_BACKUP_AND_RELEASE_ACCEPTANCE_2026-12-07.md); `ENABLE_PRODUCTION_DEPLOYMENT` remains `false` on GitHub.
+
 ---
 
 ## 2. Production Hosting Architecture & GitHub Actions Workflows

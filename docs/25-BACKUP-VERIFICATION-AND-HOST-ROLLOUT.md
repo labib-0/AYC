@@ -1,6 +1,6 @@
 # 25 — Backup Verification and Host Rollout
 
-**Scope:** the existing local PostgreSQL/tar and encrypted Restic backup stack, its v2.1 completeness checks, and installation on the VPS. **Status:** repository implementation; host adoption requires the evidence below. An application deployment does not install `/usr/local/bin` scripts.
+**Scope:** the existing local PostgreSQL/tar and encrypted Restic backup stack, its v2.1 completeness checks, and installation on the VPS. **Status:** repository verified and host v2.1 installation/isolated restore acceptance completed (`2026-12-06` / `2026-12-07`); application deployments still do not overwrite `/usr/local/bin` backup scripts automatically.
 
 The operator's December 6, 2026 rollout report found recurring host backups still reading legacy storage and environment paths. Fresh one-off deployment backups do not fix those recurring jobs. This work closes additional gaps in the repository v2 scripts before installing them: optional private storage, optional active environments, mixed-generation restores, incomplete retention candidates, and a Restic path-count expression that could report success after a failed comparison.
 
@@ -191,3 +191,12 @@ The host task is complete only when all of these refer to the installed v2.1 bun
 - Protected/manual/legacy backups remain preserved and live health is unchanged.
 
 Until those records exist, report **repository ready; VPS installation/restore acceptance pending**.
+
+## 6. Recorded host acceptance (2026-12-06 / 2026-12-07)
+
+Host installation and isolated restore acceptance on `srv2010990` completed against release `release_20261206_192056_25de1ae` (`25de1aef8037795b96ba81aae5daabe8db92f94a`, ancestor backup commit `75070f8266aa775451b9ea3e266afcf4b3252509`):
+
+- **Installed bundle parity:** All `8` runtime files in `/usr/local/bin/` and `4` units in `/etc/systemd/system/` match committed SHA-256 checksums (`root:root`, `0750` shell scripts / `0644` Python helpers and units), with pre-change copies preserved in `/root/ayc-backup-rollback-20261206_193956`.
+- **Manual acceptance (`2026-12-06 UTC`):** Local generation `/var/backups/ayaan/manifests/backup_2026-12-06_19-40-28.manifest` (`2124` public + `333` private files) and Backblaze B2 snapshot `e53e9692a1e274452e1b1d81ffa8d7b4dd0cefd1168e7a6d2e3832128ee61c70` both passed `verify-backup-generation.py`, `ayaan-restore-test.sh` (`65` base tables, `0` orphans), and `ayaan-independent-verify.sh` (`restic check --read-data`, `65` base tables, full SHA-256 parity).
+- **First unattended scheduled timers (`2026-12-07 UTC`):** `ayaan-backup.timer` (`2026-12-07_02-00-24.manifest`, `2124` public + `266` private files, `ayaan-restore-test.sh` passed `65` base tables / `0` orphans) and `ayaan-offsite-backup.timer` (snapshot `5889e37025a5f865af367305358176fe8d31daf1755ddc56176f562d51451a9f`, `599262999` B raw size) both finished with `Result=success`, `ExecMainStatus=0`.
+- See [Host Rollout, Backup v2.1 & Scheduled Acceptance Report](../tests/artifacts/remediation/HOST_BACKUP_AND_RELEASE_ACCEPTANCE_2026-12-07.md) for full SHA-256 digests, timer schedules, unchanged live health, and disk-headroom follow-up (`11G` free / `77%` used while `83` unverified pre-`v2.1` manifests remain preserved).
