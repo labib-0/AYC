@@ -245,7 +245,20 @@ atomic_symlink_swap() {
   local link_name="$2"
   local tmp_link="${link_name}_tmp_$$"
 
-  ln -sfn "${target}" "${tmp_link}"
+  if ! ln -sfn "${target}" "${tmp_link}" 2>/dev/null; then
+    if [[ $(id -u) -ne 0 ]] && command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      sudo ln -sfn "${target}" "${tmp_link}"
+      if ! sudo mv -Tf "${tmp_link}" "${link_name}" 2>/dev/null; then
+        if ! sudo python3 -c 'import os, sys; os.replace(sys.argv[1], sys.argv[2])' "${tmp_link}" "${link_name}" 2>/dev/null; then
+          sudo rm -f "${link_name}"
+          sudo mv "${tmp_link}" "${link_name}"
+        fi
+      fi
+      sudo chown -h ayaan:ayaan "${link_name}" 2>/dev/null || true
+      return 0
+    fi
+    ln -sfn "${target}" "${tmp_link}"
+  fi
   if mv -Tf "${tmp_link}" "${link_name}" 2>/dev/null; then
     return 0
   fi
@@ -300,8 +313,25 @@ verify_script_integrity() {
 # ── Concurrency Mutex Lock ────────────────────────────────────────────────────
 acquire_mutex_lock() {
   log_step "Step 0: Checking Concurrency Mutex Lock..."
-  mkdir -p "$(dirname "${LOCK_FILE}")"
-  touch "${LOCK_FILE}"
+  local lock_dir
+  lock_dir="$(dirname "${LOCK_FILE}")"
+  if ! mkdir -p "${lock_dir}" 2>/dev/null; then
+    if [[ $(id -u) -ne 0 ]] && command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      sudo mkdir -p "${lock_dir}"
+      sudo chown ayaan:ayaan "${lock_dir}" 2>/dev/null || true
+    else
+      mkdir -p "${lock_dir}"
+    fi
+  fi
+  if ! touch "${LOCK_FILE}" 2>/dev/null || [[ ! -w "${LOCK_FILE}" ]]; then
+    if [[ $(id -u) -ne 0 ]] && command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
+      sudo touch "${LOCK_FILE}"
+      sudo chown ayaan:ayaan "${LOCK_FILE}" 2>/dev/null || true
+      sudo chmod u+rw "${LOCK_FILE}" 2>/dev/null || true
+    else
+      touch "${LOCK_FILE}"
+    fi
+  fi
   if [[ $(id -u) -eq 0 && -d "${APP_DIR}" ]]; then
     chown ayaan:ayaan "${LOCK_FILE}" 2>/dev/null || true
   fi
@@ -625,7 +655,9 @@ execute_rollback() {
   ROLLBACK_RECOVERY_FAILED=false
   if ! echo "${prev_release}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
     if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
-      if ! echo "${prev_release}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null; then
+      if echo "${prev_release}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null; then
+        sudo chown ayaan:ayaan "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
+      else
         ROLLBACK_RECOVERY_FAILED=true
       fi
     else
@@ -1176,7 +1208,7 @@ activate_single_pointer_release() {
     if ! echo "${current_rel_id}" > "${RELEASES_DIR}/PREVIOUS_RELEASE" 2>/dev/null; then
       if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
         echo "${current_rel_id}" | sudo tee "${RELEASES_DIR}/PREVIOUS_RELEASE" >/dev/null
-        sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/PREVIOUS_RELEASE" 2>/dev/null || true
+        sudo chown ayaan:ayaan "${RELEASES_DIR}/PREVIOUS_RELEASE" 2>/dev/null || true
       else
         echo "${current_rel_id}" > "${RELEASES_DIR}/PREVIOUS_RELEASE"
       fi
@@ -1233,7 +1265,7 @@ activate_single_pointer_release() {
   if ! echo "${NEW_REL_ID}" > "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null; then
     if command -v sudo >/dev/null 2>&1 && sudo -n true 2>/dev/null; then
       echo "${NEW_REL_ID}" | sudo tee "${RELEASES_DIR}/CURRENT_RELEASE" >/dev/null
-      sudo chown "${APP_USER}:${APP_GROUP}" "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
+      sudo chown ayaan:ayaan "${RELEASES_DIR}/CURRENT_RELEASE" 2>/dev/null || true
     else
       echo "${NEW_REL_ID}" > "${RELEASES_DIR}/CURRENT_RELEASE"
     fi

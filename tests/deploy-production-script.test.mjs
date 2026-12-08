@@ -2767,4 +2767,96 @@ echo "php /var/www/ayaan/current/backend/artisan queue:work redis"
 
     assert.doesNotMatch(scriptContent, /backend-development/, 'deploy-production.sh must not reference legacy backend-development');
   });
+
+  it('84. Non-root deploy execution avoids unbound APP_USER/APP_GROUP and self-heals lock/ledger ownership via sudo -n', () => {
+    const deployWorkflow = fs.readFileSync(path.join(PROJECT_ROOT, '.github', 'workflows', 'deploy-production.yml'), 'utf-8');
+    const scriptContent = fs.readFileSync(SCRIPT_PATH, 'utf-8');
+
+    assert.doesNotMatch(scriptContent, /APP_USER|APP_GROUP/, 'deploy-production.sh must not reference undefined APP_USER/APP_GROUP');
+    assert.match(deployWorkflow, /chown \$\{DEPLOY_USER\}:\$\{DEPLOY_USER\} '\$\{DEPLOY_PATH\}' '\$\{DEPLOY_PATH\}\/\.deploy\.lock'/);
+    assert.match(deployWorkflow, /chown -h \$\{DEPLOY_USER\}:\$\{DEPLOY_USER\} '\$\{DEPLOY_PATH\}\/current'/);
+    assert.match(deployWorkflow, /'\$\{DEPLOY_PATH\}\/\.git' '\$\{DEPLOY_PATH\}\/scripts'/);
+
+    const fixture = setupSharedReleaseFixture('nonroot-sudo-fallback');
+    const candidate = path.join(fixture, 'releases', 'release_candidate');
+    fs.mkdirSync(path.join(candidate, 'backend', 'public'), { recursive: true });
+    fs.mkdirSync(path.join(candidate, 'backend', 'app', 'Support'), { recursive: true });
+    fs.mkdirSync(path.join(candidate, '.next', 'static', 'chunks'), { recursive: true });
+    fs.writeFileSync(path.join(candidate, 'backend', 'public', 'index.php'), '<?php echo "ok";');
+    fs.writeFileSync(path.join(candidate, 'backend', 'app', 'Support', 'ReleaseIdentity.php'), '<?php class ReleaseIdentity {}');
+    fs.writeFileSync(path.join(candidate, '.next', 'BUILD_ID'), 'candidate_build_id\n');
+    fs.writeFileSync(path.join(candidate, '.next', 'build-manifest.json'), '{}');
+    fs.writeFileSync(path.join(candidate, 'RELEASE_METADATA.json'), JSON.stringify({
+      release_id: 'release_candidate',
+      commit_sha: '1111111111111111111111111111111111111111',
+      frontend_sha: '1111111111111111111111111111111111111111',
+      backend_sha: '1111111111111111111111111111111111111111',
+      build_id: 'candidate_build_id',
+    }));
+
+    const lockFile = path.join(fixture, '.deploy.lock');
+    const currentLedger = path.join(fixture, 'releases', 'CURRENT_RELEASE');
+    const previousLedger = path.join(fixture, 'releases', 'PREVIOUS_RELEASE');
+    fs.writeFileSync(lockFile, '');
+    fs.chmodSync(lockFile, 0o444);
+    fs.writeFileSync(currentLedger, 'release_20261028_000000_known_good\n');
+    fs.chmodSync(currentLedger, 0o444);
+    fs.writeFileSync(previousLedger, 'release_older\n');
+    fs.chmodSync(previousLedger, 0o444);
+
+    const sudoLog = path.join(fixture, 'sudo-calls.log');
+    const result = spawnSync('bash', ['-c', `
+      source "${SCRIPT_PATH}"
+      parse_arguments --execute --repo-dir "$1" --skip-git
+      NEW_REL_ID="release_candidate"
+      NEW_REL_DIR="$1/releases/release_candidate"
+      CURRENT_GIT_COMMIT="1111111111111111111111111111111111111111"
+      export MOCK_SUDO_LOG="$2"
+      sudo() {
+        if [[ "$1" == "-n" && "$2" == "true" ]]; then return 0; fi
+        echo "$*" >> "$MOCK_SUDO_LOG"
+        case "$1" in
+          touch)
+            chmod u+rw "$2" 2>/dev/null || true
+            touch "$2"
+            ;;
+          chown)
+            local target="\${!#}"
+            if [[ "$2" == "ayaan:ayaan" && -e "$target" && ! -L "$target" ]]; then chmod u+rw "$target"; fi
+            ;;
+          chmod)
+            if [[ "$2" == "u+rw" && -e "$3" ]]; then chmod u+rw "$3"; fi
+            ;;
+          tee)
+            chmod u+rw "$2" 2>/dev/null || true
+            cat > "$2"
+            ;;
+          *) return 0 ;;
+        esac
+      }
+      pm2() { return 0; }
+      sleep() { return 0; }
+      systemctl() { return 1; }
+      supervisorctl() { return 0; }
+      run_as_app_user() { return 0; }
+      run_as_root() { return 0; }
+      handover_queue_workers() { return 0; }
+      acquire_mutex_lock
+      activate_single_pointer_release
+      DEPLOYMENT_VERIFIED=true
+    `, 'nonroot-sudo-regression', fixture, sudoLog], {
+      cwd: fixture,
+      encoding: 'utf-8',
+    });
+
+    const output = result.stdout + result.stderr;
+    assert.equal(result.status, 0, output);
+    assert.doesNotMatch(output, /unbound variable/, output);
+    assert.equal(fs.readFileSync(previousLedger, 'utf-8').trim(), 'release_20261028_000000_known_good');
+    assert.equal(fs.readFileSync(currentLedger, 'utf-8').trim(), 'release_candidate');
+    const recordedSudo = fs.readFileSync(sudoLog, 'utf-8');
+    assert.match(recordedSudo, /chown ayaan:ayaan .*\.deploy\.lock/);
+    assert.match(recordedSudo, /chown ayaan:ayaan .*PREVIOUS_RELEASE/);
+    assert.match(recordedSudo, /chown ayaan:ayaan .*CURRENT_RELEASE/);
+  });
 });

@@ -1178,8 +1178,10 @@ jobs:
             fi
             echo '✔ Shared-release pointer structure verified.'
 
-            # 1b. Self-healing ownership assurance
-            sudo chown -R ${DEPLOY_USER}:${DEPLOY_USER} '${DEPLOY_PATH}/releases' '${DEPLOY_PATH}/shared' 2>/dev/null || true
+            # 1b. Self-healing ownership assurance for non-root deploy user
+            sudo chown ${DEPLOY_USER}:${DEPLOY_USER} '${DEPLOY_PATH}' '${DEPLOY_PATH}/.deploy.lock' 2>/dev/null || true
+            sudo chown -h ${DEPLOY_USER}:${DEPLOY_USER} '${DEPLOY_PATH}/current' 2>/dev/null || true
+            sudo chown -R ${DEPLOY_USER}:${DEPLOY_USER} '${DEPLOY_PATH}/releases' '${DEPLOY_PATH}/shared' '${DEPLOY_PATH}/.git' '${DEPLOY_PATH}/scripts' 2>/dev/null || true
 
             # 2. Disk space check (ensure at least 2GB available)
             AVAIL_KB=\$(df -k '${DEPLOY_PATH}' | awk 'NR==2 {print \$4}')
