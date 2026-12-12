@@ -201,11 +201,15 @@ class OfferSheetSummaryPageRemovalTest extends TestCase
 
             if (preg_match('/^(.*?)>>\s*stream\r?\n(.*)endstream/s', $body, $sm)) {
                 $dict = $sm[1] . '>>';
-                $rawStream = rtrim($sm[2], "\r\n");
+                // Strip only the EOL delimiter preceding `endstream`, never raw compressed bytes ending in \r/\n.
+                $rawStream = preg_replace('/\r?\n$/', '', $sm[2]);
                 if (str_contains($dict, '/FlateDecode')) {
                     $decoded = @gzuncompress($rawStream);
                     if ($decoded === false) {
                         $decoded = @gzinflate($rawStream);
+                    }
+                    if ($decoded === false && $rawStream !== $sm[2]) {
+                        $decoded = @gzuncompress($sm[2]);
                     }
                     $streamData = $decoded !== false ? $decoded : '';
                 } else {
