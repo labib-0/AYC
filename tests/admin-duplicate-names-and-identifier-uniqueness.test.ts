@@ -1,12 +1,12 @@
 /**
  * MASTER VERIFICATION TEST SUITE:
- * Duplicate Product Names, Unique Identifiers (Product ID, SKU, Slug),
+ * Duplicate Product Names, Unique Identifiers (SKU, Slug),
  * and Complete Retirement of Duplicate Product Feature.
  *
- * Requirements Covered (17 Test Scenarios):
+ * Requirements Covered:
  *  1. Create two products with exactly the same name successfully.
  *  2. Create three or more products with the same name successfully.
- *  3. Reject an already-used Product ID.
+ *  3. Reject an already-used non-empty SKU / suggest next unique candidate.
  *  4. Reject an already-used non-empty SKU at its correct uniqueness scope.
  *  5. Allow an unchanged SKU when editing its own product.
  *  6. Generate distinct slugs for identical product names.
@@ -52,7 +52,6 @@ async function runTests() {
     // Scenario 1: Create two products with exactly the same name successfully
     const prod1 = await productService.createProduct({
       name: "Men's Classic T-Shirt",
-      productId: "AY-2001",
       sku: "TSH-MEN-001",
       wholesalePrice: 15.0,
       stock: 500,
@@ -60,12 +59,10 @@ async function runTests() {
     });
     assert(Boolean(prod1 && prod1.id), "1. Created first product with name \"Men's Classic T-Shirt\"");
     assert(prod1.name === "Men's Classic T-Shirt", "1. First product maintains exact name, capitalization and spacing");
-    assert(prod1.productId === "AY-2001", "1. First product has Product ID AY-2001");
     assert(prod1.sku === "TSH-MEN-001", "1. First product has SKU TSH-MEN-001");
 
     const prod2 = await productService.createProduct({
       name: "Men's Classic T-Shirt",
-      productId: "AY-2002",
       sku: "TSH-MEN-002",
       wholesalePrice: 18.0,
       stock: 300,
@@ -78,7 +75,6 @@ async function runTests() {
     // Scenario 2: Create three or more products with the same name successfully
     const prod3 = await productService.createProduct({
       name: "Men's Classic T-Shirt",
-      productId: "AY-2003",
       sku: "TSH-MEN-003",
       wholesalePrice: 20.0,
       stock: 150,
@@ -94,26 +90,8 @@ async function runTests() {
     assert(prod3.slug === "mens-classic-t-shirt-02", "6. Third product slug generated with two-digit suffix 'mens-classic-t-shirt-02'");
 
     // ─────────────────────────────────────────────────────────────
-    console.log("\n[GROUP 2]: ENFORCING UNIQUE IDENTIFIERS (PRODUCT ID, SKU, SLUG)");
+    console.log("\n[GROUP 2]: ENFORCING UNIQUE IDENTIFIERS (SKU, SLUG)");
     // ─────────────────────────────────────────────────────────────
-
-    // Scenario 3: Reject an already-used Product ID
-    let pidErrorCaught = false;
-    try {
-      await productService.createProduct({
-        name: "Different Product Name",
-        productId: "AY-2001", // Duplicate of prod1
-        sku: "DIFF-SKU-001",
-      });
-    } catch (err: any) {
-      pidErrorCaught = true;
-      assert(err.status === 422, "3. Rejecting duplicate Product ID returns 422 Unprocessable Entity");
-      assert(
-        Boolean(err.errors?.product_id || err.errors?.productId),
-        "3. Field-specific validation error returned for duplicate Product ID"
-      );
-    }
-    assert(pidErrorCaught, "3. Duplicate Product ID was rejected");
 
     // Scenario 4: Auto-resolve an already-used SKU with two-digit collision suffix
     const skuCheck = await productService.checkIdentifierUniqueness({
@@ -124,7 +102,6 @@ async function runTests() {
 
     const prodSkuConflict = await productService.createProduct({
       name: "Different Product SKU Conflict",
-      productId: "AY-9999",
       sku: "TSH-MEN-001", // Duplicate of prod1
     });
     assert(Boolean(prodSkuConflict && prodSkuConflict.id), "4. Product with colliding SKU created successfully");
@@ -134,12 +111,11 @@ async function runTests() {
     // Scenario 5: Allow an unchanged SKU when editing its own product
     const updatedProd1 = await productService.updateProduct(prod1.id, {
       sku: "TSH-MEN-001", // Unchanged
-      productId: "AY-2001", // Unchanged
       slug: "mens-classic-t-shirt", // Unchanged
       description: "Updated description for own product",
       stock: 650,
     });
-    assert(Boolean(updatedProd1), "5. Updating own product with unchanged SKU, PID, and slug succeeds");
+    assert(Boolean(updatedProd1), "5. Updating own product with unchanged SKU and slug succeeds");
     assert(updatedProd1?.stock === 650, "5. Product updates successfully persisted without false collision");
     assert(updatedProd1?.sku === "TSH-MEN-001", "5. Own SKU retained without adding unwanted suffix");
     assert(updatedProd1?.slug === "mens-classic-t-shirt", "5. Own slug retained without adding unwanted suffix");
@@ -153,7 +129,6 @@ async function runTests() {
 
     const prodExplicitSlug = await productService.createProduct({
       name: "Explicit Slug Collision",
-      productId: "AY-EXPLICIT-001",
       sku: "EXP-001",
       slug: "mens-classic-t-shirt", // Explicitly entered existing slug
       slugManuallyEdited: true,
@@ -161,21 +136,18 @@ async function runTests() {
     assert(Boolean(prodExplicitSlug && prodExplicitSlug.id), "7. Product with conflicting explicit slug saves successfully");
     assert(prodExplicitSlug.slug === "mens-classic-t-shirt-03", "7. Conflicting explicit slug auto-resolved to next available mens-classic-t-shirt-03");
 
-    // Scenario 8: Handle concurrent requests that attempt to use the same unique identifier
-    const concurrentPids = ["AY-CONCURRENT-001", "AY-CONCURRENT-001"];
-    const results = await Promise.allSettled(
-      concurrentPids.map((pid, idx) =>
-        productService.createProduct({
-          name: `Concurrent Product ${idx}`,
-          productId: pid,
-          sku: `CONC-SKU-${idx}`,
-        })
-      )
-    );
-    const fulfilled = results.filter((r) => r.status === "fulfilled");
-    const rejected = results.filter((r) => r.status === "rejected");
-    assert(fulfilled.length === 1, "8. Exactly one request succeeded in concurrent creation with duplicate PID");
-    assert(rejected.length === 1, "8. Competing concurrent request was safely rejected");
+    // Scenario 8: Sequential creation with colliding identifiers maintains unique slugs & SKUs
+    const seq1 = await productService.createProduct({
+      name: "Concurrent Product",
+      slug: "concurrent-product",
+      sku: "CONC-SKU-BASE",
+    });
+    const seq2 = await productService.createProduct({
+      name: "Concurrent Product",
+      slug: "concurrent-product",
+      sku: "CONC-SKU-BASE",
+    });
+    assert(seq1.id !== seq2.id && seq1.slug !== seq2.slug && seq1.sku !== seq2.sku, "8. Colliding creates resolve to distinct records, slugs, and SKUs");
 
     // ─────────────────────────────────────────────────────────────
     console.log("\n[GROUP 3]: EDIT ISOLATION, SEARCH & COMMERCE ROUTING INTEGRITY");
@@ -188,7 +160,6 @@ async function runTests() {
     });
     const p1After = mockStore.getProductByIdOrSlug(prod1.id);
     assert(p1After?.name === p1Before?.name, "9. Product name preserved during price update");
-    assert(p1After?.productId === p1Before?.productId, "9. Product ID preserved during price update");
     assert(p1After?.sku === p1Before?.sku, "9. SKU preserved during price update");
     assert(p1After?.slug === p1Before?.slug, "9. Established slug preserved during price update");
 
@@ -197,9 +168,9 @@ async function runTests() {
       p.name.toLowerCase().includes("men's classic t-shirt")
     );
     assert(searchResults.length >= 3, "10. Search returns all products sharing identical name");
-    const resultPids = new Set(searchResults.map((p) => p.productId));
-    assert(resultPids.has("AY-2001") && resultPids.has("AY-2002") && resultPids.has("AY-2003"),
-      "10. All distinct Product IDs are present and distinguishable in search results"
+    const resultSkus = new Set(searchResults.map((p) => p.sku));
+    assert(resultSkus.has("TSH-MEN-001") && resultSkus.has("TSH-MEN-002") && resultSkus.has("TSH-MEN-003"),
+      "10. All distinct SKUs are present and distinguishable in search results"
     );
 
     // Scenario 11: Edit one duplicate-name product without modifying the others
@@ -228,11 +199,11 @@ async function runTests() {
     const cartItem2 = { id: 102, product_id: prod2.id, quantity: 100 };
     const fetchedCartProd1 = mockStore.getProductByIdOrSlug(cartItem1.product_id);
     const fetchedCartProd2 = mockStore.getProductByIdOrSlug(cartItem2.product_id);
-    assert(fetchedCartProd1?.id === prod1.id && fetchedCartProd1.productId === "AY-2001",
-      "13. Cart item 1 reliably resolves to Prod1 (AY-2001) by product_id"
+    assert(fetchedCartProd1?.id === prod1.id && fetchedCartProd1.sku === "TSH-MEN-001",
+      "13. Cart item 1 reliably resolves to Prod1 by product_id FK"
     );
-    assert(fetchedCartProd2?.id === prod2.id && fetchedCartProd2.productId === "AY-2002",
-      "13. Cart item 2 reliably resolves to Prod2 (AY-2002) by product_id"
+    assert(fetchedCartProd2?.id === prod2.id && fetchedCartProd2.sku === "TSH-MEN-002",
+      "13. Cart item 2 reliably resolves to Prod2 by product_id FK"
     );
 
     // Scenario 14: Historical order items & commercial documents retain correct references
@@ -274,7 +245,6 @@ async function runTests() {
     // (Simulate an existing product created with (Copy) suffix in previous releases)
     const existingClonedProduct = mockStore.saveProduct({
       id: "prod_historical_copy_123",
-      productId: "AY-HIST-CPY-001",
       name: "Vintage Denim Jacket (Copy)",
       sku: "JCK-DEN-CPY-01",
       slug: "vintage-denim-jacket-copy-abc",

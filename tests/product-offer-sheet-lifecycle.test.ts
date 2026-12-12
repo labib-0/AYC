@@ -76,8 +76,9 @@ async function runTests() {
   {
     const controllerFile = fs.readFileSync(path.join(repoRoot, "backend/app/Http/Controllers/Api/V1/ProductController.php"), "utf-8");
 
-    // Product lookup by id, slug, sku, or product_id
-    assert.ok(controllerFile.includes("orWhere('product_id', $slugOrId)"), "Offer sheet endpoint must support product_id lookup");
+    // Product lookup by id, slug, or sku
+    assert.ok(!controllerFile.includes("orWhere('product_id', $slugOrId)"), "Offer sheet endpoint no longer queries removed manual product_id column");
+    assert.ok(controllerFile.includes("findProductByIdentifier"), "Offer sheet endpoint resolves products via unified identifier helper");
     assert.ok(controllerFile.includes("status_only"), "Offer sheet endpoint must support status_only check");
     assert.ok(controllerFile.includes("isPdfRequested"), "Controller must reliably detect PDF requests");
     assert.ok(controllerFile.includes("X-Product-Version"), "Controller must emit X-Product-Version header");
@@ -101,7 +102,7 @@ async function runTests() {
       "Update must dispatch generation job"
     );
 
-    console.log("  ✓ Backend endpoint handles id, slug, sku, and product_id identifiers");
+    console.log("  ✓ Backend endpoint handles id, slug, and sku identifiers");
     console.log("  ✓ Controller exposes status_only inspection endpoint");
     console.log("  ✓ store() automatically dispatches generation on creation");
     console.log("  ✓ update() automatically dispatches regeneration on edit");

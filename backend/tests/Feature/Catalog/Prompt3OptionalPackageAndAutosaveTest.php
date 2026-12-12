@@ -63,7 +63,6 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
     {
         $uid = strtolower(substr(uniqid(), -6));
         return array_merge([
-            'product_id' => 'AYC-DRAFT-' . strtoupper($uid),
             'name' => 'Draft Product ' . $uid,
             'slug' => 'draft-product-' . $uid,
             'sku' => 'DRF-SKU-' . strtoupper($uid),
@@ -159,7 +158,7 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
     public function test_5_autosave_same_draft_repeatedly_without_duplicate_products(): void
     {
         $payload = $this->baseDraftPayload([
-            'product_id' => 'AYC-AUTOSAVE-001',
+            'sku' => 'AYC-AUTOSAVE-001',
             'name' => 'Initial Autosave Name',
         ]);
 
@@ -168,7 +167,7 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
         $res1->assertStatus(201);
         $draftId = $res1->json('data.id');
 
-        $this->assertEquals(1, Product::where('product_id', 'AYC-AUTOSAVE-001')->count());
+        $this->assertEquals(1, Product::where('sku', 'AYC-AUTOSAVE-001')->count());
 
         // Repeated autosaves with same ID update existing record without creating duplicate
         $payloadWithId = array_merge($payload, [
@@ -183,7 +182,7 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
         $res3->assertStatus(200);
 
         // Verify still exactly 1 product record exists in DB
-        $this->assertEquals(1, Product::where('product_id', 'AYC-AUTOSAVE-001')->count());
+        $this->assertEquals(1, Product::where('sku', 'AYC-AUTOSAVE-001')->count());
         $draft = Product::find($draftId);
         $this->assertEquals('Updated Autosave Name Keystroke 2', $draft->name);
         $this->assertEquals('draft', $draft->status);
@@ -214,7 +213,7 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
     {
         $payload = $this->baseDraftPayload([
             'name' => 'Draft For List Verification',
-            'product_id' => 'AYC-LIST-DRAFT-1',
+            'sku' => 'AYC-LIST-DRAFT-1',
         ]);
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
         $res->assertStatus(201);
@@ -224,7 +223,7 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
         $listRes->assertStatus(200);
         $items = $listRes->json('data');
 
-        $found = collect($items)->firstWhere('product_id', 'AYC-LIST-DRAFT-1');
+        $found = collect($items)->firstWhere('sku', 'AYC-LIST-DRAFT-1');
         $this->assertNotNull($found);
         $this->assertEquals('draft', $found['status']);
     }
@@ -233,7 +232,7 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
     public function test_8_open_draft_restores_saved_data(): void
     {
         $payload = $this->baseDraftPayload([
-            'product_id' => 'AYC-RESTORE-001',
+            'sku' => 'AYC-RESTORE-001',
             'name' => 'Full Restore Verification',
             'wholesale_price' => 32.50,
             'moq' => 25,
@@ -250,17 +249,18 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
         $fetchRes->assertStatus(200);
         $data = $fetchRes->json('data');
 
-        $this->assertEquals('AYC-RESTORE-001', $data['productId'] ?? $data['product_id']);
+        $this->assertEquals('AYC-RESTORE-001', $data['sku']);
         $this->assertEquals('Full Restore Verification', $data['name']);
         $this->assertEquals(32.50, (float) $data['wholesalePrice']);
         $this->assertEquals('draft', $data['status']);
+        $this->assertArrayNotHasKey('productId', $data);
+        $this->assertArrayNotHasKey('product_id', $data);
     }
 
     /** 9. Draft product hidden from storefront listing and search */
     public function test_9_draft_product_hidden_from_storefront(): void
     {
         $payload = $this->baseDraftPayload([
-            'product_id' => 'AYC-HIDDEN-DRAFT',
             'name' => 'Secret Unpublished Apparel Draft',
         ]);
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
@@ -338,7 +338,6 @@ class Prompt3OptionalPackageAndAutosaveTest extends TestCase
     public function test_11_package_breakdown_remains_optional_on_publish(): void
     {
         $payload = [
-            'product_id' => 'AYC-PUB-NOPKG-' . uniqid(),
             'name' => 'Published Without Package Breakdown',
             'slug' => 'published-without-pkg-' . uniqid(),
             'sku' => 'PUB-NOPKG-' . uniqid(),

@@ -50,7 +50,6 @@ console.log("===================================================================
 // Test 1: Product draft with NO package breakdown
 const draftNoPackage = normalizeToB2BProduct({
   id: "draft-101",
-  product_id: "AYC-DRAFT-001",
   name: "Essential Cotton Crewneck",
   wholesale_price: 18.5,
   status: "draft",
@@ -66,7 +65,6 @@ assert(draftNoPackage.status === "draft", "Test 1c: Status is draft");
 // Test 2: Product draft with package breakdown configured
 const draftWithPackage = normalizeToB2BProduct({
   id: "draft-102",
-  product_id: "AYC-DRAFT-002",
   name: "Heavyweight Fleece Hoodie",
   wholesale_price: 32.0,
   status: "draft",
@@ -85,7 +83,7 @@ assert((draftWithPackage.packageAllocations || [])[0].quantity === 12, "Test 2c:
 
 // Test 3: Save draft on creation
 productDraftService.saveDraft("new", {
-  productId: "AYC-AUTO-001",
+  sku: "AYC-AUTO-001",
   name: "Autosaved Minimal Draft",
   wholesalePrice: 22.0,
   colors: ["Navy"],
@@ -96,7 +94,7 @@ productDraftService.saveDraft("new", {
 const restoredDraft = productDraftService.getDraft("new");
 assert(restoredDraft !== null, "Test 3a: Draft retrieved from productDraftService");
 assert(restoredDraft?.data?.name === "Autosaved Minimal Draft", "Test 3b: Name matches autosaved draft");
-assert(restoredDraft?.data?.productId === "AYC-AUTO-001", "Test 3c: Product ID preserved in draft");
+assert(restoredDraft?.data?.sku === "AYC-AUTO-001", "Test 3c: SKU preserved in draft");
 assert((restoredDraft?.data?.packageAllocations || []).length === 0, "Test 3d: No package allocations required in draft");
 
 // Test 4: Clear draft after successful save/publish
@@ -134,7 +132,6 @@ assert(storefrontDraft.status === "draft", "Test 7b: Draft product status remain
 // Published product storefront conversion
 const publishedProduct = normalizeToB2BProduct({
   id: "prod-201",
-  product_id: "AYC-PUB-001",
   name: "Standard Polo Shirt",
   wholesale_price: 14.5,
   status: "published",
@@ -195,7 +192,7 @@ assert(freshAddProduct === null, "CASE E: Add New Product opens fresh and blank"
 
 // CASE F: Admin opens old Draft from Draft List -> Expected: Previous saved draft data restored
 productDraftService.saveDraft("draft_case_f", {
-  productId: "AYC-DRAFT-CASE-F",
+  sku: "AYC-DRAFT-CASE-F",
   name: "Case F Restored Product",
   wholesalePrice: 45.0,
   colors: ["Emerald", "Navy"],
@@ -205,7 +202,7 @@ productDraftService.saveDraft("draft_case_f", {
   ],
 });
 const caseFDraft = productDraftService.getDraft("draft_case_f");
-assert(caseFDraft?.data?.productId === "AYC-DRAFT-CASE-F", "CASE F: Product ID restored");
+assert(caseFDraft?.data?.sku === "AYC-DRAFT-CASE-F", "CASE F: SKU restored");
 assert((caseFDraft?.data?.colors || []).length === 2, "CASE F: Colors restored");
 assert((caseFDraft?.data?.packageAllocations || []).length === 1, "CASE F: Package breakdown restored");
 productDraftService.clearDraft("draft_case_f");

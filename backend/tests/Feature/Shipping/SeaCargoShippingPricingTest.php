@@ -210,7 +210,6 @@ class SeaCargoShippingPricingTest extends TestCase
         Sanctum::actingAs($this->admin);
         foreach ([0, '0.00', -1.5, 'not-a-number'] as $invalidRate) {
             $this->postJson('/api/v1/products', [
-                'product_id' => 'AYC-SEA-INV-' . uniqid(),
                 'name' => 'Invalid Sea Cargo Rate Product',
                 'slug' => 'invalid-sea-rate-' . uniqid(),
                 'sku' => 'AYN-SINV-' . strtoupper(uniqid()),
@@ -231,7 +230,6 @@ class SeaCargoShippingPricingTest extends TestCase
 
         // Duplicate country override prevented
         $this->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SEA-DUP-1',
             'name' => 'Duplicate Sea Country Test',
             'slug' => 'dup-sea-country-' . uniqid(),
             'sku' => 'AYN-SDUP-' . strtoupper(uniqid()),
@@ -250,7 +248,6 @@ class SeaCargoShippingPricingTest extends TestCase
 
         // Create Product A with Courier ($2.50 US), Sea Cargo default ($0.80), and Sea Cargo US override ($1.10)
         $createRes = $this->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SEA-A1',
             'name' => 'Sea Cargo Polo A1',
             'slug' => 'sea-cargo-polo-a1',
             'sku' => 'AYN-SEA-A1',

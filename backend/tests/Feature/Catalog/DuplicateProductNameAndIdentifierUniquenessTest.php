@@ -54,7 +54,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     public function test_multiple_products_can_have_identical_names(): void
     {
         $payload1 = [
-            'product_id' => 'AYC-DUP-001',
             'name' => "Men's Classic T-Shirt",
             'sku' => 'TSH-MEN-001',
             'brand_id' => $this->brand->id,
@@ -72,7 +71,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $this->assertEquals("mens-classic-t-shirt", $resp1->json('data.slug'));
 
         $payload2 = [
-            'product_id' => 'AYC-DUP-002',
             'name' => "Men's Classic T-Shirt",
             'sku' => 'TSH-MEN-002',
             'brand_id' => $this->brand->id,
@@ -91,7 +89,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $this->assertEquals("mens-classic-t-shirt-01", $resp2->json('data.slug'));
 
         $payload3 = [
-            'product_id' => 'AYC-DUP-003',
             'name' => "Men's Classic T-Shirt",
             'sku' => 'TSH-MEN-003',
             'brand_id' => $this->brand->id,
@@ -108,17 +105,16 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $this->assertEquals("mens-classic-t-shirt-02", $resp3->json('data.slug'));
 
         // Verify independent database records
-        $this->assertDatabaseHas('products', ['id' => $prod1Id, 'name' => "Men's Classic T-Shirt", 'product_id' => 'AYC-DUP-001', 'sku' => 'TSH-MEN-001']);
-        $this->assertDatabaseHas('products', ['id' => $prod2Id, 'name' => "Men's Classic T-Shirt", 'product_id' => 'AYC-DUP-002', 'sku' => 'TSH-MEN-002']);
+        $this->assertDatabaseHas('products', ['id' => $prod1Id, 'name' => "Men's Classic T-Shirt", 'sku' => 'TSH-MEN-001']);
+        $this->assertDatabaseHas('products', ['id' => $prod2Id, 'name' => "Men's Classic T-Shirt", 'sku' => 'TSH-MEN-002']);
     }
 
     /**
      * Test 2: Duplicate draft Product IDs do not reserve publication identifiers.
      */
-    public function test_duplicate_draft_product_id_is_allowed(): void
+    public function test_duplicate_name_drafts_do_not_expose_manual_product_id(): void
     {
-        $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-PID-UNIQUE',
+        $r1 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
             'name' => 'Original Product',
             'sku' => 'ORIG-SKU-001',
             'brand_id' => $this->brand->id,
@@ -126,17 +122,16 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
             'status' => 'draft',
         ])->assertStatus(201);
 
-        $resp = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-PID-UNIQUE',
-            'name' => 'Different Product Same ID',
+        $r2 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
+            'name' => 'Original Product',
             'sku' => 'ORIG-SKU-002',
             'brand_id' => $this->brand->id,
             'category_id' => $this->category->id,
             'status' => 'draft',
-        ]);
+        ])->assertStatus(201);
 
-        $resp->assertStatus(201)->assertJsonPath('data.status', 'draft');
-        $this->assertSame(2, Product::where('product_id', 'AYC-PID-UNIQUE')->count());
+        $r1->assertJsonMissingPath('data.product_id');
+        $r2->assertJsonMissingPath('data.product_id');
     }
 
     /**
@@ -145,7 +140,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     public function test_duplicate_sku_auto_resolves_with_two_digit_suffix(): void
     {
         $r1 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SKU-001',
             'name' => 'First Product',
             'sku' => 'SHARED-SKU-TEST',
             'brand_id' => $this->brand->id,
@@ -156,7 +150,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $this->assertEquals('SHARED-SKU-TEST', $r1->json('data.sku'));
 
         $r2 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SKU-002',
             'name' => 'Second Product',
             'sku' => 'SHARED-SKU-TEST',
             'brand_id' => $this->brand->id,
@@ -167,7 +160,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $this->assertEquals('SHARED-SKU-TEST-01', $r2->json('data.sku'));
 
         $r3 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SKU-003',
             'name' => 'Third Product',
             'sku' => 'SHARED-SKU-TEST',
             'brand_id' => $this->brand->id,
@@ -179,12 +171,11 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     }
 
     /**
-     * Test 4: Unchanged Product ID, SKU, and slug pass validation when editing own product.
+     * Test 4: Unchanged SKU and slug pass validation when editing own product.
      */
     public function test_editing_own_product_allows_unchanged_identifiers(): void
     {
         $create = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SELF-001',
             'name' => 'Self Test Product',
             'sku' => 'SELF-SKU-001',
             'slug' => 'self-test-product',
@@ -197,7 +188,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $id = $create->json('data.id');
 
         $update = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$id}", [
-            'product_id' => 'AYC-SELF-001',
             'sku' => 'SELF-SKU-001',
             'slug' => 'self-test-product',
             'name' => 'Self Test Product Renamed',
@@ -205,7 +195,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         ]);
         $update->assertStatus(200);
         $this->assertEquals('Self Test Product Renamed', $update->json('data.name'));
-        $this->assertEquals('AYC-SELF-001', $update->json('data.product_id'));
         $this->assertEquals('SELF-SKU-001', $update->json('data.sku'));
         $this->assertEquals('self-test-product-renamed', $update->json('data.slug'));
     }
@@ -216,7 +205,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     public function test_explicitly_entered_duplicate_slug_auto_resolves_with_two_digit_suffix(): void
     {
         $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SLUG-001',
             'name' => 'Explicit Slug Prod 1',
             'slug' => 'custom-unique-slug',
             'slug_manually_edited' => true,
@@ -227,7 +215,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         ])->assertStatus(201);
 
         $resp = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SLUG-002',
             'name' => 'Explicit Slug Prod 2',
             'slug' => 'custom-unique-slug',
             'slug_manually_edited' => true,
@@ -248,7 +235,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     {
         // Create initial product
         $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-CHK-001',
             'name' => "Girls' Baby Dress",
             'slug' => 'girls-baby-dress',
             'sku' => 'CA-DRE-GIR-3918',
@@ -306,7 +292,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     public function test_independent_resolution_of_slug_and_sku(): void
     {
         $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-IND-001',
             'name' => 'Base Product',
             'slug' => 'base-product-slug',
             'sku' => 'BASE-SKU-999',
@@ -317,7 +302,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
 
         // Case A: Duplicate SKU, Unique Slug
         $respA = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-IND-002',
             'name' => 'Unique Slug Product',
             'slug' => 'unique-slug-here',
             'sku' => 'BASE-SKU-999',
@@ -331,7 +315,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
 
         // Case B: Duplicate Slug, Unique SKU
         $respB = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-IND-003',
             'name' => 'Duplicate Slug Product',
             'slug' => 'base-product-slug',
             'sku' => 'UNIQUE-SKU-HERE',
@@ -350,7 +333,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     public function test_two_digit_minimum_suffix_increments_through_10_and_beyond(): void
     {
         $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-SUF-009',
             'name' => 'Suffix Test Nine',
             'slug' => 'suffix-test-09',
             'sku' => 'SUF-TEST-09',
@@ -371,7 +353,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     public function test_editing_one_product_does_not_affect_sibling_with_same_name(): void
     {
         $p1 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-ISO-001',
             'name' => 'Shared Name Shirt',
             'sku' => 'ISO-SKU-001',
             'wholesale_price' => 15.00,
@@ -381,7 +362,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         ])->json('data.id');
 
         $p2 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-ISO-002',
             'name' => 'Shared Name Shirt',
             'sku' => 'ISO-SKU-002',
             'wholesale_price' => 25.00,
@@ -399,7 +379,7 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
         $freshP2 = Product::find($p2);
         $this->assertEquals(25.00, (float) $freshP2->wholesale_price);
         $this->assertEquals('Shared Name Shirt', $freshP2->name);
-        $this->assertEquals('AYC-ISO-002', $freshP2->product_id);
+        $this->assertEquals('ISO-SKU-002', $freshP2->sku);
     }
 
     /**
@@ -408,7 +388,6 @@ class DuplicateProductNameAndIdentifierUniquenessTest extends TestCase
     public function test_duplicate_endpoint_is_unavailable(): void
     {
         $p = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-RETIRED-001',
             'name' => 'Retired Duplicate Test',
             'sku' => 'RET-001',
             'brand_id' => $this->brand->id,

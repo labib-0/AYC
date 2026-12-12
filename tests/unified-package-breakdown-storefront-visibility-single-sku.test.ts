@@ -29,16 +29,12 @@ const basicInfoPath = path.join(srcDir, "components/admin/products/form/ProductB
 const basicInfoContent = fs.readFileSync(basicInfoPath, "utf-8");
 
 assert(
-  basicInfoContent.includes("Product ID") && basicInfoContent.includes("onProductIdChange"),
-  "1. Product ID input is present and manually entered by Admin"
-);
-assert(
-  basicInfoContent.includes("Product ID") && !basicInfoContent.includes("Unique internal reference identifier"),
-  "2. Product ID is clean and compact without verbose explanatory paragraph"
+  !basicInfoContent.includes("product-id-input") && !basicInfoContent.includes("onProductIdChange"),
+  "1. Manual Product ID input has been retired"
 );
 assert(
   basicInfoContent.includes("Product Name") && basicInfoContent.includes("onNameChange"),
-  "3. Product Name field preserved"
+  "2. Product Name field preserved"
 );
 assert(
   basicInfoContent.includes("Slug") &&

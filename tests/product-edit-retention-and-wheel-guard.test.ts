@@ -39,37 +39,36 @@ const productControllerContent = fs.readFileSync(productControllerPath, "utf-8")
 
 console.log("\n[TEST GROUP 1]: EDIT DATA RETENTION");
 
-// Test 1: Draft Product ID loads correctly
-console.log("Test 1: Draft Product ID loads correctly...");
+// Test 1: Draft product data loads correctly without legacy manual Product ID
+console.log("Test 1: Draft product loads correctly...");
 const draftMock = {
   id: "draft_101",
-  product_id: "AY/DFT-1001",
+  sku: "AY-DFT-1001",
   name: "Draft Polo Shirt",
   status: "draft",
 };
 const normalizedDraft = normalizeToB2BProduct(draftMock);
-assert.strictEqual(normalizedDraft.productId, "AY/DFT-1001", "Draft productId must match saved product_id");
-assert.strictEqual(normalizedDraft.product_id, "AY/DFT-1001", "Draft product_id alias must match saved product_id");
-assert(productFormContent.includes("const savedPid = initialData.productId || (initialData as any)?.product_id;"), "Form must read savedPid from initialData");
-assert(productFormContent.includes("setProductId((current: string) => current || savedPid);"), "Form must retain savedPid on hydration");
-console.log("  ✓ Passed: Draft Product ID AY/DFT-1001 loads exactly as saved without clearing or regeneration");
+assert.strictEqual(normalizedDraft.sku, "AY-DFT-1001", "Draft sku must match saved sku");
+assert.strictEqual("productId" in normalizedDraft, false, "Retired manual productId must be omitted");
+console.log("  ✓ Passed: Draft AY-DFT-1001 loads cleanly without manual Product ID");
 
-// Test 2: Published Product ID loads correctly
-console.log("Test 2: Published Product ID loads correctly...");
+// Test 2: Published SKU & slug load correctly
+console.log("Test 2: Published SKU & slug load correctly...");
 const publishedMock = {
   id: "prod_202",
-  product_id: "AY/1001",
+  sku: "AY-PUB-1001",
+  slug: "premium-cotton-hoodie",
   name: "Premium Cotton Hoodie",
   status: "published",
 };
 const normalizedPublished = normalizeToB2BProduct(publishedMock);
-assert.strictEqual(normalizedPublished.productId, "AY/1001", "Published productId must match saved product_id");
+assert.strictEqual(normalizedPublished.sku, "AY-PUB-1001", "Published sku must match saved sku");
 assert(
-  productFormContent.includes('isEdit && !isDuplicate ? (initialData?.productId || (initialData as any)?.product_id || "") : ""') &&
-    productFormContent.includes("const normalizedPid = productId.trim();"),
-  "Form hydrates saved Product ID on edit and validates trimmed manual Product ID on save without silent fallback"
+  productFormContent.includes('const [slug, setSlug] = useState(initialData?.slug || "");') &&
+    productFormContent.includes('const [sku, setSku] = useState(initialData?.sku || "");'),
+  "Form hydrates saved slug and SKU on edit"
 );
-console.log("  ✓ Passed: Published Product ID AY/1001 loads and requires non-empty trimmed value on save");
+console.log("  ✓ Passed: Published SKU AY-PUB-1001 loads cleanly on edit");
 
 // Test 3: Saved Brand loads correctly
 console.log("Test 3: Saved Brand loads correctly...");
@@ -216,8 +215,7 @@ console.log("  ✓ Passed: Packaging carton count, dimensions, and gross weight 
 console.log("Test 11: Editing one field does not erase unrelated fields...");
 const initialProduct = {
   id: "prod_1111",
-  productId: "AY/1111",
-  product_id: "AY/1111",
+  sku: "AY-1111",
   name: "Original Jacket",
   brand: "Next",
   brand_id: "15",
@@ -246,7 +244,7 @@ const updatedProduct = mockStore.saveProduct({
   wholesalePrice: 45.0,
 });
 assert.strictEqual(updatedProduct.wholesalePrice, 45.0, "Updated price must be applied");
-assert.strictEqual(updatedProduct.productId, "AY/1111", "Product ID must NOT be erased");
+assert.strictEqual(updatedProduct.sku, initialProduct.sku, "SKU must NOT be erased");
 assert.strictEqual(updatedProduct.name, "Original Jacket", "Product Name must NOT be erased");
 assert.strictEqual(updatedProduct.brand, "Next", "Brand must NOT be erased");
 assert.strictEqual(updatedProduct.categoryId, "c_jackets", "Category must NOT be erased");
@@ -265,11 +263,6 @@ console.log("  ✓ Passed: Save draft retains all previously saved product field
 // Test 13: Publish preserves all previously saved fields
 console.log("Test 13: Publish preserves all previously saved fields...");
 assert(productFormContent.includes("contextualMsg = \"Product published successfully.\";"), "Publish action triggers contextual success message");
-assert(
-  productControllerContent.includes("$hasExplicitProductId = $request->has('product_id');") &&
-    productControllerContent.includes("if ($hasExplicitProductId && $productIdInput !== '')"),
-  "Backend controller preserves product_id on partial updates and validates explicit product_id changes"
-);
 assert(productControllerContent.includes("!empty($catInputs)"), "Backend controller protects categories on update");
 console.log("  ✓ Passed: Publish preserves all previously saved fields");
 

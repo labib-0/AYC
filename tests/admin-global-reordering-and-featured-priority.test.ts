@@ -78,7 +78,6 @@ const mockBrands: BrandModel[] = [
 
 const mockProductBase: B2BProductInput = {
   id: "prod-1",
-  productId: "AY-101",
   name: "Oxford Button Down",
   slug: "oxford-button-down",
   sku: "OXF-001",

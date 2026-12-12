@@ -91,7 +91,6 @@ echo "[1] Testing Product Creation (Published & Draft) Lifecycle:\n";
 Queue::fake([GenerateProductOfferSheetJob::class]);
 
 $storeReq = Request::create('/api/v1/products', 'POST', [
-    'product_id' => 'AYC-VERIF-101',
     'name' => "Men's Classic Oxford Shirt",
     'sku' => 'SHI-OXF-101',
     'wholesale_price' => 8.50,
@@ -238,7 +237,6 @@ if (str_contains($disposition, 'Offer-Sheet-SHI-OXF-101.pdf')) {
 // ----------------------------------------------------------------------------
 echo "\n[6] Testing Document Authorization Protection:\n";
 $draftProduct = Product::create([
-    'product_id' => 'AYC-DRAFT-999',
     'name' => "Internal Secret Prototype Hoodie",
     'slug' => 'internal-secret-prototype-hoodie',
     'sku' => 'HOD-SEC-999',

@@ -2,7 +2,7 @@
  * Master Verification Test Suite:
  * 1. Default Warehouse not auto-selected
  * 2. New Product default state
- * 3. Save Draft with minimal data (Product ID only)
+ * 3. Save Draft with minimal data (Product Name or SKU)
  * 4. Product Catalog DRAFT filter card cohesion and URL query handling
  * 5. Publish validation remaining strictly enforced
  */
@@ -12,46 +12,31 @@ import assert from "node:assert/strict";
 
 describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER", () => {
   // =========================================================================
-  // 1. PRODUCT ID VALIDATION & NORMALIZATION FOR DRAFT
+  // 1. MINIMAL DRAFT VALIDATION (NAME OR SKU)
   // =========================================================================
-  describe("1. Product ID Validation & Normalization for Draft", () => {
-    function validateDraftProductId(productId: string): { valid: boolean; error?: string; normalized: string } {
-      const normalizedPid = productId.replace(/\s+/g, "");
-      if (!normalizedPid) {
-        return { valid: false, error: "Product ID is required to save a draft.", normalized: "" };
+  describe("1. Minimal Draft Validation", () => {
+    function validateMinimalDraft(input: { name?: string; sku?: string }): { valid: boolean; error?: string } {
+      const hasName = Boolean(input.name && input.name.trim().length > 0);
+      const hasSku = Boolean(input.sku && input.sku.trim().length > 0);
+      if (!hasName && !hasSku) {
+        return { valid: false, error: "Enter at least a product name or SKU to autosave a draft." };
       }
-      if (!/^[A-Za-z0-9\-\/]+$/.test(normalizedPid)) {
-        return {
-          valid: false,
-          error: "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
-          normalized: normalizedPid,
-        };
-      }
-      return { valid: true, normalized: normalizedPid };
+      return { valid: true };
     }
 
-    it("should succeed with minimal Product ID alone", () => {
-      const res = validateDraftProductId("AY-1001");
+    it("should succeed with minimal name alone", () => {
+      const res = validateMinimalDraft({ name: "Draft Shirt" });
       assert.equal(res.valid, true);
-      assert.equal(res.normalized, "AY-1001");
     });
 
-    it("should normalize Product ID by stripping whitespace and allowing slashes/hyphens", () => {
-      const res = validateDraftProductId(" AY / 2026 - TEE ");
+    it("should succeed with minimal SKU alone", () => {
+      const res = validateMinimalDraft({ sku: "AY-2026-TEE" });
       assert.equal(res.valid, true);
-      assert.equal(res.normalized, "AY/2026-TEE");
     });
 
-    it("should reject empty or whitespace-only Product ID", () => {
-      const res = validateDraftProductId("   ");
+    it("should reject completely blank draft", () => {
+      const res = validateMinimalDraft({ name: "   ", sku: "" });
       assert.equal(res.valid, false);
-      assert.equal(res.error, "Product ID is required to save a draft.");
-    });
-
-    it("should reject invalid characters like @, #, $, *", () => {
-      const res = validateDraftProductId("AY#1001*");
-      assert.equal(res.valid, false);
-      assert.match(res.error || "", /may only contain letters, numbers, hyphens/);
     });
   });
 
@@ -61,7 +46,6 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
   describe("2. New Product Initial State & Initial Warehouse Empty", () => {
     function getFreshProductFormInitialState() {
       return {
-        productId: "",
         name: "",
         slug: "",
         sku: "",
@@ -87,7 +71,6 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
 
     it("should start with all fields empty and Initial Warehouse explicitly unselected", () => {
       const state = getFreshProductFormInitialState();
-      assert.equal(state.productId, "");
       assert.equal(state.name, "");
       assert.equal(state.brand, "");
       assert.equal(state.categoryId, "");
@@ -119,8 +102,9 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
   // 3. DRAFT PAYLOAD CONSTRUCTION (NO FAKE DEFAULTS)
   // =========================================================================
   describe("3. Save Draft Minimal Payload Construction", () => {
-    function buildDraftPayload(productId: string, formValues: Partial<{
+    function buildDraftPayload(formValues: Partial<{
       name: string;
+      sku: string;
       brand: string;
       wholesalePrice: number;
       stock: number;
@@ -128,12 +112,10 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
       images: string[];
     }>) {
       const isDraftTarget = true;
-      const normalizedPid = productId.replace(/\s+/g, "");
 
       return {
-        productId: normalizedPid,
-        product_id: normalizedPid,
         name: formValues.name?.trim() || (isDraftTarget ? "" : undefined),
+        sku: formValues.sku?.trim() || undefined,
         brand: formValues.brand?.trim() || undefined,
         wholesalePrice: formValues.wholesalePrice !== undefined ? formValues.wholesalePrice : undefined,
         stock: formValues.stock !== undefined ? formValues.stock : undefined,
@@ -144,11 +126,10 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
       };
     }
 
-    it("should construct clean minimal payload with only Product ID", () => {
-      const payload = buildDraftPayload("AY-1001", {});
-      assert.equal(payload.productId, "AY-1001");
+    it("should construct clean minimal payload with name only", () => {
+      const payload = buildDraftPayload({ name: "Minimal Draft" });
       assert.equal(payload.status, "draft");
-      assert.equal(payload.name, "");
+      assert.equal(payload.name, "Minimal Draft");
       assert.equal(payload.brand, undefined);
       assert.equal(payload.wholesalePrice, undefined);
       assert.equal(payload.stock, undefined);
@@ -157,12 +138,11 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
     });
 
     it("should preserve partial fields when entered", () => {
-      const payload = buildDraftPayload("AY-1002", {
+      const payload = buildDraftPayload({
         name: "Partial Denim Shirt",
         warehouseId: 2,
         stock: 100,
       });
-      assert.equal(payload.productId, "AY-1002");
       assert.equal(payload.name, "Partial Denim Shirt");
       assert.equal(payload.warehouseId, 2);
       assert.equal(payload.stock, 100);
@@ -175,11 +155,11 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
   // =========================================================================
   describe("4. Product Catalog DRAFT Card & Filter Cohesion", () => {
     const catalog = [
-      { id: "1", productId: "AY-1", status: "published", stock: 200, purchasePriceUpdated: true },
-      { id: "2", productId: "AY-2", status: "published", stock: 15, purchasePriceUpdated: true },
-      { id: "3", productId: "AY-3", status: "draft", stock: 0, purchasePriceUpdated: false },
-      { id: "4", productId: "AY-4", status: "draft", stock: 50, purchasePriceUpdated: true },
-      { id: "5", productId: "AY-5", status: "published", stock: 5, purchasePriceUpdated: false },
+      { id: "1", status: "published", stock: 200, purchasePriceUpdated: true },
+      { id: "2", status: "published", stock: 15, purchasePriceUpdated: true },
+      { id: "3", status: "draft", stock: 0, purchasePriceUpdated: false },
+      { id: "4", status: "draft", stock: 50, purchasePriceUpdated: true },
+      { id: "5", status: "published", stock: 5, purchasePriceUpdated: false },
     ];
 
     it("should compute authoritative global metrics", () => {
@@ -229,7 +209,6 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
   // =========================================================================
   describe("5. Publish Validation Enforcement (Does not weaken)", () => {
     function validatePublish(product: {
-      productId: string;
       name?: string;
       standardPrice?: number;
       wholesalePrice?: number;
@@ -237,7 +216,6 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
       warehouseId?: string | number;
     }): { valid: boolean; errors: string[] } {
       const errors: string[] = [];
-      if (!product.productId) errors.push("Product ID is required.");
       if (!product.name || product.name.trim().length < 3) errors.push("Product name is required.");
       const standard = product.standardPrice ?? product.wholesalePrice;
       if (standard === undefined || standard <= 0) errors.push("Standard unit price must be greater than $0.00.");
@@ -248,7 +226,7 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
     }
 
     it("should reject publish for minimal draft", () => {
-      const res = validatePublish({ productId: "AY-1001" });
+      const res = validatePublish({});
       assert.equal(res.valid, false);
       assert.ok(res.errors.includes("Product name is required."));
       assert.ok(res.errors.includes("Standard unit price must be greater than $0.00."));
@@ -257,7 +235,6 @@ describe("MASTER TEST SUITE — WAREHOUSE, DRAFT SAVE, AND CATALOG DRAFT FILTER"
 
     it("should accept publish once all required data is provided", () => {
       const res = validatePublish({
-        productId: "AY-1001",
         name: "Classic Polo Shirt",
         standardPrice: 24.50,
         moq: 10,

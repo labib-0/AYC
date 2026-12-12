@@ -60,7 +60,6 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
     {
         $uid = strtolower(substr(uniqid(), -6));
         return array_merge([
-            'product_id' => 'AY-' . strtoupper($uid),
             'name' => 'Test Product ' . $uid,
             'slug' => 'test-product-' . $uid,
             'sku' => 'SKU-FMT-' . strtoupper($uid),
@@ -85,14 +84,13 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-001',
                 'description' => $description,
             ]));
 
         $response->assertStatus(201)
             ->assertJsonPath('data.description', $description);
 
-        $product = Product::where('product_id', 'DESC-001')->firstOrFail();
+        $product = Product::findOrFail($response->json('data.id'));
         $this->assertEquals($description, $product->description);
 
         // Customer API inspection
@@ -110,14 +108,13 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-002',
                 'description' => $description,
             ]));
 
         $response->assertStatus(201)
             ->assertJsonPath('data.description', $description);
 
-        $product = Product::where('product_id', 'DESC-002')->firstOrFail();
+        $product = Product::findOrFail($response->json('data.id'));
         $this->assertEquals($description, $product->description);
 
         $product->update(['status' => 'published']);
@@ -134,14 +131,13 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-003',
                 'description' => $description,
             ]));
 
         $response->assertStatus(201)
             ->assertJsonPath('data.description', $description);
 
-        $product = Product::where('product_id', 'DESC-003')->firstOrFail();
+        $product = Product::findOrFail($response->json('data.id'));
         $this->assertEquals($description, $product->description);
     }
 
@@ -151,14 +147,13 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-004',
                 'description' => $description,
             ]));
 
         $response->assertStatus(201)
             ->assertJsonPath('data.description', $description);
 
-        $product = Product::where('product_id', 'DESC-004')->firstOrFail();
+        $product = Product::findOrFail($response->json('data.id'));
         $this->assertEquals($description, $product->description);
     }
 
@@ -168,7 +163,6 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $createRes = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-005',
                 'description' => $description,
             ]));
         $createRes->assertStatus(201);
@@ -192,7 +186,6 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $createRes = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-006',
                 'description' => $initialDesc,
             ]));
         $createRes->assertStatus(201);
@@ -218,14 +211,13 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-007',
                 'description' => $description,
             ]));
 
         $response->assertStatus(201)
             ->assertJsonPath('data.description', $description);
 
-        $product = Product::where('product_id', 'DESC-007')->firstOrFail();
+        $product = Product::findOrFail($response->json('data.id'));
         $this->assertEquals($description, $product->description);
     }
 
@@ -235,7 +227,6 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
 
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'DESC-008',
                 'description' => $description,
             ]));
 
@@ -250,161 +241,21 @@ class ProductIdAndDescriptionFormattingTest extends TestCase
     }
 
     // =========================================================================
-    // PRODUCT ID NORMALIZATION & VALIDATION TESTS
+    // MANUAL PRODUCT ID RETIREMENT ASSERTIONS
     // =========================================================================
 
-    public function test_product_id_with_hyphen_saves_correctly(): void
+    public function test_manual_product_id_is_not_fillable_or_exposed(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'AY-1001',
+                'name' => 'No Manual PID Product',
             ]));
 
         $response->assertStatus(201)
-            ->assertJsonPath('data.productId', 'AY-1001');
+            ->assertJsonMissingPath('data.productId')
+            ->assertJsonMissingPath('data.product_id');
 
-        $this->assertDatabaseHas('products', ['product_id' => 'AY-1001']);
-    }
-
-    public function test_product_id_with_slash_saves_correctly(): void
-    {
-        $response = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'AY/1001',
-            ]));
-
-        $response->assertStatus(201)
-            ->assertJsonPath('data.productId', 'AY/1001');
-
-        $this->assertDatabaseHas('products', ['product_id' => 'AY/1001']);
-    }
-
-    public function test_product_id_with_hyphen_and_spaces_rejects_internal_spaces(): void
-    {
-        $response = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'AY - 1001',
-            ]));
-
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
-    }
-
-    public function test_product_id_with_slash_and_spaces_rejects_internal_spaces(): void
-    {
-        $response = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'AY / 1001',
-            ]));
-
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
-    }
-
-    public function test_product_id_with_outer_spaces_slashes_and_hyphens_trims_cleanly(): void
-    {
-        $response = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => '  STYLE-2026/01  ',
-            ]));
-
-        $response->assertStatus(201)
-            ->assertJsonPath('data.productId', 'STYLE-2026/01');
-
-        $this->assertDatabaseHas('products', ['product_id' => 'STYLE-2026/01']);
-    }
-
-    public function test_product_id_model_mutator_trims_whitespace_only(): void
-    {
-        $product = new Product();
-        $product->product_id = '  ABC/25-001  ';
-        $this->assertEquals('ABC/25-001', $product->product_id);
-
-        $product->product_id = '  AY-999  ';
-        $this->assertEquals('AY-999', $product->product_id);
-    }
-
-    public function test_unsupported_special_characters_are_rejected(): void
-    {
-        $invalidIds = [
-            'AY@1001',
-            'AY#1001',
-            'AY$1001',
-            'AY%1001',
-            'AY*1001',
-            'AY_1001',
-            'AY\\1001',
-            'AY=1001',
-            'AY!1001',
-            'AY+1001',
-        ];
-
-        foreach ($invalidIds as $invalidId) {
-            $response = $this->actingAs($this->admin, 'sanctum')
-                ->postJson('/api/v1/products', $this->basePayload([
-                    'product_id' => $invalidId,
-                ]));
-
-            $response->assertStatus(422)
-                ->assertJsonValidationErrors(['product_id']);
-        }
-    }
-
-    public function test_duplicate_draft_product_ids_preserve_trim_normalization(): void
-    {
-        // First product saved as AY/1001
-        $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'AY/1001',
-            ]))->assertStatus(201);
-
-        // A duplicate draft ID is allowed and still receives trim normalization.
-        $duplicateResponse = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => '  AY/1001  ',
-            ]));
-
-        $duplicateResponse->assertStatus(201)->assertJsonPath('data.product_id', 'AY/1001');
-        $this->assertSame(2, Product::where('product_id', 'AY/1001')->count());
-    }
-
-    public function test_editing_existing_product_id_does_not_falsely_conflict_with_itself(): void
-    {
-        $res = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'AY/2001',
-            ]));
-        $res->assertStatus(201);
-        $productId = $res->json('data.id');
-
-        // Updating with the same canonical Product ID (even with outer spaces) passes without self-conflict
-        $updateRes = $this->actingAs($this->admin, 'sanctum')
-            ->putJson("/api/v1/products/{$productId}", [
-                'product_id' => '  AY/2001  ',
-            ]);
-
-        $updateRes->assertStatus(200)
-            ->assertJsonPath('data.productId', 'AY/2001');
-    }
-
-    public function test_existing_valid_product_ids_remain_unchanged(): void
-    {
-        $res = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', $this->basePayload([
-                'product_id' => 'STYLE-2026/01',
-            ]));
-        $res->assertStatus(201)
-            ->assertJsonPath('data.productId', 'STYLE-2026/01');
-
-        $productId = $res->json('data.id');
-
-        // Update another attribute
-        $updateRes = $this->actingAs($this->admin, 'sanctum')
-            ->putJson("/api/v1/products/{$productId}", [
-                'name' => 'Updated Style Name',
-            ]);
-
-        $updateRes->assertStatus(200)
-            ->assertJsonPath('data.productId', 'STYLE-2026/01');
+        $product = Product::findOrFail($response->json('data.id'));
+        $this->assertNotContains('product_id', $product->getFillable());
     }
 }

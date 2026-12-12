@@ -163,7 +163,6 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         $res = $this->postJson('/api/v1/products', [
-            'product_id'                 => 'AY-DRAFT-101',
             'name'                       => 'Test Boys Sweater Draft',
             'slug'                       => 'test-boys-sweater-draft',
             'sku'                        => 'TBS-DRF-001',
@@ -194,8 +193,8 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
         $res->assertStatus(201);
         $this->assertEquals('draft', $res->json('data.status'));
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AY-DRAFT-101',
-            'status'     => 'draft',
+            'id'     => $res->json('data.id'),
+            'status' => 'draft',
         ]);
     }
 
@@ -209,7 +208,6 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
         // 1. Without inventory.adjust permission, attempting to set initial_stock > 0 is forbidden (403),
         //    while creating a draft with packaging profiles succeeds (201).
         $resDraft = $this->postJson('/api/v1/products', [
-            'product_id'                 => 'AY-PUB-202',
             'name'                       => 'Girls Luxury Cardigan',
             'slug'                       => 'girls-luxury-cardigan',
             'sku'                        => 'GLC-PUB-002',
@@ -248,8 +246,8 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
         $res->assertStatus(200);
         $this->assertEquals('published', $res->json('data.status'));
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AY-PUB-202',
-            'status'     => 'published',
+            'id'     => $productId,
+            'status' => 'published',
         ]);
     }
 
@@ -289,7 +287,6 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         $product = Product::factory()->create([
-            'product_id'      => 'AY-1273',
             'name'            => 'Girls Sweater',
             'slug'            => 'girls-sweater',
             'sku'             => 'FAB-SWE-BOY-4024',
@@ -341,7 +338,6 @@ class ProductUploadAuthorizationLifecycleTest extends TestCase
         Sanctum::actingAs($this->admin);
 
         $product = Product::factory()->create([
-            'product_id'       => 'AY-PUB-DRF-7',
             'brand_id'         => $this->brand->id,
             'status'           => 'draft',
             'wholesale_price'  => 2.00,

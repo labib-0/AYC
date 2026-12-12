@@ -45,8 +45,6 @@ export interface ProductQueryParams {
   isAdmin?: boolean;
   all?: boolean;
   exclude?: string;
-  product_id?: string;
-  productId?: string;
   shipping_fee_status?: string;
   purchase_price_status?: string;
 }
@@ -381,13 +379,8 @@ export function normalizeToB2BProduct(p: any): B2BProductInput {
     ? p.warehouse_breakdown
     : undefined;
 
-  const rawPid = p.productId ?? p.product_id ?? undefined;
-  const cleanPid = rawPid !== undefined && rawPid !== null && String(rawPid).trim() !== "" ? String(rawPid).trim() : undefined;
-
   return {
     id: String(p.id || `prod_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`),
-    productId: cleanPid,
-    product_id: cleanPid,
     name: p.name || "Untitled Product",
     slug: p.slug || (p.name || "prod").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
     previousSlugs: Array.isArray(p.previousSlugs) ? p.previousSlugs : (Array.isArray(p.previous_slugs) ? p.previous_slugs : []),
@@ -690,9 +683,6 @@ export function toStorefrontProduct(p: any): Product {
     ? (p.bulkPrice !== undefined && p.bulkPrice !== null ? Number(p.bulkPrice) : (p.bulk_price !== undefined && p.bulk_price !== null ? Number(p.bulk_price) : undefined))
     : undefined;
 
-  const rawPid = p.productId ?? p.product_id ?? undefined;
-  const cleanPid = rawPid !== undefined && rawPid !== null && String(rawPid).trim() !== "" ? String(rawPid).trim() : undefined;
-
   // Authoritative default eligible MOQ unit price for storefront displays
   const defaultMoqPrice = getDefaultEligibleMoqUnitPrice(p);
   const lowestCustomerPrice = getLowestValidCustomerUnitPrice(p);
@@ -700,8 +690,6 @@ export function toStorefrontProduct(p: any): Product {
 
   return {
     id: String(p.id),
-    productId: cleanPid,
-    product_id: cleanPid,
     name: p.name,
     slug: p.slug,
     previousSlugs: Array.isArray(p.previousSlugs) ? p.previousSlugs : (Array.isArray(p.previous_slugs) ? p.previous_slugs : []),
@@ -1330,23 +1318,6 @@ export class ProductService {
     delete payload.scheduledDeletionAt;
     delete payload.scheduled_deletion_at;
 
-    if ((input as any).productId !== undefined) {
-      payload.product_id = String((input as any).productId).trim();
-      payload.productId = payload.product_id;
-    }
-    if ((input as any).product_id !== undefined) {
-      payload.product_id = String((input as any).product_id).trim();
-      payload.productId = payload.product_id;
-    }
-    if (
-      payload.product_id === "" &&
-      input.status === "draft" &&
-      (!input.id || String(input.id).startsWith("prod_") || String(input.id).startsWith("draft_"))
-    ) {
-      delete payload.product_id;
-      delete payload.productId;
-    }
-
     const bulkEnabled = input.bulkPricingEnabled !== undefined
       ? Boolean(input.bulkPricingEnabled)
       : input.bulk_pricing_enabled !== undefined
@@ -1544,24 +1515,15 @@ export class ProductService {
   }
 
   /**
-   * Check slug, SKU, and manual Product ID uniqueness
+   * Check slug and SKU uniqueness
    */
   async checkIdentifierUniqueness(params: {
     slug?: string;
     sku?: string;
     excludeId?: string | number;
-    productId?: string;
   }): Promise<{
     slug?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
     sku?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
-    product_id?: {
-      requested: string;
-      normalized: string;
-      is_available: boolean;
-      valid_format?: boolean;
-      conflict_scope?: "published" | null;
-      message?: string | null;
-    };
   }> {
     if (!isFrontendOnly()) {
       try {
@@ -1569,18 +1531,11 @@ export class ProductService {
         if (params.slug) queryParams.slug = params.slug;
         if (params.sku) queryParams.sku = params.sku;
         if (params.excludeId !== undefined) queryParams.exclude_id = params.excludeId;
-        if (params.productId !== undefined && params.productId.trim() !== "") {
-          queryParams.product_id = params.productId.trim();
-        }
 
         const res = await apiClient.get<any>("/products/check-uniqueness", { params: queryParams });
         const data = res?.data || res;
         return data || {};
       } catch {
-        // When explicitly validating manual Product ID against backend, do not pretend it is available via mockStore on network failure
-        if (params.productId && !params.slug && !params.sku) {
-          return {};
-        }
         // Fallback to local mockStore check if network/endpoint fails
       }
     }
@@ -1672,8 +1627,6 @@ export class ProductService {
       original_sku: string;
       slug: string;
       original_slug: string;
-      product_id?: string;
-      original_product_id?: string;
       brand?: { id: string; name: string } | null;
       categories: Array<{ id: string; name: string }>;
       image_url: string;
@@ -1890,7 +1843,6 @@ export class ProductService {
         const variantSkus = Array.isArray(p.variants)
           ? p.variants.map((v: any) => (v?.sku || "").toLowerCase()).filter(Boolean)
           : [];
-        const prodId = options?.isAdmin ? ((p.productId || (p as any).product_id || "").toLowerCase()) : "";
         const supName = options?.isAdmin ? ((p.supplier_name || p.supplierName || (typeof p.supplier === 'string' ? p.supplier : p.supplier?.name) || "").toLowerCase()) : "";
         const match = terms.every(
           (t) =>
@@ -1901,7 +1853,6 @@ export class ProductService {
             cat.includes(t) ||
             desc.includes(t) ||
             idStr === t ||
-            (prodId && prodId.includes(t)) ||
             (supName && supName.includes(t))
         );
         if (!match) return false;
@@ -2246,7 +2197,7 @@ export class ProductService {
     deleted_ids: string[];
     deleted_count: number;
     failed_count: number;
-    failed: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }>;
+    failed: Array<{ id: string; sku?: string | null; name?: string | null; message: string }>;
     message: string;
   }> {
     const cleanIds = Array.from(
@@ -2275,7 +2226,7 @@ export class ProductService {
     }
 
     const deletedIds: string[] = [];
-    const failed: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }> = [];
+    const failed: Array<{ id: string; sku?: string | null; name?: string | null; message: string }> = [];
     for (const id of cleanIds) {
       const strId = String(id);
       const deleted = mockStore.deleteProduct(strId);
@@ -2285,7 +2236,7 @@ export class ProductService {
       } else {
         failed.push({
           id: strId,
-          product_id: null,
+          sku: null,
           name: null,
           message: "Product not found.",
         });

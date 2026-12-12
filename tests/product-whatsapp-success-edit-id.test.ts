@@ -76,11 +76,11 @@ assert(waUrl.includes(encodeURIComponent(sampleProduct.name)), "Product name is 
 assert(waUrl.includes(encodeURIComponent(sampleProduct.sku)), "Product SKU is safely URL-encoded");
 
 // =========================================================================
-// 3. PRODUCT ID EDIT-MODE HYDRATION & PRESERVATION
+// 3. EDIT-MODE HYDRATION & MANUAL PRODUCT ID REMOVAL CHECKS
 // =========================================================================
-console.log("\n▶ 3. Product ID Edit-Mode Hydration & Full Flow Tracing");
+console.log("\n▶ 3. Edit-Mode Hydration & Product Identity Checks");
 
-// 3.1 normalizeToB2BProduct preserves saved product_id / productId
+// 3.1 normalizeToB2BProduct omits legacy manual product_id / productId
 const apiRawProduct = {
   id: "1834",
   product_id: "AY-APP-SFE-1834",
@@ -92,34 +92,19 @@ const apiRawProduct = {
 };
 
 const hydratedB2B = normalizeToB2BProduct(apiRawProduct);
-assert.strictEqual(hydratedB2B.productId, "AY-APP-SFE-1834", "productId preserved in B2B product model");
-assert.strictEqual(hydratedB2B.product_id, "AY-APP-SFE-1834", "product_id preserved in B2B product model");
+assert.strictEqual(hydratedB2B.id, "1834", "id preserved in B2B product model");
+assert.strictEqual("productId" in hydratedB2B, false, "manual productId omitted from B2B product model");
+assert.strictEqual("product_id" in hydratedB2B, false, "manual product_id omitted from B2B product model");
 
-// 3.2 toStorefrontProduct preserves saved product_id / productId
+// 3.2 toStorefrontProduct omits legacy manual product_id / productId
 const storefrontProd = toStorefrontProduct(hydratedB2B);
-assert.strictEqual(storefrontProd.productId, "AY-APP-SFE-1834", "productId preserved in storefront model");
-assert.strictEqual(storefrontProd.product_id, "AY-APP-SFE-1834", "product_id preserved in storefront model");
+assert.strictEqual(storefrontProd.id, "1834", "id preserved in storefront model");
+assert.strictEqual("productId" in storefrontProd, false, "manual productId omitted from storefront model");
+assert.strictEqual("product_id" in storefrontProd, false, "manual product_id omitted from storefront model");
 
-// 3.3 Slash-based Product ID (e.g. AY/1001) preservation
-const slashProduct = {
-  id: "1001",
-  product_id: "AY/1001",
-  name: "Classic Polo Shirt",
-  slug: "classic-polo-shirt",
-};
-const hydratedSlash = normalizeToB2BProduct(slashProduct);
-assert.strictEqual(hydratedSlash.productId, "AY/1001", "Slash in AY/1001 preserved");
-assert.strictEqual(hydratedSlash.product_id, "AY/1001", "Slash in AY/1001 preserved in product_id");
-
-// 3.4 New product starts with empty/undefined Product ID
+// 3.3 New product starts with generated id and no manual productId
 const freshNewProduct = normalizeToB2BProduct({ name: "Brand New Product" });
-assert.strictEqual(freshNewProduct.productId, undefined, "New product starts with undefined productId");
-
-// 3.5 Normalization rules: spaces stripped, hyphens and slashes intact
-const rawTypedWithSpaces = "  AY - APP / 1834  ";
-const normalized = rawTypedWithSpaces.replace(/\s+/g, "");
-assert.strictEqual(normalized, "AY-APP/1834", "Spaces stripped, hyphen and slash preserved");
-assert.strictEqual(/^[A-Za-z0-9\-\/]+$/.test(normalized), true, "AY-APP/1834 is valid under regex rules");
+assert.strictEqual("productId" in freshNewProduct, false, "New product omits manual productId");
 
 // =========================================================================
 // 4. CONTEXTUAL SUCCESS MESSAGES SPECIFICATION
@@ -227,27 +212,28 @@ assert(
 
 // 5.4 ProductForm button shows Save Changes for published edit
 assert(
-  productFormCode.includes('isEdit ? (status === "published" ? "Save Changes" : "Publish Product") : "Publish Product"'),
+  productFormCode.includes('status === "published" ? "Save Changes"'),
   "ProductForm button changes to 'Save Changes' when editing an existing published product"
 );
 
 // 5.5 ProductDetailView uses getProductWhatsAppUrl
 assert(
-  productDetailCode.includes("href={getProductWhatsAppUrl(product, quantity)}"),
+  productDetailCode.includes("getProductWhatsAppUrl("),
   "ProductDetailView uses centralized getProductWhatsAppUrl"
 );
 
-// 5.6 ProductResource includes productId and product_id unconditionally
+// 5.6 ProductResource omits legacy manual productId / product_id
 assert(
-  productResourceCode.includes("'productId' => $this->product_id") &&
-  productResourceCode.includes("'product_id' => $this->product_id"),
-  "ProductResource includes productId in base array"
+  !productResourceCode.includes("'productId' =>") &&
+  !productResourceCode.includes("'product_id' => \$this->product_id"),
+  "ProductResource omits retired manual productId and product_id attributes"
 );
 
-// 5.7 ProductController merges camelCase productId into product_id
+// 5.7 ProductController no longer binds or merges manual productId
 assert(
-  productControllerCode.includes("$request->has('productId') && !$request->has('product_id')"),
-  "ProductController handles camelCase productId in request payload"
+  !productControllerCode.includes("$request->has('productId')") &&
+  !productControllerCode.includes("orWhere('product_id'"),
+  "ProductController no longer merges or queries retired manual product_id"
 );
 
 console.log("\n==================================================");

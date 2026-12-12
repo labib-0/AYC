@@ -51,7 +51,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
     public function test_newly_created_product_automatically_initializes_with_exact_default_message(): void
     {
         $product = Product::create([
-            'product_id' => 'AYN-PKG-001',
             'name' => 'Default Message Cargo Pants',
             'slug' => 'default-message-cargo-pants',
             'sku' => 'AYN-PKG-001',
@@ -73,7 +72,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
     public function test_newly_created_product_with_whitespace_or_empty_message_gets_exact_default(): void
     {
         $productEmpty = Product::create([
-            'product_id' => 'AYN-PKG-002',
             'name' => 'Empty String Product',
             'slug' => 'empty-string-product',
             'sku' => 'AYN-PKG-002',
@@ -90,7 +88,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
         );
 
         $productWhitespace = Product::create([
-            'product_id' => 'AYN-PKG-003',
             'name' => 'Whitespace String Product',
             'slug' => 'whitespace-string-product',
             'sku' => 'AYN-PKG-003',
@@ -112,7 +109,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
         $customText = 'Custom buyer note: Pack includes 50% Black and 50% Navy only.';
 
         $product = Product::create([
-            'product_id' => 'AYN-PKG-004',
             'name' => 'Custom Assortment Product',
             'slug' => 'custom-assortment-product',
             'sku' => 'AYN-PKG-004',
@@ -136,7 +132,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
     public function test_storefront_returns_exact_default_message_when_no_custom_message_configured(): void
     {
         $product = Product::create([
-            'product_id' => 'AYN-PKG-005',
             'name' => 'No Assortment Configured Shirt',
             'slug' => 'no-assortment-configured-shirt',
             'sku' => 'AYN-PKG-005',
@@ -165,7 +160,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
     {
         // 1. Create product via Admin API without message -> receives default
         $createRes = $this->actingAs($this->admin)->postJson('/api/v1/products', [
-            'product_id' => 'AYC-CHN-001',
             'name' => 'API Created Chino',
             'slug' => 'api-created-chino',
             'sku' => 'AYN-CHN-001',
@@ -221,7 +215,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
         // Force raw database rows to simulate legacy pre-existing data
         \Illuminate\Support\Facades\DB::table('products')->insert([
             [
-                'product_id' => 'LEGACY-001',
                 'name' => 'Legacy Null Message Product',
                 'slug' => 'legacy-null-message-product',
                 'sku' => 'LEGACY-SKU-001',
@@ -233,7 +226,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
                 'package_assortment_message' => null,
             ],
             [
-                'product_id' => 'LEGACY-002',
                 'name' => 'Legacy Empty Message Product',
                 'slug' => 'legacy-empty-message-product',
                 'sku' => 'LEGACY-SKU-002',
@@ -245,7 +237,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
                 'package_assortment_message' => '',
             ],
             [
-                'product_id' => 'LEGACY-003',
                 'name' => 'Legacy Whitespace Message Product',
                 'slug' => 'legacy-whitespace-message-product',
                 'sku' => 'LEGACY-SKU-003',
@@ -257,7 +248,6 @@ class PackageAssortmentMessageBackfillTest extends TestCase
                 'package_assortment_message' => "   \t  \n  ",
             ],
             [
-                'product_id' => 'LEGACY-004',
                 'name' => 'Legacy Custom Message Product',
                 'slug' => 'legacy-custom-message-product',
                 'sku' => 'LEGACY-SKU-004',

@@ -53,7 +53,6 @@ class AdminProductCatalogPaginationAndOrderingFixTest extends TestCase
     protected function createCatalogProduct(int $seq, array $overrides = []): Product
     {
         $product = Product::create(array_merge([
-            'product_id' => 'AYC-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT),
             'name' => 'Catalog Garment ' . str_pad((string) $seq, 2, '0', STR_PAD_LEFT),
             'slug' => 'catalog-garment-' . $seq . '-' . uniqid(),
             'sku' => 'SKU-' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT),

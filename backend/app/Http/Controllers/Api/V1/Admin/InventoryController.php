@@ -200,7 +200,7 @@ class InventoryController extends ApiController
         // Fallback: check if the id corresponds to a product
         $product = is_numeric($id)
             ? \App\Models\Product::find((int) $id)
-            : \App\Models\Product::where('product_id', $id)->orWhere('slug', $id)->first();
+            : \App\Models\Product::where('sku', $id)->orWhere('slug', $id)->first();
 
         if ($product) {
             return $this->productHistory($request, (string) $product->id);
@@ -217,7 +217,7 @@ class InventoryController extends ApiController
     {
         $product = is_numeric($productId)
             ? \App\Models\Product::withTrashed()->find((int) $productId)
-            : \App\Models\Product::withTrashed()->where('product_id', $productId)->orWhere('slug', $productId)->first();
+            : \App\Models\Product::withTrashed()->where('sku', $productId)->orWhere('slug', $productId)->first();
 
         if (!$product) {
             if (is_numeric($productId)) {

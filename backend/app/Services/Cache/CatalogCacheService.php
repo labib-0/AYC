@@ -140,9 +140,6 @@ class CatalogCacheService
             if ($product->sku) {
                 $identifiers[] = $product->sku;
             }
-            if ($product->product_id) {
-                $identifiers[] = $product->product_id;
-            }
             if (!empty($product->previous_slugs) && is_array($product->previous_slugs)) {
                 foreach ($product->previous_slugs as $ps) {
                     if (is_string($ps) && $ps !== '') {
@@ -170,7 +167,7 @@ class CatalogCacheService
         Cache::forget(self::featuredKey());
         Cache::forget(self::hotSalesKey());
 
-        $products = Product::select('id', 'slug', 'sku', 'product_id', 'previous_slugs')->get();
+        $products = Product::select('id', 'slug', 'sku', 'previous_slugs')->get();
         foreach ($products as $p) {
             self::invalidateProduct($p);
         }

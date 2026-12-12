@@ -133,7 +133,7 @@ export default function ProductSortModal({
               Product
             </label>
             <div className="px-3 py-2 rounded-xl bg-secondary/50 border border-border/60 text-xs font-bold text-foreground truncate">
-              {product.name || product.productId || "(Untitled Product)"}
+              {product.name || product.sku || "(Untitled Product)"}
             </div>
           </div>
 

@@ -54,7 +54,6 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
     private function readyProduct(array $attributes = []): Product
     {
         $product = Product::factory()->create(array_merge([
-            'product_id' => 'LIFE-' . Str::upper(Str::random(12)),
             'status' => 'draft', 'wholesale_price' => 10, 'full_stock_price' => 8,
             'moq' => 10, 'stock' => 100, 'unit_weight_kg' => 0.2,
             'bulk_pricing_enabled' => false, 'is_hidden_from_storefront' => false,
@@ -81,47 +80,39 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         return $admin;
     }
 
-    public function test_draft_create_and_update_can_share_an_id_with_drafts_and_published_products(): void
+    public function test_draft_create_and_update_omit_manual_product_id(): void
     {
-        $this->readyProduct(['product_id' => 'SHARED/01', 'status' => 'published']);
         $this->actingAs($this->admin, 'sanctum');
         foreach (['DRAFT-ONE', 'DRAFT-TWO'] as $sku) {
-            $this->postJson('/api/v1/products', [
-                'product_id' => '  shared/01  ', 'name' => $sku, 'sku' => $sku, 'status' => 'draft',
-            ])->assertCreated()->assertJsonPath('data.product_id', 'shared/01')->assertJsonPath('data.status', 'draft');
+            $resp = $this->postJson('/api/v1/products', [
+                'name' => $sku, 'sku' => $sku, 'status' => 'draft',
+            ])->assertCreated()->assertJsonPath('data.status', 'draft');
+            $this->assertArrayNotHasKey('product_id', $resp->json('data'));
+            $this->assertArrayNotHasKey('productId', $resp->json('data'));
         }
-        $draft = $this->readyProduct();
-        $this->putJson("/api/v1/products/{$draft->id}", ['product_id' => 'SHARED/01', 'status' => 'draft'])
-            ->assertOk()->assertJsonPath('data.product_id', 'SHARED/01');
-        $this->assertSame(4, Product::whereRaw('LOWER(product_id) = ?', ['shared/01'])->count());
-        $this->getJson('/api/v1/products/check-uniqueness?product_id=SHARED%2F01&exclude_id=SHARED%2F01')
+        $this->getJson('/api/v1/products/check-uniqueness?slug=invalid&exclude_id=NOT_NUMERIC')
             ->assertUnprocessable()->assertJsonValidationErrors('exclude_id');
     }
 
-    public function test_publish_and_published_edits_reject_only_other_published_ids(): void
+    public function test_publish_and_published_edits_work_without_manual_product_id(): void
     {
-        $one = $this->readyProduct(['product_id' => 'PUBLISH/01']);
-        $two = $this->readyProduct(['product_id' => 'publish/01']);
-        $other = $this->readyProduct(['product_id' => 'OTHER/01', 'status' => 'published']);
+        $one = $this->readyProduct();
+        $two = $this->readyProduct();
         $this->actingAs($this->admin, 'sanctum');
-        $this->getJson('/api/v1/products/check-uniqueness?product_id=PUBLISH%2F01')
-            ->assertOk()->assertJsonPath('data.product_id.is_available', true);
+        $this->getJson('/api/v1/products/check-uniqueness?slug=' . urlencode($one->slug))
+            ->assertOk()->assertJsonPath('data.slug.is_available', false);
+        $this->getJson("/api/v1/products/check-uniqueness?slug=" . urlencode($one->slug) . "&exclude_id={$one->id}")
+            ->assertOk()->assertJsonPath('data.slug.is_available', true);
         $this->putJson("/api/v1/products/{$one->id}", ['status' => 'published'])->assertOk();
-        $this->putJson("/api/v1/products/{$two->id}", ['status' => 'published'])
-            ->assertUnprocessable()->assertJsonValidationErrors('product_id');
-        $this->putJson("/api/v1/products/{$one->id}", ['product_id' => 'other/01'])
-            ->assertUnprocessable()->assertJsonValidationErrors('product_id');
-        $this->getJson("/api/v1/products/check-uniqueness?product_id=PUBLISH%2F01&exclude_id={$one->id}")
-            ->assertOk()->assertJsonPath('data.product_id.is_available', true);
-        $this->assertSame('draft', $two->fresh()->status);
-        $this->assertSame('PUBLISH/01', $one->fresh()->product_id);
-        $this->assertSame('published', $other->fresh()->status);
+        $this->putJson("/api/v1/products/{$two->id}", ['status' => 'published'])->assertOk();
+        $this->assertSame('published', $one->fresh()->status);
+        $this->assertSame('published', $two->fresh()->status);
     }
 
     public function test_omitted_create_status_keeps_publication_validation_and_publish_permission(): void
     {
         $payload = [
-            'product_id' => 'IMPLICIT-PUBLISH', 'name' => 'Implicit Publish Product',
+            'name' => 'Implicit Publish Product',
             'sku' => 'IMPLICIT-PUBLISH-SKU', 'wholesale_price' => 10,
             'moq' => 10, 'initial_stock' => 100,
         ];
@@ -133,7 +124,7 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $creator = $this->administratorWith(['product.view', 'product.create', 'product.save_draft', 'inventory.adjust']);
         $this->actingAs($creator, 'sanctum');
         $this->postJson('/api/v1/products', array_merge($payload, ['full_stock_price' => 8]))->assertForbidden();
-        $this->assertFalse(Product::where('product_id', 'IMPLICIT-PUBLISH')->exists());
+        $this->assertFalse(Product::where('sku', 'IMPLICIT-PUBLISH-SKU')->exists());
         $this->postJson('/api/v1/products', array_merge($payload, ['status' => 'draft']))
             ->assertCreated()->assertJsonPath('data.status', 'draft');
     }
@@ -152,20 +143,14 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $this->getJson("/api/v1/products/{$product->id}")->assertNotFound();
     }
 
-    public function test_ambiguous_legacy_manual_id_routes_never_select_an_arbitrary_draft(): void
+    public function test_identifier_routes_resolve_by_record_id_slug_and_sku(): void
     {
-        $draft = $this->readyProduct(['product_id' => 'LEGACY-REUSED']);
-        $published = $this->readyProduct(['product_id' => 'LEGACY-REUSED', 'status' => 'published']);
-        $this->getJson('/api/v1/products/LEGACY-REUSED/offer-sheet?status_only=1')
+        $draft = $this->readyProduct(['sku' => 'ROUTE-DRAFT-01']);
+        $published = $this->readyProduct(['sku' => 'ROUTE-PUB-01', 'status' => 'published']);
+        $this->getJson("/api/v1/products/{$published->sku}/offer-sheet?status_only=1")
             ->assertOk()->assertJsonPath('data.product_id', $published->id);
         $this->actingAs($this->admin, 'sanctum');
-        $this->getJson('/api/v1/products/LEGACY-REUSED')->assertUnprocessable()->assertJsonValidationErrors('product_id');
-        $this->putJson('/api/v1/products/LEGACY-REUSED', ['name' => 'Ambiguous Change'])
-            ->assertUnprocessable()->assertJsonValidationErrors('product_id');
-        $this->postJson('/api/v1/products/LEGACY-REUSED/mark-sold-out')
-            ->assertUnprocessable()->assertJsonValidationErrors('product_id');
-        $this->assertNotSame('Ambiguous Change', $draft->fresh()->name);
-        $this->assertNotSame('Ambiguous Change', $published->fresh()->name);
+        $this->getJson("/api/v1/products/{$draft->id}")->assertOk()->assertJsonPath('data.id', $draft->id);
         $this->putJson("/api/v1/products/{$draft->slug}", ['name' => 'Specific Draft'])
             ->assertOk()->assertJsonPath('data.id', $draft->id);
     }
@@ -197,14 +182,14 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $this->assertSame('draft', $published->fresh()->status);
     }
 
-    public function test_bulk_publication_selects_one_winner_and_reports_the_duplicate_without_server_error(): void
+    public function test_bulk_publication_publishes_eligible_products_and_reports_readiness_failures(): void
     {
-        $one = $this->readyProduct(['product_id' => 'BULK/01']);
-        $two = $this->readyProduct(['product_id' => 'bulk/01']);
+        $one = $this->readyProduct();
+        $two = $this->readyProduct(['wholesale_price' => null, 'full_stock_price' => null]);
         $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products/bulk-publish', ['product_ids' => [$one->id, $two->id]])
             ->assertOk()->assertJsonPath('data.published_count', 1)->assertJsonPath('data.failed_count', 1)
-            ->assertJsonPath('data.failed.0.missing_fields.0', 'product_id');
+            ->assertJsonPath('data.failed.0.missing_fields.0', 'wholesale_price');
         $this->assertSame('published', $one->fresh()->status);
         $this->assertSame('draft', $two->fresh()->status);
         $this->postJson('/api/v1/products/bulk-publish', ['product_ids' => [$two->id]])->assertUnprocessable();
@@ -237,21 +222,16 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $this->assertSame(0, Product::withTrashed()->whereIn('id', [$trashed->id, $expired->id, $unpriced->id])->where('status', 'published')->count());
     }
 
-    public function test_database_constraint_prevents_a_second_published_winner_without_reserving_drafts(): void
+    public function test_products_table_has_no_manual_product_id_column_or_partial_index(): void
     {
-        $one = $this->readyProduct(['product_id' => 'ATOMIC/01']);
-        $two = $this->readyProduct(['product_id' => 'atomic/01']);
-        DB::table('products')->where('id', $one->id)->update(['status' => 'published']);
-        try {
-            DB::transaction(fn () => DB::table('products')->where('id', $two->id)->update(['status' => 'published']));
-            $this->fail('The database must reject two published normalized Product IDs.');
-        } catch (QueryException $e) {
-            $this->assertStringContainsString('products_published_product_id_ci_unique', $e->getMessage());
+        $this->assertFalse(Schema::hasColumn('products', 'product_id'));
+        if (DB::getDriverName() === 'pgsql') {
+            $indexes = DB::table('pg_indexes')
+                ->where('tablename', 'products')
+                ->pluck('indexname')
+                ->all();
+            $this->assertNotContains('products_published_product_id_ci_unique', $indexes);
         }
-        $this->assertSame('draft', $two->fresh()->status);
-        DB::table('products')->where('id', $one->id)->update(['status' => 'draft']);
-        DB::table('products')->where('id', $two->id)->update(['status' => 'published']);
-        $this->assertSame('published', $two->fresh()->status);
     }
 
     public function test_dhaka_midnight_hides_warm_public_and_admin_catalogs_before_the_scheduler_runs(): void
@@ -325,37 +305,21 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $this->assertFalse($product->fresh()->trashed());
     }
 
-    public function test_restore_as_draft_can_share_an_id_with_a_new_published_product(): void
+    public function test_restore_with_publish_permission_and_readiness_restores_published(): void
     {
-        $original = $this->readyProduct(['status' => 'published', 'product_id' => 'RESTORE/01']);
+        $original = $this->readyProduct(['status' => 'published']);
         $original->delete();
-        $holder = $this->readyProduct(['status' => 'published', 'product_id' => 'restore/01']);
         $this->actingAs($this->admin, 'sanctum');
         $trash = $this->getJson('/api/v1/products/trashed')->assertOk();
         $trash->assertJsonPath('data.data.0.has_conflict', false);
-        $this->postJson("/api/v1/products/{$original->id}/restore")->assertOk()->assertJsonPath('data.status', 'draft');
-        $this->assertSame('published', $holder->fresh()->status);
-        $this->assertSame('RESTORE/01', $original->fresh()->product_id);
-    }
-
-    public function test_publication_reclaims_an_expired_id_even_when_cron_has_not_run(): void
-    {
-        $expired = $this->readyProduct(['status' => 'published', 'product_id' => 'EXPIRE/01', 'scheduled_deletion_date' => '2030-01-01']);
-        $draft = $this->readyProduct(['product_id' => 'expire/01']);
-        $this->actingAs($this->admin, 'sanctum');
-        $this->getJson('/api/v1/products/check-uniqueness?product_id=EXPIRE%2F01')
-            ->assertOk()->assertJsonPath('data.product_id.is_available', true);
-        $this->putJson("/api/v1/products/{$draft->id}", ['status' => 'published'])->assertOk();
-        $this->assertTrue($expired->fresh()->trashed());
-        $this->assertSame('published', $draft->fresh()->status);
-        $this->assertTrue($expired->fresh()->trashRetentionDeadline()->equalTo(now()->addDays(60)));
+        $this->postJson("/api/v1/products/{$original->id}/restore")->assertOk()->assertJsonPath('data.status', 'published');
     }
 
     public function test_purge_waits_sixty_days_then_preserves_order_and_inventory_history_and_media(): void
     {
         Storage::fake('public');
         Storage::disk('public')->put('products/lifecycle-history.png', 'historical-image');
-        $product = $this->readyProduct(['sku' => 'HISTORY-SKU', 'product_id' => 'HISTORY/01']);
+        $product = $this->readyProduct(['sku' => 'HISTORY-SKU']);
         ProductImage::create(['product_id' => $product->id, 'image_url' => '/storage/products/lifecycle-history.png']);
         $variant = ProductVariant::create(['product_id' => $product->id, 'sku' => 'HISTORY-VARIANT', 'title' => 'Navy M', 'size' => 'M', 'color' => 'Navy', 'stock' => 20]);
         $inventory = Inventory::create(['product_id' => $product->id, 'product_variant_id' => $variant->id, 'quantity' => 20]);
@@ -396,7 +360,7 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $this->assertSame($this->admin->id, $adjustment->admin_user_id);
         $this->assertSame([10, 10, 20], [$adjustment->previous_quantity, $adjustment->adjustment_amount, $adjustment->resulting_quantity]);
         $this->assertSame($product->id, $adjustment->product_snapshot['product_id']);
-        $this->assertSame('HISTORY/01', $adjustment->product_snapshot['manual_product_id']);
+        $this->assertArrayNotHasKey('manual_product_id', $adjustment->product_snapshot);
         $this->assertSame('HISTORY-SKU', $adjustment->product_snapshot['sku']);
         $this->assertSame('HISTORY-VARIANT', $adjustment->product_snapshot['variant_sku']);
         Storage::disk('public')->assertExists('products/lifecycle-history.png');
@@ -432,7 +396,7 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         if (DB::getDriverName() !== 'pgsql') {
             $this->markTestSkipped('The production upgrade is verified against PostgreSQL.');
         }
-        $product = $this->readyProduct(['sku' => 'LEGACY-HISTORY', 'product_id' => 'LEGACY/01']);
+        $product = $this->readyProduct(['sku' => 'LEGACY-HISTORY']);
         $variant = ProductVariant::create(['product_id' => $product->id, 'sku' => 'LEGACY-VARIANT', 'title' => 'Legacy Blue', 'stock' => 20]);
         $inventory = Inventory::create(['product_id' => $product->id, 'product_variant_id' => $variant->id, 'quantity' => 20]);
         $adjustment = AdminInventoryAdjustment::create([
@@ -443,13 +407,12 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
         $originalDeletedAt = now()->subDays(365);
         DB::table('products')->where('id', $product->id)->update(['deleted_at' => $originalDeletedAt]);
 
-        // Recreate the pre-upgrade schema inside this isolated test transaction.
-        DB::statement('DROP INDEX products_published_product_id_ci_unique');
-        DB::statement('DROP INDEX products_scheduled_deletion_date_idx');
-        DB::statement('DROP INDEX products_trash_expires_at_idx');
+        // Recreate the pre-2026_12_06 schema (with legacy product_id column) inside this isolated test transaction.
+        DB::statement('DROP INDEX IF EXISTS products_scheduled_deletion_date_idx');
+        DB::statement('DROP INDEX IF EXISTS products_trash_expires_at_idx');
         Schema::table('products', function (Blueprint $table) {
             $table->dropColumn(['scheduled_deletion_date', 'trash_expires_at']);
-            $table->unique('product_id');
+            $table->string('product_id', 255)->nullable()->unique();
         });
         DB::statement("CREATE UNIQUE INDEX products_active_product_id_ci_unique ON products (LOWER(TRIM(product_id)))
             WHERE deleted_at IS NULL AND product_id IS NOT NULL AND TRIM(product_id) <> ''");
@@ -462,11 +425,14 @@ class ProductPublicationAndDeletionLifecycleTest extends TestCase
 
         $migration = require database_path('migrations/2026_12_06_000001_product_publication_and_deletion_lifecycle.php');
         $migration->up();
+        $removeManualIdMigration = require database_path('migrations/2026_12_12_000001_remove_manual_product_id_from_products_table.php');
+        $removeManualIdMigration->up();
+
+        $this->assertFalse(Schema::hasColumn('products', 'product_id'));
         $product = Product::withTrashed()->findOrFail($product->id);
         $this->assertTrue($product->deleted_at->equalTo($originalDeletedAt));
         $this->assertTrue($product->trashRetentionDeadline()->equalTo(now()->addDays(60)));
         $adjustment->refresh();
-        $this->assertSame('LEGACY/01', $adjustment->product_snapshot['manual_product_id']);
         $this->assertSame('LEGACY-HISTORY', $adjustment->product_snapshot['sku']);
         $this->assertSame('LEGACY-VARIANT', $adjustment->product_snapshot['variant_sku']);
         $this->assertSame([10, 10, 20], [$adjustment->previous_quantity, $adjustment->adjustment_amount, $adjustment->resulting_quantity]);

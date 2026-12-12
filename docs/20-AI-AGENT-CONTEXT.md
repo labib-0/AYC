@@ -57,7 +57,7 @@
 ### Product Invariants Added on `2026-12-06`
 
 - A product offer sheet is exactly one A4 page, using at most the first eight product images. Specifications/pricing share that page; actual PDF page-count checks and a layout fingerprint protect cached and browser outputs.
-- Manual Product IDs are reusable in drafts. Only publication or saving a published product checks the ID against other published products; database uniqueness must use the published-only partial index.
+- Products are identified solely by auto-incrementing numeric `products.id`, `slug`, and `sku`. Manual `products.product_id` was permanently removed (`2026_12_12_000001`).
 - `scheduled_deletion_date` is an inclusive **Asia/Dhaka** date. Public visibility and purchase checks enforce its next-midnight cutoff without waiting for cron. `products:expire` runs each minute; ordinary deletion retains a product in Trash for 60 days and `products:purge-trash` runs daily at 02:10 Bangladesh time. Restore clears the schedule, and permanent cleanup preserves historical audit snapshots.
 
 ## 5. Change-Impact Matrix — `[CONFIRMED]`

@@ -5,10 +5,11 @@
  * 1. ProductTable enforces `table-fixed` and `w-full` to fit within content area width.
  * 2. Unnecessary `min-w-[900px]` table expansion class is removed.
  * 3. Does NOT use fake `overflow-x: hidden` fix.
- * 4. All 14 important columns are preserved and configured:
+ * 4. All 15 columns are preserved and configured:
+ *    - Reorder
  *    - Checkbox (select)
+ *    - Serial No.
  *    - Thumbnail (image)
- *    - Product ID
  *    - Product Name
  *    - SKU
  *    - Brand
@@ -22,7 +23,7 @@
  *    - Actions
  * 5. Actions column is sticky on the right (`sticky right-0`) and always visible.
  * 6. Thumbnail maintains canonical 3:4 aspect ratio (`aspect-[3/4]`).
- * 7. Long text handling: Product Name, Product ID, SKU, Brand, Category, Audience include truncation and full-text tooltips (`title`).
+ * 7. Long text handling: Product Name, SKU, Brand, Category, Audience include truncation and full-text tooltips (`title`).
  * 8. Fixed columns sum to <= 750px, leaving generous flexible space for Product Name on desktop viewports.
  * 9. Skeleton loading state mirrors the exact 14 columns and table-fixed colgroup.
  * 10. Server-side markup renders successfully with clean HTML structure.
@@ -60,13 +61,13 @@ assert(tableSource.includes("w-full"), "ProductTable uses 'w-full' to occupy ava
 assert(!tableSource.includes("min-w-[900px]"), "ProductTable removed obsolete 'min-w-[900px]'");
 assert(!tableSource.includes("overflow-x-hidden") && !tableSource.includes("overflow-x: hidden"), "ProductTable does NOT use fake 'overflow-x: hidden' hack");
 
-// 2. All 14 Columns Configuration
+// 2. All 15 Columns Configuration
 const columnKeys = PRODUCT_COLUMNS.map((c) => c.key);
 const expectedKeys = [
   "reorder",
   "select",
+  "serialNo",
   "thumbnail",
-  "productId",
   "product",
   "designType",
   "sku",
@@ -95,7 +96,7 @@ const fixedWidthSum = fixedColumns.reduce((sum, col) => {
   return sum + (pxMatch ? parseInt(pxMatch[1], 10) : 0);
 }, 0);
 assert(fixedWidthSum <= 1200, `Fixed columns width sum is ${fixedWidthSum}px (leaving ample balanced space across all columns)`);
-assert(fixedWidthSum === 1165, `Fixed columns width sum is exactly 1165px`);
+assert(fixedWidthSum === 1149, `Fixed columns width sum is exactly 1149px`);
 
 // 4. Action Column Visibility
 const actionCol = PRODUCT_COLUMNS.find((c) => c.key === "actions");
@@ -109,7 +110,6 @@ assert(rowSource.includes("aspect-[3/4]"), "Product thumbnail maintains canonica
 
 // 6. Truncation and Tooltip Accessibility
 assert(rowSource.includes("truncate") && rowSource.includes("title={product.name}"), "Product name includes 'truncate' and tooltip 'title={product.name}'");
-assert(rowSource.includes("title={product.productId"), "Product ID includes full ID title tooltip");
 assert(rowSource.includes("title={product.sku"), "Product SKU includes full SKU title tooltip");
 assert(rowSource.includes("title={product.brand"), "Product Brand includes full Brand title tooltip");
 assert(rowSource.includes("title={product.categoryName"), "Product Category includes full Category title tooltip");
@@ -118,7 +118,6 @@ assert(rowSource.includes("title={product.audience"), "Product Audience includes
 // 7. Mock Product Render Test
 const mockProduct: B2BProductInput = {
   id: "prod_test_001",
-  productId: "PRD-2026-X1",
   name: "Ladies Plus Size Long Maxi Dress With Elegant Embroidery and Long Sleeves Evening Collection",
   slug: "ladies-plus-size-long-maxi-dress",
   sku: "SKU-LPD-001",
@@ -163,7 +162,7 @@ const tableMarkup = ReactDOMServer.renderToStaticMarkup(
 // Verify rendered table elements
 assert(tableMarkup.includes("<table"), "Renders <table> element");
 assert(tableMarkup.includes("table-fixed"), "Rendered <table> has 'table-fixed'");
-assert(tableMarkup.includes("PRD-2026-X1"), "Rendered table contains Product ID");
+assert(tableMarkup.includes("SKU-LPD-001"), "Rendered table contains Product SKU");
 assert(tableMarkup.includes("Zara Wholesale"), "Rendered table contains Brand");
 assert(tableMarkup.includes("Dresses &amp; Gowns") || tableMarkup.includes("Dresses & Gowns"), "Rendered table contains Category");
 assert(tableMarkup.includes("WOMEN"), "Rendered table contains Audience");

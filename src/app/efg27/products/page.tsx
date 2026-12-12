@@ -177,7 +177,7 @@ function mapProductToInventoryRecord(product: B2BProductInput): InventoryRecord 
       id: product.id,
       name: product.name,
       slug: product.slug,
-      sku: product.sku || product.productId || "—",
+      sku: product.sku || "—",
       wholesale_price: product.wholesalePrice,
       brand: product.brand,
       category: product.categoryName,
@@ -231,7 +231,7 @@ function AdminProductsContent() {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [pinningIds, setPinningIds] = useState<Set<string>>(new Set());
   const [selectedProductMetaById, setSelectedProductMetaById] = useState<
-    Map<string, { id: string; name: string; productId?: string | null; sku?: string | null }>
+    Map<string, { id: string; name: string; sku?: string | null }>
   >(() => new Map());
 
   const selectedProductsForModal = useMemo(() => {
@@ -242,7 +242,6 @@ function AdminProductsContent() {
         return {
           id: live.id,
           name: live.name,
-          productId: live.productId || (live as B2BProductInput & { product_id?: string | null }).product_id || null,
           sku: live.sku || null,
         };
       }
@@ -250,7 +249,6 @@ function AdminProductsContent() {
         selectedProductMetaById.get(id) || {
           id,
           name: `Product #${id}`,
-          productId: null,
           sku: null,
         }
       );
@@ -517,7 +515,7 @@ function AdminProductsContent() {
       const deduplicated: B2BProductInput[] = [];
       const seenIds = new Set<string>();
       for (const p of res.data) {
-        const key = String(p.id || p.productId);
+        const key = String(p.id);
         if (!seenIds.has(key)) {
           seenIds.add(key);
           deduplicated.push(p);
@@ -555,7 +553,6 @@ function AdminProductsContent() {
           next.set(p.id, {
             id: p.id,
             name: p.name,
-            productId: p.productId || (p as B2BProductInput & { product_id?: string | null }).product_id || null,
             sku: p.sku || null,
           });
         });
@@ -812,7 +809,7 @@ function AdminProductsContent() {
   const handleSaveSortPosition = useCallback(
     async (product: B2BProductInput, newPos: number) => {
       await moveProductToPosition(product.id, newPos);
-      addToast("success", `Product "${product.name || product.productId}" moved to position ${newPos} successfully.`);
+      addToast("success", `Product "${product.name || `#${product.id}`}" moved to position ${newPos} successfully.`);
       await Promise.all([loadProducts(), loadGlobalMetrics()]);
       if (typeof window !== "undefined") {
         homepageService.invalidateStorefrontCache();
@@ -872,7 +869,7 @@ function AdminProductsContent() {
       await toggleProductPin(product.id, nextPinned);
       addToast(
         "success",
-        `Product "${product.name || product.productId}" is now ${nextPinned ? "pinned" : "unpinned"}.`
+        `Product "${product.name || `#${product.id}`}" is now ${nextPinned ? "pinned" : "unpinned"}.`
       );
       if (typeof window !== "undefined") {
         homepageService.invalidateStorefrontCache();
@@ -1061,7 +1058,7 @@ function AdminProductsContent() {
 
     const localDraftIds: string[] = [];
     const backendIds: number[] = [];
-    const invalidIds: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }> = [];
+    const invalidIds: Array<{ id: string; sku?: string | null; name?: string | null; message: string }> = [];
 
     for (const rawId of ids) {
       if (rawId === "draft_local_new" || rawId.startsWith("draft_")) {
@@ -1080,7 +1077,7 @@ function AdminProductsContent() {
     }
 
     const succeededSet = new Set<string>();
-    const failedList: Array<{ id: string; product_id?: string | null; name?: string | null; message: string }> = [...invalidIds];
+    const failedList: Array<{ id: string; sku?: string | null; name?: string | null; message: string }> = [...invalidIds];
 
     for (const draftId of localDraftIds) {
       productDraftService.clearDraft(draftId === "draft_local_new" ? "new" : draftId);
@@ -1329,8 +1326,7 @@ function AdminProductsContent() {
   };
 
   const handleOpenRowAdjust = (product: B2BProductInput) => {
-    const pid = product.productId || product.id;
-    router.push(`${adminRoute("/inventory")}?productId=${encodeURIComponent(String(pid))}`);
+    router.push(`${adminRoute("/inventory")}?productId=${encodeURIComponent(String(product.id))}`);
   };
 
   const handleOpenRowHistory = (product: B2BProductInput) => {

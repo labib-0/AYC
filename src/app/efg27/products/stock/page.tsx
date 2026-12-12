@@ -145,7 +145,7 @@ function FullPageStockManagementContent() {
   const fetchProductHistory = useCallback(async (product: B2BProductInput) => {
     setLoadingHistory(true);
     try {
-      const prodId = product.id || product.productId;
+      const prodId = product.id;
       if (prodId) {
         const hist = await adminInventoryService.getProductStockHistory(prodId);
         setHistoryList(Array.isArray(hist) ? hist : []);
@@ -173,9 +173,8 @@ function FullPageStockManagementContent() {
     setIsConfirmOpen(false);
 
     if (updateUrl) {
-      const pid = product.productId || product.id;
       const url = new URL(window.location.href);
-      url.searchParams.set("productId", String(pid));
+      url.searchParams.set("productId", String(product.id));
       window.history.replaceState({}, "", url.toString());
     }
 
@@ -237,7 +236,6 @@ function FullPageStockManagementContent() {
       if (paramPid) {
         const matched = filtered.find(
           (p) =>
-            String(p.productId || "").toLowerCase() === paramPid.toLowerCase() ||
             String(p.id).toLowerCase() === paramPid.toLowerCase() ||
             String(p.sku || "").toLowerCase() === paramPid.toLowerCase()
         );
@@ -250,9 +248,7 @@ function FullPageStockManagementContent() {
       // If already selected, refresh selected product with latest stock data
       if (selectedProductRef.current) {
         const refreshed = filtered.find(
-          (p) =>
-            p.id === selectedProductRef.current?.id ||
-            p.productId === selectedProductRef.current?.productId
+          (p) => p.id === selectedProductRef.current?.id
         );
         if (refreshed) {
           setSelectedProduct(refreshed);
@@ -329,7 +325,7 @@ function FullPageStockManagementContent() {
     setAdjustmentError(null);
 
     try {
-      const prodId = selectedProduct.id || selectedProduct.productId;
+      const prodId = selectedProduct.id;
       const trueInventoryId = (selectedProduct as any).inventory_id || (selectedProduct as any).inventoryRecordId || undefined;
 
       if (adjustmentMode === "set") {
@@ -348,7 +344,7 @@ function FullPageStockManagementContent() {
 
         addToast(
           "success",
-          `Stock set to ${newQty.toLocaleString()} units for ${selectedProduct.name} (${selectedProduct.sku || selectedProduct.productId}).`
+          `Stock set to ${newQty.toLocaleString()} units for ${selectedProduct.name} (${selectedProduct.sku || `#${selectedProduct.id}`}).`
         );
       } else {
         const rawDelta = parseInt(deltaQuantity, 10);
@@ -370,7 +366,7 @@ function FullPageStockManagementContent() {
         const signPrefix = signedDelta > 0 ? `+${signedDelta}` : `${signedDelta}`;
         addToast(
           "success",
-          `Stock adjusted (${signPrefix} units) for ${selectedProduct.name} (${selectedProduct.sku || selectedProduct.productId}).`
+          `Stock adjusted (${signPrefix} units) for ${selectedProduct.name} (${selectedProduct.sku || `#${selectedProduct.id}`}).`
         );
       }
 
@@ -467,7 +463,7 @@ function FullPageStockManagementContent() {
             <div className="text-xs text-muted-foreground flex items-center gap-1.5">
               <span>Selected:</span>
               <span className="font-bold text-foreground">{selectedProduct.name}</span>
-              <span className="font-mono text-[11px] text-muted-foreground">({selectedProduct.sku || selectedProduct.productId})</span>
+              <span className="font-mono text-[11px] text-muted-foreground">({selectedProduct.sku || `#${selectedProduct.id}`})</span>
             </div>
           )}
         </div>
@@ -503,7 +499,6 @@ function FullPageStockManagementContent() {
               <thead>
                 <tr className="border-b border-border/60 bg-secondary/30 text-muted-foreground font-bold uppercase tracking-wider text-[11px]">
                   <th className="px-3 py-3 w-16 text-center">Image</th>
-                  <th className="px-3 py-3 w-28 text-center">ID</th>
                   <th className="px-4 py-3 min-w-[200px]">Product Name</th>
                   <th className="px-3 py-3 w-32">SKU</th>
                   <th className="px-3 py-3 w-28">Brand</th>
@@ -516,18 +511,17 @@ function FullPageStockManagementContent() {
               </thead>
               <tbody className="divide-y divide-border/50">
                 {paginatedProducts.map((p) => {
-                  const isSelected = selectedProduct?.id === p.id || (p.productId && selectedProduct?.productId === p.productId);
+                  const isSelected = selectedProduct?.id === p.id;
                   const physStock = Number(p.onHandStock ?? p.stock ?? 0);
                   const availStock = Number(p.availableStock ?? p.stock ?? 0);
                   const status = getStockStatus(availStock);
                   const imgUrl = Array.isArray(p.images) && p.images[0] ? p.images[0] : "/placeholder.jpg";
-                  const pid = p.productId || p.id;
                   const warehouseName = p.warehouseBreakdown?.[0]?.warehouse_name || "Uttara (WH-UTT-01)";
 
                   return (
                     <tr
-                      key={p.id || p.productId}
-                      id={`inventory-row-${p.productId || p.id}`}
+                      key={p.id}
+                      id={`inventory-row-${p.id}`}
                       onClick={() => handleSelectProduct(p)}
                       className={`transition-colors cursor-pointer group ${
                         isSelected
@@ -548,13 +542,6 @@ function FullPageStockManagementContent() {
                             }}
                           />
                         </div>
-                      </td>
-
-                      {/* Product ID */}
-                      <td className="px-3 py-2.5 text-center font-mono font-semibold text-muted-foreground">
-                        <span title={`Product ID: ${pid}`} className="truncate max-w-[100px] inline-block">
-                          {pid}
-                        </span>
                       </td>
 
                       {/* Product Name */}
@@ -620,7 +607,7 @@ function FullPageStockManagementContent() {
                       <td className="px-4 py-2.5 text-center" onClick={(e) => e.stopPropagation()}>
                         <button
                           type="button"
-                          id={`btn-adjust-${p.productId || p.id}`}
+                          id={`btn-adjust-${p.id}`}
                           onClick={() => {
                             handleSelectProduct(p);
                             const el = document.getElementById("adjustment-workspace");
@@ -721,7 +708,7 @@ function FullPageStockManagementContent() {
                       {selectedProduct.name}
                     </h4>
                     <div className="text-[11px] text-muted-foreground font-mono mt-0.5">
-                      SKU: {selectedProduct.sku || "—"} | PID: {selectedProduct.productId || selectedProduct.id}
+                      SKU: {selectedProduct.sku || "—"}
                     </div>
                   </div>
                 </div>

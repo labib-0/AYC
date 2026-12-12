@@ -72,10 +72,11 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     /**
      * TEST 1 & 2: Minimal Draft Creation with ONLY Product ID
      */
-    public function test_01_save_draft_with_only_product_id_succeeds_without_fake_data(): void
+    public function test_01_save_draft_with_minimal_name_succeeds_without_fake_data(): void
     {
         $payload = [
-            'product_id' => 'AY-1001',
+            'name' => 'Minimal Draft Tee',
+            'sku' => 'SKU-MIN-1001',
             'status' => 'draft',
         ];
 
@@ -84,14 +85,14 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.productId', 'AY-1001')
-            ->assertJsonPath('data.status', 'draft');
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonMissingPath('data.productId')
+            ->assertJsonMissingPath('data.product_id');
 
         $productId = $response->json('data.id');
         $product = Product::find($productId);
         $this->assertNotNull($product);
 
-        $this->assertEquals('AY-1001', $product->product_id);
         $this->assertEquals('draft', $product->status);
         $this->assertNull($product->wholesale_price);
         $this->assertNull($product->moq);
@@ -106,13 +107,13 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     }
 
     /**
-     * TEST 3: Save Draft with Partial Data (Product ID + Name only)
+     * TEST 3: Save Draft with Partial Data (Name only)
      */
     public function test_02_save_draft_with_partial_data_succeeds(): void
     {
         $payload = [
-            'product_id' => 'AY-1002',
             'name' => 'Minimal Summer Tee',
+            'sku' => 'AY-1002',
             'status' => 'draft',
         ];
 
@@ -120,7 +121,7 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
             ->postJson('/api/v1/products', $payload);
 
         $response->assertStatus(201);
-        $product = Product::where('product_id', 'AY-1002')->first();
+        $product = Product::where('sku', 'AY-1002')->first();
         $this->assertNotNull($product);
         $this->assertEquals('Minimal Summer Tee', $product->name);
         $this->assertEquals('draft', $product->status);
@@ -128,9 +129,9 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     }
 
     /**
-     * TEST 4: Missing Product ID fails Save Draft
+     * TEST 4: Blank draft without manual product_id succeeds gracefully now that Product ID is retired
      */
-    public function test_03_missing_product_id_fails_draft_validation(): void
+    public function test_03_draft_succeeds_without_manual_product_id(): void
     {
         $payload = [
             'name' => 'No Product ID Tee',
@@ -140,58 +141,47 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', $payload);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
+        $response->assertStatus(201)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonMissingPath('data.product_id');
     }
 
     /**
-     * TEST 5: Duplicate Product ID is allowed when saving drafts
+     * TEST 5: Multiple drafts can be created independently while preserving unique SKU/slug
      */
-    public function test_04_duplicate_product_id_is_allowed_for_drafts(): void
+    public function test_04_multiple_drafts_succeed_without_manual_product_id(): void
     {
-        // First draft
         $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-UNIQUE-01',
+            'name' => 'Draft Alpha',
+            'sku' => 'AY-UNIQUE-01',
             'status' => 'draft',
         ])->assertStatus(201);
 
-        // Second draft with same ID
         $res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-UNIQUE-01',
+            'name' => 'Draft Beta',
+            'sku' => 'AY-UNIQUE-02',
             'status' => 'draft',
         ]);
 
         $res->assertStatus(201)->assertJsonPath('data.status', 'draft');
-        $this->assertSame(2, Product::where('product_id', 'AY-UNIQUE-01')->count());
     }
 
     /**
-     * TEST 6: Product ID enforces format without internal spaces while supporting slashes and outer trimming
+     * TEST 6: Product creation ignores any retired manual product_id field
      */
-    public function test_05_product_id_spaces_normalized_and_slashes_supported(): void
+    public function test_05_manual_product_id_input_is_ignored_on_create(): void
     {
-        // Internal whitespace must be rejected cleanly
-        $invalidRes = $this->actingAs($this->admin, 'sanctum')
-            ->postJson('/api/v1/products', [
-                'product_id' => 'AY / 2026 - A ',
-                'status' => 'draft',
-            ]);
-        $invalidRes->assertStatus(422)
-            ->assertJsonValidationErrors(['product_id']);
-
-        // Valid format with slashes/hyphens and outer spaces trims cleanly
         $response = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', [
-                'product_id' => '  AY/2026-A  ',
+                'name' => 'Draft Ignoring Manual ID',
+                'sku' => 'AY-IGN-01',
+                'product_id' => 'LEGACY-IGNORED',
                 'status' => 'draft',
             ]);
 
-        $response->assertStatus(201);
-        $this->assertEquals('AY/2026-A', $response->json('data.productId'));
-
-        $this->assertDatabaseHas('products', [
-            'product_id' => 'AY/2026-A',
-        ]);
+        $response->assertStatus(201)
+            ->assertJsonMissingPath('data.productId')
+            ->assertJsonMissingPath('data.product_id');
     }
 
     /**
@@ -201,7 +191,7 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     {
         // 1. Initial draft without stock
         $createRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-WH-FLOW',
+            'name' => 'Draft Stock Lifecycle Tee',
             'status' => 'draft',
         ]);
         $createRes->assertStatus(201);
@@ -244,23 +234,20 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
     {
         // Create 2 draft products
         $d1 = Product::create([
-            'product_id' => 'CAT-DFT-1',
             'name' => 'Draft Product 1',
             'slug' => 'draft-product-1',
             'sku' => 'SKU-DFT-1',
             'status' => 'draft',
         ]);
         $d2 = Product::create([
-            'product_id' => 'CAT-DFT-2',
             'name' => 'Draft Product 2 Searchable',
             'slug' => 'draft-product-2',
             'sku' => 'SKU-DFT-2',
             'status' => 'draft',
         ]);
 
-        // Create 2 published products
+        // Create 1 published product
         $p1 = Product::create([
-            'product_id' => 'CAT-PUB-1',
             'name' => 'Published Product 1',
             'slug' => 'published-product-1',
             'sku' => 'SKU-PUB-1',
@@ -277,10 +264,10 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
         $draftRes->assertStatus(200);
         $draftItems = $draftRes->json('data');
 
-        $draftIds = collect($draftItems)->pluck('productId')->toArray();
-        $this->assertContains('CAT-DFT-1', $draftIds);
-        $this->assertContains('CAT-DFT-2', $draftIds);
-        $this->assertNotContains('CAT-PUB-1', $draftIds);
+        $draftSkus = collect($draftItems)->pluck('sku')->toArray();
+        $this->assertContains('SKU-DFT-1', $draftSkus);
+        $this->assertContains('SKU-DFT-2', $draftSkus);
+        $this->assertNotContains('SKU-PUB-1', $draftSkus);
 
         // 2. Search within draft products
         $searchRes = $this->actingAs($this->admin, 'sanctum')
@@ -289,16 +276,16 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
         $searchRes->assertStatus(200);
         $searchItems = $searchRes->json('data');
         $this->assertCount(1, $searchItems);
-        $this->assertEquals('CAT-DFT-2', $searchItems[0]['productId']);
+        $this->assertEquals('SKU-DFT-2', $searchItems[0]['sku']);
 
         // 3. Clear filter (status=all)
         $allRes = $this->actingAs($this->admin, 'sanctum')
             ->getJson('/api/v1/products?isAdmin=1&status=all');
 
         $allRes->assertStatus(200);
-        $allIds = collect($allRes->json('data'))->pluck('productId')->toArray();
-        $this->assertContains('CAT-DFT-1', $allIds);
-        $this->assertContains('CAT-PUB-1', $allIds);
+        $allSkus = collect($allRes->json('data'))->pluck('sku')->toArray();
+        $this->assertContains('SKU-DFT-1', $allSkus);
+        $this->assertContains('SKU-PUB-1', $allSkus);
     }
 
     /**
@@ -306,9 +293,9 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
      */
     public function test_08_publish_from_draft_strictly_enforces_readiness(): void
     {
-        // Minimal draft created via API with only Product ID
+        // Minimal draft created via API with only SKU
         $createRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-PUB-ENFORCE',
+            'sku' => 'AY-PUB-ENFORCE',
             'status' => 'draft',
         ]);
         $createRes->assertStatus(201);
@@ -356,7 +343,7 @@ class MasterProductDraftWarehouseCatalogTest extends TestCase
         // Product is now published: excluded from status=draft query
         $draftRes = $this->actingAs($this->admin, 'sanctum')
             ->getJson('/api/v1/products?isAdmin=1&status=draft');
-        $draftIds = collect($draftRes->json('data'))->pluck('productId')->toArray();
-        $this->assertNotContains('AY-PUB-ENFORCE', $draftIds);
+        $draftSkus = collect($draftRes->json('data'))->pluck('sku')->toArray();
+        $this->assertNotContains('AY-PUB-ENFORCE', $draftSkus);
     }
 }

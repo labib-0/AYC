@@ -54,7 +54,6 @@ class ProductOfferSheetLifecycleTest extends TestCase
         Queue::fake([GenerateProductOfferSheetJob::class]);
 
         $payload = [
-            'product_id' => 'AYC-SHI-1001',
             'name' => "Men's Oxford Button-Down Shirt",
             'sku' => 'SHI-OXF-MEN-1001',
             'wholesale_price' => 7.50,

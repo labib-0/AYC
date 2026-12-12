@@ -81,14 +81,6 @@ export const PRODUCT_COLUMNS: ColumnDef[] = [
     thClass: "px-1.5 py-2.5 w-[60px] text-center align-middle",
   },
   {
-    key: "productId",
-    label: "ID",
-    title: "Product Identifier",
-    width: "86px",
-    colWidthClass: "w-[86px]",
-    thClass: "px-2 py-2.5 w-[86px] text-center align-middle",
-  },
-  {
     key: "product",
     label: "Product",
     width: "250px",
@@ -213,7 +205,7 @@ export default function ProductTable({
     return (
       <div className="border border-border/60 rounded-xl overflow-hidden bg-card shadow-xs">
         <div className="overflow-x-auto subtle-scrollbar">
-          <table className="w-full min-w-[1485px] table-fixed text-left">
+          <table className="w-full min-w-[1399px] table-fixed text-left">
             <colgroup>
               {PRODUCT_COLUMNS.map((col) => (
                 <col
@@ -253,9 +245,6 @@ export default function ProductTable({
                   </td>
                   <td className="px-1.5 py-3 w-[60px] text-center align-middle" style={{ width: "60px" }}>
                     <div className="w-12 h-16 rounded bg-secondary/70 animate-pulse mx-auto" />
-                  </td>
-                  <td className="px-2 py-3 w-[86px] text-center align-middle" style={{ width: "86px" }}>
-                    <div className="h-4 w-14 rounded bg-secondary animate-pulse mx-auto" />
                   </td>
                   <td className="px-3 py-3 w-[250px] align-middle" style={{ width: "250px" }}>
                     <div className="h-3.5 w-4/5 rounded bg-secondary animate-pulse mb-2" />
@@ -345,7 +334,7 @@ export default function ProductTable({
   return (
     <div className="border border-border/60 rounded-xl overflow-hidden bg-card shadow-xs">
       <div className="overflow-x-auto subtle-scrollbar">
-        <table className="w-full min-w-[1485px] table-fixed text-left">
+        <table className="w-full min-w-[1399px] table-fixed text-left">
           <colgroup>
             {PRODUCT_COLUMNS.map((col) => (
               <col

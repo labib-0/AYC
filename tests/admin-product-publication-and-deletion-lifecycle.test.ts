@@ -9,7 +9,6 @@ import {
   getScheduledDeletionDate,
   isProductDeletionExpired,
   isProductTrashExpired,
-  validateManualProductId,
   validateProductDeletionDate,
 } from "../src/lib/product-lifecycle";
 import { useProductDeletionExpiry, watchProductDeletionExpiry } from "../src/lib/use-product-deletion-expiry";
@@ -27,7 +26,6 @@ const scheduledProduct = {
   name: "Scheduled product",
   slug: "scheduled-product",
   sku: "SCHEDULED-41",
-  product_id: "AYC-1140/24A",
   status: "published",
   scheduled_deletion_date: "2026-12-06",
   scheduled_deletion_at: "2026-12-06T18:00:00.000Z",
@@ -51,69 +49,28 @@ function useRealApiMode(context: TestContext) {
   });
 }
 
-test("manual IDs retain format validation without claiming draft uniqueness", () => {
-  assert.equal(validateManualProductId(" AYC-1140/24A "), null);
-  assert.equal(validateManualProductId("AYC-1140/24A"), null);
-  assert.equal(validateManualProductId("A".repeat(255)), null);
-  assert.match(validateManualProductId("A".repeat(256)) ?? "", /255/);
-  assert.match(validateManualProductId("AYC 1140") ?? "", /letters, numbers/);
-  assert.match(validateManualProductId("") ?? "", /required/);
-  assert.equal(validateManualProductId("", false), null);
-});
-
-test("saving a draft never checks its manual ID against published or draft products", async (context) => {
+test("identifier check forwards slug/sku availability requests to productService", async (context) => {
   const requests: Parameters<typeof productService.checkIdentifierUniqueness>[0][] = [];
   context.mock.method(productService, "checkIdentifierUniqueness", async (params: typeof requests[number]) => {
     requests.push(params);
     return { slug: { requested: "draft", is_available: true, suggested: "draft", adjusted: false } };
   });
-  assert.deepEqual(await checkProductIdentifiersForSave("draft", { productId: "AYC-1140/24A" }), {});
+  assert.deepEqual(await checkProductIdentifiersForSave("draft", {}), {});
   assert.equal(requests.length, 0);
-  await checkProductIdentifiersForSave("draft", { productId: "AYC-1140/24A", slug: "draft", excludeId: "41" });
+  await checkProductIdentifiersForSave("draft", { slug: "draft", excludeId: "41" });
   assert.deepEqual(requests, [{ slug: "draft", excludeId: "41" }]);
+  assert.ok(!("productId" in normalizeToB2BProduct(scheduledProduct)));
+  assert.ok(!("product_id" in normalizeToB2BProduct(scheduledProduct)));
 });
 
-test("publish and published saves check the manual ID and preserve collision details", async (context) => {
-  const requests: Parameters<typeof productService.checkIdentifierUniqueness>[0][] = [];
-  const conflict = {
-    requested: "AYC-1140/24A", normalized: "AYC-1140/24A", is_available: false,
-    conflict_scope: "published" as const,
-    message: "This Product ID is already assigned to another published product.",
-  };
-  context.mock.method(productService, "checkIdentifierUniqueness", async (params: typeof requests[number]) => {
-    requests.push(params);
-    return { product_id: conflict };
-  });
-  const result = await checkProductIdentifiersForSave("published", { productId: " AYC-1140/24A ", excludeId: "41" });
-  assert.deepEqual(requests, [{ productId: "AYC-1140/24A", excludeId: "41" }]);
-  assert.deepEqual(result.product_id, conflict);
-  // After a failed publish, the same manual ID can still be saved as a draft.
-  assert.deepEqual(await checkProductIdentifiersForSave("draft", { productId: "AYC-1140/24A" }), {});
-  assert.equal(requests.length, 1);
-});
-
-test("an authoritative publication collision still rejects the write after a preflight race", async (context) => {
+test("an authoritative publication validation failure rejects the write", async (context) => {
   useRealApiMode(context);
-  const conflict = new ApiError(422, "Published Product ID conflict.", { product_id: ["Already published."] });
+  const conflict = new ApiError(422, "Validation failed.", { sku: ["Already taken."] });
   context.mock.method(apiClient, "put", async () => { throw conflict; });
   await assert.rejects(
-    productService.updateProduct("41", { productId: "AYC-1140/24A", status: "published" }),
+    productService.updateProduct("41", { status: "published" }),
     (error) => error === conflict,
   );
-});
-
-test("local draft editing mirrors published-only ID reservation, including status-only publish", (context) => {
-  const published = normalizeToB2BProduct({ ...scheduledProduct, scheduled_deletion_at: null });
-  const draft = normalizeToB2BProduct({ ...scheduledProduct, id: "42", status: "draft", scheduled_deletion_at: null });
-  const products = [published, draft];
-  context.mock.method(mockStore, "getProducts", () => products);
-  context.after(() => mockStore.invalidateCache(STORAGE_KEYS.PRODUCTS));
-  assert.equal(mockStore.saveProduct({ id: "42", status: "draft", productId: published.productId }).status, "draft");
-  assert.throws(() => mockStore.saveProduct({ id: "42", status: "published" }), /another published product/);
-  assert.equal(mockStore.checkUniqueness({ productId: published.productId, excludeId: "42" }).product_id?.conflict_scope, "published");
-  products[0] = { ...published, status: "draft" };
-  assert.equal(mockStore.checkUniqueness({ productId: published.productId, excludeId: "42" }).product_id?.is_available, true);
-  assert.equal(mockStore.saveProduct({ id: "42", status: "published" }).status, "published");
 });
 
 test("Dhaka calendar day rolls over at 18:00 UTC regardless of the device timezone", () => {

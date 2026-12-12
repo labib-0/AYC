@@ -84,7 +84,6 @@ class MinimalProductVariantTest extends TestCase
     {
         $uid = strtolower(substr(uniqid(), -6));
         return array_merge([
-            'product_id' => 'AYC-' . strtoupper($uid),
             'name' => 'Minimal Test Product ' . $uid,
             'slug' => 'min-product-' . $uid,
             'sku' => 'SKU-' . strtoupper($uid),

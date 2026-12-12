@@ -144,7 +144,6 @@ class SupplierManagementAndProductIntegrationTest extends TestCase
         // Create product with supplier
         $createRes = $this->actingAs($this->admin, 'sanctum')
             ->postJson('/api/v1/products', [
-                'product_id' => 'AY-TEST-SUP-1',
                 'name' => 'Supplier Test Hoodie',
                 'slug' => 'supplier-test-hoodie',
                 'sku' => 'AY-STH-01',
@@ -214,7 +213,6 @@ class SupplierManagementAndProductIntegrationTest extends TestCase
     public function test_repeated_primary_image_replacement_uniqueness(): void
     {
         $product = Product::create([
-            'product_id' => 'AY-IMG-TEST',
             'name' => 'Image Replacement Polo',
             'slug' => 'image-replacement-polo',
             'sku' => 'AY-IRP-01',

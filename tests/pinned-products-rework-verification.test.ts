@@ -45,7 +45,6 @@ function withAuth(element: React.ReactElement) {
 
 const mockBaseProduct: B2BProductInput = {
   id: "prod-1",
-  productId: "P-1001",
   name: "Premium Cotton Shirt",
   slug: "premium-cotton-shirt",
   sku: "SHIRT-1001",

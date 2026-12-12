@@ -10,45 +10,24 @@ function readSrc(relPath: string): string {
   return fs.readFileSync(path.join(srcDir, relPath), "utf-8");
 }
 
-console.log("=== AYC Product ID, Bulk Delete & Packaging Validation Unit Suite ===\n");
+console.log("=== AYC Bulk Delete & Packaging Validation Unit Suite ===\n");
 
-// 1. toBackendPayload preserves trimmed Product ID with slash and keeps explicit empty strings on non-draft edits
+// 1. ProductService.toBackendPayload strips manual product_id and exposes bulkDeleteProducts
 console.log("▶ 1. ProductService.toBackendPayload & bulkDeleteProducts contract");
 {
-  const trimmedPayload = ProductService.toBackendPayload({
+  const publishedPayload = ProductService.toBackendPayload({
     id: "119",
-    productId: "  AYC-1140/24A  ",
+    name: "Heavyweight Hoodie",
+    sku: "HOD-119",
     status: "published",
   });
-  assert.strictEqual(trimmedPayload.product_id, "AYC-1140/24A");
-  assert.strictEqual(trimmedPayload.productId, "AYC-1140/24A");
-
-  // Internal space is NOT silently collapsed into hyphen-joined string
-  const spacedPayload = ProductService.toBackendPayload({
-    id: "119",
-    productId: "AY - 1140",
-    status: "published",
-  });
-  assert.strictEqual(spacedPayload.product_id, "AY - 1140");
-
-  // Explicit empty Product ID on edit is preserved so backend 422 rejects blank clear instead of ignoring
-  const blankEditPayload = ProductService.toBackendPayload({
-    id: "119",
-    productId: "",
-    status: "published",
-  });
-  assert.strictEqual(blankEditPayload.product_id, "");
-
-  // Partial update omitting productId does not inject product_id
-  const togglePayload = ProductService.toBackendPayload({
-    status: "published",
-  });
-  assert.strictEqual("product_id" in togglePayload, false);
+  assert.strictEqual("product_id" in publishedPayload, false);
+  assert.strictEqual("productId" in publishedPayload, false);
 
   const productServiceSrc = readSrc("services/product.service.ts");
   assert(
-    productServiceSrc.includes('queryParams.product_id = params.productId.trim()'),
-    "checkIdentifierUniqueness sends trimmed product_id to backend"
+    !productServiceSrc.includes("queryParams.product_id"),
+    "checkIdentifierUniqueness does not send removed manual product_id"
   );
   assert(
     productServiceSrc.includes('"/products/bulk-delete"'),
@@ -56,21 +35,12 @@ console.log("▶ 1. ProductService.toBackendPayload & bulkDeleteProducts contrac
   );
 }
 
-// 2. ProductBasicInfoSection manual Product ID contract
-console.log("▶ 2. ProductBasicInfoSection manual Product ID controls");
+// 2. ProductBasicInfoSection omits removed manual Product ID control
+console.log("▶ 2. ProductBasicInfoSection omits manual Product ID controls");
 {
   const basicInfoSrc = readSrc("components/admin/products/form/ProductBasicInfoSection.tsx");
-  assert(basicInfoSrc.includes('id="product-id-input"'), "Dedicated input ID assigned");
-  assert(basicInfoSrc.includes('maxLength={255}'), "Supports max 255 char Product IDs");
-  assert(basicInfoSrc.includes('placeholder="e.g. AYC-1140/24A"'), "Manual format placeholder present");
-  assert(
-    basicInfoSrc.includes("Drafts may share an ID") && basicInfoSrc.includes("another published product"),
-    "Manual Product ID helper explains draft reuse and published-only uniqueness"
-  );
-  assert(
-    !basicInfoSrc.includes("generateProductId"),
-    "No Product ID auto-generation logic inside BasicInfo"
-  );
+  assert(!basicInfoSrc.includes('id="product-id-input"'), "Manual Product ID input removed");
+  assert(!basicInfoSrc.includes("generateProductId"), "No Product ID auto-generation logic inside BasicInfo");
 }
 
 // 3. ProductShippingSection exposes Net Weight & multi-profile independent validation
@@ -103,7 +73,7 @@ console.log("▶ 4. ProductForm multi-profile hydration, publication validation 
   );
   assert(
     formSrc.includes("isDuplicate?: boolean"),
-    "ProductForm supports explicit isDuplicate guard clearing Product ID"
+    "ProductForm supports isDuplicate prop"
   );
   assert(
     formSrc.includes("Review package profile #{failingPackagingProfileNumber}"),
@@ -111,11 +81,11 @@ console.log("▶ 4. ProductForm multi-profile hydration, publication validation 
   );
   assert(
     formSrc.includes("scrollToElementAndFocus"),
-    "Invalid Product ID / package profile auto-scrolls and focuses input"
+    "Invalid package profile / lifecycle field auto-scrolls and focuses input"
   );
   assert(
-    !formSrc.includes("productId.replace(/\\s+/g, \"\")"),
-    "ProductForm no longer strips internal spaces silently"
+    !formSrc.includes("product-id-input"),
+    "ProductForm has removed manual Product ID input"
   );
 }
 
@@ -143,8 +113,8 @@ console.log("▶ 5. Bulk Delete Selected UI & Trash restoration visibility");
 
   const trashModalSrc = readSrc("components/admin/products/TrashedProductsModal.tsx");
   assert(
-    trashModalSrc.includes("p.original_product_id"),
-    "TrashedProductsModal shows preserved original Product IDs for restore"
+    trashModalSrc.includes("p.original_sku") && trashModalSrc.includes("p.original_slug"),
+    "TrashedProductsModal shows preserved original SKU and slug for restore"
   );
 }
 

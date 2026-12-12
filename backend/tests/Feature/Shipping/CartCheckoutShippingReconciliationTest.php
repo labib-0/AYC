@@ -38,7 +38,6 @@ class CartCheckoutShippingReconciliationTest extends TestCase
         $this->category = Category::create(['name' => 'Knits', 'slug' => 'knits', 'is_active' => true]);
 
         $this->productA = Product::create([
-            'product_id' => 'AYC-CK-A',
             'name' => 'Crewneck Tee Alpha',
             'slug' => 'crewneck-tee-alpha',
             'sku' => 'AYN-CK-A',
@@ -73,7 +72,6 @@ class CartCheckoutShippingReconciliationTest extends TestCase
         ]);
 
         $this->productB = Product::create([
-            'product_id' => 'AYC-CK-B',
             'name' => 'Fleece Hoodie Beta',
             'slug' => 'fleece-hoodie-beta',
             'sku' => 'AYN-CK-B',

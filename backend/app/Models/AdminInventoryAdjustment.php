@@ -45,7 +45,6 @@ class AdminInventoryAdjustment extends Model
         $this->product_snapshot = [
                 'inventory_id' => $this->inventory_id,
                 'product_id' => $product?->id,
-                'manual_product_id' => $product?->product_id,
                 'sku' => $product?->sku ? preg_replace('/-del-\d+-\d+$/', '', $product->sku) : null,
                 'name' => $product?->name,
                 'product_variant_id' => $variant?->id,

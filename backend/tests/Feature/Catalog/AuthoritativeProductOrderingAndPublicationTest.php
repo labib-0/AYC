@@ -52,7 +52,6 @@ class AuthoritativeProductOrderingAndPublicationTest extends TestCase
         $n = ++$seq;
 
         $product = Product::create(array_merge([
-            'product_id'                => 'AYC-CAT-' . $n,
             'name'                      => $name,
             'slug'                      => 'prod-' . $n . '-' . str_replace(' ', '-', strtolower($name)),
             'sku'                       => 'SKU-' . str_pad((string) $n, 5, '0', STR_PAD_LEFT),
@@ -189,7 +188,6 @@ class AuthoritativeProductOrderingAndPublicationTest extends TestCase
 
         // Create new published product via API
         $payload = [
-            'product_id' => 'AYC-ORD-NEW-01',
             'name' => 'Brand New Product',
             'slug' => 'brand-new-product',
             'sku' => 'SKU-NEW-01',

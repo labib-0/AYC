@@ -71,7 +71,6 @@ class SinglePoolInventoryTest extends TestCase
     public function test_single_pool_direct_product_inventory_creation_and_adjustment(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-SP-001',
             'name' => 'Single Pool Direct Product',
             'slug' => 'single-pool-direct-product',
             'sku' => 'SP-DIR-001',
@@ -121,7 +120,6 @@ class SinglePoolInventoryTest extends TestCase
     public function test_single_pool_variant_inventory_creation_and_adjustment(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-SP-002',
             'name' => 'Single Pool Variant Product',
             'slug' => 'single-pool-variant-product',
             'sku' => 'SP-VAR-002',
@@ -169,7 +167,6 @@ class SinglePoolInventoryTest extends TestCase
     public function test_single_pool_unique_constraints_reject_duplicates(): void
     {
         $product = Product::create([
-            'product_id' => 'AY-SP-003',
             'name' => 'Unique Invariant Product',
             'slug' => 'unique-invariant-product',
             'sku' => 'SP-UNIQ-003',
@@ -205,7 +202,6 @@ class SinglePoolInventoryTest extends TestCase
     public function test_order_payment_approval_decrements_single_pool_inventory(): void
     {
         $product = Product::create([
-            'product_id' => 'AY-SP-004',
             'name' => 'Order Lifecycle Product',
             'slug' => 'order-lifecycle-product',
             'sku' => 'SP-ORD-004',
@@ -275,7 +271,6 @@ class SinglePoolInventoryTest extends TestCase
     public function test_physical_return_restores_single_pool_inventory(): void
     {
         $product = Product::create([
-            'product_id' => 'AY-SP-005',
             'name' => 'Return Lifecycle Product',
             'slug' => 'return-lifecycle-product',
             'sku' => 'SP-RET-005',

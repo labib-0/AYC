@@ -64,7 +64,6 @@ class ProductPackagingValidationTest extends TestCase
     private function baseProductPayload(array $overrides = []): array
     {
         return array_merge([
-            'product_id' => 'AYC-PKG-' . random_int(100, 999),
             'name' => 'Heavyweight Fleece Hoodie',
             'slug' => 'heavyweight-fleece-hoodie-' . uniqid(),
             'sku' => 'AYN-PKG-' . strtoupper(uniqid()),
@@ -199,7 +198,6 @@ class ProductPackagingValidationTest extends TestCase
         Sanctum::actingAs($this->superAdmin);
 
         $product = Product::create([
-            'product_id' => 'AYC-DEL-101',
             'name' => 'Legacy Incomplete Deleted Product',
             'slug' => 'legacy-incomplete-deleted-product',
             'sku' => 'AYN-DEL-101',
@@ -233,7 +231,6 @@ class ProductPackagingValidationTest extends TestCase
 
         // 2. Existing product with custom dimensions
         $existing = Product::create([
-            'product_id' => 'AYC-CUS-501',
             'name' => 'Custom Box Jacket',
             'slug' => 'custom-box-jacket',
             'sku' => 'AYN-CUS-501',
@@ -337,7 +334,6 @@ class ProductPackagingValidationTest extends TestCase
         // p2: 5 pcs * 0.4 kg = 2.0 kg @ $10/pc = $50 goods
         // Total shipment weight = 8.0 kg * $12/kg = $96.00 shipping calculated ONCE on total order
         $p1 = Product::create([
-            'product_id' => 'AYC-MP-1',
             'name' => 'Multi Product One',
             'slug' => 'multi-product-one',
             'sku' => 'AYN-MP-1',
@@ -375,7 +371,6 @@ class ProductPackagingValidationTest extends TestCase
         ]);
 
         $p2 = Product::create([
-            'product_id' => 'AYC-MP-2',
             'name' => 'Multi Product Two',
             'slug' => 'multi-product-two',
             'sku' => 'AYN-MP-2',
@@ -465,7 +460,6 @@ class ProductPackagingValidationTest extends TestCase
     {
         // Incomplete published product (weightless, no carton profile)
         $incomplete = Product::create([
-            'product_id' => 'AYC-MIG-BAD',
             'name' => 'Legacy Weightless Tee',
             'slug' => 'legacy-weightless-tee',
             'sku' => 'AYN-MIG-BAD',
@@ -479,7 +473,6 @@ class ProductPackagingValidationTest extends TestCase
 
         // Valid published product with complete packaging
         $complete = Product::create([
-            'product_id' => 'AYC-MIG-OK',
             'name' => 'Complete Export Hoodie',
             'slug' => 'complete-export-hoodie',
             'sku' => 'AYN-MIG-OK',

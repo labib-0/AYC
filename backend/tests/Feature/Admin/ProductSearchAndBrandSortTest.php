@@ -160,9 +160,9 @@ class ProductSearchAndBrandSortTest extends TestCase
     }
 
     /**
-     * Test 5: Searching by Product ID and internal supplier name works for Admins.
+     * Test 5: Searching by numeric primary key and internal supplier name works for Admins.
      */
-    public function test_admin_product_search_by_product_id_and_supplier(): void
+    public function test_admin_product_search_by_numeric_id_and_supplier(): void
     {
         $supplier = Supplier::create([
             'name' => 'Dhaka Textile Mills Ltd',
@@ -172,17 +172,10 @@ class ProductSearchAndBrandSortTest extends TestCase
 
         $p1 = Product::factory()->create([
             'name' => 'Flannel Plaid Shirt',
-            'product_id' => 'PRD-FLN-777',
             'supplier_id' => $supplier->id,
             'supplier_name' => 'Dhaka Textile Mills Ltd',
             'status' => 'published',
         ]);
-
-        // Search by product_id
-        $resProdId = $this->actingAs($this->admin, 'sanctum')
-            ->getJson('/api/v1/products?search=PRD-FLN-777&isAdmin=true&all=true');
-        $resProdId->assertStatus(200);
-        $this->assertContains($p1->id, array_column($resProdId->json('data'), 'id'));
 
         // Search by numeric primary key
         $resNumericId = $this->actingAs($this->admin, 'sanctum')

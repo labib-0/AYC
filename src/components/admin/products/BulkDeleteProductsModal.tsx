@@ -6,7 +6,6 @@ import { AlertTriangle, Trash2, X } from "lucide-react";
 export interface BulkDeleteProductPreviewItem {
   id: string;
   name: string;
-  productId?: string | null;
   sku?: string | null;
 }
 
@@ -108,11 +107,7 @@ export default function BulkDeleteProductsModal({
                   {item.name}
                 </span>
                 <span className="font-mono text-[11px] font-semibold text-muted-foreground shrink-0">
-                  {item.productId
-                    ? `ID: ${item.productId}`
-                    : item.sku
-                    ? `SKU: ${item.sku}`
-                    : `#${item.id}`}
+                  {item.sku ? `SKU: ${item.sku}` : `#${item.id}`}
                 </span>
               </div>
             ))}

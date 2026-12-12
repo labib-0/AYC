@@ -27,7 +27,6 @@ async function runTests() {
     console.log("[TEST 1]: Creating Initial Base Product (Girls' Baby Dress)");
     const baseProduct = await productService.createProduct({
       name: "Girls' Baby Dress",
-      productId: "AY-DRE-001",
       slug: "girls-baby-dress",
       sku: "CA-DRE-GIR-3918",
       wholesalePrice: 24.5,
@@ -54,7 +53,6 @@ async function runTests() {
     console.log("\n[TEST 3]: Creating Second Product with Duplicate Name & Identifiers");
     const secondProduct = await productService.createProduct({
       name: "Girls' Baby Dress",
-      productId: "AY-DRE-002",
       slug: "girls-baby-dress",
       sku: "CA-DRE-GIR-3918",
       wholesalePrice: 26.0,
@@ -69,7 +67,6 @@ async function runTests() {
     console.log("\n[TEST 4]: Creating Third Product (Next Suffix -02)");
     const thirdProduct = await productService.createProduct({
       name: "Girls' Baby Dress",
-      productId: "AY-DRE-003",
       slug: "girls-baby-dress",
       sku: "CA-DRE-GIR-3918",
       wholesalePrice: 28.0,
@@ -82,7 +79,6 @@ async function runTests() {
     console.log("\n[TEST 5]: Independent Identifier Resolution (Unique Slug, Duplicate SKU)");
     const fourthProduct = await productService.createProduct({
       name: "Summer Floral Girls' Dress",
-      productId: "AY-DRE-004",
       slug: "summer-floral-girls-dress", // Unique
       sku: "CA-DRE-GIR-3918", // Colliding SKU
     });
@@ -93,7 +89,6 @@ async function runTests() {
     console.log("\n[TEST 6]: Independent Identifier Resolution (Duplicate Slug, Unique SKU)");
     const fifthProduct = await productService.createProduct({
       name: "Girls' Baby Dress",
-      productId: "AY-DRE-005",
       slug: "girls-baby-dress", // Colliding slug
       sku: "AY-CUSTOM-UNIQUE-999", // Unique SKU
     });
@@ -109,7 +104,6 @@ async function runTests() {
     // Create a product with -09
     await productService.createProduct({
       name: "Girls' Baby Dress Special Edition",
-      productId: "AY-DRE-009",
       sku: "CA-DRE-GIR-3918-09",
       slug: "girls-baby-dress-09",
     });
@@ -145,7 +139,6 @@ async function runTests() {
     console.log("\n[TEST 9]: Identifiers with Model Numbers (BASE-SKU-999, jordan-4)");
     await productService.createProduct({
       name: "Air Jordan 4",
-      productId: "AY-MOD-001",
       slug: "jordan-4",
       sku: "BASE-SKU-999",
       wholesalePrice: 120.0,
@@ -161,7 +154,6 @@ async function runTests() {
 
     const modelProduct2 = await productService.createProduct({
       name: "Air Jordan 4",
-      productId: "AY-MOD-002",
       slug: "jordan-4",
       sku: "BASE-SKU-999",
       wholesalePrice: 120.0,

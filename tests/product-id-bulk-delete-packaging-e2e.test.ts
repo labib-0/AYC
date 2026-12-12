@@ -2,7 +2,7 @@
  * REAL HEADLESS CHROME E2E ACCEPTANCE SUITE:
  * 1. Product Packaging Net Weight <= Gross Weight + Multi-profile independent validation
  * 2. Products List Bulk Delete Selected Toolbar + Move to Trash Modal + Restore visibility
- * 3. Manual Globally Unique Product ID Control (never auto-generated, live check, trim only, / preserved)
+ * 3. Manual Product ID Removal (no #product-id-input, draft creation without manual product_id)
  * Tests responsive layout across 1440px, 1280px, 850px, 480px, and 375px.
  */
 import assert from "node:assert/strict";
@@ -31,7 +31,6 @@ const BASE_URL = `http://127.0.0.1:${NEXT_PORT}`;
 
 interface StoredProduct {
   id: number;
-  product_id: string;
   name: string;
   slug: string;
   sku: string;
@@ -61,7 +60,6 @@ function createMockBackend() {
   const products: StoredProduct[] = [
     {
       id: 119,
-      product_id: "AY-1274",
       name: "LADIES SEXY SHORT PANT",
       slug: "ladies-sexy-short-pant",
       sku: "AY-SHORT-119",
@@ -102,7 +100,6 @@ function createMockBackend() {
     },
     {
       id: 120,
-      product_id: "AYC-2201/24B",
       name: "MENS EXPORT DENIM JACKET",
       slug: "mens-export-denim-jacket",
       sku: "AY-JKT-120",
@@ -255,25 +252,11 @@ function createMockBackend() {
           }
 
           if (urlPath.includes("/products/check-uniqueness")) {
-            const pid = (fullUrl.searchParams.get("product_id") || "").trim();
             const slugParam = (fullUrl.searchParams.get("slug") || "").trim().toLowerCase();
             const skuParam = (fullUrl.searchParams.get("sku") || "").trim();
             const excludeId = Number(fullUrl.searchParams.get("exclude_id") || "0");
             const data: Record<string, unknown> = {};
 
-            if (pid) {
-              const conflict = products.find(
-                (p) => p.id !== excludeId && p.product_id.trim().toLowerCase() === pid.toLowerCase()
-              );
-              data.product_id = {
-                requested: pid,
-                normalized: pid,
-                is_available: !conflict,
-                valid_format: true,
-                conflict_scope: conflict ? (conflict.deleted_at ? "trashed" : "active") : null,
-                message: conflict ? "This Product ID is already assigned to another product." : null,
-              };
-            }
             if (slugParam) {
               const conflict = products.find((p) => p.id !== excludeId && !p.deleted_at && p.slug === slugParam);
               data.slug = {
@@ -309,8 +292,6 @@ function createMockBackend() {
                     original_sku: p.sku,
                     slug: p.slug,
                     original_slug: p.slug,
-                    product_id: p.product_id,
-                    original_product_id: p.product_id,
                     brand: { id: p.brand_id, name: p.brand },
                     categories: [{ id: p.categoryId, name: p.categoryName }],
                     image_url: p.images[0] || "/brands/zara.svg",
@@ -362,7 +343,7 @@ function createMockBackend() {
               active = active.filter(
                 (p) =>
                   p.name.toLowerCase().includes(search) ||
-                  p.product_id.toLowerCase().includes(search) ||
+                  String(p.id).toLowerCase().includes(search) ||
                   p.sku.toLowerCase().includes(search)
               );
             }
@@ -379,33 +360,9 @@ function createMockBackend() {
           if (urlPath.endsWith("/products") && req.method === "POST") {
             const parsed = JSON.parse(body || "{}") as Record<string, unknown>;
             createPayloads.push(parsed);
-            const pid = String(parsed.product_id || "").trim();
-            if (!pid) {
-              res.writeHead(422);
-              res.end(
-                JSON.stringify({
-                  success: false,
-                  message: "Product ID is required.",
-                  errors: { product_id: ["Product ID is required."] },
-                })
-              );
-              return;
-            }
-            if (products.some((p) => p.product_id.trim().toLowerCase() === pid.toLowerCase())) {
-              res.writeHead(422);
-              res.end(
-                JSON.stringify({
-                  success: false,
-                  message: "This Product ID is already assigned to another product.",
-                  errors: { product_id: ["This Product ID is already assigned to another product."] },
-                })
-              );
-              return;
-            }
             const nextId = 1000 + products.length;
             const created: StoredProduct = {
               id: nextId,
-              product_id: pid,
               name: String(parsed.name || "Untitled"),
               slug: String(parsed.slug || `prod-${nextId}`),
               sku: String(parsed.sku || `SKU-${nextId}`),
@@ -490,7 +447,6 @@ function createMockBackend() {
 
             products[idx] = {
               ...products[idx],
-              product_id: parsed.product_id ? String(parsed.product_id).trim() : products[idx].product_id,
               shipping_package_profiles: incomingProfiles,
             };
             res.end(JSON.stringify({ success: true, data: products[idx] }));
@@ -648,37 +604,22 @@ async function run() {
     });
 
     // =========================================================================
-    // SCENARIO 2: Manual Unique Product ID on /efg27/products/new
+    // SCENARIO 2: Manual Product ID Retired on /efg27/products/new
     // =========================================================================
     await page.goto(`${BASE_URL}/efg27/products/new`, { waitUntil: "networkidle2" });
-    await page.waitForSelector("#product-id-input", { timeout: 25000 });
+    await page.waitForSelector("#section-basic-information", { timeout: 25000 });
+    assert.equal(await page.$("#product-id-input"), null, "Manual Product ID input must not exist on /efg27/products/new");
 
-    const newPidInitial = await page.$eval("#product-id-input", (el) => (el as HTMLInputElement).value);
-    assert.equal(newPidInitial, "", "New Product ID input must start empty (never auto-generated)");
+    await clearAndType(page, '#section-basic-information input[placeholder*="Hoodie"]', "EXPORT JACKET DRAFT 24A");
 
-    // Type duplicate case-insensitive Product ID of existing product #119 ("ay-1274")
-    await clearAndType(page, "#product-id-input", "ay-1274");
-    await page.waitForSelector("#product-id-error", { timeout: 10000 });
-    const dupErr = await page.$eval("#product-id-error", (el) => el.textContent || "");
-    assert.ok(dupErr.includes("already assigned"), `Expected duplicate error, got: ${dupErr}`);
-
-    // Type valid manual Product ID with whitespace around slashes ("  AYC-1140/24A  ") and verify non-auto-replaced
-    await clearAndType(page, "#product-id-input", "  AYC-1140/24A  ");
-    await page.waitForFunction(
-      () => document.body.innerText.includes("Unique ID available"),
-      { timeout: 10000 }
-    );
-    const untouchedVal = await page.$eval("#product-id-input", (el) => (el as HTMLInputElement).value);
-    assert.equal(untouchedVal.trim(), "AYC-1140/24A");
-
-    // Save draft with manual ID -> trimmed to "AYC-1140/24A" cleanly
+    // Save draft without manual Product ID
     await page.click("#save-draft-btn");
     await page.waitForFunction(
       () => document.body.innerText.includes("Product draft saved successfully."),
       { timeout: 10000 }
     );
     assert.equal(mock.getCreatePayloads().length, 1);
-    assert.equal(mock.getCreatePayloads()[0].product_id, "AYC-1140/24A");
+    assert.equal(mock.getCreatePayloads()[0].product_id, undefined);
 
     // =========================================================================
     // SCENARIO 3: Bulk Delete Selected -> Cancel + Confirm Move to Trash -> Trash View
@@ -714,10 +655,10 @@ async function run() {
     });
     assert.equal(mock.getBulkDeletePayloads().length, 1);
 
-    // Verify Trash modal displays preserved original_product_id values
+    // Verify Trash modal displays preserved original SKU values
     await page.waitForSelector("#btn-view-trashed-products", { timeout: 10000 });
     await page.click("#btn-view-trashed-products");
-    await page.waitForFunction(() => document.body.innerText.includes("AY-1274"), { timeout: 10000 });
+    await page.waitForFunction(() => document.body.innerText.includes("AY-SHORT-119"), { timeout: 10000 });
 
     // =========================================================================
     // SCENARIO 4: Responsive checks across 1440, 1280, 850, 480, 375 on Packaging form

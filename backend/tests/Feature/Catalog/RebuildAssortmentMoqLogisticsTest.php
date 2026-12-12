@@ -53,7 +53,6 @@ class RebuildAssortmentMoqLogisticsTest extends TestCase
     public function test_moq_is_automatically_derived_from_package_assortment(): void
     {
         $payload = [
-            'product_id' => 'AYC-POL-001',
             'name' => 'Universal Package Pique Polo',
             'slug' => 'universal-package-pique-polo',
             'sku' => 'AYN-POL-001',
@@ -143,7 +142,6 @@ class RebuildAssortmentMoqLogisticsTest extends TestCase
     public function test_updating_assortment_automatically_updates_moq(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-EDT-POL-001',
             'name' => 'Editable Assortment Polo',
             'slug' => 'editable-assortment-polo',
             'sku' => 'EDT-POL-001',
@@ -277,7 +275,6 @@ class RebuildAssortmentMoqLogisticsTest extends TestCase
     public function test_reload_and_edit_published_product_persists_all_fields(): void
     {
         $payload = [
-            'product_id' => 'AYC-OXF-001',
             'name' => 'Fully Configured Oxford Shirt',
             'slug' => 'fully-configured-oxford-shirt',
             'sku' => 'OXF-001',

@@ -127,8 +127,8 @@ async function runTests() {
     "Requirement 1c: ProductSearchFilters alphabetizes brand options using sortBrandsAlphabetically"
   );
   assert(
-    filtersSrc.includes("placeholder=\"Search products by name, SKU, brand, supplier, or Product ID…\""),
-    "Requirement 2c: Search input placeholder communicates brand, SKU, name, supplier, and Product ID"
+    filtersSrc.includes("placeholder=\"Search products by name, SKU, brand, or supplier…\""),
+    "Requirement 2c: Search input placeholder communicates brand, SKU, name, and supplier"
   );
 
   // Audit Search Debounce in ProductSearchFilters

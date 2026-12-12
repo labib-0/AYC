@@ -63,7 +63,6 @@ class RefinePricingPromotionMediaTest extends TestCase
     public function test_pricing_and_b2b_volume_tiers_persist_cleanly(): void
     {
         $payload = [
-            'product_id' => 'AYC-HOD-001',
             'name' => 'Heavyweight Oversized Hoodie',
             'slug' => 'heavyweight-oversized-hoodie',
             'sku' => 'AYN-HOD-001',
@@ -103,7 +102,6 @@ class RefinePricingPromotionMediaTest extends TestCase
     {
         // 1. Create with New Arrival (7 days duration) & Hot Sale (Until Changed = null end date)
         $payload = [
-            'product_id' => 'AYC-BLS-001',
             'name' => 'Scheduled Promo Blouse',
             'slug' => 'scheduled-promo-blouse',
             'sku' => 'AYN-BLS-001',
@@ -165,7 +163,6 @@ class RefinePricingPromotionMediaTest extends TestCase
     {
         // 1. YouTube watch URL succeeds
         $ytPayload = [
-            'product_id' => 'AYC-YT-001',
             'name' => 'YouTube Showcase Blouse',
             'slug' => 'youtube-showcase-blouse',
             'sku' => 'AYN-YT-001',
@@ -187,7 +184,6 @@ class RefinePricingPromotionMediaTest extends TestCase
 
         // 2. YouTube youtu.be short URL succeeds
         $ytShortPayload = array_merge($ytPayload, [
-            'product_id' => 'AYC-YT-002',
             'slug' => 'youtube-showcase-blouse-2',
             'sku' => 'AYN-YT-002',
             'video_url' => 'https://youtu.be/dQw4w9WgXcQ',
@@ -199,7 +195,6 @@ class RefinePricingPromotionMediaTest extends TestCase
 
         // 3. Vimeo URL rejected (422)
         $vimeoPayload = array_merge($ytPayload, [
-            'product_id' => 'AYC-VIM-001',
             'slug' => 'vimeo-showcase-blouse',
             'sku' => 'AYN-VIM-001',
             'video_url' => 'https://vimeo.com/76979871',
@@ -209,7 +204,6 @@ class RefinePricingPromotionMediaTest extends TestCase
 
         // 4. Direct MP4 URL rejected (422)
         $mp4Payload = array_merge($ytPayload, [
-            'product_id' => 'AYC-MP4-001',
             'slug' => 'direct-mp4-blouse',
             'sku' => 'AYN-MP4-001',
             'video_url' => 'https://cdn.example.com/videos/product-preview.mp4',
@@ -219,7 +213,6 @@ class RefinePricingPromotionMediaTest extends TestCase
 
         // 5. Arbitrary invalid URL rejected (422)
         $invalidPayload = array_merge($ytPayload, [
-            'product_id' => 'AYC-INV-001',
             'slug' => 'invalid-video-blouse',
             'sku' => 'AYN-INV-001',
             'video_url' => 'https://random-unsupported-site.com/watch?id=123',

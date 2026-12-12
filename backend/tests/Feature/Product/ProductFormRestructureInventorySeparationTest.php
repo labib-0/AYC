@@ -74,7 +74,6 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
     public function test_product_can_be_created_and_published_without_initial_warehouse(): void
     {
         $draftResponse = $this->actingAs($this->adminUser, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-9001-DRAFT',
             'name' => 'Restructured Draft Polo Shirt',
             'slug' => 'restructured-draft-polo-shirt',
             'sku' => 'POLO-REST-DRAFT',
@@ -99,7 +98,6 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
         $this->assertFalse(Inventory::where('product_id', $draftProduct->id)->exists());
 
         $response = $this->actingAs($this->adminUser, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-9001',
             'name' => 'Restructured Test Polo Shirt',
             'slug' => 'restructured-test-polo-shirt',
             'sku' => 'POLO-REST-001',
@@ -139,7 +137,6 @@ class ProductFormRestructureInventorySeparationTest extends TestCase
     public function test_product_edit_preserves_existing_inventory_records_and_quantities(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-HVF-9988',
             'name' => 'Heritage Vintage Fleece',
             'slug' => 'heritage-vintage-fleece',
             'sku' => 'HVF-9988-01',

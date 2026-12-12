@@ -77,7 +77,6 @@ describe("ADMIN PRODUCT PRICING & FULL STOCK BASIS COMPREHENSIVE SUITE", () => {
   describe("3. ProductService Payload Mapping", () => {
     it("should map standardPrice to backend fields (standard_price, standardPrice, wholesale_price, wholesalePrice)", () => {
       const payload = ProductService.toBackendPayload({
-        productId: "AY-TEST-430",
         standardPrice: 4.30,
         fullStockPrice: 4.00,
       });
@@ -92,7 +91,6 @@ describe("ADMIN PRODUCT PRICING & FULL STOCK BASIS COMPREHENSIVE SUITE", () => {
 
     it("should map standard_price snake_case input to backend payload", () => {
       const payload = ProductService.toBackendPayload({
-        productId: "AY-TEST-SNAKE",
         standard_price: 4.30,
       });
 
@@ -102,7 +100,6 @@ describe("ADMIN PRODUCT PRICING & FULL STOCK BASIS COMPREHENSIVE SUITE", () => {
 
     it("should map legacy wholesalePrice input to standard and wholesale fields for backward compatibility", () => {
       const payload = ProductService.toBackendPayload({
-        productId: "AY-TEST-LEGACY",
         wholesalePrice: 4.30,
       });
 
@@ -112,7 +109,6 @@ describe("ADMIN PRODUCT PRICING & FULL STOCK BASIS COMPREHENSIVE SUITE", () => {
 
     it("should map costPrice strictly to cost_price and costPrice without touching selling price", () => {
       const payload = ProductService.toBackendPayload({
-        productId: "AY-TEST-COST",
         costPrice: 2.50,
       });
 
@@ -123,9 +119,7 @@ describe("ADMIN PRODUCT PRICING & FULL STOCK BASIS COMPREHENSIVE SUITE", () => {
     });
 
     it("should NOT convert undefined standard price to 0", () => {
-      const payload = ProductService.toBackendPayload({
-        productId: "AY-TEST-UNDEF",
-      });
+      const payload = ProductService.toBackendPayload({});
 
       assert.equal(payload.standard_price, undefined);
       assert.equal(payload.wholesale_price, undefined);

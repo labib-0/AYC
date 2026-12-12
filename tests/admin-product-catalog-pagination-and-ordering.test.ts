@@ -24,7 +24,6 @@ function seedCatalog(count: number = 35): B2BProductInput[] {
     const isPinned = i <= 5;
     list.push({
       id: `prod_${i}`,
-      productId: `AYC-${String(i).padStart(4, "0")}`,
       name: `Catalog Item ${String(i).padStart(3, "0")}`,
       slug: `catalog-item-${i}`,
       sku: `SKU-${String(i).padStart(4, "0")}`,

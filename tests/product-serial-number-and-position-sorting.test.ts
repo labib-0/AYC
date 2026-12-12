@@ -18,7 +18,6 @@ function seedMockProducts(count: number = TOTAL_PRODUCTS): B2BProductInput[] {
       name: `Test Product ${i}`,
       slug: `test-product-${i}`,
       sku: `SKU-${String(i).padStart(4, "0")}`,
-      productId: `PID-${String(i).padStart(4, "0")}`,
       brand: i % 2 === 0 ? "Gucci" : "Zara",
       categoryName: i % 3 === 0 ? "Tops" : "Bottoms",
       wholesalePrice: 25.0,

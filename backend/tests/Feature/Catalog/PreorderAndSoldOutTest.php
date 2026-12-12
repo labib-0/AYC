@@ -53,7 +53,6 @@ class PreorderAndSoldOutTest extends TestCase
     {
         $uid = strtolower(substr(uniqid(), -6));
         return array_merge([
-            'product_id' => 'AYC-T-' . strtoupper($uid),
             'name' => 'Test Item ' . $uid,
             'slug' => 'test-item-' . $uid,
             'sku' => 'SKU-T-' . $uid,

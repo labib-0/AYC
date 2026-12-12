@@ -1923,7 +1923,6 @@ CREATE TABLE public.products (
     purchase_price_updated_at timestamp(0) without time zone,
     is_preorder boolean DEFAULT false NOT NULL,
     estimated_delivery_date date,
-    product_id character varying(255),
     stock integer DEFAULT 0 NOT NULL,
     is_hidden_from_storefront boolean DEFAULT false NOT NULL,
     size_description character varying(255),
@@ -4704,13 +4703,6 @@ CREATE INDEX product_variants_is_active_index ON public.product_variants USING b
 --
 
 CREATE INDEX product_variants_product_id_is_active_index ON public.product_variants USING btree (product_id, is_active);
-
-
---
--- Name: products_published_product_id_ci_unique; Type: INDEX; Schema: public; Owner: -
---
-
-CREATE UNIQUE INDEX products_published_product_id_ci_unique ON public.products USING btree (lower(TRIM(BOTH FROM product_id))) WHERE ((deleted_at IS NULL) AND ((status)::text = 'published'::text) AND (product_id IS NOT NULL) AND (TRIM(BOTH FROM product_id) <> ''::text));
 
 
 --

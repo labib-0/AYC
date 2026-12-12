@@ -206,7 +206,6 @@ class LowestCustomerUnitPriceTest extends TestCase
     {
         $product = new Product([
             'id' => 1,
-            'product_id' => 'AY-TEST-001',
             'name' => 'Test Silk Shirt',
             'slug' => 'test-silk-shirt',
             'sku' => 'SKU-001',

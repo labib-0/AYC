@@ -59,23 +59,17 @@ export async function checkIdentifierUniqueness(params: {
   slug?: string;
   sku?: string;
   excludeId?: string | number;
-  productId?: string;
 }) {
   return productService.checkIdentifierUniqueness(params);
 }
 
-/** Drafts may share manual IDs. Only publishing reserves a manual Product ID. */
+/** Check slug/SKU availability before save. */
 export async function checkProductIdentifiersForSave(
-  targetStatus: "draft" | "published",
+  _targetStatus: "draft" | "published",
   params: Parameters<typeof checkIdentifierUniqueness>[0],
 ): Promise<Awaited<ReturnType<typeof checkIdentifierUniqueness>>> {
-  const { productId, ...otherIdentifiers } = params;
-  const publishProductId = targetStatus === "published" ? productId?.trim() : undefined;
-  if (!publishProductId && !params.slug && !params.sku) return {};
-  return checkIdentifierUniqueness({
-    ...otherIdentifiers,
-    ...(publishProductId ? { productId: publishProductId } : {}),
-  });
+  if (!params.slug && !params.sku) return {};
+  return checkIdentifierUniqueness(params);
 }
 
 export async function updateProduct(id: string, updates: Partial<B2BProductInput>): Promise<B2BProductInput | null> {

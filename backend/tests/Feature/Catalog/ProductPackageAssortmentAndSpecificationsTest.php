@@ -46,7 +46,6 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
     public function test_admin_can_save_manual_size_and_colour_specifications_independent_of_variants(): void
     {
         $payload = [
-            'product_id' => 'AYC-DNM-001',
             'name' => 'Raw Selvedge Denim',
             'slug' => 'raw-selvedge-denim',
             'sku' => 'AYN-DNM-001',
@@ -111,7 +110,6 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
     public function test_package_assortment_visibility_does_not_affect_product_storefront_visibility(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-DNM-002',
             'name' => 'Hidden Assortment Cargo Pants',
             'slug' => 'hidden-assortment-cargo-pants',
             'sku' => 'AYN-DNM-002',
@@ -147,7 +145,6 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
     public function test_public_storefront_redacts_package_allocations_when_package_assortment_hidden(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-DNM-003',
             'name' => 'Redacted Assortment Jeans',
             'slug' => 'redacted-assortment-jeans',
             'sku' => 'AYN-DNM-003',
@@ -191,7 +188,6 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
     public function test_admin_can_view_package_allocations_even_when_package_assortment_hidden(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-DNM-004',
             'name' => 'Admin Visible Assortment Jeans',
             'slug' => 'admin-visible-assortment-jeans',
             'sku' => 'AYN-DNM-004',
@@ -232,7 +228,6 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
     public function test_default_package_assortment_message_fallback_when_hidden_and_no_custom_message(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-DNM-005',
             'name' => 'Default Fallback Jeans',
             'slug' => 'default-fallback-jeans',
             'sku' => 'AYN-DNM-005',
@@ -258,7 +253,6 @@ class ProductPackageAssortmentAndSpecificationsTest extends TestCase
     public function test_admin_can_update_package_assortment_visibility_and_custom_message(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-DNM-006',
             'name' => 'Updating Product',
             'slug' => 'updating-product',
             'sku' => 'AYN-DNM-006',

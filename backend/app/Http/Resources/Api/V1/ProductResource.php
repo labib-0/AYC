@@ -52,8 +52,6 @@ class ProductResource extends JsonResource
 
         return array_merge([
             'id' => (int) $this->id,
-            'productId' => $this->when($isAdmin, $this->product_id),
-            'product_id' => $this->when($isAdmin, $this->product_id),
             'scheduled_deletion_date' => $this->when($isAdmin, $this->scheduled_deletion_date?->toDateString()),
             'scheduled_deletion_at' => $this->scheduled_deletion_at?->toISOString(),
             'trash_expires_at' => $this->when($isAdmin, $this->trashRetentionDeadline()?->toISOString()),
@@ -353,8 +351,6 @@ class ProductResource extends JsonResource
             'cost_price' => ($user && ($user->isSuperAdmin() || app(\App\Services\Rbac\AdminAuthorizationService::class)->can($user, 'product.pricing.manage') || app(\App\Services\Rbac\AdminAuthorizationService::class)->can($user, 'analytics.cogs.view')) && $this->cost_price !== null) ? (float) $this->cost_price : null,
             'purchasePriceUpdated' => $this->purchase_price_updated_at !== null,
             'purchasePriceUpdatedAt' => $this->purchase_price_updated_at?->toISOString(),
-            'productId' => $this->product_id,
-            'product_id' => $this->product_id,
             'isHiddenFromStorefront' => (bool) ($this->is_hidden_from_storefront ?? false),
             'is_hidden_from_storefront' => (bool) ($this->is_hidden_from_storefront ?? false),
             'offer_sheet_status' => $this->whenLoaded('offerSheet', fn() => $this->offerSheet?->status ?? 'missing'),

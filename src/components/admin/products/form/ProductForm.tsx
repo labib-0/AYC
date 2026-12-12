@@ -8,7 +8,7 @@ import { B2BProductInput, B2BProductVariant, SupplierModel } from "@/types/b2b";
 import { ShippingPackageProfile, PackageAllocation } from "@/types";
 import { brandService } from "@/services/brand.service";
 import { categoryService } from "@/services/category.service";
-import { generateProductSku, createProduct, updateProduct, checkIdentifierUniqueness, checkProductIdentifiersForSave } from "@/lib/services/products";
+import { generateProductSku, createProduct, updateProduct, checkIdentifierUniqueness } from "@/lib/services/products";
 import { validateShippingPackageProfiles } from "@/lib/services/shipping-package";
 import { productDraftService } from "@/lib/services/product-draft.service";
 import AdminAuthModal from "@/components/admin/auth/AdminAuthModal";
@@ -22,7 +22,7 @@ import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { generateDeterministicProductSeo } from "@/lib/seo";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 import { adminInventoryService, type Warehouse } from "@/services/admin/inventory.service";
-import { getScheduledDeletionDate, validateManualProductId, validateProductDeletionDate } from "@/lib/product-lifecycle";
+import { getScheduledDeletionDate, validateProductDeletionDate } from "@/lib/product-lifecycle";
 
 import ProductBasicInfoSection from "./ProductBasicInfoSection";
 import ProductBasicSpecificationsSection from "./ProductBasicSpecificationsSection";
@@ -134,11 +134,7 @@ export default function ProductForm({
   const [brands, setBrands] = useState<Array<{ id: string; name: string; logo_url?: string }>>([]);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
 
-  // Form State (Product ID is strictly manually entered; never auto-generated or copied when duplicating)
-  const [productId, setProductId] = useState(
-    isEdit && !isDuplicate ? (initialData?.productId || (initialData as any)?.product_id || "") : ""
-  );
-  const productIdTouchedRef = useRef(false);
+  // Form State
   const [name, setName] = useState(initialData?.name || "");
   const [slug, setSlug] = useState(initialData?.slug || "");
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(initialData?.slug));
@@ -670,10 +666,6 @@ export default function ProductForm({
   // Synchronize all fields from initialData when in edit mode and admin hasn't overridden them
   useEffect(() => {
     if (isEdit && initialData) {
-      const savedPid = initialData.productId || (initialData as any)?.product_id;
-      if (savedPid && !isDuplicate && !productIdTouchedRef.current) {
-        setProductId((current: string) => current || savedPid);
-      }
       if (initialData.name) {
         setName((current: string) => current || initialData.name || "");
       }
@@ -920,10 +912,7 @@ export default function ProductForm({
 
   // Snapshot constructor for current form state
   const getCurrentDraftData = useCallback((): Partial<B2BProductInput> => {
-    const normalizedProductId = productId.trim();
     return {
-      productId: normalizedProductId,
-      product_id: normalizedProductId,
       name,
       slug,
       sku: sku.trim(),
@@ -989,7 +978,7 @@ export default function ProductForm({
       status: "draft",
     };
   }, [
-    productId, name, slug, sku, isHiddenFromStorefront, autoDeleteEnabled, scheduledDeletionDate, brand, brandId, brandLogo, supplierName, supplierId, selectedSupplier, categoryId, categoryName,
+    name, slug, sku, isHiddenFromStorefront, autoDeleteEnabled, scheduledDeletionDate, brand, brandId, brandLogo, supplierName, supplierId, selectedSupplier, categoryId, categoryName,
     audience, designType, material, sizeDescription, colourDescription,
     packageAssortmentVisible, packageAssortmentMessage, description, seoTitle, seoDescription,
     keywords, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold, bulkPrice,
@@ -1022,7 +1011,7 @@ export default function ProductForm({
     // 2. Meaningful changes check
     const hasMeaningful = Boolean(
       (data.name && data.name.trim().length > 0) ||
-      (data.productId && data.productId.trim().length > 0) ||
+      (data.sku && data.sku.trim().length > 0) ||
       (data.description && data.description.trim().length > 0) ||
       (data.images && data.images.length > 0) ||
       (data.packageAllocations && data.packageAllocations.length > 0) ||
@@ -1034,14 +1023,7 @@ export default function ProductForm({
       return false;
     }
 
-    // 3. Backend persistence requires Product ID
-    const normalizedPid = (data.productId || "").trim();
-    if (!normalizedPid) {
-      setAutosaveStatus("saved");
-      return true;
-    }
-
-    // 4. Overlapping save guard
+    // 3. Overlapping save guard
     if (isSavingRef.current) {
       pendingSaveRef.current = true;
       return true;
@@ -1060,10 +1042,8 @@ export default function ProductForm({
       const draftPayload: B2BProductInput = {
         ...(data as B2BProductInput),
         id: persistedDraftIdRef.current || (initialData?.id ? String(initialData.id) : `draft_${Date.now()}`),
-        productId: normalizedPid,
-        product_id: normalizedPid,
         name: data.name?.trim() || "Untitled Draft",
-        slug: data.slug?.trim() || `draft-${normalizedPid.toLowerCase()}-${Date.now().toString(36)}`,
+        slug: data.slug?.trim() || `draft-${Date.now().toString(36)}`,
         sku: sku.trim() || generatedSku,
         isHiddenFromStorefront: isHiddenFromStorefront,
         is_hidden_from_storefront: isHiddenFromStorefront,
@@ -1132,11 +1112,6 @@ export default function ProductForm({
     const saved = productDraftService.getDraft(draftKey);
     if (saved && saved.data) {
       const d = saved.data;
-      if (!isDuplicate && d.productId && d.productId.trim()) {
-        setProductId(d.productId);
-      } else if (!isDuplicate && isEdit && (initialData?.productId || (initialData as any)?.product_id)) {
-        setProductId(initialData?.productId || (initialData as any)?.product_id || "");
-      }
       if (d.name) setName(d.name);
       if (d.slug) {
         setSlug(d.slug);
@@ -1255,7 +1230,7 @@ export default function ProductForm({
     setAutosaveStatus("unsaved");
     setSuccessMessage(null);
   }, [
-    productId, name, slug, brand, brandId, categoryId, audience, designType,
+    name, slug, brand, brandId, categoryId, audience, designType,
     material, description, images, videoUrl, wholesalePrice, bulkPricingEnabled, bulkThreshold,
     bulkPrice, fullStockPrice, costPrice, stock, customMoq,
     colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingSeaCargoDefaultUsd, shippingCountryRates, isNew, isHot,
@@ -1272,7 +1247,7 @@ export default function ProductForm({
     return () => clearTimeout(timer);
   }, [
     persistDraftToBackendAndStorage, hasUserEdited,
-    productId, name, slug, brand, categoryId, description, images, wholesalePrice,
+    name, slug, brand, categoryId, description, images, wholesalePrice,
     bulkPricingEnabled, bulkThreshold, bulkPrice, fullStockPrice, costPrice, stock, customMoq,
     colors, sizes, packageAllocations, shippingProfiles, shippingDoorToDoorDefaultUsd, shippingSeaCargoDefaultUsd, shippingCountryRates, isPreorder, isSoldOut, estimatedDeliveryDate
   ]);
@@ -1404,7 +1379,7 @@ export default function ProductForm({
       const checkRes = await checkIdentifierUniqueness({
         slug: targetSlug || undefined,
         sku: targetSku || undefined,
-        excludeId: isEdit ? (initialData?.id || initialData?.productId) : undefined,
+        excludeId: isEdit ? initialData?.id : undefined,
       });
 
       // Handle Slug uniqueness
@@ -1558,22 +1533,6 @@ export default function ProductForm({
     }, 40);
   }, []);
 
-  const handleProductIdChange = (val: string) => {
-    productIdTouchedRef.current = true;
-    setProductId(val);
-    const formatError = validateManualProductId(val, false);
-    setErrors((prev) => {
-      const next = { ...prev };
-      delete next.productId;
-      delete next.product_id;
-      if (formatError) {
-        next.productId = formatError;
-        next.product_id = formatError;
-      }
-      return next;
-    });
-  };
-
   const evaluatePackagingProfiles = (
     profilesToCheck: ShippingPackageProfile[],
     modeTarget: "draft" | "published"
@@ -1720,17 +1679,12 @@ export default function ProductForm({
 
   const getProductLifecycleErrors = (): Record<string, string> => {
     const errs: Record<string, string> = {};
-    const idError = validateManualProductId(productId);
-    if (idError) {
-      errs.productId = idError;
-      errs.product_id = idError;
-    }
     const dateError = validateProductDeletionDate(autoDeleteEnabled, scheduledDeletionDate, getScheduledDeletionDate(initialData));
     if (dateError) errs.scheduled_deletion_date = dateError;
     return errs;
   };
 
-  // Drafts validate manual ID format and package data without reserving the ID.
+  // Drafts validate scheduling and package data.
   const validateDraft = (): boolean => {
     const errs = getProductLifecycleErrors();
 
@@ -1757,10 +1711,7 @@ export default function ProductForm({
 
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
-      if (errs.productId) {
-        setGeneralError(errs.productId);
-        scrollToElementAndFocus("section-basic-information", "product-id-input");
-      } else if (errs.scheduled_deletion_date) {
+      if (errs.scheduled_deletion_date) {
         setGeneralError(errs.scheduled_deletion_date);
         scrollToElementAndFocus("section-product-deletion", "product-deletion-date");
       } else if (firstProfileNum !== null && summaryMessage) {
@@ -1857,13 +1808,10 @@ export default function ProductForm({
 
     setErrors(errs);
     if (Object.keys(errs).length > 0) {
-      if (errs.productId && Object.keys(errs).every((k) => k === "productId" || k === "product_id")) {
-        setGeneralError(errs.productId);
-        scrollToElementAndFocus("section-basic-information", "product-id-input");
-      } else if (errs.scheduled_deletion_date) {
+      if (errs.scheduled_deletion_date) {
         setGeneralError(errs.scheduled_deletion_date);
         scrollToElementAndFocus("section-product-deletion", "product-deletion-date");
-      } else if (firstProfileNum !== null && summaryMessage && !errs.productId && !errs.name && !belowMoqValidationMsg) {
+      } else if (firstProfileNum !== null && summaryMessage && !errs.name && !belowMoqValidationMsg) {
         setGeneralError(summaryMessage);
         scrollToElementAndFocus(`packaging-profile-${firstProfileNum}`, firstFocusId);
       } else {
@@ -1876,8 +1824,8 @@ export default function ProductForm({
             ? `Please review the highlighted fields before publishing. ${summaryMessage}`
             : "Please review the highlighted fields before publishing."
         );
-        if (errs.productId) {
-          scrollToElementAndFocus("section-basic-information", "product-id-input");
+        if (errs.name) {
+          scrollToElementAndFocus("section-basic-information");
         } else if (firstProfileNum !== null) {
           scrollToElementAndFocus(`packaging-profile-${firstProfileNum}`, firstFocusId);
         }
@@ -1955,7 +1903,6 @@ export default function ProductForm({
           ])
         : [];
 
-      const normalizedPid = productId.trim();
       const isDraftTarget = targetStatus === "draft";
 
       const isRenamed = isEdit && Boolean(initialData?.name) && name.trim() !== "" && name.trim() !== initialData?.name?.trim();
@@ -1967,28 +1914,13 @@ export default function ProductForm({
       let resolvedSubmitSlug = isRenamed ? (autoSlugCandidate || slug.trim()) : (slug.trim() || fallbackSlug);
       let resolvedSubmitSku = sku.trim() || (!isEdit && !skuManuallyEdited && name.trim() ? generatedSku : (isEdit ? (initialData?.sku || "") : ""));
 
-      if ((!isDraftTarget && normalizedPid) || ((!isEdit || isRenamed) && (resolvedSubmitSlug || resolvedSubmitSku))) {
+      if ((!isEdit || isRenamed) && (resolvedSubmitSlug || resolvedSubmitSku)) {
         try {
-          const preCheck = await checkProductIdentifiersForSave(targetStatus, {
-            productId: normalizedPid || undefined,
+          const preCheck = await checkIdentifierUniqueness({
             slug: (!isEdit || isRenamed) ? (resolvedSubmitSlug || undefined) : undefined,
             sku: isEdit ? undefined : (resolvedSubmitSku || undefined),
             excludeId: persistedDraftIdRef.current || (isEdit && !isDuplicate ? (initialData?.id ?? undefined) : undefined),
           });
-          if (!isDraftTarget && preCheck?.product_id && !preCheck.product_id.is_available) {
-            const dupMsg =
-              preCheck.product_id.message ||
-              "This Product ID is already used by another published product. Save as Draft or choose a different ID before publishing.";
-            setErrors((prev) => ({
-              ...prev,
-              productId: dupMsg,
-              product_id: dupMsg,
-            }));
-            setGeneralError(dupMsg);
-            notify.error(dupMsg);
-            scrollToElementAndFocus("section-basic-information", "product-id-input");
-            return;
-          }
           if (preCheck?.slug && !preCheck.slug.is_available) {
             resolvedSubmitSlug = preCheck.slug.suggested;
             setSlug(resolvedSubmitSlug);
@@ -2018,8 +1950,6 @@ export default function ProductForm({
 
       const payload: B2BProductInput = {
         id: persistedDraftIdRef.current || initialData?.id || `prod_${Date.now()}`,
-        productId: normalizedPid,
-        product_id: normalizedPid,
         name: name.trim() || (isEdit ? (initialData?.name || "") : (isDraftTarget ? "" : (undefined as any))),
         slug: resolvedSubmitSlug || (isEdit ? (initialData?.slug || undefined) : (undefined as any)),
         slugManuallyEdited: slugManuallyEdited,
@@ -2332,20 +2262,11 @@ export default function ProductForm({
       if (err instanceof ApiError && err.status === 422) {
         let detectedProfileNum: number | null = null;
         let detectedFocusId: string | undefined;
-        let hasPidErr = false;
         if (err.errors) {
           const mapped: Record<string, string> = {};
           Object.entries(err.errors).forEach(([k, msgs]) => {
             const msgStr = Array.isArray(msgs) ? msgs.join(" ") : String(msgs);
             mapped[k] = msgStr;
-            if (k === "product_id") {
-              mapped["productId"] = msgStr;
-              hasPidErr = true;
-            }
-            if (k === "productId") {
-              mapped["product_id"] = msgStr;
-              hasPidErr = true;
-            }
             const pkgMatch = k.match(/^packaging_profiles\.(\d+)\.(.+)$/);
             if (pkgMatch && detectedProfileNum === null) {
               const pIdx = Number(pkgMatch[1]);
@@ -2372,9 +2293,7 @@ export default function ProductForm({
           }
         }
         setFailingPackagingProfileNumber(detectedProfileNum);
-        if (hasPidErr) {
-          scrollToElementAndFocus("section-basic-information", "product-id-input");
-        } else if (err.errors?.scheduled_deletion_date) {
+        if (err.errors?.scheduled_deletion_date) {
           scrollToElementAndFocus("section-product-deletion", "product-deletion-date");
         } else if (detectedProfileNum !== null) {
           scrollToElementAndFocus(`packaging-profile-${detectedProfileNum}`, detectedFocusId);
@@ -2650,7 +2569,7 @@ export default function ProductForm({
 
         const isDraftOrNew = !isEdit || status !== "published";
         const stockUrl = initialData?.id
-          ? adminRoute(`/products/stock?search=${encodeURIComponent(sku || productId || String(initialData.id))}`)
+          ? adminRoute(`/products/stock?search=${encodeURIComponent(sku || String(initialData.id))}`)
           : adminRoute("/products/stock");
 
         return (
@@ -2730,7 +2649,6 @@ export default function ProductForm({
         <div className="lg:col-span-7 space-y-6">
           {/* Section 1: Basic Information */}
           <ProductBasicInfoSection
-            productId={productId}
             name={name}
             slug={slug}
             sku={sku}
@@ -2777,7 +2695,6 @@ export default function ProductForm({
             skuNotice={skuNotice}
             suggestedSlug={suggestedSlug}
             suggestedSku={suggestedSku}
-            onProductIdChange={handleProductIdChange}
             onNameChange={handleNameChange}
             onNameBlur={handleNameBlur}
             onSlugChange={handleSlugChange}

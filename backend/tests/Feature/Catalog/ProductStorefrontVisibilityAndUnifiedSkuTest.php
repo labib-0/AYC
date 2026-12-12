@@ -61,10 +61,9 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
         ]);
     }
 
-    public function test_draft_product_ids_can_repeat_while_skus_remain_unique_and_manually_set(): void
+    public function test_skus_remain_unique_and_manually_set_without_manual_product_id(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-MANUAL-001',
             'name' => 'Manual SKU Product',
             'slug' => 'manual-sku-product',
             'sku' => 'LAC-POLO-001',
@@ -91,15 +90,14 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
                 ],
             ],
         ]);
-        $response->assertStatus(201);
+        $response->assertStatus(201)
+            ->assertJsonMissingPath('data.product_id');
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AYC-MANUAL-001',
             'sku' => 'LAC-POLO-001',
         ]);
 
         // Duplicate SKU automatically resolves with two-digit suffix
         $dupSkuResp = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-MANUAL-002',
             'name' => 'Duplicate SKU Product',
             'slug' => 'dup-sku-product',
             'sku' => 'LAC-POLO-001',
@@ -109,27 +107,11 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
         ]);
         $dupSkuResp->assertStatus(201);
         $this->assertEquals('LAC-POLO-001-01', $dupSkuResp->json('data.sku'));
-
-        // A draft can reuse the published manual Product ID while keeping its own SKU.
-        $dupPidResp = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-MANUAL-001',
-            'name' => 'Duplicate PID Product',
-            'slug' => 'dup-pid-product',
-            'sku' => 'LAC-POLO-002',
-            'brand_id' => $this->brand->id,
-            'category_id' => $this->category->id,
-            'status' => 'draft',
-        ]);
-        $dupPidResp->assertStatus(201)
-            ->assertJsonPath('data.status', 'draft')
-            ->assertJsonPath('data.product_id', 'AYC-MANUAL-001')
-            ->assertJsonPath('data.sku', 'LAC-POLO-002');
     }
 
     public function test_variants_do_not_generate_variant_skus(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-VAR-001',
             'name' => 'Multi Variant Product',
             'slug' => 'multi-variant-product',
             'sku' => 'AYC-SKU-ROOT',
@@ -182,7 +164,6 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
     {
         $product = Product::factory()->create([
             'brand_id' => $this->brand->id,
-            'product_id' => 'AYC-HIDDEN-001',
             'name' => 'Exclusive Hidden Jacket',
             'slug' => 'exclusive-hidden-jacket',
             'sku' => 'AYC-EXC-001',
@@ -239,7 +220,6 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
     {
         $product = Product::factory()->create([
             'brand_id' => $this->brand->id,
-            'product_id' => 'AYC-TOGGLE-001',
             'name' => 'Toggleable Product',
             'slug' => 'toggleable-product',
             'sku' => 'AYC-TOG-001',
@@ -281,7 +261,6 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
     {
         $product = Product::factory()->create([
             'brand_id' => $this->brand->id,
-            'product_id' => 'AYC-HIST-001',
             'name' => 'Historical Product',
             'slug' => 'historical-product',
             'sku' => 'AYC-HIST-SKU',
@@ -370,7 +349,6 @@ class ProductStorefrontVisibilityAndUnifiedSkuTest extends TestCase
     public function test_zero_variants_product_is_valid_and_has_no_variant_skus(): void
     {
         $response = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-ZERO-001',
             'name' => 'Zero Variant T-Shirt',
             'slug' => 'zero-variant-tshirt',
             'sku' => 'AYC-ZERO-SKU',

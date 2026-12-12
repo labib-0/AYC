@@ -44,7 +44,7 @@ export default function MarkSoldOutModal({
     ? Number(product.availableStock)
     : Number(product.stock || 0);
 
-  const identifier = product.productId || product.sku || (product as any).product_id || `#${product.id}`;
+  const identifier = product.sku || `#${product.id}`;
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

@@ -75,7 +75,6 @@ class ProductBelowMoqReadinessAndShippingFeePendingTest extends TestCase
     ): array {
         $rand = strtoupper(Str::random(6));
         $product = Product::create(array_merge([
-            'product_id' => 'AYC-' . $rand,
             'name' => "Men's Brief {$rand}",
             'slug' => 'mens-brief-' . strtolower($rand),
             'sku' => 'NEX-UND-' . $rand,
@@ -136,7 +135,7 @@ class ProductBelowMoqReadinessAndShippingFeePendingTest extends TestCase
         ['product' => $draft] = $this->createProductWithStockAndPackaging(
             moq: 200,
             variantInventoryQty: 100,
-            productOverrides: ['product_id' => 'AYC44'],
+            productOverrides: ['sku' => 'AYC44'],
             withPackaging: true,
             staleProductsStockCol: 4598
         );
@@ -223,7 +222,6 @@ class ProductBelowMoqReadinessAndShippingFeePendingTest extends TestCase
 
         // 1. Direct publish with 199 < 200 -> rejected 422, nothing stored
         $badPayload = [
-            'product_id' => 'AYC-DIR-BAD',
             'name' => 'Direct Publish Below MOQ',
             'slug' => 'direct-publish-below-moq',
             'sku' => 'SKU-DIR-BAD',
@@ -251,11 +249,10 @@ class ProductBelowMoqReadinessAndShippingFeePendingTest extends TestCase
                 'message',
                 'Cannot publish this product: available stock (199 pcs) is below the minimum order quantity (200 pcs).'
             );
-        $this->assertDatabaseMissing('products', ['product_id' => 'AYC-DIR-BAD']);
+        $this->assertDatabaseMissing('products', ['sku' => 'SKU-DIR-BAD']);
 
         // 2. Increasing stock to 200 with Door-to-Door still null publishes cleanly (FOB is always available)
         $goodPayload = array_merge($badPayload, [
-            'product_id' => 'AYC-DIR-OK',
             'name' => 'Direct Publish Meets MOQ',
             'slug' => 'direct-publish-meets-moq',
             'sku' => 'SKU-DIR-OK',
@@ -337,7 +334,6 @@ class ProductBelowMoqReadinessAndShippingFeePendingTest extends TestCase
 
         // Restore a soft-deleted published product whose stock fell below MOQ -> demotes cleanly to draft
         $publishedThenLow = Product::create([
-            'product_id' => 'AYC-RST-1',
             'name' => 'Restore Demote Item',
             'slug' => 'restore-demote-item',
             'sku' => 'SKU-RST-1',

@@ -83,7 +83,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_publisher_can_create_zero_stock_product_without_warehouse(): void
     {
         $response = $this->actingAs($this->publisherUser, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-001',
             'name' => 'Zero Stock Polo',
             'slug' => 'zero-stock-polo',
             'sku' => 'ZERO-POLO-001',
@@ -118,7 +117,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_setting_nonzero_initial_stock_without_inventory_adjust_returns_403(): void
     {
         $response = $this->actingAs($this->publisherUser, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-002',
             'name' => 'Unauthorized Stock Polo',
             'slug' => 'unauthorized-stock-polo',
             'sku' => 'UNAUTH-POLO-002',
@@ -161,7 +159,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_authorized_user_creates_initial_stock_without_warehouse(): void
     {
         $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-003',
             'name' => 'Single Pool Stock Polo',
             'slug' => 'single-pool-stock-polo',
             'sku' => 'SINGLE-POOL-003',
@@ -194,7 +191,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_negative_initial_stock_returns_422(): void
     {
         $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-005',
             'name' => 'Negative Stock Polo',
             'slug' => 'negative-stock-polo',
             'sku' => 'NEG-WH-005',
@@ -220,7 +216,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_authorized_user_creates_initial_stock_for_simple_product(): void
     {
         $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-006',
             'name' => 'Simple Initial Stock Tee',
             'slug' => 'simple-initial-stock-tee',
             'sku' => 'SIMPLE-INIT-006',
@@ -267,7 +262,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_variant_initial_stock_remainder_distribution(): void
     {
         $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-007',
             'name' => 'Variant Remainder Tee',
             'slug' => 'variant-remainder-tee',
             'sku' => 'VAR-REM-007',
@@ -316,7 +310,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_explicit_variant_stock_creation(): void
     {
         $response = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-008',
             'name' => 'Explicit Variant Tee',
             'slug' => 'explicit-variant-tee',
             'sku' => 'EXP-VAR-008',
@@ -352,7 +345,6 @@ class ProductInitialStockAndRbacTest extends TestCase
     public function test_updating_product_preserves_single_pool_inventory(): void
     {
         $createRes = $this->actingAs($this->superAdmin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AY-INIT-009',
             'name' => 'Original Polo',
             'slug' => 'original-polo-009',
             'sku' => 'ORIG-POLO-009',

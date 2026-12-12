@@ -151,7 +151,6 @@ class MockStore {
         (p) =>
           String(p.id).toLowerCase() === clean ||
           String(p.slug).toLowerCase() === clean ||
-          String(p.productId || (p as any).product_id || "").toLowerCase() === clean ||
           String(p.sku || "").toLowerCase() === clean ||
           (Array.isArray(p.previousSlugs) && p.previousSlugs.some((s) => String(s).toLowerCase() === clean)) ||
           (Array.isArray(p.previous_slugs) && p.previous_slugs.some((s) => String(s).toLowerCase() === clean))
@@ -163,29 +162,6 @@ class MockStore {
     const products = this.getProducts();
     const existingIndex = products.findIndex((p) => String(p.id) === String(productInput.id));
     const existing = existingIndex >= 0 ? products[existingIndex] : null;
-
-    // 1. Only published products reserve a manual ID. Drafts may share any ID.
-    const rawPid = productInput.productId ?? productInput.product_id ?? existing?.productId ?? existing?.product_id;
-    const targetPid = rawPid !== undefined && rawPid !== null ? String(rawPid).trim() : "";
-    const targetStatus = productInput.status ?? existing?.status ?? "draft";
-    if (targetPid && targetStatus === "published") {
-      const conflict = products.find(
-        (p, idx) =>
-          idx !== existingIndex &&
-          p.status === "published" &&
-          !isProductDeletionExpired(p) &&
-          String(p.productId || (p as any).product_id || "").trim().toLowerCase() === targetPid.toLowerCase()
-      );
-      if (conflict) {
-        const err: any = new Error("This Product ID is already assigned to another published product.");
-        err.status = 422;
-        err.errors = {
-          product_id: ["This Product ID is already assigned to another published product."],
-          productId: ["This Product ID is already assigned to another published product."],
-        };
-        throw err;
-      }
-    }
 
     const oldName = existing?.name?.trim() || "";
     const incomingName = productInput.name?.trim() || "";
@@ -282,11 +258,6 @@ class MockStore {
         if ((productInput as any)[key] !== undefined) {
           cleanUpdates[key] = (productInput as any)[key];
         }
-      }
-      // Never erase saved productId on partial update if incoming is blank or omitted
-      if (!cleanUpdates.productId && !cleanUpdates.product_id && (existing.productId || (existing as any).product_id)) {
-        cleanUpdates.productId = existing.productId || (existing as any).product_id;
-        cleanUpdates.product_id = cleanUpdates.productId;
       }
       // Preserve or set packageAssortmentMessage
       if (cleanUpdates.packageAssortmentMessage !== undefined || cleanUpdates.package_assortment_message !== undefined) {
@@ -891,7 +862,7 @@ class MockStore {
       // Create a virtual inventory record for this product if needed
       if (payload.product_id) {
         const prod = this.getProducts().find(
-          (p) => String(p.id) === String(payload.product_id) || p.productId === payload.product_id
+          (p) => String(p.id) === String(payload.product_id)
         );
         const initQty = prod ? Number(prod.availableStock ?? prod.stock ?? 0) : 0;
         item = {
@@ -953,7 +924,7 @@ class MockStore {
     const prodId = payload.product_id || item.product_id || item.product?.id;
     if (prodId) {
       const products = this.getProducts();
-      const pIndex = products.findIndex((p) => String(p.id) === String(prodId) || p.productId === prodId);
+      const pIndex = products.findIndex((p) => String(p.id) === String(prodId));
       if (pIndex >= 0) {
         products[pIndex].stock = result;
         products[pIndex].availableStock = result;
@@ -1561,17 +1532,9 @@ class MockStore {
     }
   }
 
-  checkUniqueness(params: { slug?: string; sku?: string; excludeId?: string | number; productId?: string }): {
+  checkUniqueness(params: { slug?: string; sku?: string; excludeId?: string | number }): {
     slug?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
     sku?: { requested: string; is_available: boolean; suggested: string; adjusted: boolean };
-    product_id?: {
-      requested: string;
-      normalized: string;
-      is_available: boolean;
-      valid_format?: boolean;
-      conflict_scope?: "published" | null;
-      message?: string | null;
-    };
   } {
     const products = this.getProducts();
     let existingIndex = -1;
@@ -1583,43 +1546,6 @@ class MockStore {
     }
 
     const result: any = {};
-
-    if (params.productId) {
-      const requested = String(params.productId);
-      const normalized = requested.trim();
-      if (normalized) {
-        const validFormat = normalized.length <= 255 && /^[A-Za-z0-9\-\/]+$/.test(normalized);
-        if (!validFormat) {
-          result.product_id = {
-            requested,
-            normalized,
-            is_available: false,
-            valid_format: false,
-            conflict_scope: null,
-            message:
-              normalized.length > 255
-                ? "Product ID must not exceed 255 characters."
-                : "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).",
-          };
-        } else {
-          const conflict = products.find(
-            (p, idx) =>
-              idx !== existingIndex &&
-              p.status === "published" &&
-              !isProductDeletionExpired(p) &&
-              String(p.productId || (p as any).product_id || "").trim().toLowerCase() === normalized.toLowerCase()
-          );
-          result.product_id = {
-            requested,
-            normalized,
-            is_available: !conflict,
-            valid_format: true,
-            conflict_scope: conflict ? "published" : null,
-            message: conflict ? "This Product ID is already assigned to another published product." : null,
-          };
-        }
-      }
-    }
 
     if (params.slug) {
       const requested = params.slug.trim().toLowerCase();

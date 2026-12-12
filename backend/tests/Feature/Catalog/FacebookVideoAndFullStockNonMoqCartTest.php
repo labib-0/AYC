@@ -58,7 +58,6 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     private function createProductWithStock(int $moq, int $stock, ?float $fullStockPrice = 15.00, ?int $bulkThreshold = 500, ?float $bulkPrice = 18.00): Product
     {
         $product = Product::create([
-            'product_id' => 'AYC-' . uniqid(),
             'name' => 'Premium Twill Shirt',
             'slug' => 'premium-twill-shirt-' . uniqid(),
             'sku' => 'AYN-TSH-' . uniqid(),
@@ -131,7 +130,6 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     public function test_test_1_create_product_with_youtube_video_works(): void
     {
         $payload = [
-            'product_id' => 'AYC-YT-101',
             'name' => 'YouTube Showcase Jacket',
             'slug' => 'youtube-showcase-jacket',
             'sku' => 'AYN-YT-101',
@@ -160,7 +158,6 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     {
         $fbUrl = 'https://www.facebook.com/ayaanapparel/videos/1029384756';
         $payload = [
-            'product_id' => 'AYC-FB-101',
             'name' => 'Facebook Showcase Shirt',
             'slug' => 'facebook-showcase-shirt',
             'sku' => 'AYN-FB-101',
@@ -217,7 +214,6 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     public function test_test_4_edit_facebook_video_url_updates_embed(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-IFB-01',
             'name' => 'Initial FB Product',
             'slug' => 'initial-fb-product',
             'sku' => 'AYN-IFB-01',
@@ -248,7 +244,6 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     public function test_test_5_delete_facebook_video_removes_cleanly(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-DFB-01',
             'name' => 'Delete FB Video Product',
             'slug' => 'delete-fb-video-product',
             'sku' => 'AYN-DFB-01',
@@ -278,7 +273,6 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
     public function test_test_6_invalid_facebook_url_is_rejected(): void
     {
         $payload = [
-            'product_id' => 'AYC-FB-INV',
             'name' => 'Invalid FB URL Product',
             'slug' => 'invalid-fb-url-product',
             'sku' => 'AYN-FBI-01',
@@ -310,7 +304,6 @@ class FacebookVideoAndFullStockNonMoqCartTest extends TestCase
 
         foreach ($insecureUrls as $badUrl) {
             $payload = [
-                'product_id' => 'AYC-SEC-' . uniqid(),
                 'name' => 'Security Test Product',
                 'slug' => 'security-test-product-' . uniqid(),
                 'sku' => 'AYN-SEC-' . uniqid(),

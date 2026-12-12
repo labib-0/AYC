@@ -68,7 +68,6 @@ class ProductIdPackagingAndBulkDeleteTest extends TestCase
     private function baseProductPayload(array $overrides = []): array
     {
         return array_merge([
-            'product_id' => 'AYC-1140/24A',
             'name' => 'Ladies Performance Short Pant',
             'slug' => 'ladies-performance-short-pant',
             'sku' => 'AY-PERF-001',
@@ -226,7 +225,6 @@ class ProductIdPackagingAndBulkDeleteTest extends TestCase
         $badZero->assertStatus(422)->assertJsonValidationErrors(['packaging_profiles.0.net_weight']);
 
         $nullNet = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => 'AYC-2200/24B',
             'slug' => 'null-net-weight-product',
             'sku' => 'AY-NULLNET-01',
             'shipping_package_profiles' => [
@@ -247,72 +245,24 @@ class ProductIdPackagingAndBulkDeleteTest extends TestCase
         $nullNet->assertStatus(201);
     }
 
-    public function test_manual_product_id_preserves_format_and_only_published_products_reserve_it(): void
+    public function test_manual_product_id_is_retired_while_slug_and_sku_uniqueness_work(): void
     {
-        // 1. Missing product_id on create is rejected (never auto-generated)
-        $noPid = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => '',
-        ]));
-        $noPid->assertStatus(422)->assertJsonValidationErrors(['product_id']);
-
-        // 2. Internal spaces rejected (not silently collapsed)
-        $innerSpace = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => 'AYC 1140/24A',
-        ]));
-        $innerSpace->assertStatus(422)->assertJsonValidationErrors(['product_id']);
-
-        // 3. Invalid symbols rejected
-        $badChar = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => 'AYC_1140@24A',
-        ]));
-        $badChar->assertStatus(422)->assertJsonValidationErrors(['product_id']);
-
-        // 4. Max length > 255 rejected
-        $tooLong = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => str_repeat('A', 256),
-        ]));
-        $tooLong->assertStatus(422)->assertJsonValidationErrors(['product_id']);
-
-        // 5. Valid format with slash & surrounding spaces trims cleanly and preserves exact value
-        $ok = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => '  AYC-1140/24A  ',
-        ]));
-        $ok->assertStatus(201);
-        $this->assertSame('AYC-1140/24A', $ok->json('data.product_id'));
+        $ok = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload());
+        $ok->assertStatus(201)
+            ->assertJsonMissingPath('data.product_id')
+            ->assertJsonMissingPath('data.productId');
         $createdId = $ok->json('data.id');
 
-        // 6. Drafts may share a case-insensitive manual Product ID
-        $dupCi = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => 'ayc-1140/24a',
-            'slug' => 'another-product-slug',
-            'sku' => 'AY-PERF-002',
-        ]));
-        $dupCi->assertStatus(201)->assertJsonPath('data.status', 'draft');
-
-        // 7. Availability is prospective publication availability, ignoring every draft.
-        $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products/check-uniqueness?product_id=ayc-1140%2F24a')
-            ->assertOk()->assertJsonPath('data.product_id.is_available', true);
-        $published = Product::factory()->create(['product_id' => 'AYC-1140/24A', 'status' => 'published']);
-        $checkTaken = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products/check-uniqueness?product_id=ayc-1140%2F24a');
+        $checkTaken = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products/check-uniqueness?slug=ladies-performance-short-pant&sku=AY-PERF-001');
         $checkTaken->assertStatus(200)
-            ->assertJsonPath('data.product_id.is_available', false)
-            ->assertJsonPath('data.product_id.conflict_scope', 'published');
+            ->assertJsonPath('data.slug.is_available', false)
+            ->assertJsonPath('data.sku.is_available', false)
+            ->assertJsonMissingPath('data.product_id');
 
-        $checkSelf = $this->actingAs($this->admin, 'sanctum')->getJson("/api/v1/products/check-uniqueness?product_id=ayc-1140%2F24a&exclude_id={$published->id}");
+        $checkSelf = $this->actingAs($this->admin, 'sanctum')->getJson("/api/v1/products/check-uniqueness?slug=ladies-performance-short-pant&sku=AY-PERF-001&exclude_id={$createdId}");
         $checkSelf->assertStatus(200)
-            ->assertJsonPath('data.product_id.is_available', true);
-
-        // 8. Admin search by exact Product ID containing '/' finds product
-        $searchRes = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products?is_admin=true&search=' . urlencode('AYC-1140/24A'));
-        $searchRes->assertStatus(200);
-        $this->assertSame(3, count($searchRes->json('data')));
-        $this->assertContains((int) $createdId, collect($searchRes->json('data'))->pluck('id')->all());
-
-        // 9. Explicit empty product_id on edit is rejected cleanly
-        $clearEdit = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$createdId}", [
-            'product_id' => '',
-        ]);
-        $clearEdit->assertStatus(422)->assertJsonValidationErrors(['product_id']);
+            ->assertJsonPath('data.slug.is_available', true)
+            ->assertJsonPath('data.sku.is_available', true);
     }
 
     public function test_unauthenticated_bulk_delete_is_rejected(): void
@@ -324,7 +274,6 @@ class ProductIdPackagingAndBulkDeleteTest extends TestCase
     public function test_bulk_delete_rbac_validation_trash_preservation_and_restore(): void
     {
         $p1Res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => 'AYC-BULK/01',
             'name' => 'Bulk Alpha Hoodie',
             'slug' => 'bulk-alpha-hoodie',
             'sku' => 'BLK-001',
@@ -334,7 +283,6 @@ class ProductIdPackagingAndBulkDeleteTest extends TestCase
         $p1Id = (int) $p1Res->json('data.id');
 
         $p2Res = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => 'AYC-BULK/02',
             'name' => 'Bulk Beta Jogger',
             'slug' => 'bulk-beta-jogger',
             'sku' => 'BLK-002',
@@ -393,54 +341,15 @@ class ProductIdPackagingAndBulkDeleteTest extends TestCase
         $this->assertDatabaseHas('order_items', ['order_id' => $order->id, 'product_id' => $p1Id, 'quantity' => 100]);
 
         $trashedP1 = Product::withTrashed()->find($p1Id);
-        $this->assertSame('AYC-BULK/01', $trashedP1->product_id);
+        $this->assertNotNull($trashedP1);
 
-        // Trashed Product IDs do not reserve publication identity and can be reused
-        $reusePid = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $this->baseProductPayload([
-            'product_id' => 'ayc-bulk/01',
-            'slug' => 'fresh-slug-conflict',
-            'sku' => 'FRESH-01',
-        ]));
-        $reusePid->assertStatus(201)->assertJsonPath('data.status', 'draft');
-
-        // Restore p1 from Trash succeeds and recovers exact Product ID
+        // Restore p1 from Trash succeeds
         $restoreRes = $this->actingAs($this->admin, 'sanctum')->postJson("/api/v1/products/{$p1Id}/restore");
         $restoreRes->assertStatus(200);
         $this->assertDatabaseHas('products', [
             'id' => $p1Id,
-            'product_id' => 'AYC-BULK/01',
+            'sku' => 'BLK-001',
             'deleted_at' => null,
-        ]);
-    }
-
-    public function test_pgsql_case_insensitive_partial_unique_index_prevents_published_duplicates(): void
-    {
-        if (DB::getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('Case-insensitive partial unique index check applies to PostgreSQL.');
-        }
-
-        $p1 = Product::create([
-            'brand_id' => $this->brand->id,
-            'name' => 'DB Index One',
-            'slug' => 'db-index-one',
-            'sku' => 'IDX-001',
-            'product_id' => 'AYC-INDEX/01',
-            'wholesale_price' => 10,
-            'moq' => 10,
-            'status' => 'published',
-        ]);
-        $this->assertNotNull($p1->id);
-
-        $this->expectException(\Illuminate\Database\QueryException::class);
-        Product::create([
-            'brand_id' => $this->brand->id,
-            'name' => 'DB Index Two',
-            'slug' => 'db-index-two',
-            'sku' => 'IDX-002',
-            'product_id' => 'ayc-index/01',
-            'wholesale_price' => 10,
-            'moq' => 10,
-            'status' => 'published',
         ]);
     }
 }

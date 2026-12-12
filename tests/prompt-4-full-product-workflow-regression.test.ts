@@ -203,7 +203,7 @@ const storefrontProduct: Product = toStorefrontProduct({
 
 assert(!("costPrice" in storefrontProduct), "Section 12: Purchase/Cost Price is absent from storefront product");
 assert(!("purchasePrice" in storefrontProduct), "Section 12: purchasePrice is absent from storefront product");
-assert(storefrontProduct.productId === undefined || storefrontProduct.productId === "", "Section 15/16: Product ID is absent or omitted from public view");
+assert(!("productId" in storefrontProduct) && !("product_id" in storefrontProduct), "Section 15/16: Manual Product ID is absent from public view");
 
 // ── 7. SECTION 13: PACKAGING LOGISTICS ───────────────────────────────────────
 console.log("\n▶ 7. Testing Section 13: Packaging Logistics Calculations...");

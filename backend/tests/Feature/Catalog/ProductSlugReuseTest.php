@@ -65,7 +65,6 @@ class ProductSlugReuseTest extends TestCase
     {
         // 1. Create initial product with slug 'test-resilience-shirt'
         $createRes1 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-REUSE-001',
             'name' => 'Original Resilience Shirt',
             'slug' => 'test-resilience-shirt',
             'sku' => 'RES-SHIRT-001',
@@ -85,7 +84,6 @@ class ProductSlugReuseTest extends TestCase
 
         // 2. Duplicate slug while active automatically resolves with two-digit suffix
         $dupRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-REUSE-002',
             'name' => 'Another Shirt',
             'slug' => 'test-resilience-shirt',
             'sku' => 'RES-SHIRT-DUP',
@@ -113,7 +111,6 @@ class ProductSlugReuseTest extends TestCase
 
         // 4. NOW REUSE THE EXACT SAME SLUG 'test-resilience-shirt'
         $createRes2 = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
-            'product_id' => 'AYC-REUSE-003',
             'name' => 'New Resilience Shirt',
             'slug' => 'test-resilience-shirt',
             'sku' => 'RES-SHIRT-002',
@@ -192,7 +189,6 @@ class ProductSlugReuseTest extends TestCase
 
         // 2. Create product B with a different slug
         $productB = Product::create([
-            'product_id' => 'AYC-PRODB-001',
             'name' => 'Product B',
             'slug' => 'initial-product-b-slug',
             'sku' => 'PROD-B-001',

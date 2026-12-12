@@ -38,7 +38,6 @@ import { B2BProductInput } from "../src/types/b2b";
 const mockProducts: B2BProductInput[] = [
   {
     id: "p1",
-    productId: "AY-1001",
     name: "Classic Oxford Cotton Shirt",
     slug: "classic-oxford-cotton-shirt",
     sku: "OXF-BLU-01",
@@ -57,7 +56,6 @@ const mockProducts: B2BProductInput[] = [
   },
   {
     id: "p2",
-    productId: "AY-1002",
     name: "Linen Summer Trousers",
     slug: "linen-summer-trousers",
     sku: "LIN-WHT-02",
@@ -392,7 +390,7 @@ describe("3. ProductTableRow & ProductTable Reordering Controls Rendering", () =
     assert.ok(!html.includes("data-ordered-row="));
     // Checkbox and product data remain rendered
     assert.ok(html.includes("Select Classic Oxford Cotton Shirt"));
-    assert.ok(html.includes("AY-1001"));
+    assert.ok(html.includes("OXF-BLU-01"));
     assert.ok(html.includes("Classic Oxford Cotton Shirt"));
   });
 

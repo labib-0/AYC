@@ -27,8 +27,6 @@ interface TrashedProductItem {
   original_sku: string;
   slug: string;
   original_slug: string;
-  product_id?: string;
-  original_product_id?: string;
   brand?: { id: string; name: string } | null;
   categories: Array<{ id: string; name: string }>;
   image_url: string;
@@ -273,14 +271,6 @@ export default function TrashedProductsModal({
                                 <span className="font-bold text-foreground block truncate" title={p.name}>
                                   {p.name}
                                 </span>
-                                {(p.original_product_id || p.product_id) && (
-                                  <span
-                                    className="text-[10px] text-foreground/80 font-mono font-semibold truncate block"
-                                    title={p.original_product_id || p.product_id}
-                                  >
-                                    ID: {p.original_product_id || p.product_id}
-                                  </span>
-                                )}
                                 <span className="text-[10px] text-muted-foreground font-mono truncate block" title={p.original_slug}>
                                   slug: {p.original_slug}
                                 </span>
@@ -371,11 +361,6 @@ export default function TrashedProductsModal({
                             {p.name}
                           </h4>
                           <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                            {(p.original_product_id || p.product_id) && (
-                              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-primary/10 text-primary">
-                                ID: {p.original_product_id || p.product_id}
-                              </span>
-                            )}
                             <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-secondary text-foreground">
                               SKU: {p.original_sku}
                             </span>
@@ -490,7 +475,7 @@ export default function TrashedProductsModal({
                 <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-xs font-semibold flex items-start gap-2">
                   <AlertTriangle size={16} className="shrink-0 mt-0.5" />
                   <span>
-                    Warning: {confirmTarget.conflict_reason}. A published Product ID conflict restores the product as a draft. Unresolved SKU or slug conflicts prevent restoration.
+                    Warning: {confirmTarget.conflict_reason}. Unresolved SKU or slug conflicts prevent restoration.
                   </span>
                 </div>
               )}

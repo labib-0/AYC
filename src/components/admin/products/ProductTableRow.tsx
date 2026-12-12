@@ -380,16 +380,6 @@ export default function ProductTableRow({
         </div>
       </td>
 
-      {/* Product ID */}
-      <td className="px-2 py-2.5 sm:py-3 w-[86px] text-center align-middle" style={{ width: "86px" }}>
-        <span
-          className="text-[10px] font-mono font-bold text-foreground bg-secondary/80 px-1.5 py-0.5 rounded border border-border/60 truncate block text-center max-w-full select-all"
-          title={product.productId || (product as any).product_id || "Product ID"}
-        >
-          {product.productId || (product as any).product_id || "—"}
-        </span>
-      </td>
-
       {/* Product Name */}
       <td className="px-3 py-2.5 sm:py-3 w-[250px] align-middle" style={{ width: "250px" }}>
         <div className="min-w-0 max-w-full flex items-center gap-1.5 flex-wrap">
@@ -763,7 +753,7 @@ export default function ProductTableRow({
                       onViewOfferSheet(product);
                     }}
                     className="flex items-center gap-2.5 px-3 py-2 text-xs font-semibold text-foreground hover:bg-secondary transition-colors w-full text-left cursor-pointer"
-                    title={`View Offer Sheet for ${product.name || product.productId}`}
+                    title={`View Offer Sheet for ${product.name || product.sku || `#${product.id}`}`}
                   >
                     <FileText size={13} className="text-primary" />
                     Offer Sheet
@@ -789,9 +779,9 @@ export default function ProductTableRow({
                     onClick={() => {
                       setMenuOpen(false);
                       if (!isPublished) {
-                        alert(`Product "${product.name || product.productId}" is in Draft status and is not published on the public storefront. Publish the product first to view it live.`);
+                        alert(`Product "${product.name || product.sku || `#${product.id}`}" is in Draft status and is not published on the public storefront. Publish the product first to view it live.`);
                       } else {
-                        alert(`Product "${product.name || product.productId}" is currently hidden from the public storefront. Click "Show on Storefront" to make it visible.`);
+                        alert(`Product "${product.name || product.sku || `#${product.id}`}" is currently hidden from the public storefront. Click "Show on Storefront" to make it visible.`);
                       }
                     }}
                     className="flex items-center justify-between px-3 py-2 text-xs font-semibold text-muted-foreground hover:bg-secondary transition-colors w-full text-left cursor-pointer opacity-75"

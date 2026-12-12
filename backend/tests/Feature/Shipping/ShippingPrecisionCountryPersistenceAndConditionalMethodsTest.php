@@ -60,7 +60,6 @@ class ShippingPrecisionCountryPersistenceAndConditionalMethodsTest extends TestC
     {
         $rand = strtoupper(Str::random(6));
         return array_merge([
-            'product_id' => 'AYC-PRC-' . $rand,
             'name' => 'Precision Test Sweater ' . $rand,
             'slug' => 'precision-test-sweater-' . strtolower($rand),
             'sku' => 'PRC-SWE-' . $rand,

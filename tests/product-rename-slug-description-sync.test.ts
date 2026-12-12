@@ -45,7 +45,6 @@ async function runTests() {
     console.log("[TEST 1]: Renaming a product automatically regenerates its slug");
     const testProd1 = mockStore.saveProduct({
       id: "prod_test_rename_001",
-      productId: "AY-RN-001",
       sku: "SKU-RN-001",
       name: "Classic Cotton T-Shirt",
       slug: "classic-cotton-t-shirt",
@@ -71,7 +70,6 @@ async function runTests() {
       "Previous slug 'classic-cotton-t-shirt' recorded in previous_slugs"
     );
     assert(renamedProd1.sku === "SKU-RN-001", "SKU remained completely stable during rename");
-    assert(renamedProd1.productId === "AY-RN-001", "Product ID remained completely stable during rename");
 
     // -------------------------------------------------------------------------
     // TEST 2: Saving a product without changing its name preserves its existing slug
@@ -94,7 +92,6 @@ async function runTests() {
     console.log("\n[TEST 3]: Duplicate names receive unique slugs without changing Product IDs or SKUs");
     const testProd2 = mockStore.saveProduct({
       id: "prod_test_rename_002",
-      productId: "AY-RN-002",
       sku: "SKU-RN-002",
       name: "Luxury Silk Polo",
       slug: "luxury-silk-polo",
@@ -105,7 +102,6 @@ async function runTests() {
 
     const testProd3 = mockStore.saveProduct({
       id: "prod_test_rename_003",
-      productId: "AY-RN-003",
       sku: "SKU-RN-003",
       name: "Standard Silk Shirt",
       slug: "standard-silk-shirt",
@@ -122,10 +118,9 @@ async function runTests() {
 
     assert(renamedProd3.name === "Luxury Silk Polo", "Product name allows duplicates");
     assert(renamedProd3.slug === "luxury-silk-polo-01", "Duplicate name received sequential two-digit suffix slug 'luxury-silk-polo-01'");
-    assert(renamedProd3.productId === "AY-RN-003", "Product ID was not changed when duplicate name slug was resolved");
     assert(renamedProd3.sku === "SKU-RN-003", "SKU was not changed when duplicate name slug was resolved");
     assert(testProd2.slug === "luxury-silk-polo", "Original product slug remains untouched");
-    assert(testProd2.productId === "AY-RN-002", "Original product ID remains untouched");
+    assert(testProd2.sku === "SKU-RN-002", "Original SKU remains untouched");
 
     // -------------------------------------------------------------------------
     // TEST 4: Exact old-name occurrences in description are replaced safely
@@ -133,7 +128,6 @@ async function runTests() {
     console.log("\n[TEST 4]: Exact old-name occurrences in description are replaced safely");
     const descProduct = mockStore.saveProduct({
       id: "prod_test_desc_001",
-      productId: "AY-DESC-001",
       sku: "SKU-DESC-001",
       name: "Classic V-Neck Sweater",
       slug: "classic-v-neck-sweater",
@@ -162,7 +156,6 @@ async function runTests() {
     console.log("\n[TEST 5]: Unrelated descriptions and product records remain untouched");
     const unrelatedProd = mockStore.saveProduct({
       id: "prod_test_unrelated_001",
-      productId: "AY-UNREL-001",
       sku: "SKU-UNREL-001",
       name: "Classic Cotton Crewneck",
       slug: "classic-cotton-crewneck",
@@ -264,7 +257,6 @@ async function runTests() {
     console.log("\n[TEST 10]: Special characters, long names, and safe literal replacement");
     const specialProd = mockStore.saveProduct({
       id: "prod_test_spec_001",
-      productId: "AY-SPEC-001",
       sku: "SKU-SPEC-001",
       name: "Men's 100% Organic Denim Jeans (Slim-Fit)",
       slug: "mens-100-organic-denim-jeans-slim-fit",

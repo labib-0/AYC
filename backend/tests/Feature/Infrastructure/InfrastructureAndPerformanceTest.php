@@ -95,7 +95,6 @@ class InfrastructureAndPerformanceTest extends TestCase
         ]);
 
         $product = Product::create([
-            'product_id' => 'AYC-INF-001',
             'name' => 'Cashmere Pullover',
             'slug' => 'cashmere-pullover',
             'sku' => 'PUL-CSH-001',

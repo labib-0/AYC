@@ -68,7 +68,6 @@ class ProductSpecificShippingPricingTest extends TestCase
     private function createConfiguredProduct(array $attrs = [], array $countryRates = []): Product
     {
         $product = Product::create(array_merge([
-            'product_id' => 'AYC-PSP-' . random_int(100, 999),
             'name' => 'Export Cotton Crewneck',
             'slug' => 'export-cotton-crewneck-' . uniqid(),
             'sku' => 'AYN-PSP-' . strtoupper(uniqid()),
@@ -169,7 +168,6 @@ class ProductSpecificShippingPricingTest extends TestCase
         // US override (D2D = $1.90), DE override (D2D = $0.45), AE override (D2D = $0.00 explicit zero)
         Sanctum::actingAs($this->admin);
         $createRes = $this->postJson('/api/v1/products', [
-            'product_id' => 'AYC-OVR-101',
             'name' => 'Country Override Polo',
             'slug' => 'country-override-polo',
             'sku' => 'AYN-OVR-101',

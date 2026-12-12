@@ -474,13 +474,12 @@ async function run() {
     const uploadedImageUrl: string = uploadJson?.data?.url;
     assert.ok(uploadedImageUrl, "Uploaded image URL missing");
 
-    async function createReadyDraft(label: string, manualId: string) {
+    async function createReadyDraft(label: string) {
       const sku = `E2E-${label}-${suffix}`;
       const res = await apiJson(baseUrl, "/api/v1/products", {
         method: "POST",
         token: adminToken,
         body: {
-          product_id: manualId,
           name: `E2E QA ${label} ${suffix}`,
           sku,
           status: "draft",
@@ -516,13 +515,12 @@ async function run() {
       assert.equal(res.status, 201, `Draft create failed for ${label}: ${JSON.stringify(res.json)}`);
       const id = Number(res.json?.data?.id);
       createdProductIds.push(id);
-      return { id, sku, productId: manualId, name: res.json.data.name as string };
+      return { id, sku, name: res.json.data.name as string };
     }
 
-    const sharedManualId = `E2E-PID-${suffix}`;
-    const draftAlpha = await createReadyDraft("ALPHA", sharedManualId);
-    const draftBeta = await createReadyDraft("BETA", sharedManualId);
-    console.log(`  ✔ Created publish-ready shared-ID drafts (#${draftAlpha.id}, #${draftBeta.id})`);
+    const draftAlpha = await createReadyDraft("ALPHA");
+    const draftBeta = await createReadyDraft("BETA");
+    console.log(`  ✔ Created publish-ready drafts (#${draftAlpha.id}, #${draftBeta.id}) without manual Product ID`);
 
     // ── 4. Offer Sheet inline PDF preview (authorized Draft), Refresh & Download ──
     await page.goto(`${baseUrl}/efg27/products?search=${encodeURIComponent(draftAlpha.sku)}`, {
@@ -605,10 +603,11 @@ async function run() {
       console.log("  ✔ Customer /dashboard/documents mounted cleanly with blob: CSP and zero violations");
     }
 
-    // ── 6. Product ID UI Rules: Publish A, conflict on B preserves Draft, Save Draft OK ─
+    // ── 6. Product Lifecycle UI Rules: Publish A, Edit & Save Draft B cleanly ─
     console.log("  • Step 6a: Publishing Draft Alpha via UI...");
     await page.goto(`${baseUrl}/efg27/products/${draftAlpha.id}/edit`, { waitUntil: "networkidle2" });
     await page.waitForSelector("#publish-product-btn", { timeout: 15000 });
+    assert.equal(await page.$("#product-id-input"), null, "Manual Product ID input must not exist");
     await dismissToasts(page);
     const publishAlphaRespPromise = page.waitForResponse(
       (res: HTTPResponse) => res.url().includes(`/api/v1/products/${draftAlpha.id}`) && res.request().method() === "PUT",
@@ -620,15 +619,15 @@ async function run() {
     const alphaCheck = await apiJson(baseUrl, `/api/v1/products/${draftAlpha.id}`, { token: adminToken });
     assert.equal(alphaCheck.json?.data?.status, "published", "Draft Alpha should transition to published");
 
-    console.log("  • Step 6b: Verifying Draft Beta duplicate ID conflict on Publish...");
+    console.log("  • Step 6b: Editing and resaving Draft Beta via UI...");
     await page.goto(`${baseUrl}/efg27/products/${draftBeta.id}/edit`, { waitUntil: "networkidle2" });
-    await page.waitForSelector("#product-id-input", { timeout: 15000 });
+    await page.waitForSelector("#section-basic-information", { timeout: 15000 });
     await dismissToasts(page);
     const retainedBetaName = `E2E BETA RETAINED ${suffix}`;
     const renamedInUi = await page.evaluate((nextName) => {
       const inputs = Array.from(document.querySelectorAll('#section-basic-information input[type="text"]'));
       const nameInput = inputs.find(
-        (el) => el.id !== "product-id-input" && (el as HTMLInputElement).placeholder.includes("Hoodie")
+        (el) => (el as HTMLInputElement).placeholder.includes("Hoodie")
       ) as HTMLInputElement | undefined;
       if (!nameInput) return false;
       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
@@ -638,32 +637,6 @@ async function run() {
     }, retainedBetaName);
     assert.ok(renamedInUi, "Could not locate Product Name input in Basic Information section");
 
-    const conflictCheckPromise = page.waitForResponse(
-      (res: HTTPResponse) =>
-        (res.url().includes("/api/v1/products/check-uniqueness") && res.request().method() === "GET") ||
-        (res.url().includes(`/api/v1/products/${draftBeta.id}`) && res.request().method() === "PUT"),
-      { timeout: 15000 }
-    );
-    await page.click("#publish-product-btn");
-    const conflictCheckResp = await conflictCheckPromise;
-    if (conflictCheckResp.url().includes("check-uniqueness")) {
-      const checkJson = await conflictCheckResp.json();
-      assert.equal(checkJson?.data?.product_id?.is_available, false, "Duplicate published ID must be reported unavailable");
-    } else {
-      assert.equal(conflictCheckResp.status(), 422, "Publishing Beta with duplicate published ID must return HTTP 422");
-    }
-    await page.waitForSelector("#product-id-error, #product-form-error-banner", { timeout: 5000 });
-
-    // Confirm atomic server-side 422 enforcement directly as well without overwriting draft fields
-    const directConflict = await apiJson(baseUrl, `/api/v1/products/${draftBeta.id}`, {
-      method: "PUT",
-      token: adminToken,
-      body: { status: "published", product_id: sharedManualId },
-    });
-    assert.equal(directConflict.status, 422, "Direct API publish with duplicate published ID must return 422");
-
-    // Dismiss top-right error toast before clicking top-right Save Draft button
-    console.log("  • Step 6c: Resaving conflicted Draft Beta from UI...");
     await dismissToasts(page);
     await page.waitForFunction(
       () => {
@@ -678,18 +651,16 @@ async function run() {
     );
     await page.click("#save-draft-btn");
     const saveDraftResp = await saveDraftRespPromise;
-    assert.equal(saveDraftResp.status(), 200, "Resaving conflicted Beta as draft must succeed");
+    assert.equal(saveDraftResp.status(), 200, "Saving Beta as draft must succeed");
 
     const betaCheck = await apiJson(baseUrl, `/api/v1/products/${draftBeta.id}`, { token: adminToken });
     assert.equal(betaCheck.json?.data?.status, "draft");
-    assert.equal(betaCheck.json?.data?.product_id, sharedManualId);
-    assert.equal(betaCheck.json?.data?.name, retainedBetaName, "Draft name must remain preserved after conflict + draft save");
-    console.log("  ✔ Duplicate Product ID conflict rejected on publish & preserved Draft cleanly");
+    assert.equal(betaCheck.json?.data?.name, retainedBetaName, "Draft name must remain preserved after draft save");
+    console.log("  ✔ Draft Beta updated and preserved cleanly without manual Product ID");
 
-    // ── 7. Bulk Publish two Drafts sharing a Product ID via Admin Table UI ───────
-    const bulkSharedId = `E2E-BULK-${suffix}`;
-    const bulkOne = await createReadyDraft("BULK1", bulkSharedId);
-    const bulkTwo = await createReadyDraft("BULK2", bulkSharedId);
+    // ── 7. Bulk Publish two ready Drafts via Admin Table UI ───────
+    const bulkOne = await createReadyDraft("BULK1");
+    const bulkTwo = await createReadyDraft("BULK2");
 
     await page.goto(`${baseUrl}/efg27/products?search=${encodeURIComponent(`E2E-BULK`)}`, {
       waitUntil: "networkidle2",
@@ -706,9 +677,9 @@ async function run() {
     const bulkResp = await bulkRespPromise;
     assert.equal(bulkResp.status(), 200);
     const bulkBody = await bulkResp.json();
-    assert.equal(bulkBody?.data?.published_count, 1, "Bulk publish of two shared-ID drafts must publish exactly 1");
-    assert.equal(bulkBody?.data?.failed_count, 1, "Bulk publish of two shared-ID drafts must keep 1 in draft");
-    console.log("  ✔ Bulk Publish published 1 item and reported 1 shared-ID conflict");
+    assert.equal(bulkBody?.data?.published_count, 2, "Bulk publish of two ready drafts must publish both");
+    assert.equal(bulkBody?.data?.failed_count, 0, "Bulk publish of two ready drafts must have zero failures");
+    console.log("  ✔ Bulk Publish published both ready drafts cleanly");
 
     // ── 8. Date-Only Asia/Dhaka Deletion Timer via UI (incl. TZ override) ───────
     console.log("  • Step 8: Verifying date-only Asia/Dhaka deletion timer via UI...");

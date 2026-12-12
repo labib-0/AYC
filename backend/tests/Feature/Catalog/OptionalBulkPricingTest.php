@@ -73,7 +73,6 @@ class OptionalBulkPricingTest extends TestCase
     public function test_case_a_moq_80_available_80_bulk_disabled(): void
     {
         $payload = [
-            'product_id' => 'AYN-CASE-A',
             'name' => 'Product Case A',
             'slug' => 'product-case-a',
             'sku' => 'AYN-CASE-A',
@@ -140,7 +139,6 @@ class OptionalBulkPricingTest extends TestCase
     public function test_case_c_moq_80_bulk_enabled_threshold_160(): void
     {
         $payload = [
-            'product_id' => 'AYN-CASE-C',
             'name' => 'Product Case C',
             'slug' => 'product-case-c',
             'sku' => 'AYN-CASE-C',
@@ -174,7 +172,6 @@ class OptionalBulkPricingTest extends TestCase
     public function test_case_d_bulk_threshold_equals_moq_is_invalid(): void
     {
         $payload = [
-            'product_id' => 'AYN-CASE-D',
             'name' => 'Product Case D',
             'slug' => 'product-case-d',
             'sku' => 'AYN-CASE-D',
@@ -200,7 +197,6 @@ class OptionalBulkPricingTest extends TestCase
     public function test_case_e_bulk_threshold_less_than_moq_is_invalid(): void
     {
         $payload = [
-            'product_id' => 'AYN-CASE-E',
             'name' => 'Product Case E',
             'slug' => 'product-case-e',
             'sku' => 'AYN-CASE-E',
@@ -227,7 +223,6 @@ class OptionalBulkPricingTest extends TestCase
     public function test_case_f_bulk_disabled_empty_fields_valid(): void
     {
         $payload = [
-            'product_id' => 'AYN-CASE-F',
             'name' => 'Product Case F',
             'slug' => 'product-case-f',
             'sku' => 'AYN-CASE-F',

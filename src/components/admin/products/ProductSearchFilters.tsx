@@ -208,7 +208,7 @@ export default function ProductSearchFilters({
           />
           <input
             type="text"
-            placeholder="Search products by name, SKU, brand, supplier, or Product ID…"
+            placeholder="Search products by name, SKU, brand, or supplier…"
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             className="w-full h-9 pl-9 pr-9 rounded-lg border border-border/80 bg-card text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary transition-colors shadow-2xs"

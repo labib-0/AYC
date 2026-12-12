@@ -81,7 +81,6 @@ class ManualPackageAssortmentTest extends TestCase
     public function test_create_product_with_manual_package_assortment_persists_exact_values(): void
     {
         $payload = [
-            'product_id' => 'AYC-CSH-001',
             'name' => 'Manual Assorted Cashmere Knit',
             'slug' => 'manual-assorted-cashmere-knit',
             'sku' => 'AYN-CSH-001',
@@ -161,7 +160,6 @@ class ManualPackageAssortmentTest extends TestCase
     public function test_edit_assortment_after_publishing_modifies_only_intended_cell(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-CRD-001',
             'name' => 'Merino Zip Cardigan',
             'slug' => 'merino-zip-cardigan',
             'sku' => 'AYN-CRD-001',
@@ -207,7 +205,6 @@ class ManualPackageAssortmentTest extends TestCase
     public function test_changing_inventory_or_description_does_not_modify_assortment(): void
     {
         $product = Product::create([
-            'product_id' => 'AYC-OXF-001',
             'name' => 'Oxford Button Down',
             'slug' => 'oxford-button-down',
             'sku' => 'AYN-OXF-001',
@@ -253,7 +250,6 @@ class ManualPackageAssortmentTest extends TestCase
     public function test_distinction_between_zero_and_unconfigured_cells(): void
     {
         $payload = [
-            'product_id' => 'AYC-SWT-002',
             'name' => 'Fleece Crewneck Sweatshirt',
             'slug' => 'fleece-crewneck-sweatshirt',
             'sku' => 'AYN-SWT-002',

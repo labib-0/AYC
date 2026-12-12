@@ -57,7 +57,6 @@ class ShippingPricingPublishAndDraftResetTest extends TestCase
     private function createPackagedDraft(array $overrides = []): Product
     {
         $p = Product::create(array_merge([
-            'product_id' => 'AYC-DRF-' . random_int(100, 999),
             'name' => 'Draft Apparel Item',
             'slug' => 'draft-apparel-item-' . uniqid(),
             'sku' => 'AYN-DRF-' . strtoupper(uniqid()),
@@ -157,7 +156,6 @@ class ShippingPricingPublishAndDraftResetTest extends TestCase
 
         // 1. Draft creation with blank shipping pricing succeeds cleanly
         $draftCreate = $this->postJson('/api/v1/products', [
-            'product_id' => 'AYC-NP-001',
             'name' => 'Incomplete Draft Hoodie',
             'slug' => 'incomplete-draft-hoodie',
             'sku' => 'AYN-NP-001',
@@ -218,7 +216,6 @@ class ShippingPricingPublishAndDraftResetTest extends TestCase
             'shipping_fob_default_usd' => null,
         ]);
         $unpackagedDraft = Product::create([
-            'product_id' => 'AYC-UNPKG-1',
             'name' => 'Missing Packaging Draft',
             'slug' => 'missing-packaging-draft-' . uniqid(),
             'sku' => 'AYN-UNPKG-' . uniqid(),

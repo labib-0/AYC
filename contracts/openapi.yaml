@@ -9482,7 +9482,7 @@ paths:
       summary: store in ProductController
       operationId: post_products
       description: >-
-        Create a draft with a reusable manual Product ID, or publish after readiness, permissions, and published-only ID uniqueness checks. An optional date schedules end-of-day deletion in Bangladesh time and requires product.delete.
+        Create a draft or publish after readiness and permissions checks. An optional date schedules end-of-day deletion in Bangladesh time and requires product.delete.
       tags:
         - Product
       security:
@@ -9494,10 +9494,6 @@ paths:
             schema:
               type: object
               properties:
-                product_id:
-                  type: string
-                  maxLength: 255
-                  description: Manual catalog code. Duplicates are allowed in drafts; publishing or saving a published product requires a case-insensitive trimmed ID unique among other non-deleted, non-expired published products.
                 status:
                   type: string
                   enum: [draft, published, archived]
@@ -9537,7 +9533,7 @@ paths:
       summary: bulkPublish in ProductController
       operationId: post_products_bulk_publish
       description: >-
-        Publish eligible products using the same atomic published-only manual Product ID uniqueness rule as single-product publication. Draft IDs do not reserve a code; per-product publication failures are reported in the bulk result.
+        Publish eligible products after readiness checks; per-product publication failures are reported in the bulk result.
       tags:
         - Product
       security:
@@ -9614,11 +9610,15 @@ paths:
       summary: checkUniqueness in ProductController
       operationId: get_products_check_uniqueness
       description: >-
-        Product ID availability compares case-insensitive trimmed values against other non-deleted, non-expired published products only. Drafts may save an unavailable Product ID; publication is the authoritative check. SKU and slug retain their independent uniqueness rules.
+        Check SKU and slug availability against active catalog products.
       tags:
         - Product
       parameters:
-        - name: product_id
+        - name: slug
+          in: query
+          schema:
+            type: string
+        - name: sku
           in: query
           schema:
             type: string
@@ -9642,16 +9642,28 @@ paths:
                   data:
                     type: object
                     properties:
-                      product_id:
+                      slug:
                         type: object
                         properties:
+                          requested:
+                            type: string
                           is_available:
                             type: boolean
-                          conflict_scope:
-                            type: [string, 'null']
-                            enum: [published, null]
-                          message:
-                            type: [string, 'null']
+                          suggested:
+                            type: string
+                          adjusted:
+                            type: boolean
+                      sku:
+                        type: object
+                        properties:
+                          requested:
+                            type: string
+                          is_available:
+                            type: boolean
+                          suggested:
+                            type: string
+                          adjusted:
+                            type: boolean
         '422':
           description: Invalid uniqueness-query input, including a nonnumeric exclude_id
           content:
@@ -9865,7 +9877,7 @@ paths:
       summary: show in ProductController
       operationId: get_products_slugOrId
       description: >-
-        Expired scheduled products are unavailable on the public product page. Administrative lifecycle operations use the numeric record ID, which remains distinct from the reusable manual Product ID.
+        Expired scheduled products are unavailable on the public product page. Administrative lifecycle operations lookup by numeric record ID, unique slug, or SKU.
       tags:
         - Product
       parameters:
@@ -9895,14 +9907,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-        '422':
-          description: An administrative legacy manual Product ID identifies multiple drafts; use an internal numeric record ID or unique slug/SKU
       security: []
     put:
       summary: update in ProductController
       operationId: put_products_id
       description: >-
-        Draft saves allow duplicate manual Product IDs. Saving a published product rechecks published-only uniqueness atomically. scheduled_deletion_date is an inclusive Bangladesh date; null cancels it, omission preserves it, and any change requires product.delete.
+        Update product details or publish state. scheduled_deletion_date is an inclusive Bangladesh date; null cancels it, omission preserves it, and any change requires product.delete.
       tags:
         - Product
       security:
@@ -9911,7 +9921,7 @@ paths:
         - name: identifier
           in: path
           required: true
-          description: Product ID
+          description: Internal product record ID, slug, or SKU
           schema:
             type: string
       requestBody:
@@ -9921,10 +9931,6 @@ paths:
             schema:
               type: object
               properties:
-                product_id:
-                  type: string
-                  maxLength: 255
-                  description: Manual catalog code. Duplicates are allowed in drafts; publishing or saving a published product requires a case-insensitive trimmed ID unique among other non-deleted, non-expired published products.
                 status:
                   type: string
                   enum: [draft, published, archived]
@@ -9976,7 +9982,7 @@ paths:
         - name: identifier
           in: path
           required: true
-          description: Product ID
+          description: Internal product record ID, slug, or SKU
           schema:
             type: string
       responses:
@@ -10358,7 +10364,7 @@ paths:
       summary: restore in ProductController
       operationId: post_products_id_restore
       description: >-
-        Restore only within retention and clear the deletion timer and Trash deadline. A formerly published product is restored as a draft unless the actor may publish, readiness passes, and its manual Product ID remains available among published products. SKU or slug collisions return 409; expired retention returns 410.
+        Restore only within retention and clear the deletion timer and Trash deadline. A formerly published product is restored as a draft unless the actor may publish and readiness passes. SKU or slug collisions return 409; expired retention returns 410.
       tags:
         - Product
       security:
@@ -13984,10 +13990,6 @@ components:
         id:
           type: integer
           example: 101
-        product_id:
-          type: string
-          example: AYC-M-JKT-001
-          description: Admin-assigned catalog code, unique case-insensitively only among non-deleted, non-expired published products; drafts may repeat it.
         scheduled_deletion_date:
           type: [string, 'null']
           format: date

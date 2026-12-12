@@ -72,7 +72,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_publish_product_with_standard_unit_price_passes(): void
     {
         $payload = [
-            'product_id' => 'AY-STD-430',
             'name' => 'Premium Crewneck Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -98,7 +97,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
 
         // Assert database stores 4.30 in underlying column
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AY-STD-430',
+            'id' => $data['id'],
             'wholesale_price' => 4.30,
             'status' => 'published',
         ]);
@@ -110,7 +109,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_publish_product_with_camel_case_standard_price_passes(): void
     {
         $payload = [
-            'productId' => 'AY-STD-CAMEL',
             'name' => 'CamelCase Price Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -129,7 +127,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AY-STD-CAMEL',
+            'id' => $response->json('data.id'),
             'wholesale_price' => 4.30,
             'status' => 'published',
         ]);
@@ -141,7 +139,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_publish_product_fails_when_standard_price_is_null_or_missing(): void
     {
         $payload = [
-            'product_id' => 'AY-STD-NULL',
             'name' => 'No Price Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -165,7 +162,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_publish_product_fails_when_standard_price_is_zero(): void
     {
         $payload = [
-            'product_id' => 'AY-STD-ZERO',
             'name' => 'Zero Price Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -189,7 +185,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_transition_draft_to_published_succeeds_with_standard_price(): void
     {
         $draft = Product::create([
-            'product_id' => 'AY-DRAFT-01',
             'name' => 'Draft Product',
             'slug' => 'draft-product-01',
             'sku' => 'AYN-DFT-001',
@@ -223,7 +218,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_transition_draft_to_published_without_price_fails_with_standard_price_error(): void
     {
         $draft = Product::create([
-            'product_id' => 'AY-DRAFT-NOPRICE',
             'name' => 'Draft Product No Price',
             'slug' => 'draft-product-noprice',
             'sku' => 'AYN-DFT-002',
@@ -250,7 +244,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_purchase_price_alone_does_not_satisfy_customer_selling_price(): void
     {
         $payload = [
-            'product_id' => 'AY-COST-ONLY',
             'name' => 'Cost Only Product',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -273,7 +266,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_purchase_price_is_optional_for_publishing(): void
     {
         $payload = [
-            'product_id' => 'AY-NO-COST',
             'name' => 'No Cost Price Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -293,7 +285,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AY-NO-COST',
+            'id' => $response->json('data.id'),
             'cost_price' => null,
             'status' => 'published',
         ]);
@@ -305,7 +297,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_bulk_disabled_does_not_trigger_bulk_validation(): void
     {
         $payload = [
-            'product_id' => 'AY-BULK-DIS',
             'name' => 'Bulk Disabled Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -328,7 +319,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AY-BULK-DIS',
+            'id' => $response->json('data.id'),
             'bulk_pricing_enabled' => false,
             'bulk_threshold' => null,
             'bulk_price' => null,
@@ -341,7 +332,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_bulk_enabled_validates_bulk_minimum_greater_than_moq(): void
     {
         $payload = [
-            'product_id' => 'AY-BULK-INV',
             'name' => 'Bulk Invalid Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -366,7 +356,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_bulk_enabled_requires_valid_bulk_price(): void
     {
         $payload = [
-            'product_id' => 'AY-BULK-NOPRICE',
             'name' => 'Bulk No Price Tee',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -390,7 +379,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_customer_facing_pricing_never_falls_back_to_zero(): void
     {
         $product = Product::create([
-            'product_id' => 'AY-DRAFT-ZEROCHECK',
             'name' => 'Draft Zero Check',
             'slug' => 'draft-zero-check',
             'sku' => 'AYN-DFT-003',
@@ -423,7 +411,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_pricing_tiers_first_tier_satisfies_standard_unit_price(): void
     {
         $payload = [
-            'product_id' => 'AY-TIER-430',
             'name' => 'Tier Price Product',
             'category_id' => $this->category->id,
             'warehouse_id' => $this->warehouse->id,
@@ -445,7 +432,7 @@ class ProductStandardPricingPublishValidationTest extends TestCase
 
         $response->assertStatus(201);
         $this->assertDatabaseHas('products', [
-            'product_id' => 'AY-TIER-430',
+            'id' => $response->json('data.id'),
             'wholesale_price' => 4.30,
             'status' => 'published',
         ]);
@@ -457,7 +444,6 @@ class ProductStandardPricingPublishValidationTest extends TestCase
     public function test_full_stock_quantity_comes_from_available_inventory(): void
     {
         $product = Product::create([
-            'product_id' => 'AY-STOCK-DERIVED',
             'name' => 'Stock Derived Product',
             'slug' => 'stock-derived-product',
             'sku' => 'AYN-STK-001',

@@ -69,16 +69,6 @@ export function validateProductDeletionDate(
   return null;
 }
 
-export function validateManualProductId(value: string, required = true): string | null {
-  const id = value.trim();
-  if (!id) return required ? "Product ID is required." : null;
-  if (id.length > 255) return "Product ID must not exceed 255 characters.";
-  if (!/^[A-Za-z0-9\-/]+$/.test(id)) {
-    return "Product ID may only contain letters, numbers, hyphens (-), and slashes (/).";
-  }
-  return null;
-}
-
 export function formatProductLifecycleTimestamp(value?: string | null): string {
   if (!value) return "—";
   const date = new Date(value);

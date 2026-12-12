@@ -82,7 +82,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     public function test_section_2_product_draft_creation(): void
     {
         $payload = [
-            'product_id' => 'TEST-REGRESSION-001',
             'name' => 'Regression Test Product',
             'slug' => 'regression-test-product',
             'sku' => 'REG-SKU-001',
@@ -101,28 +100,28 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
         $res->assertStatus(201)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.status', 'draft')
-            ->assertJsonPath('data.name', 'Regression Test Product');
+            ->assertJsonPath('data.name', 'Regression Test Product')
+            ->assertJsonMissingPath('data.product_id');
 
         $productId = $res->json('data.id');
         $product = Product::find($productId);
 
         $this->assertNotNull($product);
-        $this->assertEquals('TEST-REGRESSION-001', $product->product_id);
+        $this->assertEquals('REG-SKU-001', $product->sku);
         $this->assertEquals(50, $product->moq);
         $this->assertEquals(14.50, (float) $product->cost_price);
         $this->assertEquals(0, $product->packageAllocations()->count());
 
-        // Duplicate manual Product IDs are allowed while both products remain drafts.
+        // Sibling draft with different SKU succeeds cleanly without manual product_id.
         $dupPayload = array_merge($payload, [
-            'name' => 'Another Product Same ID',
-            'slug' => 'another-product-same-id',
+            'name' => 'Another Draft Same Name',
+            'slug' => 'another-draft-same-name',
             'sku' => 'REG-SKU-002',
         ]);
         $dupRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $dupPayload);
         $dupRes->assertStatus(201)
             ->assertJsonPath('data.status', 'draft')
-            ->assertJsonPath('data.product_id', 'TEST-REGRESSION-001');
-        $this->assertSame(2, Product::where('product_id', 'TEST-REGRESSION-001')->count());
+            ->assertJsonMissingPath('data.product_id');
     }
 
     /**
@@ -133,7 +132,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     {
         // 1. Save draft without package breakdown
         $payload = [
-            'product_id' => 'TEST-REGRESSION-002',
             'name' => 'Package Toggle Product',
             'slug' => 'package-toggle-product',
             'sku' => 'REG-SKU-003',
@@ -186,7 +184,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     public function test_section_4_autosave_idempotency_and_no_duplicates(): void
     {
         $basePayload = [
-            'product_id' => 'TEST-REGRESSION-AUTOSAVE',
             'name' => 'Autosave Regression Draft Initial',
             'slug' => 'autosave-reg-draft',
             'sku' => 'REG-SKU-AUTO',
@@ -212,8 +209,8 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
         $res2->assertStatus(200);
         $this->assertEquals($draftId, $res2->json('data.id'));
 
-        // Verify only 1 product record exists in DB for this product_id
-        $count = Product::where('product_id', 'TEST-REGRESSION-AUTOSAVE')->count();
+        // Verify only 1 product record exists in DB for this SKU
+        $count = Product::where('sku', 'REG-SKU-AUTO')->count();
         $this->assertEquals(1, $count);
 
         $product = Product::find($draftId);
@@ -245,7 +242,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     {
         // 1. Incomplete product: missing required bulk tier / price for publish
         $incompletePayload = [
-            'product_id' => 'TEST-REGRESSION-PUB',
             'name' => 'Incomplete Apparel Item',
             'slug' => 'incomplete-apparel-item',
             'sku' => 'REG-SKU-INC',
@@ -301,7 +297,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     public function test_section_6_and_13_pcs_unit_and_packaging_logistics(): void
     {
         $payload = [
-            'product_id' => 'TEST-REGRESSION-PCS-LOG',
             'name' => 'PCS and Logistics Garment',
             'slug' => 'pcs-and-logistics-garment',
             'sku' => 'REG-SKU-PCS',
@@ -353,7 +348,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     public function test_section_7_color_system_name_only_and_custom_color(): void
     {
         $payload = [
-            'product_id' => 'TEST-REGRESSION-COLORS',
             'name' => 'Color Hierarchy Product',
             'slug' => 'color-hierarchy-product',
             'sku' => 'REG-SKU-COL',
@@ -393,7 +387,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     public function test_section_8_and_9_pricing_and_full_stock_eligibility(): void
     {
         $payload = [
-            'product_id' => 'TEST-REGRESSION-PRICING',
             'name' => 'Tiered Pricing Product',
             'slug' => 'tiered-pricing-product',
             'sku' => 'REG-SKU-PRC',
@@ -426,7 +419,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     public function test_section_10_media_and_video_url(): void
     {
         $payload = [
-            'product_id' => 'TEST-REGRESSION-MEDIA',
             'name' => 'Media Rich Garment',
             'slug' => 'media-rich-garment',
             'sku' => 'REG-SKU-MED',
@@ -454,7 +446,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     public function test_section_11_specifications_design_type_material(): void
     {
         $payload = [
-            'product_id' => 'TEST-REGRESSION-SPECS',
             'name' => 'Specs Clean Garment',
             'slug' => 'specs-clean-garment',
             'sku' => 'REG-SKU-SPC',
@@ -484,7 +475,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     {
         // 1. Admin creates product with purchase price
         $payload = [
-            'product_id' => 'TEST-REGRESSION-COST',
             'name' => 'Internal Cost Product',
             'slug' => 'internal-cost-product',
             'sku' => 'REG-SKU-CST',
@@ -527,7 +517,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
     {
         // Preorder ON without delivery date must be blocked from publishing
         $preorderFailPayload = [
-            'product_id' => 'TEST-REGRESSION-PRE-FAIL',
             'name' => 'Preorder Missing Date',
             'slug' => 'preorder-missing-date',
             'sku' => 'REG-SKU-PRE-1',
@@ -552,7 +541,6 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
 
         // Preorder ON with valid delivery date succeeds
         $preorderSuccessPayload = array_merge($preorderFailPayload, [
-            'product_id' => 'TEST-REGRESSION-PRE-OK',
             'slug' => 'preorder-with-date',
             'sku' => 'REG-SKU-PRE-2',
             'estimated_delivery_date' => now()->addDays(45)->toDateString(),
@@ -567,10 +555,9 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
      * Section 15 & 16: Product ID Uniqueness, Search, and Public API Privacy.
      * Admin can search by Product ID. Public API response excludes Product ID.
      */
-    public function test_section_15_and_16_product_id_uniqueness_search_and_privacy(): void
+    public function test_section_15_and_16_identifier_search_and_privacy(): void
     {
         $payload = [
-            'product_id' => 'AYC-SECRET-PID-999',
             'name' => 'Authoritative Product Identifier Test',
             'slug' => 'auth-pid-test',
             'sku' => 'REG-SKU-PID',
@@ -591,13 +578,13 @@ class Prompt4FullProductWorkflowRegressionTest extends TestCase
         $res->assertStatus(201);
         $id = $res->json('data.id');
 
-        // Admin searches by product_id
-        $adminSearch = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products?q=AYC-SECRET-PID-999');
+        // Admin searches by SKU
+        $adminSearch = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products?q=REG-SKU-PID');
         $adminSearch->assertStatus(200);
         $adminFound = collect($adminSearch->json('data'))->firstWhere('name', 'Authoritative Product Identifier Test');
         $this->assertNotNull($adminFound);
 
-        // Customer viewing product detail: Product ID must NOT be present
+        // Customer viewing product detail: manual product_id must NOT be present
         auth()->forgetGuards();
         $customerDetail = $this->actingAs($this->customer, 'sanctum')->getJson("/api/v1/products/{$id}");
         $customerDetail->assertStatus(200);

@@ -70,7 +70,6 @@ class RbacAuditFixtureSeeder extends Seeder
                 'brand_id' => $brand->id,
                 'supplier_id' => $supplier->id,
                 'supplier_name' => $supplier->name,
-                'product_id' => 'AY-DISP-001',
                 'short_description' => 'QA Disposable short description',
                 'description' => 'Full description for QA disposable product under RBAC testing.',
                 'status' => 'draft',

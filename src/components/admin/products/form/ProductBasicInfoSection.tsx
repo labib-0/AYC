@@ -23,7 +23,6 @@ interface BrandOption {
 }
 
 interface ProductBasicInfoSectionProps {
-  productId: string;
   name: string;
   slug: string;
   sku: string;
@@ -48,8 +47,6 @@ interface ProductBasicInfoSectionProps {
   canCreateBrand?: boolean;
   slugNotice?: string | null;
   skuNotice?: string | null;
-  onProductIdChange: (val: string) => void;
-  onProductIdBlur?: () => void;
   onNameChange: (val: string) => void;
   onNameBlur?: () => void;
   onSlugChange: (val: string) => void;
@@ -90,7 +87,6 @@ const DESIGN_TYPE_OPTIONS: Array<"ORIGINAL" | "MASTER COPY"> = [
 ];
 
 export default function ProductBasicInfoSection({
-  productId,
   name,
   slug,
   sku,
@@ -114,8 +110,6 @@ export default function ProductBasicInfoSection({
   canCreateBrand,
   slugNotice,
   skuNotice,
-  onProductIdChange,
-  onProductIdBlur,
   onNameChange,
   onNameBlur,
   onSlugChange,
@@ -195,43 +189,7 @@ export default function ProductBasicInfoSection({
       </div>
 
       <div className="space-y-4">
-        {/* 1. Product ID */}
-        <div>
-          <div className="flex items-center justify-between mb-1.5 flex-wrap gap-1.5">
-            <label
-              htmlFor="product-id-input"
-              className="block text-xs font-bold uppercase tracking-wider text-foreground"
-            >
-              PRODUCT ID <span className="text-red-500">*</span>
-            </label>
-          </div>
-          <input
-            id="product-id-input"
-            type="text"
-            maxLength={255}
-            value={productId}
-            onChange={(e) => onProductIdChange(e.target.value)}
-            onBlur={() => onProductIdBlur?.()}
-            placeholder="e.g. AYC-1140/24A"
-            aria-invalid={Boolean(errors.productId || errors.product_id)}
-            className={`font-mono ${inputClass(Boolean(errors.productId || errors.product_id))}`}
-          />
-          <p className="text-[11px] text-muted-foreground mt-1">
-            Enter a manual AYC product identifier. Drafts may share an ID. Publishing requires an ID that is not used by another published product.
-          </p>
-          {(errors.productId || errors.product_id) && (
-            <p
-              id="product-id-error"
-              role="alert"
-              className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium"
-            >
-              <AlertCircle size={12} />
-              {errors.productId || errors.product_id}
-            </p>
-          )}
-        </div>
-
-        {/* 2. Product Name */}
+        {/* 1. Product Name */}
         <div>
           <label className="block text-xs font-bold uppercase tracking-wider text-foreground mb-1.5">
             Product Name <span className="text-red-500">*</span>

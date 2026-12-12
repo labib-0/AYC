@@ -96,7 +96,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
     public function test_newly_created_product_with_seo_keywords_persists_successfully(): void
     {
         $payload = [
-            'product_id' => 'PRD-SEO-001',
             'name' => 'Men Relaxed Denim Jeans',
             'brand_id' => $this->brand->id,
             'category_id' => $this->category->id,
@@ -139,7 +138,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
     {
         $savedKeywords = ['jeans', 'denim', "mens jeans", 'wholesale clothing'];
         $product = Product::create([
-            'product_id' => 'PRD-SEO-002',
             'name' => 'Classic Slim Fit Denim',
             'slug' => 'classic-slim-fit-denim-' . uniqid(),
             'sku' => 'SKU-SEO-002-' . uniqid(),
@@ -175,7 +173,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
         ];
 
         $product = Product::create([
-            'product_id' => 'PRD-SEO-003',
             'name' => 'Premium Selvedge Product',
             'slug' => 'premium-selvedge-' . uniqid(),
             'sku' => 'SKU-SEO-003-' . uniqid(),
@@ -201,7 +198,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
     {
         $initialKeywords = ['raw denim', 'indigo dye', 'heavyweight jeans'];
         $product = Product::create([
-            'product_id' => 'PRD-SEO-004',
             'name' => 'Raw Indigo Jeans',
             'slug' => 'raw-indigo-jeans-' . uniqid(),
             'sku' => 'SKU-SEO-004-' . uniqid(),
@@ -241,7 +237,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
 
         // 1. Save Draft with keywords
         $draftPayload = [
-            'product_id' => 'PRD-SEO-DRAFT',
             'name' => 'Winter Puffer Jacket Draft',
             'brand_id' => $this->brand->id,
             'status' => 'draft',
@@ -281,7 +276,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
     public function test_api_accepts_and_persists_seo_keywords_alias(): void
     {
         $payload = [
-            'product_id' => 'PRD-SEO-ALIAS',
             'name' => 'Alias Keyword Product',
             'brand_id' => $this->brand->id,
             'wholesale_price' => 15.00,
@@ -308,7 +302,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
     public function test_empty_seo_keywords_remain_valid(): void
     {
         $product = Product::create([
-            'product_id' => 'PRD-SEO-EMPTY',
             'name' => 'Product Without Keywords',
             'slug' => 'product-without-keywords-' . uniqid(),
             'sku' => 'SKU-SEO-EMPTY-' . uniqid(),
@@ -325,7 +318,6 @@ class ProductSeoKeywordsPersistenceTest extends TestCase
 
         // Update to clear existing keywords intentionally
         $productWithKws = Product::create([
-            'product_id' => 'PRD-SEO-CLEAR',
             'name' => 'Product To Clear Keywords',
             'slug' => 'product-to-clear-keywords-' . uniqid(),
             'sku' => 'SKU-SEO-CLEAR-' . uniqid(),

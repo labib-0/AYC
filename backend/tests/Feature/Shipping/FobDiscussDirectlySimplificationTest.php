@@ -65,7 +65,6 @@ class FobDiscussDirectlySimplificationTest extends TestCase
     {
         $rand = strtoupper(Str::random(6));
         $product = Product::create(array_merge([
-            'product_id' => 'AYC-FOB-' . $rand,
             'name' => 'Simplify Tee ' . $rand,
             'slug' => 'simplify-tee-' . strtolower($rand),
             'sku' => 'SMPL-' . $rand,
@@ -118,7 +117,6 @@ class FobDiscussDirectlySimplificationTest extends TestCase
 
         // 1. Complete packaging + price + MOQ, zero shipping rates -> publishes cleanly
         $createRes = $this->postJson('/api/v1/products', [
-            'product_id' => 'AYC-FOB-PUB1',
             'name' => 'FOB Only Ready Polo',
             'slug' => 'fob-only-ready-polo',
             'sku' => 'AYN-FOB-PUB1',
@@ -161,7 +159,6 @@ class FobDiscussDirectlySimplificationTest extends TestCase
 
         // 3. Mandatory packaging rules still enforce publish readiness (422)
         $missingPkgRes = $this->postJson('/api/v1/products', [
-            'product_id' => 'AYC-FOB-NOPKG',
             'name' => 'Missing Packaging Tee',
             'slug' => 'missing-packaging-tee',
             'sku' => 'AYN-FOB-NOPKG',

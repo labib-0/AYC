@@ -48,7 +48,6 @@ class Product extends Model
         'brand_id',
         'supplier_id',
         'supplier_name',
-        'product_id',
         'name',
         'slug',
         'previous_slugs',
@@ -273,16 +272,6 @@ class Product extends Model
     {
         return $this->trash_expires_at
             ?? ($this->deleted_at ? CarbonImmutable::instance($this->deleted_at)->addDays(self::TRASH_RETENTION_DAYS) : null);
-    }
-
-    public function setProductIdAttribute(?string $value): void
-    {
-        if ($value === null) {
-            $this->attributes['product_id'] = null;
-            return;
-        }
-        $trimmed = trim($value);
-        $this->attributes['product_id'] = $trimmed !== '' ? $trimmed : null;
     }
 
     protected static function booted(): void

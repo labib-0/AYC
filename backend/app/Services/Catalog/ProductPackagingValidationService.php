@@ -276,24 +276,15 @@ class ProductPackagingValidationService
         $blockers = [];
 
         // 1. Mandatory product information
-        $productIdVal = trim((string) ($incomingProductData['product_id'] ?? $product->product_id ?? ''));
         $nameVal = trim((string) ($incomingProductData['name'] ?? $product->name ?? ''));
-        $infoMissing = [];
-        if ($productIdVal === '') {
-            $infoMissing[] = 'product_id';
-            $errors['product_id'] = ['Product ID is required before publishing.'];
-        }
         if ($nameVal === '' || mb_strlen($nameVal) < 3) {
-            $infoMissing[] = 'name';
             $errors['name'] = ['Product name (at least 3 characters) is required before publishing.'];
-        }
-        if (!empty($infoMissing)) {
-            $missingFields = array_merge($missingFields, $infoMissing);
+            $missingFields[] = 'name';
             $blockers[] = [
                 'code' => 'missing_product_info',
                 'severity' => 'error',
                 'label' => 'Missing Info',
-                'message' => 'Product ID and valid Product Name are required before publishing.',
+                'message' => 'Valid Product Name is required before publishing.',
             ];
         }
 

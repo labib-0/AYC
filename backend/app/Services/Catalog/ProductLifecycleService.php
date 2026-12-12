@@ -27,7 +27,6 @@ class ProductLifecycleService
             ActivityLogger::log('product.deleted', $locked, array_merge([
                 'name' => $locked->name,
                 'sku' => $locked->sku,
-                'product_id' => $locked->product_id,
                 'admin_id' => $actor?->id,
                 'scheduled_deletion_date' => $locked->scheduled_deletion_date?->toDateString(),
             ], $audit));
@@ -62,7 +61,6 @@ class ProductLifecycleService
             ActivityLogger::log('product.purged', $product, [
                 'name' => $product->name,
                 'sku' => $product->sku,
-                'product_id' => $product->product_id,
                 'deleted_at' => $product->deleted_at?->toISOString(),
                 'trash_expires_at' => $product->trashRetentionDeadline()?->toISOString(),
             ]);

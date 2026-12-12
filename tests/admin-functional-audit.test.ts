@@ -298,7 +298,6 @@ export async function runAllTests() {
     // Test creating products with identical name but distinct IDs and SKUs
     const prod2 = await productService.createProduct({
       name: "Functional Audit Shirt",
-      productId: "AY-TEST-AUDIT-002",
       sku: "AUDIT-TSH-002",
       wholesalePrice: 20.0,
       stock: 100,
@@ -306,7 +305,7 @@ export async function runAllTests() {
     });
     expect(prod2).toBeTruthy();
     expect(prod2.name).toBe("Functional Audit Shirt");
-    expect(prod2.productId).toBe("AY-TEST-AUDIT-002");
+    expect(prod2.sku).toBe("AUDIT-TSH-002");
     await productService.deleteProduct(prod2.id);
   });
 

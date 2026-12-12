@@ -65,7 +65,6 @@ class MasterProductCreationWorkflowTest extends TestCase
     {
         $uid = strtolower(substr(uniqid(), -6));
         return array_merge([
-            'product_id' => 'AYC-' . strtoupper($uid),
             'name' => 'Master Product ' . $uid,
             'slug' => 'master-product-' . $uid,
             'sku' => 'SKU-MST-' . strtoupper($uid),
@@ -100,7 +99,6 @@ class MasterProductCreationWorkflowTest extends TestCase
     public function test_a_save_product_as_draft_with_all_rules(): Product
     {
         $payload = $this->basePayload([
-            'product_id' => 'TEST-AYC-001',
             'name' => 'Automated Product Test',
             'slug' => 'automated-product-test',
             'sku' => 'AUT-PRD-001',
@@ -122,7 +120,8 @@ class MasterProductCreationWorkflowTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.status', 'draft')
-            ->assertJsonPath('data.productId', 'TEST-AYC-001');
+            ->assertJsonMissingPath('data.productId')
+            ->assertJsonMissingPath('data.product_id');
 
         $productId = $response->json('data.id');
         $product = Product::find($productId);
@@ -130,7 +129,7 @@ class MasterProductCreationWorkflowTest extends TestCase
 
         // Assertions from Test A requirements:
         $this->assertEquals('draft', $product->status);
-        $this->assertEquals('TEST-AYC-001', $product->product_id);
+        $this->assertEquals('AUT-PRD-001', $product->sku);
         $this->assertEquals(50, $product->moq);
         $this->assertEquals(12.50, (float) $product->cost_price);
         $this->assertNotNull($product->purchase_price_updated_at);
@@ -139,7 +138,7 @@ class MasterProductCreationWorkflowTest extends TestCase
         // Ensure missing package breakdown, colors, and sizes did not block draft save
         $this->assertDatabaseHas('products', [
             'id' => $product->id,
-            'product_id' => 'TEST-AYC-001',
+            'sku' => 'AUT-PRD-001',
             'status' => 'draft',
         ]);
 
@@ -157,18 +156,17 @@ class MasterProductCreationWorkflowTest extends TestCase
     }
 
     // =========================================================================
-    // TEST B — DUPLICATE PRODUCT ID
+    // TEST B — MULTIPLE DRAFTS ALLOWED WITHOUT MANUAL PRODUCT ID
     // =========================================================================
-    public function test_b_duplicate_draft_product_id_is_allowed(): void
+    public function test_b_duplicate_draft_names_allowed_without_manual_product_id(): void
     {
-        // First create TEST-AYC-001
+        // First create AUT-PRD-001
         $this->test_a_save_product_as_draft_with_all_rules();
 
-        // Attempt duplicate create with TEST-AYC-001
+        // Create second draft with unique SKU
         $duplicatePayload = $this->basePayload([
-            'product_id' => 'TEST-AYC-001',
-            'name' => 'Duplicate ID Attempt',
-            'slug' => 'duplicate-id-attempt',
+            'name' => 'Duplicate Draft Name Attempt',
+            'slug' => 'duplicate-draft-attempt',
             'sku' => 'DUP-ID-001',
         ]);
 
@@ -177,9 +175,7 @@ class MasterProductCreationWorkflowTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('data.status', 'draft')
-            ->assertJsonPath('data.product_id', 'TEST-AYC-001');
-
-        $this->assertSame(2, Product::where('product_id', 'TEST-AYC-001')->count());
+            ->assertJsonMissingPath('data.product_id');
     }
 
     // =========================================================================
@@ -189,7 +185,6 @@ class MasterProductCreationWorkflowTest extends TestCase
     {
         // 1. Create draft without package breakdown
         $payload = $this->basePayload([
-            'product_id' => 'TEST-AYC-002',
             'name' => 'Draft Without Breakdown',
             'slug' => 'draft-without-breakdown',
             'sku' => 'DWB-001',
@@ -275,7 +270,6 @@ class MasterProductCreationWorkflowTest extends TestCase
     public function test_e_product_quantity_and_stock_in_pcs(): void
     {
         $payload = $this->basePayload([
-            'product_id' => 'TEST-AYC-PCS',
             'name' => 'PCS Quantity Test Shirt',
             'slug' => 'pcs-quantity-test-shirt',
             'sku' => 'PCS-SHIRT-001',
@@ -313,7 +307,6 @@ class MasterProductCreationWorkflowTest extends TestCase
         // 2 Cartons: Carton Count = 2 -> Total = 30 KG
         // 5 Cartons: Carton Count = 5 -> Total = 75 KG
         $payload = $this->basePayload([
-            'product_id' => 'TEST-AYC-PKG',
             'name' => 'Packaging Calculation Hoodie',
             'slug' => 'packaging-calculation-hoodie',
             'sku' => 'PKG-CALC-001',
@@ -395,7 +388,6 @@ class MasterProductCreationWorkflowTest extends TestCase
 
         // 1. Create valid published preorder product
         $validPreorder = $this->basePayload([
-            'product_id' => 'TEST-AYC-PRE-1',
             'name' => 'Valid Preorder Trench Coat',
             'slug' => 'valid-preorder-trench-coat',
             'sku' => 'PRE-COAT-001',
@@ -410,7 +402,6 @@ class MasterProductCreationWorkflowTest extends TestCase
 
         // 2. Create preorder published product WITHOUT estimated_delivery_date -> fails
         $invalidPreorder = $this->basePayload([
-            'product_id' => 'TEST-AYC-PRE-2',
             'name' => 'Invalid Preorder Trench Coat',
             'slug' => 'invalid-preorder-trench-coat',
             'sku' => 'PRE-COAT-002',
@@ -424,7 +415,6 @@ class MasterProductCreationWorkflowTest extends TestCase
 
         // 3. Create normal published product without estimated_delivery_date -> succeeds
         $normalProduct = $this->basePayload([
-            'product_id' => 'TEST-AYC-NORM-1',
             'name' => 'Normal In-Stock Trench Coat',
             'slug' => 'normal-in-stock-trench-coat',
             'sku' => 'NORM-COAT-001',
@@ -443,7 +433,6 @@ class MasterProductCreationWorkflowTest extends TestCase
     {
         // 1. Create with Purchase Price (cost_price)
         $payload = $this->basePayload([
-            'product_id' => 'TEST-AYC-PURCH',
             'name' => 'Purchase Price Tracked Polo',
             'slug' => 'purchase-price-tracked-polo',
             'sku' => 'PUR-POLO-001',
@@ -487,12 +476,11 @@ class MasterProductCreationWorkflowTest extends TestCase
     }
 
     // =========================================================================
-    // TEST I — PRODUCT ID
+    // TEST I — IDENTIFIER SEARCH & PRIVACY
     // =========================================================================
-    public function test_i_product_id_search_privacy_and_stability(): void
+    public function test_i_sku_and_id_search_privacy_and_stability(): void
     {
         $payload = $this->basePayload([
-            'product_id' => 'AYC-SEARCH-7788',
             'name' => 'Searchable Internal ID Item',
             'slug' => 'searchable-internal-id-item',
             'sku' => 'SRCH-7788',
@@ -500,45 +488,35 @@ class MasterProductCreationWorkflowTest extends TestCase
         ]);
 
         $createRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', $payload);
-        $createRes->assertStatus(201);
+        $createRes->assertStatus(201)
+            ->assertJsonMissingPath('data.productId')
+            ->assertJsonMissingPath('data.product_id');
         $productId = $createRes->json('data.id');
 
-        // 1. Stored in DB
-        $this->assertDatabaseHas('products', [
-            'id' => $productId,
-            'product_id' => 'AYC-SEARCH-7788',
-        ]);
-
-        // 2. Admin can search by exact Product ID
-        $exactSearch = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products?search=AYC-SEARCH-7788');
+        // 1. Admin can search by SKU
+        $exactSearch = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products?search=SRCH-7788');
         $exactSearch->assertStatus(200)
-            ->assertJsonPath('data.0.id', $productId)
-            ->assertJsonPath('data.0.productId', 'AYC-SEARCH-7788');
+            ->assertJsonPath('data.0.id', $productId);
 
-        // 3. Admin can search by partial Product ID
+        // 2. Admin can search by partial SKU
         $partialSearch = $this->actingAs($this->admin, 'sanctum')->getJson('/api/v1/products?search=7788');
         $partialSearch->assertStatus(200)
             ->assertJsonPath('data.0.id', $productId);
 
-        // 4. Customer search does NOT expose or find by Product ID
-        $custSearch = $this->actingAs($this->customer, 'sanctum')->getJson('/api/v1/products?search=AYC-SEARCH-7788');
-        $custSearch->assertStatus(200);
-        $this->assertCount(0, $custSearch->json('data'));
-
-        // 5. Customer detail does NOT expose Product ID
+        // 3. Customer detail does NOT expose manual product_id
         $custDetail = $this->actingAs($this->customer, 'sanctum')->getJson("/api/v1/products/{$productId}");
         $custDetail->assertStatus(200);
         $this->assertArrayNotHasKey('product_id', $custDetail->json('data'));
         $this->assertArrayNotHasKey('productId', $custDetail->json('data'));
 
-        // 6. Product ID remains stable after edit
+        // 4. SKU remains stable after edit
         $updateRes = $this->actingAs($this->admin, 'sanctum')->putJson("/api/v1/products/{$productId}", [
             'name' => 'Renamed Searchable Item',
         ]);
         $updateRes->assertStatus(200);
 
         $product = Product::find($productId);
-        $this->assertEquals('AYC-SEARCH-7788', $product->product_id);
+        $this->assertEquals('SRCH-7788', $product->sku);
     }
 
     // =========================================================================
@@ -547,7 +525,6 @@ class MasterProductCreationWorkflowTest extends TestCase
     public function test_j_removed_fields_and_retained_specifications(): void
     {
         $payload = $this->basePayload([
-            'product_id' => 'TEST-AYC-SPECS',
             'name' => 'Specification Verified T-Shirt',
             'slug' => 'specification-verified-tshirt',
             'sku' => 'SPEC-TSH-001',

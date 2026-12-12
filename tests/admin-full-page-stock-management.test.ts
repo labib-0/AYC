@@ -120,13 +120,13 @@ async function runTests() {
       assert(skuMatch.length > 0, `Search by SKU returns expected product (${skuMatch[0].sku})`);
     }
 
-    // Test filtering by Product ID
-    const pid = sample.productId || sample.id;
+    // Test filtering by internal record ID
+    const pid = sample.id;
     if (pid) {
       const pidMatch = testProducts.filter((p) =>
-        String(p.productId || p.id).toLowerCase().includes(String(pid).toLowerCase())
+        String(p.id).toLowerCase().includes(String(pid).toLowerCase())
       );
-      assert(pidMatch.length > 0, `Search by Product ID returns expected product (${pidMatch[0].name})`);
+      assert(pidMatch.length > 0, `Search by record ID returns expected product (${pidMatch[0].name})`);
     }
   }
 

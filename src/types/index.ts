@@ -1,7 +1,5 @@
 export interface Product {
   id: string;
-  productId?: string;
-  product_id?: string;
   /** Read-only UTC cutoff supplied by the public API. */
   scheduledDeletionAt?: string | null;
   scheduled_deletion_at?: string | null;

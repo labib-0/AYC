@@ -8,14 +8,22 @@ console.log("TESTING PRODUCT DESCRIPTION & PRODUCT ID NORMALIZATION");
 console.log("==================================================");
 
 const srcDir = path.resolve(process.cwd(), "src");
-const productDetailFile = path.join(srcDir, "app/products/[slug]/ProductDetailView.tsx");
+const productDescContentFile = path.join(srcDir, "components/product/ProductDescriptionContent.tsx");
+const pdpCssFile = path.join(srcDir, "app/products/[slug]/pdp-reference.css");
+const productDescParserFile = path.join(srcDir, "lib/product-description.tsx");
 const productFormFile = path.join(srcDir, "components/admin/products/form/ProductForm.tsx");
 const productBasicInfoFile = path.join(srcDir, "components/admin/products/form/ProductBasicInfoSection.tsx");
+const productBasicSpecsFile = path.join(srcDir, "components/admin/products/form/ProductBasicSpecificationsSection.tsx");
+const productDescEditorFile = path.join(srcDir, "components/admin/products/form/ProductDescriptionEditor.tsx");
 const productServiceFile = path.join(srcDir, "services/product.service.ts");
 
-const productDetailContent = fs.readFileSync(productDetailFile, "utf-8");
+const productDescContentSource = fs.readFileSync(productDescContentFile, "utf-8");
+const pdpCssContent = fs.readFileSync(pdpCssFile, "utf-8");
+const productDescParserContent = fs.readFileSync(productDescParserFile, "utf-8");
 const productFormContent = fs.readFileSync(productFormFile, "utf-8");
 const productBasicInfoContent = fs.readFileSync(productBasicInfoFile, "utf-8");
+const productBasicSpecsContent = fs.readFileSync(productBasicSpecsFile, "utf-8");
+const productDescEditorContent = fs.readFileSync(productDescEditorFile, "utf-8");
 const productServiceContent = fs.readFileSync(productServiceFile, "utf-8");
 
 // =========================================================================
@@ -56,39 +64,38 @@ console.log("\n▶ 2. Storefront Description Renderer Security & Styling");
 
 // 2.1 CSS white-space: pre-wrap and line wrapping
 assert(
-  productDetailContent.includes("whitespace-pre-wrap") && productDetailContent.includes("break-words"),
-  "ProductDetailView uses whitespace-pre-wrap break-words to preserve line breaks while preventing overflow"
+  pdpCssContent.includes("white-space: pre-wrap;") &&
+  pdpCssContent.includes("word-break: break-word;") &&
+  productDescContentSource.includes("pdp-desc-body"),
+  "ProductDescriptionContent uses .pdp-desc-body (white-space: pre-wrap; word-break: break-word) to preserve line breaks while preventing overflow"
 );
 
-// 2.2 Security: No dangerouslySetInnerHTML or raw <br> replacement
+// 2.2 Security: No dangerouslySetInnerHTML in description renderer
 assert(
-  !productDetailContent.includes("dangerouslySetInnerHTML={{ __html: product.description"),
-  "ProductDetailView does not use dangerouslySetInnerHTML for rendering product descriptions"
-);
-assert(
-  !productDetailContent.includes(".replace(/\\n/g, \"<br>\")") &&
-  !productDetailContent.includes(".replace(/\\n/g, '<br>')"),
-  "ProductDetailView does not perform unsafe HTML newline replacements"
+  !productDescContentSource.includes("dangerouslySetInnerHTML") &&
+  !productDescParserContent.includes("dangerouslySetInnerHTML={{") &&
+  !productDescParserContent.includes(".replace(/\\n/g, \"<br>\")") &&
+  !productDescParserContent.includes(".replace(/\\n/g, '<br>')"),
+  "Product description renderer does not use dangerouslySetInnerHTML or unsafe HTML newline replacements"
 );
 
-// 2.3 Scoped strictly to description container with unique ID
+// 2.3 Scoped to accessible description region with CRLF normalization and trim
 assert(
-  productDetailContent.includes('id="storefront-product-description"'),
-  "ProductDetailView assigns unique id 'storefront-product-description' to the description container"
+  productDescContentSource.includes("id={regionId}") &&
+  productDescContentSource.includes("description.trim()"),
+  "ProductDescriptionContent renders trimmed description inside a unique regionId container"
 );
 assert(
-  productDetailContent.includes("product.description.replace(/\\r\\n/g, \"\\n\").replace(/\\r/g, \"\\n\").trim()"),
-  "ProductDetailView renders description with CRLF normalization to \\n and leading/trailing trim, preserving all internal newlines"
+  productDescParserContent.includes("rawText.replace(/\\r\\n/g, \"\\n\").replace(/\\r/g, \"\\n\")"),
+  "renderFormattedProductDescription normalizes CRLF/CR to \\n while preserving internal newlines"
 );
 
-// 2.4 ProductBasicInfoSection textarea has semantic id and rows
+// 2.4 Admin description editor assigns semantic id and label
 assert(
-  productBasicInfoContent.includes('id="product-description-textarea"'),
-  "ProductBasicInfoSection assigns id 'product-description-textarea' to the textarea"
-);
-assert(
-  productBasicInfoContent.includes('htmlFor="product-description-textarea"'),
-  "ProductBasicInfoSection has label linked to product-description-textarea"
+  productBasicSpecsContent.includes('id="product-description-textarea"') &&
+  productBasicSpecsContent.includes('htmlFor="product-description-textarea"') &&
+  productDescEditorContent.includes('id = "product-description-textarea"'),
+  "Admin basic specs & description editor link label and textarea via 'product-description-textarea'"
 );
 
 // 2.5 ProductForm safely populates description on edit and draft restore
@@ -102,80 +109,22 @@ assert(
 );
 
 // =========================================================================
-// PART 2: PRODUCT ID — TRIM WHITESPACE & PRESERVE HYPHEN / SLASH
+// PART 2: RETIRED MANUAL PRODUCT ID CLEANUP CHECKS
 // =========================================================================
 
-console.log("\n▶ 3. Product ID Normalization: Trimming & Preservation of Hyphen / Slash");
+console.log("\n▶ 3. Manual Product ID Removal Verification");
 
-const normalizeId = (id: string) => id.trim();
-const validateId = (id: string) => {
-  const trimmed = normalizeId(id);
-  return trimmed.length > 0 && trimmed.length <= 255 && /^[A-Za-z0-9\-\/]+$/.test(trimmed);
-};
-
-// 3.1 AY-1001 saves correctly
-assert.strictEqual(normalizeId("AY-1001"), "AY-1001");
-assert.strictEqual(validateId("AY-1001"), true, "AY-1001 is valid");
-
-// 3.2 AY/1001 and AYC-1140/24A preserve exact format
-assert.strictEqual(normalizeId("AY/1001"), "AY/1001");
-assert.strictEqual(validateId("AY/1001"), true, "AY/1001 is valid");
-assert.strictEqual(normalizeId("  AYC-1140/24A  "), "AYC-1140/24A");
-assert.strictEqual(validateId("  AYC-1140/24A  "), true, "AYC-1140/24A is valid after trim");
-
-// 3.3 Internal spaces are not silently stripped; invalid internal spaces fail format validation
-assert.strictEqual(normalizeId("AY - 1001"), "AY - 1001");
-assert.strictEqual(validateId("AY - 1001"), false, "Internal whitespace in 'AY - 1001' must not be silently mutated");
-
-// 3.4 Hyphens and slashes remain unchanged
-assert.strictEqual(normalizeId("AY-2026/PROD"), "AY-2026/PROD");
-
-// 3.5 Unsupported special characters are rejected
-const invalidSpecialChars = [
-  "AY@1001",
-  "AY#1001",
-  "AY$1001",
-  "AY%1001",
-  "AY*1001",
-  "AY_1001",
-  "AY\\1001",
-  "AY=1001",
-  "AY!1001",
-  "AY+1001",
-];
-
-for (const invalid of invalidSpecialChars) {
-  assert.strictEqual(
-    validateId(invalid),
-    false,
-    `Unsupported special character in '${invalid}' must be rejected`
-  );
-}
-
-console.log("\n▶ 4. Admin UI & Product Form Product ID Manual Input Inspection");
-
-// 4.1 ProductForm trims productId without mutating internal characters
 assert(
-  productFormContent.includes("productId.trim()"),
-  "ProductForm trims leading/trailing whitespace from productId without silent mutation"
+  !productFormContent.includes("productId.trim()") && !productFormContent.includes("product-id-input"),
+  "ProductForm no longer renders or submits manual Product ID"
 );
-
-// 4.2 ProductForm validation message mentions hyphens and slashes
 assert(
-  productFormContent.includes("Product ID may only contain letters, numbers, hyphens (-), and slashes (/)"),
-  "ProductForm provides clear validation feedback for allowed characters"
+  !productServiceContent.includes("payload.product_id ="),
+  "ProductService.toBackendPayload no longer serializes manual product_id"
 );
-
-// 4.3 ProductService trims productId in toBackendPayload
 assert(
-  productServiceContent.includes("payload.product_id = String((input as any).productId).trim();"),
-  "ProductService toBackendPayload trims whitespace before sending payload to backend"
-);
-
-// 4.4 ProductBasicInfoSection placeholder includes manual format example
-assert(
-  productBasicInfoContent.includes("e.g. AYC-1140/24A"),
-  "ProductBasicInfoSection shows manual Product ID placeholder example"
+  !productBasicInfoContent.includes("product-id-input") && !productBasicInfoContent.includes("AYC-1140/24A"),
+  "ProductBasicInfoSection no longer includes manual Product ID field"
 );
 
 console.log("\n==================================================");
