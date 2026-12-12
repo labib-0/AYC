@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import fs from "fs";
 import path from "path";
+import { resolveBulkOfferSheetSelection } from "../src/lib/offer-sheet";
 
 describe("AYC Offer Sheet Complete Lifecycle Architecture Verification", () => {
   const rootDir = process.cwd();
@@ -122,6 +123,56 @@ describe("AYC Offer Sheet Complete Lifecycle Architecture Verification", () => {
     assert.ok(content.includes("is_processing"), "Handles is_processing state");
     assert.ok(content.includes("Retry Generation"), "Provides Retry Generation button");
     assert.ok(content.includes("Fast Persisted View"), "Displays fast persisted view indicator on cache hit");
+  });
+
+  it("Bulk Offer Sheet selection excludes sold-out ONLY when Select All was used, keeping manual selections intact", () => {
+    const sampleProducts = [
+      { id: "101", isSoldOut: false, is_sold_out: false },
+      { id: "102", isSoldOut: true, is_sold_out: true },
+      { id: "103", isSoldOut: false, is_sold_out: false },
+      { id: "104", is_sold_out: true },
+    ];
+
+    // 1. Select All excludes ONLY sold-out products
+    const selectAllResult = resolveBulkOfferSheetSelection(
+      sampleProducts,
+      new Set(["101", "102", "103", "104"]),
+      true
+    );
+    assert.deepEqual(selectAllResult.productIds, ["101", "103"]);
+    assert.equal(selectAllResult.excludedSoldOutCount, 2);
+
+    // 2. Manual selection includes sold-out products (even when all rows were manually checked)
+    const manualSubset = resolveBulkOfferSheetSelection(
+      sampleProducts,
+      new Set(["101", "102"]),
+      false
+    );
+    assert.deepEqual(manualSubset.productIds, ["101", "102"]);
+    assert.equal(manualSubset.excludedSoldOutCount, 0);
+
+    const manualAllRowsChecked = resolveBulkOfferSheetSelection(
+      sampleProducts,
+      new Set(["101", "102", "103", "104"]),
+      false
+    );
+    assert.deepEqual(manualAllRowsChecked.productIds, ["101", "102", "103", "104"]);
+    assert.equal(manualAllRowsChecked.excludedSoldOutCount, 0);
+
+    // 3. Select All when every product is sold out yields empty target list + full excluded count
+    const allSoldOutSelectAll = resolveBulkOfferSheetSelection(
+      [{ id: "102", isSoldOut: true }, { id: "104", is_sold_out: true }],
+      new Set(["102", "104"]),
+      true
+    );
+    assert.deepEqual(allSoldOutSelectAll.productIds, []);
+    assert.equal(allSoldOutSelectAll.excludedSoldOutCount, 2);
+
+    // 4. Static wiring check in Admin Products page
+    const pageContent = fs.readFileSync(path.join(rootDir, "src/app/efg27/products/page.tsx"), "utf-8");
+    assert.ok(pageContent.includes("selectedViaSelectAll"), "Admin Products page tracks selectedViaSelectAll");
+    assert.ok(pageContent.includes("resolveBulkOfferSheetSelection("), "Admin Products page uses shared resolveBulkOfferSheetSelection helper");
+    assert.ok(pageContent.includes("exclude_sold_out: selectedViaSelectAll"), "Admin Products page forwards exclude_sold_out flag matching Select All state");
   });
 });
 

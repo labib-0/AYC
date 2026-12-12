@@ -495,4 +495,130 @@ class ProductOfferSheetLifecycleTest extends TestCase
 
         Queue::assertPushed(GenerateProductOfferSheetJob::class);
     }
+
+    /**
+     * Requirement 13:
+     * Bulk combined Offer Sheet excludes sold-out products strictly when exclude_sold_out=true
+     * (Select All mode), while manual product selections retain sold-out products.
+     */
+    public function test_13_bulk_offer_sheet_excludes_sold_out_only_when_exclude_sold_out_flag_is_true(): void
+    {
+        $inStock = Product::factory()->create([
+            'name' => 'In-Stock Export Tee',
+            'sku' => 'TSH-INS-3001',
+            'wholesale_price' => 5.50,
+            'moq' => 50,
+            'stock' => 250,
+            'is_sold_out' => false,
+            'is_preorder' => false,
+            'status' => 'published',
+        ]);
+        $soldOut = Product::factory()->create([
+            'name' => 'Sold-Out Export Hoodie',
+            'sku' => 'HOD-SOL-3002',
+            'wholesale_price' => 11.00,
+            'moq' => 40,
+            'stock' => 0,
+            'is_sold_out' => true,
+            'is_preorder' => false,
+            'status' => 'published',
+        ]);
+        $preorder = Product::factory()->create([
+            'name' => 'Pre-Order Export Jacket',
+            'sku' => 'JKT-PRE-3003',
+            'wholesale_price' => 16.50,
+            'moq' => 30,
+            'stock' => 0,
+            'is_sold_out' => false,
+            'is_preorder' => true,
+            'status' => 'published',
+        ]);
+
+        foreach ([$inStock, $soldOut, $preorder] as $p) {
+            \App\Models\ProductShippingPackageProfile::create([
+                'product_id' => $p->id,
+                'package_quantity' => max(1, (int) $p->moq),
+                'carton_count' => 1,
+                'carton_length' => 50,
+                'carton_width' => 40,
+                'carton_height' => 30,
+                'dimension_unit' => 'cm',
+                'gross_weight' => 12.0,
+                'weight_unit' => 'kg',
+                'is_active' => true,
+            ]);
+            $this->offerSheetService->getOrGenerate($p->fresh(), true);
+        }
+
+        $allIds = [$inStock->id, $soldOut->id, $preorder->id];
+
+        // 1. Manual selection (exclude_sold_out omitted or false) MUST include sold-out product
+        $manualCheck = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/products/bulk-offer-sheet', [
+                'product_ids' => $allIds,
+                'check_only' => true,
+                'exclude_sold_out' => false,
+            ]);
+        $manualCheck->assertStatus(200)
+            ->assertJsonPath('data.status', 'ready')
+            ->assertJsonPath('data.total_count', 3)
+            ->assertJsonPath('data.excluded_sold_out_count', 0);
+
+        $manualPdf = $this->actingAs($this->admin, 'sanctum')
+            ->post('/api/v1/products/bulk-offer-sheet?download=1', [
+                'product_ids' => $allIds,
+                'exclude_sold_out' => false,
+            ], ['Accept' => 'application/pdf']);
+        $manualPdf->assertStatus(200);
+        $this->assertSame('3', (string) $manualPdf->headers->get('X-Product-Count'));
+        $this->assertSame('0', (string) $manualPdf->headers->get('X-Excluded-Sold-Out-Count'));
+        $this->assertStringStartsWith('%PDF-', (string) $manualPdf->getContent());
+        $this->assertGreaterThanOrEqual(
+            3,
+            preg_match_all('/\/Type\s*\/Page\b/', (string) $manualPdf->getContent())
+        );
+
+        // 2. Manual selection of ONLY sold-out product MUST succeed cleanly
+        $manualSoldOutOnly = $this->actingAs($this->admin, 'sanctum')
+            ->post('/api/v1/products/bulk-offer-sheet?download=1', [
+                'product_ids' => [$soldOut->id],
+            ], ['Accept' => 'application/pdf']);
+        $manualSoldOutOnly->assertStatus(200);
+        $this->assertSame('1', (string) $manualSoldOutOnly->headers->get('X-Product-Count'));
+        $this->assertStringStartsWith('%PDF-', (string) $manualSoldOutOnly->getContent());
+
+        // 3. Select-All mode (exclude_sold_out=true) MUST exclude ONLY sold-out products (keep pre-order & in-stock)
+        $selectAllCheck = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/products/bulk-offer-sheet', [
+                'product_ids' => $allIds,
+                'check_only' => true,
+                'exclude_sold_out' => true,
+            ]);
+        $selectAllCheck->assertStatus(200)
+            ->assertJsonPath('data.status', 'ready')
+            ->assertJsonPath('data.total_count', 2)
+            ->assertJsonPath('data.excluded_sold_out_count', 1);
+
+        $selectAllPdf = $this->actingAs($this->admin, 'sanctum')
+            ->post('/api/v1/products/bulk-offer-sheet?download=1', [
+                'product_ids' => $allIds,
+                'exclude_sold_out' => true,
+            ], ['Accept' => 'application/pdf']);
+        $selectAllPdf->assertStatus(200);
+        $this->assertSame('2', (string) $selectAllPdf->headers->get('X-Product-Count'));
+        $this->assertSame('1', (string) $selectAllPdf->headers->get('X-Excluded-Sold-Out-Count'));
+        $this->assertSame(
+            2,
+            preg_match_all('/\/Type\s*\/Page\b/', (string) $selectAllPdf->getContent())
+        );
+
+        // 4. Select-All when ALL selected products are sold out returns 422 cleanly
+        $allSoldOut = $this->actingAs($this->admin, 'sanctum')
+            ->postJson('/api/v1/products/bulk-offer-sheet', [
+                'product_ids' => [$soldOut->id],
+                'check_only' => true,
+                'exclude_sold_out' => true,
+            ]);
+        $allSoldOut->assertStatus(422);
+    }
 }

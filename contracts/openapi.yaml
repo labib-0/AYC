@@ -9573,7 +9573,7 @@ paths:
       summary: bulkOfferSheet in ProductController
       operationId: post_products_bulk_offer_sheet
       description: >-
-        Canonical offer sheets contain exactly one A4 page per product, with at most the first eight gallery images and the specifications and pricing tables on that page. Multi-product documents merge those single-page products.
+        Canonical offer sheets contain exactly one A4 page per product, with at most the first eight gallery images and the specifications and pricing tables on that page. Multi-product documents merge those single-page products. Optional exclude_sold_out=true excludes sold-out products (used when Admin triggers combined PDF via Select All), while manual selections keep sold-out products intact.
       tags:
         - Product
       requestBody:
@@ -9582,6 +9582,21 @@ paths:
           application/json:
             schema:
               type: object
+              properties:
+                product_ids:
+                  type: array
+                  items:
+                    type: integer
+                skus:
+                  type: array
+                  items:
+                    type: string
+                check_only:
+                  type: boolean
+                status_only:
+                  type: boolean
+                exclude_sold_out:
+                  type: boolean
       responses:
         '200':
           description: Successful operation

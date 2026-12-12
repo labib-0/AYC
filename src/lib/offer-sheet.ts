@@ -20,6 +20,54 @@ export interface OfferSheetPricingTier {
   isAvailable: boolean;
 }
 
+export interface BulkOfferSheetSelectionResult {
+  productIds: string[];
+  excludedSoldOutCount: number;
+}
+
+/**
+ * Resolves the target product IDs for the Admin combined Offer Sheet PDF download.
+ * Sold-out products are excluded strictly when the entire visible selection was
+ * chosen via "Select All"; manually selected products keep sold-out items intact.
+ */
+export function resolveBulkOfferSheetSelection(
+  products: Array<{ id: string | number; isSoldOut?: boolean; is_sold_out?: boolean }>,
+  selectedIds: Set<string> | string[],
+  selectedViaSelectAll: boolean
+): BulkOfferSheetSelectionResult {
+  const selectedSet = Array.isArray(selectedIds) ? new Set(selectedIds) : selectedIds;
+  const selectedList = Array.from(selectedSet);
+
+  if (!selectedViaSelectAll) {
+    return {
+      productIds: selectedList,
+      excludedSoldOutCount: 0,
+    };
+  }
+
+  const productById = new Map<string, { isSoldOut?: boolean; is_sold_out?: boolean }>();
+  for (const p of products) {
+    productById.set(String(p.id), p);
+  }
+
+  const productIds: string[] = [];
+  let excludedSoldOutCount = 0;
+
+  for (const id of selectedList) {
+    const prod = productById.get(String(id));
+    if (Boolean(prod?.isSoldOut || prod?.is_sold_out)) {
+      excludedSoldOutCount++;
+      continue;
+    }
+    productIds.push(id);
+  }
+
+  return {
+    productIds,
+    excludedSoldOutCount,
+  };
+}
+
 export interface OfferSheetSpecification {
   label: string;
   value: string;

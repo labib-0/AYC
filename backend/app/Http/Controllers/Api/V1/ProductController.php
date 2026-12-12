@@ -4407,10 +4407,12 @@ class ProductController extends ApiController
             'product_ids.*' => ['integer'],
             'skus' => ['required_without:product_ids', 'array', 'min:1', 'max:100'],
             'skus.*' => ['string'],
+            'exclude_sold_out' => ['nullable', 'boolean'],
         ]);
 
         $productIds = $validated['product_ids'] ?? [];
         $skus = $validated['skus'] ?? [];
+        $excludeSoldOut = $request->boolean('exclude_sold_out');
 
         $user = $request->user() ?: auth('sanctum')->user();
         $isAdmin = (bool) ($user && $user->isAdmin());
@@ -4441,6 +4443,25 @@ class ProductController extends ApiController
             return $this->error('No matching products found for bulk Offer Sheet generation.', 404);
         }
 
+        // Only exclude sold-out products when explicitly requested (Select All combined Offer Sheet mode);
+        // manual product selections keep sold-out products intact.
+        $excludedSoldOutCount = 0;
+        if ($excludeSoldOut) {
+            $beforeCount = count($orderedProducts);
+            $orderedProducts = array_values(array_filter(
+                $orderedProducts,
+                fn ($p) => !(bool) $p->is_sold_out
+            ));
+            $excludedSoldOutCount = $beforeCount - count($orderedProducts);
+
+            if (empty($orderedProducts)) {
+                return $this->error(
+                    'All selected products are sold out. No non-sold-out products remain for the combined Offer Sheet.',
+                    422
+                );
+            }
+        }
+
         $service = app(\App\Services\Documents\ProductOfferSheetService::class);
         $readiness = $service->checkReadiness($orderedProducts);
 
@@ -4458,6 +4479,7 @@ class ProductController extends ApiController
                     'status' => 'processing',
                     'ready_count' => $readiness['ready_count'],
                     'total_count' => $readiness['total_count'],
+                    'excluded_sold_out_count' => $excludedSoldOutCount,
                     'pending_ids' => array_map(fn($p) => $p->id, $readiness['pending_products']),
                     'pending_skus' => array_map(fn($p) => $p->sku, $readiness['pending_products']),
                     'message' => "Generating Offer Sheets for " . count($readiness['pending_products']) . " product(s)...",
@@ -4468,6 +4490,7 @@ class ProductController extends ApiController
                 'status' => 'ready',
                 'ready_count' => $readiness['ready_count'],
                 'total_count' => $readiness['total_count'],
+                'excluded_sold_out_count' => $excludedSoldOutCount,
                 'message' => "All {$readiness['total_count']} product Offer Sheets are ready for merging.",
             ], 'All product Offer Sheets are ready');
         }
@@ -4485,12 +4508,14 @@ class ProductController extends ApiController
                 'X-PDF-Hash' => $artifact['hash'],
                 'X-PDF-Size' => (string) $artifact['filesize'],
                 'X-Product-Count' => (string) count($orderedProducts),
+                'X-Excluded-Sold-Out-Count' => (string) $excludedSoldOutCount,
             ]);
         }
 
         return $this->success([
             'status' => 'ready',
             'product_count' => count($orderedProducts),
+            'excluded_sold_out_count' => $excludedSoldOutCount,
             'filename' => $artifact['filename'],
             'filesize_bytes' => $artifact['filesize'],
             'checksum_sha256' => $artifact['hash'],

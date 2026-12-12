@@ -24,6 +24,7 @@ import { productService, toggleProductStorefrontVisibility, toggleProductPin } f
 import { homepageService } from "@/services/homepage.service";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 import { apiClient } from "@/services/api-client";
+import { resolveBulkOfferSheetSelection } from "@/lib/offer-sheet";
 import ProductSortModal from "@/components/admin/products/ProductSortModal";
 
 // Authoritative pinned detection aligned with backend catalog ordering
@@ -229,6 +230,7 @@ function AdminProductsContent() {
 
   // ── Selection & Pinning State ──
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedViaSelectAll, setSelectedViaSelectAll] = useState<boolean>(false);
   const [pinningIds, setPinningIds] = useState<Set<string>>(new Set());
   const [selectedProductMetaById, setSelectedProductMetaById] = useState<
     Map<string, { id: string; name: string; sku?: string | null }>
@@ -303,6 +305,7 @@ function AdminProductsContent() {
       setPerPage(nextState.perPage);
       setFilters(nextState.filters);
       setSelectedIds(new Set());
+      setSelectedViaSelectAll(false);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -582,6 +585,7 @@ function AdminProductsContent() {
   // Scope selection to active page/filter view so bulk actions never target hidden rows
   useEffect(() => {
     setSelectedIds(new Set());
+    setSelectedViaSelectAll(false);
   }, [filters, currentPage, perPage]);
 
   const handleFiltersChange = useCallback(
@@ -590,6 +594,7 @@ function AdminProductsContent() {
       setFilters((prev) => (typeof next === "function" ? next(prev) : next));
       setCurrentPage(1);
       setSelectedIds(new Set());
+      setSelectedViaSelectAll(false);
     },
     []
   );
@@ -601,6 +606,7 @@ function AdminProductsContent() {
       pushNextUrlChangeRef.current = true;
       setCurrentPage(targetPage);
       setSelectedIds(new Set());
+      setSelectedViaSelectAll(false);
     },
     [currentPage, totalPages]
   );
@@ -613,6 +619,7 @@ function AdminProductsContent() {
       setPerPage(normalized);
       setCurrentPage(1);
       setSelectedIds(new Set());
+      setSelectedViaSelectAll(false);
     },
     [perPage, currentPage]
   );
@@ -897,13 +904,18 @@ function AdminProductsContent() {
       else next.delete(id);
       return next;
     });
+    if (!selected) {
+      setSelectedViaSelectAll(false);
+    }
   };
 
   const handleSelectAll = (selected: boolean) => {
     if (selected) {
       setSelectedIds(new Set(products.map((p) => p.id)));
+      setSelectedViaSelectAll(true);
     } else {
       setSelectedIds(new Set());
+      setSelectedViaSelectAll(false);
     }
   };
 
@@ -957,6 +969,7 @@ function AdminProductsContent() {
           next.delete(deleteTarget.id);
           return next;
         });
+        setSelectedViaSelectAll(false);
         await Promise.all([loadProducts(), loadGlobalMetrics()]);
         return;
       }
@@ -970,6 +983,7 @@ function AdminProductsContent() {
         next.delete(deleteTarget.id);
         return next;
       });
+      setSelectedViaSelectAll(false);
       await Promise.all([loadProducts(), loadGlobalMetrics()]);
     } catch (err: any) {
       const msg =
@@ -1027,6 +1041,7 @@ function AdminProductsContent() {
       addToast("error", err?.data?.message || err?.message || "Failed to publish selected products.");
     }
     setSelectedIds(new Set());
+    setSelectedViaSelectAll(false);
     await Promise.all([loadProducts(), loadGlobalMetrics()]);
   };
 
@@ -1046,6 +1061,7 @@ function AdminProductsContent() {
       `${successCount} product${successCount !== 1 ? "s" : ""} unpublished.`
     );
     setSelectedIds(new Set());
+    setSelectedViaSelectAll(false);
     await Promise.all([loadProducts(), loadGlobalMetrics()]);
   };
 
@@ -1099,6 +1115,7 @@ function AdminProductsContent() {
           succeededSet.forEach((id) => next.delete(id));
           return next;
         });
+        setSelectedViaSelectAll(false);
       }
 
       await Promise.all([loadProducts(), loadGlobalMetrics()]);
@@ -1140,13 +1157,31 @@ function AdminProductsContent() {
   };
 
   const handleBulkOfferSheet = async () => {
-    const ids = Array.from(selectedIds);
-    if (ids.length === 0) return;
+    if (selectedIds.size === 0) return;
+
+    const { productIds: ids, excludedSoldOutCount } = resolveBulkOfferSheetSelection(
+      products,
+      selectedIds,
+      selectedViaSelectAll
+    );
+
+    if (ids.length === 0) {
+      addToast(
+        "error",
+        "All selected products are sold out. No available products remain for the combined Offer Sheet."
+      );
+      return;
+    }
+
+    const numericIds = ids.map((id) => parseInt(id, 10)).filter((n) => !isNaN(n));
+    if (numericIds.length === 0) return;
 
     setBulkOfferSheetLoading(true);
     addToast(
       "success",
-      `Checking Offer Sheet readiness for ${ids.length} selected product${ids.length !== 1 ? "s" : ""}...`
+      excludedSoldOutCount > 0
+        ? `Checking Offer Sheet readiness for ${numericIds.length} product${numericIds.length !== 1 ? "s" : ""} (${excludedSoldOutCount} sold-out excluded)...`
+        : `Checking Offer Sheet readiness for ${numericIds.length} selected product${numericIds.length !== 1 ? "s" : ""}...`
     );
 
     try {
@@ -1159,8 +1194,6 @@ function AdminProductsContent() {
       if (token) {
         headers["Authorization"] = `Bearer ${token}`;
       }
-
-      const numericIds = ids.map((id) => parseInt(id, 10)).filter((n) => !isNaN(n));
 
       // 1. Initial readiness check (with check_only flag, which automatically queues background jobs for any pending items)
       let isReady = false;
@@ -1175,6 +1208,7 @@ function AdminProductsContent() {
           body: JSON.stringify({
             product_ids: numericIds,
             check_only: true,
+            exclude_sold_out: selectedViaSelectAll,
           }),
         });
 
@@ -1216,6 +1250,7 @@ function AdminProductsContent() {
         headers: pdfHeaders,
         body: JSON.stringify({
           product_ids: numericIds,
+          exclude_sold_out: selectedViaSelectAll,
         }),
       });
 
@@ -1306,6 +1341,7 @@ function AdminProductsContent() {
     });
     setCurrentPage(1);
     setSelectedIds(new Set());
+    setSelectedViaSelectAll(false);
     addToast(
       "success",
       "Filters cleared. Showing catalog in manual sequence. Reordering enabled."
@@ -1405,6 +1441,7 @@ function AdminProductsContent() {
       );
       setIsBulkAdjustOpen(false);
       setSelectedIds(new Set());
+      setSelectedViaSelectAll(false);
       await Promise.all([loadProducts(), loadGlobalMetrics()]);
     } catch (err: unknown) {
       setBulkError(
@@ -1561,7 +1598,10 @@ function AdminProductsContent() {
             : undefined
         }
         loading={isBulkDeleting || modalLoading}
-        onClearSelection={() => setSelectedIds(new Set())}
+        onClearSelection={() => {
+          setSelectedIds(new Set());
+          setSelectedViaSelectAll(false);
+        }}
       />
 
       {/* Reorder Status & Filter Guard Banner */}
