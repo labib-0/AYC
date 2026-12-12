@@ -8,7 +8,7 @@
 
 ## 1. 60-Second Mental Model
 
-- **Architecture:** **Next.js 16.5.0** (App Router, React 19, Tailwind v4) frontend (`src/`) talking over `/api/v1` and `/efg27/api/v1` to **Laravel 13.x (`v13.45.0`)** (PHP `8.4`, `backend/`), persisted in **PostgreSQL 16** (`65` total / `64` app + `migrations` tables) and **Redis 7** (`DB 0` queues, `DB 1` cache) `[CONFIRMED]`.
+- **Architecture:** **Next.js 16.5.0** (App Router, React 19, Tailwind v4) frontend (`src/`) talking over `/api/v1` and `/efg27/api/v1` to **Laravel 13.x (`v13.46.0`)** (PHP `8.4`, `backend/`), persisted in **PostgreSQL 16** (`65` total / `64` app + `migrations` tables) and **Redis 7** (`DB 0` queues, `DB 1` cache) `[CONFIRMED]`.
 - **Dual Routing Surface:** Storefront serves `/`; Admin Portal serves `/efg27/*` via [`scripts/admin-proxy.js`](../scripts/admin-proxy.js) (`127.0.0.1:3001 -> :3000`, injecting `X-Admin-App: true`, `X-Is-Admin-Host: 1`). Legacy `/ayc*` and `/admin*` return `404` while both `/admin/set-password` and `/admin/setup-account` pass Nginx to Next.js internal rewrite -> `/efg27/setup-account` (`skipProxyUrlNormalize: true` + `createInternalRewriteUrl`) `[CONFIRMED]`.
 - **Single-Pointer Production Release:** On `200.97.169.230` (`srv2010990`), `/var/www/ayaan/current -> releases/release_20261201_074015_0478e6e` serves frontend and backend from the same commit SHA, with persistent media & env files symlinked to `/var/www/ayaan/shared/` `[CONFIRMED]`.
 

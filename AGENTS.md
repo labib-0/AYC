@@ -20,7 +20,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 1. **Decoupled Topology**:
    - The frontend is built on **Next.js 16.5.0** (Turbopack, App Router, React 19) located at the repository root and `src/`.
-   - The backend is built on **Laravel 13.x** (`v13.45.0`, PHP 8.4) located in `backend/`.
+   - The backend is built on **Laravel 13.x** (`v13.46.0`, PHP 8.4) located in `backend/`.
    - Storefront and admin share the Next.js App Router codebase. Admin routes live under `src/app/efg27/` (`/efg27/*`) and receive administrative header injection via `scripts/admin-proxy.js` on port 3001. Legacy `/ayc` and `/admin` routes are retired with HTTP 404.
    - Database persistence is **PostgreSQL 16** (`ayaan_production` in production, `ayaan_testing` in test suites).
    - In-memory caching, sessions, and queues are managed via **Redis 7.x** (DB 0: Queues/Default, DB 1: Cache).

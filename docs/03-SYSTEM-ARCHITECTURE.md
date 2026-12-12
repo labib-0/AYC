@@ -4,7 +4,7 @@
 
 ## 1. High-Level Architectural Topology — `Implemented`
 
-AYAAN CLOTHING (AYC) separates a **Next.js 16.5.0 / React 19 App Router** frontend from a **Laravel 13.x (`v13.45.0`) / PHP 8.4 REST API** backend, co-packaged under an immutable single-pointer release directory (`/var/www/ayaan/current`) backed by **PostgreSQL 16** and **Redis 7** (`[CONFIRMED]`):
+AYAAN CLOTHING (AYC) separates a **Next.js 16.5.0 / React 19 App Router** frontend from a **Laravel 13.x (`v13.46.0`) / PHP 8.4 REST API** backend, co-packaged under an immutable single-pointer release directory (`/var/www/ayaan/current`) backed by **PostgreSQL 16** and **Redis 7** (`[CONFIRMED]`):
 
 ```mermaid
 flowchart TD

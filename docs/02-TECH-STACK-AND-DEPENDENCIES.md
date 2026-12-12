@@ -17,7 +17,7 @@ This document provides the complete inventory of languages, runtimes, frontend/b
 | **Frontend Language** | TypeScript | `^5` | `5.9.3` (`strict: true`) `[CONFIRMED]` | Type safety enforced both via `npx tsc --noEmit` and `next build` (`ignoreBuildErrors: false`) | Implemented |
 | **CSS & Styling** | Tailwind CSS v4 + PostCSS | `^4.3.3` / `^8.5.26` | `4.3.3` / `8.5.26` `[CONFIRMED]` | Utility-first styling loaded via `@tailwindcss/postcss` and [src/app/globals.css](../src/app/globals.css) | Implemented |
 | **Backend Language** | PHP (CLI & FPM) | `^8.3` | VPS `8.4.26` (NTS) / Local `8.4.23` `[CONFIRMED]` | Powers Laravel API (`php8.4-fpm.sock`), Artisan CLI, scheduler, and queue workers (`php8.3-fpm` idle binary present on VPS) | Implemented |
-| **Backend Framework** | Laravel | `^13.17` | `v13.45.0` locally (`composer.lock`); VPS runs `v13.34.0` until deploy `[CONFIRMED]` | REST API (`/api/v1/*`), Sanctum auth (`10080` min TTL), RBAC, order/inventory ACID transactions, PDF generation | Implemented |
+| **Backend Framework** | Laravel | `^13.17` | `v13.46.0` locally (`composer.lock`); VPS runs `v13.34.0` until deploy `[CONFIRMED]` | REST API (`/api/v1/*`), Sanctum auth (`10080` min TTL), RBAC, order/inventory ACID transactions, PDF generation | Implemented |
 | **Primary Database** | PostgreSQL | `16.x` | VPS `16.15` / Local `16.16` `[CONFIRMED]` | ACID transactional store (`ayaan_production`, `ayaan_local`, `ayaan_testing`); `SELECT ... FOR UPDATE` row locking | Implemented |
 | **Cache & Queue Broker** | Redis | `7.x` | VPS `7.0.15` (`jemalloc-5.3.0`) `[CONFIRMED]` | Versioned catalog cache, coupon report cache, rate limiters, preview grants, impersonation state, queue backend | Implemented |
 | **Reverse Proxy / Web** | Nginx | `1.24+` | `1.24.0` (Ubuntu) `[CONFIRMED]` | TLS termination, `/storage/` static serving, rate/connection limits, header scrubbing, routing to `:3000`, `:3001`, PHP-FPM | Implemented |
@@ -79,13 +79,13 @@ Every package declared in [backend/composer.json](../backend/composer.json) plus
 | Package | Constraint | Locked Version | Role & Consuming Modules |
 | :--- | :--- | :--- | :--- |
 | `php` | `^8.3` | Runtime `8.4.26` `[CONFIRMED]` | Server runtime on VPS (host also has unused PHP `8.3` FPM binary installed) |
-| `laravel/framework` | `^13.17` | `v13.45.0` `[CONFIRMED]` | Core MVC, routing, Eloquent ORM, queue workers, mail, scheduler, rate limiting (`0` Composer advisories) |
+| `laravel/framework` | `^13.17` | `v13.46.0` `[CONFIRMED]` | Core MVC, routing, Eloquent ORM, queue workers, mail, scheduler, rate limiting (`0` Composer advisories) |
 | `laravel/sanctum` | `^4.0` | `v4.x` (`10080` min TTL) `[CONFIRMED]` | Bearer personal access token authentication (`personal_access_tokens`); 7-day token lifetime (`expiration => 10080` in `backend/config/sanctum.php`) |
 | `laravel/socialite` | `^5.31` | `v5.31.0` `[CONFIRMED]` | Google OAuth2 SSO strictly restricted to customer role ([GoogleAuthController.php](../backend/app/Http/Controllers/Api/V1/GoogleAuthController.php)) |
 | `barryvdh/laravel-dompdf` | `^3.1` | `v3.1.2` `[CONFIRMED]` | Laravel facade wrapping Dompdf for PI, CI, Packing List, Quotation, and Offer Sheet Blade templates |
 | `dompdf/dompdf` *(transitive)* | — | `v3.1.6` `[CONFIRMED]` | HTML/CSS-to-PDF rendering engine (`enable_remote: false` for SSRF prevention; uses `php-font-lib` `1.0.2`, `php-svg-lib` `1.0.2`). Note: Legacy `docs/09_COMMERCIAL_DOCUMENTS.md` stated `2.0.x` |
 | `intervention/image` | `^4.3` | `v4.3.3` `[CONFIRMED]` | Image resizing, EXIF auto-orientation, WebP transcoding via PHP GD (`ProductImagePipelineService`, `ReceiptImageService`; `intervention/gif` `v5.0.1`) |
-| `predis/predis` | `^3.6` | `v3.6.0` `[CONFIRMED]` | Pure-PHP Redis wire-protocol client (`REDIS_CLIENT` configurable between `phpredis` and `predis`) |
+| `predis/predis` | `^3.6` | `v3.8.0` `[CONFIRMED]` | Pure-PHP Redis wire-protocol client (`REDIS_CLIENT` configurable between `phpredis` and `predis`) |
 | `stevebauman/location` | `^7.6` | `v7.6.3` `[CONFIRMED]` | IP geolocation facade powering Bangladesh GeoIP gate (`MaxMind` MMDB primary + HTTP driver fallbacks in `backend/config/location.php`) |
 | `geoip2/geoip2` & `maxmind-db/reader` *(transitive)* | — | `v3.4.0` / `v1.14.0` `[CONFIRMED]` | Local MMDB reader inspecting `backend/database/maxmind/GeoLite2-Country.mmdb` (`8.0 MB`) without external API latency |
 | `laravel/tinker` | `^3.0` | `v3.0.2` `[CONFIRMED]` | Interactive Laravel REPL (`php artisan tinker`) |

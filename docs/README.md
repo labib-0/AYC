@@ -2,7 +2,7 @@
 
 # AYAAN CLOTHING (AYC) — Authoritative Technical Documentation Hub
 
-AYAAN CLOTHING (AYC) is an international B2B wholesale garments export, custom manufacturing RFQ, and showroom POS platform powered by **Next.js 16.5.0 / React 19** (`/` & `/efg27`), **Laravel 13.x (`v13.45.0`) / PHP 8.4** (`/api/v1`), **PostgreSQL 16** (`65` total tables / `64` app + `migrations`), and **Redis 7**, running via an immutable single-pointer release directory (`/var/www/ayaan/current`) on Hostinger VPS `200.97.169.230` (`[CONFIRMED]`).
+AYAAN CLOTHING (AYC) is an international B2B wholesale garments export, custom manufacturing RFQ, and showroom POS platform powered by **Next.js 16.5.0 / React 19** (`/` & `/efg27`), **Laravel 13.x (`v13.46.0`) / PHP 8.4** (`/api/v1`), **PostgreSQL 16** (`65` total tables / `64` app + `migrations`), and **Redis 7**, running via an immutable single-pointer release directory (`/var/www/ayaan/current`) on Hostinger VPS `200.97.169.230` (`[CONFIRMED]`).
 
 ---
 
@@ -30,7 +30,7 @@ All canonical documentation files live **flat in `docs/` (`0` subdirectories, `0
 | :--- | :---: | :---: | :--- |
 | [README.md](README.md) | Both | Current | Master index, reading paths, 3-environment parity, Retired Legacy Files Ledger & Cleanup Ledger |
 | [01-PROJECT-OVERVIEW.md](01-PROJECT-OVERVIEW.md) | Both | Current | Business purpose, actors/roles, feature status matrix (`69` active / `262` total prod products), scope/non-goals, glossary |
-| [02-TECH-STACK-AND-DEPENDENCIES.md](02-TECH-STACK-AND-DEPENDENCIES.md) | Both | Current | Local vs CI vs VPS runtimes, Composer/NPM manifests, patched `Next 16.5.0`/`Laravel 13.45.0`/`0` prod CVEs |
+| [02-TECH-STACK-AND-DEPENDENCIES.md](02-TECH-STACK-AND-DEPENDENCIES.md) | Both | Current | Local vs CI vs VPS runtimes, Composer/NPM manifests, patched `Next 16.5.0`/`Laravel 13.46.0`/`0` prod CVEs |
 | [03-SYSTEM-ARCHITECTURE.md](03-SYSTEM-ARCHITECTURE.md) | Both | Current | Decoupled architecture diagrams, trust zones, checkout/PDF/RFQ sequences, `6` jobs / `8` mailables / `10` notifications, failure modes |
 | [04-CODEBASE-MAP.md](04-CODEBASE-MAP.md) | Developer | Current | Directory inventory across `src/`, `backend/` (`52` controllers, `49` models, `46` service PHP files, `26` commands), `scripts/` (incl. `ops/`), `tests/`, `.github/` |
 | [05-FEATURES-AND-BUSINESS-LOGIC.md](05-FEATURES-AND-BUSINESS-LOGIC.md) | Both | Current | Sorting Rules A–D, 3-tier USD pricing, single-pool stock, POS custom qty, product-specific `door_to_door` / `sea_cargo` / `fob` per-piece shipping, `net_weight <= gross_weight`, order state machine, 7d PI / Offer Sheet / CI, 8-section CMS |
@@ -39,7 +39,7 @@ All canonical documentation files live **flat in `docs/` (`0` subdirectories, `0
 | [08-AUTHENTICATION-AND-AUTHORIZATION.md](08-AUTHENTICATION-AND-AUTHORIZATION.md) | Both | Current | Context isolation, Sanctum bearer tokens (`10080` min TTL), Google single-use tickets, **`158`-permission / `15`-role RBAC**, impersonation, fail-closed BD Geo-Gate + private IP short-circuit |
 | [09-SECURITY-AND-PRIVACY.md](09-SECURITY-AND-PRIVACY.md) | Both | **Restricted** | Threat model, `SEC-01..SEC-13` severity & remediation status (Next `16.5.0`, Laravel `13.45.0`, `ignoreBuildErrors: false`, `dangerouslyAllowLocalIP` removed, CSP, `scripts/backup/*` v2, SVG/RBAC/Nginx fixes, operator-gated VPS hardening) |
 | [10-FRONTEND-ARCHITECTURE.md](10-FRONTEND-ARCHITECTURE.md) | Developer | Current | Next.js `16.5.0` App Router, `skipProxyUrlNormalize`, `src/proxy.ts`, `ApiClient`, `8` React contexts, `79` `page.tsx`, SSR/client boundaries & UI contracts |
-| [11-BACKEND-ARCHITECTURE.md](11-BACKEND-ARCHITECTURE.md) | Developer | Current | Laravel `13.45.0` bootstrap, middleware, `52` controller files, `46` service PHP files, `49` models, `26` Artisan commands, Dompdf + pure-PHP `PdfMergerService` |
+| [11-BACKEND-ARCHITECTURE.md](11-BACKEND-ARCHITECTURE.md) | Developer | Current | Laravel `13.46.0` bootstrap, middleware, `52` controller files, `46` service PHP files, `49` models, `26` Artisan commands, Dompdf + pure-PHP `PdfMergerService` |
 | [12-CONFIGURATION-AND-ENVIRONMENT.md](12-CONFIGURATION-AND-ENVIRONMENT.md) | Both | Current | All `214` backend `env()` keys, `56` frontend/script vars, live VPS `shared/` keys, `system_settings` catalog & retained `11_CONFIGURATION_REFERENCE.md` drift |
 | [13-LOCAL-SETUP-AND-DEVELOPMENT.md](13-LOCAL-SETUP-AND-DEVELOPMENT.md) | Developer | Current | Zero-to-running dev setup (`setup:local`, `dev:fullstack`), `19` NPM scripts, **`scripts/` & `scripts/ops/`** inventory, local gotchas & guide drift |
 | [14-TESTING-AND-QUALITY.md](14-TESTING-AND-QUALITY.md) | Developer | Current | Post-remediation `tsc`/`eslint`/`build`/OpenAPI/`deploy-production-script` + gate (`80/80`)/sorting/Chrome E2E (`42/42`)/PG16 PHPUnit (`2,135` tests) (`214` `*Test.php`) |

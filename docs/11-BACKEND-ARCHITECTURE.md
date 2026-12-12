@@ -2,7 +2,7 @@
 
 # 11 — Backend Architecture
 
-The backend is a monolithic **Laravel `v13.45.0`** REST API and async job/CLI application residing in [backend/](../backend) running on **PHP `8.4.26` NTS** (`php8.4-fpm.sock` in production, `127.0.0.1:8000` in development). It uses direct Controller -> Service -> Eloquent Model layering without an intermediate Repository abstraction (`[CONFIRMED]`).
+The backend is a monolithic **Laravel `v13.46.0`** REST API and async job/CLI application residing in [backend/](../backend) running on **PHP `8.4.26` NTS** (`php8.4-fpm.sock` in production, `127.0.0.1:8000` in development). It uses direct Controller -> Service -> Eloquent Model layering without an intermediate Repository abstraction (`[CONFIRMED]`).
 
 ---
 
