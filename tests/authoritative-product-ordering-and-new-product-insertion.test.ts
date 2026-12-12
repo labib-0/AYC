@@ -223,5 +223,67 @@ describe("Authoritative Product Ordering and New Product Insertion Test Suite", 
     const expectedRanks = Array.from({ length: updated.length }, (_, i) => i + 1);
     assert.deepEqual(ranks, expectedRanks, "Ranks must be strictly 1..N without duplicates or gaps");
   });
+
+  it("6. Editing an existing published unpinned product promotes it to pinnedCount + 1 while shifting only preceding unpinned items", () => {
+    function promoteEditedPublishedProduct(
+      catalog: ProductCatalogItem[],
+      productId: number
+    ): ProductCatalogItem[] {
+      const target = catalog.find((p) => p.id === productId);
+      if (!target || target.status !== "published" || target.is_pinned) {
+        return catalog;
+      }
+      const pinnedCount = catalog.filter((p) => p.is_pinned && p.id !== productId).length;
+      const targetPosition = pinnedCount + 1;
+      const oldPos = target.sort_order;
+      const updated = catalog.map((p) => {
+        if (p.id === productId) {
+          return { ...p, sort_order: targetPosition };
+        }
+        if (!p.is_pinned && oldPos > targetPosition && p.sort_order >= targetPosition && p.sort_order < oldPos) {
+          return { ...p, sort_order: p.sort_order + 1 };
+        }
+        return p;
+      });
+      return simulateAuthoritativeSort(updated);
+    }
+
+    // GUESS is at sort_order 7; editing it promotes it to 4 (pinnedCount 3 + 1),
+    // shifting Lee Cooper (4->5), PUMA (5->6), Levi's (6->7), and keeping Members Mark at 8.
+    const afterEdit = promoteEditedPublishedProduct(initialCatalog, 237);
+    assert.deepEqual(
+      afterEdit.map((p) => ({ name: p.name, pos: p.sort_order })),
+      [
+        { name: "Calvin Klein", pos: 1 },
+        { name: "PEPCO", pos: 2 },
+        { name: "H&M", pos: 3 },
+        { name: "GUESS", pos: 4 },
+        { name: "Lee Cooper", pos: 5 },
+        { name: "PUMA", pos: 6 },
+        { name: "Levi's", pos: 7 },
+        { name: "Members Mark", pos: 8 },
+      ]
+    );
+
+    // Pinned item remains in its pinned slot when edited
+    const afterPinnedEdit = promoteEditedPublishedProduct(afterEdit, 244);
+    assert.equal(afterPinnedEdit[1].name, "PEPCO");
+    assert.equal(afterPinnedEdit[1].sort_order, 2);
+
+    // Creating a new published product afterwards inserts it at position 4 ahead of GUESS
+    const { catalog: afterCreate } = insertNewlyPublishedProduct(afterEdit, {
+      id: 270,
+      name: "Latest Created Polo",
+      sku: "AY-1400",
+      is_pinned: false,
+      pinned_order: 0,
+      status: "published",
+      is_hidden_from_storefront: false,
+      wholesale_price: 18,
+      created_at: "2026-12-12",
+    });
+    assert.equal(afterCreate[3].name, "Latest Created Polo");
+    assert.equal(afterCreate[4].name, "GUESS");
+  });
 });
 

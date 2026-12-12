@@ -44,7 +44,7 @@
 
 ## 4. Non-Negotiable Platform Invariants — `[CONFIRMED]`
 
-1. **Sorting Rules A–D:** Pinned items (`is_pinned` / `is_featured`) hold `1..P` (`pinned_order ASC`); unpinned hold `(P+1)..N` (`sort_order ASC, id ASC`). New unpinned published SKUs insert at `P+1`; storefront Featured matches `authoritativeCatalogOrder()` (`[05]`).
+1. **Sorting Rules A–D:** Pinned items (`is_pinned` / `is_featured`) hold `1..P` (`pinned_order ASC`); unpinned hold `(P+1)..N` (`sort_order ASC, id ASC`). Newly published and admin-edited published unpinned SKUs place at `P+1`; storefront Featured matches `authoritativeCatalogOrder()` (`[05]`).
 2. **Three-Tier Pricing Safety:** Buyer unit price checks `Standard`, enabled `Bulk` (`bulk_threshold > moq`), and eligible `Full Stock`, **never** falling back to internal `cost_price`. Storefront requires exact MOQ/package multiples; POS (`QUANTITY_POLICY_ADMIN_POS_CUSTOM`) accepts any integer `>= MOQ` up to available stock on piece SKUs `[CONFIRMED]`.
 3. **Zero Stock Reservation at Checkout:** Pending checkout orders do **not** decrement stock (`reserved_quantity` dropped); stock deducts strictly on verified payment approval or POS sale inside `DB::transaction` with `lockForUpdate()` `[CONFIRMED]`.
 4. **7-Day PI & Dual-Ledger CI:** `ProformaInvoiceService::DEFAULT_VALIDITY_DAYS = 7` is non-overridable. Customer collectible balance excludes shipping fees; Commercial Invoice treats admin-confirmed `shipping_fee` as settled. `TaxCalculationService` taxes `Subtotal - Discount` only `[CONFIRMED]`.

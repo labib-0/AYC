@@ -52,6 +52,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
    - The admin UI displays an explicit `Serial No.` column (`1, 2, 3...`) reflecting this order.
    - Repositioning via the three-dot Sort modal or drag-and-drop must preserve sequential ordering without duplicate ranks.
    - **Pinned Hierarchy Invariant**: Products flagged `is_pinned = true` must always remain at the top of the catalog (`sort_order` preceding all unpinned products).
+   - **Auto-Placement on Publish & Published Edit**: Both newly created/published unpinned products and already-published unpinned products edited by an admin move to the first unpinned slot (`pinnedCount + 1`) across both Admin Products and Storefront Featured Products.
    - **Storefront Featured Ordering Invariant**: The storefront Featured Products section must strictly follow the admin catalog sequence (`sort_order ASC`), without pinned items artificially displacing earlier manual catalog entries.
 
 2. **Commercial Export Documents**:

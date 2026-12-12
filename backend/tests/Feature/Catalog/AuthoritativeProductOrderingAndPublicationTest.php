@@ -271,23 +271,98 @@ class AuthoritativeProductOrderingAndPublicationTest extends TestCase
     }
 
     /**
-     * Test 5: Editing an already published product preserves its sort position.
+     * Test 5: Editing an already published unpinned product promotes it to the first unpinned slot (P + 1),
+     * shifting only preceding unpinned items without gaps while leaving pinned items, drafts, and trailing items intact.
      */
-    public function test_editing_published_product_does_not_change_its_sort_position(): void
+    public function test_editing_published_product_promotes_it_after_pinned_products_in_admin_and_storefront(): void
     {
         $p1 = $this->createCatalogProduct('Pinned 1', 1, ['is_pinned' => true, 'is_featured' => true, 'pinned_order' => 1, 'featured_sort_order' => 1]);
+        $p2 = $this->createCatalogProduct('Pinned 2', 2, ['is_pinned' => true, 'is_featured' => true, 'pinned_order' => 2, 'featured_sort_order' => 2]);
+        $p3 = $this->createCatalogProduct('Pinned 3', 3, ['is_pinned' => true, 'is_featured' => true, 'pinned_order' => 3, 'featured_sort_order' => 3]);
         $u4 = $this->createCatalogProduct('Product 4', 4);
         $u5 = $this->createCatalogProduct('Product 5', 5);
+        $u6 = $this->createCatalogProduct('Product 6', 6);
+        $u7 = $this->createCatalogProduct('Product 7', 7);
+        $draft8 = $this->createCatalogProduct('Draft 8', 8, ['status' => 'draft']);
 
-        // Edit Product 4
-        $res = $this->actingAs($this->admin, 'sanctum')->putJson('/api/v1/products/' . $u4->id, [
-            'name' => 'Product 4 Renamed',
-            'description' => 'Updated description text',
+        // 1. Editing unpinned published product u6 (pos 6) moves it to pos 4 (pinnedCount 3 + 1),
+        // shifts u4->5 and u5->6, and leaves u7 untouched at pos 7 (zero gaps/duplicates).
+        $res = $this->actingAs($this->admin, 'sanctum')->putJson('/api/v1/products/' . $u6->id, [
+            'name' => 'Product 6 Updated',
+            'description' => 'Updated description promotes published item after pinned items',
         ]);
         $res->assertStatus(200);
 
-        $this->assertEquals(4, $u4->fresh()->sort_order, 'Editing published product must not change its sort_order');
-        $this->assertEquals(5, $u5->fresh()->sort_order);
+        $this->assertEquals(4, $u6->fresh()->sort_order, 'Edited published product must occupy first unpinned position (4)');
+        $this->assertEquals(5, $u4->fresh()->sort_order);
+        $this->assertEquals(6, $u5->fresh()->sort_order);
+        $this->assertEquals(7, $u7->fresh()->sort_order, 'Trailing unpinned products after previous position must remain at pos 7');
+
+        $expectedPublishedOrder = [$p1->id, $p2->id, $p3->id, $u6->id, $u4->id, $u5->id, $u7->id];
+        $this->assertEquals($expectedPublishedOrder, $this->getStorefrontFeaturedIds());
+        $this->assertEquals(array_merge($expectedPublishedOrder, [$draft8->id]), $this->getAdminProductIds());
+
+        // 2. Editing u6 again when it is already at P + 1 keeps it at 4 without shifting others.
+        $this->actingAs($this->admin, 'sanctum')->putJson('/api/v1/products/' . $u6->id, [
+            'description' => 'Edited while already at first unpinned position',
+        ])->assertStatus(200);
+
+        $this->assertEquals(4, $u6->fresh()->sort_order);
+        $this->assertEquals(5, $u4->fresh()->sort_order);
+        $this->assertEquals(6, $u5->fresh()->sort_order);
+        $this->assertEquals(7, $u7->fresh()->sort_order);
+
+        // 3. Editing a draft product without publishing it does not promote it ahead of published products.
+        $this->actingAs($this->admin, 'sanctum')->putJson('/api/v1/products/' . $draft8->id, [
+            'name' => 'Draft 8 Still Draft',
+            'status' => 'draft',
+        ])->assertStatus(200);
+        $this->assertEquals(8, $draft8->fresh()->sort_order);
+        $this->assertEquals($expectedPublishedOrder, $this->getStorefrontFeaturedIds());
+
+        // 4. Editing a pinned published product keeps it inside the pinned hierarchy (positions 1..3).
+        $this->actingAs($this->admin, 'sanctum')->putJson('/api/v1/products/' . $p2->id, [
+            'name' => 'Pinned 2 Edited',
+        ])->assertStatus(200);
+        $this->assertEquals(2, $p2->fresh()->sort_order);
+        $this->assertEquals(2, $p2->fresh()->pinned_order);
+        $this->assertEquals($expectedPublishedOrder, $this->getStorefrontFeaturedIds());
+
+        // 5. Creating a brand-new published product after editing still inserts the new product at P + 1.
+        $createRes = $this->actingAs($this->admin, 'sanctum')->postJson('/api/v1/products', [
+            'name' => 'Brand New After Edit',
+            'slug' => 'brand-new-after-edit',
+            'sku' => 'SKU-AFTER-EDIT-01',
+            'brand_id' => $this->brand->id,
+            'category_id' => $this->category->id,
+            'wholesale_price' => 26.00,
+            'full_stock_price' => 21.00,
+            'stock' => 40,
+            'initial_stock' => 40,
+            'moq' => 1,
+            'status' => 'published',
+            'shipping_package_profiles' => [
+                [
+                    'package_quantity' => 1,
+                    'carton_count' => 1,
+                    'carton_length' => 60,
+                    'carton_width' => 40,
+                    'carton_height' => 30,
+                    'dimension_unit' => 'cm',
+                    'gross_weight' => 10.0,
+                    'weight_unit' => 'kg',
+                ],
+            ],
+        ]);
+        $createRes->assertStatus(201);
+        $createdId = $createRes->json('data.id');
+
+        $this->assertEquals(4, Product::find($createdId)->sort_order);
+        $this->assertEquals(5, $u6->fresh()->sort_order);
+        $this->assertEquals(
+            [$p1->id, $p2->id, $p3->id, $createdId, $u6->id, $u4->id, $u5->id, $u7->id],
+            $this->getStorefrontFeaturedIds()
+        );
     }
 
     /**

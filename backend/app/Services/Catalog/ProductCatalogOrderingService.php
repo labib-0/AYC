@@ -29,8 +29,9 @@ class ProductCatalogOrderingService
     }
 
     /**
-     * Insert a newly published product at the first unpinned position (Rule C),
-     * atomically shifting down all existing unpinned products by 1.
+     * Insert a newly published or edited published unpinned product at the first
+     * unpinned position (Rule C = pinnedCount + 1), atomically shifting down only
+     * the affected existing unpinned products cleanly without gaps or duplicates.
      *
      * Concurrency-safe: executes within a locked database transaction.
      */
@@ -42,21 +43,66 @@ class ProductCatalogOrderingService
                 ? '(is_pinned IS TRUE OR is_featured IS TRUE)'
                 : '(is_pinned = 1 OR is_featured = 1 OR is_pinned = true OR is_featured = true)';
 
-            // Calculate active pinned count
+            $lockedProduct = Product::where('id', $product->id)->lockForUpdate()->first();
+            $previousSortOrder = $lockedProduct
+                ? (int) ($lockedProduct->sort_order ?? 0)
+                : (int) ($product->sort_order ?? 0);
+
+            // Calculate active pinned count excluding this product
             $pinnedCount = Product::where('id', '!=', $product->id)
                 ->whereRaw($pinnedCond)
                 ->count();
 
             $targetPosition = $pinnedCount + 1;
+            $needsNormalization = false;
 
-            // Atomically shift down only unpinned products with sort_order >= targetPosition
-            // so pinned ranks remain untouched and no duplicate sort_order ranks are introduced.
-            Product::where('id', '!=', $product->id)
-                ->whereRaw("NOT {$pinnedCond}")
-                ->where('sort_order', '>=', $targetPosition)
-                ->increment('sort_order');
+            if ($previousSortOrder === $targetPosition) {
+                $hasConflict = Product::where('id', '!=', $product->id)
+                    ->whereRaw("NOT {$pinnedCond}")
+                    ->where('sort_order', '<=', $targetPosition)
+                    ->exists();
 
-            // Assign target position to newly published product
+                if ($hasConflict) {
+                    Product::where('id', '!=', $product->id)
+                        ->whereRaw("NOT {$pinnedCond}")
+                        ->where('sort_order', '>=', $targetPosition)
+                        ->increment('sort_order');
+                    $needsNormalization = true;
+                }
+            } elseif ($previousSortOrder > $targetPosition) {
+                $hasInvalidBelowTarget = Product::where('id', '!=', $product->id)
+                    ->whereRaw("NOT {$pinnedCond}")
+                    ->where('sort_order', '<', $targetPosition)
+                    ->exists();
+                $hasDuplicateAtPrevious = Product::where('id', '!=', $product->id)
+                    ->whereRaw("NOT {$pinnedCond}")
+                    ->where('sort_order', $previousSortOrder)
+                    ->exists();
+                $hasDuplicateAtTarget = Product::where('id', '!=', $product->id)
+                    ->whereRaw("NOT {$pinnedCond}")
+                    ->where('sort_order', $targetPosition)
+                    ->count() > 1;
+
+                // Shift only unpinned products previously ranked ahead of $previousSortOrder
+                // so trailing items stay contiguous without leaving a gap at $previousSortOrder.
+                Product::where('id', '!=', $product->id)
+                    ->whereRaw("NOT {$pinnedCond}")
+                    ->where('sort_order', '>=', $targetPosition)
+                    ->where('sort_order', '<', $previousSortOrder)
+                    ->increment('sort_order');
+
+                if ($hasInvalidBelowTarget || $hasDuplicateAtPrevious || $hasDuplicateAtTarget) {
+                    $needsNormalization = true;
+                }
+            } else {
+                Product::where('id', '!=', $product->id)
+                    ->whereRaw("NOT {$pinnedCond}")
+                    ->where('sort_order', '>=', $targetPosition)
+                    ->increment('sort_order');
+                $needsNormalization = true;
+            }
+
+            // Assign target position to newly published or updated product
             Product::where('id', $product->id)->update([
                 'sort_order' => $targetPosition,
                 'is_pinned' => false,
@@ -71,6 +117,15 @@ class ProductCatalogOrderingService
             $product->pinned_order = 0;
             $product->featured_sort_order = 0;
 
+            if ($needsNormalization) {
+                $this->normalizeCatalogPositions();
+                $freshTarget = Product::where('id', $product->id)->first();
+                if ($freshTarget) {
+                    $targetPosition = (int) $freshTarget->sort_order;
+                    $product->sort_order = $targetPosition;
+                }
+            }
+
             CatalogCacheService::invalidateAll();
             CatalogCacheService::bumpFeaturedVersion();
 
@@ -79,10 +134,10 @@ class ProductCatalogOrderingService
     }
 
     /**
-     * Handle when a product transitions to published (direct creation as published, or draft publication).
-     * If the product is already pinned with a valid pinned_order, preserve its exact position!
+     * Handle when a product is created/transitioned to published or edited while published.
+     * If the product is already pinned with a valid pinned_order, preserve its exact pinned rank!
      * If pinned without a valid pinned_order (> 0), append to the pinned group without displacing ranked items.
-     * Otherwise, unpinned products without an explicit existing slot occupy the first unpinned position (Rule C).
+     * Otherwise, unpinned published products occupy the first unpinned position (Rule C: pinnedCount + 1).
      */
     public function handleProductPublished(Product $product): int
     {

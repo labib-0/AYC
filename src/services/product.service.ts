@@ -1543,6 +1543,15 @@ export class ProductService {
     return mockStore.checkUniqueness(params);
   }
 
+  private notifyStorefrontCatalogChanged(): void {
+    if (typeof window !== "undefined") {
+      homepageService.invalidateStorefrontCache();
+      if (typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("ayaan:homepage-updated"));
+      }
+    }
+  }
+
   /**
    * Create a product
    */
@@ -1554,10 +1563,13 @@ export class ProductService {
       const backendPayload = this.toBackendPayload({ ...input, slug, sku });
       const res = await apiClient.post<any>("/products", backendPayload);
       const item = res?.data || res;
+      this.notifyStorefrontCatalogChanged();
       return normalizeToB2BProduct(item);
     }
 
-    return mockStore.saveProduct({ ...input, slug, sku });
+    const saved = mockStore.saveProduct({ ...input, slug, sku });
+    this.notifyStorefrontCatalogChanged();
+    return saved;
   }
 
   /**
@@ -1568,10 +1580,13 @@ export class ProductService {
       const backendPayload = this.toBackendPayload(updates);
       const res = await apiClient.put<any>(`/products/${id}`, backendPayload);
       const item = res?.data || res;
+      this.notifyStorefrontCatalogChanged();
       return normalizeToB2BProduct(item);
     }
 
-    return mockStore.saveProduct({ ...updates, id });
+    const saved = mockStore.saveProduct({ ...updates, id });
+    this.notifyStorefrontCatalogChanged();
+    return saved;
   }
 
   /**

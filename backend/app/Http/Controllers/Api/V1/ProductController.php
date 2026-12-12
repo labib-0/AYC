@@ -2087,7 +2087,7 @@ class ProductController extends ApiController
             'standardPrice', 'standard_price', 'wholesalePrice',
             'fullStockPrice', 'costPrice', 'unitWeightKg',
             'supplierName', 'supplierId',
-            // Ordinary product edits must never mutate catalog position or pinned rank columns
+            // Request payloads must never overwrite server-managed catalog position or pinned rank columns
             'sort_order', 'pinned_order', 'featured_sort_order',
         ])->toArray();
 
@@ -2516,11 +2516,6 @@ class ProductController extends ApiController
                     $product->setRawAttributes($lockedProduct->getAttributes(), true);
                     $product->update($productData);
 
-                    // Rule C: Drafts transitioning to published automatically occupy the first unpinned position
-                    if ($isTransitionToPublished) {
-                        $this->catalogOrderingService->handleProductPublished($product);
-                    }
-
                     if ($request->has('categories')) {
                         $catInputs = (array) $request->input('categories', []);
                         if (!empty($catInputs)) {
@@ -2537,7 +2532,9 @@ class ProductController extends ApiController
                         $targetPin = (bool) $productData['is_featured'];
                     }
 
-                    if ($targetPin !== null && $targetPin !== $wasPinnedBeforeUpdate) {
+                    $didTogglePinState = ($targetPin !== null && $targetPin !== $wasPinnedBeforeUpdate);
+
+                    if ($didTogglePinState) {
                         if ($targetPin) {
                             $this->catalogOrderingService->handleProductPinned($product);
                         } else {
@@ -2553,6 +2550,14 @@ class ProductController extends ApiController
                                 ['sort_order' => $existingRank, 'is_active' => true]
                             );
                         }
+                    }
+
+                    // Rule C (Latest Created & Latest Updated): Both newly published products
+                    // (including drafts transitioning to published) and already-published products
+                    // edited by an admin move to the first unpinned position (pinnedCount + 1),
+                    // keeping all pinned products first in both Admin Products and Storefront Featured.
+                    if ($product->status === 'published' && !$didTogglePinState) {
+                        $this->catalogOrderingService->handleProductPublished($product);
                     }
 
                     // Update images if provided
@@ -2837,6 +2842,7 @@ class ProductController extends ApiController
             }
         }
 
+        $product->refresh();
         $product->load(['brand', 'supplier', 'categories', 'images', 'variants', 'pricingTiers', 'packageAllocations', 'shippingPackageProfiles', 'shippingCountryRates']);
 
         CatalogCacheService::invalidateProduct($product);

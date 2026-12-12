@@ -313,7 +313,24 @@ class AdminProductCatalogPaginationAndOrderingFixTest extends TestCase
         $afterOrder = collect($this->getJson('/api/v1/products?isAdmin=true&all=true&sort=manual')->json('data'))
             ->pluck('id')
             ->all();
-        $this->assertSame($beforeOrder, $afterOrder, 'Catalog ordering must remain identical after ordinary edits and pinned draft publication');
+        $this->assertSame($beforeOrder, $afterOrder, 'Catalog ordering must remain identical after editing P+1 item, draft edits, and pinned draft publication');
+
+        // 5. Editing a lower-ranked published unpinned product (u7 at pos 7) promotes it to P+1 (pos 4)
+        // while ignoring client-supplied sort_order/pinned_order overrides and keeping pinned items 1..3 intact.
+        $this->putJson("/api/v1/products/{$u7->id}", [
+            'name' => 'Edited Published Product 7',
+            'description' => 'Updated lower-ranked published product moves after pinned items',
+            'sort_order' => 999,
+            'pinned_order' => 1,
+        ])->assertStatus(200);
+
+        $this->assertSame(1, $p1->fresh()->sort_order);
+        $this->assertSame(2, $p2->fresh()->sort_order);
+        $this->assertSame(3, $p3ExpiredPin->fresh()->sort_order);
+        $this->assertSame(4, $u7->fresh()->sort_order);
+        $this->assertSame(5, $u4->fresh()->sort_order);
+        $this->assertSame(6, $u5->fresh()->sort_order);
+        $this->assertSame(7, $u6->fresh()->sort_order);
     }
 
     public function test_zero_pinned_order_anomaly_never_floats_ahead_of_ranked_pinned_items_and_normalization_fixes_duplicates(): void
