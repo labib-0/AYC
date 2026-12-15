@@ -197,14 +197,15 @@ class SupplierManagementAndProductIntegrationTest extends TestCase
         $this->assertEquals($supplier2->id, $updateRes->json('data.supplier_id'));
         $this->assertEquals('Global Knitwear', $updateRes->json('data.supplier.name'));
 
-        // Clear supplier
+        // Clear external supplier FK -> falls back to default in-house supplier 'AYC'
         $clearRes = $this->actingAs($this->admin, 'sanctum')
             ->putJson("/api/v1/products/{$productId}", [
                 'supplier_id' => null,
             ]);
         $clearRes->assertStatus(200);
         $this->assertNull($clearRes->json('data.supplier_id'));
-        $this->assertNull($clearRes->json('data.supplier'));
+        $this->assertEquals('AYC', $clearRes->json('data.supplier_name'));
+        $this->assertEquals('AYC', $clearRes->json('data.supplier.name'));
     }
 
     /**

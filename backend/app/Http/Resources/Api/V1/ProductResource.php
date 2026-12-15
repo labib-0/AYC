@@ -66,19 +66,29 @@ class ProductResource extends JsonResource
             'brand_data' => $this->brand ? (new BrandResource($this->brand))->resolve() : null,
             'supplier_id' => $this->when($isAdmin, $this->supplier_id ? (int) $this->supplier_id : null),
             'supplierId' => $this->when($isAdmin, $this->supplier_id ? (int) $this->supplier_id : null),
-            'supplier_name' => $this->when($isAdmin, $this->supplier_name ?: ($this->supplier ? $this->supplier->name : null)),
-            'supplierName' => $this->when($isAdmin, $this->supplier_name ?: ($this->supplier ? $this->supplier->name : null)),
-            'supplier' => $this->when($isAdmin, $this->supplier ? [
-                'id' => (int) $this->supplier->id,
-                'code' => $this->supplier->code,
-                'name' => $this->supplier->name,
-                'is_active' => (bool) $this->supplier->is_active,
-            ] : ($this->supplier_name ? [
-                'id' => null,
-                'code' => '',
-                'name' => $this->supplier_name,
-                'is_active' => true,
-            ] : null)),
+            'supplier_name' => $this->when($isAdmin, function () {
+                return Product::normalizeSupplierName($this->supplier_name ?: ($this->supplier ? $this->supplier->name : null));
+            }),
+            'supplierName' => $this->when($isAdmin, function () {
+                return Product::normalizeSupplierName($this->supplier_name ?: ($this->supplier ? $this->supplier->name : null));
+            }),
+            'supplier' => $this->when($isAdmin, function () {
+                if ($this->supplier) {
+                    return [
+                        'id' => (int) $this->supplier->id,
+                        'code' => $this->supplier->code,
+                        'name' => $this->supplier->name,
+                        'is_active' => (bool) $this->supplier->is_active,
+                    ];
+                }
+
+                return [
+                    'id' => null,
+                    'code' => '',
+                    'name' => Product::normalizeSupplierName($this->supplier_name),
+                    'is_active' => true,
+                ];
+            }),
             'categoryId' => $firstCategory ? (string) $firstCategory->id : null,
             'categoryName' => $firstCategory ? $firstCategory->name : null,
             'categories' => $this->relationLoaded('categories') ? CategoryResource::collection($this->categories)->resolve() : [],

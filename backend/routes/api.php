@@ -186,6 +186,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
     // Products (Public + Admin)
     Route::prefix('products')->group(function () {
         Route::middleware(['auth:sanctum', 'role:admin'])->group(function () {
+            Route::get('/suppliers', [ProductController::class, 'suppliers'])
+                ->middleware('permission:product.view|product.create|product.edit');
             Route::get('/trashed', [ProductController::class, 'trashed'])
                 ->middleware('permission:product.delete|product.restore');
             Route::post('/{id}/restore', [ProductController::class, 'restore'])

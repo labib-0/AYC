@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useContext } from "react";
-import { Sparkles, Plus, AlertCircle, Check } from "lucide-react";
+import { useState, useContext, useRef, useEffect, useMemo } from "react";
+import { Sparkles, Plus, AlertCircle, Check, ChevronDown } from "lucide-react";
 import BrandModal from "@/components/admin/BrandModal";
 import CategoryModal from "@/components/admin/CategoryModal";
 import { BrandModel } from "@/services/brand.service";
@@ -10,6 +10,11 @@ import { useOptionalAdminAuth } from "@/lib/AdminAuthContext";
 import ProductDescriptionEditor from "./ProductDescriptionEditor";
 import SearchableSelect from "@/components/common/SearchableSelect";
 import { SupplierModel } from "@/types/b2b";
+import {
+  DEFAULT_PRODUCT_SUPPLIER,
+  mergeSupplierOptions,
+  normalizeSupplierName,
+} from "@/lib/product-supplier";
 
 interface CategoryOption {
   id: string;
@@ -39,6 +44,7 @@ interface ProductBasicInfoSectionProps {
   supplierName?: string;
   supplierId?: string | number | null;
   selectedSupplier?: SupplierModel | null;
+  supplierOptions?: string[];
   brands: BrandOption[];
   categories: CategoryOption[];
   isEdit?: boolean;
@@ -123,6 +129,7 @@ export default function ProductBasicInfoSection({
   onBrandChange,
   onCategoryChange,
   supplierName,
+  supplierOptions,
   onSupplierNameChange,
   onSupplierChange,
   onAudienceChange,
@@ -138,6 +145,43 @@ export default function ProductBasicInfoSection({
 }: ProductBasicInfoSectionProps) {
   const [isBrandModalOpen, setIsBrandModalOpen] = useState(false);
   const [isCategoryModalOpen, setIsCategoryModalOpen] = useState(false);
+  const [isSupplierOpen, setIsSupplierOpen] = useState(false);
+  const [isFilteringSupplier, setIsFilteringSupplier] = useState(false);
+  const supplierContainerRef = useRef<HTMLDivElement>(null);
+
+  const normalizedSuppliers = useMemo(
+    () => mergeSupplierOptions(supplierOptions),
+    [supplierOptions]
+  );
+
+  const displayedSuppliers = useMemo(() => {
+    const q = isFilteringSupplier ? (supplierName ?? "").trim().toLowerCase() : "";
+    if (!q) return normalizedSuppliers;
+    return normalizedSuppliers.filter((s) => s.toLowerCase().includes(q));
+  }, [isFilteringSupplier, supplierName, normalizedSuppliers]);
+
+  const trimmedSupplierInput = (supplierName ?? "").trim();
+  const hasExactSupplierMatch =
+    trimmedSupplierInput !== "" &&
+    normalizedSuppliers.some((s) => s.toLowerCase() === trimmedSupplierInput.toLowerCase());
+
+  useEffect(() => {
+    if (!isSupplierOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (
+        supplierContainerRef.current &&
+        !supplierContainerRef.current.contains(e.target as Node)
+      ) {
+        setIsSupplierOpen(false);
+        setIsFilteringSupplier(false);
+        if ((supplierName ?? "").trim() === "") {
+          onSupplierNameChange?.(DEFAULT_PRODUCT_SUPPLIER);
+        }
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [isSupplierOpen, supplierName, onSupplierNameChange]);
 
   const auth = useOptionalAdminAuth();
   const canCreateCat = canCreateCategory !== undefined
@@ -293,24 +337,150 @@ export default function ProductBasicInfoSection({
             )}
           </div>
 
-          <div>
+          <div ref={supplierContainerRef} className="relative">
             <label
               htmlFor="product-supplier-input"
               className="block text-xs font-bold uppercase tracking-wider text-foreground mb-1.5"
             >
               Supplier{" "}
               <span className="text-[10px] font-normal text-muted-foreground lowercase">
-                (admin only / optional)
+                (admin only)
               </span>
             </label>
-            <input
-              id="product-supplier-input"
-              type="text"
-              value={supplierName ?? ""}
-              onChange={(e) => onSupplierNameChange?.(e.target.value)}
-              placeholder="Enter supplier name (optional)"
-              className={inputClass(Boolean(errors.supplier_name || errors.supplierName || errors.supplier_id || errors.supplierId))}
-            />
+            <div className="relative">
+              <input
+                id="product-supplier-input"
+                type="text"
+                role="combobox"
+                aria-expanded={isSupplierOpen}
+                aria-controls="product-supplier-listbox"
+                aria-autocomplete="list"
+                value={supplierName ?? ""}
+                onFocus={() => {
+                  setIsSupplierOpen(true);
+                  setIsFilteringSupplier(false);
+                }}
+                onChange={(e) => {
+                  onSupplierNameChange?.(e.target.value);
+                  setIsSupplierOpen(true);
+                  setIsFilteringSupplier(true);
+                }}
+                onBlur={() => {
+                  setTimeout(() => {
+                    if (
+                      supplierContainerRef.current &&
+                      !supplierContainerRef.current.contains(document.activeElement)
+                    ) {
+                      setIsSupplierOpen(false);
+                      setIsFilteringSupplier(false);
+                      if ((supplierName ?? "").trim() === "") {
+                        onSupplierNameChange?.(DEFAULT_PRODUCT_SUPPLIER);
+                      }
+                    }
+                  }, 120);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setIsSupplierOpen(false);
+                    setIsFilteringSupplier(false);
+                  } else if (e.key === "ArrowDown" && !isSupplierOpen) {
+                    e.preventDefault();
+                    setIsSupplierOpen(true);
+                    setIsFilteringSupplier(false);
+                  } else if (e.key === "Enter" && isSupplierOpen) {
+                    e.preventDefault();
+                    if (trimmedSupplierInput) {
+                      onSupplierNameChange?.(normalizeSupplierName(trimmedSupplierInput));
+                    } else {
+                      onSupplierNameChange?.(DEFAULT_PRODUCT_SUPPLIER);
+                    }
+                    setIsSupplierOpen(false);
+                    setIsFilteringSupplier(false);
+                  }
+                }}
+                placeholder="AYC or enter supplier name"
+                className={`${inputClass(Boolean(errors.supplier_name || errors.supplierName || errors.supplier_id || errors.supplierId))} pr-9`}
+              />
+              <button
+                type="button"
+                aria-label="Toggle supplier options"
+                onClick={() => {
+                  setIsSupplierOpen((prev) => !prev);
+                  setIsFilteringSupplier(false);
+                }}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 rounded text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+              >
+                <ChevronDown
+                  size={14}
+                  className={`transition-transform duration-150 ${isSupplierOpen ? "rotate-180" : ""}`}
+                />
+              </button>
+            </div>
+            {isSupplierOpen && (
+              <div
+                id="product-supplier-listbox"
+                role="listbox"
+                className="absolute z-50 left-0 right-0 mt-1.5 rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-xl overflow-hidden p-1.5 space-y-0.5 max-h-56 overflow-y-auto"
+              >
+                {displayedSuppliers.map((sup) => {
+                  const isSelected =
+                    normalizeSupplierName(supplierName || DEFAULT_PRODUCT_SUPPLIER).toLowerCase() ===
+                    sup.toLowerCase();
+                  return (
+                    <button
+                      key={sup}
+                      type="button"
+                      role="option"
+                      aria-selected={isSelected}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        onSupplierNameChange?.(sup);
+                        setIsSupplierOpen(false);
+                        setIsFilteringSupplier(false);
+                      }}
+                      className={`w-full px-3 py-2 rounded-lg text-xs font-medium text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                        isSelected
+                          ? "bg-primary text-primary-foreground font-semibold"
+                          : "hover:bg-secondary/60 text-foreground"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 truncate">
+                        <span className="truncate">{sup}</span>
+                        {sup === DEFAULT_PRODUCT_SUPPLIER && (
+                          <span
+                            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                              isSelected
+                                ? "bg-primary-foreground/20 text-primary-foreground"
+                                : "bg-secondary text-muted-foreground"
+                            }`}
+                          >
+                            Default
+                          </span>
+                        )}
+                      </span>
+                      {isSelected && <Check size={13} className="shrink-0" />}
+                    </button>
+                  );
+                })}
+                {trimmedSupplierInput !== "" && !hasExactSupplierMatch && (
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={false}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      onSupplierNameChange?.(normalizeSupplierName(trimmedSupplierInput));
+                      setIsSupplierOpen(false);
+                      setIsFilteringSupplier(false);
+                    }}
+                    className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-left flex items-center gap-2 text-primary hover:bg-primary/10 transition-colors cursor-pointer border-t border-border/50 mt-1 pt-2"
+                  >
+                    <Plus size={13} className="shrink-0" />
+                    <span className="truncate">Use custom supplier: &ldquo;{trimmedSupplierInput}&rdquo;</span>
+                  </button>
+                )}
+              </div>
+            )}
             {(errors.supplier_name || errors.supplierName || errors.supplier_id || errors.supplierId) && (
               <p className="text-[11px] text-red-500 mt-1 flex items-center gap-1 font-medium">
                 <AlertCircle size={12} />

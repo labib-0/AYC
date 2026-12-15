@@ -30,6 +30,27 @@ class ProductQueryRequest extends FormRequest
         if (!empty($merge)) {
             $this->merge($merge);
         }
+
+        foreach (['supplier', 'supplier_name'] as $supplierField) {
+            if ($this->has($supplierField) && is_array($this->input($supplierField))) {
+                $values = array_values(array_filter(array_map(
+                    static fn ($item) => trim((string) $item),
+                    $this->input($supplierField)
+                ), static fn ($item) => $item !== ''));
+                $hasComma = false;
+                foreach ($values as $value) {
+                    if (str_contains($value, ',')) {
+                        $hasComma = true;
+                        break;
+                    }
+                }
+                $this->merge([
+                    $supplierField => empty($values)
+                        ? null
+                        : ($hasComma ? json_encode($values) : implode(',', $values)),
+                ]);
+            }
+        }
     }
 
     /**
@@ -48,6 +69,8 @@ class ProductQueryRequest extends FormRequest
             'category' => ['nullable', 'string', 'max:255'],
             'subcategory' => ['nullable', 'string', 'max:255'],
             'brand' => ['nullable', 'string', 'max:255'],
+            'supplier' => ['nullable', 'string', 'max:1000'],
+            'supplier_name' => ['nullable', 'string', 'max:1000'],
             'audience' => ['nullable', 'string', 'max:50'],
             'design_type' => ['nullable', 'string', 'max:100'],
             'designType' => ['nullable', 'string', 'max:100'],

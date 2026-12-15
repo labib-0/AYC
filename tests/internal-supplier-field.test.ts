@@ -24,8 +24,8 @@ describe("AYAAN CLOTHING — Convert Supplier to Internal Text Field", () => {
       );
       assert.match(
         basicInfoSource,
-        /placeholder="Enter supplier name \(optional\)"/,
-        "ProductBasicInfoSection must have placeholder 'Enter supplier name (optional)'"
+        /placeholder="AYC or enter supplier name"/,
+        "ProductBasicInfoSection must have placeholder 'AYC or enter supplier name'"
       );
       assert.match(
         basicInfoSource,
@@ -34,13 +34,13 @@ describe("AYAAN CLOTHING — Convert Supplier to Internal Text Field", () => {
       );
     });
 
-    it("verifies ProductForm tracks and saves supplierName state without requiring a directory record", () => {
+    it("verifies ProductForm tracks and saves supplierName state defaulting empty values to AYC", () => {
       const formPath = path.join(process.cwd(), "src/components/admin/products/form/ProductForm.tsx");
       const formSource = fs.readFileSync(formPath, "utf-8");
 
       assert.match(formSource, /const \[supplierName, setSupplierName\] = useState/, "ProductForm must track supplierName state");
-      assert.match(formSource, /supplier_name:\s*supplierName\.trim\(\)\s*\|\|\s*null/, "ProductForm must serialize supplier_name as trimmed text or null");
-      assert.match(formSource, /supplierName:\s*supplierName\.trim\(\)\s*\|\|\s*null/, "ProductForm must serialize supplierName as trimmed text or null");
+      assert.match(formSource, /supplier_name:\s*normalizeSupplierName\(supplierName\)/, "ProductForm must normalize supplier_name with default AYC");
+      assert.match(formSource, /supplierName:\s*normalizeSupplierName\(supplierName\)/, "ProductForm must normalize supplierName with default AYC");
     });
 
     it("verifies Admin Products search placeholder includes supplier", () => {
@@ -191,7 +191,7 @@ describe("AYAAN CLOTHING — Convert Supplier to Internal Text Field", () => {
       assert.strictEqual(fetchJson.data.supplier_name, updatedSupplier);
     });
 
-    it("allows clearing the supplier name to null", async () => {
+    it("resets cleared empty supplier name back to default AYC", async () => {
       const res = await fetch(`${API_BASE}/products/${testProductId}`, {
         method: "PUT",
         headers: {
@@ -204,12 +204,12 @@ describe("AYAAN CLOTHING — Convert Supplier to Internal Text Field", () => {
         }),
       });
 
-      assert.strictEqual(res.ok, true, "Clearing supplier name must succeed");
+      assert.strictEqual(res.ok, true, "Clearing custom supplier name must succeed");
       const json = await res.json();
       assert.strictEqual(
         json.data.supplier_name,
-        null,
-        "Empty supplier name must be persisted as null"
+        "AYC",
+        "Cleared supplier name must reset to default AYC"
       );
     });
 

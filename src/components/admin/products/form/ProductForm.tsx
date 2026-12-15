@@ -8,7 +8,7 @@ import { B2BProductInput, B2BProductVariant, SupplierModel } from "@/types/b2b";
 import { ShippingPackageProfile, PackageAllocation } from "@/types";
 import { brandService } from "@/services/brand.service";
 import { categoryService } from "@/services/category.service";
-import { generateProductSku, createProduct, updateProduct, checkIdentifierUniqueness } from "@/lib/services/products";
+import { generateProductSku, createProduct, updateProduct, checkIdentifierUniqueness, getProductSuppliers } from "@/lib/services/products";
 import { validateShippingPackageProfiles } from "@/lib/services/shipping-package";
 import { productDraftService } from "@/lib/services/product-draft.service";
 import AdminAuthModal from "@/components/admin/auth/AdminAuthModal";
@@ -23,6 +23,12 @@ import { generateDeterministicProductSeo } from "@/lib/seo";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 import { adminInventoryService, type Warehouse } from "@/services/admin/inventory.service";
 import { getScheduledDeletionDate, validateProductDeletionDate } from "@/lib/product-lifecycle";
+import {
+  DEFAULT_PRODUCT_SUPPLIER,
+  extractProductSupplierName,
+  mergeSupplierOptions,
+  normalizeSupplierName,
+} from "@/lib/product-supplier";
 
 import ProductBasicInfoSection from "./ProductBasicInfoSection";
 import ProductBasicSpecificationsSection from "./ProductBasicSpecificationsSection";
@@ -133,6 +139,9 @@ export default function ProductForm({
   // Reference Data State
   const [brands, setBrands] = useState<Array<{ id: string; name: string; logo_url?: string }>>([]);
   const [categories, setCategories] = useState<Array<{ id: string; name: string }>>([]);
+  const [supplierOptions, setSupplierOptions] = useState<string[]>(() =>
+    initialData ? mergeSupplierOptions([extractProductSupplierName(initialData)]) : [DEFAULT_PRODUCT_SUPPLIER]
+  );
 
   // Form State
   const [name, setName] = useState(initialData?.name || "");
@@ -157,10 +166,7 @@ export default function ProductForm({
   const [brandId, setBrandId] = useState<string | number | undefined>(initialData?.brand_id);
   const [brandLogo, setBrandLogo] = useState<string | undefined>(initialData?.brandLogo);
   const [supplierName, setSupplierName] = useState<string>(
-    initialData?.supplierName ||
-    initialData?.supplier_name ||
-    (typeof initialData?.supplier === 'string' ? initialData.supplier : initialData?.supplier?.name) ||
-    ""
+    extractProductSupplierName(initialData)
   );
   const [supplierId, setSupplierId] = useState<string | number | undefined>(
     initialData?.supplierId || (initialData as any)?.supplier_id
@@ -788,7 +794,9 @@ export default function ProductForm({
       }
       const incomingSupplierName = initialData.supplierName ?? initialData.supplier_name ?? (typeof initialData.supplier === 'string' ? initialData.supplier : initialData.supplier?.name);
       if (incomingSupplierName !== undefined) {
-        setSupplierName(incomingSupplierName || "");
+        setSupplierName(normalizeSupplierName(incomingSupplierName));
+      } else {
+        setSupplierName(DEFAULT_PRODUCT_SUPPLIER);
       }
       if (initialData.supplierId !== undefined || (initialData as any)?.supplier_id !== undefined) {
         setSupplierId(initialData.supplierId ?? (initialData as any)?.supplier_id);
@@ -944,11 +952,11 @@ export default function ProductForm({
       seo_keywords: keywords,
       images,
       videoUrl,
-      supplierName: supplierName.trim() || undefined,
-      supplier_name: supplierName.trim() || undefined,
+      supplierName: normalizeSupplierName(supplierName),
+      supplier_name: normalizeSupplierName(supplierName),
       supplierId: supplierId || undefined,
       supplier_id: supplierId ? Number(supplierId) : undefined,
-      supplier: supplierName.trim() || selectedSupplier || undefined,
+      supplier: normalizeSupplierName(supplierName) || selectedSupplier || undefined,
       wholesalePrice,
       bulkPricingEnabled,
       bulk_pricing_enabled: bulkPricingEnabled,
@@ -1315,6 +1323,13 @@ export default function ProductForm({
         setCategories(cList.map((c) => ({ id: String(c.id), name: c.name })));
       } catch {
         // Fallback
+      }
+
+      try {
+        const sList = await getProductSuppliers();
+        setSupplierOptions((prev) => mergeSupplierOptions(prev, sList));
+      } catch {
+        // Default AYC remains available
       }
     }
     loadRefs();
@@ -1958,11 +1973,11 @@ export default function ProductForm({
         isHiddenFromStorefront: isHiddenFromStorefront,
         is_hidden_from_storefront: isHiddenFromStorefront,
         scheduled_deletion_date: autoDeleteEnabled ? scheduledDeletionDate : null,
-        supplierName: supplierName.trim() || null,
-        supplier_name: supplierName.trim() || null,
+        supplierName: normalizeSupplierName(supplierName),
+        supplier_name: normalizeSupplierName(supplierName),
         supplierId: supplierId || undefined,
         supplier_id: supplierId ? Number(supplierId) : null,
-        supplier: supplierName.trim() || selectedSupplier || null,
+        supplier: normalizeSupplierName(supplierName) || selectedSupplier || null,
         brand: brand.trim() || (isEdit ? (initialData?.brand || undefined) : (undefined as any)),
         brandLogo: activeBrand?.logo_url || brandLogo || (isEdit ? (initialData?.brandLogo || undefined) : undefined),
         brand_id: activeBrand?.id ? String(activeBrand.id) : (brandId ? String(brandId) : (isEdit ? (initialData?.brand_id ? String(initialData.brand_id) : undefined) : undefined)),
@@ -2183,9 +2198,9 @@ export default function ProductForm({
         }
       }
       const returnedSupplierName = (res as any).supplier_name ?? (res as any).supplierName ?? (typeof (res as any).supplier === 'string' ? (res as any).supplier : (res as any).supplier?.name);
-      if (returnedSupplierName !== undefined) {
-        setSupplierName(returnedSupplierName || "");
-      }
+      const resolvedReturnedSupplier = normalizeSupplierName(returnedSupplierName);
+      setSupplierName(resolvedReturnedSupplier);
+      setSupplierOptions((prev) => mergeSupplierOptions(prev, [resolvedReturnedSupplier]));
       if ((res as any).supplier_id !== undefined) {
         setSupplierId((res as any).supplier_id);
       }
@@ -2657,8 +2672,11 @@ export default function ProductForm({
             categoryId={categoryId}
             categoryName={categoryName}
             supplierName={supplierName}
+            supplierOptions={supplierOptions}
             onSupplierNameChange={(val) => {
               setSupplierName(val);
+              setSupplierId(undefined);
+              setSelectedSupplier(null);
               setHasUserEdited(true);
               hasUserEditedRef.current = true;
               if (errors.supplier_name || errors.supplierName) {

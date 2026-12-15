@@ -1936,7 +1936,7 @@ CREATE TABLE public.products (
     supplier_id bigint,
     is_sold_out boolean DEFAULT false NOT NULL,
     sort_order integer DEFAULT 0 NOT NULL,
-    supplier_name character varying(255),
+    supplier_name character varying(255) DEFAULT 'AYC'::character varying,
     is_pinned boolean DEFAULT false NOT NULL,
     pinned_order integer DEFAULT 0 NOT NULL,
     previous_slugs json,

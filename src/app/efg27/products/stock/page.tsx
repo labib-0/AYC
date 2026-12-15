@@ -23,10 +23,15 @@ import {
   Minus,
 } from "lucide-react";
 import { B2BProductInput } from "@/types/b2b";
-import { getProducts } from "@/lib/services/products";
+import { getProducts, getProductSuppliers } from "@/lib/services/products";
 import { brandService } from "@/services/brand.service";
 import { categoryService } from "@/services/category.service";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
+import {
+  DEFAULT_PRODUCT_SUPPLIER,
+  mergeSupplierOptions,
+  serializeSupplierFilterParam,
+} from "@/lib/product-supplier";
 import {
   ProductSearchFilters,
   ProductPagination,
@@ -62,11 +67,13 @@ function FullPageStockManagementContent() {
   // ── Reference Data ──
   const [brandsList, setBrandsList] = useState<Array<{ id: string; name: string }>>([]);
   const [categoriesList, setCategoriesList] = useState<Array<{ id: string; name: string }>>([]);
+  const [suppliersList, setSuppliersList] = useState<string[]>([DEFAULT_PRODUCT_SUPPLIER]);
 
   // ── Filters & Search ──
   const [filters, setFilters] = useState<ProductFilters>({
     search: "",
     brand: "all",
+    suppliers: [],
     audience: "all",
     status: "all",
     category: "all",
@@ -137,6 +144,12 @@ function FullPageStockManagementContent() {
       } catch {
         // Fallback
       }
+      try {
+        const sups = await getProductSuppliers();
+        setSuppliersList(mergeSupplierOptions(sups));
+      } catch {
+        // Default AYC remains available
+      }
     }
     loadReferenceData();
   }, []);
@@ -200,6 +213,7 @@ function FullPageStockManagementContent() {
           all: true,
           search: filters.search || undefined,
           brand: filters.brand !== "all" ? filters.brand : undefined,
+          supplier: serializeSupplierFilterParam(filters.suppliers || []),
           audience: filters.audience !== "all" ? filters.audience : undefined,
           status: filters.status !== "all" ? filters.status : undefined,
           category: filters.category !== "all" ? filters.category : undefined,
@@ -444,6 +458,7 @@ function FullPageStockManagementContent() {
           }}
           brands={brandsList}
           categories={categoriesList}
+          suppliers={suppliersList}
         />
       </div>
 

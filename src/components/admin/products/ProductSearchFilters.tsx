@@ -1,12 +1,19 @@
 "use client";
 
-import { Search, X, SlidersHorizontal, Tag } from "lucide-react";
-import { useState, useEffect, useMemo } from "react";
+import { Search, X, SlidersHorizontal, Tag, ChevronDown, Check } from "lucide-react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
+import {
+  DEFAULT_PRODUCT_SUPPLIER,
+  formatSupplierFilterLabel,
+  mergeSupplierOptions,
+  parseSupplierFilterParam,
+} from "@/lib/product-supplier";
 
 export interface ProductFilters {
   search: string;
   brand: string;
+  suppliers?: string[];
   audience: string;
   status: string;
   category: string;
@@ -22,6 +29,7 @@ interface ProductSearchFiltersProps {
   onFilterChange: (filters: ProductFilters) => void;
   brands: Array<{ id: string; name: string }>;
   categories: Array<{ id: string; name: string }>;
+  suppliers?: string[];
 }
 
 const AUDIENCES = [
@@ -78,14 +86,43 @@ export default function ProductSearchFilters({
   onFilterChange,
   brands,
   categories,
+  suppliers = [],
 }: ProductSearchFiltersProps) {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [inputValue, setInputValue] = useState(filters.search);
+  const [isSupplierOpen, setIsSupplierOpen] = useState(false);
+  const [supplierQuery, setSupplierQuery] = useState("");
+  const supplierDropdownRef = useRef<HTMLDivElement>(null);
 
   // Sync internal input value if external filters.search changes
   useEffect(() => {
     setInputValue(filters.search);
   }, [filters.search]);
+
+  useEffect(() => {
+    if (!isSupplierOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        supplierDropdownRef.current &&
+        !supplierDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsSupplierOpen(false);
+        setSupplierQuery("");
+      }
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setIsSupplierOpen(false);
+        setSupplierQuery("");
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [isSupplierOpen]);
 
   // Debounce search update (approx 300ms) to prevent race conditions and excessive API calls
   useEffect(() => {
@@ -100,8 +137,43 @@ export default function ProductSearchFilters({
   // Deterministically alphabetize brands for administrative selection
   const sortedBrands = useMemo(() => sortBrandsAlphabetically(brands), [brands]);
 
+  const selectedSuppliers = useMemo(
+    () => parseSupplierFilterParam(filters.suppliers),
+    [filters.suppliers]
+  );
+
+  const selectedSupplierKeys = useMemo(
+    () => new Set(selectedSuppliers.map((s) => s.toLowerCase())),
+    [selectedSuppliers]
+  );
+
+  const allSupplierOptions = useMemo(
+    () => mergeSupplierOptions(suppliers, selectedSuppliers),
+    [suppliers, selectedSuppliers]
+  );
+
+  const visibleSupplierOptions = useMemo(() => {
+    const q = supplierQuery.trim().toLowerCase();
+    if (!q) return allSupplierOptions;
+    return allSupplierOptions.filter((sup) => sup.toLowerCase().includes(q));
+  }, [allSupplierOptions, supplierQuery]);
+
+  const toggleSupplier = (supplierName: string) => {
+    const targetKey = supplierName.toLowerCase();
+    const exists = selectedSuppliers.some((s) => s.toLowerCase() === targetKey);
+    const next = exists
+      ? selectedSuppliers.filter((s) => s.toLowerCase() !== targetKey)
+      : [...selectedSuppliers, supplierName];
+    onFilterChange({ ...filters, search: inputValue, suppliers: next });
+  };
+
+  const clearSuppliers = () => {
+    onFilterChange({ ...filters, search: inputValue, suppliers: [] });
+  };
+
   const hasActiveFilters =
     filters.brand !== "all" ||
+    selectedSuppliers.length > 0 ||
     filters.audience !== "all" ||
     filters.status !== "all" ||
     filters.category !== "all" ||
@@ -113,6 +185,7 @@ export default function ProductSearchFilters({
 
   const activeFilterCount = [
     filters.brand !== "all",
+    selectedSuppliers.length > 0,
     filters.audience !== "all",
     filters.status !== "all",
     filters.category !== "all",
@@ -131,36 +204,52 @@ export default function ProductSearchFilters({
   // so the administrator can see exactly what is narrowing the results and
   // remove any individual filter with a single click.
   const activeChips = useMemo(() => {
-    const chips: Array<{ key: keyof ProductFilters; label: string; resetValue: string }> = [];
+    const chips: Array<{
+      id: string;
+      key: keyof ProductFilters;
+      label: string;
+      resetValue: string;
+      supplierValue?: string;
+    }> = [];
 
     if (filters.search.trim() !== "") {
-      chips.push({ key: "search", label: `Search: "${filters.search.trim()}"`, resetValue: "" });
+      chips.push({ id: "search", key: "search", label: `Search: "${filters.search.trim()}"`, resetValue: "" });
     }
     if (filters.brand !== "all") {
-      chips.push({ key: "brand", label: `Brand: ${filters.brand}`, resetValue: "all" });
+      chips.push({ id: "brand", key: "brand", label: `Brand: ${filters.brand}`, resetValue: "all" });
+    }
+    for (const sup of selectedSuppliers) {
+      chips.push({
+        id: `supplier:${sup.toLowerCase()}`,
+        key: "suppliers",
+        label: `Supplier: ${sup}`,
+        resetValue: "all",
+        supplierValue: sup,
+      });
     }
     if (filters.audience !== "all") {
       const found = AUDIENCES.find((a) => a.value === filters.audience);
-      chips.push({ key: "audience", label: `Audience: ${found?.label ?? filters.audience}`, resetValue: "all" });
+      chips.push({ id: "audience", key: "audience", label: `Audience: ${found?.label ?? filters.audience}`, resetValue: "all" });
     }
     if (filters.status !== "all") {
       const found = STATUSES.find((s) => s.value === filters.status);
-      chips.push({ key: "status", label: `Status: ${found?.label ?? filters.status}`, resetValue: "all" });
+      chips.push({ id: "status", key: "status", label: `Status: ${found?.label ?? filters.status}`, resetValue: "all" });
     }
     if (filters.availability && filters.availability !== "all") {
       const found = AVAILABILITIES.find((av) => av.value === filters.availability);
-      chips.push({ key: "availability", label: `Availability: ${found?.label ?? filters.availability}`, resetValue: "all" });
+      chips.push({ id: "availability", key: "availability", label: `Availability: ${found?.label ?? filters.availability}`, resetValue: "all" });
     }
     if (filters.category !== "all") {
-      chips.push({ key: "category", label: `Category: ${filters.category}`, resetValue: "all" });
+      chips.push({ id: "category", key: "category", label: `Category: ${filters.category}`, resetValue: "all" });
     }
     if (filters.designType !== "all") {
       const found = DESIGN_TYPES.find((d) => d.value === filters.designType);
-      chips.push({ key: "designType", label: `Design: ${found?.label ?? filters.designType}`, resetValue: "all" });
+      chips.push({ id: "designType", key: "designType", label: `Design: ${found?.label ?? filters.designType}`, resetValue: "all" });
     }
     if (filters.shippingFeeStatus !== "all") {
       const found = SHIPPING_FEE_STATUSES.find((s) => s.value === filters.shippingFeeStatus);
       chips.push({
+        id: "shippingFeeStatus",
         key: "shippingFeeStatus",
         label: `Shipping Fee: ${filters.shippingFeeStatus === "pending" ? "Pending" : (found?.label ?? filters.shippingFeeStatus)}`,
         resetValue: "all",
@@ -169,6 +258,7 @@ export default function ProductSearchFilters({
     if (filters.purchasePriceStatus !== "all") {
       const found = PURCHASE_PRICE_STATUSES.find((s) => s.value === filters.purchasePriceStatus);
       chips.push({
+        id: "purchasePriceStatus",
         key: "purchasePriceStatus",
         label: `Price: ${found?.label ?? filters.purchasePriceStatus}`,
         resetValue: "all",
@@ -176,13 +266,16 @@ export default function ProductSearchFilters({
     }
 
     return chips;
-  }, [filters]);
+  }, [filters, selectedSuppliers]);
 
   const clearAll = () => {
     setInputValue("");
+    setSupplierQuery("");
+    setIsSupplierOpen(false);
     onFilterChange({
       search: "",
       brand: "all",
+      suppliers: [],
       audience: "all",
       status: "all",
       category: "all",
@@ -243,6 +336,136 @@ export default function ProductSearchFilters({
               </option>
             ))}
           </select>
+
+          {/* Multi-select Supplier Filter Dropdown */}
+          <div className="relative" ref={supplierDropdownRef}>
+            <button
+              type="button"
+              id="admin-supplier-filter-button"
+              onClick={() => setIsSupplierOpen((prev) => !prev)}
+              aria-label="Filter by supplier"
+              aria-haspopup="listbox"
+              aria-expanded={isSupplierOpen}
+              className={`${selectClasses} min-w-[135px] flex items-center justify-between gap-2 ${
+                selectedSuppliers.length > 0 ? "border-primary text-primary font-bold" : ""
+              }`}
+              title={
+                selectedSuppliers.length > 0
+                  ? `Suppliers: ${selectedSuppliers.join(", ")}`
+                  : "All Suppliers"
+              }
+            >
+              <span className="truncate">{formatSupplierFilterLabel(selectedSuppliers)}</span>
+              <ChevronDown
+                size={13}
+                className={`shrink-0 text-muted-foreground transition-transform duration-150 ${
+                  isSupplierOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {isSupplierOpen && (
+              <div
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label="Supplier options"
+                className="absolute z-50 left-0 mt-1.5 w-60 rounded-xl border border-border/80 bg-popover text-popover-foreground shadow-xl p-1.5 space-y-1"
+              >
+                {allSupplierOptions.length >= 7 && (
+                  <div className="relative pb-1">
+                    <Search
+                      size={12}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                    />
+                    <input
+                      type="text"
+                      value={supplierQuery}
+                      onChange={(e) => setSupplierQuery(e.target.value)}
+                      placeholder="Filter suppliers…"
+                      className="w-full h-7 pl-7 pr-6 rounded-lg border border-border bg-background text-xs font-medium text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                    />
+                    {supplierQuery && (
+                      <button
+                        type="button"
+                        onClick={() => setSupplierQuery("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer"
+                        aria-label="Clear supplier search"
+                      >
+                        <X size={11} />
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={selectedSuppliers.length === 0}
+                  onClick={clearSuppliers}
+                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 text-left transition-colors cursor-pointer ${
+                    selectedSuppliers.length === 0
+                      ? "bg-primary/10 text-primary"
+                      : "hover:bg-secondary/60 text-foreground"
+                  }`}
+                >
+                  <span
+                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                      selectedSuppliers.length === 0
+                        ? "bg-primary border-primary text-primary-foreground"
+                        : "border-border bg-background"
+                    }`}
+                  >
+                    {selectedSuppliers.length === 0 && <Check size={11} strokeWidth={2.75} />}
+                  </span>
+                  <span className="truncate flex-1">All Suppliers</span>
+                </button>
+
+                <div className="border-t border-border/60 my-1" />
+
+                <div className="max-h-56 overflow-y-auto space-y-0.5">
+                  {visibleSupplierOptions.length === 0 ? (
+                    <div className="px-2.5 py-2 text-[11px] text-muted-foreground text-center">
+                      No matching suppliers
+                    </div>
+                  ) : (
+                    visibleSupplierOptions.map((sup) => {
+                      const isChecked = selectedSupplierKeys.has(sup.toLowerCase());
+                      return (
+                        <button
+                          key={sup}
+                          type="button"
+                          role="option"
+                          aria-selected={isChecked}
+                          onClick={() => toggleSupplier(sup)}
+                          className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-medium flex items-center gap-2 text-left transition-colors cursor-pointer ${
+                            isChecked
+                              ? "bg-primary/10 text-primary font-semibold"
+                              : "hover:bg-secondary/60 text-foreground"
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                              isChecked
+                                ? "bg-primary border-primary text-primary-foreground"
+                                : "border-border bg-background"
+                            }`}
+                          >
+                            {isChecked && <Check size={11} strokeWidth={2.75} />}
+                          </span>
+                          <span className="truncate flex-1">{sup}</span>
+                          {sup === DEFAULT_PRODUCT_SUPPLIER && (
+                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-secondary text-muted-foreground shrink-0">
+                              Default
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
 
           <select
             value={filters.audience}
@@ -400,13 +623,19 @@ export default function ProductSearchFilters({
           </span>
           {activeChips.map((chip) => (
             <button
-              key={chip.key}
+              key={chip.id}
               type="button"
               role="listitem"
               onClick={() => {
                 if (chip.key === "search") {
                   setInputValue("");
                   onFilterChange({ ...filters, search: "" });
+                } else if (chip.key === "suppliers" && chip.supplierValue) {
+                  const target = chip.supplierValue.toLowerCase();
+                  onFilterChange({
+                    ...filters,
+                    suppliers: selectedSuppliers.filter((s) => s.toLowerCase() !== target),
+                  });
                 } else {
                   onFilterChange({ ...filters, [chip.key]: chip.resetValue });
                 }

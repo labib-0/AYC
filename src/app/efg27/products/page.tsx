@@ -9,6 +9,7 @@ import { adminRoute, isAdminRoutePath } from "@/config/site-urls";
 import {
   getProductsPaginated,
   getProductStatistics,
+  getProductSuppliers,
   deleteProduct,
   bulkDeleteProducts,
   togglePublishStatus,
@@ -23,6 +24,12 @@ import { productDraftService } from "@/lib/services/product-draft.service";
 import { productService, toggleProductStorefrontVisibility, toggleProductPin } from "@/services/product.service";
 import { homepageService } from "@/services/homepage.service";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
+import {
+  DEFAULT_PRODUCT_SUPPLIER,
+  mergeSupplierOptions,
+  parseSupplierFilterParam,
+  serializeSupplierFilterParam,
+} from "@/lib/product-supplier";
 import { apiClient } from "@/services/api-client";
 import { resolveBulkOfferSheetSelection } from "@/lib/offer-sheet";
 import ProductSortModal from "@/components/admin/products/ProductSortModal";
@@ -114,6 +121,7 @@ function parseProductsUrlState(params: { get(name: string): string | null }): {
     filters: {
       search: params.get("search") || "",
       brand: params.get("brand") || "all",
+      suppliers: parseSupplierFilterParam(params.get("supplier") || params.get("supplier_name")),
       audience: params.get("audience") || "all",
       status,
       category: params.get("category") || "all",
@@ -141,6 +149,8 @@ function buildProductsUrlQuery(
   }
   if (filters.search.trim()) params.set("search", filters.search.trim());
   if (filters.brand !== "all") params.set("brand", filters.brand);
+  const encodedSuppliers = serializeSupplierFilterParam(filters.suppliers || []);
+  if (encodedSuppliers) params.set("supplier", encodedSuppliers);
   if (filters.audience !== "all") params.set("audience", filters.audience);
   if (filters.status && filters.status !== "all") params.set("status", filters.status);
   if (filters.category !== "all") params.set("category", filters.category);
@@ -367,6 +377,7 @@ function AdminProductsContent() {
   // ── Reference Data ──
   const [brandsList, setBrandsList] = useState<Array<{ id: string; name: string }>>([]);
   const [categoriesList, setCategoriesList] = useState<Array<{ id: string; name: string }>>([]);
+  const [suppliersList, setSuppliersList] = useState<string[]>([DEFAULT_PRODUCT_SUPPLIER]);
 
   // ── Search Request In-Flight Management (Protects against stale overwrites) ──
   const searchRequestIdRef = useRef<number>(0);
@@ -424,6 +435,13 @@ function AdminProductsContent() {
       } catch {
         // Use empty list
       }
+
+      try {
+        const sups = await getProductSuppliers();
+        setSuppliersList(mergeSupplierOptions(sups));
+      } catch {
+        // Default AYC remains available
+      }
     }
     loadReferenceData();
   }, []);
@@ -431,6 +449,7 @@ function AdminProductsContent() {
   const hasActiveFilters =
     filters.search.trim() !== "" ||
     filters.brand !== "all" ||
+    (filters.suppliers?.length ?? 0) > 0 ||
     filters.audience !== "all" ||
     filters.status !== "all" ||
     filters.category !== "all" ||
@@ -449,6 +468,7 @@ function AdminProductsContent() {
       sort: filters.sort || "manual",
       search: filters.search.trim() || undefined,
       brand: filters.brand !== "all" ? filters.brand : undefined,
+      supplier: serializeSupplierFilterParam(filters.suppliers || []),
       audience: filters.audience !== "all" ? filters.audience : undefined,
       status: filters.status !== "all" && filters.status !== "featured" ? filters.status : undefined,
       is_featured: filters.status === "featured" ? true : undefined,
@@ -564,6 +584,9 @@ function AdminProductsContent() {
       setFilteredTotal(total);
       setTotalPages(serverLastPage);
       syncMetricsFromResponseCounts(res.meta.counts);
+      if (Array.isArray(res.meta.suppliers)) {
+        setSuppliersList(mergeSupplierOptions(res.meta.suppliers));
+      }
     } catch (err: unknown) {
       if ((err as any)?.name === "AbortError" || abortController.signal.aborted) {
         return;
@@ -655,6 +678,7 @@ function AdminProductsContent() {
   const hasAdditionalFilters =
     filters.search.trim() !== "" ||
     filters.brand !== "all" ||
+    (filters.suppliers?.length ?? 0) > 0 ||
     filters.audience !== "all" ||
     filters.category !== "all" ||
     filters.designType !== "all";
@@ -1330,6 +1354,7 @@ function AdminProductsContent() {
     setFilters({
       search: "",
       brand: "all",
+      suppliers: [],
       audience: "all",
       status: "all",
       category: "all",
@@ -1579,6 +1604,7 @@ function AdminProductsContent() {
         onFilterChange={handleFiltersChange}
         brands={brandsList}
         categories={categoriesList}
+        suppliers={suppliersList}
       />
 
       {/* Bulk Actions */}

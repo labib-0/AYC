@@ -11,6 +11,13 @@ import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { homepageService } from "./homepage.service";
 import { getBrandLogoUrl } from "@/lib/brand-logos";
 import { getScheduledDeletionAt, getScheduledDeletionDate } from "@/lib/product-lifecycle";
+import {
+  DEFAULT_PRODUCT_SUPPLIER,
+  extractProductSupplierName,
+  mergeSupplierOptions,
+  normalizeSupplierName,
+  parseSupplierFilterParam,
+} from "@/lib/product-supplier";
 
 export interface ProductQueryParams {
   page?: number;
@@ -21,6 +28,8 @@ export interface ProductQueryParams {
   q?: string;
   category?: string;
   brand?: string;
+  supplier?: string;
+  supplier_name?: string;
   audience?: string;
   design_type?: string;
   designType?: string;
@@ -76,6 +85,7 @@ export interface PaginatedProductsResult {
       featured: number;
       pinned?: number;
     };
+    suppliers?: string[];
   };
 }
 
@@ -1080,6 +1090,9 @@ export class ProductService {
                       pinned: rawMeta.counts.pinned !== undefined ? Number(rawMeta.counts.pinned) : undefined,
                     }
                   : undefined,
+                suppliers: Array.isArray(rawMeta.suppliers)
+                  ? mergeSupplierOptions(rawMeta.suppliers)
+                  : undefined,
               }
             : defaultMeta,
         };
@@ -1092,6 +1105,9 @@ export class ProductService {
     }
 
     const all = mockStore.getProducts();
+    const localSuppliers = params.isAdmin
+      ? mergeSupplierOptions(all.map((p) => extractProductSupplierName(p)))
+      : undefined;
     const filtered = this.filterLocalProducts(all, params);
     if (requestedAll) {
       return {
@@ -1109,6 +1125,7 @@ export class ProductService {
           prev_page: null,
           has_more: false,
           next_page: null,
+          suppliers: localSuppliers,
         },
       };
     }
@@ -1134,8 +1151,31 @@ export class ProductService {
         prev_page: page > 1 ? page - 1 : null,
         has_more: page < lastPage,
         next_page: page < lastPage ? page + 1 : null,
+        suppliers: localSuppliers,
       },
     };
+  }
+
+  /**
+   * Fetch distinct admin-only product suppliers (always beginning with default 'AYC')
+   */
+  async getProductSuppliers(): Promise<string[]> {
+    if (!isFrontendOnly()) {
+      try {
+        const res = await apiClient.get<any>("/products/suppliers", {
+          cache: "no-store",
+        } as any);
+        const list = Array.isArray(res?.data) ? res.data : (Array.isArray(res) ? res : null);
+        if (list) {
+          return mergeSupplierOptions(list.map(String));
+        }
+      } catch {
+        // Fall back to local dataset if offline or endpoint unavailable
+      }
+    }
+
+    const all = mockStore.getProducts();
+    return mergeSupplierOptions(all.map((p) => extractProductSupplierName(p)));
   }
 
   /**
@@ -1413,17 +1453,20 @@ export class ProductService {
     if (input.brand_id !== undefined) payload.brand_id = input.brand_id;
 
     if (input.supplier_name !== undefined) {
-      payload.supplier_name = typeof input.supplier_name === "string" ? input.supplier_name.trim() || null : null;
+      payload.supplier_name = normalizeSupplierName(typeof input.supplier_name === "string" ? input.supplier_name : "");
       payload.supplierName = payload.supplier_name;
     } else if (input.supplierName !== undefined) {
-      payload.supplier_name = typeof input.supplierName === "string" ? input.supplierName.trim() || null : null;
+      payload.supplier_name = normalizeSupplierName(typeof input.supplierName === "string" ? input.supplierName : "");
       payload.supplierName = payload.supplier_name;
     } else if (typeof input.supplier === "string") {
-      payload.supplier_name = input.supplier.trim() || null;
+      payload.supplier_name = normalizeSupplierName(input.supplier);
       payload.supplierName = payload.supplier_name;
     } else if (input.supplier && typeof (input.supplier as any).name === "string") {
-      payload.supplier_name = (input.supplier as any).name.trim() || null;
+      payload.supplier_name = normalizeSupplierName((input.supplier as any).name);
       payload.supplierName = payload.supplier_name;
+    } else if (input.supplier === null) {
+      payload.supplier_name = DEFAULT_PRODUCT_SUPPLIER;
+      payload.supplierName = DEFAULT_PRODUCT_SUPPLIER;
     }
 
     if (input.supplier_id !== undefined) {
@@ -1846,6 +1889,16 @@ export class ProductService {
           if (!match) return false;
         }
       }
+      if (options?.isAdmin && (options?.supplier || options?.supplier_name)) {
+        const selectedSuppliers = parseSupplierFilterParam(options.supplier_name ?? options.supplier);
+        if (selectedSuppliers.length > 0) {
+          const selectedLower = new Set(selectedSuppliers.map((s) => s.toLowerCase()));
+          const prodSupplier = extractProductSupplierName(p).toLowerCase();
+          if (!selectedLower.has(prodSupplier)) {
+            return false;
+          }
+        }
+      }
       if (options?.search || options?.q) {
         const q = (options.search || options.q || "").toLowerCase().trim();
         const terms = q.split(/\s+/).filter(Boolean);
@@ -1858,7 +1911,7 @@ export class ProductService {
         const variantSkus = Array.isArray(p.variants)
           ? p.variants.map((v: any) => (v?.sku || "").toLowerCase()).filter(Boolean)
           : [];
-        const supName = options?.isAdmin ? ((p.supplier_name || p.supplierName || (typeof p.supplier === 'string' ? p.supplier : p.supplier?.name) || "").toLowerCase()) : "";
+        const supName = options?.isAdmin ? extractProductSupplierName(p).toLowerCase() : "";
         const match = terms.every(
           (t) =>
             name.includes(t) ||

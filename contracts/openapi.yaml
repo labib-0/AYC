@@ -9859,6 +9859,44 @@ paths:
                   data:
                     type: object
       security: []
+  /products/suppliers:
+    get:
+      summary: suppliers in ProductController
+      operationId: get_products_suppliers
+      description: >-
+        Returns the deduplicated admin-only list of product suppliers, always beginning with default 'AYC'.
+      tags:
+        - Product
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  message:
+                    type: string
+                  data:
+                    type: array
+                    items:
+                      type: string
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /products/trashed:
     get:
       summary: trashed in ProductController

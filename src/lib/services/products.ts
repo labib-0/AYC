@@ -47,6 +47,10 @@ export async function getProductBySlugOrId(slugOrId: string): Promise<B2BProduct
   return productService.getProductBySlugOrId(slugOrId);
 }
 
+export async function getProductSuppliers(): Promise<string[]> {
+  return productService.getProductSuppliers();
+}
+
 export async function getSearchSuggestions(query: string): Promise<SearchSuggestionsResult> {
   return productService.getSearchSuggestions(query);
 }

@@ -2,7 +2,7 @@
 
 # 21 — API Contracts, Request Validation & Response Schemas
 
-Authoritative contract companion to [`07-API-AND-INTEGRATIONS.md`](07-API-AND-INTEGRATIONS.md). Absorbs the machine-validated OpenAPI `3.1.0` contract definitions synchronized in [`contracts/openapi.yaml`](../contracts/openapi.yaml) (**`301` paths / `386` operations, 100% matched against live Laravel `route:list --json`**, `0` missing and `0` stale operations, `0` Redocly errors) alongside `14` FormRequests, write-route validation rules, and `17` `JsonResource` classes (`[CONFIRMED]`).
+Authoritative contract companion to [`07-API-AND-INTEGRATIONS.md`](07-API-AND-INTEGRATIONS.md). Absorbs the machine-validated OpenAPI `3.1.0` contract definitions synchronized in [`contracts/openapi.yaml`](../contracts/openapi.yaml) (**`302` paths / `387` operations, 100% matched against live Laravel `route:list --json`**, `0` missing and `0` stale operations, `0` Redocly errors) alongside `14` FormRequests, write-route validation rules, and `17` `JsonResource` classes (`[CONFIRMED]`).
 
 ---
 
@@ -10,7 +10,7 @@ Authoritative contract companion to [`07-API-AND-INTEGRATIONS.md`](07-API-AND-IN
 
 - **OpenAPI Version / Spec Title:** `3.1.0` — *AYAAN CLOTHING (AYC) Wholesale Commerce REST API* (`v1.0.0`)
 - **Declared Servers:** `https://ayaanclothing.com/api/v1` (Production Hostinger VPS) · `http://localhost:8000/api/v1` (Local Development Server)
-- **Contract Parity Status:** Following `API-01` remediation, [`contracts/openapi.yaml`](../contracts/openapi.yaml) declares **`301` paths / `386` operations**, achieving **100% parity (`386/386` matched, `0` missing, `0` stale, `0` Redocly errors)** against live Laravel (`380` Artisan routes: `5` web + `375` `/api/*` expanding to `386` non-HEAD API ops). *(Historical baseline prior to remediation had `250` paths / `330` ops with `58` undocumented live-only routes and `3` retired warehouse routes — see `tests/artifacts/remediation/API_CONTRACT_PARITY_REPORT.md`.)*
+- **Contract Parity Status:** Following `API-01` remediation, [`contracts/openapi.yaml`](../contracts/openapi.yaml) declares **`302` paths / `387` operations**, achieving **100% parity (`387/387` matched, `0` missing, `0` stale, `0` Redocly errors)** against live Laravel (`381` Artisan routes: `5` web + `376` `/api/*` expanding to `387` non-HEAD API ops). *(Historical baseline prior to remediation had `250` paths / `330` ops with `58` undocumented live-only routes and `3` retired warehouse routes — see `tests/artifacts/remediation/API_CONTRACT_PARITY_REPORT.md`.)*
 
 ---
 
@@ -78,7 +78,7 @@ Authoritative contract companion to [`07-API-AND-INTEGRATIONS.md`](07-API-AND-IN
 | `ResetPasswordRequest` | `backend/app/Http/Requests/Auth/ResetPasswordRequest.php` | `true` | — | 4 rules: `token`, `email`, `password`, `password_confirmation` |
 | `AddCartItemRequest` | `backend/app/Http/Requests/Cart/AddCartItemRequest.php` | `true` | — | 5 rules: `product_id`, `product_variant_id`, `variant_id`, `size`, `quantity` |
 | `UpdateCartItemRequest` | `backend/app/Http/Requests/Cart/UpdateCartItemRequest.php` | `true` | — | 3 rules: `quantity`, `product_id`, `size` |
-| `ProductQueryRequest` | `backend/app/Http/Requests/Catalog/ProductQueryRequest.php` | `true` | `prepareForValidation` | 31 rules: `page`, `per_page`, `all`, `search`, `q`, `category`, `subcategory`, `brand`, `audience`, `design_type`, `designType`, `price_min` … (`+19` more) |
+| `ProductQueryRequest` | `backend/app/Http/Requests/Catalog/ProductQueryRequest.php` | `true` | `prepareForValidation` | 33 rules: `page`, `per_page`, `all`, `search`, `q`, `category`, `subcategory`, `brand`, `supplier`, `supplier_name`, `audience`, `design_type`, `designType`, `price_min` … (`+19` more) |
 | `CreateOrderRequest` | `backend/app/Http/Requests/Order/CreateOrderRequest.php` | `true` | `prepareForValidation`, `withValidator` | 25 rules: `idempotency_key`, `email`, `shipping_name`, `shipping_phone`, `shipping_address1`, `shipping_address2`, `shipping_city`, `shipping_region`, `shipping_postal_code`, `shipping_country_code`, `payment_method`, `shipping_method` … (`+13` more) |
 | `UpdateProfileRequest` | `backend/app/Http/Requests/User/UpdateProfileRequest.php` | `true` | — | 7 rules: `name`, `phone`, `company_name`, `avatar_url`, `current_password`, `password`, `password_confirmation` |
 | `AddSelectedWishlistItemsToCartRequest` | `backend/app/Http/Requests/Wishlist/AddSelectedWishlistItemsToCartRequest.php` | `true` | — | 10 rules: `wishlist_item_ids`, `wishlist_item_ids.*`, `item_ids`, `item_ids.*`, `product_ids`, `product_ids.*`, `items`, `items.*.wishlist_item_id`, `items.*.product_id`, `items.*.quantity` |

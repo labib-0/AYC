@@ -72,6 +72,19 @@ class ProductController extends ApiController
     }
 
     /**
+     * GET /api/v1/products/suppliers
+     *
+     * Returns the deduplicated admin-only list of product suppliers, always beginning with default 'AYC'.
+     */
+    public function suppliers(Request $request): JsonResponse
+    {
+        return $this->success(
+            $this->getDistinctAdminSuppliers(),
+            'Product suppliers retrieved successfully'
+        );
+    }
+
+    /**
      * GET /api/v1/products
      */
     public function index(ProductQueryRequest $request): JsonResponse
@@ -144,15 +157,25 @@ class ProductController extends ApiController
             });
         }
 
-        // Direct supplier / supplier_name filter for Admins
+        // Direct multi-select supplier / supplier_name filter for Admins
         if ($isAdmin && ($request->filled('supplier_name') || $request->filled('supplier'))) {
-            $supTerm = trim((string) ($request->input('supplier_name') ?? $request->input('supplier')));
-            if ($supTerm !== '') {
-                $query->where(function ($sq) use ($supTerm, $likeOp) {
-                    $sq->where('supplier_name', $likeOp, "%{$supTerm}%")
-                       ->orWhereHas('supplier', function ($rel) use ($supTerm, $likeOp) {
-                           $rel->where('name', $likeOp, "%{$supTerm}%");
+            $supplierTerms = $this->parseSupplierFilterTerms($request);
+            if (!empty($supplierTerms)) {
+                $includesAyc = in_array('ayc', $supplierTerms, true);
+                $query->where(function ($sq) use ($supplierTerms, $includesAyc) {
+                    $sq->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(supplier_name, '')))"), $supplierTerms)
+                       ->orWhereHas('supplier', function ($rel) use ($supplierTerms) {
+                           $rel->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(name))'), $supplierTerms);
                        });
+                    if ($includesAyc) {
+                        $sq->orWhere(function ($aycQ) {
+                            $aycQ->whereNull('supplier_id')
+                                 ->where(function ($emptyQ) {
+                                     $emptyQ->whereNull('supplier_name')
+                                            ->orWhereRaw("TRIM(supplier_name) = ''");
+                                 });
+                        });
+                    }
                 });
             }
         }
@@ -584,6 +607,9 @@ class ProductController extends ApiController
                         'featured' => $metrics['featured_products'] ?? 0,
                         'pinned' => (int) Product::query()->whereRaw(Product::authoritativePinnedConditionSql())->count(),
                     ],
+                ] : [],
+                $isAdmin ? [
+                    'suppliers' => $this->getDistinctAdminSuppliers(),
                 ] : []
             ),
         ]);
@@ -838,29 +864,7 @@ class ProductController extends ApiController
             }
         }
 
-        if ($request->has('supplierId') && !$request->has('supplier_id')) {
-            $request->merge(['supplier_id' => $request->input('supplierId')]);
-        }
-        // Normalize Supplier Name (internal text metadata)
-        $rawSupplierName = $request->input('supplier_name', $request->input('supplierName'));
-        if ($rawSupplierName === null && is_string($request->input('supplier'))) {
-            $rawSupplierName = $request->input('supplier');
-        }
-        if (is_string($rawSupplierName)) {
-            $trimmedSupplier = trim($rawSupplierName);
-            $request->merge(['supplier_name' => $trimmedSupplier !== '' ? $trimmedSupplier : null]);
-        } elseif ($request->has('supplier_name') || $request->has('supplierName') || ($request->has('supplier') && !is_numeric($request->input('supplier')))) {
-            $request->merge(['supplier_name' => null]);
-        }
-        if (empty($request->input('supplier_name')) && ($request->filled('supplier_id') || $request->filled('supplierId'))) {
-            $supId = $request->input('supplier_id', $request->input('supplierId'));
-            if (is_numeric($supId)) {
-                $supObj = \App\Models\Supplier::find((int) $supId);
-                if ($supObj) {
-                    $request->merge(['supplier_name' => $supObj->name]);
-                }
-            }
-        }
+        $this->normalizeSupplierInputsForWrite($request, true);
         // Normalize Standard Unit Price aliases (standard_price, standardPrice, wholesale_price, wholesalePrice)
         $standardPriceInput = $request->input('standard_price', $request->input('standardPrice', $request->input('wholesale_price', $request->input('wholesalePrice'))));
         if (($standardPriceInput === null || (float)$standardPriceInput <= 0) && $request->has('pricing_tiers') && is_array($request->input('pricing_tiers')) && !empty($request->input('pricing_tiers')[0]['unit_price'])) {
@@ -1097,9 +1101,7 @@ class ProductController extends ApiController
         }
         $productData['shipping_fob_default_usd'] = null;
 
-        if ($request->has('supplier_name') || $request->has('supplierName') || is_string($request->input('supplier'))) {
-            $productData['supplier_name'] = $request->input('supplier_name');
-        }
+        $productData['supplier_name'] = $request->input('supplier_name') ?? Product::DEFAULT_SUPPLIER_NAME;
 
         if (array_key_exists('sizeDescription', $validated) && !array_key_exists('size_description', $validated)) {
             $productData['size_description'] = $validated['sizeDescription'];
@@ -1792,34 +1794,7 @@ class ProductController extends ApiController
             $request->merge(['unit_weight_kg' => null]);
         }
         $this->normalizeShippingPricingInputs($request);
-        if ($request->has('supplierId') && !$request->has('supplier_id')) {
-            $request->merge(['supplier_id' => $request->input('supplierId')]);
-        }
-        // Normalize Supplier Name (internal text metadata)
-        $rawSupplierName = $request->input('supplier_name', $request->input('supplierName'));
-        if ($rawSupplierName === null && is_string($request->input('supplier'))) {
-            $rawSupplierName = $request->input('supplier');
-        }
-        if (is_string($rawSupplierName)) {
-            $trimmedSupplier = trim($rawSupplierName);
-            $request->merge(['supplier_name' => $trimmedSupplier !== '' ? $trimmedSupplier : null]);
-        } elseif ($request->has('supplier_name') || $request->has('supplierName') || ($request->has('supplier') && !is_numeric($request->input('supplier')))) {
-            $request->merge(['supplier_name' => null]);
-        }
-        if (empty($request->input('supplier_name')) && ($request->filled('supplier_id') || $request->filled('supplierId'))) {
-            $supId = $request->input('supplier_id', $request->input('supplierId'));
-            if (is_numeric($supId)) {
-                $supObj = \App\Models\Supplier::find((int) $supId);
-                if ($supObj) {
-                    $request->merge(['supplier_name' => $supObj->name]);
-                }
-            }
-        } elseif (($request->has('supplier_id') && is_null($request->input('supplier_id'))) ||
-                  ($request->has('supplierId') && is_null($request->input('supplierId')))) {
-            if (!$request->filled('supplier_name') && !$request->filled('supplierName')) {
-                $request->merge(['supplier_name' => null]);
-            }
-        }
+        $hasSupplierUpdate = $this->normalizeSupplierInputsForWrite($request, false);
 
         $oldName = (string) $product->name;
         $isRenamed = false;
@@ -2107,8 +2082,8 @@ class ProductController extends ApiController
         }
         $productData['shipping_fob_default_usd'] = null;
 
-        if ($request->has('supplier_name') || $request->has('supplierName') || is_string($request->input('supplier'))) {
-            $productData['supplier_name'] = $request->input('supplier_name');
+        if ($hasSupplierUpdate) {
+            $productData['supplier_name'] = $request->input('supplier_name') ?? Product::DEFAULT_SUPPLIER_NAME;
         }
 
         if ($standardPriceInput !== null) {
@@ -5328,5 +5303,172 @@ class ProductController extends ApiController
             'mode' => 'sea_only',
             'rows' => $normalized,
         ];
+    }
+
+    /**
+     * Normalize supplier inputs across store() and update() requests, defaulting empty
+     * or 'ayc' values to Product::DEFAULT_SUPPLIER_NAME ('AYC').
+     *
+     * @return bool Whether any supplier field was present in the request.
+     */
+    private function normalizeSupplierInputsForWrite(Request $request, bool $defaultToAycWhenMissing): bool
+    {
+        if ($request->has('supplierId') && !$request->has('supplier_id')) {
+            $request->merge(['supplier_id' => $request->input('supplierId')]);
+        }
+
+        $hasExplicitSupplierText = $request->has('supplier_name')
+            || $request->has('supplierName')
+            || ($request->has('supplier') && !is_numeric($request->input('supplier')));
+        $hasSupplierIdKey = $request->has('supplier_id') || $request->has('supplierId');
+
+        if (!$hasExplicitSupplierText && !$hasSupplierIdKey) {
+            if ($defaultToAycWhenMissing) {
+                $request->merge(['supplier_name' => Product::DEFAULT_SUPPLIER_NAME]);
+            }
+            return false;
+        }
+
+        $rawSupplierName = $request->input('supplier_name', $request->input('supplierName'));
+        if ($rawSupplierName === null) {
+            $supplierInput = $request->input('supplier');
+            if (is_string($supplierInput)) {
+                $rawSupplierName = $supplierInput;
+            } elseif (is_array($supplierInput) && isset($supplierInput['name'])) {
+                $rawSupplierName = (string) $supplierInput['name'];
+            }
+        }
+
+        $resolvedName = is_string($rawSupplierName) ? trim($rawSupplierName) : '';
+
+        if ($resolvedName === '' && ($request->filled('supplier_id') || $request->filled('supplierId'))) {
+            $supId = $request->input('supplier_id', $request->input('supplierId'));
+            if (is_numeric($supId)) {
+                $supObj = \App\Models\Supplier::find((int) $supId);
+                if ($supObj) {
+                    $resolvedName = trim((string) $supObj->name);
+                }
+            }
+        }
+
+        $request->merge([
+            'supplier_name' => Product::normalizeSupplierName($resolvedName),
+        ]);
+
+        return true;
+    }
+
+    /**
+     * Parse admin multi-select supplier filter terms into lowercase deduplicated strings.
+     *
+     * @return array<int, string>
+     */
+    private function parseSupplierFilterTerms(Request $request): array
+    {
+        $raw = $request->input('supplier_name') ?? $request->input('supplier');
+        $items = [];
+
+        if (is_array($raw)) {
+            $items = $raw;
+        } elseif (is_string($raw)) {
+            $trimmed = trim($raw);
+            if ($trimmed !== '') {
+                if (str_starts_with($trimmed, '[') && str_ends_with($trimmed, ']')) {
+                    $decoded = json_decode($trimmed, true);
+                    if (is_array($decoded)) {
+                        $items = $decoded;
+                    } else {
+                        $items = explode(',', $trimmed);
+                    }
+                } else {
+                    $items = explode(',', $trimmed);
+                }
+            }
+        }
+
+        $normalized = [];
+        foreach ($items as $item) {
+            $clean = trim((string) $item);
+            if ($clean === '' || strcasecmp($clean, 'all') === 0) {
+                continue;
+            }
+            $normalized[] = mb_strtolower($clean);
+        }
+
+        return array_values(array_unique($normalized));
+    }
+
+    /**
+     * Return deduplicated admin-only supplier names across products and active suppliers,
+     * always pinning 'AYC' first.
+     *
+     * @return array<int, string>
+     */
+    private function getDistinctAdminSuppliers(): array
+    {
+        $candidates = [];
+
+        $registerCandidate = static function (string $name, int $weight) use (&$candidates): void {
+            $trimmed = trim($name);
+            if ($trimmed === '') {
+                return;
+            }
+            $key = mb_strtolower($trimmed);
+            if ($key === 'ayc') {
+                return;
+            }
+            $hasUpper = preg_match('/[A-Z]/', $trimmed) === 1 ? 1 : 0;
+
+            if (!isset($candidates[$key])) {
+                $candidates[$key] = [
+                    'label' => $trimmed,
+                    'weight' => $weight,
+                    'has_upper' => $hasUpper,
+                ];
+                return;
+            }
+
+            $current = $candidates[$key];
+            if (
+                $weight > $current['weight'] ||
+                ($weight === $current['weight'] && $hasUpper > $current['has_upper']) ||
+                ($weight === $current['weight'] && $hasUpper === $current['has_upper'] && strcmp($trimmed, $current['label']) < 0)
+            ) {
+                $candidates[$key] = [
+                    'label' => $trimmed,
+                    'weight' => $weight,
+                    'has_upper' => $hasUpper,
+                ];
+            }
+        };
+
+        $productRows = Product::query()
+            ->whereNotNull('supplier_name')
+            ->whereRaw("TRIM(supplier_name) <> ''")
+            ->selectRaw('TRIM(supplier_name) as raw_name, COUNT(*) as usage_count')
+            ->groupByRaw('TRIM(supplier_name)')
+            ->get();
+
+        foreach ($productRows as $row) {
+            $registerCandidate((string) $row->raw_name, (int) $row->usage_count);
+        }
+
+        $directoryNames = \App\Models\Supplier::query()
+            ->where('is_active', true)
+            ->pluck('name');
+
+        foreach ($directoryNames as $dirName) {
+            $registerCandidate((string) $dirName, 0);
+        }
+
+        $labels = array_values(array_map(
+            static fn (array $entry) => $entry['label'],
+            $candidates
+        ));
+
+        usort($labels, 'strnatcasecmp');
+        array_unshift($labels, Product::DEFAULT_SUPPLIER_NAME);
+
+        return $labels;
     }
 }

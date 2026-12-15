@@ -38,6 +38,8 @@ class Product extends Model
         self::AUDIENCE_UNISEX,
     ];
 
+    public const DEFAULT_SUPPLIER_NAME = 'AYC';
+
     public const DEFAULT_PACKAGE_ASSORTMENT_MESSAGE = 'Each package includes a mixed assortment of all available colours and sizes. All listed colours and sizes will be included in the package. Quantity may vary by colour and size due to original surplus stock availability.';
 
     public const DELETION_TIMEZONE = 'Asia/Dhaka';
@@ -274,6 +276,16 @@ class Product extends Model
             ?? ($this->deleted_at ? CarbonImmutable::instance($this->deleted_at)->addDays(self::TRASH_RETENTION_DAYS) : null);
     }
 
+    public static function normalizeSupplierName(?string $value): string
+    {
+        $trimmed = trim((string) $value);
+        if ($trimmed === '' || strcasecmp($trimmed, self::DEFAULT_SUPPLIER_NAME) === 0) {
+            return self::DEFAULT_SUPPLIER_NAME;
+        }
+
+        return $trimmed;
+    }
+
     protected static function booted(): void
     {
         static::creating(function (Product $product) {
@@ -286,11 +298,31 @@ class Product extends Model
             if (empty(trim($product->package_assortment_message ?? ''))) {
                 $product->package_assortment_message = self::DEFAULT_PACKAGE_ASSORTMENT_MESSAGE;
             }
+
+            $rawSupplier = trim((string) ($product->supplier_name ?? ''));
+            if ($rawSupplier === '' && empty($product->supplier_id)) {
+                $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
+            } elseif ($rawSupplier !== '' && strcasecmp($rawSupplier, self::DEFAULT_SUPPLIER_NAME) === 0) {
+                $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
+            } elseif ($rawSupplier !== '' && $rawSupplier !== $product->supplier_name) {
+                $product->supplier_name = $rawSupplier;
+            }
         });
 
         static::saving(function (Product $product) {
             if (array_key_exists('package_assortment_message', $product->getAttributes()) && empty(trim($product->package_assortment_message ?? ''))) {
                 $product->package_assortment_message = self::DEFAULT_PACKAGE_ASSORTMENT_MESSAGE;
+            }
+
+            if ($product->isDirty('supplier_name') || array_key_exists('supplier_name', $product->getAttributes())) {
+                $rawSupplier = trim((string) ($product->supplier_name ?? ''));
+                if ($rawSupplier === '' && empty($product->supplier_id)) {
+                    $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
+                } elseif ($rawSupplier !== '' && strcasecmp($rawSupplier, self::DEFAULT_SUPPLIER_NAME) === 0) {
+                    $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
+                } elseif ($rawSupplier !== '' && $rawSupplier !== $product->supplier_name) {
+                    $product->supplier_name = $rawSupplier;
+                }
             }
 
             // Bidirectional synchronization between is_pinned/pinned_order and is_featured/featured_sort_order
