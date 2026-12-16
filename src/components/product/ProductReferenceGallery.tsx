@@ -1263,6 +1263,15 @@ export default function ProductReferenceGallery({
               </div>
             </div>
 
+            <div className="contents" onClick={(event) => event.stopPropagation()}>
+              <ProductPhotoActions
+                images={validImages}
+                currentImage={activeLightboxImageIndex}
+                productName={productName}
+                inLightbox
+              />
+            </div>
+
             <div
               className="relative flex-1 min-h-0 w-full max-w-5xl flex items-center justify-center my-2 select-none"
               style={{ touchAction: "pan-y pinch-zoom" }}
