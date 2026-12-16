@@ -1681,6 +1681,7 @@
   margin-top: 0;
 }
 
+.pdp-ref .layout .pdp-utility-btn,
 .pdp-ref .pdp-utility-btn {
   display: inline-flex;
   align-items: center;
@@ -1694,9 +1695,56 @@
   font-weight: 600;
 }
 
+.pdp-ref .layout .pdp-utility-btn:hover,
 .pdp-ref .pdp-utility-btn:hover {
   color: var(--pdp-ink);
   border-color: #c9d1cc;
+}
+
+/* Full-width balanced photo download bar beneath gallery thumbnails */
+.pdp-ref .pdp-photo-actions-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: 100%;
+}
+
+.pdp-ref .pdp-photo-actions-row.has-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.pdp-ref .layout .pdp-photo-actions-row .pdp-photo-action-btn {
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--pdp-line);
+  background: #ffffff;
+  color: var(--pdp-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pdp-ref .layout .pdp-photo-actions-row .pdp-photo-action-btn:hover:not(:disabled) {
+  background: #fafbf9;
+  border-color: #9aa7a0;
+  color: var(--pdp-ink);
+}
+
+.pdp-ref .layout .pdp-photo-actions-row .pdp-photo-action-btn:focus-visible {
+  outline: 2px solid var(--pdp-ink);
+  outline-offset: 2px;
 }
 
 /* Horizontal Swipeable Brand Products Carousel */

@@ -283,13 +283,20 @@ export default function ProductPhotoActions({
   if (!selected) return null;
 
   const selectedFilename = `${prefix}-${activeIndex + 1}.${inferPhotoExtension(selected)}`;
+  const hasMultipleImages = images.length > 1;
   const buttonClass = inLightbox
-    ? "inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-60 cursor-pointer"
-    : "pdp-utility-btn cursor-pointer disabled:opacity-60";
+    ? "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-white/20 disabled:opacity-60 cursor-pointer"
+    : "pdp-photo-action-btn cursor-pointer disabled:opacity-60";
 
   return (
-    <div className={inLightbox ? "w-full max-w-5xl shrink-0 px-1 pb-1 text-white" : "px-1 pt-2"}>
-      <div className={inLightbox ? "flex flex-wrap justify-end gap-2" : "pdp-utility-row flex flex-wrap gap-2"}>
+    <div className={inLightbox ? "w-full max-w-5xl shrink-0 px-1 pb-1 text-white" : "w-full mt-2.5"}>
+      <div
+        className={
+          inLightbox
+            ? "flex flex-wrap justify-end gap-2"
+            : `pdp-photo-actions-row ${hasMultipleImages ? "has-two" : ""}`.trim()
+        }
+      >
         <a
           className={buttonClass}
           href={selected}
@@ -299,7 +306,7 @@ export default function ProductPhotoActions({
           <Download size={14} aria-hidden="true" />
           <span>Download This</span>
         </a>
-        {images.length > 1 && (
+        {hasMultipleImages && (
           <button
             type="button"
             className={buttonClass}
@@ -316,7 +323,7 @@ export default function ProductPhotoActions({
       </div>
       {status && (
         <p
-          className={`mt-1.5 text-xs ${inLightbox ? "text-white/80 text-right" : "text-muted-foreground"}`}
+          className={`mt-1.5 text-xs ${inLightbox ? "text-white/80 text-right" : "text-center text-muted-foreground"}`}
           role="status"
         >
           {status}

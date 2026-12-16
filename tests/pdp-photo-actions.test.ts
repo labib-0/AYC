@@ -42,4 +42,19 @@ describe("PDP ProductPhotoActions (Minimal 2-Button & Sequential Download)", () 
     assert.doesNotMatch(gallerySrc, /<span>Download<\/span>/);
     assert.match(gallerySrc, /<ProductPhotoActions/);
   });
+
+  it("lays out PDP download buttons as an equal-width centered full-row bar", () => {
+    const cssSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/app/products/[slug]/pdp-reference.css"),
+      "utf-8"
+    );
+    const componentSrc = fs.readFileSync(
+      path.join(process.cwd(), "src/components/product/ProductPhotoActions.tsx"),
+      "utf-8"
+    );
+    assert.match(componentSrc, /pdp-photo-actions-row/);
+    assert.match(componentSrc, /pdp-photo-action-btn/);
+    assert.match(cssSrc, /\.pdp-ref \.pdp-photo-actions-row\.has-two\s*\{[\s\S]*grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+    assert.match(cssSrc, /\.pdp-ref \.layout \.pdp-photo-actions-row \.pdp-photo-action-btn\s*\{[\s\S]*justify-content:\s*center/);
+  });
 });

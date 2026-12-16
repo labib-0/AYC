@@ -167,14 +167,43 @@ async function run() {
       throw waitErr;
     }
 
-    const beforeClick = await page.evaluate(() => ({
-      dlThis: document.querySelector('[data-testid="pdp-download-this"]')?.textContent?.trim(),
-      dlAll: document.querySelector('[data-testid="pdp-download-all"]')?.textContent?.trim(),
-      hasFallbackUl: Boolean(
-        document.querySelector('[data-testid="pdp-download-all"]')?.closest("div")?.parentElement?.querySelector("ul")
-      ),
-      pageText: document.body.innerText,
-    }));
+    const beforeClick = await page.evaluate(() => {
+      const btnThis = document.querySelector('[data-testid="pdp-download-this"]') as HTMLElement | null;
+      const btnAll = document.querySelector('[data-testid="pdp-download-all"]') as HTMLElement | null;
+      const rowEl = btnThis?.closest(".pdp-photo-actions-row") as HTMLElement | null;
+      const thumbsShell = document.querySelector(".thumbs-shell") as HTMLElement | null;
+      const csThis = btnThis ? getComputedStyle(btnThis) : null;
+      const csAll = btnAll ? getComputedStyle(btnAll) : null;
+
+      return {
+        dlThis: btnThis?.textContent?.trim(),
+        dlAll: btnAll?.textContent?.trim(),
+        thisRect: btnThis ? btnThis.getBoundingClientRect().toJSON() : null,
+        allRect: btnAll ? btnAll.getBoundingClientRect().toJSON() : null,
+        rowRect: rowEl ? rowEl.getBoundingClientRect().toJSON() : null,
+        thumbsRect: thumbsShell ? thumbsShell.getBoundingClientRect().toJSON() : null,
+        thisStyle: csThis
+          ? {
+              justifyContent: csThis.justifyContent,
+              fontSize: csThis.fontSize,
+              fontWeight: csThis.fontWeight,
+              textAlign: csThis.textAlign,
+            }
+          : null,
+        allStyle: csAll
+          ? {
+              justifyContent: csAll.justifyContent,
+              fontSize: csAll.fontSize,
+              fontWeight: csAll.fontWeight,
+              textAlign: csAll.textAlign,
+            }
+          : null,
+        hasFallbackUl: Boolean(
+          btnAll?.closest("div")?.parentElement?.querySelector("ul")
+        ),
+        pageText: document.body.innerText,
+      };
+    });
 
     assert.strictEqual(beforeClick.dlThis, "Download This");
     assert.strictEqual(beforeClick.dlAll, "Download All (4)");
@@ -183,6 +212,20 @@ async function run() {
     assert.ok(!beforeClick.pageText.includes("Save All Photos"));
     assert.ok(!beforeClick.pageText.includes("On iPhone, choose Save Images"));
 
+    assert.ok(beforeClick.thisRect && beforeClick.allRect && beforeClick.rowRect && beforeClick.thumbsRect);
+    assert.ok(
+      Math.abs(beforeClick.rowRect.width - beforeClick.thumbsRect.width) <= 2,
+      `Photo actions row width (${beforeClick.rowRect.width}) must match full gallery row width (${beforeClick.thumbsRect.width})`
+    );
+    assert.ok(
+      Math.abs(beforeClick.thisRect.width - beforeClick.allRect.width) <= 2,
+      `Both buttons must share equal width (${beforeClick.thisRect.width} vs ${beforeClick.allRect.width})`
+    );
+    assert.strictEqual(beforeClick.thisStyle?.justifyContent, "center");
+    assert.strictEqual(beforeClick.allStyle?.justifyContent, "center");
+    assert.strictEqual(beforeClick.thisStyle?.fontSize, beforeClick.allStyle?.fontSize);
+    assert.strictEqual(beforeClick.thisStyle?.fontWeight, beforeClick.allStyle?.fontWeight);
+
     await page.click('[data-testid="pdp-download-all"]');
     await page.waitForFunction(
       () => ((window as unknown as { __downloadsTriggered?: unknown[] }).__downloadsTriggered || []).length === 4,
@@ -190,8 +233,30 @@ async function run() {
     );
 
     if (SCREENSHOT_PATH) {
+      await page.evaluate(() => {
+        document.querySelector('[data-testid="pdp-download-this"]')?.scrollIntoView({ block: "center" });
+      });
+      await new Promise((r) => setTimeout(r, 250));
       await page.screenshot({ path: SCREENSHOT_PATH });
     }
+
+    // Also verify narrow mobile viewport (375px) fits full-width without overflow
+    await page.setViewport({ width: 375, height: 812 });
+    await new Promise((r) => setTimeout(r, 200));
+    const mobileCheck = await page.evaluate(() => {
+      const btnThis = document.querySelector('[data-testid="pdp-download-this"]') as HTMLElement | null;
+      const btnAll = document.querySelector('[data-testid="pdp-download-all"]') as HTMLElement | null;
+      const r1 = btnThis?.getBoundingClientRect();
+      const r2 = btnAll?.getBoundingClientRect();
+      return {
+        sameRow: Boolean(r1 && r2 && Math.abs(r1.top - r2.top) <= 2),
+        noClip: Boolean(btnThis && btnAll && btnThis.scrollWidth <= btnThis.clientWidth + 1 && btnAll.scrollWidth <= btnAll.clientWidth + 1),
+        noPageOverflow: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+      };
+    });
+    assert.strictEqual(mobileCheck.sameRow, true, "Buttons stay cleanly side-by-side on 375px mobile");
+    assert.strictEqual(mobileCheck.noClip, true, "Button labels must not truncate on 375px mobile");
+    assert.strictEqual(mobileCheck.noPageOverflow, true, "No horizontal overflow on 375px mobile");
 
     const afterClick = await page.evaluate(() => {
       const w = window as unknown as { __downloadsTriggered?: Array<{ download: string | null }> };
