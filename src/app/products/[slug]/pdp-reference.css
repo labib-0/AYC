@@ -1629,48 +1629,32 @@
   min-width: 0;
 }
 
+.pdp-ref .pdp-desc-copy-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pdp-ref .pdp-desc-inline-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  padding: 7px 11px;
+  margin-bottom: 12px;
+  border-radius: 9px;
+  border: 1px solid var(--pdp-line);
+  background: #fafbf9;
+}
+
 .pdp-ref .pdp-desc-body {
   font-size: 13.5px;
   line-height: 1.65;
   color: #3f4f48;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.pdp-ref .pdp-desc-body.is-collapsed {
-  overflow: hidden;
-  position: relative;
-}
-
-.pdp-ref .pdp-desc-body.is-collapsed.has-fade::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 28px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, #ffffff 95%);
-  pointer-events: none;
-}
-
-.pdp-ref .pdp-desc-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 10px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--pdp-line);
-  background: #fafbf9;
-  color: var(--pdp-ink);
-  font-size: 12px;
-  font-weight: 700;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-}
-
-.pdp-ref .pdp-desc-toggle-btn:hover {
-  background: #f1f4f1;
-  border-color: #c9d1cc;
 }
 
 /* Subtle secondary utility row (Wishlist, Copy Link, Share) */

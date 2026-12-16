@@ -4,6 +4,7 @@ import React, { useMemo, useState } from "react";
 import { Check, Heart, Link2, Share2 } from "lucide-react";
 import { B2BProductInput } from "@/types/b2b";
 import { getBrandLogoUrl } from "@/lib/brand-logos";
+import { composePdpDescriptionText } from "@/lib/product-description-display";
 import ProductDescriptionContent from "./ProductDescriptionContent";
 
 export interface ProductDescriptionSectionProps {
@@ -25,8 +26,8 @@ export interface ProductDescriptionSectionProps {
 
 /**
  * Authoritative left-column Product Description section displayed directly beneath
- * the product gallery, combining structured B2B wholesale specifications with the
- * collapsible administrator-authored description and utility actions.
+ * the product gallery, combining the top stock/MOQ summary header with the unified,
+ * copy-ready product description and buyer utility actions.
  */
 export default function ProductDescriptionSection({
   product,
@@ -68,40 +69,63 @@ export default function ProductDescriptionSection({
   }, [brandName, product]);
 
   const showOriginalBadge = product.designType === "ORIGINAL";
-  const conditionLabel =
-    product.designType === "MASTER COPY"
-      ? "Master copy export stock"
-      : product.designType === "ORIGINAL"
-        ? "Original branded stock"
-        : "";
-
   const cleanSizes = typeof sizeDetailLabel === "string" ? sizeDetailLabel.trim() : "";
   const cleanColours = typeof colourDetailLabel === "string" ? colourDetailLabel.trim() : "";
   const rawMaterial = typeof product.material === "string" ? product.material.trim() : "";
   const hasAuthenticMaterial =
     Boolean(rawMaterial) && (product.materialConfigured ?? true);
-
-  const specRows = useMemo(() => {
-    const rows: Array<{ label: string; value: string }> = [];
-    if (hasAuthenticMaterial) {
-      rows.push({ label: "Material", value: rawMaterial });
-    }
-    if (conditionLabel) {
-      rows.push({ label: "Condition", value: conditionLabel });
-    }
-    if (stockDetailLabel && stockDetailLabel.trim()) {
-      rows.push({ label: "Stock", value: stockDetailLabel.trim() });
-    }
-    if (assortmentDetailLabel && assortmentDetailLabel.trim()) {
-      rows.push({ label: "Assortment", value: assortmentDetailLabel.trim() });
-    }
-    return rows;
-  }, [hasAuthenticMaterial, rawMaterial, conditionLabel, stockDetailLabel, assortmentDetailLabel]);
-
-  const cleanDescription =
-    typeof product.description === "string" ? product.description.trim() : "";
+  const cleanStock = typeof stockDetailLabel === "string" ? stockDetailLabel.trim() : "";
+  const cleanAssortment =
+    typeof assortmentDetailLabel === "string" ? assortmentDetailLabel.trim() : "";
   const cleanAssortmentNote =
     typeof assortmentNote === "string" ? assortmentNote.trim() : "";
+
+  const composedDescription = useMemo(
+    () =>
+      composePdpDescriptionText({
+        rawDescription: product.description,
+        productName: product.name,
+        brandName,
+        designType: product.designType,
+        material: hasAuthenticMaterial ? rawMaterial : null,
+        stockLabel: cleanStock,
+        coloursLabel: cleanColours,
+        sizesLabel: cleanSizes,
+        assortmentLabel: cleanAssortment,
+        assortmentNote: cleanAssortmentNote,
+      }),
+    [
+      product.description,
+      product.name,
+      product.designType,
+      brandName,
+      hasAuthenticMaterial,
+      rawMaterial,
+      cleanStock,
+      cleanColours,
+      cleanSizes,
+      cleanAssortment,
+      cleanAssortmentNote,
+    ]
+  );
+
+  const hasBrandVisual = Boolean(brandName || (resolvedBrandLogo && !logoLoadError) || showOriginalBadge);
+  const brandVisualNode = hasBrandVisual ? (
+    <div className="pdp-desc-inline-brand" aria-label="Brand details">
+      {resolvedBrandLogo && !logoLoadError && (
+        <img
+          src={resolvedBrandLogo}
+          alt={brandName ? `${brandName} logo` : "Brand logo"}
+          className="pdp-desc-brand-logo"
+          onError={() => setLogoLoadError(true)}
+        />
+      )}
+      {brandName && <span className="pdp-desc-brand-name">{brandName}</span>}
+      {showOriginalBadge && (
+        <span className="pdp-desc-original-badge">ORIGINAL</span>
+      )}
+    </div>
+  ) : undefined;
 
   return (
     <section className="pdp-desc-section" aria-labelledby="details-title">
@@ -132,73 +156,13 @@ export default function ProductDescriptionSection({
           </div>
         </div>
 
-        {/* Brand Identity Row */}
-        {(brandName || resolvedBrandLogo || showOriginalBadge) && (
-          <div className="pdp-desc-row pdp-desc-brand-row">
-            <span className="pdp-desc-label">Brand</span>
-            <div className="pdp-desc-brand-value">
-              {resolvedBrandLogo && !logoLoadError && (
-                <img
-                  src={resolvedBrandLogo}
-                  alt={brandName ? `${brandName} logo` : "Brand logo"}
-                  className="pdp-desc-brand-logo"
-                  onError={() => setLogoLoadError(true)}
-                />
-              )}
-              {brandName && <span className="pdp-desc-brand-name">{brandName}</span>}
-              {showOriginalBadge && (
-                <span className="pdp-desc-original-badge">ORIGINAL</span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Sizes & Colours Row */}
-        {(cleanSizes || cleanColours) && (
-          <div
-            className={`pdp-desc-row pdp-desc-split-row ${
-              cleanSizes && cleanColours ? "has-two" : ""
-            }`.trim()}
-          >
-            {cleanSizes && (
-              <div className="pdp-desc-spec-pair">
-                <span className="pdp-desc-label">Sizes</span>
-                <span className="pdp-desc-value">{cleanSizes}</span>
-              </div>
-            )}
-            {cleanColours && (
-              <div className="pdp-desc-spec-pair">
-                <span className="pdp-desc-label">Colours</span>
-                <span className="pdp-desc-value">{cleanColours}</span>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Structured Material, Condition, Stock & Assortment Row */}
-        {(specRows.length > 0 || cleanAssortmentNote) && (
-          <div className="pdp-desc-row pdp-desc-specs-row">
-            {specRows.length > 0 && (
-              <dl className="pdp-desc-specs-grid">
-                {specRows.map((row) => (
-                  <div key={row.label} className="pdp-desc-spec-item">
-                    <dt className="pdp-desc-label">{row.label}</dt>
-                    <dd className="pdp-desc-value">{row.value}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-
-            {cleanAssortmentNote && (
-              <p className="pdp-desc-assortment-note">{cleanAssortmentNote}</p>
-            )}
-          </div>
-        )}
-
-        {/* Administrator Description & View more / View less Toggle */}
-        {cleanDescription && (
+        {/* Unified Expanded Description, Brand Badge & Merged Specifications */}
+        {(composedDescription || brandVisualNode) && (
           <div className="pdp-desc-row pdp-desc-copy-row">
-            <ProductDescriptionContent description={cleanDescription} />
+            <ProductDescriptionContent
+              description={composedDescription}
+              brandVisual={brandVisualNode}
+            />
           </div>
         )}
 

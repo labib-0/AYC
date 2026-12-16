@@ -23,9 +23,23 @@ export interface ProductDescriptionTemplateData {
   sizes?: string | string[] | null;
   materials?: string | null;
   material?: string | null;
+  condition?: string | null;
+  designType?: string | null;
+  assortment?: string | null;
   fabric?: string | null;
   style?: string | null;
   fit?: string | null;
+}
+
+export function resolveTemplateConditionLabel(
+  data?: Pick<ProductDescriptionTemplateData, "condition" | "designType"> | null
+): string {
+  const explicit = formatTemplateValue(data?.condition);
+  if (explicit) return explicit;
+  const rawDesign = formatTemplateValue(data?.designType).toUpperCase();
+  if (rawDesign === "ORIGINAL") return "Original branded stock";
+  if (rawDesign === "MASTER COPY") return "Master copy export stock";
+  return "";
 }
 
 export const CANONICAL_TEMPLATE_LABELS = [
@@ -35,6 +49,8 @@ export const CANONICAL_TEMPLATE_LABELS = [
   "Colors",
   "Sizes",
   "Materials",
+  "Condition",
+  "Assortment",
 ] as const;
 
 export type TemplateLabel = (typeof CANONICAL_TEMPLATE_LABELS)[number];
@@ -120,8 +136,7 @@ export function buildProductDescriptionTemplate(data?: ProductDescriptionTemplat
   // Authoritative Material specification only; never derive from fabric, product name, images, or unrelated data
   const rawMaterial = data?.materials !== undefined ? data.materials : data?.material;
   const materials = formatTemplateValue(rawMaterial);
-
-  return [
+  const lines = [
     item ? `Item: ${item}` : "Item: ",
     brand ? `Brand: ${brand}` : "Brand: ",
     "",
@@ -129,7 +144,23 @@ export function buildProductDescriptionTemplate(data?: ProductDescriptionTemplat
     colors ? `Colors: ${colors}` : "Colors: ",
     sizes ? `Sizes: ${sizes}` : "Sizes: ",
     materials ? `Materials: ${materials}` : "Materials: ",
-  ].join("\n");
+  ];
+
+  const includeCondition =
+    data?.condition !== undefined || data?.designType !== undefined;
+  const resolvedCondition = resolveTemplateConditionLabel(data);
+  if (includeCondition && resolvedCondition) {
+    lines.push(`Condition: ${resolvedCondition}`);
+  }
+
+  if (data?.assortment !== undefined) {
+    const assortment = formatTemplateValue(data.assortment);
+    if (assortment) {
+      lines.push(`Assortment: ${assortment}`);
+    }
+  }
+
+  return lines.join("\n");
 }
 
 /**
@@ -187,6 +218,8 @@ export function parseProductDescriptionTemplate(
     sizes: getMatch("Sizes"),
     materials: materialsMatch,
     material: materialsMatch,
+    condition: getMatch("Condition"),
+    assortment: getMatch("Assortment"),
     fabric: getMatch("Fabric"),
     style: getMatch("Style"),
     fit: getMatch("Fit"),
@@ -267,10 +300,18 @@ export function regenerateProductDescriptionTemplate(
   const existingMaterials = formatTemplateValue(existingValues?.materials);
   const resolvedMaterials = formMaterials !== "" ? formMaterials : existingMaterials;
 
+  const formCondition = resolveTemplateConditionLabel(formFields);
+  const existingCondition = formatTemplateValue(existingValues?.condition);
+  const resolvedCondition = formCondition !== "" ? formCondition : existingCondition;
+
+  const formAssortment = formatTemplateValue(formFields.assortment);
+  const existingAssortment = formatTemplateValue(existingValues?.assortment);
+  const resolvedAssortment = formAssortment !== "" ? formAssortment : existingAssortment;
+
   // 4. Extract any custom appended notes or content following the template block
   let customAppendedContent = "";
   const lines = currentDescription.split(/\r?\n/);
-  const templateHeaderRegex = /^[ \t]*(?:Item|Brand|Quantity|Colors|Sizes|Materials|Fabric|Style|Fit):[ \t]*/;
+  const templateHeaderRegex = /^[ \t]*(?:Item|Brand|Quantity|Colors|Sizes|Materials|Condition|Assortment|Fabric|Style|Fit):[ \t]*/;
 
   let lastTemplateLineIndex = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -305,6 +346,22 @@ export function regenerateProductDescriptionTemplate(
     resolvedSizes ? `Sizes: ${resolvedSizes}` : "Sizes: ",
     resolvedMaterials ? `Materials: ${resolvedMaterials}` : "Materials: ",
   ];
+
+  if (
+    resolvedCondition &&
+    (formFields.condition !== undefined ||
+      formFields.designType !== undefined ||
+      existingCondition !== "")
+  ) {
+    templateLines.push(`Condition: ${resolvedCondition}`);
+  }
+
+  if (
+    resolvedAssortment &&
+    (formFields.assortment !== undefined || existingAssortment !== "")
+  ) {
+    templateLines.push(`Assortment: ${resolvedAssortment}`);
+  }
 
   return templateLines.join("\n") + customAppendedContent;
 }
@@ -408,6 +465,16 @@ export function syncProductDescription(
         if (/^[ \t]*Sizes:[ \t]*.*$/m.test(result)) {
           result = result.replace(/(^[ \t]*Sizes:[ \t]*.*$)/m, `$1\n${replacement}`);
         }
+      } else if (label === "Condition" && formattedNew) {
+        if (/^[ \t]*Materials:[ \t]*.*$/m.test(result)) {
+          result = result.replace(/(^[ \t]*Materials:[ \t]*.*$)/m, `$1\n${replacement}`);
+        }
+      } else if (label === "Assortment" && formattedNew) {
+        if (/^[ \t]*Condition:[ \t]*.*$/m.test(result)) {
+          result = result.replace(/(^[ \t]*Condition:[ \t]*.*$)/m, `$1\n${replacement}`);
+        } else if (/^[ \t]*Materials:[ \t]*.*$/m.test(result)) {
+          result = result.replace(/(^[ \t]*Materials:[ \t]*.*$)/m, `$1\n${replacement}`);
+        }
       }
     }
   };
@@ -431,6 +498,16 @@ export function syncProductDescription(
   const prevMatVal = previousFormFields?.materials !== undefined ? previousFormFields.materials : previousFormFields?.material;
   if (matVal !== undefined) {
     updateLine("Materials", matVal, prevMatVal);
+  }
+  if (newFields.condition !== undefined || newFields.designType !== undefined) {
+    updateLine(
+      "Condition",
+      resolveTemplateConditionLabel(newFields),
+      resolveTemplateConditionLabel(previousFormFields)
+    );
+  }
+  if (newFields.assortment !== undefined) {
+    updateLine("Assortment", newFields.assortment, previousFormFields?.assortment);
   }
 
   return result;

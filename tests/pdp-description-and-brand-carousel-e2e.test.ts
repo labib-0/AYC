@@ -361,9 +361,7 @@ async function run() {
     assert.equal(desktopState.descTitle, "PRODUCT DESCRIPTION");
     assert.ok(desktopState.summaryText?.includes("1,600 pcs") && desktopState.summaryText?.includes("200 pcs"));
     assert.equal(desktopState.originalBadge, "ORIGINAL");
-    assert.equal(desktopState.hasToggleBtn, true, "Long description must show View more toggle");
-    assert.equal(desktopState.toggleLabel, "View more");
-    assert.equal(desktopState.ariaExpanded, "false");
+    assert.equal(desktopState.hasToggleBtn, false, "Description must always render expanded without View more/less toggle");
     assert.equal(desktopState.brandHeading, "More from ZARA");
     assert.equal(desktopState.uniqueSlugs.length, 5, `Expected 5 ZARA siblings, got ${JSON.stringify(desktopState.uniqueSlugs)}`);
     assert.ok(
@@ -372,28 +370,18 @@ async function run() {
     );
     assert.equal(desktopState.overflowPx, 0, "Zero page-level horizontal overflow allowed");
 
-    await page.screenshot({ path: path.join(ARTIFACT_DIR, "pdp_v2_1440_collapsed.png"), fullPage: true });
+    await page.screenshot({ path: path.join(ARTIFACT_DIR, "pdp_v2_1440_expanded.png"), fullPage: true });
 
-    // 2. Interactive View more -> View less toggle + gallery thumbnails + carousel controls
-    await page.click(".pdp-ref .pdp-desc-toggle-btn");
-    const expandedState = await page.evaluate(() => ({
-      label: document.querySelector(".pdp-ref .pdp-desc-toggle-btn")?.textContent?.trim(),
-      ariaExpanded: document.querySelector(".pdp-ref .pdp-desc-toggle-btn")?.getAttribute("aria-expanded"),
-      height: document.querySelector(".pdp-ref .pdp-desc-body")?.getBoundingClientRect().height || 0,
+    // 2. Verify inline brand & unified description body + gallery thumbnails + carousel controls
+    const inlineChecks = await page.evaluate(() => ({
+      hasInlineBrand: Boolean(document.querySelector(".pdp-ref .pdp-desc-inline-brand")),
+      hasOldSpecGrid: Boolean(document.querySelector(".pdp-ref .pdp-desc-specs-grid")),
+      bodyText: document.querySelector(".pdp-ref .pdp-desc-body")?.textContent || "",
     }));
-    assert.equal(expandedState.label, "View less");
-    assert.equal(expandedState.ariaExpanded, "true");
-    assert.ok(expandedState.height > desktopState.collapsedHeight + 40, "Expanded height must exceed collapsed height");
-
-    await page.click(".pdp-ref .pdp-desc-toggle-btn");
-    const recollapsedState = await page.evaluate(() => ({
-      label: document.querySelector(".pdp-ref .pdp-desc-toggle-btn")?.textContent?.trim(),
-      ariaExpanded: document.querySelector(".pdp-ref .pdp-desc-toggle-btn")?.getAttribute("aria-expanded"),
-      height: document.querySelector(".pdp-ref .pdp-desc-body")?.getBoundingClientRect().height || 0,
-    }));
-    assert.equal(recollapsedState.label, "View more");
-    assert.equal(recollapsedState.ariaExpanded, "false");
-    assert.ok(recollapsedState.height <= desktopState.collapsedHeight + 4);
+    assert.equal(inlineChecks.hasInlineBrand, true, "Inline brand badge must sit inside description block");
+    assert.equal(inlineChecks.hasOldSpecGrid, false, "Old top spec grid must be removed");
+    assert.ok(inlineChecks.bodyText.includes("Material:"), "Missing Material must merge into description");
+    assert.ok(inlineChecks.bodyText.includes("Condition: Original branded stock"), "Missing Condition must merge into description");
 
     // Thumbnail click -> updates active index + zoom lightbox open & Escape close + Video toggle
     await page.click('.thumbs button[aria-label="Show photo 2"]');

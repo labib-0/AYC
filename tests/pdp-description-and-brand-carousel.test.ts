@@ -155,6 +155,9 @@ async function run() {
     assert.ok(htmlOriginal.includes("320 GSM Cotton Fleece"));
     assert.ok(htmlOriginal.includes("S, M, L, XL"));
     assert.ok(htmlOriginal.includes("Charcoal, Navy"));
+    assert.ok(htmlOriginal.includes("pdp-desc-inline-brand"));
+    assert.equal(htmlOriginal.includes("pdp-desc-specs-grid"), false, "Separate top spec grid must be removed");
+    assert.equal(htmlOriginal.includes("View more"), false, "View more/less toggle must be absent");
     assert.ok(htmlOriginal.includes("<strong>") || htmlOriginal.includes("Heavyweight fleece"));
     assert.ok(htmlOriginal.includes("<em>") || htmlOriginal.includes("AQL 2.5"));
     assert.equal(htmlOriginal.includes("<script"), false, "Dangerous script tags must never appear");
@@ -194,14 +197,14 @@ async function run() {
 
     assert.equal(htmlMasterCopy.includes(">ORIGINAL<"), false, "MASTER COPY must never show ORIGINAL badge");
     assert.equal(htmlMasterCopy.includes("100% Cotton"), false, "Unconfigured Material must be omitted completely");
-    assert.equal(htmlMasterCopy.includes(">Sizes<"), false, "Empty Sizes row must be omitted");
-    assert.equal(htmlMasterCopy.includes(">Colours<"), false, "Empty Colours row must be omitted");
-    assert.equal(htmlMasterCopy.includes("View more"), false, "Empty description must not show View more toggle");
-    assert.equal(htmlMasterCopy.includes("pdp-desc-copy-row"), false, "Empty description must omit copy block");
+    assert.equal(htmlMasterCopy.includes("Sizes:"), false, "Empty Sizes must be omitted");
+    assert.equal(htmlMasterCopy.includes("Colours:"), false, "Empty Colours must be omitted");
+    assert.equal(htmlMasterCopy.includes("View more"), false, "View more toggle must remain removed");
+    assert.ok(htmlMasterCopy.includes("Master copy export stock"), "Condition must render inside unified description");
   });
 
-  // 5. ProductDescriptionContent renders nothing on whitespace-only input & removes unsafe HTML
-  await test("2.3 ProductDescriptionContent handles whitespace-only input and rich formatting safely", () => {
+  // 5. ProductDescriptionContent renders nothing on whitespace-only input & stays permanently expanded
+  await test("2.3 ProductDescriptionContent handles whitespace-only input and rich formatting safely without collapse toggle", () => {
     const blankHtml = renderToStaticMarkup(
       React.createElement(ProductDescriptionContent, { description: "   \n  \t  " })
     );
@@ -214,7 +217,8 @@ async function run() {
     );
     assert.ok(richHtml.includes("bold textile"));
     assert.ok(richHtml.includes("combed yarn"));
-    assert.ok(richHtml.includes("aria-expanded") === false, "Before client overflow measurement, button stays hidden cleanly without layout jump");
+    assert.equal(richHtml.includes("aria-expanded"), false, "View more/less collapse button must not render");
+    assert.equal(richHtml.includes("pdp-desc-toggle-btn"), false);
   });
 
   // 6. getBrandProducts filters current, drafts, hidden, unpriced, unrelated brands, and duplicates
