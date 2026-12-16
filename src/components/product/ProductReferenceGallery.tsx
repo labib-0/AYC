@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import ProductPhotoActions from "./ProductPhotoActions";
-import { ChevronLeft, ChevronRight, Download, ImageIcon, Play, X, ZoomIn } from "lucide-react";
+import { ChevronLeft, ChevronRight, ImageIcon, Play, X, ZoomIn } from "lucide-react";
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
 import { isValidImageUrl, normalizeImageUrl } from "@/lib/media";
@@ -1217,7 +1217,7 @@ export default function ProductReferenceGallery({
       {validImages.length > 0 && (
         <ProductPhotoActions
           key={JSON.stringify([productIdentity, validImages])}
-          images={validImages}
+          images={validImages.map((imgUrl) => resolveDisplaySrc(imgUrl))}
           currentImage={activeLightboxImageIndex}
           productName={productName}
         />
@@ -1244,14 +1244,6 @@ export default function ProductReferenceGallery({
                 {productName} ({activeLightboxImageIndex + 1} / {validImages.length})
               </span>
               <div className="flex items-center gap-2 shrink-0">
-                <a
-                  href={lightboxDisplayUrl}
-                  download={`${productName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${activeLightboxImageIndex + 1}.jpg`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2.5 sm:px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/20"
-                >
-                  <Download size={14} />
-                  <span>Download</span>
-                </a>
                 <button
                   type="button"
                   onClick={() => setLightboxOpen(false)}
@@ -1265,7 +1257,7 @@ export default function ProductReferenceGallery({
 
             <div className="contents" onClick={(event) => event.stopPropagation()}>
               <ProductPhotoActions
-                images={validImages}
+                images={validImages.map((imgUrl) => resolveDisplaySrc(imgUrl))}
                 currentImage={activeLightboxImageIndex}
                 productName={productName}
                 inLightbox
