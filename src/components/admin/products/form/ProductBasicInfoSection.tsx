@@ -12,6 +12,8 @@ import SearchableSelect from "@/components/common/SearchableSelect";
 import { SupplierModel } from "@/types/b2b";
 import {
   DEFAULT_PRODUCT_SUPPLIER,
+  isDefaultSupplierAlias,
+  matchesSupplierQuery,
   mergeSupplierOptions,
   normalizeSupplierName,
 } from "@/lib/product-supplier";
@@ -155,15 +157,16 @@ export default function ProductBasicInfoSection({
   );
 
   const displayedSuppliers = useMemo(() => {
-    const q = isFilteringSupplier ? (supplierName ?? "").trim().toLowerCase() : "";
+    const q = isFilteringSupplier ? (supplierName ?? "").trim() : "";
     if (!q) return normalizedSuppliers;
-    return normalizedSuppliers.filter((s) => s.toLowerCase().includes(q));
+    return normalizedSuppliers.filter((s) => matchesSupplierQuery(s, q));
   }, [isFilteringSupplier, supplierName, normalizedSuppliers]);
 
   const trimmedSupplierInput = (supplierName ?? "").trim();
+  const normalizedTypedSupplier = normalizeSupplierName(trimmedSupplierInput);
   const hasExactSupplierMatch =
     trimmedSupplierInput !== "" &&
-    normalizedSuppliers.some((s) => s.toLowerCase() === trimmedSupplierInput.toLowerCase());
+    normalizedSuppliers.some((s) => s.toLowerCase() === normalizedTypedSupplier.toLowerCase());
 
   useEffect(() => {
     if (!isSupplierOpen) return;
@@ -174,7 +177,7 @@ export default function ProductBasicInfoSection({
       ) {
         setIsSupplierOpen(false);
         setIsFilteringSupplier(false);
-        if ((supplierName ?? "").trim() === "") {
+        if (isDefaultSupplierAlias(supplierName)) {
           onSupplierNameChange?.(DEFAULT_PRODUCT_SUPPLIER);
         }
       }
@@ -373,7 +376,7 @@ export default function ProductBasicInfoSection({
                     ) {
                       setIsSupplierOpen(false);
                       setIsFilteringSupplier(false);
-                      if ((supplierName ?? "").trim() === "") {
+                      if (isDefaultSupplierAlias(supplierName)) {
                         onSupplierNameChange?.(DEFAULT_PRODUCT_SUPPLIER);
                       }
                     }

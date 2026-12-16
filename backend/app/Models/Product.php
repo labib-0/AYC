@@ -276,14 +276,37 @@ class Product extends Model
             ?? ($this->deleted_at ? CarbonImmutable::instance($this->deleted_at)->addDays(self::TRASH_RETENTION_DAYS) : null);
     }
 
+    public static function isDefaultSupplierAlias(?string $value): bool
+    {
+        $collapsed = mb_strtolower(trim((string) preg_replace('/\s+/', ' ', (string) $value)));
+
+        return $collapsed === '' || $collapsed === 'ayc' || $collapsed === 'ayaan clothing';
+    }
+
     public static function normalizeSupplierName(?string $value): string
     {
-        $trimmed = trim((string) $value);
-        if ($trimmed === '' || strcasecmp($trimmed, self::DEFAULT_SUPPLIER_NAME) === 0) {
+        $collapsed = trim((string) preg_replace('/\s+/', ' ', (string) $value));
+        if (self::isDefaultSupplierAlias($collapsed)) {
             return self::DEFAULT_SUPPLIER_NAME;
         }
 
-        return $trimmed;
+        return $collapsed;
+    }
+
+    private static function applyNormalizedSupplierName(Product $product): void
+    {
+        $rawSupplier = trim((string) ($product->supplier_name ?? ''));
+        if ($rawSupplier === '' && empty($product->supplier_id)) {
+            $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
+            return;
+        }
+
+        if ($rawSupplier !== '') {
+            $normalized = self::normalizeSupplierName($rawSupplier);
+            if ($normalized !== $product->supplier_name) {
+                $product->supplier_name = $normalized;
+            }
+        }
     }
 
     protected static function booted(): void
@@ -299,14 +322,7 @@ class Product extends Model
                 $product->package_assortment_message = self::DEFAULT_PACKAGE_ASSORTMENT_MESSAGE;
             }
 
-            $rawSupplier = trim((string) ($product->supplier_name ?? ''));
-            if ($rawSupplier === '' && empty($product->supplier_id)) {
-                $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
-            } elseif ($rawSupplier !== '' && strcasecmp($rawSupplier, self::DEFAULT_SUPPLIER_NAME) === 0) {
-                $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
-            } elseif ($rawSupplier !== '' && $rawSupplier !== $product->supplier_name) {
-                $product->supplier_name = $rawSupplier;
-            }
+            self::applyNormalizedSupplierName($product);
         });
 
         static::saving(function (Product $product) {
@@ -315,14 +331,7 @@ class Product extends Model
             }
 
             if ($product->isDirty('supplier_name') || array_key_exists('supplier_name', $product->getAttributes())) {
-                $rawSupplier = trim((string) ($product->supplier_name ?? ''));
-                if ($rawSupplier === '' && empty($product->supplier_id)) {
-                    $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
-                } elseif ($rawSupplier !== '' && strcasecmp($rawSupplier, self::DEFAULT_SUPPLIER_NAME) === 0) {
-                    $product->supplier_name = self::DEFAULT_SUPPLIER_NAME;
-                } elseif ($rawSupplier !== '' && $rawSupplier !== $product->supplier_name) {
-                    $product->supplier_name = $rawSupplier;
-                }
+                self::applyNormalizedSupplierName($product);
             }
 
             // Bidirectional synchronization between is_pinned/pinned_order and is_featured/featured_sort_order

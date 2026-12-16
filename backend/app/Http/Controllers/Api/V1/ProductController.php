@@ -150,6 +150,9 @@ class ProductController extends ApiController
                       ->orWhereHas('supplier', function ($sq) use ($searchTerm, $likeOp) {
                           $sq->where('name', $likeOp, "%{$searchTerm}%");
                       });
+                    if (Product::isDefaultSupplierAlias($searchTerm)) {
+                        $q->orWhere('supplier_name', $likeOp, '%' . Product::DEFAULT_SUPPLIER_NAME . '%');
+                    }
                     if (is_numeric($searchTerm)) {
                         $q->orWhere('id', (int) $searchTerm);
                     }
@@ -168,13 +171,17 @@ class ProductController extends ApiController
                            $rel->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(name))'), $supplierTerms);
                        });
                     if ($includesAyc) {
-                        $sq->orWhere(function ($aycQ) {
-                            $aycQ->whereNull('supplier_id')
-                                 ->where(function ($emptyQ) {
-                                     $emptyQ->whereNull('supplier_name')
-                                            ->orWhereRaw("TRIM(supplier_name) = ''");
-                                 });
-                        });
+                        $sq->orWhereRaw("LOWER(TRIM(COALESCE(supplier_name, ''))) = ?", ['ayaan clothing'])
+                           ->orWhereHas('supplier', function ($rel) {
+                               $rel->whereRaw('LOWER(TRIM(name)) = ?', ['ayaan clothing']);
+                           })
+                           ->orWhere(function ($aycQ) {
+                               $aycQ->whereNull('supplier_id')
+                                    ->where(function ($emptyQ) {
+                                        $emptyQ->whereNull('supplier_name')
+                                               ->orWhereRaw("TRIM(supplier_name) = ''");
+                                    });
+                           });
                     }
                 });
             }
@@ -5392,7 +5399,8 @@ class ProductController extends ApiController
             if ($clean === '' || strcasecmp($clean, 'all') === 0) {
                 continue;
             }
-            $normalized[] = mb_strtolower($clean);
+            $canonical = Product::normalizeSupplierName($clean);
+            $normalized[] = mb_strtolower($canonical);
         }
 
         return array_values(array_unique($normalized));
@@ -5413,15 +5421,16 @@ class ProductController extends ApiController
             if ($trimmed === '') {
                 return;
             }
-            $key = mb_strtolower($trimmed);
+            $canonical = Product::normalizeSupplierName($trimmed);
+            $key = mb_strtolower($canonical);
             if ($key === 'ayc') {
                 return;
             }
-            $hasUpper = preg_match('/[A-Z]/', $trimmed) === 1 ? 1 : 0;
+            $hasUpper = preg_match('/[A-Z]/', $canonical) === 1 ? 1 : 0;
 
             if (!isset($candidates[$key])) {
                 $candidates[$key] = [
-                    'label' => $trimmed,
+                    'label' => $canonical,
                     'weight' => $weight,
                     'has_upper' => $hasUpper,
                 ];
@@ -5432,10 +5441,10 @@ class ProductController extends ApiController
             if (
                 $weight > $current['weight'] ||
                 ($weight === $current['weight'] && $hasUpper > $current['has_upper']) ||
-                ($weight === $current['weight'] && $hasUpper === $current['has_upper'] && strcmp($trimmed, $current['label']) < 0)
+                ($weight === $current['weight'] && $hasUpper === $current['has_upper'] && strcmp($canonical, $current['label']) < 0)
             ) {
                 $candidates[$key] = [
-                    'label' => $trimmed,
+                    'label' => $canonical,
                     'weight' => $weight,
                     'has_upper' => $hasUpper,
                 ];

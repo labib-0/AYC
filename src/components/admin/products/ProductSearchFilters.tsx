@@ -6,6 +6,7 @@ import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 import {
   DEFAULT_PRODUCT_SUPPLIER,
   formatSupplierFilterLabel,
+  matchesSupplierQuery,
   mergeSupplierOptions,
   parseSupplierFilterParam,
 } from "@/lib/product-supplier";
@@ -153,9 +154,9 @@ export default function ProductSearchFilters({
   );
 
   const visibleSupplierOptions = useMemo(() => {
-    const q = supplierQuery.trim().toLowerCase();
+    const q = supplierQuery.trim();
     if (!q) return allSupplierOptions;
-    return allSupplierOptions.filter((sup) => sup.toLowerCase().includes(q));
+    return allSupplierOptions.filter((sup) => matchesSupplierQuery(sup, q));
   }, [allSupplierOptions, supplierQuery]);
 
   const toggleSupplier = (supplierName: string) => {

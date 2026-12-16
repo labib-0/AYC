@@ -4,6 +4,19 @@
 
 export const DEFAULT_PRODUCT_SUPPLIER = "AYC";
 
+function collapseSupplierWhitespace(value?: string | null): string {
+  return (value ?? "").trim().replace(/\s+/g, " ");
+}
+
+export function isDefaultSupplierAlias(value?: string | null): boolean {
+  const collapsed = collapseSupplierWhitespace(value).toLowerCase();
+  return (
+    collapsed === "" ||
+    collapsed === "ayc" ||
+    collapsed === "ayaan clothing"
+  );
+}
+
 export interface SupplierCarryingProduct {
   supplier_name?: string | null;
   supplierName?: string | null;
@@ -11,11 +24,21 @@ export interface SupplierCarryingProduct {
 }
 
 export function normalizeSupplierName(value?: string | null): string {
-  const trimmed = (value ?? "").trim();
-  if (!trimmed || trimmed.toLowerCase() === "ayc") {
+  const collapsed = collapseSupplierWhitespace(value);
+  if (isDefaultSupplierAlias(collapsed)) {
     return DEFAULT_PRODUCT_SUPPLIER;
   }
-  return trimmed;
+  return collapsed;
+}
+
+export function matchesSupplierQuery(option: string, rawQuery: string): boolean {
+  const q = collapseSupplierWhitespace(rawQuery).toLowerCase();
+  if (!q) return true;
+  if (option.toLowerCase().includes(q)) return true;
+  if (option === DEFAULT_PRODUCT_SUPPLIER && "ayaan clothing".includes(q)) {
+    return true;
+  }
+  return false;
 }
 
 export function extractProductSupplierName(
@@ -39,19 +62,19 @@ export function mergeSupplierOptions(
   for (const list of rawLists) {
     if (!Array.isArray(list)) continue;
     for (const item of list) {
-      const trimmed = (item ?? "").trim();
-      if (!trimmed) continue;
-      const lower = trimmed.toLowerCase();
-      if (lower === "ayc") continue;
+      const collapsed = collapseSupplierWhitespace(item);
+      if (!collapsed) continue;
+      if (isDefaultSupplierAlias(collapsed)) continue;
+      const lower = collapsed.toLowerCase();
 
       const existing = seen.get(lower);
       if (!existing) {
-        seen.set(lower, trimmed);
+        seen.set(lower, collapsed);
       } else {
         const currentHasUpper = /[A-Z]/.test(existing);
-        const nextHasUpper = /[A-Z]/.test(trimmed);
+        const nextHasUpper = /[A-Z]/.test(collapsed);
         if (nextHasUpper && !currentHasUpper) {
-          seen.set(lower, trimmed);
+          seen.set(lower, collapsed);
         }
       }
     }
@@ -94,10 +117,9 @@ export function parseSupplierFilterParam(
   const seen = new Set<string>();
   const result: string[] = [];
   for (const item of items) {
-    const cleaned = item.trim();
+    const cleaned = collapseSupplierWhitespace(item);
     if (!cleaned || cleaned.toLowerCase() === "all") continue;
-    const canonical =
-      cleaned.toLowerCase() === "ayc" ? DEFAULT_PRODUCT_SUPPLIER : cleaned;
+    const canonical = normalizeSupplierName(cleaned);
     const key = canonical.toLowerCase();
     if (!seen.has(key)) {
       seen.add(key);

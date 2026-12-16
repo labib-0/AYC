@@ -102,6 +102,23 @@ class AdminProductSupplierFilterTest extends TestCase
         $customRes->assertStatus(200);
         $this->assertSame('Sohan Knitwear', $customRes->json('data.supplier_name'));
 
+        // Editing with 'Ayaan Clothing' alias canonicalizes cleanly to 'AYC'
+        $aliasRes = $this->actingAs($this->admin, 'sanctum')
+            ->putJson("/api/v1/products/{$productId}", [
+                'supplier_name' => '  Ayaan   Clothing  ',
+            ]);
+        $aliasRes->assertStatus(200);
+        $this->assertSame('AYC', $aliasRes->json('data.supplier_name'));
+        $this->assertSame('AYC', DB::table('products')->where('id', $productId)->value('supplier_name'));
+
+        // Edit back to custom supplier before testing partial edit & clear
+        $customAgainRes = $this->actingAs($this->admin, 'sanctum')
+            ->putJson("/api/v1/products/{$productId}", [
+                'supplier_name' => '  Sohan Knitwear  ',
+            ]);
+        $customAgainRes->assertStatus(200);
+        $this->assertSame('Sohan Knitwear', $customAgainRes->json('data.supplier_name'));
+
         // Partial edit without supplier field preserves existing custom supplier
         $partialRes = $this->actingAs($this->admin, 'sanctum')
             ->putJson("/api/v1/products/{$productId}", [
@@ -127,6 +144,12 @@ class AdminProductSupplierFilterTest extends TestCase
             'brand_id' => $this->brand->id,
             'supplier_name' => 'AYC',
         ]);
+        $pAyaanAlias = Product::factory()->create([
+            'name' => 'Prod Ayaan Alias',
+            'brand_id' => $this->brand->id,
+            'supplier_name' => 'AYC',
+        ]);
+        DB::table('products')->where('id', $pAyaanAlias->id)->update(['supplier_name' => 'Ayaan Clothing']);
         Product::factory()->create([
             'name' => 'Prod ayc lower',
             'brand_id' => $this->brand->id,
@@ -215,19 +238,34 @@ class AdminProductSupplierFilterTest extends TestCase
         $allRes->assertStatus(200);
         $this->assertCount(5, $allRes->json('data'));
 
-        // 2. Single supplier AYC returns pAyc + pLegacyNull
+        // Simulate un-migrated row storing raw 'Ayaan Clothing'
+        $pAyaanRaw = Product::factory()->create([
+            'name' => 'Raw Ayaan Clothing Tee',
+            'brand_id' => $this->brand->id,
+            'status' => 'published',
+        ]);
+        DB::table('products')->where('id', $pAyaanRaw->id)->update(['supplier_name' => 'Ayaan Clothing']);
+
+        // 2. Single supplier AYC returns pAyc + pLegacyNull + pAyaanRaw
         $aycRes = $this->actingAs($this->admin, 'sanctum')
             ->getJson('/api/v1/products?isAdmin=true&all=true&supplier=AYC');
         $aycRes->assertStatus(200);
         $aycIds = collect($aycRes->json('data'))->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-        $this->assertEquals(collect([$pAyc->id, $pLegacyNull->id])->sort()->values()->all(), $aycIds);
+        $this->assertEquals(collect([$pAyc->id, $pLegacyNull->id, $pAyaanRaw->id])->sort()->values()->all(), $aycIds);
+
+        // 2b. Querying supplier='Ayaan Clothing' also resolves to AYC set
+        $aliasFilterRes = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/products?isAdmin=true&all=true&supplier=' . urlencode('Ayaan Clothing'));
+        $aliasFilterRes->assertStatus(200);
+        $aliasIds = collect($aliasFilterRes->json('data'))->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $this->assertEquals(collect([$pAyc->id, $pLegacyNull->id, $pAyaanRaw->id])->sort()->values()->all(), $aliasIds);
 
         // 3. Multi-select comma-separated: AYC + Sohan (case-insensitive against 'sohan')
         $multiRes = $this->actingAs($this->admin, 'sanctum')
             ->getJson('/api/v1/products?isAdmin=true&all=true&supplier=' . urlencode('AYC,Sohan'));
         $multiRes->assertStatus(200);
         $multiIds = collect($multiRes->json('data'))->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
-        $this->assertEquals(collect([$pAyc->id, $pLegacyNull->id, $pSohan->id])->sort()->values()->all(), $multiIds);
+        $this->assertEquals(collect([$pAyc->id, $pLegacyNull->id, $pAyaanRaw->id, $pSohan->id])->sort()->values()->all(), $multiIds);
 
         // 4. Multi-select array query param + comma-containing supplier JSON encoding
         $jsonParam = urlencode(json_encode(['Alpha Textiles, Ltd', 'Nuru']));
@@ -272,5 +310,26 @@ class AdminProductSupplierFilterTest extends TestCase
         $customerRes->assertStatus(200);
         $this->assertArrayNotHasKey('suppliers', $customerRes->json('meta') ?? []);
         $this->assertCount(2, $customerRes->json('data'));
+    }
+
+    public function test_canonicalize_ayaan_clothing_migration_unifies_raw_records_to_ayc(): void
+    {
+        $pRawAlias = Product::factory()->create([
+            'name' => 'Legacy Ayaan Clothing Item',
+            'brand_id' => $this->brand->id,
+            'supplier_name' => 'AYC',
+        ]);
+        $pKeepSohan = Product::factory()->create([
+            'name' => 'Sohan Item',
+            'brand_id' => $this->brand->id,
+            'supplier_name' => 'Sohan',
+        ]);
+        DB::table('products')->where('id', $pRawAlias->id)->update(['supplier_name' => '  Ayaan   Clothing  ']);
+
+        $migration = require database_path('migrations/2026_12_16_000002_canonicalize_ayaan_clothing_supplier_to_ayc.php');
+        $migration->up();
+
+        $this->assertSame('AYC', DB::table('products')->where('id', $pRawAlias->id)->value('supplier_name'));
+        $this->assertSame('Sohan', DB::table('products')->where('id', $pKeepSohan->id)->value('supplier_name'));
     }
 }

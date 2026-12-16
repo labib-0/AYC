@@ -108,7 +108,7 @@ async function setupApiInterception(
   capturedProductQueries: URLSearchParams[]
 ): Promise<void> {
   await page.setRequestInterception(true);
-  const suppliers = ["AYC", "Nuru", "Sohan"];
+  const suppliers = ["AYC", "Ayaan Clothing", "Nuru", "Sohan"];
 
   page.on("request", (req) => {
     const urlStr = req.url();
@@ -319,6 +319,7 @@ async function run() {
     await page.waitForSelector("#product-supplier-listbox", { timeout: 5000 });
     const listboxText = await page.$eval("#product-supplier-listbox", (el) => el.textContent || "");
     assert.ok(listboxText.includes("AYC") && listboxText.includes("Default"), "Dropdown must list AYC Default");
+    assert.ok(!listboxText.includes("Ayaan Clothing"), "Dropdown must collapse redundant Ayaan Clothing alias into AYC");
     assert.ok(listboxText.includes("Nuru") && listboxText.includes("Sohan"), "Dropdown must list catalog suppliers");
 
     if (SCREENSHOT_DIR) {
@@ -362,6 +363,22 @@ async function run() {
       (el) => (el as HTMLInputElement).value
     );
     assert.strictEqual(afterCustomVal, "Zaman Knitwear", "Custom supplier name must be applied");
+
+    // Type 'Ayaan Clothing' alias -> matches AYC without offering custom creation, then normalizes to AYC on blur
+    await page.click("#product-supplier-input", { clickCount: 3 });
+    await page.type("#product-supplier-input", "Ayaan Clothing");
+    await page.waitForFunction(
+      () => {
+        const text = document.getElementById("product-supplier-listbox")?.textContent || "";
+        return text.includes("AYC") && !text.includes("Use custom supplier");
+      },
+      { timeout: 5000 }
+    );
+    await page.click('input[placeholder*="Heavyweight Pullover"]');
+    await page.waitForFunction(
+      () => (document.getElementById("product-supplier-input") as HTMLInputElement | null)?.value === "AYC",
+      { timeout: 5000 }
+    );
 
     // Clear supplier input and blur -> resets back cleanly to AYC
     await page.click("#product-supplier-input", { clickCount: 3 });
