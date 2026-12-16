@@ -164,26 +164,44 @@ class ProductController extends ApiController
         if ($isAdmin && ($request->filled('supplier_name') || $request->filled('supplier'))) {
             $supplierTerms = $this->parseSupplierFilterTerms($request);
             if (!empty($supplierTerms)) {
-                $includesAyc = in_array('ayc', $supplierTerms, true);
-                $query->where(function ($sq) use ($supplierTerms, $includesAyc) {
-                    $sq->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(supplier_name, '')))"), $supplierTerms)
-                       ->orWhereHas('supplier', function ($rel) use ($supplierTerms) {
-                           $rel->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(name))'), $supplierTerms);
-                       });
-                    if ($includesAyc) {
-                        $sq->orWhereRaw("LOWER(TRIM(COALESCE(supplier_name, ''))) = ?", ['ayaan clothing'])
-                           ->orWhereHas('supplier', function ($rel) {
-                               $rel->whereRaw('LOWER(TRIM(name)) = ?', ['ayaan clothing']);
-                           })
-                           ->orWhere(function ($aycQ) {
-                               $aycQ->whereNull('supplier_id')
-                                    ->where(function ($emptyQ) {
-                                        $emptyQ->whereNull('supplier_name')
-                                               ->orWhereRaw("TRIM(supplier_name) = ''");
-                                    });
+                $onlyExternal = in_array('__only_suppliers__', $supplierTerms, true);
+                if ($onlyExternal) {
+                    $query->where(function ($extQ) {
+                        $extQ->where(function ($textQ) {
+                            $textQ->whereNotNull('supplier_name')
+                                  ->whereRaw("TRIM(supplier_name) <> ''")
+                                  ->whereRaw("LOWER(TRIM(supplier_name)) NOT IN ('ayc', 'ayaan clothing')");
+                        })->orWhere(function ($relOnlyQ) {
+                            $relOnlyQ->where(function ($blankText) {
+                                $blankText->whereNull('supplier_name')
+                                          ->orWhereRaw("TRIM(supplier_name) = ''");
+                            })->whereHas('supplier', function ($rel) {
+                                $rel->whereRaw("LOWER(TRIM(name)) NOT IN ('ayc', 'ayaan clothing')");
+                            });
+                        });
+                    });
+                } else {
+                    $includesAyc = in_array('ayc', $supplierTerms, true);
+                    $query->where(function ($sq) use ($supplierTerms, $includesAyc) {
+                        $sq->whereIn(\Illuminate\Support\Facades\DB::raw("LOWER(TRIM(COALESCE(supplier_name, '')))"), $supplierTerms)
+                           ->orWhereHas('supplier', function ($rel) use ($supplierTerms) {
+                               $rel->whereIn(\Illuminate\Support\Facades\DB::raw('LOWER(TRIM(name))'), $supplierTerms);
                            });
-                    }
-                });
+                        if ($includesAyc) {
+                            $sq->orWhereRaw("LOWER(TRIM(COALESCE(supplier_name, ''))) = ?", ['ayaan clothing'])
+                               ->orWhereHas('supplier', function ($rel) {
+                                   $rel->whereRaw('LOWER(TRIM(name)) = ?', ['ayaan clothing']);
+                               })
+                               ->orWhere(function ($aycQ) {
+                                   $aycQ->whereNull('supplier_id')
+                                        ->where(function ($emptyQ) {
+                                            $emptyQ->whereNull('supplier_name')
+                                                   ->orWhereRaw("TRIM(supplier_name) = ''");
+                                        });
+                               });
+                        }
+                    });
+                }
             }
         }
 
@@ -5398,6 +5416,10 @@ class ProductController extends ApiController
             $clean = trim((string) $item);
             if ($clean === '' || strcasecmp($clean, 'all') === 0) {
                 continue;
+            }
+            $lowerClean = mb_strtolower($clean);
+            if (in_array($lowerClean, ['__only_suppliers__', 'only_suppliers', 'non_ayc'], true)) {
+                return ['__only_suppliers__'];
             }
             $canonical = Product::normalizeSupplierName($clean);
             $normalized[] = mb_strtolower($canonical);

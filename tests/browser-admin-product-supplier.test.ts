@@ -204,12 +204,16 @@ async function setupApiInterception(
       let filtered = [...catalog];
       const rawSupplier = (qp.get("supplier") || qp.get("supplier_name") || "").trim();
       if (rawSupplier && rawSupplier.toLowerCase() !== "all") {
-        const selected = rawSupplier
-          .split(",")
-          .map((s) => s.trim().toLowerCase())
-          .filter(Boolean);
-        if (selected.length > 0) {
-          filtered = filtered.filter((p) => selected.includes(p.supplier_name.toLowerCase()));
+        if (rawSupplier.toLowerCase() === "__only_suppliers__") {
+          filtered = filtered.filter((p) => p.supplier_name.toLowerCase() !== "ayc");
+        } else {
+          const selected = rawSupplier
+            .split(",")
+            .map((s) => s.trim().toLowerCase())
+            .filter(Boolean);
+          if (selected.length > 0) {
+            filtered = filtered.filter((p) => selected.includes(p.supplier_name.toLowerCase()));
+          }
         }
       }
 
@@ -468,8 +472,49 @@ async function run() {
       "Suppliers (2)"
     );
 
+    // Click Supplier dropdown and test the 3 top options: Only Suppliers (Excl. AYC) and AYC Only (Home)
+    await page.click("#admin-supplier-filter-button");
+    await page.waitForSelector('[aria-label="Supplier options"]', { timeout: 5000 });
+    const clickPresetByText = async (prefix: string) => {
+      const clicked = await page.evaluate((targetPrefix) => {
+        const opts = Array.from(document.querySelectorAll('[aria-label="Supplier options"] [role="option"]'));
+        const el = opts.find((node) => (node.textContent || "").trim().startsWith(targetPrefix)) as HTMLElement | undefined;
+        if (!el) return false;
+        el.click();
+        return true;
+      }, prefix);
+      assert.ok(clicked, `Preset '${prefix}' must exist`);
+    };
+
+    await clickPresetByText("Only Suppliers");
+    await page.waitForFunction(
+      () => document.querySelectorAll("tbody tr").length === 3 &&
+        (document.getElementById("admin-supplier-filter-button")?.textContent?.trim() || "") === "Only Suppliers",
+      { timeout: 10000 }
+    );
+    const onlyExternalRowText = await page.evaluate(() =>
+      Array.from(document.querySelectorAll("tbody tr")).map((tr) => tr.textContent || "").join(" | ")
+    );
+    assert.ok(!onlyExternalRowText.includes("AYC Heavyweight Polo"), "Only Suppliers must exclude AYC home supplier");
+    assert.ok(onlyExternalRowText.includes("Sohan Export Chino") && onlyExternalRowText.includes("Nuru Pique Tee"));
+
+    await clickPresetByText("AYC Only");
+    await page.waitForFunction(
+      () => document.querySelectorAll("tbody tr").length === 2 &&
+        (document.getElementById("admin-supplier-filter-button")?.textContent?.trim() || "") === "AYC",
+      { timeout: 10000 }
+    );
+
+    await clickPresetByText("All Suppliers");
+    await page.waitForFunction(
+      () => document.querySelectorAll("tbody tr").length === 5 &&
+        (document.getElementById("admin-supplier-filter-button")?.textContent?.trim() || "") === "All Suppliers",
+      { timeout: 10000 }
+    );
+
     assert.strictEqual(pageErrors.length, 0, `Unexpected browser page errors: ${pageErrors.join("; ")}`);
     assert.ok(capturedQueries.some((q) => q.get("supplier") === "AYC,Sohan"), "API must receive comma-separated multi-supplier query");
+    assert.ok(capturedQueries.some((q) => q.get("supplier") === "__only_suppliers__"), "API must receive __only_suppliers__ query when Only Suppliers is active");
 
     console.log("✅ Real Headless Chrome E2E Supplier Acceptance Suite PASSED!");
   } finally {

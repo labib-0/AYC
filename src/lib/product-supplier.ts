@@ -3,9 +3,28 @@
  */
 
 export const DEFAULT_PRODUCT_SUPPLIER = "AYC";
+export const ONLY_EXTERNAL_SUPPLIERS_FILTER = "__only_suppliers__";
 
 function collapseSupplierWhitespace(value?: string | null): string {
   return (value ?? "").trim().replace(/\s+/g, " ");
+}
+
+function isSupplierModeToken(value?: string | null): boolean {
+  const lower = collapseSupplierWhitespace(value).toLowerCase();
+  return (
+    lower === ONLY_EXTERNAL_SUPPLIERS_FILTER ||
+    lower === "only_suppliers" ||
+    lower === "non_ayc"
+  );
+}
+
+export function isOnlyExternalSuppliersFilter(
+  selected?: string[] | null
+): boolean {
+  return (
+    Array.isArray(selected) &&
+    selected.some((item) => isSupplierModeToken(item))
+  );
 }
 
 export function isDefaultSupplierAlias(value?: string | null): boolean {
@@ -64,7 +83,7 @@ export function mergeSupplierOptions(
     for (const item of list) {
       const collapsed = collapseSupplierWhitespace(item);
       if (!collapsed) continue;
-      if (isDefaultSupplierAlias(collapsed)) continue;
+      if (isDefaultSupplierAlias(collapsed) || isSupplierModeToken(collapsed)) continue;
       const lower = collapsed.toLowerCase();
 
       const existing = seen.get(lower);
@@ -119,6 +138,9 @@ export function parseSupplierFilterParam(
   for (const item of items) {
     const cleaned = collapseSupplierWhitespace(item);
     if (!cleaned || cleaned.toLowerCase() === "all") continue;
+    if (isSupplierModeToken(cleaned)) {
+      return [ONLY_EXTERNAL_SUPPLIERS_FILTER];
+    }
     const canonical = normalizeSupplierName(cleaned);
     const key = canonical.toLowerCase();
     if (!seen.has(key)) {
@@ -139,8 +161,17 @@ export function serializeSupplierFilterParam(selected: string[]): string | undef
 }
 
 export function formatSupplierFilterLabel(selected: string[]): string {
-  const clean = parseSupplierFilterParam(selected);
+  const clean = parseSupplierParamForLabel(selected);
   if (clean.length === 0) return "All Suppliers";
+  if (isOnlyExternalSuppliersFilter(clean)) return "Only Suppliers";
   if (clean.length === 1) return clean[0];
   return `Suppliers (${clean.length})`;
+}
+
+export function formatSupplierChipLabel(value: string): string {
+  return isSupplierModeToken(value) ? "Only Suppliers (Excl. AYC)" : value;
+}
+
+function parseSupplierParamForLabel(selected: string[]): string[] {
+  return parseSupplierFilterParam(selected);
 }

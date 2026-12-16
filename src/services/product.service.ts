@@ -14,6 +14,8 @@ import { getScheduledDeletionAt, getScheduledDeletionDate } from "@/lib/product-
 import {
   DEFAULT_PRODUCT_SUPPLIER,
   extractProductSupplierName,
+  isDefaultSupplierAlias,
+  isOnlyExternalSuppliersFilter,
   mergeSupplierOptions,
   normalizeSupplierName,
   parseSupplierFilterParam,
@@ -1891,7 +1893,12 @@ export class ProductService {
       }
       if (options?.isAdmin && (options?.supplier || options?.supplier_name)) {
         const selectedSuppliers = parseSupplierFilterParam(options.supplier_name ?? options.supplier);
-        if (selectedSuppliers.length > 0) {
+        if (isOnlyExternalSuppliersFilter(selectedSuppliers)) {
+          const prodSupplier = extractProductSupplierName(p);
+          if (isDefaultSupplierAlias(prodSupplier)) {
+            return false;
+          }
+        } else if (selectedSuppliers.length > 0) {
           const selectedLower = new Set(selectedSuppliers.map((s) => s.toLowerCase()));
           const prodSupplier = extractProductSupplierName(p).toLowerCase();
           if (!selectedLower.has(prodSupplier)) {

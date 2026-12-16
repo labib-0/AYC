@@ -4,9 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   DEFAULT_PRODUCT_SUPPLIER,
+  ONLY_EXTERNAL_SUPPLIERS_FILTER,
   extractProductSupplierName,
+  formatSupplierChipLabel,
   formatSupplierFilterLabel,
   isDefaultSupplierAlias,
+  isOnlyExternalSuppliersFilter,
   matchesSupplierQuery,
   mergeSupplierOptions,
   normalizeSupplierName,
@@ -61,7 +64,12 @@ describe("Admin Product Supplier Default & Multi-Select Filter", () => {
       assert.deepStrictEqual(parseSupplierFilterParam(undefined), []);
       assert.deepStrictEqual(parseSupplierFilterParam("all"), []);
       assert.deepStrictEqual(parseSupplierFilterParam("Ayaan Clothing,ayc,Sohan"), ["AYC", "Sohan"]);
+      assert.deepStrictEqual(parseSupplierFilterParam("__only_suppliers__"), [ONLY_EXTERNAL_SUPPLIERS_FILTER]);
+      assert.deepStrictEqual(parseSupplierFilterParam("only_suppliers"), [ONLY_EXTERNAL_SUPPLIERS_FILTER]);
+      assert.strictEqual(isOnlyExternalSuppliersFilter([ONLY_EXTERNAL_SUPPLIERS_FILTER]), true);
+      assert.strictEqual(isOnlyExternalSuppliersFilter(["Sohan"]), false);
       assert.strictEqual(serializeSupplierFilterParam([]), undefined);
+      assert.strictEqual(serializeSupplierFilterParam([ONLY_EXTERNAL_SUPPLIERS_FILTER]), ONLY_EXTERNAL_SUPPLIERS_FILTER);
       assert.strictEqual(serializeSupplierFilterParam(["ayc", "Nuru"]), "AYC,Nuru");
 
       const withComma = ["Alpha, Ltd", "AYC"];
@@ -70,8 +78,13 @@ describe("Admin Product Supplier Default & Multi-Select Filter", () => {
       assert.deepStrictEqual(parseSupplierFilterParam(encoded), ["Alpha, Ltd", "AYC"]);
 
       assert.strictEqual(formatSupplierFilterLabel([]), "All Suppliers");
+      assert.strictEqual(formatSupplierFilterLabel([ONLY_EXTERNAL_SUPPLIERS_FILTER]), "Only Suppliers");
+      assert.strictEqual(formatSupplierChipLabel(ONLY_EXTERNAL_SUPPLIERS_FILTER), "Only Suppliers (Excl. AYC)");
       assert.strictEqual(formatSupplierFilterLabel(["AYC"]), "AYC");
       assert.strictEqual(formatSupplierFilterLabel(["AYC", "Sohan"]), "Suppliers (2)");
+
+      // Mode sentinel must never pollute individual option checkboxes
+      assert.deepStrictEqual(mergeSupplierOptions(["Sohan", ONLY_EXTERNAL_SUPPLIERS_FILTER, "Nuru"]), ["AYC", "Nuru", "Sohan"]);
     });
   });
 
@@ -98,7 +111,7 @@ describe("Admin Product Supplier Default & Multi-Select Filter", () => {
       assert.match(basicInfoSrc, /Default/);
     });
 
-    it("ProductSearchFilters renders multi-select All Suppliers dropdown button and chips", () => {
+    it("ProductSearchFilters renders 3 top preset options plus multi-select checkboxes and chips", () => {
       const filtersSrc = fs.readFileSync(
         path.join(process.cwd(), "src/components/admin/products/ProductSearchFilters.tsx"),
         "utf-8"
@@ -107,7 +120,9 @@ describe("Admin Product Supplier Default & Multi-Select Filter", () => {
       assert.match(filtersSrc, /id="admin-supplier-filter-button"/);
       assert.match(filtersSrc, /aria-multiselectable="true"/);
       assert.match(filtersSrc, /All Suppliers/);
-      assert.match(filtersSrc, /Supplier: \$\{sup\}/);
+      assert.match(filtersSrc, /Only Suppliers/);
+      assert.match(filtersSrc, /AYC Only/);
+      assert.match(filtersSrc, /formatSupplierChipLabel\(sup\)/);
     });
 
     it("Admin Products page syncs supplier URL query params, API queries, and suppliersList metadata", () => {
@@ -146,12 +161,24 @@ describe("Admin Product Supplier Default & Multi-Select Filter", () => {
         });
         assert.deepStrictEqual(multi.map((p: any) => p.id), ["1", "2", "3"]);
 
+        const onlyExternal = (productService as any).filterLocalProducts(mockStore.getProducts(), {
+          isAdmin: true,
+          supplier: ONLY_EXTERNAL_SUPPLIERS_FILTER,
+        });
+        assert.deepStrictEqual(onlyExternal.map((p: any) => p.id), ["3", "4"]);
+
         // Public mode ignores internal supplier filter
         const publicRes = (productService as any).filterLocalProducts(mockStore.getProducts(), {
           isAdmin: false,
           supplier: "Nuru",
         });
         assert.deepStrictEqual(publicRes.map((p: any) => p.id), ["1", "2", "3", "4"]);
+
+        const publicExternalRes = (productService as any).filterLocalProducts(mockStore.getProducts(), {
+          isAdmin: false,
+          supplier: ONLY_EXTERNAL_SUPPLIERS_FILTER,
+        });
+        assert.deepStrictEqual(publicExternalRes.map((p: any) => p.id), ["1", "2", "3", "4"]);
       } finally {
         (mockStore as any).getProducts = origGetProducts;
       }

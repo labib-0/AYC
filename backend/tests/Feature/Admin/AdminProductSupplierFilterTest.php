@@ -274,6 +274,13 @@ class AdminProductSupplierFilterTest extends TestCase
         $jsonRes->assertStatus(200);
         $jsonIds = collect($jsonRes->json('data'))->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $this->assertEquals(collect([$pNuru->id, $pComma->id])->sort()->values()->all(), $jsonIds);
+
+        // 5. Only Suppliers mode (__only_suppliers__) excludes home AYC / Ayaan Clothing / legacy blank rows and selects all external suppliers
+        $onlySupRes = $this->actingAs($this->admin, 'sanctum')
+            ->getJson('/api/v1/products?isAdmin=true&all=true&supplier=__only_suppliers__');
+        $onlySupRes->assertStatus(200);
+        $onlySupIds = collect($onlySupRes->json('data'))->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+        $this->assertEquals(collect([$pSohan->id, $pNuru->id, $pComma->id])->sort()->values()->all(), $onlySupIds);
     }
 
     public function test_public_and_customer_callers_cannot_filter_by_supplier_or_receive_meta_suppliers(): void

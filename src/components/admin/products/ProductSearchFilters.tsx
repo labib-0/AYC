@@ -5,7 +5,11 @@ import { useState, useEffect, useMemo, useRef } from "react";
 import { sortBrandsAlphabetically } from "@/lib/brand-sort";
 import {
   DEFAULT_PRODUCT_SUPPLIER,
+  ONLY_EXTERNAL_SUPPLIERS_FILTER,
+  formatSupplierChipLabel,
   formatSupplierFilterLabel,
+  isDefaultSupplierAlias,
+  isOnlyExternalSuppliersFilter,
   matchesSupplierQuery,
   mergeSupplierOptions,
   parseSupplierFilterParam,
@@ -143,6 +147,18 @@ export default function ProductSearchFilters({
     [filters.suppliers]
   );
 
+  const isOnlyExternalSelected = useMemo(
+    () => isOnlyExternalSuppliersFilter(selectedSuppliers),
+    [selectedSuppliers]
+  );
+
+  const isAycOnlySelected = useMemo(
+    () =>
+      selectedSuppliers.length === 1 &&
+      selectedSuppliers[0].toLowerCase() === DEFAULT_PRODUCT_SUPPLIER.toLowerCase(),
+    [selectedSuppliers]
+  );
+
   const selectedSupplierKeys = useMemo(
     () => new Set(selectedSuppliers.map((s) => s.toLowerCase())),
     [selectedSuppliers]
@@ -161,6 +177,20 @@ export default function ProductSearchFilters({
 
   const toggleSupplier = (supplierName: string) => {
     const targetKey = supplierName.toLowerCase();
+    if (isOnlyExternalSelected) {
+      if (isDefaultSupplierAlias(supplierName)) {
+        // Adding home AYC to "Only Suppliers (Excl. AYC)" covers every supplier -> All Suppliers
+        onFilterChange({ ...filters, search: inputValue, suppliers: [] });
+        return;
+      }
+      // Deselecting one external supplier keeps every other external supplier selected
+      const remainingExternal = allSupplierOptions.filter(
+        (sup) => !isDefaultSupplierAlias(sup) && sup.toLowerCase() !== targetKey
+      );
+      onFilterChange({ ...filters, search: inputValue, suppliers: remainingExternal });
+      return;
+    }
+
     const exists = selectedSuppliers.some((s) => s.toLowerCase() === targetKey);
     const next = exists
       ? selectedSuppliers.filter((s) => s.toLowerCase() !== targetKey)
@@ -170,6 +200,22 @@ export default function ProductSearchFilters({
 
   const clearSuppliers = () => {
     onFilterChange({ ...filters, search: inputValue, suppliers: [] });
+  };
+
+  const selectOnlyExternalSuppliers = () => {
+    onFilterChange({
+      ...filters,
+      search: inputValue,
+      suppliers: [ONLY_EXTERNAL_SUPPLIERS_FILTER],
+    });
+  };
+
+  const selectAycOnly = () => {
+    onFilterChange({
+      ...filters,
+      search: inputValue,
+      suppliers: [DEFAULT_PRODUCT_SUPPLIER],
+    });
   };
 
   const hasActiveFilters =
@@ -223,7 +269,7 @@ export default function ProductSearchFilters({
       chips.push({
         id: `supplier:${sup.toLowerCase()}`,
         key: "suppliers",
-        label: `Supplier: ${sup}`,
+        label: `Supplier: ${formatSupplierChipLabel(sup)}`,
         resetValue: "all",
         supplierValue: sup,
       });
@@ -351,9 +397,11 @@ export default function ProductSearchFilters({
                 selectedSuppliers.length > 0 ? "border-primary text-primary font-bold" : ""
               }`}
               title={
-                selectedSuppliers.length > 0
-                  ? `Suppliers: ${selectedSuppliers.join(", ")}`
-                  : "All Suppliers"
+                isOnlyExternalSelected
+                  ? "Only Suppliers (Excl. AYC)"
+                  : selectedSuppliers.length > 0
+                    ? `Suppliers: ${selectedSuppliers.join(", ")}`
+                    : "All Suppliers"
               }
             >
               <span className="truncate">{formatSupplierFilterLabel(selectedSuppliers)}</span>
@@ -398,28 +446,82 @@ export default function ProductSearchFilters({
                   </div>
                 )}
 
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={selectedSuppliers.length === 0}
-                  onClick={clearSuppliers}
-                  className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 text-left transition-colors cursor-pointer ${
-                    selectedSuppliers.length === 0
-                      ? "bg-primary/10 text-primary"
-                      : "hover:bg-secondary/60 text-foreground"
-                  }`}
-                >
-                  <span
-                    className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                <div className="space-y-0.5">
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={selectedSuppliers.length === 0}
+                    onClick={clearSuppliers}
+                    className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 text-left transition-colors cursor-pointer ${
                       selectedSuppliers.length === 0
-                        ? "bg-primary border-primary text-primary-foreground"
-                        : "border-border bg-background"
+                        ? "bg-primary/10 text-primary"
+                        : "hover:bg-secondary/60 text-foreground"
                     }`}
                   >
-                    {selectedSuppliers.length === 0 && <Check size={11} strokeWidth={2.75} />}
-                  </span>
-                  <span className="truncate flex-1">All Suppliers</span>
-                </button>
+                    <span
+                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                        selectedSuppliers.length === 0
+                          ? "bg-primary border-primary text-primary-foreground"
+                          : "border-border bg-background"
+                      }`}
+                    >
+                      {selectedSuppliers.length === 0 && <Check size={11} strokeWidth={2.75} />}
+                    </span>
+                    <span className="truncate flex-1">All Suppliers</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={isOnlyExternalSelected}
+                    onClick={selectOnlyExternalSuppliers}
+                    className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 text-left transition-colors cursor-pointer ${
+                      isOnlyExternalSelected
+                        ? "bg-primary/10 text-primary"
+                        : "hover:bg-secondary/60 text-foreground"
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                        isOnlyExternalSelected
+                          ? "bg-primary border-primary text-primary-foreground"
+                          : "border-border bg-background"
+                      }`}
+                    >
+                      {isOnlyExternalSelected && <Check size={11} strokeWidth={2.75} />}
+                    </span>
+                    <span className="truncate flex-1">Only Suppliers</span>
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-secondary text-muted-foreground shrink-0">
+                      Excl. AYC
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected={isAycOnlySelected}
+                    onClick={selectAycOnly}
+                    className={`w-full px-2.5 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-2 text-left transition-colors cursor-pointer ${
+                      isAycOnlySelected
+                        ? "bg-primary/10 text-primary"
+                        : "hover:bg-secondary/60 text-foreground"
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 ${
+                        isAycOnlySelected
+                          ? "bg-primary border-primary text-primary-foreground"
+                          : "border-border bg-background"
+                      }`}
+                    >
+                      {isAycOnlySelected && <Check size={11} strokeWidth={2.75} />}
+                    </span>
+                    <span className="truncate flex-1">AYC Only</span>
+                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-secondary text-muted-foreground shrink-0">
+                      Home
+                    </span>
+                  </button>
+                </div>
 
                 <div className="border-t border-border/60 my-1" />
 
@@ -430,7 +532,9 @@ export default function ProductSearchFilters({
                     </div>
                   ) : (
                     visibleSupplierOptions.map((sup) => {
-                      const isChecked = selectedSupplierKeys.has(sup.toLowerCase());
+                      const isChecked = isOnlyExternalSelected
+                        ? !isDefaultSupplierAlias(sup)
+                        : selectedSupplierKeys.has(sup.toLowerCase());
                       return (
                         <button
                           key={sup}
