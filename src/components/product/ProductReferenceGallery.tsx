@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import ProductPhotoActions from "./ProductPhotoActions";
 import { ChevronLeft, ChevronRight, Download, ImageIcon, Play, X, ZoomIn } from "lucide-react";
 import ProductPromotionBadges from "@/components/common/ProductPromotionBadges";
 import ProductBrandLogoOverlay from "@/components/common/ProductBrandLogoOverlay";
@@ -1213,6 +1214,14 @@ export default function ProductReferenceGallery({
         </div>
       )}
 
+      {validImages.length > 0 && (
+        <ProductPhotoActions
+          key={JSON.stringify([productIdentity, validImages])}
+          images={validImages}
+          currentImage={activeLightboxImageIndex}
+          productName={productName}
+        />
+      )}
       <p className="left-note">{leftNote}</p>
 
       {lightboxOpen && lightboxUrl && hasHydrated && typeof document !== "undefined" && (() => {

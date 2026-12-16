@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronUp } from "lucide-react";
+import { Check, Copy, ChevronDown, ChevronUp } from "lucide-react";
 import { renderFormattedProductDescription } from "@/lib/product-description";
 
 export interface ProductDescriptionContentProps {
@@ -32,6 +32,7 @@ export default function ProductDescriptionContent({
   const regionId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "error">("idle");
   const [needsToggle, setNeedsToggle] = useState(false);
   const [collapsedMaxHeight, setCollapsedMaxHeight] = useState<number>(88);
 
@@ -56,6 +57,7 @@ export default function ProductDescriptionContent({
 
   useLayoutEffect(() => {
     setIsExpanded(false);
+    setCopyStatus("idle");
   }, [normalizedDescription]);
 
   useLayoutEffect(() => {
@@ -74,6 +76,17 @@ export default function ProductDescriptionContent({
     return () => window.removeEventListener("resize", measureOverflow);
   }, [measureOverflow, normalizedDescription]);
 
+  async function copyDescription() {
+    const text = bodyRef.current?.innerText.trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyStatus("copied");
+    } catch {
+      setCopyStatus("error");
+    }
+  }
+
   if (!normalizedDescription || !formattedNodes) {
     return null;
   }
@@ -82,6 +95,13 @@ export default function ProductDescriptionContent({
 
   return (
     <div className="pdp-desc-copy-wrap">
+      <button type="button" className="pdp-utility-btn mb-2" onClick={copyDescription}>
+        {copyStatus === "copied" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+        Copy Description
+      </button>
+      <span className="ml-2 text-xs" role="status">
+        {copyStatus === "copied" ? "Description copied." : copyStatus === "error" ? "Could not copy. Select the description text to copy it manually." : ""}
+      </span>
       <div
         id={regionId}
         ref={bodyRef}
