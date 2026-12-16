@@ -59,18 +59,29 @@ export default function ProductPhotoActions({
     }
   }
 
-  async function saveAll() {
-    if (controller.current || !images.length) return;
-    setShowFallback(false);
-    setStatus("");
-    if (!navigator.share || !navigator.canShare) {
-      setShowFallback(true);
-      setStatus("This browser does not support saving photos together. Open or save them individually below.");
-      return;
+  function downloadPreparedFiles(files: File[]) {
+    for (const file of files) {
+      const url = URL.createObjectURL(file);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = file.name;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     }
+    setStatus("Downloads requested. Allow multiple downloads if prompted, then check Downloads or Files.");
+  }
+
+  async function saveAll(preferDownload = false) {
+    if (controller.current || !images.length) return;
+    setStatus("");
+    const useDownload = preferDownload || !navigator.share || !navigator.canShare;
+    setShowFallback(useDownload);
     const cached = filesRef.current;
     if (cached) {
-      await openShare(cached);
+      if (useDownload) downloadPreparedFiles(cached);
+      else await openShare(cached);
       return;
     }
     const request = new AbortController();
@@ -85,7 +96,10 @@ export default function ProductPhotoActions({
         )));
       }
       filesRef.current = files;
-      if (navigator.userActivation?.isActive) {
+      if (useDownload) {
+        if (navigator.userActivation?.isActive) downloadPreparedFiles(files);
+        else setStatus("Photos are ready. Tap Download All as Files, then allow multiple downloads if prompted.");
+      } else if (navigator.userActivation?.isActive) {
         await openShare(files);
       } else {
         setStatus("Photos are ready. Tap Save All Photos again, then choose Save Images on iPhone.");
@@ -109,19 +123,27 @@ export default function ProductPhotoActions({
           <Download size={14} aria-hidden="true" /> Download Photo
         </a>
         <button type="button" className="pdp-utility-btn" disabled={preparing}
-          aria-controls={showFallback ? fallbackId : undefined} onClick={saveAll}>
+          aria-controls={showFallback ? fallbackId : undefined} onClick={() => void saveAll()}>
           <Download size={14} aria-hidden="true" /> Save All Photos ({images.length})
+        </button>
+        <button type="button" className="pdp-utility-btn" disabled={preparing}
+          onClick={() => void saveAll(true)}>
+          Download All as Files
         </button>
       </div>
       <p className="mt-1 text-xs" role="status">
         {status || "On iPhone, choose Save Images in the share menu to add photos to Photos."}
       </p>
-      {showFallback && (
+      {showFallback && !preparing && (
         <ul id={fallbackId} className="mt-2 flex flex-wrap gap-3 text-xs">
           {images.map((url, i) => (
-            <li key={url}><a href={url} target="_blank" rel="noopener noreferrer" className="underline">
-              Open photo {i + 1}
-            </a></li>
+            <li key={url}>
+              <a href={url} download className="underline">Download photo {i + 1}</a>
+              {" · "}
+              <a href={url} target="_blank" rel="noopener noreferrer" className="underline">
+                Open
+              </a>
+            </li>
           ))}
         </ul>
       )}
