@@ -3,13 +3,14 @@ import fs from "node:fs";
 import path from "node:path";
 import React from "react";
 import ReactDOMServer from "react-dom/server";
+import { renderToReadableStream } from "react-dom/server.edge";
 import { describe, it } from "node:test";
 import { StorefrontBodyEndScripts } from "../src/components/analytics/StorefrontTrackingTags";
 
 describe("Storefront Floating WhatsApp Toggle & Before-</body> Script Option", () => {
   const repoRoot = process.cwd();
 
-  it("renders external, inline, and raw scripts cleanly in StorefrontBodyEndScripts and returns empty when blank", () => {
+  it("renders external, inline, comment-only, and raw scripts cleanly in StorefrontBodyEndScripts without head hoisting", async () => {
     assert.equal(
       ReactDOMServer.renderToString(React.createElement(StorefrontBodyEndScripts, { snippet: null })),
       ""
@@ -18,19 +19,47 @@ describe("Storefront Floating WhatsApp Toggle & Before-</body> Script Option", (
       ReactDOMServer.renderToString(React.createElement(StorefrontBodyEndScripts, { snippet: "   \n " })),
       ""
     );
+    assert.equal(
+      ReactDOMServer.renderToString(
+        React.createElement(StorefrontBodyEndScripts, { snippet: "<!-- commented out only -->" })
+      ),
+      ""
+    );
 
-    const externalAndInline = `<script async src="https://embed.tawk.to/demo/default"></script><script>window.__tawkLoaded = true;</script>`;
+    const externalAndInline = `<div id="chat-root"></div><script async src="https://embed.tawk.to/demo/default" charset="UTF-8" crossorigin="*"></script><script>window.__tawkLoaded = true;</script>`;
     const renderedTags = ReactDOMServer.renderToString(
       React.createElement(StorefrontBodyEndScripts, { snippet: externalAndInline })
     );
+    assert.ok(renderedTags.includes('id="chat-root"'));
     assert.ok(renderedTags.includes('src="https://embed.tawk.to/demo/default"'));
+    assert.ok(renderedTags.includes('charset="UTF-8"'));
     assert.ok(renderedTags.includes("window.__tawkLoaded = true;"));
+
+    // React 19 Fizz SSR check: <script async src> inside StorefrontBodyEndScripts stays inside <body> and is not hoisted into <head>
+    const stream = await renderToReadableStream(
+      React.createElement(
+        "html",
+        null,
+        React.createElement("head", null, React.createElement("title", null, "Test")),
+        React.createElement(
+          "body",
+          null,
+          React.createElement("main", null, "Content"),
+          React.createElement(StorefrontBodyEndScripts, { snippet: externalAndInline })
+        )
+      )
+    );
+    const fullHtml = await new Response(stream).text();
+    const headEnd = fullHtml.indexOf("</head>");
+    const bodyEnd = fullHtml.lastIndexOf("</body>");
+    const scriptIdx = fullHtml.indexOf("https://embed.tawk.to/demo/default");
+    assert.ok(headEnd !== -1 && bodyEnd !== -1 && scriptIdx > headEnd && scriptIdx < bodyEnd);
 
     const rawJs = `console.log("footer-ready");`;
     const renderedRaw = ReactDOMServer.renderToString(
       React.createElement(StorefrontBodyEndScripts, { snippet: rawJs })
     );
-    assert.ok(renderedRaw.startsWith("<script>") && renderedRaw.includes("footer-ready"));
+    assert.ok(renderedRaw.includes("<script>console.log(\"footer-ready\");</script>"));
   });
 
   it("places StorefrontBodyEndScripts right before closing </body> inside RootLayout only on non-admin routes", () => {

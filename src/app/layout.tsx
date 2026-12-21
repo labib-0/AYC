@@ -68,7 +68,7 @@ export default async function RootLayout({
   let publicSettings: PublicSiteSettings | null = null;
   if (!isAdminRoute) {
     try {
-      publicSettings = await siteSettingsService.getPublicSettings();
+      publicSettings = await siteSettingsService.getPublicSettings(true);
     } catch {
       publicSettings = null;
     }

@@ -22,6 +22,7 @@ export interface IndexingStats {
   google_tags_configured?: boolean;
   google_tag_head_configured?: boolean;
   google_tag_body_configured?: boolean;
+  google_tag_body_end_configured?: boolean;
 }
 
 export interface GlobalSeoData {
@@ -39,6 +40,7 @@ export interface GlobalSeoData {
   google_search_console_verification?: string;
   google_tag_head_code?: string;
   google_tag_body_code?: string;
+  google_tag_body_end_code?: string;
 }
 
 export interface HomepageSeoData {

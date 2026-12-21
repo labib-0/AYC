@@ -75,9 +75,10 @@ class MarketingController extends Controller
                     'robots_txt_url' => rtrim($canonicalDomain, '/') . '/robots.txt',
                     'robots_index' => $robotsIndex,
                     'google_verification_configured' => !empty(SystemSetting::get('google_search_console_verification')),
-                    'google_tags_configured' => (!empty(SystemSetting::getGoogleTagHeadCode()) || !empty(SystemSetting::getGoogleTagBodyCode())),
+                    'google_tags_configured' => (!empty(SystemSetting::getGoogleTagHeadCode()) || !empty(SystemSetting::getGoogleTagBodyCode()) || !empty(SystemSetting::getBodyEndScript())),
                     'google_tag_head_configured' => !empty(SystemSetting::getGoogleTagHeadCode()),
                     'google_tag_body_configured' => !empty(SystemSetting::getGoogleTagBodyCode()),
+                    'google_tag_body_end_configured' => !empty(SystemSetting::getBodyEndScript()),
                 ],
                 'global_seo' => [
                     'meta_title' => SystemSetting::get('seo_meta_title', 'Ayaan Clothing | Garment Manufacturer & Exporter in Bangladesh'),
@@ -126,6 +127,7 @@ class MarketingController extends Controller
                 'google_search_console_verification' => SystemSetting::get('google_search_console_verification', ''),
                 'google_tag_head_code' => SystemSetting::get('google_tag_head_code', ''),
                 'google_tag_body_code' => SystemSetting::get('google_tag_body_code', ''),
+                'google_tag_body_end_code' => SystemSetting::getBodyEndScript() ?? '',
             ],
             'message' => 'SEO settings retrieved successfully',
         ]);
@@ -156,6 +158,7 @@ class MarketingController extends Controller
             'google_search_console_verification' => ['nullable', 'string', 'max:255'],
             'google_tag_head_code' => ['nullable', 'string', 'max:5000'],
             'google_tag_body_code' => ['nullable', 'string', 'max:5000'],
+            'google_tag_body_end_code' => ['nullable', 'string', 'max:65536'],
         ]);
 
         // Clean domain and ensure safe scheme
@@ -185,6 +188,9 @@ class MarketingController extends Controller
         }
         if (array_key_exists('google_tag_body_code', $validated)) {
             SystemSetting::set('google_tag_body_code', trim($validated['google_tag_body_code'] ?? ''), 'text', 'seo');
+        }
+        if (array_key_exists('google_tag_body_end_code', $validated)) {
+            SystemSetting::setBodyEndScript($validated['google_tag_body_end_code']);
         }
 
         Cache::forget('site_settings_public');

@@ -269,6 +269,18 @@ class GoogleTagsSettingsTest extends TestCase
             ->assertJsonPath('data.body_end_script', $footerScript)
             ->assertJsonPath('data.google_tag_head_code', $head);
 
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->getJson('/api/v1/admin/marketing/seo')
+            ->assertStatus(200)
+            ->assertJsonPath('data.google_tag_body_end_code', $footerScript)
+            ->assertJsonPath('data.google_tag_head_code', $head);
+
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->getJson('/api/v1/admin/marketing/overview')
+            ->assertStatus(200)
+            ->assertJsonPath('data.indexing.google_tag_body_end_configured', true)
+            ->assertJsonPath('data.indexing.google_tags_configured', true);
+
         // Clearing body_end_code leaves head_code & body_code untouched
         $this->actingAs($this->superAdmin, 'sanctum')
             ->postJson('/api/v1/admin/homepage/google-tags', [

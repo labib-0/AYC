@@ -374,12 +374,15 @@ export default function AdminMarketingPage() {
                   <span className="text-xs font-bold uppercase tracking-wider">Tracking Tags</span>
                   <Code2 size={16} />
                 </div>
-                <div className="flex items-center gap-2 text-xs font-medium">
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
                   <span className={`px-2 py-0.5 rounded-full text-2xs ${overview?.indexing.google_tag_head_configured || seoSettings?.google_tag_head_code ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold" : "bg-muted text-muted-foreground"}`}>
                     Head: {overview?.indexing.google_tag_head_configured || seoSettings?.google_tag_head_code ? "Active" : "Empty"}
                   </span>
                   <span className={`px-2 py-0.5 rounded-full text-2xs ${overview?.indexing.google_tag_body_configured || seoSettings?.google_tag_body_code ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold" : "bg-muted text-muted-foreground"}`}>
                     Body: {overview?.indexing.google_tag_body_configured || seoSettings?.google_tag_body_code ? "Active" : "Empty"}
+                  </span>
+                  <span className={`px-2 py-0.5 rounded-full text-2xs ${overview?.indexing.google_tag_body_end_configured || seoSettings?.google_tag_body_end_code ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-semibold" : "bg-muted text-muted-foreground"}`}>
+                    Footer: {overview?.indexing.google_tag_body_end_configured || seoSettings?.google_tag_body_end_code ? "Active" : "Empty"}
                   </span>
                 </div>
                 <button
@@ -682,6 +685,7 @@ export default function AdminMarketingPage() {
             <GoogleTagsManager
               initialHeadCode={seoSettings?.google_tag_head_code}
               initialBodyCode={seoSettings?.google_tag_body_code}
+              initialBodyEndCode={seoSettings?.google_tag_body_end_code}
               onSaveSuccess={() => {
                 loadData();
               }}

@@ -123,10 +123,13 @@ class ApiClient {
     }
 
     // Server-side (SSR / Next.js server runtime)
+    const isTestingEnv =
+      process.env.NEXT_PUBLIC_APP_ENV === "testing" || process.env.APP_ENV === "testing";
+
     if (process.env.INTERNAL_API_URL) {
       let internal = process.env.INTERNAL_API_URL;
       if (internal.endsWith("/")) internal = internal.slice(0, -1);
-      if (process.env.NODE_ENV === "production" && (internal.includes(":8000") || internal.includes("127.0.0.1") || internal.includes("localhost"))) {
+      if (process.env.NODE_ENV === "production" && !isTestingEnv && (internal.includes(":8000") || internal.includes("127.0.0.1") || internal.includes("localhost"))) {
         return "https://ayaanclothing.com/api/v1";
       }
       if (!internal.includes("/api/v1") && !internal.includes("/api")) {
@@ -135,7 +138,7 @@ class ApiClient {
       return internal;
     }
 
-    if (process.env.NODE_ENV === "production" && (this.baseUrl.includes("localhost") || this.baseUrl.includes("127.0.0.1"))) {
+    if (process.env.NODE_ENV === "production" && !isTestingEnv && (this.baseUrl.includes("localhost") || this.baseUrl.includes("127.0.0.1"))) {
       return "https://ayaanclothing.com/api/v1";
     }
 

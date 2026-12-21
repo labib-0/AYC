@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   Code2,
   CheckCircle2,
@@ -55,8 +55,14 @@ export function GoogleTagsManager({
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<"head" | "body" | "body_end">("head");
+  const hasLoadedOnceRef = useRef<boolean>(false);
+  const initialSnapshotRef = useRef({
+    head: initialHeadCode || "",
+    body: initialBodyCode || "",
+    bodyEnd: initialBodyEndCode || "",
+  });
 
-  // Load initial tags from API on mount
+  // Load initial tags from API once on mount
   useEffect(() => {
     let mounted = true;
     const fetchTags = async () => {
@@ -72,17 +78,19 @@ export function GoogleTagsManager({
         const loadedHead = res.head_code || "";
         const loadedBody = res.body_code || "";
         const loadedBodyEnd = res.body_end_code || "";
+        const prevInitial = initialSnapshotRef.current;
         setSavedHeadCode(loadedHead);
         setSavedBodyCode(loadedBody);
         setSavedBodyEndCode(loadedBodyEnd);
-        setHeadCode((prev) => (prev === (initialHeadCode || "") ? loadedHead : prev));
-        setBodyCode((prev) => (prev === (initialBodyCode || "") ? loadedBody : prev));
-        setBodyEndCode((prev) => (prev === (initialBodyEndCode || "") ? loadedBodyEnd : prev));
+        setHeadCode((prev) => (prev === prevInitial.head || prev === "" ? loadedHead : prev));
+        setBodyCode((prev) => (prev === prevInitial.body || prev === "" ? loadedBody : prev));
+        setBodyEndCode((prev) => (prev === prevInitial.bodyEnd || prev === "" ? loadedBodyEnd : prev));
+        hasLoadedOnceRef.current = true;
       } catch {
         if (!mounted) return;
-        const h = initialHeadCode || "";
-        const b = initialBodyCode || "";
-        const be = initialBodyEndCode || "";
+        const h = initialSnapshotRef.current.head;
+        const b = initialSnapshotRef.current.body;
+        const be = initialSnapshotRef.current.bodyEnd;
         setSavedHeadCode(h);
         setSavedBodyCode(b);
         setSavedBodyEndCode(be);
@@ -99,6 +107,22 @@ export function GoogleTagsManager({
     return () => {
       mounted = false;
     };
+  }, []);
+
+  // Keep latest initial props synced if API has not resolved yet
+  useEffect(() => {
+    if (hasLoadedOnceRef.current) return;
+    const h = initialHeadCode || "";
+    const b = initialBodyCode || "";
+    const be = initialBodyEndCode || "";
+    const prevInitial = initialSnapshotRef.current;
+    initialSnapshotRef.current = { head: h, body: b, bodyEnd: be };
+    setSavedHeadCode(h);
+    setSavedBodyCode(b);
+    setSavedBodyEndCode(be);
+    setHeadCode((prev) => (prev === prevInitial.head ? h : prev));
+    setBodyCode((prev) => (prev === prevInitial.body ? b : prev));
+    setBodyEndCode((prev) => (prev === prevInitial.bodyEnd ? be : prev));
   }, [initialHeadCode, initialBodyCode, initialBodyEndCode]);
 
   // Byte size calculations
