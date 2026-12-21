@@ -40,7 +40,13 @@ import PackageAssortmentMatrix, {
 } from "@/components/product/PackageAssortmentMatrix";
 import "./pdp-reference.css";
 import { useProductDeletionExpiry } from "@/lib/use-product-deletion-expiry";
-import { isProductDeletionExpired } from "@/lib/product-lifecycle";
+import {
+  getProductStorefrontBlockReason,
+  isProductDeletionExpired,
+  isProductPubliclyAccessible,
+} from "@/lib/product-lifecycle";
+import { apiClient } from "@/services/api-client";
+import { adminRoute } from "@/config/site-urls";
 
 interface ProductDetailViewProps {
   initialProduct?: B2BProductInput | null;
@@ -92,12 +98,18 @@ export default function ProductDetailView({
   initialBrandProducts,
   slug,
 }: ProductDetailViewProps) {
-  const [product, setProduct] = useState<B2BProductInput | null>(initialProduct || null);
+  const hasPublicInitialProduct = Boolean(
+    initialProduct && isProductPubliclyAccessible(initialProduct)
+  );
+  const [product, setProduct] = useState<B2BProductInput | null>(
+    hasPublicInitialProduct ? initialProduct! : null
+  );
   const [brandProducts, setBrandProducts] = useState<B2BProductInput[]>(
     initialBrandProducts || []
   );
-  const [loading, setLoading] = useState<boolean>(!initialProduct);
+  const [loading, setLoading] = useState<boolean>(!hasPublicInitialProduct);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [isAdminPreview, setIsAdminPreview] = useState<boolean>(false);
   const deletionExpired = useProductDeletionExpiry(product);
 
   const { items: cartItems, addToCart, updateQuantity, updateItemShipping, setIsCartOpen } = useCart();
@@ -106,33 +118,60 @@ export default function ProductDetailView({
 
   // Client hydration refresh only when SSR did not supply initialProduct
   useEffect(() => {
-    if (initialProduct) {
+    if (initialProduct && isProductPubliclyAccessible(initialProduct)) {
       setProduct(initialProduct);
+      setIsAdminPreview(false);
+      setLoadError(null);
       setLoading(false);
       return;
     }
 
     let cancelled = false;
     setLoading(true);
-    productService
-      .getProductBySlugOrId(slug)
-      .then((fetched) => {
+
+    async function loadProduct() {
+      try {
+        const publicProduct = await productService.getProductBySlugOrId(slug);
         if (cancelled) return;
-        if (fetched) {
-          setProduct(normalizeToB2BProduct(fetched));
+        if (publicProduct && isProductPubliclyAccessible(publicProduct)) {
+          setProduct(normalizeToB2BProduct(publicProduct));
+          setIsAdminPreview(false);
           setLoadError(null);
-        } else {
-          setLoadError("Product not found.");
+          return;
         }
-      })
-      .catch(() => {
+
+        const adminToken = apiClient.getAdminToken();
+        if (adminToken) {
+          try {
+            const adminProduct = await productService.getProductBySlugOrId(slug, {
+              adminPreviewToken: adminToken,
+            });
+            if (cancelled) return;
+            if (adminProduct) {
+              const normalized = normalizeToB2BProduct(adminProduct);
+              setProduct(normalized);
+              setIsAdminPreview(!isProductPubliclyAccessible(normalized));
+              setLoadError(null);
+              return;
+            }
+          } catch {
+            // Invalid/expired/unauthorized admin token falls through to 404 Not Found
+          }
+        }
+
+        setProduct(null);
+        setIsAdminPreview(false);
+        setLoadError("Product not found.");
+      } catch {
         if (!cancelled) {
           setLoadError("Unable to load product details right now.");
         }
-      })
-      .finally(() => {
+      } finally {
         if (!cancelled) setLoading(false);
-      });
+      }
+    }
+
+    void loadProduct();
 
     return () => {
       cancelled = true;
@@ -636,7 +675,7 @@ export default function ProductDetailView({
 
   // Analytics ViewContent dispatch for published products
   useEffect(() => {
-    if (!b2bProduct || b2bProduct.status === "draft" || deletionExpired) return;
+    if (!b2bProduct || !isProductPubliclyAccessible(b2bProduct) || deletionExpired) return;
     trackMetaViewContent({
       id: b2bProduct.id,
       name: b2bProduct.name,
@@ -699,7 +738,8 @@ export default function ProductDetailView({
 
   // Add to cart / Update cart action
   const isPriceMissing = activeUnitPrice <= 0;
-  const isCartActionDisabled = submittingCart || isOutOfStock || isPriceMissing || deletionExpired;
+  const isCartActionDisabled =
+    submittingCart || isOutOfStock || isPriceMissing || deletionExpired || isAdminPreview;
 
   const handleAddToCart = async () => {
     if (!b2bProduct || isCartActionDisabled || isProductDeletionExpired(b2bProduct)) return;
@@ -864,7 +904,7 @@ export default function ProductDetailView({
     );
   }
 
-  if (!b2bProduct || loadError || deletionExpired) {
+  if (!b2bProduct || loadError || (deletionExpired && !isAdminPreview)) {
     return (
       <div className="pdp-ref">
         <main className="wrap mx-auto max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
@@ -959,19 +999,62 @@ export default function ProductDetailView({
     settings.whatsapp?.number
   );
 
-  const primaryCtaLabel = isOutOfStock
-    ? "Out of stock"
-    : isPriceMissing
-      ? "Price on request"
-      : submittingCart
-        ? "Adding to cart..."
-        : matchingCartItem && matchingCartItem.quantity !== activeQuantity
-          ? "Update cart"
-          : "Add selected order to cart";
+  const adminPreviewReason = isAdminPreview
+    ? getProductStorefrontBlockReason(b2bProduct) || "Restricted"
+    : null;
+
+  const primaryCtaLabel = isAdminPreview
+    ? `Admin Preview (${adminPreviewReason})`
+    : isOutOfStock
+      ? "Out of stock"
+      : isPriceMissing
+        ? "Price on request"
+        : submittingCart
+          ? "Adding to cart..."
+          : matchingCartItem && matchingCartItem.quantity !== activeQuantity
+            ? "Update cart"
+            : "Add selected order to cart";
 
   return (
     <div className="pdp-ref">
       <main className="wrap mx-auto max-w-[1728px] 2xl:max-w-[1760px] px-4 sm:px-6 lg:px-8 xl:px-8">
+        {isAdminPreview && (
+          <div
+            data-testid="admin-preview-banner"
+            style={{
+              marginBottom: 16,
+              padding: "12px 16px",
+              borderRadius: 12,
+              backgroundColor: "#fef3c7",
+              border: "1px solid #f59e0b",
+              color: "#78350f",
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            <span>
+              Admin Preview Only — Status: {adminPreviewReason}. This product is blocked (HTTP 404) for public visitors and search engines.
+            </span>
+            <Link
+              href={adminRoute(`/products/${b2bProduct.id}/edit`)}
+              style={{
+                padding: "6px 12px",
+                borderRadius: 8,
+                backgroundColor: "#78350f",
+                color: "#fffbeb",
+                fontSize: 12,
+                textDecoration: "none",
+              }}
+            >
+              Edit in Admin
+            </Link>
+          </div>
+        )}
         <ProductBreadcrumbs product={b2bProduct} variant="reference" />
 
         <div className="layout">

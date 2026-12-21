@@ -10,7 +10,7 @@ import {
   getAuthoritativeGlobalSeo,
 } from "@/lib/seo";
 import { siteSettingsService } from "@/services/site-settings.service";
-import { isProductDeletionExpired } from "@/lib/product-lifecycle";
+import { isProductPubliclyAccessible } from "@/lib/product-lifecycle";
 
 export const dynamic = "force-dynamic";
 
@@ -39,16 +39,7 @@ export async function generateMetadata({
 
   try {
     const product = await getProductBySlugOrId(slug);
-    if (
-      !product ||
-      product.status === "draft" ||
-      isProductDeletionExpired(product) ||
-      product.isHiddenFromStorefront ||
-      (product as any).is_hidden_from_storefront
-    ) {
-      return generateProductMetadata(null, slug, seoOptions);
-    }
-    return generateProductMetadata(product, product.slug || slug, seoOptions);
+    return generateProductMetadata(product, product?.slug || slug, seoOptions);
   } catch {
     return generateProductMetadata(null, slug, seoOptions);
   }
@@ -60,13 +51,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   let product = null;
   try {
     const fetched = await getProductBySlugOrId(slug);
-    if (
-      fetched &&
-      fetched.status !== "draft" &&
-      !isProductDeletionExpired(fetched) &&
-      !fetched.isHiddenFromStorefront &&
-      !(fetched as any).is_hidden_from_storefront
-    ) {
+    if (fetched && isProductPubliclyAccessible(fetched)) {
       product = fetched;
     }
   } catch (err) {

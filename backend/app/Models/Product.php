@@ -225,10 +225,24 @@ class Product extends Model
         $this->attributes['description'] = self::sanitizeDescription($value);
     }
 
+    public function scopePubliclyAccessible($query)
+    {
+        return $query->notExpired()
+                     ->where('status', 'published')
+                     ->where('is_hidden_from_storefront', false);
+    }
+
+    public function isPubliclyAccessible(): bool
+    {
+        return !$this->trashed()
+            && !$this->isScheduledDeletionDue()
+            && $this->status === 'published'
+            && !$this->is_hidden_from_storefront;
+    }
+
     public function scopeStorefrontVisible($query)
     {
-        return $query->notExpired()->where('status', 'published')
-                     ->where('is_hidden_from_storefront', false)
+        return $this->scopePubliclyAccessible($query)
                      ->where(function ($pq) {
                          $pq->where('wholesale_price', '>', 0)
                             ->orWhereHas('pricingTiers', function ($tq) {
@@ -244,8 +258,7 @@ class Product extends Model
 
     public function isStorefrontVisible(): bool
     {
-        return !$this->trashed() && !$this->isScheduledDeletionDue()
-            && $this->status === 'published' && !$this->is_hidden_from_storefront && $this->hasValidCustomerPrice();
+        return $this->isPubliclyAccessible() && $this->hasValidCustomerPrice();
     }
 
     public function scopeNotExpired($query)

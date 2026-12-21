@@ -487,11 +487,14 @@ class ShippingController extends Controller
             ], 422);
         }
 
+        $user = $request->user() ?: auth('sanctum')->user();
+        $isAdmin = (bool) ($user && $user->isAdmin());
+
         $product = is_numeric($rawProductId)
             ? Product::with(['shippingCountryRates'])->find((int) $rawProductId)
             : Product::with(['shippingCountryRates'])->where('slug', $rawProductId)->orWhere('sku', $rawProductId)->first();
 
-        if (! $product || $product->isScheduledDeletionDue()) {
+        if (! $product || ($isAdmin ? ($product->trashed() || $product->isScheduledDeletionDue()) : ! $product->isPubliclyAccessible())) {
             return response()->json([
                 'success' => false,
                 'error_code' => 'PRODUCT_NOT_FOUND',

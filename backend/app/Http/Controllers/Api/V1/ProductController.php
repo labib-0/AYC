@@ -835,11 +835,11 @@ class ProductController extends ApiController
         $isAdmin = $user && $user->isAdmin();
         $isCustomer = $user && $user->isCustomer();
 
-        // For public/customer requests, serve safely from tier-specific cache
+        // For public/customer requests, serve safely from tier-specific cache (published, non-hidden, non-expired only)
         if (!$isAdmin) {
             $cached = CatalogCacheService::rememberProduct($slugOrId, (bool) $isCustomer, function () use ($slugOrId) {
                 $p = Product::with(['brand', 'categories', 'images', 'variants.inventories', 'pricingTiers', 'packageAllocations.variant', 'shippingPackageProfiles', 'shippingCountryRates'])
-                    ->notExpired()->where('is_hidden_from_storefront', false)
+                    ->publiclyAccessible()
                     ->where(function ($q) use ($slugOrId) {
                         $q->where('slug', $slugOrId);
                         $q->orWhere('sku', $slugOrId);
@@ -2886,8 +2886,7 @@ class ProductController extends ApiController
             });
 
         if (!$isAdmin) {
-            $query->notExpired()->where('status', 'published')
-                  ->where('is_hidden_from_storefront', false);
+            $query->publiclyAccessible();
         }
 
         $product = $query->first();
@@ -4296,7 +4295,7 @@ class ProductController extends ApiController
 
         $query = Product::notExpired()->with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles']);
         if (!$isAdmin) {
-            $query->where('status', 'published');
+            $query->publiclyAccessible();
         }
         $product = $this->findProductByIdentifier($query, $slugOrId);
 
@@ -4304,7 +4303,7 @@ class ProductController extends ApiController
             return $this->notFound('Product not found');
         }
 
-        if (!$isAdmin && ($product->status !== 'published' || $product->isScheduledDeletionDue())) {
+        if (!$isAdmin && !$product->isPubliclyAccessible()) {
             return $this->notFound('Product not found');
         }
 
@@ -4419,7 +4418,7 @@ class ProductController extends ApiController
 
         $query = Product::with(['brand', 'images', 'pricingTiers', 'shippingPackageProfiles']);
         if (!$isAdmin) {
-            $query->notExpired()->where('status', 'published');
+            $query->publiclyAccessible();
         }
         if (!empty($productIds)) {
             $products = $query->whereIn('id', $productIds)->get()->keyBy('id');

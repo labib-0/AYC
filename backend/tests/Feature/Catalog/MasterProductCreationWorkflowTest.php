@@ -142,15 +142,17 @@ class MasterProductCreationWorkflowTest extends TestCase
             'status' => 'draft',
         ]);
 
-        // Customer API verification: No leaking internal Purchase Price or Product ID
-        $publicRes = $this->actingAs($this->customer, 'sanctum')->getJson("/api/v1/products/{$product->id}");
-        $publicRes->assertStatus(200);
-        $publicData = $publicRes->json('data');
-        $this->assertArrayNotHasKey('cost_price', $publicData);
-        $this->assertArrayNotHasKey('costPrice', $publicData);
-        $this->assertArrayNotHasKey('purchasePrice', $publicData);
-        $this->assertArrayNotHasKey('product_id', $publicData);
-        $this->assertArrayNotHasKey('productId', $publicData);
+        // Customer API verification: Draft product must NOT be accessible publicly/by customers
+        $this->actingAs($this->customer, 'sanctum')
+            ->getJson("/api/v1/products/{$product->id}")
+            ->assertStatus(404);
+
+        // Admin API verification: Admin retains access to draft while Product ID fields remain absent
+        $adminRes = $this->actingAs($this->admin, 'sanctum')->getJson("/api/v1/products/{$product->id}");
+        $adminRes->assertStatus(200);
+        $adminData = $adminRes->json('data');
+        $this->assertArrayNotHasKey('product_id', $adminData);
+        $this->assertArrayNotHasKey('productId', $adminData);
 
         return $product;
     }
@@ -262,6 +264,16 @@ class MasterProductCreationWorkflowTest extends TestCase
 
         $product->refresh();
         $this->assertEquals('published', $product->status);
+
+        // Customer API verification once published: Accessible, with zero cost price or product_id leakage
+        $publicRes = $this->actingAs($this->customer, 'sanctum')->getJson("/api/v1/products/{$product->id}");
+        $publicRes->assertStatus(200);
+        $publicData = $publicRes->json('data');
+        $this->assertArrayNotHasKey('cost_price', $publicData);
+        $this->assertArrayNotHasKey('costPrice', $publicData);
+        $this->assertArrayNotHasKey('purchasePrice', $publicData);
+        $this->assertArrayNotHasKey('product_id', $publicData);
+        $this->assertArrayNotHasKey('productId', $publicData);
     }
 
     // =========================================================================

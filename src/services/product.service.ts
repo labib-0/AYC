@@ -10,7 +10,11 @@ import { productDraftService } from "@/lib/services/product-draft.service";
 import { normalizeImageUrl, isValidImageUrl } from "@/lib/media";
 import { homepageService } from "./homepage.service";
 import { getBrandLogoUrl } from "@/lib/brand-logos";
-import { getScheduledDeletionAt, getScheduledDeletionDate } from "@/lib/product-lifecycle";
+import {
+  getScheduledDeletionAt,
+  getScheduledDeletionDate,
+  isProductPubliclyAccessible,
+} from "@/lib/product-lifecycle";
 import {
   DEFAULT_PRODUCT_SUPPLIER,
   extractProductSupplierName,
@@ -1183,13 +1187,27 @@ export class ProductService {
   /**
    * Fetch single product by Slug or ID
    */
-  async getProductBySlugOrId(slugOrId: string): Promise<B2BProductInput | null> {
+  async getProductBySlugOrId(
+    slugOrId: string,
+    options?: { adminPreviewToken?: string | null }
+  ): Promise<B2BProductInput | null> {
+    const hasAdminAccess = Boolean(options?.adminPreviewToken) || apiClient.isAdminContext();
+
     if (!isFrontendOnly()) {
       try {
-        const res = await apiClient.get<any>(`/products/${slugOrId}`, { cache: "no-store" });
+        const res = await apiClient.get<any>(`/products/${slugOrId}`, {
+          cache: "no-store",
+          ...(options?.adminPreviewToken
+            ? { token: options.adminPreviewToken, suppressSessionExpired: true }
+            : {}),
+        });
         const item = res?.data || res;
         if (item && item.id) {
-          return normalizeToB2BProduct(item);
+          const normalized = normalizeToB2BProduct(item);
+          if (!hasAdminAccess && !isProductPubliclyAccessible(normalized)) {
+            return null;
+          }
+          return normalized;
         }
         return null;
       } catch (err: any) {
@@ -1200,7 +1218,12 @@ export class ProductService {
       }
     }
 
-    return mockStore.getProductByIdOrSlug(slugOrId);
+    const found = mockStore.getProductByIdOrSlug(slugOrId);
+    if (!found) return null;
+    if (!hasAdminAccess && !isProductPubliclyAccessible(found)) {
+      return null;
+    }
+    return found;
   }
 
   /**

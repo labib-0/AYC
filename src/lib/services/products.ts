@@ -43,8 +43,11 @@ export async function getProductsPaginated(
   return productService.getProductsPaginated(options, signal);
 }
 
-export async function getProductBySlugOrId(slugOrId: string): Promise<B2BProductInput | null> {
-  return productService.getProductBySlugOrId(slugOrId);
+export async function getProductBySlugOrId(
+  slugOrId: string,
+  options?: { adminPreviewToken?: string | null }
+): Promise<B2BProductInput | null> {
+  return productService.getProductBySlugOrId(slugOrId, options);
 }
 
 export async function getProductSuppliers(): Promise<string[]> {

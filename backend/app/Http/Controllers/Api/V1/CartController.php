@@ -133,7 +133,7 @@ class CartController extends ApiController
             $pricingMode = 'bulk';
         }
 
-        if ($product->status !== 'published' || $product->isScheduledDeletionDue()) {
+        if (!$product->isPubliclyAccessible()) {
             return $this->error('This product is currently unavailable', 422);
         }
 
@@ -1066,7 +1066,7 @@ class CartController extends ApiController
                 ? Product::with('variants')->find((int) $productId)
                 : Product::with('variants')->where('slug', $productId)->orWhere('sku', $productId)->first();
 
-            if (!$product || $product->status !== 'published' || $product->isScheduledDeletionDue()) {
+            if (!$product || !$product->isPubliclyAccessible()) {
                 $prodName = $product ? $product->name : "Product #{$productId}";
                 $violations[] = [
                     'item_id' => $it['id'],
@@ -1198,7 +1198,7 @@ class CartController extends ApiController
         foreach ($itemsToValidate as $it) {
             $pId = $it['product_id'];
             $prod = is_numeric($pId) ? Product::find((int) $pId) : Product::where('slug', $pId)->orWhere('sku', $pId)->first();
-            if ($prod && !$prod->is_sold_out && $prod->status === 'published' && !$prod->isScheduledDeletionDue()) {
+            if ($prod && !$prod->is_sold_out && $prod->isPubliclyAccessible()) {
                 if ($prod->is_preorder) {
                     $hasPreorderInList = true;
                 } else {

@@ -47,6 +47,7 @@ interface RequestOptions extends Omit<RequestInit, "body"> {
   params?: Record<string, string | number | boolean | undefined | null>;
   body?: unknown;
   token?: string;
+  suppressSessionExpired?: boolean;
   _retryCount?: number;
 }
 
@@ -154,6 +155,20 @@ class ApiClient {
     );
   }
 
+  private sanitizeStoredToken(token: string | null): string | null {
+    if (!token) return null;
+    if (token.startsWith("mock_token_") || token.startsWith("admin_token_usr_")) {
+      const isFrontend = localStorage.getItem("ayaan_frontend_only_mode") === "true";
+      if (!isFrontend) return null;
+    }
+    return token;
+  }
+
+  public getAdminToken(): string | null {
+    if (typeof window === "undefined") return null;
+    return this.sanitizeStoredToken(localStorage.getItem("ayaan_admin_token"));
+  }
+
   public getToken(): string | null {
     if (typeof window === "undefined") return null;
 
@@ -161,23 +176,13 @@ class ApiClient {
     const adminToken = localStorage.getItem("ayaan_admin_token");
     const customerToken = localStorage.getItem(this.tokenKey);
 
-    // In fullstack mode, mock-generated tokens fail against Laravel Sanctum
-    const sanitizeToken = (t: string | null): string | null => {
-      if (!t) return null;
-      if (t.startsWith("mock_token_") || t.startsWith("admin_token_usr_")) {
-        const isFrontend = localStorage.getItem("ayaan_frontend_only_mode") === "true";
-        if (!isFrontend) return null;
-      }
-      return t;
-    };
-
     if (isAdmin) {
       // In Admin Context: strictly return ONLY adminToken
-      return sanitizeToken(adminToken);
+      return this.sanitizeStoredToken(adminToken);
     }
 
     // In Customer Storefront Context: strictly return ONLY customerToken
-    return sanitizeToken(customerToken);
+    return this.sanitizeStoredToken(customerToken);
   }
 
   public setToken(token: string): void {
@@ -248,7 +253,15 @@ class ApiClient {
   }
 
   private async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-    const { params, body, headers, token, _retryCount = 0, ...customConfig } = options;
+    const {
+      params,
+      body,
+      headers,
+      token,
+      suppressSessionExpired = false,
+      _retryCount = 0,
+      ...customConfig
+    } = options;
 
     const activeToken = token || this.getToken();
     const sessionId = this.getSessionId();
@@ -302,7 +315,7 @@ class ApiClient {
           }
 
           // If genuinely unauthenticated after checked retry, notify session expiration
-          if (!isAuthPath && typeof window !== "undefined") {
+          if (!isAuthPath && !suppressSessionExpired && typeof window !== "undefined") {
             const currentPath = window.location.pathname + window.location.search;
             if (!currentPath.includes("/login")) {
               sessionStorage.setItem("ayaan_intended_destination", currentPath);
