@@ -11,11 +11,13 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     const isProd = process.env.NODE_ENV === "production";
-    const scriptSrc = isProd
+    const strictScriptSrc = isProd
       ? "script-src 'self' 'unsafe-inline' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com"
       : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com";
+    // Storefront pages permit admin-configured external HTTPS chat/tracking scripts while keeping admin/dashboard locked down.
+    const storefrontScriptSrc = `${strictScriptSrc} https:`;
 
-    const buildSecurityHeaders = (allowBlobFrames: boolean) => [
+    const buildSecurityHeaders = (allowBlobFrames: boolean, allowExternalHttpsScripts: boolean) => [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "SAMEORIGIN" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -34,7 +36,7 @@ const nextConfig: NextConfig = {
           "form-action 'self' https://accounts.google.com",
           "img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
           "media-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
-          scriptSrc,
+          allowExternalHttpsScripts ? storefrontScriptSrc : strictScriptSrc,
           "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
           "font-src 'self' data: https://fonts.gstatic.com",
           "connect-src 'self' https: http://127.0.0.1:* http://localhost:*",
@@ -45,14 +47,14 @@ const nextConfig: NextConfig = {
       },
     ];
 
-    const strictHeaders = buildSecurityHeaders(false);
-    // Scoped frame-src blob: allowance strictly for authenticated admin and customer document preview routes; keep object-src 'none'.
-    const documentPreviewHeaders = buildSecurityHeaders(true);
+    const storefrontHeaders = buildSecurityHeaders(false, true);
+    // Scoped frame-src blob: and strict script-src allowlist for authenticated admin and customer document preview routes; keep object-src 'none'.
+    const documentPreviewHeaders = buildSecurityHeaders(true, false);
 
     return [
       {
         source: "/:path*",
-        headers: strictHeaders,
+        headers: storefrontHeaders,
       },
       {
         source: `${ADMIN_BASE_PATH}/:path*`,

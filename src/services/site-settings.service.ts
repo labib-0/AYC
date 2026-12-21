@@ -26,7 +26,9 @@ const DEFAULT_PUBLIC_SETTINGS: PublicSiteSettings = {
     display: WHATSAPP_BUSINESS_DISPLAY,
     number: WHATSAPP_BUSINESS_NUMBER,
     url: WHATSAPP_BUSINESS_URL,
+    floating_button_enabled: true,
   },
+  whatsapp_floating_button_enabled: true,
   social_links: [
     {
       id: "link_facebook",
@@ -209,6 +211,21 @@ export class SiteSettingsService {
    */
   async updateSettings(payload: UpdateSettingsPayload): Promise<void> {
     await this.updateAdminSettings(payload);
+  }
+
+  /**
+   * Immediately enable or disable the storefront floating WhatsApp message button.
+   */
+  async updateWhatsAppFloatingButton(enabled: boolean): Promise<boolean> {
+    const response = await apiClient.patch<{
+      status: string;
+      data?: { whatsapp_floating_button_enabled?: boolean; enabled?: boolean };
+    }>("/admin/settings/whatsapp-floating-button", { enabled });
+    return Boolean(
+      response?.data?.whatsapp_floating_button_enabled ??
+        response?.data?.enabled ??
+        enabled
+    );
   }
 
   /**

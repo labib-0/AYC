@@ -14,6 +14,7 @@ import { generateOrganizationJsonLd, generateWebSiteJsonLd, SITE_URL, generateGl
 import {
   StorefrontHeadTracking,
   StorefrontBodyTracking,
+  StorefrontBodyEndScripts,
 } from "@/components/analytics/StorefrontTrackingTags";
 import { MetaPixelHead } from "@/components/analytics/MetaPixel";
 import { siteSettingsService } from "@/services/site-settings.service";
@@ -111,6 +112,9 @@ export default async function RootLayout({
             </PreferencesProvider>
           </SiteSettingsProvider>
         </AuthProvider>
+        {!isAdminRoute && (
+          <StorefrontBodyEndScripts snippet={publicSettings?.body_end_script} />
+        )}
       </body>
     </html>
   );

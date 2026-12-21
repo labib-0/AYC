@@ -270,18 +270,23 @@ class MarketingRbacAndSeoTest extends TestCase
 
         $headSnippet = '<!-- Global site tag -->';
         $bodySnippet = '<!-- Google Tag Manager Body -->';
+        $bodyEndSnippet = '<script>window.__footerWidget = true;</script>';
 
         $res = $this->putJson('/api/v1/admin/marketing/google-tags', [
             'head_code' => $headSnippet,
             'body_code' => $bodySnippet,
+            'body_end_code' => $bodyEndSnippet,
         ]);
 
         $res->assertStatus(200)
             ->assertJsonPath('data.head_code', $headSnippet)
-            ->assertJsonPath('data.body_code', $bodySnippet);
+            ->assertJsonPath('data.body_code', $bodySnippet)
+            ->assertJsonPath('data.body_end_code', $bodyEndSnippet)
+            ->assertJsonPath('data.is_body_end_configured', true);
 
         $this->assertEquals($headSnippet, SystemSetting::getGoogleTagHeadCode());
         $this->assertEquals($bodySnippet, SystemSetting::getGoogleTagBodyCode());
+        $this->assertEquals($bodyEndSnippet, SystemSetting::getBodyEndScript());
     }
 
     public function test_global_og_image_can_be_uploaded_by_marketing_manager(): void

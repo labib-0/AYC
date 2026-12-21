@@ -194,6 +194,23 @@ class SystemSetting extends Model
     }
 
     /**
+     * Check whether the storefront floating WhatsApp chat button is enabled.
+     * Default: true (ON BY DEFAULT).
+     */
+    public static function isWhatsAppFloatingButtonEnabled(): bool
+    {
+        return (bool) static::get('whatsapp_floating_button_enabled', true);
+    }
+
+    /**
+     * Persist whether the storefront floating WhatsApp chat button is enabled.
+     */
+    public static function setWhatsAppFloatingButtonEnabled(bool $enabled): static
+    {
+        return static::set('whatsapp_floating_button_enabled', $enabled, 'boolean', 'contact');
+    }
+
+    /**
      * Get the Google Search Console verification token for public storefront meta tag.
      */
     public static function getGoogleSearchConsoleVerification(): ?string
@@ -251,6 +268,24 @@ class SystemSetting extends Model
     public static function setGoogleTagBodyCode(?string $bodyCode): void
     {
         static::set('google_tag_body_code', !empty(trim((string)$bodyCode)) ? trim((string)$bodyCode) : null, 'string', 'seo');
+    }
+
+    /**
+     * Get the custom script snippet rendered immediately before the closing </body> tag on storefront pages.
+     */
+    public static function getBodyEndScript(): ?string
+    {
+        $value = static::get('custom_body_end_script');
+        return !empty($value) ? (string) $value : null;
+    }
+
+    /**
+     * Persistently save or clear the custom script snippet placed before </body> on storefront pages.
+     */
+    public static function setBodyEndScript(?string $code): void
+    {
+        $trimmed = trim((string) $code);
+        static::set('custom_body_end_script', $trimmed !== '' ? $trimmed : null, 'string', 'seo');
     }
 
     /**

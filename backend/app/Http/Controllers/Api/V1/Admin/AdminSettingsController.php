@@ -119,6 +119,8 @@ class AdminSettingsController extends Controller
         $contactPhone = SystemSetting::get('business_phone', '+880 1620-853502');
         $faqs = SystemSetting::get('homepage_faqs', []);
 
+        $whatsappFloatingEnabled = SystemSetting::isWhatsAppFloatingButtonEnabled();
+
         return response()->json([
             'status' => 'success',
             'data' => [
@@ -127,6 +129,7 @@ class AdminSettingsController extends Controller
                 'whatsapp_display' => $whatsappDisplay,
                 'whatsapp_number' => $whatsappNumber,
                 'whatsapp_url' => $whatsappUrl,
+                'whatsapp_floating_button_enabled' => $whatsappFloatingEnabled,
                 'social_links' => $socialLinks,
                 'footer_description' => $footerDescription,
                 'office_address' => $officeAddress,
@@ -167,6 +170,7 @@ class AdminSettingsController extends Controller
             'exporter_company_name' => ['nullable', 'string', 'max:255'],
             'country_of_origin' => ['nullable', 'string', 'max:100'],
             'reg_number' => ['nullable', 'string', 'max:100'],
+            'whatsapp_floating_button_enabled' => ['sometimes', 'boolean'],
         ]);
 
         $display = trim($validated['whatsapp_display']);
@@ -288,6 +292,18 @@ class AdminSettingsController extends Controller
             SystemSetting::set('social_links', $processedLinks, 'json', 'branding');
         }
 
+        if ($request->has('whatsapp_floating_button_enabled')) {
+            $oldFloating = SystemSetting::isWhatsAppFloatingButtonEnabled();
+            $nextFloating = $request->boolean('whatsapp_floating_button_enabled');
+            SystemSetting::setWhatsAppFloatingButtonEnabled($nextFloating);
+            if ($oldFloating !== $nextFloating) {
+                ActivityLogger::log('settings.whatsapp_floating_button_updated', null, [
+                    'old_enabled' => $oldFloating,
+                    'new_enabled' => $nextFloating,
+                ]);
+            }
+        }
+
         // Invalidate public settings cache
         Cache::forget('site_settings_public');
 
@@ -299,6 +315,40 @@ class AdminSettingsController extends Controller
                 'whatsapp_display' => $display,
                 'whatsapp_number' => $machineNumber,
                 'whatsapp_url' => WhatsAppNormalizationService::buildWhatsAppUrl($machineNumber),
+                'whatsapp_floating_button_enabled' => SystemSetting::isWhatsAppFloatingButtonEnabled(),
+            ],
+        ]);
+    }
+
+    /**
+     * Toggle visibility of the storefront floating WhatsApp message button.
+     */
+    public function updateWhatsAppFloatingButton(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'enabled' => ['required', 'boolean'],
+        ]);
+
+        $oldEnabled = SystemSetting::isWhatsAppFloatingButtonEnabled();
+        $enabled = (bool) $validated['enabled'];
+        SystemSetting::setWhatsAppFloatingButtonEnabled($enabled);
+        Cache::forget('site_settings_public');
+
+        if ($oldEnabled !== $enabled) {
+            ActivityLogger::log('settings.whatsapp_floating_button_updated', null, [
+                'old_enabled' => $oldEnabled,
+                'new_enabled' => $enabled,
+            ]);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $enabled
+                ? 'Floating WhatsApp message button enabled on storefront.'
+                : 'Floating WhatsApp message button hidden from storefront.',
+            'data' => [
+                'whatsapp_floating_button_enabled' => $enabled,
+                'enabled' => $enabled,
             ],
         ]);
     }

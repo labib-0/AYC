@@ -52,14 +52,75 @@ function parseSnippetTags(html?: string | null): SnippetElement[] {
 }
 
 /**
+ * Parses attributes and renders a <script> React element preserving order and attributes.
+ */
+function renderScriptElement(el: SnippetElement, key: string) {
+  const scriptProps: Record<string, string | boolean | { __html: string } | undefined> = {};
+
+  if (el.props.src) scriptProps.src = el.props.src;
+  if (el.props.async !== undefined) {
+    scriptProps.async =
+      el.props.async === true || el.props.async === "true" || el.props.async === "";
+  }
+  if (el.props.defer !== undefined) {
+    scriptProps.defer =
+      el.props.defer === true || el.props.defer === "true" || el.props.defer === "";
+  }
+  if (el.props.id) scriptProps.id = el.props.id;
+  if (el.props.type) scriptProps.type = el.props.type;
+  if (el.props.crossorigin || el.props.crossOrigin) {
+    scriptProps.crossOrigin = (el.props.crossorigin || el.props.crossOrigin) as string;
+  }
+  if (el.props.nonce) scriptProps.nonce = el.props.nonce as string;
+
+  Object.keys(el.props).forEach((k) => {
+    if (k.startsWith("data-")) {
+      scriptProps[k] = el.props[k];
+    }
+  });
+
+  if (el.content && el.content.trim()) {
+    scriptProps.dangerouslySetInnerHTML = { __html: el.content };
+  }
+
+  return <script key={key} {...scriptProps} />;
+}
+
+function renderStandardTagList(elements: SnippetElement[], keyPrefix: string) {
+  return (
+    <>
+      {elements.map((el, idx) => {
+        const key = `${keyPrefix}-${idx}`;
+
+        if (el.tagName === "script") {
+          return renderScriptElement(el, key);
+        }
+
+        if (el.tagName === "noscript") {
+          return (
+            <noscript
+              key={key}
+              dangerouslySetInnerHTML={{ __html: el.content }}
+            />
+          );
+        }
+
+        if (el.tagName === "meta") {
+          return <meta key={key} {...el.props} />;
+        }
+
+        if (el.tagName === "link") {
+          return <link key={key} {...el.props} />;
+        }
+
+        return null;
+      })}
+    </>
+  );
+}
+
+/**
  * StorefrontHeadTracking — Server-rendered tracking tags inserted into the storefront <head>.
- *
- * Requirements met:
- * 1. Renders directly in the document <head>.
- * 2. Preserves script execution order.
- * 3. Supports complete Google tag (gtag.js), Google Analytics 4, Google Tag Manager head code.
- * 4. Tolerates raw JS input if administrator enters code without outer <script> wrappers.
- * 5. Returns null if snippet is empty, producing zero injected HTML.
  */
 export function StorefrontHeadTracking({ snippet }: { snippet?: string | null }) {
   if (!snippet || !snippet.trim()) {
@@ -67,69 +128,8 @@ export function StorefrontHeadTracking({ snippet }: { snippet?: string | null })
   }
 
   const elements = parseSnippetTags(snippet);
-
-  // If tags were parsed, render them preserving exact order
   if (elements.length > 0) {
-    return (
-      <>
-        {elements.map((el, idx) => {
-          const key = `ayaanc-head-tag-${idx}`;
-
-          if (el.tagName === "script") {
-            const scriptProps: Record<string, string | boolean | { __html: string } | undefined> = {};
-
-            if (el.props.src) scriptProps.src = el.props.src;
-            if (el.props.async !== undefined) {
-              scriptProps.async =
-                el.props.async === true || el.props.async === "true" || el.props.async === "";
-            }
-            if (el.props.defer !== undefined) {
-              scriptProps.defer =
-                el.props.defer === true || el.props.defer === "true" || el.props.defer === "";
-            }
-            if (el.props.id) scriptProps.id = el.props.id;
-            if (el.props.type) scriptProps.type = el.props.type;
-            if (el.props.crossorigin || el.props.crossOrigin) {
-              scriptProps.crossOrigin = (el.props.crossorigin || el.props.crossOrigin) as string;
-            }
-            if (el.props.nonce) scriptProps.nonce = el.props.nonce as string;
-
-            // Preserve data-* attributes
-            Object.keys(el.props).forEach((k) => {
-              if (k.startsWith("data-")) {
-                scriptProps[k] = el.props[k];
-              }
-            });
-
-            if (el.content && el.content.trim()) {
-              scriptProps.dangerouslySetInnerHTML = { __html: el.content };
-            }
-
-            return <script key={key} {...scriptProps} />;
-          }
-
-          if (el.tagName === "noscript") {
-            return (
-              <noscript
-                key={key}
-                dangerouslySetInnerHTML={{ __html: el.content }}
-              />
-            );
-          }
-
-          if (el.tagName === "meta") {
-            return <meta key={key} {...el.props} />;
-          }
-
-          if (el.tagName === "link") {
-            return <link key={key} {...el.props} />;
-          }
-
-          // Fallback generic tag
-          return null;
-        })}
-      </>
-    );
+    return renderStandardTagList(elements, "ayaanc-head-tag");
   }
 
   // Fallback: If no standard HTML tags found but snippet is non-empty,
@@ -204,6 +204,30 @@ export function StorefrontBodyTracking({ snippet }: { snippet?: string | null })
   return (
     <noscript
       key="ayaanc-body-raw-noscript"
+      dangerouslySetInnerHTML={{ __html: snippet.trim() }}
+    />
+  );
+}
+
+/**
+ * StorefrontBodyEndScripts — Server-rendered scripts inserted right before closing </body>.
+ *
+ * Supports complete <script> blocks (external src + inline code) as well as raw JavaScript
+ * snippets pasted without outer <script> tags, and returns null when empty.
+ */
+export function StorefrontBodyEndScripts({ snippet }: { snippet?: string | null }) {
+  if (!snippet || !snippet.trim()) {
+    return null;
+  }
+
+  const elements = parseSnippetTags(snippet);
+  if (elements.length > 0) {
+    return renderStandardTagList(elements, "ayaanc-body-end-tag");
+  }
+
+  return (
+    <script
+      key="ayaanc-body-end-raw-script"
       dangerouslySetInnerHTML={{ __html: snippet.trim() }}
     />
   );

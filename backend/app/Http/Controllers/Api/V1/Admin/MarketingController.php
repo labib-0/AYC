@@ -295,16 +295,20 @@ class MarketingController extends Controller
 
         $headCode = SystemSetting::getGoogleTagHeadCode();
         $bodyCode = SystemSetting::getGoogleTagBodyCode();
+        $bodyEndCode = SystemSetting::getBodyEndScript();
 
         return response()->json([
             'status' => 'success',
             'data' => [
                 'head_code' => $headCode,
                 'body_code' => $bodyCode,
+                'body_end_code' => $bodyEndCode,
                 'google_tag_head_code' => $headCode,
                 'google_tag_body_code' => $bodyCode,
+                'custom_body_end_script' => $bodyEndCode,
                 'is_head_configured' => !empty($headCode),
                 'is_body_configured' => !empty($bodyCode),
+                'is_body_end_configured' => !empty($bodyEndCode),
             ],
             'message' => 'Google tracking tags retrieved successfully.',
         ]);
@@ -332,9 +336,11 @@ class MarketingController extends Controller
         $validated = $request->validate([
             'head_code' => ['nullable', 'string', 'max:65536'],
             'body_code' => ['nullable', 'string', 'max:65536'],
+            'body_end_code' => ['nullable', 'string', 'max:65536'],
         ], [
             'head_code.max' => 'Head Code must not exceed 64 KB.',
             'body_code.max' => 'Body Code must not exceed 64 KB.',
+            'body_end_code.max' => 'Before </body> Script must not exceed 64 KB.',
         ]);
 
         if (array_key_exists('head_code', $validated)) {
@@ -345,8 +351,13 @@ class MarketingController extends Controller
             SystemSetting::setGoogleTagBodyCode($validated['body_code']);
         }
 
+        if (array_key_exists('body_end_code', $validated)) {
+            SystemSetting::setBodyEndScript($validated['body_end_code']);
+        }
+
         $headCode = SystemSetting::getGoogleTagHeadCode();
         $bodyCode = SystemSetting::getGoogleTagBodyCode();
+        $bodyEndCode = SystemSetting::getBodyEndScript();
 
         Cache::forget('site_settings_public');
 
@@ -354,6 +365,7 @@ class MarketingController extends Controller
             'admin_id' => $user?->id,
             'head_configured' => !empty($headCode),
             'body_configured' => !empty($bodyCode),
+            'body_end_configured' => !empty($bodyEndCode),
         ]);
 
         return response()->json([
@@ -361,10 +373,13 @@ class MarketingController extends Controller
             'data' => [
                 'head_code' => $headCode,
                 'body_code' => $bodyCode,
+                'body_end_code' => $bodyEndCode,
                 'google_tag_head_code' => $headCode,
                 'google_tag_body_code' => $bodyCode,
+                'custom_body_end_script' => $bodyEndCode,
                 'is_head_configured' => !empty($headCode),
                 'is_body_configured' => !empty($bodyCode),
+                'is_body_end_configured' => !empty($bodyEndCode),
             ],
             'message' => 'Google tracking tags updated successfully.',
         ]);

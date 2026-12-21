@@ -744,6 +744,8 @@ Route::prefix('v1')->middleware('throttle:api')->group(function () {
             ->middleware('permission:settings.view');
         Route::put('/settings', [AdminSettingsController::class, 'updateSettings'])
             ->middleware('permission:settings.edit');
+        Route::match(['patch', 'post'], '/settings/whatsapp-floating-button', [AdminSettingsController::class, 'updateWhatsAppFloatingButton'])
+            ->middleware('permission:settings.edit');
         Route::post('/settings/logo', [AdminSettingsController::class, 'uploadLogo'])
             ->middleware('permission:settings.edit');
         Route::delete('/settings/logo', [AdminSettingsController::class, 'removeLogo'])

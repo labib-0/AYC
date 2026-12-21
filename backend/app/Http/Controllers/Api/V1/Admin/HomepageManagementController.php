@@ -897,13 +897,20 @@ class HomepageManagementController extends ApiController
             return $this->forbidden('Forbidden: you do not have permission to view tracking code settings.');
         }
 
+        $headCode = SystemSetting::getGoogleTagHeadCode();
+        $bodyCode = SystemSetting::getGoogleTagBodyCode();
+        $bodyEndCode = SystemSetting::getBodyEndScript();
+
         return $this->success([
-            'head_code' => SystemSetting::getGoogleTagHeadCode(),
-            'body_code' => SystemSetting::getGoogleTagBodyCode(),
-            'google_tag_head_code' => SystemSetting::getGoogleTagHeadCode(),
-            'google_tag_body_code' => SystemSetting::getGoogleTagBodyCode(),
-            'is_head_configured' => !empty(SystemSetting::getGoogleTagHeadCode()),
-            'is_body_configured' => !empty(SystemSetting::getGoogleTagBodyCode()),
+            'head_code' => $headCode,
+            'body_code' => $bodyCode,
+            'body_end_code' => $bodyEndCode,
+            'google_tag_head_code' => $headCode,
+            'google_tag_body_code' => $bodyCode,
+            'custom_body_end_script' => $bodyEndCode,
+            'is_head_configured' => !empty($headCode),
+            'is_body_configured' => !empty($bodyCode),
+            'is_body_end_configured' => !empty($bodyEndCode),
         ], 'Google tracking tags retrieved successfully.');
     }
 
@@ -927,13 +934,16 @@ class HomepageManagementController extends ApiController
         $validated = $request->validate([
             'head_code' => ['nullable', 'string', 'max:65536'],
             'body_code' => ['nullable', 'string', 'max:65536'],
+            'body_end_code' => ['nullable', 'string', 'max:65536'],
         ], [
             'head_code.max' => 'Head Code must not exceed 64 KB.',
             'body_code.max' => 'Body Code must not exceed 64 KB.',
+            'body_end_code.max' => 'Before </body> Script must not exceed 64 KB.',
         ]);
 
         $hasHead = array_key_exists('head_code', $validated);
         $hasBody = array_key_exists('body_code', $validated);
+        $hasBodyEnd = array_key_exists('body_end_code', $validated);
 
         if ($hasHead) {
             SystemSetting::setGoogleTagHeadCode($validated['head_code']);
@@ -943,8 +953,13 @@ class HomepageManagementController extends ApiController
             SystemSetting::setGoogleTagBodyCode($validated['body_code']);
         }
 
+        if ($hasBodyEnd) {
+            SystemSetting::setBodyEndScript($validated['body_end_code']);
+        }
+
         $headCode = SystemSetting::getGoogleTagHeadCode();
         $bodyCode = SystemSetting::getGoogleTagBodyCode();
+        $bodyEndCode = SystemSetting::getBodyEndScript();
 
         // Invalidate public caches immediately
         Cache::forget('site_settings_public');
@@ -956,16 +971,21 @@ class HomepageManagementController extends ApiController
             'head_code_bytes' => strlen($headCode ?? ''),
             'has_body_code' => !empty($bodyCode),
             'body_code_bytes' => strlen($bodyCode ?? ''),
+            'has_body_end_code' => !empty($bodyEndCode),
+            'body_end_code_bytes' => strlen($bodyEndCode ?? ''),
             'ip' => $request->ip(),
         ]);
 
         return $this->success([
             'head_code' => $headCode,
             'body_code' => $bodyCode,
+            'body_end_code' => $bodyEndCode,
             'google_tag_head_code' => $headCode,
             'google_tag_body_code' => $bodyCode,
+            'custom_body_end_script' => $bodyEndCode,
             'is_head_configured' => !empty($headCode),
             'is_body_configured' => !empty($bodyCode),
+            'is_body_end_configured' => !empty($bodyEndCode),
         ], 'Google tracking codes saved successfully.');
     }
 }

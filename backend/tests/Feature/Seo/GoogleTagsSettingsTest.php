@@ -245,4 +245,42 @@ class GoogleTagsSettingsTest extends TestCase
         $this->assertTrue(SystemSetting::isHotSaleVisible());
         $this->assertEquals('gsc_test_token_123', SystemSetting::getGoogleSearchConsoleVerification());
     }
+
+    public function test_super_admin_can_independently_save_and_clear_body_end_script(): void
+    {
+        $head = '<script>console.log("head");</script>';
+        $body = '<noscript>body</noscript>';
+        SystemSetting::setGoogleTags($head, $body);
+
+        $footerScript = '<script async src="https://embed.tawk.to/demo/default"></script>';
+
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson('/api/v1/admin/homepage/google-tags', [
+                'body_end_code' => $footerScript,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.head_code', $head)
+            ->assertJsonPath('data.body_code', $body)
+            ->assertJsonPath('data.body_end_code', $footerScript)
+            ->assertJsonPath('data.is_body_end_configured', true);
+
+        $this->getJson('/api/v1/settings/public')
+            ->assertStatus(200)
+            ->assertJsonPath('data.body_end_script', $footerScript)
+            ->assertJsonPath('data.google_tag_head_code', $head);
+
+        // Clearing body_end_code leaves head_code & body_code untouched
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->postJson('/api/v1/admin/homepage/google-tags', [
+                'body_end_code' => '',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.head_code', $head)
+            ->assertJsonPath('data.body_code', $body)
+            ->assertJsonPath('data.body_end_code', null)
+            ->assertJsonPath('data.is_body_end_configured', false);
+
+        $this->assertNull(SystemSetting::getBodyEndScript());
+        $this->assertEquals($head, SystemSetting::getGoogleTagHeadCode());
+    }
 }

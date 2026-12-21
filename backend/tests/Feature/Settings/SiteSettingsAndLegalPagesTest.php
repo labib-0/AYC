@@ -598,4 +598,67 @@ class SiteSettingsAndLegalPagesTest extends TestCase
         $this->assertCount(1, $publicLinks2);
         $this->assertEquals('facebook', $publicLinks2[0]['provider']);
     }
+
+    public function test_floating_whatsapp_message_button_defaults_on_and_can_be_toggled_by_admin(): void
+    {
+        Cache::forget('site_settings_public');
+
+        // Default when unset in DB must be ON (true)
+        $this->getJson('/api/v1/settings/public')
+            ->assertStatus(200)
+            ->assertJsonPath('data.whatsapp.floating_button_enabled', true)
+            ->assertJsonPath('data.whatsapp_floating_button_enabled', true);
+
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->getJson('/api/v1/admin/settings')
+            ->assertStatus(200)
+            ->assertJsonPath('data.whatsapp_floating_button_enabled', true);
+
+        // Toggle OFF via dedicated quick toggle endpoint
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->patchJson('/api/v1/admin/settings/whatsapp-floating-button', [
+                'enabled' => false,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.whatsapp_floating_button_enabled', false);
+
+        $this->getJson('/api/v1/settings/public')
+            ->assertStatus(200)
+            ->assertJsonPath('data.whatsapp.floating_button_enabled', false)
+            ->assertJsonPath('data.whatsapp_floating_button_enabled', false);
+
+        // Saving unrelated branding fields via PUT /admin/settings without the flag preserves OFF state
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson('/api/v1/admin/settings', [
+                'site_title' => 'AYAAN CLOTHING UPDATED',
+                'whatsapp_display' => '+880 1620-853502',
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.whatsapp_floating_button_enabled', false);
+
+        // Toggle back ON via PUT /admin/settings
+        $this->actingAs($this->superAdmin, 'sanctum')
+            ->putJson('/api/v1/admin/settings', [
+                'site_title' => 'AYAAN CLOTHING',
+                'whatsapp_display' => '+880 1620-853502',
+                'whatsapp_floating_button_enabled' => true,
+            ])
+            ->assertStatus(200)
+            ->assertJsonPath('data.whatsapp_floating_button_enabled', true);
+
+        $this->getJson('/api/v1/settings/public')
+            ->assertStatus(200)
+            ->assertJsonPath('data.whatsapp.floating_button_enabled', true);
+    }
+
+    public function test_non_admin_cannot_toggle_floating_whatsapp_button(): void
+    {
+        $this->patchJson('/api/v1/admin/settings/whatsapp-floating-button', ['enabled' => false])
+            ->assertStatus(401);
+
+        $customer = User::factory()->create(['role' => 'customer', 'status' => 'active']);
+        $this->actingAs($customer, 'sanctum')
+            ->patchJson('/api/v1/admin/settings/whatsapp-floating-button', ['enabled' => false])
+            ->assertStatus(403);
+    }
 }

@@ -128,8 +128,10 @@ export default function SocialLinksSettings({ onNotify }: SocialLinksSettingsPro
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // WhatsApp Display Number
+  // WhatsApp Display Number & Floating Button Visibility
   const [whatsappDisplay, setWhatsappDisplay] = useState("+880 1620-853502");
+  const [whatsappFloatingEnabled, setWhatsappFloatingEnabled] = useState<boolean>(true);
+  const [togglingFloating, setTogglingFloating] = useState<boolean>(false);
   const [siteTitle, setSiteTitle] = useState("AYAAN CLOTHING");
   const [footerDesc, setFooterDesc] = useState("");
 
@@ -170,6 +172,11 @@ export default function SocialLinksSettings({ onNotify }: SocialLinksSettingsPro
           const rawNum = (data.whatsapp_number || "").replace(/\D+/g, "");
           const isStale = ["8801826304930", "8801711000000", "1826304930"].includes(rawNum);
           setWhatsappDisplay(isStale ? "+880 1620-853502" : (data.whatsapp_display || "+880 1620-853502"));
+          setWhatsappFloatingEnabled(
+            data.whatsapp_floating_button_enabled !== undefined
+              ? Boolean(data.whatsapp_floating_button_enabled)
+              : true
+          );
           setSiteTitle(data.site_title || "AYAAN CLOTHING");
           setFooterDesc(data.footer_description || "");
 
@@ -355,6 +362,7 @@ export default function SocialLinksSettings({ onNotify }: SocialLinksSettingsPro
       await siteSettingsService.updateAdminSettings({
         site_title: siteTitle,
         whatsapp_display: whatsappDisplay.trim(),
+        whatsapp_floating_button_enabled: whatsappFloatingEnabled,
         social_links: links,
         footer_description: footerDesc,
       });
@@ -364,6 +372,32 @@ export default function SocialLinksSettings({ onNotify }: SocialLinksSettingsPro
       setError(err instanceof Error ? err.message : "Failed to update settings.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleFloatingWhatsApp = async () => {
+    if (loading || togglingFloating || saving) return;
+    const nextEnabled = !whatsappFloatingEnabled;
+    setError(null);
+    setTogglingFloating(true);
+    try {
+      const saved = await siteSettingsService.updateWhatsAppFloatingButton(nextEnabled);
+      setWhatsappFloatingEnabled(saved);
+      window.dispatchEvent(new StorageEvent("storage", { key: "ayaan_site_settings_updated" }));
+      window.dispatchEvent(new CustomEvent("ayaan:data-updated", { detail: { entity: "settings" } }));
+      onNotify(
+        saved
+          ? "Floating WhatsApp message button enabled on storefront."
+          : "Floating WhatsApp message button hidden from storefront."
+      );
+    } catch (err: unknown) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to update floating WhatsApp button visibility."
+      );
+    } finally {
+      setTogglingFloating(false);
     }
   };
 
@@ -452,6 +486,55 @@ export default function SocialLinksSettings({ onNotify }: SocialLinksSettingsPro
               </a>
             )}
           </div>
+        </div>
+
+        {/* Storefront Floating WhatsApp Button Visibility Toggle */}
+        <div
+          data-testid="whatsapp-floating-toggle-card"
+          className="p-4 rounded-xl border border-border/80 bg-secondary/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs sm:text-sm font-bold text-foreground">
+                Floating Storefront Message Button
+              </span>
+              <span
+                data-testid="whatsapp-floating-status-badge"
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
+                  whatsappFloatingEnabled
+                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20"
+                    : "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20"
+                }`}
+              >
+                {whatsappFloatingEnabled ? "Visible on Storefront" : "Hidden on Storefront"}
+              </span>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              Show or hide the bottom-right green WhatsApp message bubble on all public storefront pages (on by default).
+            </p>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={whatsappFloatingEnabled}
+            aria-label="Toggle floating WhatsApp message button on storefront"
+            id="whatsapp-floating-toggle"
+            data-testid="toggle-whatsapp-floating-button"
+            disabled={togglingFloating || saving}
+            onClick={handleToggleFloatingWhatsApp}
+            className={`relative inline-flex h-7 w-13 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 ${
+              whatsappFloatingEnabled
+                ? "bg-[#25D366] border-[#25D366]"
+                : "bg-muted border-border"
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                whatsappFloatingEnabled ? "translate-x-7" : "translate-x-1"
+              }`}
+            />
+          </button>
         </div>
       </div>
 

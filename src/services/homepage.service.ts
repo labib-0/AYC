@@ -700,22 +700,27 @@ export class HomepageService {
   async getGoogleTags(): Promise<GoogleTagsResponse> {
     const res = await apiClient.get<any>("/admin/homepage/google-tags");
     const data = res?.data || res;
+    const bodyEndCode = data?.body_end_code ?? data?.custom_body_end_script ?? null;
     return {
       head_code: data?.head_code ?? null,
       body_code: data?.body_code ?? null,
+      body_end_code: bodyEndCode,
       google_tag_head_code: data?.head_code ?? null,
       google_tag_body_code: data?.body_code ?? null,
+      custom_body_end_script: bodyEndCode,
       is_head_configured: Boolean(data?.head_code && data.head_code.trim().length > 0),
       is_body_configured: Boolean(data?.body_code && data.body_code.trim().length > 0),
+      is_body_end_configured: Boolean(bodyEndCode && String(bodyEndCode).trim().length > 0),
     };
   }
 
   /**
-   * Update Google tags (Head Code & Body Code).
+   * Update Google tags (Head Code, Body Code, and Before </body> Script).
    */
   async updateGoogleTags(payload: GoogleTagsPayload): Promise<GoogleTagsResponse> {
     const res = await apiClient.post<any>("/admin/homepage/google-tags", payload);
     const data = res?.data || res;
+    const bodyEndCode = data?.body_end_code ?? data?.custom_body_end_script ?? null;
     if (typeof window !== "undefined") {
       window.dispatchEvent(
         new CustomEvent("ayaan:homepage-updated", {
@@ -728,10 +733,13 @@ export class HomepageService {
     return {
       head_code: data?.head_code ?? null,
       body_code: data?.body_code ?? null,
+      body_end_code: bodyEndCode,
       google_tag_head_code: data?.head_code ?? null,
       google_tag_body_code: data?.body_code ?? null,
+      custom_body_end_script: bodyEndCode,
       is_head_configured: Boolean(data?.head_code && data.head_code.trim().length > 0),
       is_body_configured: Boolean(data?.body_code && data.body_code.trim().length > 0),
+      is_body_end_configured: Boolean(bodyEndCode && String(bodyEndCode).trim().length > 0),
     };
   }
 

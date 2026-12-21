@@ -43,12 +43,15 @@ export interface PublicSiteSettings {
     display: string;
     number: string;
     url: string;
+    floating_button_enabled?: boolean;
   };
+  whatsapp_floating_button_enabled?: boolean;
   social_links: SocialLink[];
   legal_pages: PublicLegalPageSummary[];
   google_search_console_verification?: string | null;
   google_tag_head_code?: string | null;
   google_tag_body_code?: string | null;
+  body_end_script?: string | null;
   seo?: {
     meta_title: string;
     meta_description: string;
@@ -107,15 +110,19 @@ export interface PublicSiteSettings {
 export interface GoogleTagsPayload {
   head_code?: string | null;
   body_code?: string | null;
+  body_end_code?: string | null;
 }
 
 export interface GoogleTagsResponse {
   head_code: string | null;
   body_code: string | null;
+  body_end_code?: string | null;
   google_tag_head_code?: string | null;
   google_tag_body_code?: string | null;
+  custom_body_end_script?: string | null;
   is_head_configured: boolean;
   is_body_configured: boolean;
+  is_body_end_configured?: boolean;
 }
 
 export interface LegalPage {
@@ -133,6 +140,7 @@ export interface AdminSiteSettings {
   whatsapp_display: string;
   whatsapp_number: string;
   whatsapp_url: string;
+  whatsapp_floating_button_enabled?: boolean;
   social_links: SocialLink[];
   footer_description?: string;
   office_address?: string;
@@ -148,6 +156,7 @@ export interface AdminSiteSettings {
 export interface UpdateSettingsPayload {
   site_title?: string;
   whatsapp_display?: string;
+  whatsapp_floating_button_enabled?: boolean;
   social_links?: SocialLink[];
   footer_description?: string;
   office_address?: string;

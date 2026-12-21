@@ -120,6 +120,10 @@ export default function Footer() {
 
   const aboutUsContent = (settings as any).footer_description || `${BUSINESS_PROFILE.description}. Established in ${BUSINESS_PROFILE.establishedYear}, serving international retail chains and corporate apparel importers with export-grade ready-made garments.`;
   const hasPages = footerPages.length > 0;
+  const showFloatingWhatsApp =
+    settings.whatsapp?.floating_button_enabled ??
+    settings.whatsapp_floating_button_enabled ??
+    true;
 
   return (
     <>
@@ -441,16 +445,19 @@ export default function Footer() {
       )}
 
       {/* Floating WhatsApp Button */}
-      <a
-        href={getWhatsAppUrl(`Hi ${settings.site_title}, I have an inquiry regarding wholesale apparel sourcing.`)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="fixed bottom-6 right-6 z-50 w-12 h-12 rounded-full bg-[#25D366] text-white shadow-xl flex items-center justify-center hover:bg-[#20ba59] hover:scale-105 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        aria-label="Contact via WhatsApp"
-        title="Contact via WhatsApp"
-      >
-        <MessageCircle size={24} fill="currentColor" />
-      </a>
+      {showFloatingWhatsApp && (
+        <a
+          href={getWhatsAppUrl(`Hi ${settings.site_title}, I have an inquiry regarding wholesale apparel sourcing.`)}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="floating-whatsapp-button"
+          className="fixed bottom-6 right-6 z-50 w-12 h-12 rounded-full bg-[#25D366] text-white shadow-xl flex items-center justify-center hover:bg-[#20ba59] hover:scale-105 transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          aria-label="Contact via WhatsApp"
+          title="Contact via WhatsApp"
+        >
+          <MessageCircle size={24} fill="currentColor" />
+        </a>
+      )}
     </>
   );
 }

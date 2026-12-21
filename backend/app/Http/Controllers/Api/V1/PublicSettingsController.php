@@ -125,6 +125,8 @@ class PublicSettingsController extends Controller
             $aramexEnabled = SystemSetting::isAramexEnabled();
             $packagingDefaults = SystemSetting::getPackagingDefaults();
 
+            $whatsappFloatingEnabled = SystemSetting::isWhatsAppFloatingButtonEnabled();
+
             return [
                 'site_title' => $siteTitle,
                 'shipping_rate_per_kg_usd' => $shippingRatePerKgUsd,
@@ -146,15 +148,18 @@ class PublicSettingsController extends Controller
                     'display' => $whatsappDisplay,
                     'number' => $whatsappNumber,
                     'url' => $whatsappUrl,
+                    'floating_button_enabled' => $whatsappFloatingEnabled,
                 ],
                 'whatsapp_display' => $whatsappDisplay,
                 'whatsapp_canonical' => $whatsappNumber,
                 'whatsapp_url' => $whatsappUrl,
+                'whatsapp_floating_button_enabled' => $whatsappFloatingEnabled,
                 'social_links' => $socialLinks,
                 'legal_pages' => $legalPages,
                 'google_search_console_verification' => SystemSetting::getGoogleSearchConsoleVerification(),
                 'google_tag_head_code' => SystemSetting::getGoogleTagHeadCode(),
                 'google_tag_body_code' => SystemSetting::getGoogleTagBodyCode(),
+                'body_end_script' => SystemSetting::getBodyEndScript(),
                 'seo' => [
                     'meta_title' => $globalTitle,
                     'meta_description' => $globalDesc,

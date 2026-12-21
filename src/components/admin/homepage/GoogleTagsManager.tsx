@@ -22,7 +22,8 @@ import { ApiError } from "@/services/api-client";
 interface GoogleTagsManagerProps {
   initialHeadCode?: string | null;
   initialBodyCode?: string | null;
-  onSaveSuccess?: (headCode: string | null, bodyCode: string | null) => void;
+  initialBodyEndCode?: string | null;
+  onSaveSuccess?: (headCode: string | null, bodyCode: string | null, bodyEndCode?: string | null) => void;
   showToast: (message: string, type: "success" | "error") => void;
   disabled?: boolean;
 }
@@ -32,6 +33,7 @@ const MAX_SNIPPET_BYTES = 65536; // 64 KB limit
 export function GoogleTagsManager({
   initialHeadCode,
   initialBodyCode,
+  initialBodyEndCode,
   onSaveSuccess,
   showToast,
   disabled = false,
@@ -43,14 +45,16 @@ export function GoogleTagsManager({
   // Saved server state
   const [savedHeadCode, setSavedHeadCode] = useState<string>(initialHeadCode || "");
   const [savedBodyCode, setSavedBodyCode] = useState<string>(initialBodyCode || "");
+  const [savedBodyEndCode, setSavedBodyEndCode] = useState<string>(initialBodyEndCode || "");
 
   // Working draft state
   const [headCode, setHeadCode] = useState<string>(initialHeadCode || "");
   const [bodyCode, setBodyCode] = useState<string>(initialBodyCode || "");
+  const [bodyEndCode, setBodyEndCode] = useState<string>(initialBodyEndCode || "");
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isSaving, setIsSaving] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<"head" | "body">("head");
+  const [activeTab, setActiveTab] = useState<"head" | "body" | "body_end">("head");
 
   // Load initial tags from API on mount
   useEffect(() => {
@@ -58,7 +62,7 @@ export function GoogleTagsManager({
     const fetchTags = async () => {
       try {
         setIsLoading(true);
-        let res: { head_code: string | null; body_code: string | null };
+        let res: { head_code: string | null; body_code: string | null; body_end_code?: string | null };
         try {
           res = await marketingService.getGoogleTags();
         } catch {
@@ -67,18 +71,24 @@ export function GoogleTagsManager({
         if (!mounted) return;
         const loadedHead = res.head_code || "";
         const loadedBody = res.body_code || "";
+        const loadedBodyEnd = res.body_end_code || "";
         setSavedHeadCode(loadedHead);
         setSavedBodyCode(loadedBody);
+        setSavedBodyEndCode(loadedBodyEnd);
         setHeadCode((prev) => (prev === (initialHeadCode || "") ? loadedHead : prev));
         setBodyCode((prev) => (prev === (initialBodyCode || "") ? loadedBody : prev));
+        setBodyEndCode((prev) => (prev === (initialBodyEndCode || "") ? loadedBodyEnd : prev));
       } catch {
         if (!mounted) return;
         const h = initialHeadCode || "";
         const b = initialBodyCode || "";
+        const be = initialBodyEndCode || "";
         setSavedHeadCode(h);
         setSavedBodyCode(b);
+        setSavedBodyEndCode(be);
         setHeadCode((prev) => (prev === "" ? h : prev));
         setBodyCode((prev) => (prev === "" ? b : prev));
+        setBodyEndCode((prev) => (prev === "" ? be : prev));
       } finally {
         if (mounted) setIsLoading(false);
       }
@@ -89,37 +99,45 @@ export function GoogleTagsManager({
     return () => {
       mounted = false;
     };
-  }, [initialHeadCode, initialBodyCode]);
+  }, [initialHeadCode, initialBodyCode, initialBodyEndCode]);
 
   // Byte size calculations
   const headBytes = useMemo(() => new Blob([headCode]).size, [headCode]);
   const bodyBytes = useMemo(() => new Blob([bodyCode]).size, [bodyCode]);
+  const bodyEndBytes = useMemo(() => new Blob([bodyEndCode]).size, [bodyEndCode]);
 
   const isHeadOversized = headBytes > MAX_SNIPPET_BYTES;
   const isBodyOversized = bodyBytes > MAX_SNIPPET_BYTES;
-  const hasOversizedField = isHeadOversized || isBodyOversized;
+  const isBodyEndOversized = bodyEndBytes > MAX_SNIPPET_BYTES;
+  const hasOversizedField = isHeadOversized || isBodyOversized || isBodyEndOversized;
 
   // Dirty detection
   const isHeadDirty = headCode !== savedHeadCode;
   const isBodyDirty = bodyCode !== savedBodyCode;
-  const isDirty = isHeadDirty || isBodyDirty;
+  const isBodyEndDirty = bodyEndCode !== savedBodyEndCode;
+  const isDirty = isHeadDirty || isBodyDirty || isBodyEndDirty;
 
   // Configured detection
   const isHeadConfigured = savedHeadCode.trim().length > 0;
   const isBodyConfigured = savedBodyCode.trim().length > 0;
-  const isAnyConfigured = isHeadConfigured || isBodyConfigured;
+  const isBodyEndConfigured = savedBodyEndCode.trim().length > 0;
+  const isAnyConfigured = isHeadConfigured || isBodyConfigured || isBodyEndConfigured;
 
   // Reset to last saved server state
-  const handleReset = (scope: "all" | "head" | "body" = "all") => {
+  const handleReset = (scope: "all" | "head" | "body" | "body_end" = "all") => {
     if (scope === "head") {
       setHeadCode(savedHeadCode);
       showToast("Unsaved Head Code changes reverted.", "success");
     } else if (scope === "body") {
       setBodyCode(savedBodyCode);
       showToast("Unsaved Body Code changes reverted.", "success");
+    } else if (scope === "body_end") {
+      setBodyEndCode(savedBodyEndCode);
+      showToast("Unsaved Footer Script changes reverted.", "success");
     } else {
       setHeadCode(savedHeadCode);
       setBodyCode(savedBodyCode);
+      setBodyEndCode(savedBodyEndCode);
       showToast("Unsaved changes reset to last saved state.", "success");
     }
   };
@@ -140,16 +158,26 @@ export function GoogleTagsManager({
   };
 
   // Clear single snippet
-  const handleClearSnippet = async (scope: "head" | "body") => {
-    const label = scope === "head" ? "Head Code" : "Body Code";
-    if (!window.confirm(`Are you sure you want to remove the ${label} tracking snippet?`)) {
+  const handleClearSnippet = async (scope: "head" | "body" | "body_end") => {
+    const label =
+      scope === "head"
+        ? "Head Code"
+        : scope === "body"
+        ? "Body Code"
+        : "Before </body> Script";
+    if (!window.confirm(`Are you sure you want to remove the ${label} snippet?`)) {
       return;
     }
 
     setIsSaving(true);
     try {
-      const payload = scope === "head" ? { head_code: null } : { body_code: null };
-      let res: { head_code: string | null; body_code: string | null };
+      const payload =
+        scope === "head"
+          ? { head_code: null }
+          : scope === "body"
+          ? { body_code: null }
+          : { body_end_code: null };
+      let res: { head_code: string | null; body_code: string | null; body_end_code?: string | null };
       try {
         res = await marketingService.updateGoogleTags(payload);
       } catch {
@@ -159,14 +187,18 @@ export function GoogleTagsManager({
         const newHead = res.head_code || "";
         setSavedHeadCode(newHead);
         setHeadCode(newHead);
-      } else {
+      } else if (scope === "body") {
         const newBody = res.body_code || "";
         setSavedBodyCode(newBody);
         setBodyCode(newBody);
+      } else {
+        const newBodyEnd = res.body_end_code || "";
+        setSavedBodyEndCode(newBodyEnd);
+        setBodyEndCode(newBodyEnd);
       }
 
       if (onSaveSuccess) {
-        onSaveSuccess(res.head_code, res.body_code);
+        onSaveSuccess(res.head_code, res.body_code, res.body_end_code ?? null);
       }
       showToast(`${label} snippet removed successfully.`, "success");
     } catch (err: unknown) {
@@ -178,40 +210,46 @@ export function GoogleTagsManager({
 
   // Clear all snippets
   const handleClearAll = async () => {
-    if (!window.confirm("Are you sure you want to remove all Google tracking codes? This will immediately disable tracking on the public storefront.")) {
+    if (!window.confirm("Are you sure you want to remove all website tracking and footer scripts? This will immediately disable them on the public storefront.")) {
       return;
     }
 
     setIsSaving(true);
     try {
       try {
-        await marketingService.updateGoogleTags({ head_code: null, body_code: null });
+        await marketingService.updateGoogleTags({ head_code: null, body_code: null, body_end_code: null });
       } catch {
-        await homepageService.updateGoogleTags({ head_code: null, body_code: null });
+        await homepageService.updateGoogleTags({ head_code: null, body_code: null, body_end_code: null });
       }
       setSavedHeadCode("");
       setSavedBodyCode("");
+      setSavedBodyEndCode("");
       setHeadCode("");
       setBodyCode("");
+      setBodyEndCode("");
       if (onSaveSuccess) {
-        onSaveSuccess(null, null);
+        onSaveSuccess(null, null, null);
       }
-      showToast("Google tracking snippets removed successfully.", "success");
+      showToast("Tracking and footer scripts removed successfully.", "success");
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err, "Failed to remove Google tracking snippets."), "error");
+      showToast(extractErrorMessage(err, "Failed to remove tracking snippets."), "error");
     } finally {
       setIsSaving(false);
     }
   };
 
   // Save changes
-  const handleSave = async (scope: "all" | "head" | "body" = "all") => {
+  const handleSave = async (scope: "all" | "head" | "body" | "body_end" = "all") => {
     if (scope === "head" && isHeadOversized) {
       showToast("Head Code exceeds the maximum permitted size of 64 KB.", "error");
       return;
     }
     if (scope === "body" && isBodyOversized) {
       showToast("Body Code exceeds the maximum permitted size of 64 KB.", "error");
+      return;
+    }
+    if (scope === "body_end" && isBodyEndOversized) {
+      showToast("Before </body> Script exceeds the maximum permitted size of 64 KB.", "error");
       return;
     }
     if (scope === "all" && hasOversizedField) {
@@ -221,27 +259,34 @@ export function GoogleTagsManager({
 
     setIsSaving(true);
     try {
-      let payload: { head_code?: string | null; body_code?: string | null } = {};
+      let payload: { head_code?: string | null; body_code?: string | null; body_end_code?: string | null } = {};
 
       if (scope === "head") {
         payload = { head_code: headCode.trim() ? headCode : null };
       } else if (scope === "body") {
         payload = { body_code: bodyCode.trim() ? bodyCode : null };
+      } else if (scope === "body_end") {
+        payload = { body_end_code: bodyEndCode.trim() ? bodyEndCode : null };
       } else {
-        // If only one field is dirty, update only that field to guarantee independent preservation
-        if (isHeadDirty && !isBodyDirty) {
-          payload = { head_code: headCode.trim() ? headCode : null };
-        } else if (isBodyDirty && !isHeadDirty) {
-          payload = { body_code: bodyCode.trim() ? bodyCode : null };
-        } else {
+        if (isHeadDirty) {
+          payload.head_code = headCode.trim() ? headCode : null;
+        }
+        if (isBodyDirty) {
+          payload.body_code = bodyCode.trim() ? bodyCode : null;
+        }
+        if (isBodyEndDirty) {
+          payload.body_end_code = bodyEndCode.trim() ? bodyEndCode : null;
+        }
+        if (Object.keys(payload).length === 0) {
           payload = {
             head_code: headCode.trim() ? headCode : null,
             body_code: bodyCode.trim() ? bodyCode : null,
+            body_end_code: bodyEndCode.trim() ? bodyEndCode : null,
           };
         }
       }
 
-      let res: { head_code: string | null; body_code: string | null };
+      let res: { head_code: string | null; body_code: string | null; body_end_code?: string | null };
       try {
         res = await marketingService.updateGoogleTags(payload);
       } catch {
@@ -249,18 +294,21 @@ export function GoogleTagsManager({
       }
       const newHead = res.head_code || "";
       const newBody = res.body_code || "";
+      const newBodyEnd = res.body_end_code || "";
 
       setSavedHeadCode(newHead);
       setSavedBodyCode(newBody);
+      setSavedBodyEndCode(newBodyEnd);
       setHeadCode(newHead);
       setBodyCode(newBody);
+      setBodyEndCode(newBodyEnd);
 
       if (onSaveSuccess) {
-        onSaveSuccess(res.head_code, res.body_code);
+        onSaveSuccess(res.head_code, res.body_code, res.body_end_code ?? null);
       }
-      showToast("Google tags and tracking settings saved successfully.", "success");
+      showToast("Tracking and footer scripts saved successfully.", "success");
     } catch (err: unknown) {
-      showToast(extractErrorMessage(err, "Failed to save Google tracking snippets."), "error");
+      showToast(extractErrorMessage(err, "Failed to save tracking snippets."), "error");
     } finally {
       setIsSaving(false);
     }
@@ -302,11 +350,21 @@ export function GoogleTagsManager({
                       Body: Empty
                     </span>
                   )}
+                  {isBodyEndConfigured ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 w-fit shrink-0">
+                      <CheckCircle2 size={10} />
+                      Before &lt;/body&gt;: Configured
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-2xs font-medium bg-muted text-muted-foreground border border-border w-fit shrink-0">
+                      Before &lt;/body&gt;: Empty
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
               <p className="text-xs text-muted-foreground mt-1 sm:mt-0.5">
-                Configure Google tag (gtag.js), Google Analytics 4, and Google Tag Manager snippets without editing source code.
+                Configure Google tag (gtag.js), Google Analytics 4, Google Tag Manager, and custom before &lt;/body&gt; scripts on every storefront page without editing source code.
               </p>
             </div>
           </div>
@@ -426,6 +484,22 @@ export function GoogleTagsManager({
             <FileCode2 size={14} />
             <span>Body Code (&lt;body&gt;)</span>
             {bodyCode.trim() && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            )}
+          </button>
+          <button
+            type="button"
+            data-testid="tab-body-end-code"
+            onClick={() => setActiveTab("body_end")}
+            className={`pb-2 px-3 text-xs font-semibold border-b-2 transition-all flex items-center justify-center sm:justify-start gap-2 cursor-pointer w-full sm:w-auto ${
+              activeTab === "body_end"
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Code2 size={14} />
+            <span>Before &lt;/body&gt; Script</span>
+            {bodyEndCode.trim() && (
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             )}
           </button>
@@ -617,6 +691,99 @@ export function GoogleTagsManager({
           </div>
         )}
 
+        {/* Field 3: Before </body> Script Editor */}
+        {activeTab === "body_end" && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <label
+                  htmlFor="google-tag-body-end-code"
+                  className="text-xs font-semibold text-foreground flex items-center gap-1.5"
+                >
+                  <span>Before &lt;/body&gt; Script</span>
+                  <span className="text-2xs font-normal text-muted-foreground">(Every Website Page)</span>
+                </label>
+                <p className="text-2xs text-muted-foreground mt-0.5">
+                  Paste live chat widgets, custom analytics, or JavaScript snippets injected immediately before the closing &lt;/body&gt; tag across all storefront pages.
+                </p>
+              </div>
+              <div className="text-right">
+                <span
+                  className={`text-2xs font-mono font-medium ${
+                    isBodyEndOversized ? "text-red-500 font-bold" : "text-muted-foreground"
+                  }`}
+                >
+                  {bodyEndBytes.toLocaleString()} / {MAX_SNIPPET_BYTES.toLocaleString()} bytes
+                </span>
+              </div>
+            </div>
+
+            <div className="relative rounded-xl border border-border/80 bg-zinc-950 dark:bg-zinc-950/80 overflow-hidden focus-within:border-primary/80 transition-colors">
+              <div className="px-3 py-1.5 bg-zinc-900 border-b border-zinc-800 text-2xs text-zinc-400 font-mono flex items-center justify-between">
+                <span>HTML / JavaScript</span>
+                <span>{bodyEndCode.split("\n").length} lines</span>
+              </div>
+              <textarea
+                id="google-tag-body-end-code"
+                rows={9}
+                value={bodyEndCode}
+                onChange={(e) => setBodyEndCode(e.target.value)}
+                disabled={isLoading || isSaving || effectiveDisabled}
+                placeholder={`<!-- Example: Live Chat or Custom Widget Script before </body> -->\n<script>\n  // Custom script loaded before </body> on every website page\n</script>`}
+                className="w-full p-3 bg-transparent text-emerald-400 dark:text-emerald-400 font-mono text-xs leading-relaxed focus:outline-none resize-y selection:bg-emerald-500/30 selection:text-white"
+                spellCheck={false}
+              />
+            </div>
+            {isBodyEndOversized && (
+              <p className="text-2xs text-red-500 flex items-center gap-1">
+                <AlertCircle size={12} />
+                Snippet exceeds 64 KB limit ({bodyEndBytes} bytes). Please trim unnecessary whitespace or comments.
+              </p>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                <button
+                  type="button"
+                  data-testid="btn-save-body-end-script"
+                  onClick={() => handleSave("body_end")}
+                  disabled={isSaving || !isBodyEndDirty || isBodyEndOversized || effectiveDisabled}
+                  className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer w-full sm:w-auto ${
+                    isBodyEndDirty && !isBodyEndOversized && !effectiveDisabled
+                      ? "bg-primary text-primary-foreground shadow-xs hover:opacity-95"
+                      : "bg-secondary text-muted-foreground opacity-60 cursor-not-allowed"
+                  }`}
+                >
+                  <Save size={12} />
+                  <span>Save Before &lt;/body&gt; Script</span>
+                </button>
+                {isBodyEndDirty && (
+                  <button
+                    type="button"
+                    onClick={() => handleReset("body_end")}
+                    disabled={isSaving || effectiveDisabled}
+                    className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-border bg-card text-muted-foreground hover:text-foreground text-xs font-medium transition-all cursor-pointer w-full sm:w-auto"
+                  >
+                    <RotateCcw size={12} />
+                    <span>Revert</span>
+                  </button>
+                )}
+              </div>
+              {savedBodyEndCode.trim().length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => handleClearSnippet("body_end")}
+                  disabled={isSaving || effectiveDisabled}
+                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl text-xs text-muted-foreground hover:text-red-600 hover:bg-red-500/10 transition-all cursor-pointer w-full sm:w-auto self-stretch sm:self-auto"
+                >
+                  <Trash2 size={12} />
+                  <span>Clear Footer Script</span>
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Integration Instructions */}
         <div className="p-3 bg-muted/40 rounded-xl border border-border/60 text-2xs text-muted-foreground space-y-1">
           <div className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -624,9 +791,9 @@ export function GoogleTagsManager({
             <span>Usage &amp; Deployment Guidelines</span>
           </div>
           <ul className="list-disc list-inside space-y-0.5 text-muted-foreground">
-            <li>Paste complete snippets exactly as provided by Google (including &lt;script&gt; and &lt;noscript&gt; tags).</li>
+            <li>Paste complete snippets including &lt;script&gt; or &lt;noscript&gt; tags (raw JavaScript without wrappers is also supported for Head and Before &lt;/body&gt; slots).</li>
             <li>Changes take effect immediately on the public storefront without requiring server restarts or rebuilds.</li>
-            <li>Both fields are completely independent; saving one preserves the other unchanged.</li>
+            <li>All three script slots are completely independent; saving one preserves the others unchanged.</li>
           </ul>
         </div>
       </div>
