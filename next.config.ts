@@ -16,8 +16,12 @@ const nextConfig: NextConfig = {
       : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com";
     // Storefront pages permit admin-configured external HTTPS chat/tracking scripts while keeping admin/dashboard locked down.
     const storefrontScriptSrc = `${strictScriptSrc} https:`;
+    const strictStyleSrc = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com";
+    const storefrontStyleSrc = `${strictStyleSrc} https://static.revechat.ai https://unpkg.com`;
+    const strictConnectSrc = "connect-src 'self' https: http://127.0.0.1:* http://localhost:*";
+    const storefrontConnectSrc = `${strictConnectSrc} wss://*.revechat.ai`;
 
-    const buildSecurityHeaders = (allowBlobFrames: boolean, allowExternalHttpsScripts: boolean) => [
+    const buildSecurityHeaders = (allowBlobFrames: boolean, allowStorefrontWidgets: boolean) => [
       { key: "X-Content-Type-Options", value: "nosniff" },
       { key: "X-Frame-Options", value: "SAMEORIGIN" },
       { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -36,10 +40,10 @@ const nextConfig: NextConfig = {
           "form-action 'self' https://accounts.google.com",
           "img-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
           "media-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
-          allowExternalHttpsScripts ? storefrontScriptSrc : strictScriptSrc,
-          "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
+          allowStorefrontWidgets ? storefrontScriptSrc : strictScriptSrc,
+          allowStorefrontWidgets ? storefrontStyleSrc : strictStyleSrc,
           "font-src 'self' data: https://fonts.gstatic.com",
-          "connect-src 'self' https: http://127.0.0.1:* http://localhost:*",
+          allowStorefrontWidgets ? storefrontConnectSrc : strictConnectSrc,
           allowBlobFrames
             ? "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com"
             : "frame-src 'self' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com",

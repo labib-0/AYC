@@ -105,9 +105,11 @@ describe("Storefront Floating WhatsApp Toggle & Before-</body> Script Option", (
     assert.ok(tagsSrc.includes('data-testid="btn-save-body-end-script"'));
   });
 
-  it("allows storefront external HTTPS script widgets in next.config.ts CSP while keeping admin/dashboard locked down", () => {
+  it("allows storefront external HTTPS script widgets and REVE Chat CSP sources in next.config.ts while keeping admin/dashboard locked down", () => {
     const nextConfigSrc = fs.readFileSync(path.join(repoRoot, "next.config.ts"), "utf8");
     assert.ok(nextConfigSrc.includes("storefrontScriptSrc = `${strictScriptSrc} https:`"));
+    assert.ok(nextConfigSrc.includes("storefrontStyleSrc = `${strictStyleSrc} https://static.revechat.ai https://unpkg.com`"));
+    assert.ok(nextConfigSrc.includes("storefrontConnectSrc = `${strictConnectSrc} wss://*.revechat.ai`"));
     assert.ok(nextConfigSrc.includes("buildSecurityHeaders(false, true)"));
     assert.ok(nextConfigSrc.includes("buildSecurityHeaders(true, false)"));
   });
