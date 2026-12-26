@@ -14,10 +14,16 @@ const nextConfig: NextConfig = {
     const strictScriptSrc = isProd
       ? "script-src 'self' 'unsafe-inline' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com"
       : "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com https://www.google-analytics.com https://www.googleadservices.com https://googleads.g.doubleclick.net https://www.google.com";
-    // Storefront pages permit admin-configured external HTTPS chat/tracking scripts while keeping admin/dashboard locked down.
-    const storefrontScriptSrc = `${strictScriptSrc} https:`;
+    // Storefront pages permit admin-configured external HTTPS chat/tracking widgets
+    // (including REVE Chat, which calls eval() for widget config parsing and loads fonts/styles/WebSockets)
+    // while keeping admin/dashboard routes strictly locked down.
+    const storefrontScriptSrc = isProd
+      ? `${strictScriptSrc} 'unsafe-eval' https:`
+      : `${strictScriptSrc} https:`;
     const strictStyleSrc = "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com";
     const storefrontStyleSrc = `${strictStyleSrc} https://static.revechat.ai https://unpkg.com`;
+    const strictFontSrc = "font-src 'self' data: https://fonts.gstatic.com";
+    const storefrontFontSrc = `${strictFontSrc} https://static.revechat.ai https://unpkg.com`;
     const strictConnectSrc = "connect-src 'self' https: http://127.0.0.1:* http://localhost:*";
     const storefrontConnectSrc = `${strictConnectSrc} wss://*.revechat.ai`;
 
@@ -42,7 +48,7 @@ const nextConfig: NextConfig = {
           "media-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*",
           allowStorefrontWidgets ? storefrontScriptSrc : strictScriptSrc,
           allowStorefrontWidgets ? storefrontStyleSrc : strictStyleSrc,
-          "font-src 'self' data: https://fonts.gstatic.com",
+          allowStorefrontWidgets ? storefrontFontSrc : strictFontSrc,
           allowStorefrontWidgets ? storefrontConnectSrc : strictConnectSrc,
           allowBlobFrames
             ? "frame-src 'self' blob: https://accounts.google.com https://js.stripe.com https://www.googletagmanager.com"

@@ -1,4 +1,5 @@
 import React from "react";
+import { StorefrontBodyEndRunner } from "./StorefrontBodyEndRunner";
 
 interface SnippetElement {
   tagName: string;
@@ -315,10 +316,9 @@ export function StorefrontBodyTracking({ snippet }: { snippet?: string | null })
 /**
  * StorefrontBodyEndScripts — Server-rendered scripts inserted right before closing </body>.
  *
- * Uses a raw HTML container (`dangerouslySetInnerHTML`) inside `RootLayout` right before `</body>`
- * so React 19 does not hoist `<script async src="...">` embeds into `<head>`, preserves exact
- * tag order and third-party attributes (`charset`, `crossorigin`, container `<div>`s, comments),
- * wraps bare JS snippets cleanly in `<script>`, and emits nothing when empty or comment-only.
+ * Delegates to `StorefrontBodyEndRunner` so exact markup stays inside `<body>` before `</body>`
+ * in SSR HTML (never hoisted to `<head>`) and executes strictly after React 19 hydration so
+ * third-party chat widgets (e.g. REVE Chat) cannot trigger hydration mismatch error #418.
  */
 export function StorefrontBodyEndScripts({ snippet }: { snippet?: string | null }) {
   if (!snippet || !snippet.trim()) {
@@ -337,12 +337,5 @@ export function StorefrontBodyEndScripts({ snippet }: { snippet?: string | null 
     );
   const markup = containsHtmlTag ? trimmed : `<script>${trimmed}</script>`;
 
-  return (
-    <div
-      data-ayaanc-body-end="true"
-      style={{ display: "contents" }}
-      suppressHydrationWarning
-      dangerouslySetInnerHTML={{ __html: markup }}
-    />
-  );
+  return <StorefrontBodyEndRunner markup={markup} />;
 }
