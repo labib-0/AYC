@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
-import { Loader2, SlidersHorizontal, RotateCcw, X, ArrowDown } from "lucide-react";
+import { Loader2, SlidersHorizontal, RotateCcw, X } from "lucide-react";
 import ProductCard from "../product/ProductCard";
 import { ProductCardSkeleton } from "../product/ProductCardSkeleton";
 import GlobalFilterRail from "@/components/common/GlobalFilterRail";
@@ -66,23 +66,7 @@ export default function FeaturedProducts() {
   const generationRef = useRef<number>(0);
   const isLoadingRef = useRef<boolean>(false);
   const isContinuousModeRef = useRef<boolean>(false);
-  const isPaginationStoppedRef = useRef<boolean>(false);
   const hasScrolledTabRef = useRef<string | null>(null);
-
-  // Floating Scroll-Down button: appears IMMEDIATELY when Load More is pressed (Sections 3, 9)
-  const [showScrollDownButton, setShowScrollDownButton] = useState<boolean>(false);
-
-  // Monitor scroll for coordinating floating button position with back-to-top button
-  const [hasScrolledPastTop, setHasScrolledPastTop] = useState<boolean>(false);
-  useEffect(() => {
-    const handleScroll = () => {
-      setHasScrolledPastTop(window.scrollY > 400);
-    };
-
-    handleScroll();
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
 
   useEffect(() => {
     isContinuousModeRef.current = isContinuousMode;
@@ -173,8 +157,6 @@ export default function FeaturedProducts() {
     setHasLoadedMore(false);
     setIsContinuousMode(false);
     isContinuousModeRef.current = false;
-    setShowScrollDownButton(false);
-    isPaginationStoppedRef.current = false;
 
     generationRef.current += 1;
     const currentGen = generationRef.current;
@@ -217,10 +199,6 @@ export default function FeaturedProducts() {
     if (isLoadingRef.current || !hasMore) return;
     notifyExplorerActive("featured", "load-more");
 
-    // CRITICAL: Scroll-down button MUST appear IMMEDIATELY when Load More is pressed (Sections 3, 9)
-    setShowScrollDownButton(true);
-    isPaginationStoppedRef.current = false;
-
     isLoadingRef.current = true;
     setIsLoadingMore(true);
     setError(null);
@@ -257,11 +235,9 @@ export default function FeaturedProducts() {
       // ── CRITICAL STATE TRANSITIONS (Sections 1, 2, 3, 4, 8) ────────────────
       // 1. Mark that user has loaded more
       setHasLoadedMore(true);
-      // 2. Activate continuous mode (auto-pagination = ON) ONLY if user has not clicked down button
-      if (!isPaginationStoppedRef.current) {
-        setIsContinuousMode(true);
-        isContinuousModeRef.current = true;
-      }
+      // 2. Activate continuous mode (auto-pagination = ON)
+      setIsContinuousMode(true);
+      isContinuousModeRef.current = true;
       // 3. SEPARATION OF STATES: NEVER trigger filter rail on Load More (Sections 1, 2, 3)
     } catch {
       if (generationRef.current === currentGen) {
@@ -284,8 +260,7 @@ export default function FeaturedProducts() {
       if (
         isLoadingRef.current ||
         !hasMore ||
-        !isContinuousModeRef.current ||
-        isPaginationStoppedRef.current
+        !isContinuousModeRef.current
       ) {
         return;
       }
@@ -310,8 +285,7 @@ export default function FeaturedProducts() {
 
         if (
           generationRef.current !== currentGen ||
-          !isContinuousModeRef.current ||
-          isPaginationStoppedRef.current
+          !isContinuousModeRef.current
         ) {
           return;
         }
@@ -339,10 +313,10 @@ export default function FeaturedProducts() {
     [hasMore, products.length, selectedBrands, selectedDesignTypes, selectedAudiences, selectedCategories]
   );
 
-  // ── IntersectionObserver: Active ONLY when isContinuousMode is true and not stopped ────
+  // ── IntersectionObserver: Active ONLY when isContinuousMode is true ────
   useEffect(() => {
-    // Observer MUST NOT run when continuous mode is inactive, stopped, or no more products
-    if (!isContinuousMode || !hasMore || isPaginationStoppedRef.current) return;
+    // Observer MUST NOT run when continuous mode is inactive or no more products
+    if (!isContinuousMode || !hasMore) return;
 
     const sentinel = sentinelRef.current;
     if (!sentinel) return;
@@ -353,8 +327,7 @@ export default function FeaturedProducts() {
         if (
           entry.isIntersecting &&
           !isLoadingRef.current &&
-          isContinuousModeRef.current &&
-          !isPaginationStoppedRef.current
+          isContinuousModeRef.current
         ) {
           loadNextBatch();
         }
@@ -388,28 +361,6 @@ export default function FeaturedProducts() {
     });
   };
 
-  // ── Jump to Certificate section and STOP auto-pagination (Sections 5, 6, 7, 8) ──
-  const handleJumpToCertificate = () => {
-    // 1. Immediately STOP future auto-pagination
-    setIsContinuousMode(false);
-    isContinuousModeRef.current = false;
-    isPaginationStoppedRef.current = true;
-
-    // 2. Immediately hide the scroll-down button (Section 8)
-    setShowScrollDownButton(false);
-
-    // 3. Smoothly scroll directly to the existing Certificate section
-    const certElement =
-      document.getElementById("certificate") ||
-      document.getElementById("certificates");
-
-    if (certElement) {
-      certElement.scrollIntoView({ behavior: "smooth", block: "start" });
-    } else {
-      window.location.hash = "#certificate";
-    }
-  };
-
   // ── Filter Changes Handler ───────────────────────────────────────────────
   const handleFilterUpdate = async (
     brands: string[],
@@ -427,8 +378,6 @@ export default function FeaturedProducts() {
     setHasLoadedMore(false);
     setIsContinuousMode(false);
     isContinuousModeRef.current = false;
-    setShowScrollDownButton(false);
-    isPaginationStoppedRef.current = false;
 
     generationRef.current += 1;
     const currentGen = generationRef.current;
@@ -555,8 +504,6 @@ export default function FeaturedProducts() {
         setIsFilterOpen(false);
         setIsContinuousMode(false);
         isContinuousModeRef.current = false;
-        setShowScrollDownButton(false);
-        isPaginationStoppedRef.current = false;
         setHasLoadedMore(false);
         setProducts((prev) => (prev.length > INITIAL_PRODUCT_LIMIT ? prev.slice(0, INITIAL_PRODUCT_LIMIT) : prev));
       }
@@ -934,21 +881,6 @@ export default function FeaturedProducts() {
           </div>
         </div>
       </div>
-
-      {/* ── Floating Down Button: matches website's scroll-up button architecture (Sections 3, 4, 5, 6, 8, 9) ── */}
-      {showScrollDownButton && (
-        <button
-          type="button"
-          onClick={handleJumpToCertificate}
-          aria-label="Scroll down to Certificate section"
-          title="Scroll down to Certificate"
-          className={`fixed ${
-            hasScrolledPastTop ? "bottom-[8.5rem]" : "bottom-20"
-          } right-6 z-40 w-11 h-11 rounded-full bg-white text-[#111827] shadow-xl flex items-center justify-center hover:bg-white/90 hover:scale-105 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
-        >
-          <ArrowDown size={18} strokeWidth={2.5} />
-        </button>
-      )}
     </section>
   );
 }

@@ -100,61 +100,25 @@ test("4. Toggling filter rail does not couple with continuous pagination mode", 
   assert(!toggleFilterFunction.includes("setIsContinuousMode(true)"), "handleToggleFilters must NOT force isContinuousMode to true");
 });
 
-console.log("\n[TEST GROUP 2]: FRONTEND — Down Arrow & Certificate Jump (Sections 4, 5, 6, 7, 8)");
+console.log("\n[TEST GROUP 2]: FRONTEND — Floating Down Arrow Removed");
 
-test("5. Floating Down Arrow button is rendered immediately when Load More is pressed (showScrollDownButton)", () => {
+test("5. Floating Down Arrow button is completely removed from FeaturedProducts", () => {
   assert(
-    featuredContent.includes("{showScrollDownButton && (") &&
-    featuredContent.includes("handleJumpToCertificate"),
-    "FeaturedProducts must conditionally render floating down arrow when showScrollDownButton is active"
-  );
-  assert(
-    featuredContent.includes("ArrowDown") || featuredContent.includes("ChevronDown"),
-    "FeaturedProducts down arrow must render recognizable arrow icon"
-  );
-  assert(
-    featuredContent.includes("w-11 h-11") &&
-    featuredContent.includes("rounded-full") &&
-    featuredContent.includes("bg-white text-[#111827]"),
-    "FeaturedProducts down arrow must match existing scroll-up button styling"
+    !featuredContent.includes("showScrollDownButton") &&
+    !featuredContent.includes("handleJumpToCertificate") &&
+    !featuredContent.includes("ArrowDown"),
+    "FeaturedProducts must not render or reference floating down arrow button"
   );
 });
 
-test("6. Down Arrow is positioned fixed/floating near bottom-right corner matching scroll-up button", () => {
-  assert(
-    featuredContent.includes("fixed") &&
-    featuredContent.includes("right-6") &&
-    featuredContent.includes("z-40"),
-    "Down arrow must be positioned floating in bottom-right corner matching scroll-up button"
-  );
-});
-
-test("7. Down Arrow targets existing Certificate section (#certificate)", () => {
-  assert(
-    featuredContent.includes('document.getElementById("certificate")') ||
-    featuredContent.includes('document.getElementById("certificates")'),
-    "Down arrow jump handler must locate Certificate section element"
-  );
+test("6. Certificate section anchor remains intact (#certificate)", () => {
   assert(
     brandTrustContent.includes('id="certificate"'),
-    "BrandTrust section must have id='certificate' anchor"
+    "BrandTrust section must keep id='certificate' anchor"
   );
 });
 
-test("8. Pressing the arrow immediately stops future auto-pagination", () => {
-  const jumpFunction = featuredContent.split("handleJumpToCertificate = () => {")[1]?.split("};")[0] || "";
-  assert(
-    jumpFunction.includes("setIsContinuousMode(false)") &&
-    jumpFunction.includes("isContinuousModeRef.current = false"),
-    "handleJumpToCertificate must set isContinuousMode to false and sync ref to false"
-  );
-  assert(
-    jumpFunction.includes("scrollIntoView"),
-    "handleJumpToCertificate must smoothly scroll to Certificate section"
-  );
-});
-
-test("9. Filter rail can still be opened manually without triggering auto-pagination", () => {
+test("7. Filter rail can still be opened manually without triggering auto-pagination", () => {
   assert(
     featuredContent.includes("handleToggleFilters") &&
     featuredContent.includes("setIsFilterOpen"),

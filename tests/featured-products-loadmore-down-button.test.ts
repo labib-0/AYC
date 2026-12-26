@@ -106,131 +106,42 @@ runTest("4. Manual filter opening remains intact via handleToggleFilters", () =>
   );
 });
 
-// ── REQUIREMENT 3 & 9: SCROLL-DOWN BUTTON APPEARS IMMEDIATELY ON LOAD MORE ──
-console.log("\n[TEST GROUP 2]: SCROLL-DOWN BUTTON APPEARS IMMEDIATELY ON MANUAL LOAD MORE");
+// ── REQUIREMENT: FLOATING SCROLL-UP / SCROLL-DOWN BUTTONS REMOVED ──
+console.log("\n[TEST GROUP 2]: FLOATING SCROLL-UP & SCROLL-DOWN BUTTONS REMOVED");
 
-runTest("5. setShowScrollDownButton(true) is invoked immediately at start of handleLoadMoreClick", () => {
-  const match = featuredProductsSource.match(
-    /const handleLoadMoreClick\s*=\s*async\s*\(\)\s*=>\s*\{([\s\S]*?)\n\s*\};/
-  );
-  assert.ok(match, "handleLoadMoreClick should exist");
-  const body = match[1];
-
-  const showButtonIndex = body.indexOf("setShowScrollDownButton(true)");
-  const fetchIndex = body.indexOf("getFeaturedProducts");
-
-  assert.ok(showButtonIndex !== -1, "setShowScrollDownButton(true) must be in handleLoadMoreClick");
-  assert.ok(fetchIndex !== -1, "getFeaturedProducts must be in handleLoadMoreClick");
-  assert.ok(
-    showButtonIndex < fetchIndex,
-    "setShowScrollDownButton(true) must be called BEFORE getFeaturedProducts network request"
-  );
+runTest("5. Floating scroll-down button state and handler removed from FeaturedProducts.tsx", () => {
+  assert.ok(!featuredProductsSource.includes("showScrollDownButton"), "showScrollDownButton must be removed");
+  assert.ok(!featuredProductsSource.includes("handleJumpToCertificate"), "handleJumpToCertificate must be removed");
+  assert.ok(!featuredProductsSource.includes("ArrowDown"), "ArrowDown icon import/render must be removed");
 });
 
-runTest("6. showScrollDownButton state controls rendering of floating scroll-down button", () => {
-  assert.ok(
-    featuredProductsSource.includes("const [showScrollDownButton, setShowScrollDownButton] = useState<boolean>(false);"),
-    "showScrollDownButton state must be declared with default false"
-  );
-  assert.ok(
-    featuredProductsSource.includes("{showScrollDownButton && ("),
-    "Floating down button must be conditionally rendered on showScrollDownButton"
-  );
+runTest("6. Floating back-to-top button removed from Footer.tsx", () => {
+  assert.ok(!footerSource.includes("showBackToTop"), "showBackToTop must be removed");
+  assert.ok(!footerSource.includes("scrollToTop"), "scrollToTop must be removed");
+  assert.ok(!footerSource.includes("ArrowUp"), "ArrowUp icon import/render must be removed");
+  assert.ok(!footerSource.includes("Back to top"), "Back to top button markup must be removed");
 });
 
-// ── REQUIREMENT 4, 5, 6: VISUAL MATCH WITH EXISTING SCROLL-UP BUTTON ──
-console.log("\n[TEST GROUP 3]: SCROLL-DOWN BUTTON MATCHES EXISTING SCROLL-UP BUTTON ARCHITECTURE");
-
-runTest("7. Scroll-up button in Footer.tsx defined with exact visual classes", () => {
-  assert.ok(
-    footerSource.includes("<ArrowUp size={18} strokeWidth={2.5} />"),
-    "Footer.tsx must contain <ArrowUp size={18} strokeWidth={2.5} />"
-  );
-  assert.ok(
-    footerSource.includes("w-11 h-11 rounded-full bg-white text-[#111827] shadow-xl"),
-    "Footer.tsx scroll-up button must have w-11 h-11 rounded-full bg-white text-[#111827] shadow-xl"
-  );
+runTest("7. Scroll-down floating markup is completely absent from FeaturedProducts.tsx", () => {
+  assert.ok(!featuredProductsSource.includes("Scroll down to Certificate"), "Scroll-down button markup must be removed");
+  assert.ok(!featuredProductsSource.includes("hasScrolledPastTop"), "hasScrolledPastTop helper must be removed");
 });
 
-runTest("8. Scroll-down button in FeaturedProducts.tsx exactly matches scroll-up button visual system", () => {
-  assert.ok(
-    featuredProductsSource.includes("<ArrowDown size={18} strokeWidth={2.5} />"),
-    "Scroll-down button must use Lucide ArrowDown with matching size={18} strokeWidth={2.5}"
-  );
-  assert.ok(
-    featuredProductsSource.includes("w-11 h-11 rounded-full bg-white text-[#111827] shadow-xl"),
-    "Scroll-down button must match size, shape, background, text color, and shadow"
-  );
-  assert.ok(
-    featuredProductsSource.includes("hover:bg-white/90 hover:scale-105 transition-all duration-200 cursor-pointer"),
-    "Scroll-down button must match hover state, scale transition, and cursor"
-  );
-  assert.ok(
-    featuredProductsSource.includes("focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"),
-    "Scroll-down button must match accessibility focus ring"
-  );
-});
-
-runTest("9. Scroll-down button positioning matches scroll-up architecture (fixed right-6 z-40)", () => {
-  assert.ok(
-    featuredProductsSource.includes("right-6 z-40"),
-    "Scroll-down button must use fixed right-6 z-40 positioning"
-  );
-  assert.ok(
-    featuredProductsSource.includes("bottom-20"),
-    "Scroll-down button must align with bottom-20 spacing"
-  );
-});
-
-// ── REQUIREMENT 7, 8, 15: CERTIFICATE DESTINATION & STOPPING AUTO-PAGINATION ──
-console.log("\n[TEST GROUP 4]: CERTIFICATE TARGET & PAGINATION HALT ON DOWN BUTTON CLICK");
-
-runTest("10. Certificate section exists with stable id='certificate'", () => {
+runTest("8. Certificate section remains intact with stable id='certificate'", () => {
   assert.ok(
     brandTrustSource.includes('id="certificate"'),
-    "BrandTrust.tsx must have id='certificate'"
+    "BrandTrust.tsx must keep id='certificate'"
   );
 });
 
-runTest("11. handleJumpToCertificate smoothly scrolls to Certificate section", () => {
+runTest("9. IntersectionObserver guards against running when continuous mode is inactive", () => {
   assert.ok(
-    featuredProductsSource.includes('document.getElementById("certificate")'),
-    "handleJumpToCertificate must look up certificate element"
+    featuredProductsSource.includes("if (!isContinuousMode || !hasMore) return;"),
+    "IntersectionObserver setup must abort when continuous mode is inactive or no more products"
   );
   assert.ok(
-    featuredProductsSource.includes('certElement.scrollIntoView({ behavior: "smooth", block: "start" })'),
-    "handleJumpToCertificate must smoothly scroll to certificate"
-  );
-});
-
-runTest("12. handleJumpToCertificate stops continuous mode and sets isPaginationStoppedRef.current = true", () => {
-  const match = featuredProductsSource.match(
-    /const handleJumpToCertificate\s*=\s*\(\)\s*=>\s*\{([\s\S]*?)\n\s*\};/
-  );
-  assert.ok(match, "handleJumpToCertificate should exist");
-  const body = match[1];
-
-  assert.ok(body.includes("setIsContinuousMode(false)"), "Must disable continuous mode");
-  assert.ok(body.includes("isContinuousModeRef.current = false"), "Must update isContinuousModeRef to false");
-  assert.ok(body.includes("isPaginationStoppedRef.current = true"), "Must set isPaginationStoppedRef.current to true");
-  assert.ok(body.includes("setShowScrollDownButton(false)"), "Must hide the scroll-down button");
-});
-
-runTest("13. IntersectionObserver respects isPaginationStoppedRef guard", () => {
-  assert.ok(
-    featuredProductsSource.includes("if (!isContinuousMode || !hasMore || isPaginationStoppedRef.current) return;"),
-    "IntersectionObserver setup must abort if pagination is stopped"
-  );
-  assert.ok(
-    featuredProductsSource.includes("!isPaginationStoppedRef.current"),
-    "IntersectionObserver intersection callback must verify isPaginationStoppedRef is false"
-  );
-});
-
-runTest("14. loadNextBatch guards against execution after pagination stopped", () => {
-  assert.ok(
-    featuredProductsSource.includes("isPaginationStoppedRef.current"),
-    "loadNextBatch must guard with isPaginationStoppedRef.current"
+    featuredProductsSource.includes("isContinuousModeRef.current"),
+    "IntersectionObserver and loadNextBatch must check isContinuousModeRef.current"
   );
 });
 

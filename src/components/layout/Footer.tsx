@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { MapPin, ArrowUp, MessageCircle, Mail, Phone } from "lucide-react";
+import { MapPin, MessageCircle, Mail, Phone } from "lucide-react";
 import HeaderBranding from "../common/HeaderBranding";
 import SocialIcon from "../common/SocialIcon";
 import { useSiteSettings } from "@/lib/SiteSettingsContext";
@@ -20,7 +20,6 @@ import { filterConfiguredSocialLinks } from "@/lib/social-links";
 
 export default function Footer() {
   const { settings, getWhatsAppUrl } = useSiteSettings();
-  const [showBackToTop, setShowBackToTop] = useState(false);
   const [categories, setCategories] = useState<StorefrontCategoryItem[]>([]);
   const [brands, setBrands] = useState<BrandModel[]>([]);
   const [footerPages, setFooterPages] = useState<CmsPageFooterItem[]>([]);
@@ -78,25 +77,6 @@ export default function Footer() {
       window.removeEventListener("storage", handleUpdate);
     };
   }, []);
-
-  // Monitor scroll for back-to-top visibility
-  useEffect(() => {
-    const handleScroll = () => {
-      if (window.scrollY > 400) {
-        setShowBackToTop(true);
-      } else {
-        setShowBackToTop(false);
-      }
-    };
-
-    window.addEventListener("scroll", handleScroll, { passive: true });
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  // Scroll to top
-  const scrollToTop = () => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
 
   // Authoritative business contact details (omits empty fields)
   const businessAddress =
@@ -430,19 +410,6 @@ export default function Footer() {
 
         </div>
       </footer>
-
-      {/* Floating Back to Top Button */}
-      {showBackToTop && (
-        <button
-          type="button"
-          onClick={scrollToTop}
-          className="fixed bottom-20 right-6 z-40 w-11 h-11 rounded-full bg-white text-[#111827] shadow-xl flex items-center justify-center hover:bg-white/90 hover:scale-105 transition-all duration-200 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label="Back to top"
-          title="Back to top"
-        >
-          <ArrowUp size={18} strokeWidth={2.5} />
-        </button>
-      )}
 
       {/* Floating WhatsApp Button */}
       {showFloatingWhatsApp && (

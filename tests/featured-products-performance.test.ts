@@ -176,21 +176,17 @@ assert.ok(
 );
 console.log("  ✓ Passed: Auto-pagination triggers smoothly without bursts");
 
-// Test 12: Floating down button scrolls to certificate and stops pagination
-console.log("Test 12: Floating down button scrolls to Certificate and stops auto-pagination...");
+// Test 12: Floating down button is completely removed
+console.log("Test 12: Floating down button is completely removed from FeaturedProducts...");
 assert.ok(
-  featuredProductsCompContent.includes("handleJumpToCertificate"),
-  "FeaturedProducts must preserve handleJumpToCertificate"
+  !featuredProductsCompContent.includes("handleJumpToCertificate"),
+  "FeaturedProducts must not contain handleJumpToCertificate"
 );
 assert.ok(
-  featuredProductsCompContent.includes("isPaginationStoppedRef.current = true"),
-  "handleJumpToCertificate must stop future auto-pagination"
+  !featuredProductsCompContent.includes("showScrollDownButton"),
+  "FeaturedProducts must not contain showScrollDownButton"
 );
-assert.ok(
-  featuredProductsCompContent.includes("setShowScrollDownButton(false)"),
-  "handleJumpToCertificate must hide the down button on click"
-);
-console.log("  ✓ Passed: Floating down button behavior completely preserved");
+console.log("  ✓ Passed: Floating down button completely removed");
 
 console.log("\n================================================================================");
 console.log("ALL 12 PERFORMANCE & NON-BLOCKING VERIFICATION TESTS PASSED!");
